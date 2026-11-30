@@ -1,0 +1,373 @@
+/**
+ * DB（snake_case）→ 領域型別（camelCase）轉換。欄位名稱即 DB 契約，變更時兩邊同步。
+ */
+import { normalizeFindFilters, normalizePage } from '@/lib/findVenues';
+import { computeFreshness } from '@/lib/freshness';
+import { normalizeTime } from '@/lib/schedule';
+import type {
+  DataSourceRef,
+  FindVenuesFilters,
+  FindVenuesPage,
+  FoundVenue,
+  Freshness,
+  GoodsCategory,
+  IsoWeekday,
+  LegalBasis,
+  NearbyVenue,
+  Recruitment,
+  Recurrence,
+  SearchResult,
+  SessionType,
+  StallFeeComponent,
+  StallFeePlan,
+  StallFeePlanSummary,
+  VenueCard,
+  VenuePin,
+  VenueSession,
+} from '@/types/domain';
+
+// ---------- 欄位清單（select 字串） ----------
+
+/** v_venue_cards：清單卡片欄位 */
+export const VENUE_CARD_COLUMNS =
+  'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status, verification_level, verified_at, freshness';
+
+/** v_venue_cards：詳細頁額外欄位（視圖同時供詳細頁使用，不必再查 venues 表） */
+export const VENUE_DETAIL_COLUMNS = `${VENUE_CARD_COLUMNS}, aliases, description, manager_org, website_url, social_url, source_id, source_title, source_kind, source_url, source_license, source_attribution`;
+
+export const DATA_SOURCE_COLUMNS =
+  'id, kind, title, publisher, url, license, attribution_text, retrieved_at';
+
+export const SESSION_COLUMNS =
+  'id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level, verified_at';
+
+export const FEE_COMPONENT_COLUMNS =
+  'id, component, amount_min, amount_max, pct_min, pct_max, unit, refundable, note';
+
+export const FEE_PLAN_COLUMNS = `id, venue_id, plan_label, location_tier, goods_scope, stall_width_m, stall_depth_m, size_note, valid_during, observed_at, verified_at, verification_level, note, source:data_sources(${DATA_SOURCE_COLUMNS}), components:stall_fee_components(${FEE_COMPONENT_COLUMNS})`;
+
+export const RECRUITMENT_COLUMNS =
+  'id, venue_id, status, apply_window, deadline_at, result_announce_at, apply_method, apply_url, selection, quota, goods_restrictions, food_safety_req, required_documents, contact_note, verification_level, verified_at';
+
+export const VENUE_GOODS_COLUMNS =
+  'category_code, category:goods_categories(code, parent_code, name, icon, sort_order)';
+
+export const FEE_SUMMARY_COLUMNS =
+  'plan_id, venue_id, venue_name, is_demo, county_name, district_name, plan_label, rent_min, rent_max, rent_unit, has_deposit, has_commission, daily_estimate_min, daily_estimate_max, verified_at, verification_level, is_current';
+
+// ---------- 小工具 ----------
+
+type Row = Record<string, unknown>;
+
+const str = (v: unknown): string | null => (typeof v === 'string' ? v : v == null ? null : String(v));
+const num = (v: unknown): number | null => {
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(v);
+  return Number.isFinite(n) ? n : null;
+};
+const bool = (v: unknown): boolean => v === true;
+const arr = <T = string>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+/**
+ * PostgreSQL daterange 文字（PostgREST 輸出，如 "[2026-01-01,)"、"[2026-01-01,2026-07-01)"、"empty"）
+ * → { from: 含, until: 不含 }。daterange 一律被正規化為 [) 形式。
+ */
+export function parseDateRange(v: unknown): { from: string | null; until: string | null } {
+  if (typeof v !== 'string' || v === 'empty') return { from: null, until: null };
+  const m = /^([[(])\s*"?([^,"]*)"?\s*,\s*"?([^\])"]*)"?\s*([\])])$/.exec(v.trim());
+  if (!m) return { from: null, until: null };
+  return { from: m[2] || null, until: m[3] || null };
+}
+
+/** DB recurrence jsonb → Recurrence（except_byday → exceptByday） */
+export function mapRecurrence(v: unknown): Recurrence {
+  const r = (v ?? {}) as Row;
+  switch (r.kind) {
+    case 'weekly':
+      return { kind: 'weekly', byday: arr<IsoWeekday>(r.byday) };
+    case 'daily':
+      return { kind: 'daily', exceptByday: arr<IsoWeekday>(r.except_byday) };
+    case 'lunar_monthly':
+      return { kind: 'lunar_monthly', days: arr<number>(r.days) };
+    default:
+      return { kind: 'irregular', note: str(r.note) ?? undefined };
+  }
+}
+
+export function mapDataSource(v: unknown): DataSourceRef | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Row;
+  return {
+    id: String(r.id),
+    kind: (r.kind as DataSourceRef['kind']) ?? 'other',
+    title: str(r.title) ?? '',
+    publisher: str(r.publisher),
+    url: str(r.url),
+    license: (r.license as DataSourceRef['license']) ?? 'unknown',
+    attributionText: str(r.attribution_text),
+    retrievedAt: str(r.retrieved_at),
+  };
+}
+
+/** v_venue_cards 的扁平來源欄位（source_*）→ DataSourceRef */
+export function mapFlatSource(r: Row): DataSourceRef | null {
+  if (!r.source_id) return null;
+  return {
+    id: String(r.source_id),
+    kind: (r.source_kind as DataSourceRef['kind']) ?? 'other',
+    title: str(r.source_title) ?? '',
+    publisher: null,
+    url: str(r.source_url),
+    license: (r.source_license as DataSourceRef['license']) ?? 'unknown',
+    attributionText: str(r.source_attribution),
+    retrievedAt: null,
+  };
+}
+
+const FRESHNESS_VALUES: readonly Freshness[] = ['fresh', 'aging', 'stale', 'historical'];
+
+const LEGAL_BASIS_VALUES: readonly LegalBasis[] = [
+  'public_market',
+  'vendor_zone',
+  'licensed_night_market',
+  'private_land',
+  'event_permit',
+  'unknown',
+];
+
+/** legal_basis：缺欄位或未知值一律視為 unknown（顯示「合法性未查證」） */
+export function mapLegalBasis(v: unknown): LegalBasis {
+  return LEGAL_BASIS_VALUES.includes(v as LegalBasis) ? (v as LegalBasis) : 'unknown';
+}
+
+function mapFreshness(v: unknown, verifiedAt: string | null): Freshness {
+  return FRESHNESS_VALUES.includes(v as Freshness) ? (v as Freshness) : computeFreshness(verifiedAt, 'venue_core');
+}
+
+export function mapVenueCard(r: Row): VenueCard {
+  const verifiedAt = str(r.verified_at);
+  const freshness = mapFreshness(r.freshness, verifiedAt);
+  return {
+    id: String(r.id),
+    shortId: str(r.short_id),
+    name: str(r.name) ?? '',
+    venueKind: (r.venue_kind as VenueCard['venueKind']) ?? 'other',
+    legalBasis: mapLegalBasis(r.legal_basis),
+    status: (r.status as VenueCard['status']) ?? 'published',
+    isDemo: bool(r.is_demo),
+    countyCode: str(r.county_code) ?? '',
+    countyName: str(r.county_name) ?? '',
+    districtCode: str(r.district_code) ?? '',
+    districtName: str(r.district_name) ?? '',
+    address: str(r.address),
+    lng: num(r.lng) ?? 0,
+    lat: num(r.lat) ?? 0,
+    sessionTypes: arr<SessionType>(r.session_types),
+    rentMin: num(r.rent_min),
+    rentMax: num(r.rent_max),
+    rentUnit: (str(r.rent_unit) as VenueCard['rentUnit']) ?? null,
+    recruitmentStatus: (str(r.recruitment_status) as VenueCard['recruitmentStatus']) ?? null,
+    verificationLevel: (r.verification_level as VenueCard['verificationLevel']) ?? 'unverified',
+    verifiedAt,
+    freshness,
+  };
+}
+
+export function mapSession(r: Row): VenueSession {
+  const range = parseDateRange(r.valid_during);
+  return {
+    id: String(r.id),
+    sessionType: (r.session_type as SessionType) ?? 'other',
+    recurrence: mapRecurrence(r.recurrence),
+    opensAt: normalizeTime(str(r.opens_at)),
+    closesAt: normalizeTime(str(r.closes_at)),
+    closesNextDay: bool(r.closes_next_day),
+    validFrom: range.from,
+    validUntil: range.until,
+    note: str(r.note),
+    verificationLevel: (r.verification_level as VenueSession['verificationLevel']) ?? 'unverified',
+    verifiedAt: str(r.verified_at),
+  };
+}
+
+export function mapFeeComponent(r: Row): StallFeeComponent {
+  return {
+    id: String(r.id),
+    component: r.component as StallFeeComponent['component'],
+    amountMin: num(r.amount_min),
+    amountMax: num(r.amount_max),
+    pctMin: num(r.pct_min),
+    pctMax: num(r.pct_max),
+    // 百分比抽成的 unit 可為 null（DB CHECK 只要求金額型必填）
+    unit: (r.unit as StallFeeComponent['unit']) ?? 'per_month',
+    refundable: bool(r.refundable),
+    note: str(r.note),
+  };
+}
+
+export function mapFeePlan(r: Row): StallFeePlan {
+  const range = parseDateRange(r.valid_during);
+  return {
+    id: String(r.id),
+    venueId: String(r.venue_id),
+    planLabel: str(r.plan_label) ?? '',
+    locationTier: str(r.location_tier) ?? 'standard',
+    goodsScope: (r.goods_scope as StallFeePlan['goodsScope']) ?? 'any',
+    stallWidthM: num(r.stall_width_m),
+    stallDepthM: num(r.stall_depth_m),
+    sizeNote: str(r.size_note),
+    validFrom: range.from,
+    validUntil: range.until,
+    observedAt: str(r.observed_at),
+    verifiedAt: str(r.verified_at),
+    verificationLevel: (r.verification_level as StallFeePlan['verificationLevel']) ?? 'unverified',
+    source: mapDataSource(r.source),
+    note: str(r.note),
+    components: arr<Row>(r.components).map(mapFeeComponent),
+  };
+}
+
+export function mapRecruitment(r: Row): Recruitment {
+  const range = parseDateRange(r.apply_window);
+  return {
+    id: String(r.id),
+    venueId: String(r.venue_id),
+    status: (r.status as Recruitment['status']) ?? 'not_announced',
+    applyFrom: range.from,
+    applyUntil: range.until,
+    deadlineAt: str(r.deadline_at),
+    resultAnnounceAt: str(r.result_announce_at),
+    applyMethod: (str(r.apply_method) as Recruitment['applyMethod']) ?? null,
+    applyUrl: str(r.apply_url),
+    selection: (str(r.selection) as Recruitment['selection']) ?? null,
+    quota: num(r.quota),
+    goodsRestrictions: str(r.goods_restrictions),
+    foodSafetyReq: str(r.food_safety_req),
+    requiredDocuments: arr<string>(r.required_documents),
+    contactNote: str(r.contact_note),
+    verificationLevel: (r.verification_level as Recruitment['verificationLevel']) ?? 'unverified',
+    verifiedAt: str(r.verified_at),
+  };
+}
+
+export function mapGoods(r: Row): GoodsCategory | null {
+  const c = r.category as Row | null | undefined;
+  if (!c) return null;
+  return {
+    code: String(c.code),
+    parentCode: str(c.parent_code),
+    name: str(c.name) ?? String(c.code),
+    icon: str(c.icon),
+    sortOrder: num(c.sort_order) ?? 0,
+  };
+}
+
+export function mapPin(r: Row): VenuePin {
+  return {
+    id: String(r.id),
+    shortId: str(r.short_id),
+    name: str(r.name) ?? '',
+    venueKind: (r.venue_kind as VenuePin['venueKind']) ?? 'other',
+    legalBasis: mapLegalBasis(r.legal_basis),
+    lng: num(r.lng) ?? 0,
+    lat: num(r.lat) ?? 0,
+    sessionTypes: arr<SessionType>(r.session_types),
+  };
+}
+
+export function mapNearby(r: Row): NearbyVenue {
+  return { ...mapPin(r), distanceM: num(r.distance_m) ?? 0 };
+}
+
+/** search_places 的 rank 為 1 完全符合／2 前綴／3 包含；前端 SearchResult.rank 為 0／1／2 */
+export function mapSearchRow(r: Row): SearchResult {
+  return {
+    kind: (r.kind as SearchResult['kind']) ?? 'venue',
+    id: String(r.id_or_code),
+    title: str(r.title) ?? '',
+    subtitle: str(r.subtitle),
+    lng: num(r.lng),
+    lat: num(r.lat),
+    rank: Math.max(0, (num(r.rank) ?? 3) - 1),
+  };
+}
+
+export function mapFeeSummary(r: Row): StallFeePlanSummary {
+  return {
+    planId: String(r.plan_id),
+    venueId: String(r.venue_id),
+    venueName: str(r.venue_name) ?? '',
+    isDemo: bool(r.is_demo),
+    countyName: str(r.county_name),
+    districtName: str(r.district_name),
+    planLabel: str(r.plan_label) ?? '',
+    rentMin: num(r.rent_min),
+    rentMax: num(r.rent_max),
+    rentUnit: (str(r.rent_unit) as StallFeePlanSummary['rentUnit']) ?? null,
+    hasDeposit: bool(r.has_deposit),
+    hasCommission: bool(r.has_commission),
+    dailyEstimateMin: num(r.daily_estimate_min),
+    dailyEstimateMax: num(r.daily_estimate_max),
+    verifiedAt: str(r.verified_at),
+    verificationLevel: (r.verification_level as StallFeePlanSummary['verificationLevel']) ?? 'unverified',
+  };
+}
+
+// ---------- 找攤位（find_venues） ----------
+
+export const FIND_VENUES_RPC = 'find_venues';
+
+/**
+ * 篩選條件 → find_venues 參數（全部 13 個都明確送出，未設定為 null／false）。
+ * 座標已在 normalizeFindFilters 四捨五入到小數 3 位；limit 上限 50。
+ */
+export function toFindVenuesRpcParams(filters: FindVenuesFilters, page?: FindVenuesPage) {
+  const f = normalizeFindFilters(filters);
+  const { limit, offset } = normalizePage(page);
+  return {
+    p_lng: f.near?.lng ?? null,
+    p_lat: f.near?.lat ?? null,
+    p_radius_km: f.radiusKm,
+    p_weekday: f.weekday,
+    p_session_types: f.sessionTypes,
+    p_max_daily_fee: f.maxDailyFee,
+    p_goods: f.goods,
+    p_recruiting_only: f.recruitingOnly,
+    p_county_code: f.countyCode,
+    p_district_code: f.districtCode,
+    p_include_unknown_legal: f.includeUnknownLegal,
+    p_limit: limit,
+    p_offset: offset,
+  };
+}
+
+const isWeekday = (d: unknown): d is IsoWeekday => typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 7;
+
+/** find_venues 的一列 → FoundVenue */
+export function mapFoundVenue(r: Row): FoundVenue {
+  const verifiedAt = str(r.verified_at);
+  return {
+    id: String(r.id),
+    shortId: str(r.short_id),
+    name: str(r.name) ?? '',
+    venueKind: (r.venue_kind as FoundVenue['venueKind']) ?? 'other',
+    legalBasis: mapLegalBasis(r.legal_basis),
+    districtCode: str(r.district_code) ?? '',
+    districtName: str(r.district_name) ?? '',
+    countyCode: str(r.county_code) ?? '',
+    countyName: str(r.county_name) ?? '',
+    lng: num(r.lng) ?? 0,
+    lat: num(r.lat) ?? 0,
+    distanceM: num(r.distance_m),
+    sessionTypes: arr<SessionType>(r.session_types),
+    weekdays: arr<unknown>(r.weekdays).map(Number).filter(isWeekday),
+    dailyFeeMin: num(r.daily_fee_min),
+    dailyFeeMax: num(r.daily_fee_max),
+    hasCommission: bool(r.has_commission),
+    recruitmentStatus: (str(r.recruitment_status) as FoundVenue['recruitmentStatus']) ?? null,
+    verificationLevel: (r.verification_level as FoundVenue['verificationLevel']) ?? 'unverified',
+    verifiedAt,
+    freshness: mapFreshness(r.freshness, verifiedAt),
+    isDemo: bool(r.is_demo),
+  };
+}

@@ -5,7 +5,8 @@
 --   - PostGIS / pg_trgm / btree_gist 安裝於 extensions schema（Supabase 慣例），
 --     SQL 內一律以 extensions.* 前綴呼叫（search_path 可能不含 extensions）。
 --   - SECURITY DEFINER 函式一律 `set search_path = ''` 並完整限定所有物件名稱。
---   - 內部函式（trigger、通用寫入）放在 private schema，PostgREST 不會對外公開。
+--   - 內部函式（trigger、通用寫入）與內部表（角色、稽核、匯入 staging、行政區邊界、設定）
+--     放在 private schema：PostgREST 不會對外公開，anon / authenticated 沒有任何權限。
 --   - 本檔一經合併進主線不得修改，只能新增 migration。
 -- =====================================================================
 
@@ -15,7 +16,10 @@ create extension if not exists btree_gist with schema extensions;
 
 create schema if not exists private;
 revoke all on schema private from public;
-comment on schema private is '攤販人生內部函式（trigger、通用寫入工具）；不對 anon/authenticated 開放';
+revoke all on schema private from anon, authenticated;
+comment on schema private is
+  '攤販人生內部 schema（trigger/工具函式、角色、稽核、匯入 staging、行政區邊界、系統設定）；'
+  '不對 anon/authenticated 開放，只能經 SECURITY DEFINER RPC 或 SQL 存取';
 
 -- ---------------------------------------------------------------------
 -- 台灣當地日期（Supabase 伺服器時區為 UTC，「今天」一律以 Asia/Taipei 計）
@@ -50,7 +54,7 @@ parallel safe
 set search_path = ''
 as $$
   select pg_catalog.regexp_replace(
-           pg_catalog.translate(pg_catalog.lower(pg_catalog.normalize(p_text, NFKC)), '臺峯舘', '台峰館'),
+           pg_catalog.translate(pg_catalog.lower(normalize(p_text, NFKC)), '臺峯舘', '台峰館'),
            '[[:space:]·・‧.,。、;:!?''"‘’“”「」『』()\[\]【】〔〕<>《》〈〉\-–—_~〜/\\|]+',
            '',
            'g')

@@ -1,0 +1,213 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { backoffDelay, withRetry } from '@/lib/retry';
+import { kvStorage } from '@/services/storage/kv';
+import { KV_INIT_SQL, createSqliteKv, createWebStorageKv, type KvDatabase } from '@/services/storage/kvCore';
+import { kvStorage as webKv } from '@/services/storage/kv.web';
+
+/** 記憶體假資料庫：可指定前 N 次呼叫失敗 */
+function fakeDb(failFirst = 0) {
+  const rows = new Map<string, string>();
+  const executed: string[] = [];
+  let calls = 0;
+  const maybeFail = () => {
+    calls += 1;
+    if (calls <= failFirst) throw new Error('database is locked');
+  };
+  const db: KvDatabase = {
+    async execAsync(sql) {
+      executed.push(sql);
+    },
+    async getFirstAsync<T>(_sql: string, params: (string | number | null)[]) {
+      maybeFail();
+      const v = rows.get(String(params[0]));
+      return (v == null ? null : { value: v }) as T | null;
+    },
+    async runAsync(sql, params) {
+      maybeFail();
+      if (sql.startsWith('DELETE')) rows.delete(String(params[0]));
+      else rows.set(String(params[0]), String(params[1]));
+    },
+  };
+  return { db, rows, executed, calls: () => calls };
+}
+
+const noSleep = async () => undefined;
+
+describe('withRetry（指數退避）', () => {
+  it('等待時間 100 → 200 → 400ms', () => {
+    expect([0, 1, 2].map((i) => backoffDelay(i))).toEqual([100, 200, 400]);
+  });
+
+  it('失敗 3 次後第 4 次成功', async () => {
+    const waits: number[] = [];
+    let n = 0;
+    const result = await withRetry(
+      async () => {
+        n += 1;
+        if (n < 4) throw new Error('busy');
+        return 'ok';
+      },
+      { sleep: async (ms) => void waits.push(ms) },
+    );
+    expect(result).toBe('ok');
+    expect(n).toBe(4);
+    expect(waits).toEqual([100, 200, 400]);
+  });
+
+  it('超過 3 次重試仍失敗 → 丟出最後的錯誤', async () => {
+    let n = 0;
+    await expect(
+      withRetry(
+        async () => {
+          n += 1;
+          throw new Error(`第 ${n} 次`);
+        },
+        { sleep: noSleep },
+      ),
+    ).rejects.toThrow('第 4 次');
+    expect(n).toBe(4);
+  });
+
+  it('shouldRetry 回傳 false 時不重試', async () => {
+    let n = 0;
+    await expect(
+      withRetry(
+        async () => {
+          n += 1;
+          throw new Error('格式錯誤');
+        },
+        { sleep: noSleep, shouldRetry: () => false },
+      ),
+    ).rejects.toThrow();
+    expect(n).toBe(1);
+  });
+});
+
+describe('createSqliteKv', () => {
+  it('開啟時先執行 WAL、busy_timeout 並建立 kv 表', async () => {
+    const f = fakeDb();
+    const kv = createSqliteKv(async () => f.db, { sleep: noSleep });
+    await kv.getItem('x');
+    expect(f.executed).toEqual([KV_INIT_SQL]);
+    expect(KV_INIT_SQL).toContain('PRAGMA journal_mode = WAL;');
+    expect(KV_INIT_SQL).toContain('PRAGMA busy_timeout = 5000;');
+    expect(KV_INIT_SQL).toContain('CREATE TABLE IF NOT EXISTS kv');
+  });
+
+  it('只開啟一次資料庫', async () => {
+    const f = fakeDb();
+    let opens = 0;
+    const kv = createSqliteKv(
+      async () => {
+        opens += 1;
+        return f.db;
+      },
+      { sleep: noSleep },
+    );
+    await Promise.all([kv.setItem('a', '1'), kv.setItem('b', '2'), kv.getItem('a')]);
+    expect(opens).toBe(1);
+  });
+
+  it('寫入、讀取、刪除', async () => {
+    const f = fakeDb();
+    const kv = createSqliteKv(async () => f.db, { sleep: noSleep });
+    await kv.setItem('fav', '[1]');
+    expect(await kv.getItem('fav')).toBe('[1]');
+    await kv.setItem('fav', '[1,2]');
+    expect(await kv.getItem('fav')).toBe('[1,2]');
+    await kv.removeItem('fav');
+    expect(await kv.getItem('fav')).toBeNull();
+  });
+
+  it('資料庫被鎖住時重試（前 2 次失敗仍寫入成功）', async () => {
+    const f = fakeDb(2);
+    const kv = createSqliteKv(async () => f.db, { sleep: noSleep, onGiveUp: () => undefined });
+    await kv.setItem('k', 'v');
+    expect(f.rows.get('k')).toBe('v');
+    expect(f.calls()).toBe(3);
+  });
+
+  it('重試用盡 → 放棄寫入並記錄，不丟錯（App 照常運作）', async () => {
+    const f = fakeDb(100);
+    const gaveUp: string[] = [];
+    const kv = createSqliteKv(async () => f.db, {
+      sleep: noSleep,
+      onGiveUp: (op, key) => void gaveUp.push(`${op}:${key}`),
+    });
+    await expect(kv.setItem('k', 'v')).resolves.toBeUndefined();
+    await expect(kv.getItem('k')).resolves.toBeNull();
+    expect(gaveUp).toEqual(['set:k', 'get:k']);
+    expect(f.calls()).toBe(8); // 每個操作 1 + 3 次重試
+  });
+
+  it('開啟失敗時下一次會重新開啟', async () => {
+    const f = fakeDb();
+    let opens = 0;
+    const kv = createSqliteKv(
+      async () => {
+        opens += 1;
+        if (opens === 1) throw new Error('無法開啟');
+        return f.db;
+      },
+      { sleep: noSleep },
+    );
+    await kv.setItem('k', 'v');
+    expect(opens).toBe(2);
+    expect(await kv.getItem('k')).toBe('v');
+  });
+});
+
+describe('createWebStorageKv（localStorage）', () => {
+  it('一般讀寫', async () => {
+    const m = new Map<string, string>();
+    const kv = createWebStorageKv(() => ({
+      getItem: (k) => m.get(k) ?? null,
+      setItem: (k, v) => void m.set(k, v),
+      removeItem: (k) => void m.delete(k),
+    }));
+    await kv.setItem('a', '1');
+    expect(await kv.getItem('a')).toBe('1');
+    await kv.removeItem('a');
+    expect(await kv.getItem('a')).toBeNull();
+  });
+
+  it('localStorage 丟錯（私密瀏覽、容量滿）時不中斷', async () => {
+    const kv = createWebStorageKv(() => ({
+      getItem: () => {
+        throw new Error('SecurityError');
+      },
+      setItem: () => {
+        throw new Error('QuotaExceededError');
+      },
+      removeItem: () => {
+        throw new Error('SecurityError');
+      },
+    }));
+    await expect(kv.setItem('a', '1')).resolves.toBeUndefined();
+    await expect(kv.getItem('a')).resolves.toBeNull();
+    await expect(kv.removeItem('a')).resolves.toBeUndefined();
+  });
+
+  it('沒有 localStorage 時回傳 null', async () => {
+    const kv = createWebStorageKv(() => null);
+    expect(await kv.getItem('a')).toBeNull();
+    const throwing = createWebStorageKv(() => {
+      throw new Error('blocked');
+    });
+    expect(await throwing.getItem('a')).toBeNull();
+  });
+});
+
+describe('平台實作（jest 以記憶體版 expo-sqlite 代替）', () => {
+  it('原生 kv（expo-sqlite mock）可讀寫', async () => {
+    await kvStorage.setItem('native-key', 'v1');
+    expect(await kvStorage.getItem('native-key')).toBe('v1');
+  });
+
+  it('網頁 kv 在沒有 localStorage 的環境回傳 null、不丟錯', async () => {
+    await expect(webKv.setItem('k', 'v')).resolves.toBeUndefined();
+    const v = await webKv.getItem('k');
+    expect(v === null || v === 'v').toBe(true);
+  });
+});

@@ -1,0 +1,146 @@
+/**
+ * 攤位費模組：每個方案 → 組成項目表；押金與抽成另列；
+ * 每營業日估算＋假設說明（月租 ÷ 依營業時段推算的每月營業日）；
+ * 最後固定顯示免責（不可關閉）。金額一律等寬數字（tabular-nums）。
+ */
+import {
+  Info,
+} from '@/components/common/icons';
+import { StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/components/common/AppText';
+import { Radius, Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import {
+  FEE_COMPONENT_LABEL,
+  formatComponentAmount,
+  formatDailyEstimate,
+  summarizeFeePlan,
+} from '@/lib/fee';
+import { formatDate } from '@/lib/datetime';
+import { formatDateTw } from '@/lib/freshness';
+import type { GoodsScope, Recurrence, StallFeeComponent, StallFeePlan } from '@/types/domain';
+
+import { CredibilityBadge } from './CredibilityBadge';
+import { Disclaimer } from './Disclaimer';
+
+const GOODS_SCOPE_LABEL: Record<GoodsScope, string> = {
+  any: '不限品項',
+  food: '食品攤',
+  non_food: '非食品攤',
+  drink: '飲料攤',
+  other: '其他',
+};
+
+function FeeRow({ c }: { c: StallFeeComponent }) {
+  const { colors } = useAppTheme();
+  return (
+    <View style={[styles.row, { borderBottomColor: colors.border }]}>
+      <View style={styles.rowLabel}>
+        <AppText variant="body">{FEE_COMPONENT_LABEL[c.component]}</AppText>
+        {c.note || c.refundable ? (
+          <AppText variant="caption" color="textSecondary">
+            {[c.refundable ? '可退還' : null, c.note].filter(Boolean).join('・')}
+          </AppText>
+        ) : null}
+      </View>
+      <AppText variant="bodyStrong" color="accentText" tabular style={styles.amount}>
+        {formatComponentAmount(c)}
+      </AppText>
+    </View>
+  );
+}
+
+function Group({ title, items }: { title: string; items: StallFeeComponent[] }) {
+  if (items.length === 0) return null;
+  return (
+    <View style={styles.group}>
+      <AppText variant="captionStrong" color="textSecondary">
+        {title}
+      </AppText>
+      {items.map((c) => (
+        <FeeRow key={c.id} c={c} />
+      ))}
+    </View>
+  );
+}
+
+export function FeePlanCard({ plan, recurrences }: { plan: StallFeePlan; recurrences: Recurrence[] }) {
+  const { colors } = useAppTheme();
+  const s = summarizeFeePlan(plan, recurrences);
+  const size =
+    plan.stallWidthM && plan.stallDepthM ? `${plan.stallWidthM}×${plan.stallDepthM} 公尺` : null;
+  return (
+    <View style={[styles.plan, { borderColor: colors.border, backgroundColor: colors.background }]}>
+      <AppText variant="heading">{plan.planLabel}</AppText>
+      <AppText variant="caption" color="textSecondary">
+        {[GOODS_SCOPE_LABEL[plan.goodsScope], size, plan.sizeNote, plan.validFrom ? `${formatDate(plan.validFrom)} 起適用` : null]
+          .filter(Boolean)
+          .join('・')}
+      </AppText>
+
+      <Group title="定期費用" items={[...s.rentComponents, ...s.otherComponents]} />
+      <Group title="押金／保證金（另列）" items={s.deposits} />
+      <Group title="抽成（另列）" items={s.commissions} />
+      <Group title="一次性費用" items={s.oneTimeFees} />
+
+      <View style={[styles.estimate, { backgroundColor: colors.warningBg }]}>
+        <AppText variant="captionStrong" color="warningText">
+          每營業日固定成本估算
+        </AppText>
+        <AppText variant="heading" color="warningText" tabular>
+          {formatDailyEstimate(s.dailyEstimate)}
+        </AppText>
+        {s.assumptions.map((a) => (
+          <View key={a} style={styles.assumption}>
+            <Info size={14} color={colors.warningText} />
+            <AppText variant="caption" color="warningText" style={styles.flex}>
+              {a}
+            </AppText>
+          </View>
+        ))}
+      </View>
+
+      <CredibilityBadge level={plan.verificationLevel} verifiedAt={plan.verifiedAt} factType="stall_fee" />
+      <AppText variant="caption" color="textSecondary" tabular>
+        來源：{plan.source?.title ?? '未提供'}
+        {plan.verifiedAt ? `・確認日期 ${formatDateTw(plan.verifiedAt)}` : ''}
+        {plan.observedAt ? `・觀察日期 ${formatDate(plan.observedAt)}` : ''}
+      </AppText>
+    </View>
+  );
+}
+
+export function FeeModule({ plans, recurrences }: { plans: StallFeePlan[]; recurrences: Recurrence[] }) {
+  return (
+    <View style={styles.list}>
+      {plans.length === 0 ? (
+        <AppText variant="body" color="textSecondary">
+          尚無攤位費資料。知道收費方式嗎？歡迎到「投稿」分頁提供。
+        </AppText>
+      ) : null}
+      {plans.map((p) => (
+        <FeePlanCard key={p.id} plan={p} recurrences={recurrences} />
+      ))}
+      <Disclaimer />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { gap: Spacing.md },
+  plan: { borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md, gap: Spacing.sm },
+  group: { gap: 2 },
+  row: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: Spacing.sm,
+    paddingVertical: Spacing.sm,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  rowLabel: { flex: 1, gap: 2 },
+  amount: { textAlign: 'right', flexShrink: 1, maxWidth: '60%' },
+  estimate: { borderRadius: Radius.sm, padding: Spacing.md, gap: Spacing.xs },
+  assumption: { flexDirection: 'row', gap: Spacing.xs, alignItems: 'flex-start' },
+  flex: { flex: 1 },
+});

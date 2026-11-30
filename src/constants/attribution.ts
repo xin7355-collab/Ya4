@@ -16,6 +16,16 @@ export const OGDL_LICENSE_URL = 'https://data.gov.tw/license';
 
 export const DISCLAIMER_SHORT = '資訊僅供參考，實際以主辦／管理單位公告為準。';
 
+/**
+ * 攤位費與招商區塊固定顯示（不可關閉；CLAUDE.md §8、APP_SPEC §6.3、DESIGN §5.5）。
+ * 逐字使用，不要改寫。
+ */
+export const DISCLAIMER_FEE_RECRUITMENT =
+  '資訊僅供參考，擺攤前請向主管機關或管理單位確認。本平台不經手報名與金流，請勿先匯款。';
+
+/** 合法性未查證時，詳情頁徽章下方的說明（DESIGN §5.7） */
+export const LEGAL_UNKNOWN_NOTICE = '此地點的合法性尚未查證，擺攤前請先向主管機關確認。';
+
 export const DISCLAIMER_FULL = [
   '本 App 彙整公有市場、夜市、商圈與活動招商等公開資訊，協助攤販尋找合法的擺攤機會。',
   '所有營業時間、攤位費與招商資訊僅供參考，實際以主辦／管理單位公告為準；資料可能因時間而變動，請留意每筆資料的「確認日期」與可信度標籤。',

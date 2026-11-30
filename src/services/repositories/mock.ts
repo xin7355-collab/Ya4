@@ -6,14 +6,20 @@
 import { GOODS_BY_CODE } from '@/data/demo/goods';
 import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
-import { computeFreshness } from '@/lib/freshness';
-import { haversineMeters } from '@/lib/geo';
-import { matchRank, normalizeZh } from '@/lib/normalizeZh';
+import { taipeiToday } from '@/lib/datetime';
 import { summarizeFeePlan } from '@/lib/fee';
+import { findVenues } from '@/lib/findVenues';
+import { computeFreshness } from '@/lib/freshness';
+import { haversineMeters, roundCoord } from '@/lib/geo';
+import { matchRank, normalizeZh } from '@/lib/normalizeZh';
+import { venueRecruitmentStatus } from '@/lib/recruitment';
 import type {
   BBox,
   CountyVenueCount,
   DistrictVenueCount,
+  FindVenuesFilters,
+  FindVenuesPage,
+  FoundVenue,
   GoodsCategory,
   NearbyVenue,
   SearchResult,
@@ -67,17 +73,18 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
   const district = getDistrict(v.districtCode);
   const countyCode = v.districtCode.slice(0, 5);
   const county = getCounty(countyCode);
-  const today = now.toISOString().slice(0, 10);
+  // 「今天」一律以台灣時間計算（不用 toISOString 的 UTC 日期）
+  const today = taipeiToday(now);
   const sessionTypes = Array.from(new Set(v.sessions.map((s) => s.sessionType)));
   const goods = v.goods
     .map((code) => GOODS_BY_CODE.get(code))
     .filter((g): g is GoodsCategory => Boolean(g));
-  const openRecruitment = v.recruitments[0]?.status ?? null;
   return {
     id: v.id,
     shortId: v.shortId,
     name: v.name,
     venueKind: v.venueKind,
+    legalBasis: v.legalBasis,
     status: 'published',
     isDemo: true,
     countyCode,
@@ -89,7 +96,7 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     lat: v.lat,
     sessionTypes,
     ...rentRange(v.feePlans, today),
-    recruitmentStatus: openRecruitment,
+    recruitmentStatus: venueRecruitmentStatus(v.recruitments),
     verificationLevel: v.verificationLevel,
     verifiedAt: v.verifiedAt,
     freshness: computeFreshness(v.verifiedAt, 'venue_core', now),
@@ -113,6 +120,7 @@ export function toCard(d: VenueDetail): VenueCard {
     shortId: d.shortId,
     name: d.name,
     venueKind: d.venueKind,
+    legalBasis: d.legalBasis,
     status: d.status,
     isDemo: d.isDemo,
     countyCode: d.countyCode,
@@ -139,6 +147,7 @@ function toPin(d: VenueDetail): VenuePin {
     shortId: d.shortId,
     name: d.name,
     venueKind: d.venueKind,
+    legalBasis: d.legalBasis,
     lng: d.lng,
     lat: d.lat,
     sessionTypes: d.sessionTypes,
@@ -252,8 +261,11 @@ export class MockVenueRepository implements VenueRepository {
     opts?: NearbyOptions,
   ): Promise<NearbyVenue[]> {
     await sleep(this.latencyMs, opts?.signal);
+    // 與 Supabase 版相同：座標先四捨五入到小數 3 位
+    const qLng = roundCoord(lng);
+    const qLat = roundCoord(lat);
     return this.all()
-      .map((v) => ({ ...toPin(v), distanceM: Math.round(haversineMeters(lng, lat, v.lng, v.lat)) }))
+      .map((v) => ({ ...toPin(v), distanceM: Math.round(haversineMeters(qLng, qLat, v.lng, v.lat)) }))
       .filter((v) => v.distanceM <= radiusM)
       .sort((a, b) => a.distanceM - b.distanceM)
       .slice(0, opts?.limit ?? 50);
@@ -304,5 +316,14 @@ export class MockVenueRepository implements VenueRepository {
       .filter((r) => r.verifiedAt)
       .sort((a, b) => (b.verifiedAt ?? '').localeCompare(a.verifiedAt ?? ''))
       .slice(0, limit);
+  }
+
+  async findVenues(
+    filters: FindVenuesFilters,
+    page?: FindVenuesPage,
+    opts?: RequestOptions,
+  ): Promise<FoundVenue[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    return findVenues(this.all(), filters, page, this.now());
   }
 }

@@ -1,0 +1,64 @@
+/**
+ * Lucide 圖示集中出口。
+ *
+ * 一律從 `lucide-react-native/icons/<名稱>` 逐一匯入：Metro 不做 tree-shaking，
+ * 從套件根目錄匯入會把 1,700+ 個圖示全部打包，拖慢冷啟動。
+ * 新增圖示時在這裡加一行，畫面一律 `import { X } from '@/components/common/icons'`。
+ */
+export type { LucideIcon, LucideProps } from 'lucide-react-native';
+
+export { default as BadgeCheck } from 'lucide-react-native/icons/badge-check';
+export { default as Ban } from 'lucide-react-native/icons/ban';
+export { default as Bookmark } from 'lucide-react-native/icons/bookmark';
+export { default as BookmarkCheck } from 'lucide-react-native/icons/bookmark-check';
+export { default as Building2 } from 'lucide-react-native/icons/building-complex';
+export { default as CalendarClock } from 'lucide-react-native/icons/calendar-clock';
+export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
+export { default as Check } from 'lucide-react-native/icons/check';
+export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
+export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
+export { default as CircleAlert } from 'lucide-react-native/icons/circle-exclamation-point';
+export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
+export { default as CircleHelp } from 'lucide-react-native/icons/circle-question-mark';
+export { default as CirclePlus } from 'lucide-react-native/icons/circle-plus';
+export { default as ClipboardList } from 'lucide-react-native/icons/clipboard-list';
+export { default as Clock } from 'lucide-react-native/icons/clock';
+export { default as Compass } from 'lucide-react-native/icons/compass';
+export { default as Construction } from 'lucide-react-native/icons/construction';
+export { default as Database } from 'lucide-react-native/icons/database';
+export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
+export { default as Flag } from 'lucide-react-native/icons/flag';
+export { default as Globe } from 'lucide-react-native/icons/globe';
+export { default as Inbox } from 'lucide-react-native/icons/inbox';
+export { default as Info } from 'lucide-react-native/icons/info';
+export { default as Landmark } from 'lucide-react-native/icons/landmark';
+export { default as List } from 'lucide-react-native/icons/list';
+export { default as ListFilter } from 'lucide-react-native/icons/list-filter';
+export { default as LocateFixed } from 'lucide-react-native/icons/locate-fixed';
+export { default as MapIcon } from 'lucide-react-native/icons/map';
+export { default as MapPin } from 'lucide-react-native/icons/map-pin';
+export { default as MapPinned } from 'lucide-react-native/icons/map-pinned';
+export { default as MapPinOff } from 'lucide-react-native/icons/map-pin-off';
+export { default as Megaphone } from 'lucide-react-native/icons/megaphone';
+export { default as MoonStar } from 'lucide-react-native/icons/moon-star';
+export { default as Navigation } from 'lucide-react-native/icons/navigation';
+export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
+export { default as Scale } from 'lucide-react-native/icons/scale';
+export { default as Search } from 'lucide-react-native/icons/search';
+export { default as ShieldAlert } from 'lucide-react-native/icons/shield-exclamation-point';
+export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check';
+export { default as ShieldQuestion } from 'lucide-react-native/icons/shield-question-mark';
+export { default as ShoppingBag } from 'lucide-react-native/icons/shopping-bag';
+export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-horizontal';
+export { default as Store } from 'lucide-react-native/icons/store';
+export { default as Sun } from 'lucide-react-native/icons/sun';
+export { default as Sunrise } from 'lucide-react-native/icons/sunrise';
+export { default as Sunset } from 'lucide-react-native/icons/sunset';
+export { default as Tent } from 'lucide-react-native/icons/tent';
+export { default as Trash2 } from 'lucide-react-native/icons/trash';
+export { default as TreePalm } from 'lucide-react-native/icons/tree-palm';
+export { default as TriangleAlert } from 'lucide-react-native/icons/triangle-alert';
+export { default as User } from 'lucide-react-native/icons/user';
+export { default as Wallet } from 'lucide-react-native/icons/wallet';
+export { default as Wrench } from 'lucide-react-native/icons/wrench';
+export { default as X } from 'lucide-react-native/icons/x';

@@ -1,0 +1,51 @@
+/**
+ * Supabase client（只在設定了 EXPO_PUBLIC_SUPABASE_URL 與 EXPO_PUBLIC_SUPABASE_ANON_KEY 時建立）。
+ *
+ * - 兩個值都是「可公開」的（anon/publishable key 設計上就公開，資料安全靠 RLS）
+ * - service_role / secret key 永遠不可出現在前端或 repo
+ * - 必須用 `process.env.EXPO_PUBLIC_*` 直接存取，Expo 才會在建置時內嵌
+ *
+ * 登入（ADR-0004）：
+ * - auth.flowType = 'pkce'（OAuth／magic link 一律 PKCE，不用 implicit flow）
+ * - P1 一般使用者免登入，全部以 anon 讀取；登入 session 只對管理員有意義
+ * - P1b 才加 Sign in with Apple，session 改存 LargeSecureStore（expo-secure-store 加密金鑰＋
+ *   加密後的 session），屆時再開 persistSession；**不可**把 session 存進快取用的 SQLite kv 或 AsyncStorage
+ */
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { AppState, Platform } from 'react-native';
+
+const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
+const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+
+export const isSupabaseConfigured = SUPABASE_URL.length > 0 && SUPABASE_ANON_KEY.length > 0;
+
+let client: SupabaseClient | null = null;
+let appStateBound = false;
+
+/** 取得 Supabase client；未設定環境變數時回傳 null（App 改用示意資料） */
+export function getSupabase(): SupabaseClient | null {
+  if (!isSupabaseConfigured) return null;
+  if (!client) {
+    client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      auth: {
+        flowType: 'pkce',
+        // P1 沒有一般使用者登入：不持久化 session（P1b 換成 LargeSecureStore 後再開）
+        persistSession: false,
+        autoRefreshToken: true,
+        detectSessionInUrl: false,
+      },
+    });
+    bindAutoRefresh(client);
+  }
+  return client;
+}
+
+/** App 回到前景才自動更新 token（Supabase 對 React Native 的建議做法） */
+function bindAutoRefresh(c: SupabaseClient) {
+  if (appStateBound || Platform.OS === 'web') return;
+  appStateBound = true;
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active') c.auth.startAutoRefresh();
+    else c.auth.stopAutoRefresh();
+  });
+}

@@ -1,0 +1,204 @@
+/**
+ * 找攤位（APP_SPEC §4.5；檔名沿用 explore）：攤販的主力工具。
+ * 回答「哪天、多遠、多少錢、能不能擺我的品項、有沒有在招商」。
+ *
+ * - 資料：findVenues(filters) ← DB find_venues（query key 'find-venues'＋正規化條件）
+ * - 每頁 20 筆，捲到底（或按「載入更多」）載下一頁；只顯示「已顯示 N 筆」，不顯示總數
+ * - 清單／地圖共用同一份結果，切換不重新查詢
+ * - 篩選狀態在 Zustand（不持久化）：切換分頁保留，重開 App 重設
+ * - P1 沒有距離條件時固定臺中市；預設排除合法性未查證
+ */
+import { FlashList } from '@shopify/flash-list';
+import { useRouter } from 'expo-router';
+import { useMemo, useState } from 'react';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { VenueCardItem } from '@/components/cards/VenueCardItem';
+import { AppText } from '@/components/common/AppText';
+import { DemoBadge } from '@/components/common/Badge';
+import { Button } from '@/components/common/Button';
+import { ListFilter } from '@/components/common/icons';
+import { ListSkeleton } from '@/components/common/Skeleton';
+import { EmptyState, ErrorState } from '@/components/common/StateViews';
+import { FindFilterBar } from '@/components/find/FindFilterBar';
+import { VenueMap } from '@/components/map/VenueMap';
+import { DEMO_NOTICE } from '@/constants/attribution';
+import { PILOT_COUNTY_CODE } from '@/constants/regions';
+import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { toFindFilters } from '@/features/find/filters';
+import { useFindLocation } from '@/features/find/useFindLocation';
+import { getCounty } from '@/features/map/adminAreas';
+import { useFindVenues } from '@/features/venues/hooks';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { dataMode } from '@/services/repositories';
+import { useFindStore } from '@/store/find';
+import type { FoundVenue } from '@/types/domain';
+
+const NOTES = [
+  '設定攤費上限時，未提供或無法換算攤費的場地不會出現。',
+  '農曆或不定期營業的場地不列入星期篩選。',
+  '預設不顯示合法性未查證的場地。',
+];
+
+const PILOT = getCounty(PILOT_COUNTY_CODE);
+
+export default function FindScreen() {
+  const router = useRouter();
+  const { colors } = useAppTheme();
+  const filters = useFindStore((s) => s.filters);
+  const setFilter = useFindStore((s) => s.setFilter);
+  const clearAll = useFindStore((s) => s.clearAll);
+  const relax = useFindStore((s) => s.relax);
+  const viewMode = useFindStore((s) => s.viewMode);
+  const setViewMode = useFindStore((s) => s.setViewMode);
+  const location = useFindLocation();
+  const [mapHeight, setMapHeight] = useState(0);
+
+  const query = useMemo(() => toFindFilters(filters, { coords: location.coords }), [filters, location.coords]);
+  const result = useFindVenues(query);
+  const venues = result.venues;
+  const byDistance = result.filters.near !== null;
+  const scope = result.filters.radiusKm ? `${result.filters.radiusKm} 公里內` : '臺中市（試點）';
+  const statusText = result.isPending
+    ? '搜尋中…'
+    : `${scope}・依${byDistance ? '距離' : '名稱'}排序・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`;
+
+  const openVenue = (id: string) => router.push({ pathname: '/venue/[id]', params: { id } });
+
+  const header = (
+    <View style={styles.listHeader}>
+      <AppText variant="caption" color="textSecondary" tabular accessibilityLiveRegion="polite">
+        {statusText}
+      </AppText>
+      {venues.some((v) => v.isDemo) ? (
+        <View style={[styles.notice, { backgroundColor: colors.warningBg }]}>
+          <AppText variant="caption" color="warningText">
+            {DEMO_NOTICE}
+          </AppText>
+        </View>
+      ) : null}
+      {result.isFetching && !result.isPending && !result.isFetchingNextPage ? (
+        <AppText variant="caption" color="textSecondary">
+          更新中…
+        </AppText>
+      ) : null}
+    </View>
+  );
+
+  const footer = (
+    <View style={styles.footer}>
+      {result.isFetchingNextPage ? <ActivityIndicator color={colors.tint} accessibilityLabel="載入中" /> : null}
+      {result.hasNextPage && !result.isFetchingNextPage ? (
+        <Button label="載入更多" variant="outline" onPress={() => result.fetchNextPage()} />
+      ) : null}
+      {venues.length > 0
+        ? NOTES.map((n) => (
+            <AppText key={n} variant="caption" color="textSecondary">
+              ・{n}
+            </AppText>
+          ))
+        : null}
+    </View>
+  );
+
+  const empty = result.isPending ? (
+    <ListSkeleton rows={4} />
+  ) : result.isError ? (
+    <ErrorState onRetry={() => result.refetch()} />
+  ) : (
+    <EmptyState
+      icon={ListFilter}
+      title="沒有符合條件的場地"
+      message="試著放寬一個條件。目前只收錄臺中市。"
+      action={<Button label="放寬條件" onPress={relax} />}
+    />
+  );
+
+  const mapCenter = location.coords ?? {
+    lng: PILOT?.centroid[0] ?? 120.68,
+    lat: PILOT?.centroid[1] ?? 24.15,
+  };
+
+  return (
+    <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
+      <View style={styles.titleRow}>
+        <View style={styles.flex}>
+          <AppText variant="display" accessibilityRole="header">
+            找攤位
+          </AppText>
+          <AppText variant="caption" color="textSecondary">
+            依星期、距離、攤位費、類別與招商狀態篩選
+          </AppText>
+        </View>
+        {dataMode === 'mock' ? <DemoBadge /> : null}
+      </View>
+
+      <View style={styles.flex}>
+        {viewMode === 'list' ? (
+          <FlashList<FoundVenue>
+            data={venues}
+            keyExtractor={(v) => v.id}
+            renderItem={({ item }) => (
+              <View style={styles.item}>
+                <VenueCardItem venue={item} onPress={() => openVenue(item.id)} />
+              </View>
+            )}
+            ListHeaderComponent={header}
+            ListFooterComponent={footer}
+            ListEmptyComponent={empty}
+            onEndReached={() => {
+              if (result.hasNextPage && !result.isFetchingNextPage) void result.fetchNextPage();
+            }}
+            onEndReachedThreshold={0.5}
+            contentContainerStyle={styles.listContent}
+          />
+        ) : Platform.OS === 'web' ? (
+          <ScrollView contentContainerStyle={styles.mapScroll}>
+            <VenueMap venues={venues} center={mapCenter} height={360} onSelectVenue={openVenue} />
+          </ScrollView>
+        ) : (
+          <View style={styles.mapBox} onLayout={(e) => setMapHeight(e.nativeEvent.layout.height)}>
+            {mapHeight > 0 ? (
+              <VenueMap venues={venues} center={mapCenter} height={mapHeight} onSelectVenue={openVenue} />
+            ) : null}
+          </View>
+        )}
+      </View>
+
+      <FindFilterBar
+        filters={filters}
+        setFilter={setFilter}
+        clearAll={clearAll}
+        location={location}
+        viewMode={viewMode}
+        onViewMode={setViewMode}
+        // 清單模式的狀態文字已在清單頂端；地圖模式才放在操作列
+        statusText={viewMode === 'map' ? statusText : null}
+      />
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  flex: { flex: 1 },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.sm,
+    paddingHorizontal: Spacing.lg,
+    paddingTop: Spacing.sm,
+    paddingBottom: Spacing.sm,
+    width: '100%',
+    maxWidth: MaxContentWidth,
+    alignSelf: 'center',
+  },
+  listContent: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
+  listHeader: { gap: Spacing.sm, paddingBottom: Spacing.sm, maxWidth: MaxContentWidth, width: '100%', alignSelf: 'center' },
+  notice: { borderRadius: Radius.sm, padding: Spacing.md },
+  item: { paddingBottom: Spacing.md, maxWidth: MaxContentWidth, width: '100%', alignSelf: 'center' },
+  footer: { gap: Spacing.sm, paddingTop: Spacing.xs, maxWidth: MaxContentWidth, width: '100%', alignSelf: 'center' },
+  mapScroll: { padding: Spacing.lg },
+  mapBox: { flex: 1, paddingHorizontal: Spacing.lg, paddingBottom: Spacing.sm },
+});

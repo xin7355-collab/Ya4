@@ -21,6 +21,34 @@ export function formatDistance(m: number): string {
   return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} 公里`;
 }
 
+/**
+ * 送往伺服器的使用者座標一律四捨五入到小數 3 位（約 100 公尺），query key 用同一個值
+ * （CLAUDE.md §6、ADR-0006 §6：精確位置不進伺服器 log）。
+ */
+export const COORD_DECIMALS = 3;
+
+export function roundCoord(n: number, decimals = COORD_DECIMALS): number {
+  const f = 10 ** decimals;
+  // 加 Number.EPSILON 修正 1.0005 這類浮點邊界；-0 一律回傳 0
+  const r = Math.round((n + Math.sign(n) * Number.EPSILON) * f) / f;
+  return r === 0 ? 0 : r;
+}
+
+export function roundLngLat<T extends { lng: number; lat: number }>(p: T): { lng: number; lat: number } {
+  return { lng: roundCoord(p.lng), lat: roundCoord(p.lat) };
+}
+
+/**
+ * bbox 量化（ADR-0006 §5：小數 2 位，約 1 公里）：相近範圍共用快取與查詢鍵。
+ * 往外取整（min 無條件捨去、max 無條件進位），量化後的範圍一定涵蓋原本的可視範圍。
+ */
+export function quantizeBBox(b: BBox, decimals = 2): BBox {
+  const f = 10 ** decimals;
+  const down = (n: number) => Math.floor(n * f + 1e-9) / f;
+  const up = (n: number) => Math.ceil(n * f - 1e-9) / f;
+  return { minLng: down(b.minLng), minLat: down(b.minLat), maxLng: up(b.maxLng), maxLat: up(b.maxLat) };
+}
+
 /** 地圖區域（中心＋經緯度跨度）→ bbox；經緯度取到小數 4 位，避免查詢鍵過度細碎 */
 export function regionToBBox(r: {
   latitude: number;

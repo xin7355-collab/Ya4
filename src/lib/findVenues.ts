@@ -1,0 +1,258 @@
+/**
+ * 「找攤位」篩選（純函式）：MockVenueRepository 用它模擬 DB `public.find_venues`，
+ * 規則必須與 SQL 一致（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」）。
+ *
+ * 規則（brief-addendum A9）：
+ * - 只回 published 場地；預設排除合法性 unknown（includeUnknownLegal 才納入）
+ * - 星期：weekly 的 byday 含該日、daily 且 except_byday 不含該日；農曆／不定期一律不符合
+ *   （closes_next_day 不影響：凌晨收攤仍算「開市那一天」）
+ * - 時段類型與星期要落在**同一個時段**（避免「早市每天、夜市只有週六」被誤判週一有夜市）
+ * - 時段只看尚未結束者（valid_during 上界 > 今天，與 v_venue_cards.session_types 相同）
+ * - 攤位費上限：用每營業日估算的最低值（各目前有效方案取最小）；設定上限時，無法估算者排除
+ * - 可擺類別：場地的分類代碼或其父分類代碼命中任一所選代碼
+ * - 只看招商中：open 或 always_open
+ * - 有座標時依距離（haversine）排序、可設半徑；否則依名稱（字碼順序）；最後以 id 穩定排序
+ * - limit 預設 20、上限 50
+ */
+import { summarizeFeePlan } from '@/lib/fee';
+import { taipeiToday } from '@/lib/datetime';
+import { haversineMeters, roundLngLat } from '@/lib/geo';
+import { isRecruiting, venueRecruitmentStatus } from '@/lib/recruitment';
+import { isSessionValidOn, operatesOnWeekday, toTaipeiClock, weekdaysOf } from '@/lib/schedule';
+import type {
+  FindVenuesFilters,
+  FindVenuesPage,
+  FoundVenue,
+  Freshness,
+  GoodsCategory,
+  IsoWeekday,
+  LegalBasis,
+  Recruitment,
+  RecruitmentStatus,
+  SessionType,
+  StallFeePlan,
+  VenueKind,
+  VenueSession,
+  VenueStatus,
+  VerificationLevel,
+} from '@/types/domain';
+
+export const FIND_PAGE_SIZE = 20;
+export const FIND_MAX_LIMIT = 50;
+
+/** DB enum session_type 的宣告順序（array_agg(distinct … order by session_type) 的結果順序） */
+export const SESSION_TYPE_ENUM_ORDER: readonly SessionType[] = [
+  'morning_market',
+  'evening_market',
+  'night_market',
+  'weekend_fair',
+  'temple_fair',
+  'daytime_market',
+  'other',
+];
+
+/** 正規化後的篩選條件：每個欄位都有值，可直接當 query key（相同條件＝相同 key） */
+export interface NormalizedFindFilters {
+  near: { lng: number; lat: number } | null;
+  radiusKm: number | null;
+  weekday: IsoWeekday | null;
+  sessionTypes: SessionType[] | null;
+  maxDailyFee: number | null;
+  goods: string[] | null;
+  recruitingOnly: boolean;
+  countyCode: string | null;
+  districtCode: string | null;
+  includeUnknownLegal: boolean;
+}
+
+const isFiniteNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
+
+export function normalizeFindFilters(f: FindVenuesFilters = {}): NormalizedFindFilters {
+  const near =
+    f.near && isFiniteNumber(f.near.lng) && isFiniteNumber(f.near.lat) ? roundLngLat(f.near) : null;
+  const radiusKm = near && isFiniteNumber(f.radiusKm) && f.radiusKm > 0 ? f.radiusKm : null;
+  const weekday =
+    isFiniteNumber(f.weekday) && Number.isInteger(f.weekday) && f.weekday >= 1 && f.weekday <= 7
+      ? (f.weekday as IsoWeekday)
+      : null;
+  const types = Array.from(new Set(f.sessionTypes ?? [])).filter((t) => SESSION_TYPE_ENUM_ORDER.includes(t));
+  types.sort((a, b) => SESSION_TYPE_ENUM_ORDER.indexOf(a) - SESSION_TYPE_ENUM_ORDER.indexOf(b));
+  const goods = Array.from(new Set((f.goods ?? []).filter((g) => typeof g === 'string' && g.length > 0))).sort();
+  const maxDailyFee = isFiniteNumber(f.maxDailyFee) && f.maxDailyFee >= 0 ? Math.floor(f.maxDailyFee) : null;
+  return {
+    near,
+    radiusKm,
+    weekday,
+    sessionTypes: types.length > 0 ? types : null,
+    maxDailyFee,
+    goods: goods.length > 0 ? goods : null,
+    recruitingOnly: f.recruitingOnly === true,
+    countyCode: f.countyCode || null,
+    districtCode: f.districtCode || null,
+    includeUnknownLegal: f.includeUnknownLegal === true,
+  };
+}
+
+export function normalizePage(page: FindVenuesPage = {}): { limit: number; offset: number } {
+  const rawLimit = isFiniteNumber(page.limit) ? Math.floor(page.limit) : FIND_PAGE_SIZE;
+  const limit = Math.min(FIND_MAX_LIMIT, Math.max(1, rawLimit));
+  const offset = isFiniteNumber(page.offset) ? Math.max(0, Math.floor(page.offset)) : 0;
+  return { limit, offset };
+}
+
+/** 「今天」的 ISO 星期（台灣時間，00:00 切換） */
+export function todayWeekday(now: Date = new Date()): IsoWeekday {
+  return toTaipeiClock(now).weekday;
+}
+
+/** findVenues 需要的場地資料（VenueDetail 即滿足） */
+export interface FindVenueSource {
+  id: string;
+  shortId: string | null;
+  name: string;
+  venueKind: VenueKind;
+  legalBasis: LegalBasis;
+  status: VenueStatus;
+  isDemo: boolean;
+  districtCode: string;
+  districtName: string;
+  countyCode: string;
+  countyName: string;
+  lng: number;
+  lat: number;
+  sessions: readonly Pick<VenueSession, 'sessionType' | 'recurrence' | 'validFrom' | 'validUntil'>[];
+  feePlans: readonly Pick<StallFeePlan, 'components' | 'validFrom' | 'validUntil'>[];
+  goods: readonly Pick<GoodsCategory, 'code' | 'parentCode'>[];
+  recruitments: readonly Pick<Recruitment, 'status'>[];
+  verificationLevel: VerificationLevel;
+  verifiedAt: string | null;
+  freshness: Freshness;
+}
+
+/** 時段尚未結束（上界不含；null＝不限）——與 v_venue_cards.session_types 相同 */
+function sessionNotEnded(s: Pick<VenueSession, 'validUntil'>, today: string): boolean {
+  return !s.validUntil || s.validUntil > today;
+}
+
+function planValidOn(p: Pick<StallFeePlan, 'validFrom' | 'validUntil'>, today: string): boolean {
+  return (!p.validFrom || p.validFrom <= today) && (!p.validUntil || today < p.validUntil);
+}
+
+/**
+ * 場地層級的每營業日攤位費：目前有效方案各自估算（src/lib/fee.ts，與詳情頁同一套），
+ * 取最低的 min 與最高的 max；任何方案有抽成即 hasCommission。
+ */
+export function venueDailyFee(
+  plans: FindVenueSource['feePlans'],
+  sessions: FindVenueSource['sessions'],
+  today: string,
+): { min: number | null; max: number | null; hasCommission: boolean } {
+  const recurrences = sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
+  let min: number | null = null;
+  let max: number | null = null;
+  let hasCommission = false;
+  for (const p of plans) {
+    if (!planValidOn(p, today)) continue;
+    const s = summarizeFeePlan(p, recurrences);
+    if (s.commissions.length > 0) hasCommission = true;
+    if (!s.dailyEstimate) continue;
+    min = min == null ? s.dailyEstimate.min : Math.min(min, s.dailyEstimate.min);
+    max = max == null ? s.dailyEstimate.max : Math.max(max, s.dailyEstimate.max);
+  }
+  return { min, max, hasCommission };
+}
+
+/** 字碼順序比較（與 PostgreSQL C collation 一致；不依賴執行環境的中文排序表） */
+function compareCodePoint(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+export function findVenues(
+  source: readonly FindVenueSource[],
+  filters: FindVenuesFilters | NormalizedFindFilters,
+  page: FindVenuesPage = {},
+  now: Date = new Date(),
+): FoundVenue[] {
+  const f = normalizeFindFilters(filters);
+  const { limit, offset } = normalizePage(page);
+  const today = taipeiToday(now);
+  const rows: FoundVenue[] = [];
+
+  for (const v of source) {
+    if (v.status !== 'published') continue;
+    if (!f.includeUnknownLegal && v.legalBasis === 'unknown') continue;
+    if (f.countyCode && v.countyCode !== f.countyCode) continue;
+    if (f.districtCode && v.districtCode !== f.districtCode) continue;
+
+    const active = v.sessions.filter((s) => sessionNotEnded(s, today));
+    if (f.sessionTypes || f.weekday) {
+      const types = f.sessionTypes;
+      const day = f.weekday;
+      const ok = active.some(
+        (s) =>
+          (!types || types.includes(s.sessionType)) &&
+          (!day || operatesOnWeekday(s.recurrence, day) === true),
+      );
+      if (!ok) continue;
+    }
+
+    const fee = venueDailyFee(v.feePlans, v.sessions, today);
+    if (f.maxDailyFee != null && (fee.min == null || fee.min > f.maxDailyFee)) continue;
+
+    if (f.goods) {
+      const wanted = f.goods;
+      const ok = v.goods.some(
+        (g) => wanted.includes(g.code) || (g.parentCode != null && wanted.includes(g.parentCode)),
+      );
+      if (!ok) continue;
+    }
+
+    const recruitmentStatus: RecruitmentStatus | null = venueRecruitmentStatus(v.recruitments);
+    if (f.recruitingOnly && !isRecruiting(recruitmentStatus)) continue;
+
+    let distanceM: number | null = null;
+    if (f.near) {
+      distanceM = Math.round(haversineMeters(f.near.lng, f.near.lat, v.lng, v.lat));
+      if (f.radiusKm != null && distanceM > f.radiusKm * 1000) continue;
+    }
+
+    const sessionTypes = SESSION_TYPE_ENUM_ORDER.filter((t) => active.some((s) => s.sessionType === t));
+    const weekdays = new Set<IsoWeekday>();
+    for (const s of active) weekdaysOf(s.recurrence)?.forEach((d) => weekdays.add(d));
+
+    rows.push({
+      id: v.id,
+      shortId: v.shortId,
+      name: v.name,
+      venueKind: v.venueKind,
+      legalBasis: v.legalBasis,
+      districtCode: v.districtCode,
+      districtName: v.districtName,
+      countyCode: v.countyCode,
+      countyName: v.countyName,
+      lng: v.lng,
+      lat: v.lat,
+      distanceM,
+      sessionTypes,
+      weekdays: Array.from(weekdays).sort((a, b) => a - b),
+      dailyFeeMin: fee.min,
+      dailyFeeMax: fee.max,
+      hasCommission: fee.hasCommission,
+      recruitmentStatus,
+      verificationLevel: v.verificationLevel,
+      verifiedAt: v.verifiedAt,
+      freshness: v.freshness,
+      isDemo: v.isDemo,
+    });
+  }
+
+  rows.sort((a, b) => {
+    if (f.near) {
+      const d = (a.distanceM ?? 0) - (b.distanceM ?? 0);
+      if (d !== 0) return d;
+    }
+    return compareCodePoint(a.name, b.name) || compareCodePoint(a.id, b.id);
+  });
+
+  return rows.slice(offset, offset + limit);
+}

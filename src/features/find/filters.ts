@@ -1,0 +1,106 @@
+/**
+ * 找攤位：畫面上的篩選狀態（chip）→ find_venues 條件（純函式，可測）。
+ *
+ * - 「今天」依台灣時間換算成 ISO 星期（00:00 切換）
+ * - 時段 chip 的「其他」＝假日市集、廟會、日間市場、其他（與區域頁分類磚相同）
+ * - 距離只在有座標時生效；P1 沒有距離條件時固定臺中市（試點）
+ * - 未選＝不限
+ */
+import { PILOT_COUNTY_CODE } from '@/constants/regions';
+import { formatThousands } from '@/lib/fee';
+import { todayWeekday } from '@/lib/findVenues';
+import { WEEKDAY_ZH } from '@/lib/schedule';
+import type { FindVenuesFilters, IsoWeekday, SessionType } from '@/types/domain';
+
+export type DayChoice = 'today' | IsoWeekday;
+export type SessionTile = 'morning_market' | 'evening_market' | 'night_market' | 'other';
+
+/** 畫面上的篩選狀態（不持久化：切換分頁保留，重開 App 重設） */
+export interface FindUiFilters {
+  day: DayChoice | null;
+  radiusKm: number | null;
+  maxDailyFee: number | null;
+  /** goods_categories 第一層代碼 */
+  goods: string[];
+  sessionTiles: SessionTile[];
+  recruitingOnly: boolean;
+  includeUnknownLegal: boolean;
+}
+
+export type FindFilterKey = keyof FindUiFilters;
+
+export const DEFAULT_FIND_FILTERS: FindUiFilters = {
+  day: null,
+  radiusKm: null,
+  maxDailyFee: null,
+  goods: [],
+  sessionTiles: [],
+  recruitingOnly: false,
+  includeUnknownLegal: false,
+};
+
+export const DISTANCE_OPTIONS_KM = [5, 15, 30, 50] as const;
+export const MAX_FEE_OPTIONS = [500, 1000, 2000] as const;
+export const DAY_OPTIONS: readonly DayChoice[] = ['today', 1, 2, 3, 4, 5, 6, 7];
+export const SESSION_TILE_OPTIONS: readonly SessionTile[] = ['morning_market', 'evening_market', 'night_market', 'other'];
+
+const TILE_TYPES: Readonly<Record<SessionTile, SessionType[]>> = {
+  morning_market: ['morning_market'],
+  evening_market: ['evening_market'],
+  night_market: ['night_market'],
+  other: ['weekend_fair', 'temple_fair', 'daytime_market', 'other'],
+};
+
+export const SESSION_TILE_LABEL: Readonly<Record<SessionTile, string>> = {
+  morning_market: '早市',
+  evening_market: '黃昏市場',
+  night_market: '夜市',
+  other: '其他（市集、廟會…）',
+};
+
+/** 該條件是否有設定（「清除」與「放寬條件」用） */
+export function isFilterActive(f: FindUiFilters, key: FindFilterKey): boolean {
+  const v = f[key];
+  if (Array.isArray(v)) return v.length > 0;
+  if (typeof v === 'boolean') return v;
+  return v != null;
+}
+
+export function activeFilterCount(f: FindUiFilters): number {
+  return (Object.keys(f) as FindFilterKey[]).filter((k) => isFilterActive(f, k)).length;
+}
+
+export function dayLabel(day: DayChoice, now: Date = new Date()): string {
+  if (day === 'today') return `今天（週${WEEKDAY_ZH[todayWeekday(now)]}）`;
+  return `週${WEEKDAY_ZH[day]}`;
+}
+
+export function feeLabel(n: number): string {
+  return `≤ NT$${formatThousands(n)}／日`;
+}
+
+export interface FindContext {
+  /** 使用者位置（已四捨五入到小數 3 位）；沒有定位權限為 null */
+  coords: { lng: number; lat: number } | null;
+  now?: Date;
+}
+
+/** 畫面狀態 → find_venues 條件 */
+export function toFindFilters(f: FindUiFilters, ctx: FindContext): FindVenuesFilters {
+  const now = ctx.now ?? new Date();
+  const near = ctx.coords;
+  const radiusKm = near && f.radiusKm ? f.radiusKm : null;
+  const sessionTypes = f.sessionTiles.flatMap((t) => TILE_TYPES[t]);
+  return {
+    near,
+    radiusKm,
+    weekday: f.day === 'today' ? todayWeekday(now) : f.day,
+    sessionTypes: sessionTypes.length > 0 ? sessionTypes : null,
+    maxDailyFee: f.maxDailyFee,
+    goods: f.goods.length > 0 ? f.goods : null,
+    recruitingOnly: f.recruitingOnly,
+    // P1：沒有距離條件時只看試點縣市（APP_SPEC §4.5）
+    countyCode: radiusKm ? null : PILOT_COUNTY_CODE,
+    includeUnknownLegal: f.includeUnknownLegal,
+  };
+}

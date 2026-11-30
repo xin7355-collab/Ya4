@@ -281,7 +281,7 @@ function buildCounties() {
   return results;
 }
 
-// 3) 資料庫種子（counties / districts + 簡化 MultiPolygon）
+// 3) 資料庫種子：public.counties / public.districts（輕量欄位）＋ private.admin_area_boundaries（邊界，不對外公開）
 function buildSeedSql() {
   const topo = simplified(presimplified, DB_KEEP);
   const towns = topoClient.feature(topo, topo.objects.towns).features.map((f) => cleanFeature(f, 1e-10)).filter(Boolean);
@@ -292,39 +292,61 @@ function buildSeedSql() {
     const r = coords.map((poly) => poly.map((ring) => ring.map(([x, y]) => [round(x, 5), round(y, 5)])));
     return JSON.stringify({ type: 'MultiPolygon', coordinates: r });
   };
+  // st_makevalid 可能回傳 GeometryCollection，用 st_collectionextract(…, 3) 只取多邊形，確保是 MultiPolygon
+  const geom = (g) =>
+    `extensions.st_multi(extensions.st_collectionextract(extensions.st_makevalid(extensions.st_setsrid(extensions.st_geomfromgeojson(${q(toMulti(g))}), 4326)), 3))`;
+  const point = (f) => {
+    const [lng, lat] = geoCentroid(f);
+    return `extensions.st_setsrid(extensions.st_makepoint(${round(lng)}, ${round(lat)}), 4326)::extensions.geography`;
+  };
+
   const lines = [];
   lines.push('-- 由 scripts/map/build-map-assets.mjs 自動產生，請勿手動修改');
   lines.push(`-- 資料來源：${SOURCE_ATTRIBUTION}`);
-  lines.push('-- 邊界為簡化版本（示意級精度），僅供 App 自動判定行政區與地圖顯示，不可作為地籍/法律依據。');
+  lines.push('-- 邊界為簡化版本（示意級精度），僅供自動判定行政區，不可作為地籍/法律依據。');
+  lines.push('-- 邊界存放於 private schema（不經 API 暴露），避免 select * 造成大量 egress；App 端使用 assets/maps 的同源 SVG。');
   lines.push('begin;');
   lines.push('');
-  lines.push('insert into public.counties (code, name, short_name, name_en, region, sort_order, district_count, centroid, boundary) values');
+  lines.push('insert into public.counties (code, name, short_name, name_en, region, sort_order, district_count, centroid) values');
   const cRows = counties
     .map((f) => {
       const code = f.properties.COUNTYCODE;
       const m = COUNTY_META[code];
-      const [lng, lat] = geoCentroid(f);
       const count = towns.filter((t) => t.properties.COUNTYCODE === code).length;
-      return `  (${q(code)}, ${q(m.name)}, ${q(m.shortName)}, ${q(m.nameEn)}, ${q(m.region)}, ${m.sort}, ${count}, extensions.st_setsrid(extensions.st_makepoint(${round(lng)}, ${round(lat)}), 4326)::extensions.geography, extensions.st_multi(extensions.st_makevalid(extensions.st_setsrid(extensions.st_geomfromgeojson(${q(toMulti(f.geometry))}), 4326))))`;
+      return `  (${q(code)}, ${q(m.name)}, ${q(m.shortName)}, ${q(m.nameEn)}, ${q(m.region)}, ${m.sort}, ${count}, ${point(f)})`;
     })
     .sort();
   lines.push(cRows.join(',\n'));
-  lines.push('on conflict (code) do update set name = excluded.name, short_name = excluded.short_name, name_en = excluded.name_en, region = excluded.region, sort_order = excluded.sort_order, district_count = excluded.district_count, centroid = excluded.centroid, boundary = excluded.boundary;');
+  lines.push('on conflict (code) do update set name = excluded.name, short_name = excluded.short_name, name_en = excluded.name_en, region = excluded.region, sort_order = excluded.sort_order, district_count = excluded.district_count, centroid = excluded.centroid;');
   lines.push('');
-  // 分批寫入 districts（每批 50 筆，避免單一語句過大）
-  const tRows = towns
-    .sort((a, b) => a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE))
-    .map((f) => {
-      const p = f.properties;
-      const [lng, lat] = geoCentroid(f);
-      return `  (${q(p.TOWNCODE)}, ${q(p.COUNTYCODE)}, ${q(normalizeName(p.TOWNNAME))}, ${q(p.TOWNENG)}, extensions.st_setsrid(extensions.st_makepoint(${round(lng)}, ${round(lat)}), 4326)::extensions.geography, extensions.st_multi(extensions.st_makevalid(extensions.st_setsrid(extensions.st_geomfromgeojson(${q(toMulti(f.geometry))}), 4326))))`;
-    });
-  for (let i = 0; i < tRows.length; i += 50) {
-    lines.push('insert into public.districts (code, county_code, name, name_en, centroid, boundary) values');
-    lines.push(tRows.slice(i, i + 50).join(',\n'));
-    lines.push('on conflict (code) do update set county_code = excluded.county_code, name = excluded.name, name_en = excluded.name_en, centroid = excluded.centroid, boundary = excluded.boundary;');
+
+  const sortedTowns = towns.sort((a, b) => a.properties.TOWNCODE.localeCompare(b.properties.TOWNCODE));
+  const tRows = sortedTowns.map((f) => {
+    const p = f.properties;
+    return `  (${q(p.TOWNCODE)}, ${q(p.COUNTYCODE)}, ${q(normalizeName(p.TOWNNAME))}, ${q(p.TOWNENG)}, ${point(f)})`;
+  });
+  for (let i = 0; i < tRows.length; i += 100) {
+    lines.push('insert into public.districts (code, county_code, name, name_en, centroid) values');
+    lines.push(tRows.slice(i, i + 100).join(',\n'));
+    lines.push('on conflict (code) do update set county_code = excluded.county_code, name = excluded.name, name_en = excluded.name_en, centroid = excluded.centroid;');
     lines.push('');
   }
+
+  // 邊界：分批（每批 25 筆）避免單一語句過大
+  const bRows = [
+    ...counties.sort((a, b) => a.properties.COUNTYCODE.localeCompare(b.properties.COUNTYCODE)).map((f) => `  (${q(f.properties.COUNTYCODE)}, 'county', ${geom(f.geometry)})`),
+    ...sortedTowns.map((f) => `  (${q(f.properties.TOWNCODE)}, 'district', ${geom(f.geometry)})`),
+  ];
+  for (let i = 0; i < bRows.length; i += 25) {
+    lines.push('insert into private.admin_area_boundaries (code, level, boundary) values');
+    lines.push(bRows.slice(i, i + 25).join(',\n'));
+    lines.push('on conflict (code) do update set level = excluded.level, boundary = excluded.boundary;');
+    lines.push('');
+  }
+  // 代表點改用 ST_PointOnSurface：幾何重心可能落在多邊形外（如大甲區、枋山鄉、澎湖各鄉），會造成自動判定錯區
+  lines.push('update public.counties c set centroid = extensions.st_pointonsurface(b.boundary)::extensions.geography from private.admin_area_boundaries b where b.code = c.code;');
+  lines.push('update public.districts d set centroid = extensions.st_pointonsurface(b.boundary)::extensions.geography from private.admin_area_boundaries b where b.code = d.code;');
+  lines.push('');
   lines.push('commit;');
   return { sql: lines.join('\n') + '\n', countyCount: counties.length, townCount: towns.length };
 }

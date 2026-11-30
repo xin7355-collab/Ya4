@@ -41,6 +41,18 @@ export type VenueStatus =
 
 export type LocationMethod = 'pin' | 'import' | 'geocode' | 'gps' | 'district_centroid';
 
+/**
+ * 合法性依據（venues.legal_basis，DB 預設 'unknown'）。
+ * 「找攤位」預設排除 unknown（find_venues 的 p_include_unknown_legal = false）。
+ */
+export type LegalBasis =
+  | 'public_market'
+  | 'vendor_zone'
+  | 'licensed_night_market'
+  | 'private_land'
+  | 'event_permit'
+  | 'unknown';
+
 /** 可信度等級（verification_level） */
 export type VerificationLevel =
   | 'official_confirmed'
@@ -180,7 +192,7 @@ export interface StallFeePlan {
   components: StallFeeComponent[];
 }
 
-/** v_stall_fee_plan_summary 的一列（探索頁「最近確認的攤位費」用） */
+/** v_stall_fee_plan_summary 的一列（「最近確認的攤位費」用；目前畫面未使用） */
 export interface StallFeePlanSummary {
   planId: string;
   venueId: string;
@@ -222,6 +234,10 @@ export interface Recruitment {
   foodSafetyReq: string | null;
   requiredDocuments: string[];
   contactNote: string | null;
+  /** 精確截止時刻（timestamptz，ISO 字串）；有值時以此為準，顯示到分鐘（台灣時間） */
+  deadlineAt: string | null;
+  /** 結果公告時刻（timestamptz，ISO 字串） */
+  resultAnnounceAt: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
 }
@@ -245,6 +261,7 @@ export interface VenueCard {
   shortId: string | null;
   name: string;
   venueKind: VenueKind;
+  legalBasis: LegalBasis;
   status: VenueStatus;
   isDemo: boolean;
   countyCode: string;
@@ -285,6 +302,7 @@ export interface VenuePin {
   shortId: string | null;
   name: string;
   venueKind: VenueKind;
+  legalBasis: LegalBasis;
   lng: number;
   lat: number;
   sessionTypes: SessionType[];
@@ -330,3 +348,64 @@ export interface SearchResult {
 }
 
 export type DataMode = 'mock' | 'supabase';
+
+// ---------- 找攤位（find_venues） ----------
+
+/**
+ * 找攤位篩選條件（對應 DB public.find_venues 參數；未設定＝不限）。
+ * 經緯度在送出前四捨五入到小數 3 位（約 100 公尺，見 src/lib/geo.ts roundCoord）。
+ */
+export interface FindVenuesFilters {
+  /** 使用者位置（有值時依距離排序並回傳 distance_m） */
+  near?: { lng: number; lat: number } | null;
+  /** 距離上限（公里）；沒有 near 時忽略 */
+  radiusKm?: number | null;
+  /** ISO 星期 1–7（今天請先依台灣時間換算） */
+  weekday?: IsoWeekday | null;
+  sessionTypes?: SessionType[] | null;
+  /** 每營業日攤位費上限（新台幣元）；有值時排除無法估算者 */
+  maxDailyFee?: number | null;
+  /** 可擺類別代碼（goods_categories；第一層代碼也涵蓋其子類別） */
+  goods?: string[] | null;
+  /** 只看招商中（open／always_open） */
+  recruitingOnly?: boolean;
+  countyCode?: string | null;
+  districtCode?: string | null;
+  /** 包含合法性未查證的場地（預設 false） */
+  includeUnknownLegal?: boolean;
+}
+
+export interface FindVenuesPage {
+  /** 預設 20，上限 50 */
+  limit?: number;
+  offset?: number;
+}
+
+/** find_venues 的一列 */
+export interface FoundVenue {
+  id: string;
+  shortId: string | null;
+  name: string;
+  venueKind: VenueKind;
+  legalBasis: LegalBasis;
+  districtCode: string;
+  districtName: string;
+  countyCode: string;
+  countyName: string;
+  lng: number;
+  lat: number;
+  /** 與 near 的距離（公尺）；沒有座標時為 null */
+  distanceM: number | null;
+  sessionTypes: SessionType[];
+  /** 每週營業星期（農曆／不定期不列入，可能為空陣列） */
+  weekdays: IsoWeekday[];
+  /** 每營業日攤位費估算（各方案的最低／最高）；無法估算為 null */
+  dailyFeeMin: number | null;
+  dailyFeeMax: number | null;
+  hasCommission: boolean;
+  recruitmentStatus: RecruitmentStatus | null;
+  verificationLevel: VerificationLevel;
+  verifiedAt: string | null;
+  freshness: Freshness;
+  isDemo: boolean;
+}

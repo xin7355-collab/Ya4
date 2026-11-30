@@ -10,8 +10,11 @@ import {
   CircleHelp,
   Clock,
   Landmark,
+  Megaphone,
   MoonStar,
+  Scale,
   ShieldCheck,
+  ShieldQuestion,
   ShoppingBag,
   Store,
   Sun,
@@ -20,11 +23,12 @@ import {
   Tent,
   TreePalm,
   type LucideIcon,
-} from 'lucide-react-native';
+} from '@/components/common/icons';
 
+import type { DisplayRecruitmentStatus } from '@/lib/recruitment';
 import type {
   CredibilityLabel,
-  RecruitmentStatus,
+  LegalBasis,
   SessionType,
   VenueKind,
 } from '@/types/domain';
@@ -51,7 +55,8 @@ export const SESSION_TYPES: Readonly<Record<SessionType, KindMeta>> = {
   evening_market: {
     label: '黃昏市場',
     solid: '#B45309',
-    accent: '#D97706',
+    // 亮色圖示用 #B45309（米黃底 4.07、卡片 4.86）；#D97706 在米黃底只有 2.58，未達圖形 3:1
+    accent: '#B45309',
     accentDark: '#FBBF24',
     icon: Sunset,
   },
@@ -130,7 +135,7 @@ export const VENUE_KINDS: Readonly<Record<VenueKind, KindMeta>> = {
   shopping_district: {
     label: '商圈',
     solid: '#B45309',
-    accent: '#D97706',
+    accent: '#B45309',
     accentDark: '#FBBF24',
     icon: ShoppingBag,
   },
@@ -216,10 +221,70 @@ export const CREDIBILITY: Readonly<Record<CredibilityLabel, CredibilityMeta>> = 
   },
 };
 
-export const RECRUITMENT_STATUS: Readonly<Record<RecruitmentStatus, { label: string; solid: string }>> = {
-  open: { label: '招商中', solid: '#166534' },
-  always_open: { label: '常態招商', solid: '#166534' },
-  not_announced: { label: '尚未公告', solid: '#475569' },
-  full: { label: '已額滿', solid: '#B91C1C' },
-  closed: { label: '已截止', solid: '#475569' },
+/**
+ * 招商狀態（DESIGN §2.5）：實心底色＋白字＋Megaphone 圖示。
+ * maybe_closed：資料庫仍是「招商中」但截止時刻已過（台灣時間），改提醒向主辦單位確認。
+ */
+export const RECRUITMENT_STATUS: Readonly<
+  Record<DisplayRecruitmentStatus, { label: string; solid: string; icon: LucideIcon }>
+> = {
+  open: { label: '招商中', solid: '#166534', icon: Megaphone },
+  always_open: { label: '常態招商', solid: '#166534', icon: Megaphone },
+  not_announced: { label: '尚未公告', solid: '#475569', icon: Megaphone },
+  full: { label: '已額滿', solid: '#B91C1C', icon: Megaphone },
+  closed: { label: '已截止', solid: '#475569', icon: Megaphone },
+  maybe_closed: { label: '可能已截止', solid: '#B45309', icon: Clock },
+};
+
+export interface LegalBasisMeta {
+  /** 徽章文字 */
+  label: string;
+  /** 說明（詳情頁與 VoiceOver） */
+  description: string;
+  icon: LucideIcon;
+  /** 是否已查證（unknown 為 false：灰色外框） */
+  verified: boolean;
+}
+
+/**
+ * 合法性依據（venues.legal_basis；DESIGN §2.6、§5.7）：外框 pill（與可信度的實心徽章區分）。
+ * 顏色取主題 token：已查證 `legal`、未查證 `legalUnknown`。
+ */
+export const LEGAL_BASIS: Readonly<Record<LegalBasis, LegalBasisMeta>> = {
+  public_market: {
+    label: '公有市場',
+    description: '由地方政府設置或委託管理的公有零售市場。',
+    icon: Scale,
+    verified: true,
+  },
+  vendor_zone: {
+    label: '攤販集中區',
+    description: '依攤販管理自治條例劃設的攤販集中區或合法攤集場。',
+    icon: Scale,
+    verified: true,
+  },
+  licensed_night_market: {
+    label: '合法夜市',
+    description: '經主管機關核准、由自治會或管理單位經營的夜市。',
+    icon: Scale,
+    verified: true,
+  },
+  private_land: {
+    label: '私人場地',
+    description: '在私人土地上經營、由場地方招商的市集或攤位。',
+    icon: Scale,
+    verified: true,
+  },
+  event_permit: {
+    label: '活動許可',
+    description: '主辦單位取得活動或場地使用許可的臨時市集。',
+    icon: Scale,
+    verified: true,
+  },
+  unknown: {
+    label: '合法性未查證',
+    description: '此地點的合法性尚未查證，擺攤前請先向主管機關確認。',
+    icon: ShieldQuestion,
+    verified: false,
+  },
 };

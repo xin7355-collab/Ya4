@@ -1,0 +1,147 @@
+/**
+ * 日期與時刻（台灣時間，UTC+8，無日光節約；CLAUDE.md §5.1）。
+ *
+ * - 全天性日期（'YYYY-MM-DD'）一律當字串處理，**禁止 `new Date('YYYY-MM-DD')`**
+ *   （會被當成 UTC 午夜，在海外時區差一天）。需要運算時用 Date.UTC 拆欄位計算。
+ * - 有明確時刻的欄位（timestamptz，例：報名截止 17:00）以台灣時間顯示到分鐘。
+ * - 不依賴 Intl 時區資料（Hermes／Jest／瀏覽器結果一致）。
+ */
+import type { IsoWeekday } from '@/types/domain';
+
+const TAIPEI_OFFSET_MS = 8 * 60 * 60 * 1000;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const WEEKDAY_SHORT: Readonly<Record<IsoWeekday, string>> = {
+  1: '一',
+  2: '二',
+  3: '三',
+  4: '四',
+  5: '五',
+  6: '六',
+  7: '日',
+};
+
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export function isDateOnly(s: string | null | undefined): s is string {
+  return typeof s === 'string' && DATE_ONLY_RE.test(s);
+}
+
+function parseDateOnly(date: string): { y: number; m: number; d: number } {
+  const m = DATE_ONLY_RE.exec(date);
+  if (!m) throw new Error(`不是 YYYY-MM-DD：${date}`);
+  return { y: Number(m[1]), m: Number(m[2]), d: Number(m[3]) };
+}
+
+/** 'YYYY-MM-DD' 加減天數（字串進、字串出） */
+export function addDays(date: string, days: number): string {
+  const { y, m, d } = parseDateOnly(date);
+  const t = new Date(Date.UTC(y, m - 1, d + days));
+  return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
+}
+
+/** 'YYYY-MM-DD' 的 ISO 星期（1＝週一…7＝週日） */
+export function weekdayOfDate(date: string): IsoWeekday {
+  const { y, m, d } = parseDateOnly(date);
+  const js = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  return (js === 0 ? 7 : js) as IsoWeekday;
+}
+
+/** 兩個 'YYYY-MM-DD' 相差的天數（b − a） */
+export function diffDays(a: string, b: string): number {
+  const pa = parseDateOnly(a);
+  const pb = parseDateOnly(b);
+  return Math.round((Date.UTC(pb.y, pb.m - 1, pb.d) - Date.UTC(pa.y, pa.m - 1, pa.d)) / DAY_MS);
+}
+
+/** 'YYYY-MM-DD' → '2026/12/10'（DESIGN §1 日期格式）；不是日期字串就原樣回傳 */
+export function formatDate(date: string | null | undefined): string {
+  if (!date) return '—';
+  if (!isDateOnly(date)) return date;
+  return date.replace(/-/g, '/');
+}
+
+/** 'YYYY-MM-DD' → '12/10（四）' */
+export function formatShortDate(date: string): string {
+  const { m, d } = parseDateOnly(date);
+  return `${m}/${d}（${WEEKDAY_SHORT[weekdayOfDate(date)]}）`;
+}
+
+/**
+ * 日期區間（daterange 上界不含）→ 「2026/11/15 至 2026/12/30」。
+ * until 為不含的上界，顯示時減一天成為最後一天。
+ */
+export function formatDateRange(from: string | null, untilExclusive: string | null): string | null {
+  const last = isDateOnly(untilExclusive) ? addDays(untilExclusive, -1) : null;
+  if (from && last) return `${formatDate(from)} 至 ${formatDate(last)}`;
+  if (from) return `${formatDate(from)} 起`;
+  if (last) return `至 ${formatDate(last)}`;
+  return null;
+}
+
+export interface TaipeiDateTime {
+  /** 'YYYY-MM-DD'（台灣日期） */
+  date: string;
+  /** 'HH:MM'（台灣時間） */
+  time: string;
+  weekday: IsoWeekday;
+}
+
+/** timestamptz（ISO 字串或 Date）→ 台灣日期、時刻、星期；無法解析回傳 null */
+export function toTaipei(value: string | Date): TaipeiDateTime | null {
+  if (typeof value === 'string' && isDateOnly(value)) return null; // 全天性日期不該當時刻處理
+  const t = typeof value === 'string' ? Date.parse(value) : value.getTime();
+  if (Number.isNaN(t)) return null;
+  const local = new Date(t + TAIPEI_OFFSET_MS);
+  const date = `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, '0')}-${String(local.getUTCDate()).padStart(2, '0')}`;
+  const time = `${String(local.getUTCHours()).padStart(2, '0')}:${String(local.getUTCMinutes()).padStart(2, '0')}`;
+  const js = local.getUTCDay();
+  return { date, time, weekday: (js === 0 ? 7 : js) as IsoWeekday };
+}
+
+/** 現在的台灣日期 'YYYY-MM-DD' */
+export function taipeiToday(now: Date = new Date()): string {
+  return (toTaipei(now) as TaipeiDateTime).date;
+}
+
+/**
+ * timestamptz → 「2026/12/10（四）17:00」（台灣時間）。
+ * `short`：省略年份（「12/10（四）17:00」），適合同一年內的截止時刻。
+ */
+export function formatTaipeiDateTime(iso: string | null | undefined, opts: { short?: boolean } = {}): string {
+  if (!iso) return '—';
+  const p = toTaipei(iso);
+  if (!p) return iso;
+  const { y, m, d } = parseDateOnly(p.date);
+  const day = opts.short ? `${m}/${d}` : `${y}/${String(m).padStart(2, '0')}/${String(d).padStart(2, '0')}`;
+  return `${day}（${WEEKDAY_SHORT[p.weekday]}）${p.time}`;
+}
+
+/** 距離某時刻還有幾個「台灣日曆天」（今天＝0、明天＝1、已過去為負） */
+export function taipeiDaysUntil(iso: string, now: Date = new Date()): number | null {
+  const target = toTaipei(iso);
+  if (!target) return null;
+  return diffDays(taipeiToday(now), target.date);
+}
+
+/** 該時刻是否已經過去 */
+export function isPast(iso: string, now: Date = new Date()): boolean {
+  const t = Date.parse(iso);
+  return !Number.isNaN(t) && t <= now.getTime();
+}
+
+/**
+ * 報名截止文字（APP_SPEC §4.4）：
+ * 「12/15（一）17:00 截止，還剩 5 天」「…截止，今天截止」「…（已截止）」。
+ * 跨年時顯示年份。
+ */
+export function formatDeadline(iso: string, now: Date = new Date()): string {
+  const target = toTaipei(iso);
+  if (!target) return iso;
+  const sameYear = target.date.slice(0, 4) === taipeiToday(now).slice(0, 4);
+  const when = `${formatTaipeiDateTime(iso, { short: sameYear })} 截止`;
+  if (isPast(iso, now)) return `${when}（已截止）`;
+  const days = taipeiDaysUntil(iso, now) ?? 0;
+  if (days <= 0) return `${when}，今天截止`;
+  return `${when}，還剩 ${days} 天`;
+}

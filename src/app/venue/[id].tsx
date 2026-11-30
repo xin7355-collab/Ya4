@@ -1,0 +1,224 @@
+/**
+ * 場地頁：名稱、類型、區、示意徽章、合法性徽章、可信度＋時效、營業時段、攤位費模組、
+ * 招商、商品分類、地址＋外部地圖、來源與確認日期、收藏、回報錯誤（P1b）。
+ * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
+ */
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import {
+  Flag,
+  Globe,
+  MapPin,
+} from '@/components/common/icons';
+import { Alert, Linking, StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/components/common/AppText';
+import { Badge, DemoBadge } from '@/components/common/Badge';
+import { Button } from '@/components/common/Button';
+import { Card } from '@/components/common/Card';
+import { Screen } from '@/components/common/Screen';
+import { SectionHeader } from '@/components/common/SectionHeader';
+import { ListSkeleton, SkeletonBlock } from '@/components/common/Skeleton';
+import { EmptyState, ErrorState } from '@/components/common/StateViews';
+import { CredibilityBadge } from '@/components/venue/CredibilityBadge';
+import { ExternalMapLinks } from '@/components/venue/ExternalMapLinks';
+import { FavoriteButton } from '@/components/venue/FavoriteButton';
+import { FeeModule } from '@/components/venue/FeeModule';
+import { GoodsChips } from '@/components/venue/GoodsChips';
+import { LegalBadge } from '@/components/venue/LegalBadge';
+import { RecruitmentSection } from '@/components/venue/RecruitmentSection';
+import { SessionList } from '@/components/venue/SessionList';
+import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
+import { CREDIBILITY, VENUE_KINDS } from '@/constants/kinds';
+import { Spacing } from '@/constants/theme';
+import { useVenue } from '@/features/venues/hooks';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { computeFreshness, credibilityLabel, formatDateTw, FRESHNESS_TEXT } from '@/lib/freshness';
+import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
+
+const SOURCE_KIND_LABEL: Record<string, string> = {
+  gov_open_data: '政府開放資料',
+  official_site: '官方網站',
+  official_social: '官方社群',
+  organizer_notice: '主辦單位公告',
+  news: '新聞報導',
+  field_visit: '實地訪查',
+  phone_call: '電話確認',
+  user_submission: '使用者投稿',
+  partner: '合作夥伴',
+  other: '其他',
+};
+
+export default function VenueScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const router = useRouter();
+  const { colors, isDark } = useAppTheme();
+  const { data: venue, isLoading, isError, refetch } = useVenue(id);
+
+  if (isLoading) {
+    return (
+      <Screen>
+        <View style={styles.loading}>
+          <SkeletonBlock height={30} width="80%" />
+          <SkeletonBlock height={16} width="50%" />
+          <ListSkeleton rows={3} />
+        </View>
+      </Screen>
+    );
+  }
+  if (isError) {
+    return (
+      <Screen>
+        <ErrorState onRetry={() => refetch()} />
+      </Screen>
+    );
+  }
+  if (!venue) {
+    return (
+      <Screen>
+        <Stack.Screen options={{ title: '找不到場地' }} />
+        <EmptyState title="找不到這個場地" message="場地可能已下架或合併，請回上一頁重新查詢。" />
+      </Screen>
+    );
+  }
+
+  const kind = VENUE_KINDS[venue.venueKind];
+  const KindIcon = kind.icon;
+  const freshness = computeFreshness(venue.verifiedAt, 'venue_core');
+  const cred = CREDIBILITY[credibilityLabel(venue.verificationLevel, freshness)];
+  // 每營業日估算只用目前有效的時段（與 DB 估算相同）
+  const today = toTaipeiClock(new Date()).date;
+  const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
+  const openNow = isOpenNow(venue.sessions);
+
+  const reportError = () =>
+    Alert.alert(
+      '回報錯誤（即將推出）',
+      '回報與投稿功能將在下一版（P1b）開放，屆時需登入。現在可以先記下錯誤內容，或寄信給我們。',
+      [{ text: '好' }],
+    );
+
+  return (
+    <Screen>
+      <Stack.Screen options={{ title: venue.name.replace('【示意】', '') }} />
+
+      <View style={styles.hero}>
+        <View style={styles.badges}>
+          {venue.isDemo ? <DemoBadge /> : null}
+          <Badge label={kind.label} icon={KindIcon} color={kind.solid} />
+          {openNow === true ? <Badge label="營業中" color="#166534" /> : null}
+        </View>
+        <AppText variant="title" accessibilityRole="header">
+          {venue.name}
+        </AppText>
+        <AppText variant="body" color="textSecondary">
+          {venue.countyName}・{venue.districtName}
+          {venue.managerOrg ? `・${venue.managerOrg}` : ''}
+        </AppText>
+        <LegalBadge basis={venue.legalBasis} withNotice withLabel />
+        <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" />
+        <AppText variant="caption" color="textSecondary">
+          {cred.description}（{FRESHNESS_TEXT[freshness]}）
+        </AppText>
+      </View>
+
+      {venue.isDemo ? (
+        <Card style={{ backgroundColor: colors.warningBg, borderColor: colors.warningBg }}>
+          <AppText variant="body" color="warningText">
+            {DEMO_NOTICE}
+          </AppText>
+        </Card>
+      ) : null}
+
+      <View style={styles.actions}>
+        <View style={styles.flex}>
+          <FavoriteButton
+            venue={{
+              id: venue.id,
+              name: venue.name,
+              countyName: venue.countyName,
+              districtName: venue.districtName,
+              isDemo: venue.isDemo,
+            }}
+          />
+        </View>
+        <View style={styles.flex}>
+          <Button label="回報錯誤" icon={Flag} variant="outline" onPress={reportError} />
+        </View>
+      </View>
+
+      {venue.description ? <AppText variant="body">{venue.description}</AppText> : null}
+
+      <Card>
+        <SectionHeader title="營業時段" />
+        <SessionList sessions={venue.sessions} />
+      </Card>
+
+      <Card>
+        <SectionHeader title="攤位費" subtitle="押金與抽成另列；每營業日估算僅供比較參考" />
+        <FeeModule plans={venue.feePlans} recurrences={recurrences} />
+      </Card>
+
+      <Card>
+        <SectionHeader title="招商" />
+        <RecruitmentSection recruitments={venue.recruitments} />
+      </Card>
+
+      <Card>
+        <SectionHeader title="常見攤販種類" />
+        <GoodsChips goods={venue.goods} />
+      </Card>
+
+      <Card>
+        <SectionHeader title="地點" />
+        <View style={styles.addressRow}>
+          <MapPin size={18} color={isDark ? colors.text : colors.secondary} />
+          <AppText variant="body" style={styles.flex} selectable>
+            {venue.address ?? `${venue.countyName}${venue.districtName}`}
+          </AppText>
+        </View>
+        {venue.isDemo ? (
+          <AppText variant="caption" color="textSecondary">
+            示意資料的座標為該區中心附近的虛構位置。
+          </AppText>
+        ) : null}
+        <ExternalMapLinks lat={venue.lat} lng={venue.lng} label={venue.name} />
+        {venue.websiteUrl ? (
+          <Button
+            label="官方網站"
+            icon={Globe}
+            variant="outline"
+            onPress={() => Linking.openURL(venue.websiteUrl as string).catch(() => undefined)}
+          />
+        ) : null}
+      </Card>
+
+      <Card>
+        <SectionHeader title="資料來源" />
+        <AppText variant="body">
+          {venue.source ? `${venue.source.title}（${SOURCE_KIND_LABEL[venue.source.kind] ?? '其他'}）` : '未提供'}
+        </AppText>
+        {venue.source?.attributionText ? (
+          <AppText variant="caption" color="textSecondary">
+            {venue.source.attributionText}
+          </AppText>
+        ) : null}
+        <AppText variant="caption" color="textSecondary" tabular>
+          確認日期：{formatDateTw(venue.verifiedAt)}
+        </AppText>
+        <AppText variant="caption" color="textSecondary">
+          {DISCLAIMER_SHORT}
+        </AppText>
+        <Button label="資料來源與授權說明" variant="outline" onPress={() => router.push('/about')} />
+      </Card>
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  loading: { gap: Spacing.md, paddingTop: Spacing.lg },
+  hero: { gap: Spacing.xs, paddingTop: Spacing.sm },
+  badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
+  actions: { flexDirection: 'row', gap: Spacing.sm },
+  flex: { flex: 1 },
+  addressRow: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'flex-start' },
+});

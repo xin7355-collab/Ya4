@@ -157,29 +157,40 @@ export function weekdaysOf(r: Recurrence): IsoWeekday[] | null {
   }
 }
 
-const AVG_WEEKS_PER_MONTH = 52 / 12; // ≈ 4.33
+/** 每月平均週數（與 DB venue_operating_days_per_month 相同：365.25 ÷ 7 ÷ 12 ≈ 4.348） */
+export const WEEKS_PER_MONTH = 365.25 / 7 / 12;
+/** 每月平均日數（365.25 ÷ 12 ≈ 30.44） */
+export const DAYS_PER_MONTH = 365.25 / 12;
 
 /**
- * 每月營業日數估算（供攤位費換算每營業日）。
- * 多個時段在同一天營業只算一天（例：同一公有市場的早市與黃昏市場）。
- * 任何時段為不定期，或沒有時段 → null（無法估算）。
+ * 每月營業日數估算（供攤位費換算每營業日；規則與 DB public.venue_operating_days_per_month 一致）：
+ * - weekly / daily：營業星期的聯集 × 365.25 ÷ 7 ÷ 12（同一天多時段只算一次，
+ *   例：同一公有市場的早市與黃昏市場）
+ * - lunar_monthly：農曆固定日數直接加總
+ * - irregular：無法推算，略過
+ * 完全無法推算 → null。回傳值取到小數 4 位（顯示時再四捨五入）。
+ * 呼叫端應只傳入「目前有效」的時段（見 isSessionValidOn）。
  */
 export function operatingDaysPerMonth(recurrences: readonly Recurrence[]): number | null {
-  if (recurrences.length === 0) return null;
   const weekdays = new Set<IsoWeekday>();
   const lunarDays = new Set<number>();
   for (const r of recurrences) {
-    if (r.kind === 'irregular') return null;
     if (r.kind === 'lunar_monthly') {
       r.days.forEach((d) => lunarDays.add(d));
       continue;
     }
     weekdaysOf(r)?.forEach((d) => weekdays.add(d));
   }
-  const weekly = weekdays.size * AVG_WEEKS_PER_MONTH;
-  // 農曆日與星期日可能重疊；P1 以較大者估算（保守：不重複加總）
-  const total = Math.max(weekly, lunarDays.size);
-  return total > 0 ? Math.round(total * 10) / 10 : null;
+  if (weekdays.size === 0 && lunarDays.size === 0) return null;
+  return Math.round((weekdays.size * WEEKS_PER_MONTH + lunarDays.size) * 1e4) / 1e4;
+}
+
+/** 時段在某個台灣日期（'YYYY-MM-DD'）是否有效（validFrom 含、validUntil 不含） */
+export function isSessionValidOn(
+  session: Pick<VenueSession, 'validFrom' | 'validUntil'>,
+  date: string,
+): boolean {
+  return isWithinValidity(session, date);
 }
 
 function isWithinValidity(session: Pick<VenueSession, 'validFrom' | 'validUntil'>, date: string): boolean {

@@ -1,0 +1,113 @@
+import { describe, expect, it } from '@jest/globals';
+
+import {
+  DEFAULT_FIND_FILTERS,
+  activeFilterCount,
+  dayLabel,
+  feeLabel,
+  isFilterActive,
+  toFindFilters,
+  type FindUiFilters,
+} from '@/features/find/filters';
+import { applyFilter, useFindStore } from '@/store/find';
+
+/** 2026-11-30（週一）中午，台灣時間 */
+const NOW = new Date('2026-11-30T04:00:00Z');
+const f = (over: Partial<FindUiFilters>): FindUiFilters => ({ ...DEFAULT_FIND_FILTERS, ...over });
+
+describe('toFindFilters', () => {
+  it('預設：不限條件、只看臺中市、排除未查證', () => {
+    expect(toFindFilters(DEFAULT_FIND_FILTERS, { coords: null, now: NOW })).toEqual({
+      near: null,
+      radiusKm: null,
+      weekday: null,
+      sessionTypes: null,
+      maxDailyFee: null,
+      goods: null,
+      recruitingOnly: false,
+      countyCode: '66000',
+      includeUnknownLegal: false,
+    });
+  });
+
+  it('「今天」依台灣時間換算（00:00 切換）', () => {
+    expect(toFindFilters(f({ day: 'today' }), { coords: null, now: NOW }).weekday).toBe(1);
+    expect(toFindFilters(f({ day: 'today' }), { coords: null, now: new Date('2026-11-29T15:59:00Z') }).weekday).toBe(7);
+    expect(toFindFilters(f({ day: 6 }), { coords: null, now: NOW }).weekday).toBe(6);
+  });
+
+  it('距離只在有座標時生效；有距離時不限縣市', () => {
+    expect(toFindFilters(f({ radiusKm: 30 }), { coords: null, now: NOW })).toMatchObject({
+      radiusKm: null,
+      countyCode: '66000',
+    });
+    expect(toFindFilters(f({ radiusKm: 30 }), { coords: { lng: 120.7, lat: 24.1 }, now: NOW })).toMatchObject({
+      near: { lng: 120.7, lat: 24.1 },
+      radiusKm: 30,
+      countyCode: null,
+    });
+  });
+
+  it('時段「其他」展開為假日市集、廟會、日間市場、其他', () => {
+    expect(toFindFilters(f({ sessionTiles: ['night_market', 'other'] }), { coords: null, now: NOW }).sessionTypes).toEqual([
+      'night_market',
+      'weekend_fair',
+      'temple_fair',
+      'daytime_market',
+      'other',
+    ]);
+  });
+
+  it('攤費上限、類別、招商、含未查證直接帶入', () => {
+    expect(
+      toFindFilters(f({ maxDailyFee: 1000, goods: ['food'], recruitingOnly: true, includeUnknownLegal: true }), {
+        coords: null,
+        now: NOW,
+      }),
+    ).toMatchObject({ maxDailyFee: 1000, goods: ['food'], recruitingOnly: true, includeUnknownLegal: true });
+  });
+});
+
+describe('標籤', () => {
+  it('dayLabel／feeLabel', () => {
+    expect(dayLabel('today', NOW)).toBe('今天（週一）');
+    expect(dayLabel(6)).toBe('週六');
+    expect(feeLabel(1000)).toBe('≤ NT$1,000／日');
+  });
+
+  it('isFilterActive／activeFilterCount', () => {
+    expect(activeFilterCount(DEFAULT_FIND_FILTERS)).toBe(0);
+    const g = f({ day: 6, goods: ['food'], recruitingOnly: true });
+    expect(isFilterActive(g, 'day')).toBe(true);
+    expect(isFilterActive(g, 'radiusKm')).toBe(false);
+    expect(activeFilterCount(g)).toBe(3);
+  });
+});
+
+describe('篩選狀態（放寬條件＝清除最近設定的一個）', () => {
+  it('applyFilter 依設定順序記錄；清除時移出', () => {
+    let s = { filters: DEFAULT_FIND_FILTERS, order: [] as (keyof FindUiFilters)[] };
+    s = applyFilter(s, 'day', 6);
+    s = applyFilter(s, 'maxDailyFee', 1000);
+    s = applyFilter(s, 'day', 7); // 重新設定 → 移到最後
+    expect(s.order).toEqual(['maxDailyFee', 'day']);
+    s = applyFilter(s, 'maxDailyFee', null);
+    expect(s.order).toEqual(['day']);
+  });
+
+  it('relax 清除最後設定的條件；clearAll 全部清除', () => {
+    const st = useFindStore.getState();
+    st.clearAll();
+    st.setFilter('day', 6);
+    st.setFilter('maxDailyFee', 1000);
+    useFindStore.getState().relax();
+    expect(useFindStore.getState().filters).toMatchObject({ day: 6, maxDailyFee: null });
+    useFindStore.getState().relax();
+    expect(useFindStore.getState().filters.day).toBeNull();
+    useFindStore.getState().relax(); // 沒有條件時不變
+    expect(useFindStore.getState().order).toEqual([]);
+    useFindStore.getState().setFilter('goods', ['food']);
+    useFindStore.getState().clearAll();
+    expect(useFindStore.getState().filters).toEqual(DEFAULT_FIND_FILTERS);
+  });
+});

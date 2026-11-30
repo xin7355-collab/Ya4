@@ -1,0 +1,110 @@
+# ADR-0006：本機快取（SQLite）與請求控制
+
+- 狀態：已採用
+- 日期：2026-11-30
+- 相關：[ARCHITECTURE_REVIEW.md](../ARCHITECTURE_REVIEW.md)（本機快取、地理、定位隱私列）、[ADR-0002](./0002-backend-supabase.md)、[ADR-0007](./0007-read-scaling-and-photos.md)、[CLAUDE.md](../../CLAUDE.md) §6、§7
+
+## 背景
+
+- 原規劃用 AsyncStorage 持久化 TanStack Query 快取。AsyncStorage 不是 SQLite，與「用 SQLite 就要 WAL＋重試」原則不一致；Android 版有容量上限（舊版約 6 MB，2.x 是否仍有待確認）。
+- Supabase 免費專案可能被暫停、流量有限；攤販常在訊號差的市場、地下室使用 App。
+- 地圖拖動每次都查、搜尋每打一字都查、多個請求同時發出，會造成突發流量；伺服器端無法限制 GET（[ADR-0007](./0007-read-scaling-and-photos.md)）。
+- 精確座標送到 RPC 會留在 API log，等於記錄使用者行蹤。
+- 必須維持 Expo Go 可測。
+
+## 決策
+
+### 1. 本機持久化改用 expo-sqlite
+
+- 套件：`expo-sqlite`（Expo Go 內建；安裝 `EXPO_OFFLINE=1 npx expo install expo-sqlite`）。
+- 儲存：自建 `kv(key text primary key, value text, updated_at integer)` 表；若改用 `expo-sqlite/kv-store`，必須確認能先執行下列 PRAGMA，否則用自建表。
+- 開啟資料庫時：
+  ```sql
+  PRAGMA journal_mode = WAL;
+  PRAGMA busy_timeout = 5000;
+  ```
+- 寫入包 **3 次指數退避重試**（例：100ms → 200ms → 400ms）；仍失敗就放棄寫入並記錄，**App 照常運作**（只是下次啟動沒有快取）。
+- TanStack 持久化：沿用 `createAsyncStoragePersister`，傳入以 SQLite kv 實作的 `getItem／setItem／removeItem` 介面卡（不用 AsyncStorage）。
+- 收藏（Zustand persist）也寫同一個 SQLite kv。
+- **web**：expo-sqlite 在 web 需要 SharedArrayBuffer／wasm（支援度待確認），web 改用 localStorage 實作同一介面（`*.web.ts`）。
+
+### 2. 只持久化白名單
+
+| 條件 | 值 |
+|---|---|
+| queryKey 第一段 | `'venue'`、`'district-venues'`、`'county-counts'`、`'find-venues'` 之一 |
+| 且 | `meta.persist === true` |
+| maxAge | 7 天 |
+| buster | App 版本＋資料結構版本（結構變了就整包丟掉） |
+| gcTime | 已持久化的查詢 `gcTime` ≥ maxAge，否則會被提早回收 |
+
+**不持久化**：登入 session（另用 LargeSecureStore 加密保存：管理員 P1 起、一般使用者 P1b 起，[ADR-0004](./0004-auth-and-roles.md)）、管理員查詢、投稿內容、搜尋關鍵字、精確位置。
+
+### 3. 查詢預設值（TanStack Query）
+
+- `staleTime` 5 分鐘。
+- `retry` 3 次，指數退避，上限 30 秒；**4xx 不重試**，唯一例外是 429（依 `Retry-After`，沒有就照退避）。
+- 每個查詢把 `signal`（AbortSignal）傳給 repository，畫面離開或條件改變時取消舊請求。
+
+### 4. 請求佇列：全域併發 2
+
+- `src/lib/requestQueue.ts`：所有 repository 的網路呼叫都經過它，**同時最多 2 個**；純函式、可用 jest 測試。
+- 地圖 bbox 查詢：**同時只允許 1 個**，新的進來就取消舊的。
+- 管理員匯入、P1b 投稿：**一次一筆／一批**依序送出。
+
+```mermaid
+flowchart LR
+  UI["畫面"] --> H["hooks（TanStack Query）"]
+  H --> R["Repository（Mock／Supabase）"]
+  R --> Q["requestQueue（併發 2）"]
+  Q --> S["Supabase RPC／視圖"]
+  H <--> P["persister（白名單）"]
+  P <--> DB["SQLite kv（WAL）"]
+```
+
+### 5. Debounce 與 query key 量化
+
+| 來源 | 規則 |
+|---|---|
+| 搜尋輸入 | 停止輸入 **350ms** 後才查；空字串不送 |
+| 地圖範圍 | `onRegionChangeComplete` 後 **400ms** 才查 |
+| bbox query key | 四個邊界**四捨五入到小數 2 位**，相近範圍共用快取 |
+
+### 6. 座標隱私
+
+- 送往伺服器的使用者座標**四捨五入到小數 3 位**（約 100 公尺）；query key 用同一個值。
+- 只申請前景定位；拒絕定位時隱藏距離篩選，其他功能照常。
+- iOS 權限說明：「攤販人生使用你的位置來顯示附近的市場與活動。位置只用於查詢，不會被儲存。」
+
+### 7. 離線與 Supabase 暫停時
+
+- 有快取：顯示快取資料＋離線 banner（含「更新於 {時間}」），恢復連線自動重抓（[DESIGN.md](../DESIGN.md) §5.10）。
+- 沒有快取：全頁錯誤＋重試。
+- 首頁與縣市 SVG 地圖是打包資產，永遠可用（[ADR-0001](./0001-map-stack.md)）。
+- 未設定 Supabase 環境變數時改用 `MockVenueRepository`（示意資料），Expo Go 直接可測。
+
+## 替代方案與取捨
+
+| 方案 | 優點 | 缺點 | 結論 |
+|---|---|---|---|
+| AsyncStorage（現有套件） | 已安裝、最簡單 | 不是 SQLite、Android 容量限制、無 WAL | 不採用（可移除依賴） |
+| MMKV | 快 | 需 development build | 不採用 |
+| 整包持久化所有查詢 | 離線最完整 | 容量膨脹、可能存到個人查詢 | 不採用 |
+| 不做佇列，只靠 TanStack 去重 | 少一層程式 | 不同 key 的請求仍會同時爆發 | 不採用 |
+| **expo-sqlite＋白名單＋佇列（本決策）** | Expo Go 可用、可控容量、離線可瀏覽、流量平滑 | 要自寫 kv 介面卡與佇列，並各自測試 | **採用** |
+
+## 後果
+
+**好處**：訊號差或 Supabase 暫停時仍能看已載入的資料；同一範圍不重複抓；使用者精確位置不進伺服器 log。
+
+**代價**：
+- `src/lib/requestQueue.ts` 與 SQLite kv 介面卡要有 jest 測試（重試、併發上限、取消）。
+- 持久化資料最多舊 7 天；畫面必須顯示「更新於」時間與可信度。
+- web 版快取能力較弱（localStorage）。
+
+## 何時重新評估
+
+- 改用 development build 後（可考慮 MMKV 或更完整的離線同步）。
+- 改成靜態快照讀取時（[ADR-0007](./0007-read-scaling-and-photos.md)），快取改以 manifest 雜湊為主。
+- P1b 加入投稿：需要離線 outbox（待送佇列）設計。
+- 使用者回報離線資料太舊，或 SQLite 寫入錯誤率偏高。

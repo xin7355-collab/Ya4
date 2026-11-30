@@ -5,8 +5,10 @@
  * - 押金（deposit）與抽成（commission）一律分開列，不併入每日估算
  * - 月租等長週期費用換算「每營業日」時，必須附上假設（每月營業日數從營業時段推算）
  * - 電費按燈/按度計價，依用量而定，不併入估算，只在假設中提醒
+ * - 換算規則與 DB public.stall_fee_daily_estimate 一致（v_stall_fee_plan_summary 的估算值相同），
+ *   唯一差異：攤位租金無法換算（例如按檔計費）時，前端不給估算，避免只算清潔費造成誤導
  */
-import { operatingDaysPerMonth } from '@/lib/schedule';
+import { DAYS_PER_MONTH, WEEKS_PER_MONTH, operatingDaysPerMonth } from '@/lib/schedule';
 import type {
   FeeComponentKind,
   FeeUnit,
@@ -95,12 +97,13 @@ export function formatComponentAmount(c: StallFeeComponent): string {
   return `${range}${FEE_UNIT_SUFFIX[c.unit]}`;
 }
 
-/** 列入「每營業日固定成本」估算的項目 */
+/** 列入「每營業日固定成本」估算的項目（金額型、時間單位；按燈/按度的電費水費除外） */
 const RECURRING_KINDS: ReadonlySet<FeeComponentKind> = new Set([
   'rent',
   'management',
   'cleaning',
   'association_dues',
+  'electricity',
   'water',
 ]);
 
@@ -121,7 +124,7 @@ export interface FeePlanSummary {
   commissions: StallFeeComponent[];
   /** 一次性費用（報名費、抽籤費…） */
   oneTimeFees: StallFeeComponent[];
-  /** 每營業日固定成本估算（新台幣元，四捨五入到 10 元）；無法估算為 null */
+  /** 每營業日固定成本估算（新台幣元，四捨五入到整數，與 DB 相同）；無法估算為 null */
   dailyEstimate: DailyEstimate | null;
   /** 估算所用假設與注意事項（顯示在估算下方） */
   assumptions: string[];
@@ -138,9 +141,9 @@ export function perOperatingDay(
       return amount;
     case 'per_calendar_day':
       // 每曆日都要付，平均到營業日
-      return daysPerMonth ? (amount * 30.4) / daysPerMonth : null;
+      return daysPerMonth ? (amount * DAYS_PER_MONTH) / daysPerMonth : null;
     case 'per_week':
-      return daysPerMonth ? amount / (daysPerMonth / (52 / 12)) : null;
+      return daysPerMonth ? (amount * WEEKS_PER_MONTH) / daysPerMonth : null;
     case 'per_month':
       return daysPerMonth ? amount / daysPerMonth : null;
     case 'per_quarter':
@@ -152,7 +155,6 @@ export function perOperatingDay(
   }
 }
 
-const roundTo10 = (n: number) => Math.round(n / 10) * 10;
 
 /**
  * 方案摘要與每營業日估算。
@@ -197,6 +199,7 @@ export function summarizeFeePlan(
   for (const c of plan.components) {
     if (!RECURRING_KINDS.has(c.component)) continue;
     if (c.amountMin == null && c.amountMax == null) continue;
+    if (c.unit === 'per_lamp' || c.unit === 'per_kwh') continue; // 依用量，另計
     const lo = c.amountMin ?? (c.amountMax as number);
     const hi = c.amountMax ?? (c.amountMin as number);
     if (c.unit !== 'per_operating_day') needsDays = true;
@@ -213,13 +216,13 @@ export function summarizeFeePlan(
 
   let dailyEstimate: DailyEstimate | null = null;
   if (counted > 0 && !blocked) {
-    dailyEstimate = { min: roundTo10(min), max: roundTo10(max) };
+    dailyEstimate = { min: Math.round(min), max: Math.round(max) };
     if (needsDays && daysPerMonth) {
       assumptions.push(
-        `以每月約 ${daysPerMonth} 個營業日估算（依營業時段推算，實際以管理單位排定為準）。`,
+        `以每月約 ${Math.round(daysPerMonth * 10) / 10} 個營業日估算（依營業時段推算，實際以管理單位排定為準）。`,
       );
     }
-    assumptions.push('估算含租金與管理、清潔等固定費用，四捨五入到 10 元。');
+    assumptions.push('估算含租金與管理、清潔等定期費用。');
   } else if (rentComponents.length > 0) {
     assumptions.push(
       daysPerMonth == null
@@ -227,8 +230,8 @@ export function summarizeFeePlan(
         : '收費單位無法換算為每營業日（例如按檔計費）。',
     );
   }
-  if (plan.components.some((c) => c.component === 'electricity')) {
-    assumptions.push('電費依燈數或用電度數另計，未列入估算。');
+  if (plan.components.some((c) => c.unit === 'per_lamp' || c.unit === 'per_kwh')) {
+    assumptions.push('電費（水費）依燈數或用量另計，未列入估算。');
   }
   if (deposits.length > 0) assumptions.push('押金／保證金另列，未列入每日成本。');
   if (commissions.length > 0) assumptions.push('營業額抽成依實際營收計算，未列入估算。');

@@ -1,0 +1,355 @@
+-- =====================================================================
+-- 測試 90：find_venues（攤販主力查詢）— 以 anon 身分執行
+--   契約（簽章與回傳欄位）、預設排除 legal_basis = unknown、星期（含 daily except）、
+--   時段類型 × 星期、農曆/不定期不算、距離半徑與排序、每營業日攤位費上限、商品類別（大類/子類）、
+--   只看招商中（實際狀態：已過截止 = closed）、招商狀態優先序、行政區、limit 上限 50 與分頁、參數錯誤
+-- 示意資料（seed 03）：
+--   tcdemo01 東區 public_market   daily 除週一  207–264/日  closed
+--   tcdemo02 北區 夜市           週二四六      850–1850/日 always_open
+--   tcdemo03 西屯 夜市           每天          864–1193/日 full
+--   tcdemo04 南屯 public_market   daily 除週一  153–192/日  （無招商）
+--   tcdemo05 北屯 private_land    週六日        100–1035/日（含抽成方案） open
+--   tcdemo06 豐原 unknown         農曆初一十五＋週六日白天  無法估算  not_announced
+--   tcdemo07 大里 vendor_zone     每天          99–115/日   open（有報名期間）
+--   tcdemo08 沙鹿 event_permit    週五六日夜＋不定期  抽成（無法估算） （無招商）
+--   tcdemo09 西區 event_permit    週日          800/日      open
+-- =====================================================================
+\o /dev/null
+begin;
+
+-- 讓招商狀態與日期無關（以台灣今天為基準設定報名期間）
+update public.recruitments set apply_window = daterange(public.taipei_today(), public.taipei_today() + 30), deadline_at = null
+ where id = 'de000005-0000-4000-a000-000000000004';   -- tcdemo05：報名中
+update public.recruitments set apply_window = daterange(public.taipei_today() - 30, public.taipei_today()), deadline_at = null
+ where id = 'de000005-0000-4000-a000-000000000006';   -- tcdemo07：報名期間已結束（上界 = 今天）→ 實際 closed
+update public.recruitments set deadline_at = now() - interval '1 hour'
+ where id = 'de000005-0000-4000-a000-000000000007';   -- tcdemo09：已過截止時刻 → 實際 closed
+-- 子類查大類：南屯市場標示「服飾配件」大類
+insert into public.venue_goods (venue_id, category_code) values ('de000001-0000-4000-a000-000000000004', 'apparel');
+
+-- ---------------------------------------------------------------------
+-- 契約：簽章、回傳欄位與型別
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_out text[];
+  v_in text[];
+begin
+  select array_agg(a.name || ' ' || format_type(a.typ, null) order by a.ord) filter (where a.mode = 't'),
+         array_agg(a.name || ' ' || format_type(a.typ, null) order by a.ord) filter (where a.mode = 'i')
+    into v_out, v_in
+  from pg_proc p,
+       unnest(p.proallargtypes, p.proargmodes::text[], p.proargnames) with ordinality as a(typ, mode, name, ord)
+  where p.oid = 'public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer)'::regprocedure;
+
+  assert v_in = array[
+    'p_lng double precision', 'p_lat double precision', 'p_radius_km numeric', 'p_weekday smallint',
+    'p_session_types text[]', 'p_max_daily_fee integer', 'p_goods text[]', 'p_recruiting_only boolean',
+    'p_county_code text', 'p_district_code text', 'p_include_unknown_legal boolean', 'p_limit integer', 'p_offset integer'],
+    '輸入參數：' || v_in::text;
+  assert v_out = array[
+    'id uuid', 'short_id text', 'name text', 'venue_kind venue_kind', 'legal_basis legal_basis',
+    'district_code text', 'district_name text', 'county_code text', 'county_name text',
+    'lng double precision', 'lat double precision', 'distance_m double precision',
+    'session_types text[]', 'weekdays smallint[]', 'daily_fee_min integer', 'daily_fee_max integer',
+    'has_commission boolean', 'recruitment_status text', 'verification_level verification_level',
+    'verified_at timestamp with time zone', 'freshness text', 'is_demo boolean'],
+    '回傳欄位：' || v_out::text;
+  assert (select pronargdefaults from pg_proc where proname = 'find_venues') = 13, '13 個參數都有預設值';
+  assert (select not prosecdef from pg_proc where proname = 'find_venues'), 'find_venues 為 SECURITY INVOKER';
+end
+$$;
+
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+
+-- ---------------------------------------------------------------------
+-- 預設：排除 legal_basis = unknown；依名稱排序；欄位與 v_venue_cards 一致
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_ids text[];
+begin
+  select array_agg(short_id order by short_id) into v_ids from public.find_venues();
+  assert v_ids = array['tcdemo01','tcdemo02','tcdemo03','tcdemo04','tcdemo05','tcdemo07','tcdemo08','tcdemo09'],
+    '預設排除未查證（tcdemo06）：' || v_ids::text;
+  assert (select count(*) from public.find_venues(p_include_unknown_legal => true)) = 9, '包含未查證 → 9';
+  assert (select legal_basis from public.find_venues(p_include_unknown_legal => true) where short_id = 'tcdemo06') = 'unknown', 'legal_basis 輸出';
+
+  -- 沒座標 → 依名稱排序、distance_m 為 null
+  assert (select array_agg(name order by ord) from public.find_venues() with ordinality as f(id, short_id, name, a, b, c, d, e, g, h, i, j, k, l, m, n, o, p, q, r, s, t, ord))
+       = (select array_agg(name order by name, id) from public.find_venues()), '無座標時依名稱排序';
+  assert (select bool_and(distance_m is null) from public.find_venues()), '無座標時 distance_m 為 null';
+
+  -- 與 v_venue_cards 一致（名稱、行政區、座標、合法依據、時效、招商實際狀態、時段類型）
+  assert not exists (
+    select 1
+    from public.find_venues(p_include_unknown_legal => true) f
+    join public.v_venue_cards c on c.id = f.id
+    where (f.name, f.venue_kind, f.legal_basis, f.district_code, f.district_name, f.county_code, f.county_name,
+           f.lng, f.lat, f.session_types, f.recruitment_status, f.verification_level, f.verified_at, f.freshness, f.is_demo)
+          is distinct from
+          (c.name, c.venue_kind, c.legal_basis, c.district_code, c.district_name, c.county_code, c.county_name,
+           c.lng, c.lat, c.session_types, c.recruitment_status, c.verification_level, c.verified_at, c.freshness, c.is_demo)
+  ), 'find_venues 欄位與 v_venue_cards 一致';
+
+  -- 每營業日費用與 v_stall_fee_plan_summary 現行方案一致
+  assert not exists (
+    select 1
+    from public.find_venues(p_include_unknown_legal => true) f
+    left join lateral (
+      select min(s.daily_estimate_min) mn, max(s.daily_estimate_max) mx, coalesce(bool_or(s.has_commission), false) hc
+      from public.v_stall_fee_plan_summary s where s.venue_id = f.id and s.is_current
+    ) s on true
+    where (f.daily_fee_min, f.daily_fee_max, f.has_commission) is distinct from (s.mn, s.mx, s.hc)
+  ), '每營業日費用與 v_stall_fee_plan_summary 一致';
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 星期：weekly byday、daily（含 except_byday）；lunar_monthly / irregular 不算；時段類型需同一時段符合
+-- ---------------------------------------------------------------------
+do $$
+begin
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_weekday => 1::smallint))
+       = array['tcdemo03','tcdemo07'], '週一：只有每天營業的（daily except 週一者排除）';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_weekday => 6::smallint))
+       = array['tcdemo01','tcdemo02','tcdemo03','tcdemo04','tcdemo05','tcdemo07','tcdemo08'], '週六';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_weekday => 6::smallint, p_include_unknown_legal => true))
+       = array['tcdemo01','tcdemo02','tcdemo03','tcdemo04','tcdemo05','tcdemo06','tcdemo07','tcdemo08'], '週六含未查證';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_weekday => 3::smallint, p_include_unknown_legal => true))
+       = array['tcdemo01','tcdemo03','tcdemo04','tcdemo07'], '週三：農曆初一十五（tcdemo06）不算';
+  -- 週日的夜市：tcdemo02 有夜市但週日不營業 → 排除
+  assert (select array_agg(short_id order by short_id)
+          from public.find_venues(p_weekday => 7::smallint, p_session_types => array['night_market']))
+       = array['tcdemo03','tcdemo08'], '週日 × 夜市（同一時段需同時符合）';
+  -- 類型與星期要落在「同一個」時段：豐原的廟會是農曆、週六是白天市集 → 週六 × 廟會 不符合
+  assert not exists (select 1 from public.find_venues(p_weekday => 6::smallint, p_session_types => array['temple_fair'],
+                                                      p_include_unknown_legal => true)), '週六 × 廟會：無';
+  assert (select array_agg(short_id) from public.find_venues(p_weekday => 6::smallint, p_session_types => array['daytime_market'],
+                                                             p_include_unknown_legal => true)) = array['tcdemo06'], '週六 × 白天市集：豐原';
+  assert not exists (select 1 from public.find_venues(p_weekday => 5::smallint, p_session_types => array['other'])),
+    '週五 × 其他（沙鹿的「其他」是不定期）：無';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_session_types => array['evening_market']))
+       = array['tcdemo01','tcdemo04'], '只篩時段類型';
+  assert (select count(*) from public.find_venues(p_session_types => '{}'::text[])) = 8, '空陣列 = 不篩選';
+
+  -- weekdays 欄位
+  assert (select weekdays from public.find_venues() where short_id = 'tcdemo01') = '{2,3,4,5,6,7}'::smallint[], 'daily except 週一';
+  assert (select weekdays from public.find_venues() where short_id = 'tcdemo02') = '{2,4,6}'::smallint[], 'weekly';
+  assert (select weekdays from public.find_venues() where short_id = 'tcdemo03') = '{1,2,3,4,5,6,7}'::smallint[], 'daily';
+  assert (select weekdays from public.find_venues() where short_id = 'tcdemo08') = '{5,6,7}'::smallint[], '不定期時段不列入';
+end
+$$;
+reset role;
+
+-- 只剩農曆時段的場地：weekdays 為空、任何星期都不符合
+update public.venue_sessions set deleted_at = now() where id = 'de000002-0000-4000-a000-000000000008';
+set local role anon;
+do $$
+begin
+  assert (select weekdays from public.find_venues(p_include_unknown_legal => true) where short_id = 'tcdemo06') = '{}'::smallint[],
+    '只有農曆時段 → weekdays 為空陣列';
+  assert (select session_types from public.find_venues(p_include_unknown_legal => true) where short_id = 'tcdemo06') = array['temple_fair'],
+    'session_types 只剩廟會';
+  assert not exists (select 1 from generate_series(1, 7) g
+                     cross join lateral public.find_venues(p_weekday => g::smallint, p_include_unknown_legal => true) f
+                     where f.short_id = 'tcdemo06'),
+    '農曆時段任何星期都不符合';
+end
+$$;
+reset role;
+update public.venue_sessions set deleted_at = null where id = 'de000002-0000-4000-a000-000000000008';
+
+set local role anon;
+-- ---------------------------------------------------------------------
+-- 距離：半徑（geography）、依距離排序；只給座標 → 全部依距離排序
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_pt extensions.geography := 'SRID=4326;POINT(120.69903 24.13833)';
+  v_ids text[];
+  r record;
+begin
+  select array_agg(short_id order by short_id) into v_ids
+  from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 5);
+  assert v_ids = (select array_agg(v.short_id order by v.short_id) from public.venues v
+                  where v.legal_basis <> 'unknown' and extensions.st_dwithin(v.location, v_pt, 5000)),
+    '5 公里內（與 ST_DWithin 一致）：' || v_ids::text;
+  assert v_ids = array['tcdemo01','tcdemo02','tcdemo07','tcdemo09'], '5 公里內：東區、北區、大里、西區';
+  assert (select bool_and(distance_m <= 5000) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 5)), 'distance_m ≤ 半徑';
+  select * into r from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 5) limit 1;
+  assert r.short_id = 'tcdemo01' and r.distance_m < 1, '最近的是東區市場：' || r.short_id;
+  assert (select bool_and(d >= prev) from (
+            select distance_m d, lag(distance_m, 1, 0::double precision) over (order by ord) prev
+            from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)
+                 with ordinality as f(id, short_id, name, a, b, c, dd, e, g, h, i, distance_m, j, k, l, m, n, o, p, q, s, t, ord)) x),
+    '有座標時依距離遞增';
+  assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)) = 8, '只給座標不限距離';
+  assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 0.5)) = 1, '500 公尺內只有東區';
+  assert (select array_agg(short_id) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 5, p_weekday => 1::smallint))
+       = array['tcdemo07'], '5 公里內且週一營業';
+  assert (select count(*) from public.find_venues(p_lng => 121.5, p_lat => 25.05, p_radius_km => 30)) = 0, '臺北 30 公里內 0 個';
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 每營業日攤位費上限：用估算的 min；無法估算者排除；抽成以 has_commission 標示
+-- ---------------------------------------------------------------------
+do $$
+declare
+  r record;
+begin
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_max_daily_fee => 500))
+       = array['tcdemo01','tcdemo04','tcdemo05','tcdemo07'], '每日 ≤ 500';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_max_daily_fee => 200))
+       = array['tcdemo04','tcdemo05','tcdemo07'], '每日 ≤ 200（東區 207 排除）';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_max_daily_fee => 100))
+       = array['tcdemo05','tcdemo07'], '每日 ≤ 100（邊界含等於）';
+  assert (select count(*) from public.find_venues(p_max_daily_fee => 0)) = 0, '每日 ≤ 0';
+  assert not exists (select 1 from public.find_venues(p_max_daily_fee => 100000) where short_id = 'tcdemo08'),
+    '無法估算（純抽成）在有上限時排除';
+  select * into r from public.find_venues() where short_id = 'tcdemo08';
+  assert r.daily_fee_min is null and r.daily_fee_max is null and r.has_commission, '沙鹿：無法估算、含抽成';
+  -- 有/無費用篩選時，費用欄位相同（兩條計算路徑一致）
+  select * into r from public.find_venues(p_max_daily_fee => 500) where short_id = 'tcdemo05';
+  assert r.daily_fee_min = 100 and r.daily_fee_max = 1035 and r.has_commission, '北屯（有篩選）：100–1035、含抽成';
+  select * into r from public.find_venues() where short_id = 'tcdemo05';
+  assert r.daily_fee_min = 100 and r.daily_fee_max = 1035 and r.has_commission, '北屯（無篩選）：100–1035、含抽成';
+  select * into r from public.find_venues() where short_id = 'tcdemo02';
+  assert r.daily_fee_min = 850 and r.daily_fee_max = 1850 and not r.has_commission, '北區：兩個方案 850–1850';
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 商品類別：子類、大類（含子類）、子類也符合只標大類的場地
+-- ---------------------------------------------------------------------
+do $$
+begin
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_goods => array['food_fried'])) = array['tcdemo02'], '炸物';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_goods => array['crafts']))
+       = array['tcdemo05','tcdemo09'], '手作文創大類含子類';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_goods => array['drink']))
+       = array['tcdemo02','tcdemo03','tcdemo09'], '飲料大類';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_goods => array['apparel_shoes']))
+       = array['tcdemo04'], '鞋類：符合只標「服飾配件」大類的南屯';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_goods => array['games', 'agri_flowers'], p_include_unknown_legal => true))
+       = array['tcdemo02','tcdemo06'], '多個類別取聯集';
+  assert (select count(*) from public.find_venues(p_goods => '{}'::text[])) = 8, '空陣列 = 不篩選';
+  assert (select count(*) from public.find_venues(p_goods => array['no_such_code'])) = 0, '未知代碼 → 0';
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 只看招商中（實際狀態 open / always_open）與招商狀態優先序
+-- ---------------------------------------------------------------------
+do $$
+begin
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_recruiting_only => true))
+       = array['tcdemo02','tcdemo05'], '招商中：常態招商＋報名期間內（已截止/期間結束者排除）';
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo07') = 'closed', '報名期間已結束 → closed';
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo09') = 'closed', '已過 deadline_at → closed';
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo05') = 'open', '報名中';
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo02') = 'always_open', '常態招商';
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo03') = 'full', '額滿';
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo04') is null, '沒有招商 → null';
+  assert (select recruitment_status from public.find_venues(p_include_unknown_legal => true) where short_id = 'tcdemo06') = 'not_announced', '未公告';
+end
+$$;
+reset role;
+-- 截止時刻在未來 → 仍是 open；同一場地有 full 與 open → open 優先
+update public.recruitments set deadline_at = now() + interval '1 day' where id = 'de000005-0000-4000-a000-000000000007';
+insert into public.recruitments (venue_id, status, source_id)
+values ('de000001-0000-4000-a000-000000000003', 'open', 'de000000-0000-4000-a000-000000000001');
+set local role anon;
+do $$
+begin
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo09') = 'open', '截止在未來 → open';
+  assert (select recruitment_status from public.find_venues() where short_id = 'tcdemo03') = 'open', 'open 優先於 full';
+  assert (select recruitment_status from public.v_venue_cards where short_id = 'tcdemo03') = 'open', 'v_venue_cards 同一規則';
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_recruiting_only => true))
+       = array['tcdemo02','tcdemo03','tcdemo05','tcdemo09'], '招商中（更新後）';
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 行政區篩選、組合篩選
+-- ---------------------------------------------------------------------
+do $$
+begin
+  assert (select array_agg(short_id) from public.find_venues(p_district_code => '66000020')) = array['tcdemo01'], '東區';
+  assert (select count(*) from public.find_venues(p_county_code => '66000')) = 8, '臺中市';
+  assert (select count(*) from public.find_venues(p_county_code => '63000')) = 0, '臺北市 0';
+  assert (select array_agg(short_id order by short_id)
+          from public.find_venues(p_weekday => 6::smallint, p_max_daily_fee => 1000, p_goods => array['food'], p_county_code => '66000'))
+       = array['tcdemo01','tcdemo02','tcdemo03','tcdemo04','tcdemo07'], '週六 × 每日 ≤ 1000 × 食品 × 臺中';
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 參數錯誤（22023）
+-- ---------------------------------------------------------------------
+do $$
+begin
+  perform vltest.expect_error($q$select * from public.find_venues(p_lng => 120.7)$q$, '22023', '只有 p_lng');
+  perform vltest.expect_error($q$select * from public.find_venues(p_radius_km => 5)$q$, '22023', '半徑沒有座標');
+  perform vltest.expect_error($q$select * from public.find_venues(p_lng => 120.7, p_lat => 24.1, p_radius_km => 0)$q$, '22023', '半徑 0');
+  perform vltest.expect_error($q$select * from public.find_venues(p_weekday => 0::smallint)$q$, '22023', '星期 0');
+  perform vltest.expect_error($q$select * from public.find_venues(p_weekday => 8::smallint)$q$, '22023', '星期 8');
+  perform vltest.expect_error($q$select * from public.find_venues(p_max_daily_fee => -1)$q$, '22023', '費用上限負數');
+  perform vltest.expect_error($q$select * from public.find_venues(p_lng => 200, p_lat => 24.1)$q$, '22023', '經度超出 WGS84');
+end
+$$;
+reset role;
+
+-- ---------------------------------------------------------------------
+-- 不公開的場地不出現；limit 上限 50；分頁
+-- ---------------------------------------------------------------------
+insert into public.venues (name, location, location_method, status, legal_basis, is_demo)
+values ('【示意】find 草稿', 'SRID=4326;POINT(120.69903 24.13933)', 'pin', 'draft', 'public_market', true),
+       ('【示意】find 暫停營業', 'SRID=4326;POINT(120.69903 24.14033)', 'pin', 'temporarily_closed', 'public_market', true);
+insert into public.venues (name, location, location_method, status, legal_basis, is_demo)
+select '【示意】分頁測試 ' || lpad(g::text, 2, '0'),
+       extensions.st_setsrid(extensions.st_makepoint(120.69903 + g * 0.00005, 24.13833), 4326)::extensions.geography,
+       'pin', 'published', 'public_market', true
+from generate_series(1, 60) g;
+
+select vltest.set_claims(vltest.admin_id(), 'aal2');
+set local role authenticated;
+do $$
+begin
+  -- admin 經 RLS 看得到草稿，但 find_venues 只回 published
+  assert not exists (select 1 from public.find_venues(p_limit => 50, p_offset => 0) where name like '%find 草稿%'), '不回草稿';
+  assert not exists (select 1 from public.find_venues(p_lng => 120.69903, p_lat => 24.13933, p_radius_km => 0.15) where name like '【示意】find%'),
+    '不回草稿/暫停營業';
+end
+$$;
+reset role;
+
+set local role anon;
+do $$
+declare
+  v_all uuid[];
+begin
+  assert (select count(*) from public.find_venues()) = 20, '預設 limit 20';
+  assert (select count(*) from public.find_venues(p_limit => 1000)) = 50, 'limit 上限 50';
+  assert (select count(*) from public.find_venues(p_limit => 0)) = 1, 'limit 至少 1';
+  -- 分頁：4 頁 × 20 不重複，合計 68（8 + 60）
+  select array_agg(id) into v_all from (
+    select id from public.find_venues(p_offset => 0) union all
+    select id from public.find_venues(p_offset => 20) union all
+    select id from public.find_venues(p_offset => 40) union all
+    select id from public.find_venues(p_offset => 60)) x;
+  assert cardinality(v_all) = 68 and (select count(distinct x) from unnest(v_all) x) = 68, '分頁不重複不遺漏：' || cardinality(v_all);
+  assert (select count(*) from public.find_venues(p_offset => -5)) = 20, '負 offset 視為 0';
+  -- 有座標時分頁也穩定（依距離）
+  assert (select count(distinct id) from (
+            select id from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_limit => 50, p_offset => 0) union all
+            select id from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_limit => 50, p_offset => 50)) x) = 68,
+    '依距離分頁不重複';
+end
+$$;
+reset role;
+
+rollback;
+\o

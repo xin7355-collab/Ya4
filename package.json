@@ -4,7 +4,6 @@
   "main": "expo-router/entry",
   "dependencies": {
     "@expo/ui": "~58.0.30",
-    "@react-native-async-storage/async-storage": "2.2.0",
     "@shopify/flash-list": "~2.3.2",
     "@supabase/supabase-js": "^2.120.0",
     "@tanstack/query-async-storage-persister": "^5.108.4",
@@ -21,6 +20,7 @@
     "expo-location": "~58.0.23",
     "expo-router": "~58.0.33",
     "expo-splash-screen": "~58.0.15",
+    "expo-sqlite": "~58.0.18",
     "expo-status-bar": "~58.0.5",
     "expo-symbols": "~58.0.5",
     "expo-system-ui": "~58.0.7",
@@ -40,6 +40,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@jest/globals": "^30.5.2",
     "@types/d3-geo": "^3.1.1",
     "@types/geojson": "^7946.0.16",
     "@types/jest": "^30.0.0",
@@ -74,6 +75,14 @@
     "testPathIgnorePatterns": [
       "/node_modules/",
       "/supabase/"
+    ],
+    "moduleNameMapper": {
+      "^@/assets/(.*)$": "<rootDir>/assets/$1",
+      "^lucide-react-native/icons/(.*)$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/icons/$1.js",
+      "^lucide-react-native$": "<rootDir>/node_modules/lucide-react-native/dist/cjs/lucide-react-native.js"
+    },
+    "setupFiles": [
+      "<rootDir>/jest.setup.ts"
     ]
   }
 }

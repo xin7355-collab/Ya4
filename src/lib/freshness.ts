@@ -97,9 +97,10 @@ export function formatVerifiedAgo(
   return `約 ${Math.floor(days / 365)} 年前確認`;
 }
 
-/** 'YYYY-MM-DD'（台灣時間） */
+/** timestamptz → 'YYYY-MM-DD'（台灣時間）；已是全天性日期字串就原樣回傳（不經 Date 解析） */
 export function formatDateTw(iso: string | null | undefined): string {
   if (!iso) return '—';
+  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
   const t = Date.parse(iso);
   if (Number.isNaN(t)) return iso;
   const d = new Date(t + 8 * 60 * 60 * 1000);

@@ -51,8 +51,15 @@ export interface ThemeColors {
   /** 警告區塊 */
   warningBg: string;
   warningText: string;
+  /** 錯誤／危險（文字與圖示；卡片底 ≥ 4.5） */
+  danger: string;
+  /** 合法性徽章（外框＝文字色）：已查證類別 */
+  legal: string;
+  /** 合法性徽章：未查證（灰） */
+  legalUnknown: string;
   /** 地圖 */
   mapLand: string;
+  /** 非試點縣市、無資料的區（淡化） */
   mapLandDim: string;
   mapActive: string;
   mapPilot: string;
@@ -85,6 +92,9 @@ export const Colors: { light: ThemeColors; dark: ThemeColors } = {
     demoText: '#FFFFFF',
     warningBg: '#FDF0D5',
     warningText: '#7C2D12',
+    danger: '#B91C1C',
+    legal: '#153E35',
+    legalUnknown: '#475569',
     mapLand: '#E4D3AC',
     mapLandDim: '#EDE1C6',
     mapActive: '#2F6B5A',
@@ -116,7 +126,10 @@ export const Colors: { light: ThemeColors; dark: ThemeColors } = {
     demoText: '#0F1F1B',
     warningBg: '#3A2A12',
     warningText: '#FDE68A',
-    mapLand: '#2B4A41',
+    danger: '#FCA5A5',
+    legal: '#F5E6C8',
+    legalUnknown: '#CBD5E1',
+    mapLand: '#3A5F54',
     mapLandDim: '#1E3B33',
     mapActive: '#4F9A82',
     mapPilot: '#86C5AE',
@@ -159,7 +172,7 @@ export const MIN_TOUCH = 44;
  * 系統字（iOS 為 PingFang TC），不載入自訂字型（冷啟動快、繁中字形正確）。
  */
 export const Typography = {
-  display: { fontSize: 28, lineHeight: 38, fontWeight: '700' as const },
+  display: { fontSize: 28, lineHeight: 40, fontWeight: '700' as const },
   title: { fontSize: 22, lineHeight: 31, fontWeight: '700' as const },
   heading: { fontSize: 18, lineHeight: 26, fontWeight: '600' as const },
   body: { fontSize: 16, lineHeight: 24, fontWeight: '400' as const },
@@ -179,3 +192,52 @@ export const FontFamily = Platform.select({
 
 /** 內容最大寬度（平板/網頁置中） */
 export const MaxContentWidth = 720;
+
+/** 金額、日期、距離、件數用等寬數字（DESIGN §3.1） */
+export const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] };
+
+/**
+ * 陰影（DESIGN §3.4）：RN 0.88 與 react-native-web 都支援 `boxShadow`。
+ * 暗色模式不用陰影（看不見），改用 1pt `border` 區分層次——請用 shadowFor(isDark, …)。
+ */
+export const Shadow = {
+  /** 卡片 */
+  card: { boxShadow: '0px 2px 8px rgba(21, 62, 53, 0.08)' },
+  /** 底部 sheet、浮動按鈕、選取中的縣市 */
+  raised: { boxShadow: '0px 6px 16px rgba(21, 62, 53, 0.16)' },
+} as const;
+
+export type ShadowName = keyof typeof Shadow;
+
+export function shadowFor(isDark: boolean, name: ShadowName) {
+  return isDark ? null : Shadow[name];
+}
+
+/**
+ * 動態 token（DESIGN §7）：毫秒。曲線：進場 Easing.out(Easing.cubic)、循環 Easing.inOut(Easing.quad)
+ * （Easing 來自 react-native-reanimated，於元件內套用）。開啟「減少動態效果」時不播放縮放／彈跳。
+ */
+export const Motion = {
+  /** 按下回饋（縣市按壓 120ms、卡片按壓 100ms） */
+  fast: 120,
+  /** 放開、淡入 */
+  base: 240,
+  /** 收藏彈跳總長 */
+  slow: 300,
+  /** skeleton 呼吸單程 */
+  skeleton: 900,
+  /** 縣市按壓放大倍率 */
+  pressScale: 1.04,
+} as const;
+
+/**
+ * 區域色（DESIGN §2.7；P2 起多縣市開放時才用，P1 地圖只用試點／非試點／選取三態）。
+ * 標籤色：亮 #153E35、暗 #F5E6C8（皆 ≥ 7.5:1，見 contrast.test.ts）。
+ */
+export const RegionColors: Readonly<Record<'north' | 'central' | 'south' | 'east' | 'islands', { light: string; dark: string }>> = {
+  north: { light: '#CFE0D4', dark: '#234A3E' },
+  central: { light: '#E9D49A', dark: '#4A4222' },
+  south: { light: '#EFC7A8', dark: '#4E3322' },
+  east: { light: '#C9DBE6', dark: '#1F3D4E' },
+  islands: { light: '#D9D0EA', dark: '#3A3152' },
+};

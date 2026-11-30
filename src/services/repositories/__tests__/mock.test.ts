@@ -1,0 +1,216 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { DEMO_VENUES } from '@/data/demo/venues';
+import { MockVenueRepository } from '@/services/repositories/mock';
+import { summarizeFeePlan } from '@/lib/fee';
+
+const NOW = new Date('2026-11-30T04:00:00Z');
+const repo = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
+
+describe('示意資料完整性', () => {
+  it('≥ 10 個場地，全部在臺中市、名稱有【示意】前綴', () => {
+    expect(DEMO_VENUES.length).toBeGreaterThanOrEqual(10);
+    for (const v of DEMO_VENUES) {
+      expect(v.name.startsWith('【示意】')).toBe(true);
+      expect(v.districtCode.startsWith('66000')).toBe(true);
+      expect(v.lng).toBeGreaterThan(120.4);
+      expect(v.lng).toBeLessThan(121.5);
+      expect(v.lat).toBeGreaterThan(23.9);
+      expect(v.lat).toBeLessThan(24.5);
+    }
+    expect(new Set(DEMO_VENUES.map((v) => v.districtCode)).size).toBeGreaterThanOrEqual(8);
+    expect(new Set(DEMO_VENUES.map((v) => v.id)).size).toBe(DEMO_VENUES.length);
+  });
+
+  it('包含：同一公有市場的早市＋黃昏市場、跨午夜夜市、押金、電費按燈、抽成、招商', () => {
+    const both = DEMO_VENUES.find(
+      (v) =>
+        v.venueKind === 'public_market' &&
+        v.sessions.some((s) => s.sessionType === 'morning_market') &&
+        v.sessions.some((s) => s.sessionType === 'evening_market'),
+    );
+    expect(both).toBeDefined();
+    expect(DEMO_VENUES.some((v) => v.sessions.some((s) => s.closesNextDay))).toBe(true);
+    const comps = DEMO_VENUES.flatMap((v) => v.feePlans.flatMap((p) => p.components));
+    expect(comps.some((c) => c.component === 'deposit')).toBe(true);
+    expect(comps.some((c) => c.unit === 'per_lamp')).toBe(true);
+    expect(comps.some((c) => c.component === 'commission')).toBe(true);
+    expect(comps.some((c) => c.unit === 'per_month' && c.component === 'rent')).toBe(true);
+    expect(DEMO_VENUES.some((v) => v.recruitments.some((r) => r.status === 'open'))).toBe(true);
+  });
+
+  it('同時有新鮮與過時的確認日期', async () => {
+    const cards = (await Promise.all(DEMO_VENUES.map((v) => repo.getVenue(v.id)))).filter(Boolean);
+    const fresh = cards.map((c) => c!.freshness);
+    expect(fresh).toContain('fresh');
+    expect(fresh.some((f) => f === 'stale' || f === 'historical' || f === 'aging')).toBe(true);
+  });
+
+  it('每個攤位費方案都能產生摘要', () => {
+    for (const v of DEMO_VENUES) {
+      for (const p of v.feePlans) {
+        const s = summarizeFeePlan(p, v.sessions.map((x) => x.recurrence));
+        expect(s.rentText.length).toBeGreaterThan(0);
+      }
+    }
+  });
+});
+
+describe('MockVenueRepository', () => {
+  it('countsByCounty：只有臺中市有資料', async () => {
+    const rows = await repo.countsByCounty();
+    expect(rows).toEqual([{ countyCode: '66000', venueCount: DEMO_VENUES.length }]);
+  });
+
+  it('countsByDistrict：東區公有市場同時算進早市與黃昏市場', async () => {
+    const rows = await repo.countsByDistrict('66000');
+    const east = rows.find((r) => r.districtCode === '66000020');
+    expect(east?.total).toBe(2);
+    expect(east?.bySession.morning_market).toBe(1);
+    expect(east?.bySession.evening_market).toBe(1);
+    expect(east?.bySession.weekend_fair).toBe(1);
+    expect(await repo.countsByDistrict('63000')).toEqual([]);
+  });
+
+  it('listByDistrict：依 session_type 篩選（不是 venue_kind）', async () => {
+    const all = await repo.listByDistrict('66000020');
+    expect(all).toHaveLength(2);
+    const evening = await repo.listByDistrict('66000020', 'evening_market');
+    expect(evening.map((v) => v.name)).toEqual(['【示意】東區公有零售市場']);
+    expect(evening[0].countyName).toBe('臺中市');
+    expect(evening[0].districtName).toBe('東區');
+    expect(evening[0].rentMin).toBe(4500);
+    expect(evening[0].rentUnit).toBe('per_month');
+  });
+
+  it('getVenue：uuid 或 short_id；找不到回 null', async () => {
+    const byId = await repo.getVenue('7b1c4a10-0002-4000-8000-000000000002');
+    expect(byId?.name).toBe('【示意】北區學區夜市');
+    expect(byId?.isDemo).toBe(true);
+    expect(byId?.sessions[0].closesNextDay).toBe(true);
+    expect((await repo.getVenue('tc-n01'))?.id).toBe(byId?.id);
+    expect(await repo.getVenue('nope')).toBeNull();
+  });
+
+  it('search：台/臺互通、完全/前綴/包含排序', async () => {
+    const r1 = await repo.search('東區公有');
+    expect(r1[0].title).toBe('【示意】東區公有零售市場');
+    const r2 = await repo.search('臺中市東區示意路');
+    expect(r2.some((r) => r.id === '7b1c4a10-0001-4000-8000-000000000001')).toBe(true);
+    const r3 = await repo.search('台中市東區示意路');
+    expect(r3.map((r) => r.id)).toEqual(r2.map((r) => r.id));
+    expect(await repo.search('   ')).toEqual([]);
+    expect((await repo.search('夜市', { limit: 2 })).length).toBe(2);
+  });
+
+  it('nearby：依距離排序並套用半徑', async () => {
+    const rows = await repo.nearby(120.6982, 24.1381, 3000);
+    expect(rows[0].name).toBe('【示意】東區公有零售市場');
+    expect(rows[0].distanceM).toBeLessThan(50);
+    expect(rows.every((r, i) => i === 0 || r.distanceM >= rows[i - 1].distanceM)).toBe(true);
+    expect(rows.every((r) => r.distanceM <= 3000)).toBe(true);
+  });
+
+  it('inBBox：範圍與時段篩選', async () => {
+    const box = { minLng: 120.6, minLat: 24.1, maxLng: 120.75, maxLat: 24.2 };
+    const all = await repo.inBBox(box);
+    expect(all.length).toBeGreaterThan(3);
+    const night = await repo.inBBox(box, { sessionTypes: ['night_market'] });
+    expect(night.every((v) => v.sessionTypes.includes('night_market'))).toBe(true);
+    expect((await repo.inBBox(box, { limit: 2 })).length).toBe(2);
+  });
+
+  it('recentFeePlans：依確認日期新到舊', async () => {
+    const rows = await repo.recentFeePlans(5);
+    expect(rows).toHaveLength(5);
+    const dates = rows.map((r) => r.verifiedAt ?? '');
+    expect([...dates].sort().reverse()).toEqual(dates);
+  });
+
+  it('AbortSignal 取消時丟出 AbortError', async () => {
+    const slow = new MockVenueRepository({ latencyMs: 50 });
+    const ctrl = new AbortController();
+    const p = slow.countsByCounty({ signal: ctrl.signal });
+    ctrl.abort();
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('MockVenueRepository.findVenues（示意資料）', () => {
+  const nameSet = (rows: { name: string }[]) => rows.map((r) => r.name.replace('【示意】', '')).sort();
+
+  it('示意資料：多數已查證合法性，至少一筆未查證', () => {
+    expect(DEMO_VENUES.some((v) => v.legalBasis === 'unknown')).toBe(true);
+    const known = DEMO_VENUES.filter((v) => v.legalBasis !== 'unknown').length;
+    expect(known / DEMO_VENUES.length).toBeGreaterThan(0.5);
+  });
+
+  it('預設排除合法性未查證，依名稱排序', async () => {
+    const rows = await repo.findVenues({});
+    const unknown = DEMO_VENUES.filter((v) => v.legalBasis === 'unknown').length;
+    expect(rows).toHaveLength(DEMO_VENUES.length - unknown);
+    expect(rows.every((r) => r.legalBasis !== 'unknown')).toBe(true);
+    expect(rows.map((r) => r.name)).toEqual([...rows.map((r) => r.name)].sort());
+  });
+
+  it('週六＋每營業日 NT$1,000 以內', async () => {
+    const rows = await repo.findVenues({ weekday: 6, maxDailyFee: 1000 });
+    expect(nameSet(rows)).toEqual(
+      [
+        '東區公有零售市場',
+        '東區假日農夫市集',
+        '北區學區夜市',
+        '西屯假日創意市集',
+        '太平早市',
+        '大里週三週六夜市',
+        '沙鹿黃昏市場',
+        '中區綠川文創市集',
+        '霧峰公有市場',
+      ].sort(),
+    );
+  });
+
+  it('攤費上限 NT$500：北區夜市（約 933 起）被排除', async () => {
+    const rows = await repo.findVenues({ maxDailyFee: 500 });
+    expect(nameSet(rows)).not.toContain('北區學區夜市');
+    const east = rows.find((r) => r.name.includes('東區公有零售市場'));
+    expect(east?.dailyFeeMin).toBe(192);
+    expect(east?.dailyFeeMax).toBe(450);
+  });
+
+  it('卡片攤費與詳情頁估算一致（同一套 src/lib/fee.ts）', async () => {
+    const [row] = await repo.findVenues({ districtCode: '66000050' });
+    const detail = await repo.getVenue(row.id);
+    const est = summarizeFeePlan(
+      detail!.feePlans[0],
+      detail!.sessions.map((s) => s.recurrence),
+    ).dailyEstimate;
+    expect(row.dailyFeeMin).toBe(est?.min);
+    expect(row.dailyFeeMax).toBe(est?.max);
+  });
+
+  it('只看招商中＋可擺類別（飲品第一層涵蓋茶飲）', async () => {
+    const rows = await repo.findVenues({ recruitingOnly: true, goods: ['drink'] });
+    expect(nameSet(rows)).toEqual(['北屯週間夜市']);
+  });
+
+  it('包含未查證時，未查證場地照常出現', async () => {
+    const rows = await repo.findVenues({ includeUnknownLegal: true });
+    expect(rows).toHaveLength(DEMO_VENUES.length);
+  });
+
+  it('距離排序（座標先四捨五入到小數 3 位）', async () => {
+    const rows = await repo.findVenues({ near: { lng: 120.69821234, lat: 24.13812345 }, radiusKm: 5 });
+    expect(rows[0].name).toContain('東區公有零售市場');
+    expect(rows.every((r) => (r.distanceM ?? Infinity) <= 5000)).toBe(true);
+    const ds = rows.map((r) => r.distanceM ?? 0);
+    expect([...ds].sort((a, b) => a - b)).toEqual(ds);
+  });
+
+  it('分頁：limit／offset', async () => {
+    const p1 = await repo.findVenues({}, { limit: 5 });
+    const p2 = await repo.findVenues({}, { limit: 5, offset: 5 });
+    expect(p1).toHaveLength(5);
+    expect(p2[0].id).not.toBe(p1[4].id);
+  });
+});

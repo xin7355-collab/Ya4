@@ -1,0 +1,72 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
+import { haversineMeters, quantizeBBox, roundCoord, roundLngLat } from '@/lib/geo';
+
+describe('roundCoord（定位隱私：小數 3 位）', () => {
+  it('四捨五入到小數 3 位', () => {
+    expect(roundCoord(120.698249)).toBe(120.698);
+    expect(roundCoord(24.1385)).toBe(24.139);
+    expect(roundCoord(-0.0004)).toBe(0);
+  });
+
+  it('結果的小數位數 ≤ 3', () => {
+    for (const v of [120.6981234, 24.13849999, 121.0005, 23.9999999]) {
+      const decimals = String(roundCoord(v)).split('.')[1] ?? '';
+      expect(decimals.length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('roundLngLat 只保留經緯度', () => {
+    expect(roundLngLat({ lng: 120.12345, lat: 24.98765, accuracyM: 5 } as { lng: number; lat: number })).toEqual({
+      lng: 120.123,
+      lat: 24.988,
+    });
+  });
+});
+
+describe('quantizeBBox（bbox 量化到小數 2 位）', () => {
+  it('往外取整，一定涵蓋原範圍', () => {
+    const b = { minLng: 120.6512, minLat: 24.1199, maxLng: 120.7301, maxLat: 24.1801 };
+    expect(quantizeBBox(b)).toEqual({ minLng: 120.65, minLat: 24.11, maxLng: 120.74, maxLat: 24.19 });
+  });
+
+  it('相近範圍得到相同的 key', () => {
+    const a = quantizeBBox({ minLng: 120.6512, minLat: 24.1201, maxLng: 120.7299, maxLat: 24.1799 });
+    const b = quantizeBBox({ minLng: 120.6555, minLat: 24.1234, maxLng: 120.7211, maxLat: 24.1711 });
+    expect(a).toEqual(b);
+  });
+
+  it('剛好落在格線上時不額外擴大', () => {
+    expect(quantizeBBox({ minLng: 120.65, minLat: 24.1, maxLng: 120.7, maxLat: 24.2 })).toEqual({
+      minLng: 120.65,
+      minLat: 24.1,
+      maxLng: 120.7,
+      maxLat: 24.2,
+    });
+  });
+});
+
+describe('haversineMeters', () => {
+  it('緯度 0.009° 約 1 公里', () => {
+    const d = haversineMeters(120.7, 24.1, 120.7, 24.109);
+    expect(d).toBeGreaterThan(990);
+    expect(d).toBeLessThan(1010);
+  });
+});
+
+describe('件數顯示（< 10 不顯示）', () => {
+  it('displayCount', () => {
+    expect(displayCount(9)).toBeNull();
+    expect(displayCount(0)).toBeNull();
+    expect(displayCount(undefined)).toBeNull();
+    expect(displayCount(10)).toBe(10);
+    expect(displayCount(13)).toBe(13);
+  });
+
+  it('VoiceOver 標籤', () => {
+    expect(countyAccessibilityLabel('臺中市', true, 13)).toBe('臺中市，試點，13 個場地');
+    expect(countyAccessibilityLabel('臺中市', true, 3)).toBe('臺中市，試點');
+    expect(countyAccessibilityLabel('臺北市', false, 25)).toBe('臺北市，資料建置中');
+  });
+});

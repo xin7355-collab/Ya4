@@ -48,3 +48,39 @@ export function unionBoxes(boxes: readonly SvgBox[]): SvgBox {
   const maxY = Math.max(...boxes.map((b) => b.y + b.height));
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
+
+export interface LabelCandidate {
+  id: string;
+  /** 標籤中心點 */
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  /** 越大越優先放置（通常用面積） */
+  priority: number;
+}
+
+/**
+ * 貪婪式標籤避讓：依優先度由高到低放置，與已放置標籤重疊（含 gap 間距）者略過。
+ * 回傳可顯示的標籤 id。
+ */
+export function placeLabels(candidates: readonly LabelCandidate[], gap = 0): Set<string> {
+  const placed: SvgBox[] = [];
+  const out = new Set<string>();
+  const sorted = [...candidates].sort((a, b) => b.priority - a.priority);
+  for (const c of sorted) {
+    const box: SvgBox = { x: c.x - c.width / 2, y: c.y - c.height / 2, width: c.width, height: c.height };
+    const hit = placed.some(
+      (p) =>
+        box.x < p.x + p.width + gap &&
+        box.x + box.width + gap > p.x &&
+        box.y < p.y + p.height + gap &&
+        box.y + box.height + gap > p.y,
+    );
+    if (!hit) {
+      placed.push(box);
+      out.add(c.id);
+    }
+  }
+  return out;
+}

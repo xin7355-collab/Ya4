@@ -1,0 +1,593 @@
+# 攤販人生 設計規範（DESIGN）
+
+> 版本：2026-11-30｜適用：P1（臺中試點）
+> 程式對應：[`src/constants/theme.ts`](../src/constants/theme.ts)（色彩、字級、間距、圓角）、[`src/constants/kinds.ts`](../src/constants/kinds.ts)（類型色與圖示）、[`src/lib/contrast.ts`](../src/lib/contrast.ts)（對比計算）
+> **本文件與 theme.ts／kinds.ts 不一致時，以程式現值為準**；已知差異列在文末「§9 與程式碼的差異（待辦）」。
+> 相關文件：畫面與流程 [APP_SPEC.md](./APP_SPEC.md)、資料欄位 [DATABASE.md](./DATABASE.md)、地圖技術 [ADR-0001](./adr/0001-map-stack.md)、離線與請求 [ADR-0006](./adr/0006-offline-cache-and-request-control.md)
+
+---
+
+## 1. 設計原則
+
+| # | 原則 | 具體做法 |
+|---|---|---|
+| 1 | **台灣市集插畫風 × 現代地圖介面** | 品牌感只放在「地圖、空狀態、插圖」；資訊區（卡片、攤位費、徽章）一律乾淨、高對比、好掃讀。米黃底＋深綠字為主調；不用漸層、紙紋貼圖（強光下難讀、增加檔案大小）。 |
+| 2 | **Mobile-first、iPhone 單手** | 常按的東西放**螢幕下半部**：搜尋列、篩選 chip、「導航／電話／報名」行動列、底部分頁。上半部只放標題與狀態。觸控目標 ≥ 44×44pt。 |
+| 3 | **戶外強光高對比** | 文字對比 ≥ 4.5:1（內文盡量 ≥ 7:1）；字重 ≥ 400，不用細體與淺灰小字；重要資訊不疊在照片上。 |
+| 4 | **夜間使用 → 完整暗色模式** | 夜市攤販晚上看手機。跟隨系統（app.json `userInterfaceStyle: automatic`），真實地圖同步切暗色。暗色是**重新選色並驗證對比**，不是把亮色反轉。 |
+| 5 | **中文排版** | 系統字（iOS＝PingFang TC），不打包字型；行高 ≥ 1.4（內文 1.5）；金額、日期、距離用 `fontVariant: ['tabular-nums']`；支援動態字級（不關 `allowFontScaling`）。 |
+| 6 | **誠實呈現** | 可信度、合法性、「示意」永遠看得到；顏色不是唯一訊號（**圖示＋文字＋顏色**三者並用，色弱可辨）。 |
+
+**基準機型**：iPhone SE（寬 375pt）不得破版、不得水平捲動；iPhone 12 等級冷啟動 2 秒內可點縣市。
+
+**畫面分區（由上到下）**
+1. 標題列：頁名、狀態（離線 banner 出現在此下方）。不放常用按鈕。
+2. 內容區：地圖、清單、詳情。
+3. 操作區（拇指區）：搜尋列／篩選 chip／詳情頁行動列。
+4. 底部分頁。
+
+**文字格式**
+- 數字與中文之間加半形空格：「30 公里」「每週 2 天」。標點用全形（，。：「」（））。
+- 金額：`NT$1,200`；區間 `NT$600–800`（en dash）；單位後綴沿用 `src/lib/fee.ts`（例：`NT$800／日`）。
+- 日期：`2026/11/02`；跨午夜時段：`17:00–翌日 01:00`。
+- 官方名稱用「臺」（臺中市）；地圖短標籤可用「台中」（來自地圖資產 `shortName`）。
+
+---
+
+## 2. 色彩
+
+### 2.1 品牌原色（theme.ts `Brand`）
+
+品牌原色**不直接當文字色**；文字一律用 §2.2 的語意 token。
+
+| Token | 色碼 | 用途 | 禁止 |
+|---|---|---|---|
+| `brand.forest` | `#153E35` | 主色、文字、次要按鈕底 | 暗色底上當文字（黑底 1.77） |
+| `brand.orange` | `#D97706` | 裝飾、圖示、大面積色塊、地圖選取描邊 | 當文字（米黃底 2.58）、白字按鈕底（3.19） |
+| `brand.cream` | `#F5E6C8` | 亮色背景、暗色主文字 | — |
+| `brand.brick` | `#C2410C` | 假日市集底色（白字 5.18） | 米黃底上當文字（4.20） |
+| `brand.grass` | `#166534` | 早市、官方確認 | — |
+| `brand.purple` | `#7C3AED` | 夜市 | — |
+| `brand.slate` | `#64748B` | 只作圖示 | 米黃底上當文字（3.86） |
+| `brand.temple` | `#B91C1C` | 廟會 | — |
+
+### 2.2 語意 token（亮／暗兩套）
+
+左欄是本文件用的語意名稱，右側是 theme.ts `Colors.light / Colors.dark` 的實際鍵名。
+
+| 語意名稱 | theme.ts 鍵 | 亮 | 暗 | 用途 |
+|---|---|---|---|---|
+| `bg` | `background` | `#F5E6C8` | `#0F1F1B` | 畫面背景 |
+| `surface` | `card` | `#FFFBF2` | `#173029` | 卡片、清單列、分頁列 |
+| `surface.muted` | `surfaceMuted` | `#EFE2C4` | `#1E3B33` | 輸入框、未選 chip、估算框 |
+| `border` | `border` | `#D9C9A3` | `#2B4A41` | 分隔線（裝飾，不承載資訊） |
+| `text.primary` | `text` | `#153E35` | `#F5E6C8` | 主要文字 |
+| `text.secondary` | `textSecondary` | `#475569` | `#C9BFA8` | 次要文字、日期、來源 |
+| `text.accent` | `accentText` | `#92400E` | `#FBBF24` | 金額、強調 |
+| `action.primary` | `primary`／`onPrimary` | `#B45309`／`#FFFFFF` | `#F59E0B`／`#0F1F1B` | 主要按鈕 |
+| `action.secondary` | `secondary`／`onSecondary` | `#153E35`／`#FFFFFF` | `#F5E6C8`／`#0F1F1B` | 次要按鈕、已選 chip |
+| `tint` | `tint` | `#153E35` | `#FBBF24` | 分頁選取、連結 |
+| `tab.inactive` | `tabInactive` | `#475569` | `#C9BFA8` | 未選分頁 |
+| `demo` | `demoBg`／`demoText` | `#92400E`／`#FFFFFF` | `#FBBF24`／`#0F1F1B` | 「示意」徽章 |
+| `warning` | `warningBg`／`warningText` | `#FDF0D5`／`#7C2D12` | `#3A2A12`／`#FDE68A` | 免責聲明、離線／錯誤 banner |
+| `skeleton` | `skeleton` | `#E9DBBB` | `#213F37` | 載入骨架 |
+| `overlay` | `overlay` | `rgba(15,31,27,0.4)` | `rgba(0,0,0,0.5)` | sheet 背後遮罩 |
+
+地圖專用 token 見 §6.1。
+
+### 2.3 場次類型色（kinds.ts `SESSION_TYPES`）
+
+規則：類型一律「圖示＋文字」一起出現。`solid` 是白字可讀的底色；`accent` 只畫圖示或色條。
+
+| 類型 | 圖示 | 底色（白字對比） | 亮色圖示 | 暗色圖示 |
+|---|---|---|---|---|
+| 早市 | Sunrise | `#166534`（7.13） | `#166534` | `#86EFAC` |
+| 黃昏市場 | Sunset | `#B45309`（5.02） | `#D97706`（見 §9） | `#FBBF24` |
+| 夜市 | MoonStar | `#7C3AED`（5.70） | `#7C3AED` | `#C4B5FD` |
+| 假日市集 | Tent | `#C2410C`（5.18） | `#C2410C` | `#FDBA74` |
+| 廟會 | Landmark | `#B91C1C`（6.47） | `#B91C1C` | `#FCA5A5` |
+| 日間市場 | Sun | `#15803D`（5.02） | `#15803D` | `#BBF7D0` |
+| 其他 | Store | `#475569`（7.58） | `#64748B` | `#CBD5E1` |
+
+### 2.4 可信度狀態色（kinds.ts `CREDIBILITY`）
+
+| 標籤 | 何時顯示 | 圖示 | 底色（白字對比） | 暗色圖示 |
+|---|---|---|---|---|
+| 官方確認 | `official_confirmed` 且未過時 | ShieldCheck | `#166534`（7.13） | `#86EFAC` |
+| 近期確認 | `staff_verified` 且未過時 | BadgeCheck | `#1D4ED8`（6.70） | `#93C5FD` |
+| 待驗證 | `community_reported`／`unverified` | CircleHelp | `#475569`（7.58） | `#CBD5E1` |
+| 資料可能過時 | 時效為 stale／historical（**優先於上面三者**） | Clock | `#B45309`（5.02） | `#FBBF24` |
+
+時效門檻（例：攤位費 30／90／180 天）由 `freshness_policies` 決定，見 [DATABASE.md](./DATABASE.md)；前端計算在 `src/lib/freshness.ts`。
+
+### 2.5 招商狀態色（kinds.ts `RECRUITMENT_STATUS`）
+
+| 狀態 | 底色（白字） | 圖示 |
+|---|---|---|
+| 招商中、常態招商 | `#166534` | Megaphone |
+| 尚未公告、已截止 | `#475569` | Megaphone |
+| 已額滿 | `#B91C1C` | Megaphone |
+
+### 2.6 合法性徽章色（`venues.legal_basis`；**程式尚未實作，本表為規格**）
+
+合法性用「外框（outline）」樣式，和可信度的「實心」樣式區分。
+
+| legal_basis | 顯示文字 | 圖示 | 亮（框線＝文字） | 暗 |
+|---|---|---|---|---|
+| `public_market` | 公有市場 | Scale | `#153E35` | `#F5E6C8` |
+| `vendor_zone` | 攤販集中區 | Scale | `#153E35` | `#F5E6C8` |
+| `licensed_night_market` | 合法夜市 | Scale | `#153E35` | `#F5E6C8` |
+| `private_land` | 私人場地 | Scale | `#153E35` | `#F5E6C8` |
+| `event_permit` | 活動許可 | Scale | `#153E35` | `#F5E6C8` |
+| `unknown` | 合法性未查證 | ShieldQuestion | `#475569` | `#CBD5E1` |
+
+### 2.7 區域色（提案，P2 起多縣市開放時才用）
+
+P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1）。P2 起開放的縣市依區域上淡色，標籤一律加 halo。
+
+| 區域 | 亮 | 暗 | 標籤對比（亮／暗） |
+|---|---|---|---|
+| 北部 | `#CFE0D4` | `#234A3E` | 8.61／8.03 |
+| 中部 | `#E9D49A` | `#4A4222` | 8.10／8.14 |
+| 南部 | `#EFC7A8` | `#4E3322` | 7.56／9.36 |
+| 東部 | `#C9DBE6` | `#1F3D4E` | 8.33／9.28 |
+| 離島 | `#D9D0EA` | `#3A3152` | 7.99／9.78 |
+
+（標籤色：亮 `#153E35`、暗 `#F5E6C8`。）
+
+### 2.8 WCAG 對比表
+
+標準：一般文字 ≥ 4.5:1；大字（≥ 18pt 粗體或 ≥ 24pt）≥ 3:1；圖示與圖形 ≥ 3:1。
+數值以 WCAG 2.x 相對亮度公式計算（與 `src/lib/contrast.ts` 相同）。
+
+**A. 原色票的問題與修正（必須遵守）**
+
+| 前景 | 背景 | 對比 | 結果 → 改用 |
+|---|---|---|---|
+| `#64748B` 灰藍字 | `#F5E6C8` 米黃 | 3.86 | 不合格 → 次要文字 `#475569`（6.15） |
+| 白字 | `#D97706` 暖橘 | 3.19 | 不合格 → 主要按鈕底 `#B45309`（5.02） |
+| `#D97706` 暖橘字 | 米黃 | 2.58 | 不合格 → 強調文字 `#92400E`（5.75）或 `#9A3412`（5.93） |
+| `#C2410C` 磚紅字 | 米黃 | 4.20 | 不合格 → 同上 |
+| `#153E35` 深綠字 | 米黃 | 9.61 | 合格 |
+| 白字 | `#153E35` 深綠 | 11.85 | 合格 |
+| 白字 | `#7C3AED` 紫 | 5.70 | 合格 |
+| 白字 | `#166534` 青草綠 | 7.13 | 合格 |
+| 白字 | `#C2410C` 磚紅 | 5.18 | 合格 |
+| `#F5E6C8` 米黃字 | `#0F1F1B` 暗色底 | 13.83 | 合格 |
+| `#153E35` 深綠字 | 黑底 | 1.77 | 不合格 → 暗色模式不得沿用亮色前景 |
+
+**B. theme.ts 現行組合（全部 ≥ 4.5）**
+
+| 組合 | 亮 | 暗 |
+|---|---|---|
+| `text` / `background` | 9.61 | 13.83 |
+| `text` / `card` | 11.47 | 11.42 |
+| `text` / `surfaceMuted` | 9.22 | 9.85 |
+| `textSecondary` / `background` | 6.15 | 9.33 |
+| `textSecondary` / `card` | 7.34 | 7.71 |
+| `textSecondary` / `surfaceMuted` | 5.90 | 6.65 |
+| `accentText` / `background` | 5.75 | 10.21 |
+| `accentText` / `card` | 6.86 | 8.44 |
+| `accentText` / `surfaceMuted` | 5.52 | 7.28 |
+| `onPrimary` / `primary` | 5.02 | 7.94 |
+| `onSecondary` / `secondary` | 11.85 | 13.83 |
+| `demoText` / `demoBg` | 7.09 | 10.21 |
+| `warningText` / `warningBg` | 8.30 | 11.09 |
+| `tint` / `card`（分頁列） | 11.47 | 8.44 |
+| `tabInactive` / `card` | 7.34 | 7.71 |
+| `mapLabel` / `mapLand` | 8.02 | 7.89 |
+| `mapLabel` / `mapLandDim` | 9.13 | 9.85 |
+| `mapStroke`（標籤）/ `mapPilot` | 11.47 | 8.61 |
+| `mapStroke`（標籤）/ `mapActive` | 6.03 | 5.09 |
+
+**C. 圖形對比（≥ 3:1）注意事項**
+- 亮色 `#D97706` 圖示：米黃底 2.58、卡片底 3.08 → **在米黃底上不合格**（見 §9）。
+- 亮色 `#64748B` 圖示：米黃底 3.86 → 合格。
+- 暗色所有 `accentDark` 在 `#0F1F1B`／`#173029` 上皆 ≥ 7.4 → 合格。
+- 地圖選取描邊 `#D97706` 與陸地 `#E4D3AC` 只有 2.16；暗色選取填色 `#4F9A82` 與陸地 `#2B4A41` 只有 2.91 → 選取狀態**不能只靠顏色**，必須同時加粗描邊＋放大＋底部卡片顯示縣市名（§6.1）。
+
+**自動檢查**：`src/lib/__tests__/contrast.test.ts`（theme.ts 開頭註明）必須涵蓋表 B 全部組合與 §2.3–2.5 的白字底色。新增文字色 token 時同步加進測試，低於 4.5 測試要失敗。
+
+---
+
+## 3. 字級、間距、圓角、陰影
+
+### 3.1 字級（theme.ts `Typography`）
+
+| 名稱 | 字級／行高 | 字重 | 用途 |
+|---|---|---|---|
+| `display` | 28／38 | 700 | 首頁大標（行高 1.36，見 §9） |
+| `title` | 22／31 | 700 | 頁面標題、詳情頁場地名 |
+| `heading` | 18／26 | 600 | 區塊標題、卡片場地名 |
+| `body` | 16／24 | 400 | 內文 |
+| `bodyStrong` | 16／24 | 600 | 金額、重點 |
+| `caption` | 13／19 | 400 | 日期、來源、輔助說明 |
+| `captionStrong` | 13／19 | 600 | 徽章、chip 文字 |
+
+規則：
+- 最小 13pt。例外只有兩個：底部分頁標籤（用系統預設）、地圖出處標示（可 11pt）。
+- 不用 `fontWeight` < 400。
+- 金額、日期、距離、件數一律 `fontVariant: ['tabular-nums']`。
+- **動態字級**：不關 `allowFontScaling`；文字容器不寫死高度；最大字級下卡片改為上下排列、可換行，但**金額與可信度不得被截斷**。只有分頁標籤與 chip 可設 `maxFontSizeMultiplier`（≥ 1.5）。
+- 字型：iOS 系統字（PingFang TC）；web 的字型堆疊見 theme.ts `FontFamily`。
+
+### 3.2 間距（theme.ts `Spacing`，4pt 網格）
+
+| Token | pt | 常用位置 |
+|---|---|---|
+| `xxs` | 2 | 徽章內圖示與文字 |
+| `xs` | 4 | 圖示與文字 |
+| `sm` | 8 | chip 之間、徽章之間 |
+| `md` | 12 | 卡片之間、卡片內行距 |
+| `lg` | 16 | 畫面左右邊距、卡片內距 |
+| `xl` | 24 | 區塊之間 |
+| `xxl` | 32 | 頁首與內容、空狀態上下 |
+
+觸控最小尺寸：`MIN_TOUCH = 44`。視覺較小的元件（chip 36pt、徽章）用 `hitSlop` 補到 44pt。內容最大寬度 `MaxContentWidth = 720`（平板／網頁置中）。
+
+### 3.3 圓角（theme.ts `Radius`）
+
+| Token | pt | 用途 |
+|---|---|---|
+| `sm` | 8 | 輸入框、小按鈕、地圖插圖框 |
+| `md` | 12 | 卡片、攤位費子卡 |
+| `lg` | 16 | 底部 sheet 上緣、大按鈕 |
+| `pill` | 999 | chip、搜尋列、徽章 |
+
+### 3.4 陰影（**theme.ts 尚未定義，提案 `Shadow`**）
+
+| 名稱 | iOS | Android | 用途 |
+|---|---|---|---|
+| `card` | 色 `#153E35`、opacity 0.08、radius 8、offset (0,2) | elevation 2 | 卡片 |
+| `raised` | 色 `#153E35`、opacity 0.16、radius 16、offset (0,6) | elevation 8 | 底部 sheet、浮動按鈕、選取中的縣市 |
+
+- 暗色模式不用陰影（看不見），改用 1pt `border` 框線區分層次。
+- RN 0.88 可用 `boxShadow` 樣式，優先使用；清單內大量卡片只用 `card`。
+
+### 3.5 圖示尺寸
+
+16pt（caption 旁）、20pt（內文旁、徽章 md）、24pt（分頁、按鈕）；線寬 2（Lucide 預設）。
+
+---
+
+## 4. 圖示
+
+只用 **Lucide**（`lucide-react-native` 1.84）。顏色只取 §2 token。純圖示按鈕必須有中文 `accessibilityLabel`。代表「意義」的圖示一定配文字（關閉 X、返回、搜尋框內的放大鏡除外）。
+
+**匯入方式**：畫面一律 `import { X } from '@/components/common/icons'`。新增圖示時在 `src/components/common/icons.ts` 加一行，從 `lucide-react-native/icons/<檔名>` 逐一匯入——Metro 不做 tree-shaking，從套件根目錄匯入會把全部圖示打包、拖慢冷啟動。`Map` 圖示在該檔匯出為 `MapIcon`（避免與 JS 內建 `Map` 撞名）。
+
+### 4.1 對照表
+
+| 概念 | 圖示 | 備註 |
+|---|---|---|
+| 早市 | Sunrise | |
+| 黃昏市場 | Sunset | |
+| 夜市 | MoonStar | |
+| 假日市集 | Tent | |
+| 廟會 | Landmark | |
+| 日間市場 | Sun | kinds.ts 有此類型 |
+| 商圈 | ShoppingBag | kinds.ts 現值（與公有市場的 Store 區分，見 §9） |
+| 公有市場／其他 | Store | |
+| 活動 | CalendarDays | P3 |
+| 租金／攤位費 | Wallet | |
+| 水電 | Zap（電）、Droplets（水） | |
+| 押金 | PiggyBank | |
+| 抽成 | Percent | |
+| 抽籤 | Ticket | |
+| 攤位尺寸 | Ruler | |
+| 招募／招商 | Megaphone | |
+| 收藏 | Bookmark | 已收藏＝實心填色 |
+| 投稿 | PlusCircle | 1.84 正式名 CirclePlus |
+| GPS／地點 | MapPin | |
+| 回到我的位置 | LocateFixed | |
+| 更新 | RefreshCw | |
+| 照片 | Camera | P1b |
+| 官方確認 | ShieldCheck | |
+| 近期確認 | BadgeCheck | |
+| 待驗證 | CircleHelp | 1.84 正式名 CircleQuestionMark |
+| 可能過時 | Clock | |
+| 合法性 | Scale | |
+| 合法性未查證 | ShieldQuestion | 1.84 正式名 ShieldQuestionMark |
+| 示意資料 | FlaskConical | 只用在說明頁；徽章本身用文字 |
+| 搜尋 | Search | |
+| 找攤位（分頁） | ListFilter | |
+| 篩選 | SlidersHorizontal | |
+| 清單／地圖切換 | List／Map | |
+| 導航 | Navigation | |
+| 電話 | Phone | 只撥組織電話 |
+| 報名／官網 | ExternalLink | 只開 `https://` |
+| 回報錯誤 | Flag | |
+| 分享 | Share2 | |
+| 離線 | WifiOff | |
+| 錯誤 | TriangleAlert | 1.84 正式名 TriangleExclamationPoint |
+| 說明 | Info | |
+| 我的 | CircleUser | |
+
+- 表中 PlusCircle、CircleHelp、ShieldQuestion、TriangleAlert 是 1.84 的別名；`icons.ts` 匯入時檔名要用正式名（例：CircleHelp → `circle-question-mark`、PlusCircle → `circle-plus`），匯出名稱以 `icons.ts` 為準。升級 lucide 主版本時檢查檔名是否仍存在。
+- 可擺類別（`goods_categories.icon`）以資料庫存的 Lucide 名稱為準，App 端用對照表轉元件，找不到時用 `Package`。
+
+### 4.2 未來自訂插畫標記規範
+
+| 項目 | 規則 |
+|---|---|
+| 用在哪 | P2 起的地圖標記、空狀態插圖、品牌插畫。**資訊型 UI（徽章、按鈕、chip）仍用 Lucide。** |
+| 原稿 | SVG，24×24 網格（與 Lucide 對齊），線寬 2、圓角端點；最多 2 色（主色＋米黃填色）；不用漸層、陰影、內嵌文字。 |
+| 色彩 | 只取 §2 品牌色；亮／暗各一套。 |
+| 地圖標記 | 輸出 PNG `@2x/@3x`，給 react-native-maps `Marker` 的 `image`（**不用 React view 當標記**）；一般 28pt、選取 36pt；外圈 2pt 描邊（亮：白；暗：`#0F1F1B`）確保任何底圖都看得到；單檔 < 10 KB。 |
+| 命名與位置 | `assets/markers/marker-<session_type>[-dark]@2x.png`；插圖放 `assets/illustrations/`。 |
+| 意義 | 插畫不可單獨承載意義：標記點開後的卡片、清單一定有文字類型名。 |
+| 風格 | 台灣市集元素（棚架、燈籠、攤車、紅白塑膠椅）；線條粗細一致；人物不畫臉部細節（避免肖像爭議）。 |
+| 授權 | 自繪或取得書面授權；來源與授權記錄在 `assets/LICENSES.md`（待建立）。 |
+
+---
+
+## 5. 元件規範
+
+### 5.1 底部分頁
+
+- 五個分頁：**地圖**（Map）、**找攤位**（ListFilter；不用 Search，避免和搜尋列混淆）、**投稿**（PlusCircle）、**收藏**（Bookmark）、**我的**（CircleUser）。路由與元件見 [APP_SPEC.md](./APP_SPEC.md)；`Tabs` 從 `expo-router/js-tabs` 匯入。
+- 底色 `surface`；選取：`tint` 色＋標籤字重 600；未選：`tab.inactive`。
+- 標籤文字永遠顯示（不做純圖示分頁）。每個分頁觸控區 ≥ 44pt。
+- `accessibilityState={{ selected }}`。
+
+### 5.2 搜尋列
+
+- 位置：地圖分頁**下方、分頁列正上方**（拇指區）。高 48pt、`pill` 圓角、底色 `surface.muted`、左側 Search 20pt。
+- 提示文字：「搜尋縣市、鄉鎮或市場（台／臺都可以）」。
+- 點擊 → 開啟搜尋 modal（`search.tsx`），輸入框自動聚焦，`returnKeyType="search"`。
+- 輸入停止 350ms 才查詢（[ADR-0006](./adr/0006-offline-cache-and-request-control.md)）；空字串不送出。
+- 結果分組：縣市／鄉鎮市區／場地，每列有類型圖示與副標（例：「臺中市・北區」）。
+- 清除鈕（X）觸控區 44pt。P1 不保存搜尋紀錄。
+
+### 5.3 篩選 chip（找攤位分頁）
+
+- 位置：清單下方固定的「操作列」（分頁列正上方），橫向捲動；右端是「清單｜地圖」切換。
+- chip 項目（依 [APP_SPEC.md](./APP_SPEC.md)）：
+
+| chip | 選項 | 備註 |
+|---|---|---|
+| 星期 | 今天、週一…週日 | |
+| 距離 | 5、15、30、50 公里 | 拒絕定位時**隱藏** |
+| 攤位費上限 | 每營業日 NT$500、1,000、2,000 | 無法估算者會被排除，需說明 |
+| 可擺類別 | 多選 | |
+| 只看招商中 | 開／關 | |
+| 更多 | 時段類型、含合法性未查證 | 開底部 sheet |
+
+- 外觀：視覺高 36pt（`hitSlop` 補到 44pt）、`pill`。未選：`surface.muted`＋`text.primary`；已選：`action.secondary` 底＋Check 圖示＋**顯示所選值**（例「≤ NT$1,000／日」）——不能只靠顏色表示已選。
+- 多選項 chip 點開為底部 sheet，選項列高 48pt。任何 chip 有值時，最前面出現「清除」。
+- 無障礙：`accessibilityRole="button"`、`accessibilityState={{ selected }}`，標籤例「距離，30 公里內，已選取」。
+
+### 5.4 場地卡片
+
+內容順序（上到下）：
+1. 場地名（`heading`，最多 2 行）＋「示意」徽章（若 `is_demo`）＋右上收藏鈕（44pt）。
+2. 「臺中市・北區・2.3 公里」（`caption`、`text.secondary`）。
+3. 場次 chip（圖示＋文字，最多 3 個，其餘顯示「+2」）＋營業時間（例「週二、五 17:00–翌日 01:00」）。
+4. 攤位費摘要：「約 NT$600–800／營業日」（`bodyStrong`、`text.accent`、tabular-nums）；無法估算顯示「攤位費見詳情」；有抽成加「另有抽成」。
+5. 徽章列：招商狀態 → 合法性 → 可信度（附「11/02 確認」）。
+
+- 底色 `surface`、圓角 `md`、內距 `lg`、卡片間距 `md`、陰影 `card`。
+- 整張卡片可點（進詳情），按壓動畫見 §7。收藏鈕是獨立的無障礙元素。
+- 卡片 `accessibilityLabel` 串成一句：「北區某某市場，夜市，週二、五營業，每營業日約 600 到 800 元，招商中，官方確認」。
+- 清單用 FlashList；卡片高度隨字級變化，不寫死。
+
+### 5.5 攤位費表格模組（詳情頁）
+
+手機上**不用寬表格**，改用「兩欄列表」（項目｜金額＋單位，金額靠右）。
+
+結構：
+1. 區塊標題「攤位費」＋可信度徽章＋確認日期＋來源（可點開來源連結）。
+2. 每個**方案**一張子卡（`surface.muted`、圓角 `md`）：
+   - 標題：`plan_label`（例「一般攤位」）
+   - 副標：位置等級・商品範圍・尺寸（「3 × 3 公尺」）・有效期間（「2026/01/01 起」）
+3. **組成**列表，固定順序：租金 → 管理費 → 清潔費 → 電費 → 水費 → 自治會費 → 報名費 → 抽籤費。每列：「租金｜NT$12,000–16,000／月」。
+4. 分隔線後「**另計（不計入估算）**」：押金（標「可退」或「不可退」）、抽成（「營業額 10%」）。
+5. **每營業日估算框**：
+   - 「每營業日約 NT$600–800」（`bodyStrong`、`text.accent`）
+   - 下方一定附假設（`caption`）：「月租 ÷ 每月約 20 個營業日（依營業時段：週一至週五）；不含押金、抽成；電費按度計未含」。
+   - 無法換算時：「營業日不固定，無法換算每營業日成本」。
+6. **固定免責**（`warning` 樣式，不可關閉）：「資訊僅供參考，擺攤前請向主管機關或管理單位確認。本平台不經手報名與金流，請勿先匯款。」
+
+- P1 只顯示目前有效的方案；歷史價格保留在資料庫，顯示方式 P2 再定。
+- 無障礙：每列 `accessibilityLabel` 用完整句子，例「租金，每月 12,000 到 16,000 元」（不要讓 VoiceOver 唸「N T 錢字號」）。
+- 換算邏輯在 `src/lib/fee.ts`；資料結構見 [DATABASE.md](./DATABASE.md)。
+
+### 5.6 可信度徽章
+
+- 實心 `pill`：底色＋白字＋圖示（§2.4），`captionStrong`。尺寸：sm（卡片，圖示 14–16pt）、md（詳情，圖示 20pt）。
+- 徽章旁一律加確認日期（`caption`、`text.secondary`）：「11/02 確認」；從未確認顯示「尚未確認」；時效為 aging 時加小字「有一段時間未確認」。
+- 卡片顯示場地層級的徽章；詳情頁每個模組（營業時段、攤位費、招商）各自一個。
+- 詳情頁可點 → 底部 sheet 說明：等級意義（kinds.ts `description`）、來源、確認日期、此類資料多久算過時。
+- 無障礙標籤：「可信度：官方確認，2026 年 11 月 2 日確認」。
+
+### 5.7 合法性徽章
+
+- 外框 `pill`（§2.6）：Scale 圖示＋類型文字。
+- `unknown`：灰色＋ShieldQuestion＋「合法性未查證」；詳情頁徽章下方加一行：「此地點的合法性尚未查證，擺攤前請先向主管機關確認。」
+- 「找攤位」預設排除 `unknown`；使用者主動納入時清單照常顯示灰色徽章。
+
+### 5.8 示意資料徽章
+
+- 實心 `pill`，`demo` token，文字「示意」（`captionStrong`）。
+- 出現在：卡片名稱旁、詳情頁標題旁、地圖底部卡片。示意資料名稱已有「【示意】」前綴（seed 03），**徽章仍要顯示**（名稱可能被截斷）。
+- 畫面中有任何示意資料時，清單頂端顯示一次 `DEMO_NOTICE`（`src/constants/attribution.ts`）。
+
+### 5.9 空狀態
+
+版型：Lucide 圖示 48pt（`text.secondary`）或插圖 → 標題（`heading`）→ 說明（`body`、`text.secondary`，≤ 3 行）→ 主要按鈕（`action.primary`，放在下方）。
+
+| 情境 | 標題 | 說明／按鈕 |
+|---|---|---|
+| 非試點縣市 | 「{縣市}資料建置中」 | 「目前只有臺中市有資料，歡迎投稿。」／按鈕「回到臺中試點」（若已做 `county_interest`，加「希望優先開放」） |
+| 區內無場地 | 「這個區目前沒有收錄的場地」 | 「歡迎到『投稿』了解如何提供資料。」 |
+| 搜尋無結果 | 「找不到「{關鍵字}」」 | 「試試縣市或區名，台／臺都可以。」 |
+| 篩選無結果 | 「沒有符合條件的場地」 | 按鈕「放寬條件」（清除最後一個篩選） |
+| 收藏為空 | 「還沒有收藏」 | 「在場地頁按收藏，資料只存在這支手機。」 |
+| 定位被拒 | 「未開啟定位」 | 「距離篩選需要定位；仍可依縣市與區瀏覽。」／按鈕「前往設定」 |
+
+縣市件數 < 10 時不顯示數字（避免「0 筆」）。
+
+### 5.10 錯誤／離線 banner
+
+- 位置：標題列正下方，全寬，不遮內容、不擋下方操作區。`warning` token＋圖示＋文字＋「重試」鈕（44pt）。
+
+| 情境 | 圖示 | 文字 |
+|---|---|---|
+| 離線 | WifiOff | 「目前離線，顯示上次儲存的資料（更新於 {時間}）」 |
+| 伺服器暫停／錯誤 | TriangleAlert | 「資料暫時無法更新，顯示上次儲存的資料」 |
+| 請求過於頻繁（429） | Clock | 「操作太頻繁，請稍後再試」 |
+
+- 離線 banner 持續顯示到恢復連線；恢復後自動重抓並收起。
+- 沒有任何快取時才用全頁錯誤（圖示＋訊息＋重試）。
+- 出現時用 `AccessibilityInfo.announceForAccessibility` 唸出。
+
+### 5.11 Skeleton（載入骨架）
+
+- 形狀模仿卡片：標題條（寬 60%）＋兩行短條；一次 3–5 張。色 `skeleton`、圓角同卡片。
+- 載入超過 150ms 才顯示（避免閃一下）；超過 10 秒改顯示錯誤狀態。
+- 動畫見 §7；容器 `accessibilityLabel="載入中"`，子元素對讀屏隱藏。
+
+### 5.12 詳情頁行動列
+
+- 固定在詳情頁底部：**導航**（Navigation，開 Apple 地圖網址）、**電話**（Phone，只撥組織電話）、**報名／官網**（ExternalLink，只開 `https://`）、**收藏**。
+- 這些點擊就是北極星指標「可行動點擊」，見 [ROADMAP.md](./ROADMAP.md)。
+
+---
+
+## 6. 地圖視覺
+
+### 6.1 SVG 選區（L1 全台、L2 縣市、L3 鄉鎮市區）
+
+技術與資料來源見 [ADR-0001](./adr/0001-map-stack.md)。畫布 `viewBox="0 0 1000 1300"`（`assets/maps/taiwan.json`），左右留 16pt。
+
+**地圖 token（theme.ts）**
+
+| token | 亮 | 暗 | 用途 |
+|---|---|---|---|
+| `mapPilot` | `#153E35` | `#86C5AE` | 試點縣市（臺中）填色 |
+| `mapLand` | `#E4D3AC` | `#2B4A41` | 有資料的區 |
+| `mapLandDim` | `#EDE1C6` | `#1E3B33` | 非試點縣市、無資料的區（淡化） |
+| `mapActive` | `#2F6B5A` | `#4F9A82` | 按壓／選取填色 |
+| `mapHighlight` | `#D97706` | `#F59E0B` | 選取描邊 |
+| `mapStroke` | `#FFFBF2` | `#0F1F1B` | 縣市／區界線；試點／選取底色上的標籤文字 |
+| `mapShadow` | `#D9C9A3` | `#0A1512` | 全島外框位移陰影（剪紙插畫感） |
+| `mapLabel`／`mapLabelHalo` | `#153E35`／`#FFFBF2` | `#F5E6C8`／`#0F1F1B` | 標籤文字／外光暈 |
+| `mapInsetFrame` | `#B8A67E` | `#3D5F55` | 插圖框線 |
+
+**狀態**
+
+| 狀態 | 外觀 |
+|---|---|
+| 試點縣市 | `mapPilot` 填色 |
+| 非試點縣市 | `mapLandDim` 填色；點進去是「資料建置中」空狀態 |
+| 按壓／選取 | `mapActive` 填色＋`mapHighlight` 描邊 3pt＋放大 1.04＋`raised` 陰影；底部卡片顯示縣市名與「查看場地」 |
+| L2 有資料的區 | `mapLand`；無資料的區 `mapLandDim` |
+| L3 區頁頁首 | 縣市小圖（高約 160pt），只高亮該區 |
+
+- 全島外框（`outline`）往下位移 6 單位、用 `mapShadow` 畫在最底層，營造插畫感，成本只有一條 path。
+- **插圖框**：依 `taiwan.json` 的 `insets`（連江縣（馬祖）、金門縣、烏坵）畫 1pt `mapInsetFrame` 框、圓角 `sm`；框標題放框內左上（`caption`）。**整個框都是該縣市的點擊區**。
+- **小縣市放大點擊區**：`SMALL_COUNTY_CODES`（嘉義市、新竹市、基隆市、澎湖縣、金門縣、連江縣，見 `src/constants/regions.ts`）在 `labelPoint` 加透明圓形點擊區，換算後螢幕半徑 ≥ 22pt；點擊區畫在最上層，重疊時取距離 `labelPoint` 較近者。
+- **chip 備援**：地圖下方一定有「北部／中部／南部／東部／離島 → 縣市 chip」清單（22 縣市全列、臺中在最前），每個 chip ≥ 44pt。驗收：iPhone SE 寬度下連江、金門、嘉義市、新竹市可一次點中（地圖或 chip）。chip 的 VoiceOver 標籤：「臺中市，試點，N 個場地」／「臺北市，資料建置中」（件數 < 10 不唸數字）。
+- **標籤規則**：
+  - 標籤色依底色切換：在 `mapLand`／`mapLandDim` 上用 `mapLabel`；在 `mapPilot`／`mapActive` 上用 `mapStroke`（組合已在 contrast 測試）。**不可在試點縣市上用 `mapLabel`**（暗色只有 1.61）。可再加 3pt `mapLabelHalo` 外光暈提高戶外可讀性。
+  - 地圖寬 < 390pt 時，本島上的小縣市（嘉義市、新竹市、基隆市）隱藏標籤，改由 chip 呈現。
+  - 插圖框內縣市不重複畫標籤（框標題即是）。
+  - L2 只顯示「有資料的區＋選取中的區」標籤；放不下就隱藏，不縮小字級。
+  - P1 不做 SVG 縮放手勢（避免與捲動衝突）。
+- 件數：縣市件數 < 10 不顯示；件數放底部卡片，不畫在地圖上。
+- **出處標示**：地圖畫布左下角 `MAP_ATTRIBUTION_SHORT`（「行政區界：內政部國土測繪中心（政府資料開放授權條款第1版）」），11pt、`text.secondary`，可換兩行；完整標示在「關於」頁（`MAP_ATTRIBUTION_FULL`）。
+
+### 6.2 Apple 地圖（L4 場地點位）
+
+- 只透過 `VenueMap.native.tsx` 使用 react-native-maps；iOS 不指定 provider（＝Apple 地圖）。web 版 `VenueMap.web.tsx` 是清單＋外部地圖連結。
+- `userInterfaceStyle` 跟隨主題；關閉地圖 POI 與傾斜（減少干擾）。
+- **標記**：
+  - 靜態圖片標記（`Marker` 的 `image`），一律 `tracksViewChanges={false}`。
+  - 一般 28pt 圓形：場地主要時段的 `solid` 底色＋白色 Lucide 圖形＋2pt 外圈（亮：白；暗：`#0F1F1B`）。
+  - 選取 36pt，是**唯一**可以有動畫的標記。
+  - `accessibilityLabel`＝場地名。示意資料的標記外觀相同，底部卡片顯示「示意」。
+- **上限 150**：畫面上最多 150 個標記。超過時只畫離中心最近的 150 個，並顯示 chip「此範圍有 N 個場地，放大地圖或改看清單」。P2 起用 supercluster 叢集：深綠圓底＋白色件數，直徑 32／40／48pt 依件數分級。
+- 「回到我的位置」：右下、LocateFixed、44pt；取得前景定位權限後才 `showsUserLocation`。
+- 點標記 → 底部滑出精簡版場地卡片。用 `mapPadding`／`legalLabelInsets` 讓出卡片高度，**不得遮住 Apple 地圖的「法律聲明」與標誌**。
+- 出處：Apple 地圖自帶標示，不需另加；若在 Apple 地圖上疊加內政部行政區界線，需加 §6.1 的出處標示。
+
+---
+
+## 7. 動畫
+
+P1 **只做以下 5 種**，全部用 Reanimated 4、在 UI thread 執行。
+
+| # | 動畫 | 觸發 | 時長／曲線 | 開啟「減少動態效果」時 |
+|---|---|---|---|---|
+| 1 | 縣市按壓高亮＋縮放 | 按下／放開縣市 | 按下 120ms：scale 1→1.04＋填色轉 `mapActive`，`Easing.out(Easing.cubic)`；放開 180ms 回復；觸覺 `selection` | 只變色，不縮放 |
+| 2 | 地圖淡入 | SVG 或真實地圖首次顯示、切換縣市 | opacity 0→1，240ms，`Easing.out(Easing.cubic)` | 直接顯示 |
+| 3 | 清單 skeleton | 載入 > 150ms | opacity 1↔0.55，單程 900ms，`Easing.inOut(Easing.quad)`，循環 | 靜止不閃 |
+| 4 | 收藏彈跳 | 加入收藏 | scale 1→1.25（120ms）再 spring 回 1（damping 12、stiffness 220，總長約 300ms）；觸覺 `success` | 只換實心圖示＋觸覺 |
+| 5 | 卡片按壓 | 按下／放開卡片 | 按下 100ms：scale 0.98＋opacity 0.92；放開 150ms | 只變 opacity |
+
+**動態 token（theme.ts 尚未定義，提案 `Motion`）**：`fast` 120ms、`base` 200–240ms、`slow` 300ms；進場曲線 `Easing.out(Easing.cubic)`、循環 `Easing.inOut(Easing.quad)`。
+
+**減少動態效果**：用 Reanimated 的 `useReducedMotion()` 決定要不要跑；動畫設定加 `reduceMotion: ReduceMotion.System`。觸覺回饋不能是唯一的回饋。
+
+**禁止**：
+- 大量標記動畫（自訂 React view 標記、`tracksViewChanges` 常開、全部標記彈跳）——只有選取中的那一個可以動。
+- 一次對所有縣市或 368 個區做顏色／形狀動畫、SVG path 變形。
+- 鏡頭自動飛行循環、視差、大面積模糊。
+- FlashList 項目的 layout animation。
+- Lottie 等大型動畫函式庫（未安裝、增加體積）。
+- 除 skeleton 以外的無限循環裝飾動畫。
+
+---
+
+## 8. 無障礙檢查清單
+
+每個新畫面合併前逐項打勾。
+
+**視覺**
+- [ ] 文字對比 ≥ 4.5:1、圖示與圖形 ≥ 3:1（§2.8）；新色票已加入 contrast 測試。
+- [ ] 狀態（可信度、合法性、招商、已選 chip、選取縣市）都有**圖示＋文字**，不只靠顏色。
+- [ ] 亮色、暗色兩種模式都檢查過；地圖標籤依底色切換顏色（§6.1）。
+- [ ] 沒有小於 13pt 的文字（分頁標籤、地圖出處除外）、沒有細體。
+
+**操作**
+- [ ] 所有可點元素 ≥ 44×44pt（含 `hitSlop`）。
+- [ ] 主要操作在螢幕下半部；單手可完成「找場地 → 看攤位費 → 導航／撥號」。
+- [ ] 每一層地圖都有等價的清單／chip 路徑（不會用地圖也能完成任務）。
+- [ ] 小縣市（連江、金門、嘉義市、新竹市）在 iPhone SE 寬度一次點中。
+
+**讀屏（VoiceOver）**
+- [ ] 純圖示按鈕有中文 `accessibilityLabel`；有 `accessibilityRole`（button、link、header…）。
+- [ ] chip、分頁、收藏有 `accessibilityState`（selected／checked）。
+- [ ] 卡片唸成一句完整摘要；金額唸「600 到 800 元」而非符號。
+- [ ] SVG 地圖若無法逐縣市穩定取得焦點，整張圖設 `accessibilityElementsHidden`／`importantForAccessibility="no-hide-descendants"`，並確保下方縣市 chip 完整可用。
+- [ ] 錯誤、離線、送出結果用 `announceForAccessibility` 唸出。
+- [ ] 換頁後焦點落在頁面標題。
+
+**動態與字級**
+- [ ] 開啟「減少動態效果」時，§7 的縮放、彈跳、閃爍全部停用。
+- [ ] 最大字級下不截斷金額、可信度、場地名（可換行）；沒有寫死文字容器高度；沒有關閉 `allowFontScaling`。
+
+**在 iPhone 上自己測（不需要電腦）**
+- 字級：設定 → 輔助使用 → 顯示與文字大小 → 更大的文字（拉到最大）。
+- 減少動態：設定 → 輔助使用 → 動作 → 減少動態效果。
+- 讀屏：設定 → 輔助使用 → VoiceOver（三指點兩下可暫時關閉語音）。
+- 暗色：設定 → 螢幕顯示與亮度 → 深色。
+- 戶外：中午在戶外把亮度調到一半，確認卡片與攤位費看得清楚。
+
+---
+
+## 9. 與程式碼的差異（待辦）
+
+以下是本規範與現行程式碼的差異。**畫面先照程式現值做**，修改由 App 工程負責，改完把該列刪掉。
+
+| # | 位置 | 現況 | 建議 |
+|---|---|---|---|
+| 1 | kinds.ts `SESSION_TYPES.evening_market.accent`、`VENUE_KINDS.shopping_district.accent` | `#D97706`，米黃底 2.58、卡片 3.08（圖形未達 3:1） | 亮色 accent 改 `#B45309`（米黃底 4.07）；改之前此圖示只放在 `surface` 上且一定配文字 |
+| 2 | theme.ts `Typography.display` | 28／38，行高 1.36（< 1.4） | lineHeight 改 40（1.43） |
+| 3 | theme.ts | 沒有 `Shadow`、`Motion` token | 依 §3.4、§7 新增 |
+| 4 | theme.ts | 沒有錯誤色 token | 新增 `danger`：亮 `#B91C1C`（卡片 6.26）、暗 `#FCA5A5`（卡片 7.42） |
+| 5 | theme.ts／kinds.ts | 沒有合法性、區域色 token | 依 §2.6、§2.7 新增（區域色 P2 才用） |
+| 6 | kinds.ts 商圈圖示 | ShoppingBag（原始規格寫 Store） | 維持 ShoppingBag（與公有市場 Store 區分）；本文件已採用 |
+| 7 | `src/lib/__tests__/contrast.test.ts` | 已涵蓋表 B 大部分組合；缺 `accentText / surfaceMuted`（估算框金額）、`mapLabel / mapLandDim` | 補上這兩組；並加亮色 accent 圖形對比（≥ 3:1）檢查 |
+| 8 | 地圖標籤元件 | `mapLabel` 在暗色 `mapPilot` 上只有 1.61 | 元件必須照 §6.1 依底色切換標籤色 |
+| 9 | app.json | name／slug／scheme 仍為範本值 `tpl`；啟動畫面底色 `#208AEF`、Android 圖示底 `#E6F4FE` 非品牌色 | 名稱改「攤販人生」、scheme 改唯一值（[ADR-0004](./adr/0004-auth-and-roles.md)）；啟動畫面底色亮 `#F5E6C8`／暗 `#0F1F1B` |

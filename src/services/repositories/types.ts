@@ -10,6 +10,9 @@ import type {
   CountyVenueCount,
   DataMode,
   DistrictVenueCount,
+  FindVenuesFilters,
+  FindVenuesPage,
+  FoundVenue,
   NearbyVenue,
   SearchResult,
   SessionType,
@@ -70,8 +73,14 @@ export interface VenueRepository {
   /** 地圖可視範圍內的場地 */
   inBBox(bbox: BBox, opts?: BBoxOptions): Promise<VenuePin[]>;
 
-  /** 最近確認的攤位費方案（探索頁） */
+  /** 最近確認的攤位費方案 */
   recentFeePlans(limit: number, opts?: RequestOptions): Promise<StallFeePlanSummary[]>;
+
+  /**
+   * 找攤位（DB find_venues）：星期、距離、攤費上限、可擺類別、招商中、合法性。
+   * 座標在送出前四捨五入到小數 3 位；每頁預設 20、上限 50。
+   */
+  findVenues(filters: FindVenuesFilters, page?: FindVenuesPage, opts?: RequestOptions): Promise<FoundVenue[]>;
 }
 
 /** 由 AbortSignal 取消時拋出的錯誤 */
@@ -79,5 +88,20 @@ export class RequestAbortedError extends Error {
   constructor() {
     super('請求已取消');
     this.name = 'AbortError';
+  }
+}
+
+/**
+ * 伺服器回傳錯誤（含 HTTP 狀態）。TanStack Query 依 status 決定是否重試：
+ * 4xx 不重試（429 例外），5xx／網路錯誤（status 0）照退避重試。
+ */
+export class RepositoryError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    readonly code: string | null,
+  ) {
+    super(message);
+    this.name = 'RepositoryError';
   }
 }
