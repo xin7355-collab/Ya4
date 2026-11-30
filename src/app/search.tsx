@@ -2,6 +2,7 @@
  * 搜尋（modal）：debounce 350ms（ADR-0006 §5）；結果分組為 縣市／鄉鎮市區／場地。
  * 縣市與鄉鎮市區在本機搜尋地圖資產；場地走 repository（search_places RPC）。
  * 台/臺互通：「台中」找得到「臺中市」。
+ * 關鍵字先去空白並截到 100 字（DB 對更長的字回 22023）；查詢失敗顯示白話訊息（src/lib/apiError.ts）。
  */
 import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import {
@@ -27,12 +28,19 @@ import { searchLocalPlaces } from '@/features/search/localPlaces';
 import { useVenueSearch } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { userErrorMessage } from '@/lib/apiError';
+import { SEARCH_QUERY_MAX_CHARS, clampSearchQuery, isSearchQueryTooLong } from '@/lib/searchQuery';
 import type { SearchResult } from '@/types/domain';
 
 /** 搜尋 debounce（ADR-0006 §5：停止輸入 350ms 後才查；空字串不送） */
 const SEARCH_DEBOUNCE_MS = 350;
 /** 鄉鎮市區先顯示幾筆（「台中」會命中 29 區，避免把場地結果擠到很下面） */
 const DISTRICT_PREVIEW = 6;
+
+/** 搜尋頁的錯誤訊息：參數錯誤（22023，多半是關鍵字太長或含無法辨識的字元）改成搜尋情境的說法 */
+const SEARCH_ERROR_OVERRIDES = {
+  invalid_input: `關鍵字太長或含無法辨識的字元，請縮短到 ${SEARCH_QUERY_MAX_CHARS} 字以內再試。`,
+} as const;
 
 function hrefOf(r: SearchResult): Href {
   switch (r.kind) {
@@ -52,12 +60,15 @@ export default function SearchScreen() {
   const [text, setText] = useState(typeof params.q === 'string' ? params.q : '');
   const [showAllDistricts, setShowAllDistricts] = useState(false);
   const [focused, setFocused] = useState(false);
-  const q = useDebouncedValue(text, SEARCH_DEBOUNCE_MS);
+  const debounced = useDebouncedValue(text, SEARCH_DEBOUNCE_MS);
+  // 去空白並截到 100 字：本機搜尋、場地搜尋都用同一個字串
+  const q = useMemo(() => clampSearchQuery(debounced), [debounced]);
+  const tooLong = isSearchQueryTooLong(text);
 
   const local = useMemo(() => searchLocalPlaces(q, 40), [q]);
   const districtsShown = showAllDistricts ? local.districts : local.districts.slice(0, DISTRICT_PREVIEW);
   const venues = useVenueSearch(q);
-  const hasQuery = q.trim().length > 0;
+  const hasQuery = q.length > 0;
   const total = local.counties.length + local.districts.length + (venues.data?.length ?? 0);
 
   // modal 內的結果改以 replace 導覽，返回時直接回到原畫面
@@ -101,6 +112,12 @@ export default function SearchScreen() {
         ) : null}
       </View>
 
+      {tooLong ? (
+        <AppText variant="caption" color="textSecondary" accessibilityLiveRegion="polite">
+          關鍵字最多 {SEARCH_QUERY_MAX_CHARS} 字，超過的部分不會搜尋。
+        </AppText>
+      ) : null}
+
       {!hasQuery ? (
         <EmptyState
           icon={Search}
@@ -138,7 +155,12 @@ export default function SearchScreen() {
         <View style={styles.group}>
           <SectionHeader title="場地" />
           {venues.isLoading ? <ListSkeleton rows={2} /> : null}
-          {venues.isError ? <ErrorState onRetry={() => venues.refetch()} /> : null}
+          {venues.isError ? (
+            <ErrorState
+              message={userErrorMessage(venues.error, SEARCH_ERROR_OVERRIDES)}
+              onRetry={() => venues.refetch()}
+            />
+          ) : null}
           {venues.data?.map((r) => (
             <ListRow
               key={r.id}
@@ -157,7 +179,7 @@ export default function SearchScreen() {
         </View>
       ) : null}
 
-      {hasQuery && !venues.isLoading && total === 0 ? (
+      {hasQuery && !venues.isLoading && !venues.isError && total === 0 ? (
         <EmptyState title="找不到結果" message="換個關鍵字試試，例如只輸入區名或市場名稱的一部分。" />
       ) : null}
     </Screen>

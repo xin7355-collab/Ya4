@@ -27,6 +27,10 @@ export function getSupabase(): SupabaseClient | null {
   if (!isSupabaseConfigured) return null;
   if (!client) {
     client = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+      // 關閉 supabase-js 內建的 PostgREST 重試（GET 遇網路錯誤／503／520 會自己再試 3 次）：
+      // 重試統一由 TanStack Query 決定（只重試網路錯誤與 5xx，最多 3 次，見 src/lib/apiError.ts），
+      // 否則兩層相乘，一次失敗最多會打 16 次請求。
+      db: { retry: false },
       auth: {
         flowType: 'pkce',
         // P1 沒有一般使用者登入：不持久化 session（P1b 換成 LargeSecureStore 後再開）

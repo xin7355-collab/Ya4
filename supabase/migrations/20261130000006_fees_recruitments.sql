@@ -3,6 +3,9 @@
 --   - 金額一律 integer（新台幣元）；百分比 numeric(5,2)。
 --   - 同一場地、同一方案標籤/位置等級/商品範圍，有效期間不可重疊（EXCLUDE，需 btree_gist）。
 --   - P3 會加 stall_fee_plans.recruitment_id、recruitments.occurrence_id（本檔不建）。
+--   - 欄位公開原則（012 欄位層級授權）：stall_fee_plans.note、stall_fee_components.note 是給攤販看的公開說明
+--     （例：「含垃圾清運」「水電另計」）；created_by / deleted_reason 是內部欄位，不對 anon / authenticated 開放。
+--   - recruitments.apply_url 只接受 https://（≤ 2,048 字元）。
 -- =====================================================================
 
 create type public.goods_scope as enum ('any', 'food', 'non_food', 'drink', 'other');
@@ -151,7 +154,7 @@ create table public.recruitments (
   deadline_at timestamptz,
   result_announce_at timestamptz,
   apply_method public.apply_method,
-  apply_url text check (apply_url is null or apply_url ~* '^https?://'),
+  apply_url text check (apply_url is null or (apply_url ~* '^https://' and char_length(apply_url) <= 2048)),
   selection public.selection_method,
   quota int check (quota is null or quota >= 0),
   goods_restrictions text,

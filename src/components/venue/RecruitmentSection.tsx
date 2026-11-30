@@ -4,6 +4,9 @@
  *
  * 日期規則（CLAUDE.md §5.1）：報名期間是全天性日期字串，不經 new Date('YYYY-MM-DD')；
  * deadline_at／result_announce_at 是 timestamptz，以台灣時間顯示到分鐘。
+ *
+ * 狀態一律顯示「實際狀態」（effectiveRecruitmentStatus，與 v_venue_cards／find_venues 同一條規則）：
+ * 資料庫仍寫 open，但截止時刻已到或報名期間已結束 → 顯示「已截止」，並加一句說明。
  */
 import { ExternalLink } from '@/components/common/icons';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -14,7 +17,7 @@ import { Button } from '@/components/common/Button';
 import { RECRUITMENT_STATUS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { formatDateRange, formatDeadline, formatTaipeiDateTime } from '@/lib/datetime';
-import { effectiveRecruitmentStatus } from '@/lib/recruitment';
+import { effectiveRecruitmentStatus, isAutoClosed } from '@/lib/recruitment';
 import type { ApplyMethod, Recruitment, SelectionMethod } from '@/types/domain';
 
 import { CredibilityBadge } from './CredibilityBadge';
@@ -78,9 +81,9 @@ export function RecruitmentSection({ recruitments, now = new Date() }: { recruit
         return (
           <View key={r.id} style={styles.item}>
             <Badge label={meta.label} icon={meta.icon} color={meta.solid} accessibilityLabel={`招商狀態：${meta.label}`} />
-            {status === 'maybe_closed' ? (
-              <AppText variant="caption" color="danger">
-                截止時間已過，可能已截止，請向主辦單位確認。
+            {isAutoClosed(r, now) ? (
+              <AppText variant="caption" color="textSecondary">
+                報名期限已過（台灣時間），視為已截止；如主辦單位延長報名，請以最新公告為準。
               </AppText>
             ) : null}
             <Line label="報名期間" value={formatDateRange(r.applyFrom, r.applyUntil)} tabular />

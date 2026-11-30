@@ -28,7 +28,8 @@
 - 路由放 `src/app/(admin)/`；入口在「我的」分頁底部的「管理員登入」，不在主要動線。
 - App 的 `(admin)` 版面檢查 `is_admin()` 只是**隱藏 UI**；真正的權限在 RLS 與 RPC（[ADR-0004](./0004-auth-and-roles.md)）。管理畫面的程式碼會打包進公開 App——可以接受，因為 bundle 裡沒有任何 secret。
 - 管理員登入：Email＋密碼＋**TOTP 兩步驟驗證**（`aal2`）。管理員本人是 Supabase 組織成員，內建寄信可寄達（重設密碼用）。
-- 所有寫入走 `admin_*` RPC，統一寫稽核紀錄。在 Dashboard 直接改表時，稽核紀錄的操作者會是空的——日常維護**優先用 App 內管理模式**。
+- App 內的寫入走 `admin_*` RPC；稽核紀錄由資料表 trigger 統一寫入（[DATABASE.md](../DATABASE.md) §6.8）。在 Dashboard 直接改表時，稽核紀錄的操作者會是空的——日常維護**優先用 App 內管理模式**。
+- P1b 加入審核員時，審核員同樣用 Email＋密碼＋TOTP 登入（`aal2`），且不能審核自己的投稿（[ADR-0004](./0004-auth-and-roles.md)）。
 
 ### 2. 不在 GitHub Pages 放後台
 
@@ -77,7 +78,7 @@ flowchart TD
 | 方案 | 優點 | 缺點 | 結論 |
 |---|---|---|---|
 | GitHub Pages 網頁後台（原企劃） | 免費、桌機好用 | 無 CSP、需公開 repo、易把 service key 放前端、react-native-maps 不支援 web | 不採用 |
-| 同一個 Expo 專案輸出 web 當後台 | 共用程式 | `web.output` 目前是 `server`；地圖不能用；管理程式混進 web bundle | 不採用 |
+| 同一個 Expo 專案輸出 web 當後台 | 共用程式 | web 版是公開的單頁應用（`web.output: "single"`）；react-native-maps 不能用；管理程式會混進公開 web bundle | 不採用 |
 | 只用 Supabase Dashboard | 零開發 | iPhone 上操作吃力；拖 pin、審核差異比對不方便；無操作者紀錄 | 部分採用（低頻操作） |
 | **App 內管理模式＋Dashboard（本決策）** | 創辦人用 iPhone 就能做日常維護；拖 pin 用同一套 Apple 地圖；不維護第二個專案 | 大量表格編輯不如桌機 | **採用** |
 
@@ -95,3 +96,7 @@ flowchart TD
 - 有第二位營運人員，或每週需要桌機大量編輯。
 - 資料量或實體類型（P3 活動、遶境路線）讓手機管理不敷使用。
 - 需要匯出報表給合作單位（市場處、自治會）。
+
+## 修訂紀錄
+
+- 2026-11-30：事實更正（不改決策）——web 輸出現況更正為 `single`；稽核由 trigger 寫入；補上審核員也要 TOTP。

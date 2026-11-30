@@ -45,7 +45,7 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.gate.outputs.ready == 'true'
         with:
-          version: latest
+          version: 3.4.0 # 固定版本；升級時手動調整並先手動觸發一次驗證
 
       - name: 安裝 age 與 rclone
         if: steps.gate.outputs.ready == 'true'
@@ -74,6 +74,7 @@ jobs:
             --s3-access-key-id "$R2_ACCESS_KEY_ID" \
             --s3-secret-access-key "$R2_SECRET_ACCESS_KEY" \
             --s3-endpoint "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+            --s3-no-check-bucket \
             --retries 4 --low-level-retries 10
           rm -f "$FILE"
           echo "備份完成：daily/$FILE（請在 R2 設定 lifecycle：daily/ 保留 35 天）"

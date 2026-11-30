@@ -50,6 +50,17 @@ export function quantizeBBox(b: BBox, decimals = 2): BBox {
 }
 
 /** 地圖區域（中心＋經緯度跨度）→ bbox；經緯度取到小數 4 位，避免查詢鍵過度細碎 */
+/**
+ * venues_in_bbox 的 p_limit 上限：App 一律 ≤ 300（ADR-0007；DB 雖接受到 1000，畫面只畫 150 個標記）。
+ */
+export const BBOX_MAX_LIMIT = 300;
+
+/** 呼叫端給的 limit → 1…300 的整數；未給或不是有限數字用 300 */
+export function clampBBoxLimit(limit: number | null | undefined): number {
+  if (typeof limit !== 'number' || !Number.isFinite(limit)) return BBOX_MAX_LIMIT;
+  return Math.min(BBOX_MAX_LIMIT, Math.max(1, Math.floor(limit)));
+}
+
 export function regionToBBox(r: {
   latitude: number;
   longitude: number;

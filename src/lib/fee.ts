@@ -263,3 +263,87 @@ export function formatRentShort(
   if (min == null && max == null) return null;
   return `${formatTwdRange(min, max)}${unit ? FEE_UNIT_SUFFIX[unit] : ''}`;
 }
+
+// ---------- 卡片上的攤位費（APP_SPEC §4.0、DATABASE §5.6／§6.3） ----------
+
+/**
+ * 原始租金的名稱（卡片用）：v_venue_cards 的 rent_min／rent_max 是**原始金額**，不是每營業日估算，
+ * 一定要連同單位一起顯示（例：「月租 NT$6,000–9,000」），不能和「約 NT$x／營業日」混為一談。
+ */
+export const RENT_UNIT_LABEL: Readonly<Record<FeeUnit, string>> = {
+  per_operating_day: '日租',
+  per_calendar_day: '日租（按日曆天）',
+  per_week: '週租',
+  per_month: '月租',
+  per_quarter: '季租',
+  per_year: '年租',
+  per_event: '每檔租金',
+  per_kwh: '租金（按度）',
+  per_lamp: '租金（按燈）',
+  one_time: '一次性租金',
+};
+
+/** 卡片需要的攤位費欄位：find_venues（每營業日估算）或 v_venue_cards（原始租金＋單位） */
+export interface CardFeeInput {
+  /** find_venues.daily_fee_min／max：每營業日估算 */
+  dailyFeeMin?: number | null;
+  dailyFeeMax?: number | null;
+  /** v_venue_cards.rent_min／max／rent_unit：原始租金 */
+  rentMin?: number | null;
+  rentMax?: number | null;
+  rentUnit?: FeeUnit | null;
+  hasCommission?: boolean;
+}
+
+export interface CardFeeLine {
+  kind: 'daily_estimate' | 'rent';
+  /** 畫面文字 */
+  text: string;
+  /** VoiceOver 唸法（不唸「N T 錢字號」） */
+  spoken: string;
+}
+
+export interface CardFeeDisplay {
+  /** 估算在前、原始租金在後；兩者文字格式不同，絕不會被看成同一個數字 */
+  lines: CardFeeLine[];
+  /** 有抽成時「另有抽成」（估算不含抽成，可能偏低） */
+  commissionNote: string | null;
+  /** 兩者都沒有時「攤位費見詳情」 */
+  fallback: string | null;
+}
+
+function spokenRange(min: number | null | undefined, max: number | null | undefined): string {
+  if (min != null && max != null) return min === max ? `${min} 元` : `${min} 到 ${max} 元`;
+  if (min != null) return `${min} 元起`;
+  return `最高 ${max} 元`;
+}
+
+/**
+ * 卡片的攤位費文字：
+ * - 每營業日估算（find_venues）→「約 NT$690–1,035／營業日」
+ * - 原始租金（v_venue_cards）→「月租 NT$6,000–9,000」（單位放在前面當名稱；沒有單位就叫「租金」）
+ * - 有抽成 →「另有抽成」
+ */
+export function cardFeeDisplay(v: CardFeeInput): CardFeeDisplay {
+  const lines: CardFeeLine[] = [];
+  if (v.dailyFeeMin != null || v.dailyFeeMax != null) {
+    lines.push({
+      kind: 'daily_estimate',
+      text: `約 ${formatTwdRange(v.dailyFeeMin, v.dailyFeeMax)}／營業日`,
+      spoken: `每營業日約 ${spokenRange(v.dailyFeeMin, v.dailyFeeMax)}（估算）`,
+    });
+  }
+  if (v.rentMin != null || v.rentMax != null) {
+    const label = v.rentUnit ? RENT_UNIT_LABEL[v.rentUnit] : '租金';
+    lines.push({
+      kind: 'rent',
+      text: `${label} ${formatTwdRange(v.rentMin, v.rentMax)}`,
+      spoken: `${label} ${spokenRange(v.rentMin, v.rentMax)}`,
+    });
+  }
+  return {
+    lines,
+    commissionNote: v.hasCommission ? '另有抽成' : null,
+    fallback: lines.length === 0 ? '攤位費見詳情' : null,
+  };
+}

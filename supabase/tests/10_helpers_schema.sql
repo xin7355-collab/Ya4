@@ -3,10 +3,10 @@
 --   之後的測試檔（20_*.sql …）都會用到 vltest.*，因此本檔必須最先執行且會 commit 輔助函式。
 --   切換身分：
 --     select vltest.set_claims('<uuid>');          set local role authenticated;   -- 一般登入（aal1）
---     select vltest.set_claims('<uuid>', 'aal2');  set local role authenticated;   -- 已完成 MFA（admin 必須）
+--     select vltest.set_claims('<uuid>', 'aal2');  set local role authenticated;   -- 已完成 MFA（admin / moderator 必須）
 --     select set_config('request.jwt.claims', '', true);  set local role anon;
 --     reset role;  -- 回到 postgres
---   （stub 的 public.test_set_claims 不帶 aal，等同 aal1；admin 測試一律用 vltest.set_claims(..., 'aal2')）
+--   （stub 的 public.test_set_claims 不帶 aal，等同 aal1；工作人員測試一律用 vltest.set_claims(..., 'aal2')）
 -- =====================================================================
 
 set client_min_messages = warning;
@@ -64,6 +64,24 @@ begin
 end
 $$;
 
+-- 目前連線是否持有某個 advisory lock（pg_advisory_xact_lock(hashtextextended(p_key, 0))）
+--   bigint 鍵在 pg_locks 拆成 classid = 高 32 位元、objid = 低 32 位元、objsubid = 1
+create function vltest.holds_advisory_lock(p_key text)
+returns boolean
+language sql
+as $$
+  select exists (
+    select 1
+    from pg_locks l
+    where l.locktype = 'advisory'
+      and l.pid = pg_backend_pid()
+      and l.granted
+      and l.objsubid = 1
+      and l.classid::bigint = ((hashtextextended(p_key, 0) >> 32) & 4294967295)
+      and l.objid::bigint = (hashtextextended(p_key, 0) & 4294967295)
+  )
+$$;
+
 grant execute on all functions in schema vltest to anon, authenticated;
 
 -- =====================================================================
@@ -116,8 +134,9 @@ begin
   assert v_missing is null, '視圖未設定 security_invoker：' || coalesce(v_missing, '');
   assert (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where n.nspname = 'public' and c.relkind = 'v'
-            and c.relname in ('v_venue_cards', 'v_district_venue_counts', 'v_stall_fee_plan_summary')) = 3,
-    '三個視圖都應存在';
+            and c.relname in ('v_venue_cards', 'v_district_venue_counts', 'v_stall_fee_plan_summary',
+                              'v_county_venue_counts', 'v_district_venue_totals')) = 5,
+    '五個視圖都應存在';
 
   -- SECURITY DEFINER 函式必須 set search_path = ''
   select string_agg(p.oid::regprocedure::text, ', ') into v_missing
@@ -176,9 +195,13 @@ begin
   assert has_function_privilege('anon', 'public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer)', 'execute'), 'anon 可執行 find_venues';
   assert has_function_privilege('anon', 'public.healthcheck()', 'execute'), 'anon 可執行 healthcheck';
 
-  -- 表權限：anon 只能讀
-  assert has_table_privilege('anon', 'public.venues', 'select'), 'anon 可讀 venues';
+  -- 表權限：anon 只能讀（事實表為欄位層級授權，內部欄位不開放；細節見 tests/42_column_privacy.sql）
+  assert not has_table_privilege('anon', 'public.venues', 'select'), 'anon 不應有 venues 整表 SELECT（欄位層級授權）';
+  assert has_column_privilege('anon', 'public.venues', 'name', 'select'), 'anon 可讀 venues.name';
+  assert not has_column_privilege('anon', 'public.venues', 'created_by', 'select'), 'anon 不可讀 venues.created_by';
   assert not has_table_privilege('anon', 'public.venues', 'insert'), 'anon 不可寫 venues';
+  assert not has_table_privilege('anon', 'public.profiles', 'select')
+     and not has_column_privilege('anon', 'public.profiles', 'display_name', 'select'), 'anon 完全不可讀 profiles';
   assert not has_table_privilege('anon', 'public.favorites', 'select'), 'anon 不可讀 favorites';
   assert not has_table_privilege('anon', 'public.submissions', 'insert'), 'anon 不可投稿';
   assert to_regclass('public.audit_log') is null and to_regclass('private.audit_log') is not null, 'audit_log 在 private';
@@ -215,7 +238,7 @@ begin
     '{public_market,vendor_zone,licensed_night_market,private_land,event_permit,unknown}', 'legal_basis';
   assert enum_range(null::public.person_consent)::text = '{none,verbal,written}', 'person_consent';
 
-  -- Storage buckets
+  -- Storage buckets（photos-public 仍為 public bucket；讀取政策另外要求對應公開照片列，見 tests/40_rls.sql）
   assert (select public from storage.buckets where id = 'photos-public'), 'photos-public 應為 public';
   assert not (select public from storage.buckets where id = 'photos-pending'), 'photos-pending 應為 private';
   assert (select file_size_limit from storage.buckets where id = 'photos-pending') = 2097152, 'photos-pending 上限 2MB';

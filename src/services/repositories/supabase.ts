@@ -6,7 +6,9 @@
  *   search_places(q, p_county_code, p_limit)
  *   venues_in_bbox(min_lng, min_lat, max_lng, max_lat, p_session_types, p_limit)
  *   venues_nearby(p_lng, p_lat, p_radius_m, p_limit)
- * 視圖（security_invoker）：v_venue_cards、v_district_venue_counts、v_stall_fee_plan_summary
+ * 視圖（security_invoker）：v_venue_cards、v_county_venue_counts、v_district_venue_totals、
+ *   v_district_venue_counts、v_stall_fee_plan_summary
+ *   （計數一律由 DB 彙總：前端不把場地列拉回來自己數，也不受 PostgREST max_rows 截斷）
  * 資料表（RLS：匿名者只看得到非草稿、未刪除）：venue_sessions、stall_fee_plans、
  *   stall_fee_components、recruitments、venue_goods、goods_categories、data_sources
  * 管理員/審核員的 RLS 看得到已刪除列，因此查詢一律再加 deleted_at is null；
@@ -16,12 +18,14 @@
  * - 每個網路呼叫都經過全域 requestQueue（同時最多 2 個，可取消）
  * - venues_in_bbox 同時只允許 1 個：新的進來就取消舊的
  * - 使用者座標送出前四捨五入到小數 3 位
+ * - venues_in_bbox 的 p_limit 一律 ≤ 300；search_places 的 q 先去空白並截到 100 字（超過 DB 回 22023）
  *
  * 空間查詢只走 RPC（PostgREST 不能做空間過濾）。
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { roundCoord } from '@/lib/geo';
+import { clampSearchQuery } from '@/lib/searchQuery';
 import { QueueAbortError, createLatestOnly, requestQueue, type RequestQueue } from '@/lib/requestQueue';
 import type {
   BBox,
@@ -41,6 +45,12 @@ import type {
 } from '@/types/domain';
 
 import {
+  COUNTY_COUNTS_VIEW,
+  COUNTY_COUNT_COLUMNS,
+  DISTRICT_SESSION_COUNTS_VIEW,
+  DISTRICT_SESSION_COUNT_COLUMNS,
+  DISTRICT_TOTALS_VIEW,
+  DISTRICT_TOTAL_COLUMNS,
   FEE_PLAN_COLUMNS,
   FEE_SUMMARY_COLUMNS,
   FIND_VENUES_RPC,
@@ -49,6 +59,8 @@ import {
   VENUE_CARD_COLUMNS,
   VENUE_DETAIL_COLUMNS,
   VENUE_GOODS_COLUMNS,
+  buildDistrictCounts,
+  mapCountyCounts,
   mapFeePlan,
   mapFeeSummary,
   mapFlatSource,
@@ -60,6 +72,7 @@ import {
   mapSearchRow,
   mapSession,
   mapVenueCard,
+  toBBoxRpcParams,
   toFindVenuesRpcParams,
 } from './supabaseMappers';
 import {
@@ -91,11 +104,16 @@ function abortable<Q extends { abortSignal(signal: AbortSignal): unknown }>(q: Q
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** search_places 的 p_limit 上限（DB 夾在 1–50） */
+const SEARCH_RPC_MAX_LIMIT = 50;
+
 /** PostgREST 回應：有 error 就丟出（讓 TanStack Query 重試/顯示錯誤）；取消的請求丟 AbortError（不重試） */
 export function unwrap<T>(res: PgResponse, what: string, signal?: AbortSignal): T {
   if (res.error) {
     if (signal?.aborted || res.error.message.startsWith('AbortError')) throw new QueueAbortError();
-    throw new RepositoryError(`${what}失敗：${res.error.message}`, res.status ?? null, res.error.code ?? null);
+    // supabase-js 的網路錯誤 code 是空字串、status 是 0：code 正規化成 null（分類見 src/lib/apiError.ts）
+    const code = res.error.code ? res.error.code : null;
+    throw new RepositoryError(`${what}失敗：${res.error.message}`, res.status ?? null, code);
   }
   return res.data as T;
 }
@@ -140,53 +158,27 @@ export class SupabaseVenueRepository implements VenueRepository {
   }
 
   async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {
-    // P1 資料量小（< 數千筆），直接取 county_code 在前端彙總；資料量變大時改為 view/RPC 彙總
+    // DB 端彙總（每縣市一列，最多 22 列）：不把場地列拉回前端計數
     const rows = await this.run<Row[]>('讀取縣市場地數', opts?.signal, (s) =>
-      abortable(this.sb.from('v_venue_cards').select('county_code').eq('status', 'published'), s),
+      abortable(this.sb.from(COUNTY_COUNTS_VIEW).select(COUNTY_COUNT_COLUMNS), s),
     );
-    const counts = new Map<string, number>();
-    for (const r of rows) {
-      const code = String(r.county_code);
-      counts.set(code, (counts.get(code) ?? 0) + 1);
-    }
-    return Array.from(counts, ([countyCode, venueCount]) => ({ countyCode, venueCount }));
+    return mapCountyCounts(rows);
   }
 
   async countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]> {
-    const [bySession, totals] = await Promise.all([
+    // 兩個彙總視圖：總數（一個場地算一次）＋各時段數；每區最多幾列，不受 max_rows 影響
+    const [totals, bySession] = await Promise.all([
       this.run<Row[]>('讀取鄉鎮市區場地數', opts?.signal, (s) =>
-        abortable(
-          this.sb
-            .from('v_district_venue_counts')
-            .select('district_code, session_type, venue_count')
-            .eq('county_code', countyCode),
-          s,
-        ),
+        abortable(this.sb.from(DISTRICT_TOTALS_VIEW).select(DISTRICT_TOTAL_COLUMNS).eq('county_code', countyCode), s),
       ),
       this.run<Row[]>('讀取鄉鎮市區場地數', opts?.signal, (s) =>
         abortable(
-          this.sb.from('v_venue_cards').select('district_code').eq('county_code', countyCode).eq('status', 'published'),
+          this.sb.from(DISTRICT_SESSION_COUNTS_VIEW).select(DISTRICT_SESSION_COUNT_COLUMNS).eq('county_code', countyCode),
           s,
         ),
       ),
     ]);
-
-    const map = new Map<string, DistrictVenueCount>();
-    const ensure = (code: string) => {
-      let row = map.get(code);
-      if (!row) {
-        row = { districtCode: code, total: 0, bySession: {} };
-        map.set(code, row);
-      }
-      return row;
-    };
-    for (const r of totals) ensure(String(r.district_code)).total += 1;
-    for (const r of bySession) {
-      const row = ensure(String(r.district_code));
-      const t = r.session_type as SessionType;
-      row.bySession[t] = (row.bySession[t] ?? 0) + Number(r.venue_count ?? 0);
-    }
-    return Array.from(map.values());
+    return buildDistrictCounts(totals, bySession);
   }
 
   async getVenue(id: string, opts?: RequestOptions): Promise<VenueDetail | null> {
@@ -263,10 +255,20 @@ export class SupabaseVenueRepository implements VenueRepository {
   }
 
   async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {
-    const limit = opts?.limit ?? 20;
-    // RPC 也會回縣市/鄉鎮市區（前端已在本機搜尋），多要一些再只取場地
+    // 去空白並截到 100 字（DB 對更長的 q 回 22023）；空字串不送
+    const term = clampSearchQuery(q);
+    if (!term) return [];
+    const limit = Math.max(1, Math.floor(opts?.limit ?? 20));
+    // RPC 也會回縣市/鄉鎮市區（前端已在本機搜尋），多要一些再只取場地；DB p_limit 上限 50
     const rows = await this.run<Row[]>('搜尋', opts?.signal, (s) =>
-      abortable(this.sb.rpc('search_places', { q, p_county_code: opts?.countyCode ?? null, p_limit: limit + 30 }), s),
+      abortable(
+        this.sb.rpc('search_places', {
+          q: term,
+          p_county_code: opts?.countyCode ?? null,
+          p_limit: Math.min(SEARCH_RPC_MAX_LIMIT, limit + 30),
+        }),
+        s,
+      ),
     );
     return rows
       .map(mapSearchRow)
@@ -293,18 +295,10 @@ export class SupabaseVenueRepository implements VenueRepository {
     // 同時只允許 1 個 bbox 請求：新的進來就取消舊的（排隊中或執行中皆然）
     const lane = this.bboxLane.next(opts?.signal);
     try {
+      // p_limit 一律 ≤ 300（toBBoxRpcParams 夾住）
+      const params = toBBoxRpcParams(bbox, { sessionTypes: opts?.sessionTypes, limit: opts?.limit });
       const rows = await this.run<Row[]>('查詢地圖範圍場地', lane.signal, (s) =>
-        abortable(
-          this.sb.rpc('venues_in_bbox', {
-            min_lng: bbox.minLng,
-            min_lat: bbox.minLat,
-            max_lng: bbox.maxLng,
-            max_lat: bbox.maxLat,
-            p_session_types: opts?.sessionTypes && opts.sessionTypes.length > 0 ? opts.sessionTypes : null,
-            p_limit: opts?.limit ?? 300,
-          }),
-          s,
-        ),
+        abortable(this.sb.rpc('venues_in_bbox', params), s),
       );
       return rows.map(mapPin);
     } finally {

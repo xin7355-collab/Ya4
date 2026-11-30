@@ -52,7 +52,7 @@ export default function VenueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
-  const { data: venue, isLoading, isError, refetch } = useVenue(id);
+  const { data: venue, isLoading, isError, error, refetch } = useVenue(id);
 
   if (isLoading) {
     return (
@@ -68,7 +68,7 @@ export default function VenueScreen() {
   if (isError) {
     return (
       <Screen>
-        <ErrorState onRetry={() => refetch()} />
+        <ErrorState error={error} onRetry={() => refetch()} />
       </Screen>
     );
   }

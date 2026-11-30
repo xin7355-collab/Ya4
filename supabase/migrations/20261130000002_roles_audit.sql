@@ -4,7 +4,9 @@
 --   - 角色（private.user_roles）、系統設定（private.app_settings）、稽核（private.audit_log）
 --     都放 private schema（不經 PostgREST 暴露）；只能經 SECURITY DEFINER 函式或 SQL 存取。
 --   - 權限只看 private.user_roles（絕不讀 user_metadata 判斷權限，使用者可自改）。
---   - 管理員必須完成 MFA（JWT 的 aal = 'aal2'）才算 admin；可由 app_settings.admin_require_mfa 關閉（預設開啟）。
+--   - 所有工作人員（admin 與 moderator）都必須完成 MFA（JWT 的 aal = 'aal2'）才有該角色的權限；
+--     可由 app_settings.admin_require_mfa 關閉（預設開啟；名稱沿用，但適用全部工作人員）。
+--   - profiles：anon 不可讀；登入者只能讀自己的一列（admin 可讀全部），且只開放 id / display_name 欄位。
 -- =====================================================================
 
 create type public.app_role as enum ('admin', 'moderator');
@@ -42,9 +44,12 @@ comment on table private.user_roles is
 
 -- ---------------------------------------------------------------------
 -- private.app_settings：系統設定（key → jsonb）。只能以 SQL 修改。
---   admin_require_mfa     : true（預設）= 管理員需 aal2 才算 admin
---   submission_limits     : {"per_hour":10,"per_day":30,"max_pending":500}
---   county_interest_limits: {"per_county_per_10min":100}
+--   admin_require_mfa     : true（預設）= 工作人員（admin 與 moderator）需 aal2 才有角色權限
+--   submission_limits     : {"per_hour":10,"per_day":30,"max_pending":500,"max_pending_per_user":5}
+--                           max_pending 是全站緊急煞車；max_pending_per_user 是每位投稿者的待審上限
+--   county_interest_limits: {"per_county_per_10min":10000}（安全天花板，不是正常限流；計數視為不可信訊號）
+--   report_limits         : {"per_hour":10,"per_day":30}（每人檢舉）
+--   photo_limits          : {"per_day":20,"max_pending_objects":50}（每人照片列 / photos-pending 檔案數）
 --   找不到設定或格式不符時，各函式使用程式內的預設值（安全側）。
 -- ---------------------------------------------------------------------
 create table private.app_settings (
@@ -53,7 +58,8 @@ create table private.app_settings (
   updated_at timestamptz not null default now()
 );
 alter table private.app_settings enable row level security;
-comment on table private.app_settings is '系統設定（只能以 SQL 修改）：admin_require_mfa、submission_limits、county_interest_limits';
+comment on table private.app_settings is
+  '系統設定（只能以 SQL 修改）：admin_require_mfa、submission_limits、county_interest_limits、report_limits、photo_limits';
 
 create trigger t90_set_updated_at
   before update on private.app_settings
@@ -61,8 +67,10 @@ create trigger t90_set_updated_at
 
 insert into private.app_settings (key, value) values
   ('admin_require_mfa', 'true'::jsonb),
-  ('submission_limits', '{"per_hour":10,"per_day":30,"max_pending":500}'::jsonb),
-  ('county_interest_limits', '{"per_county_per_10min":100}'::jsonb)
+  ('submission_limits', '{"per_hour":10,"per_day":30,"max_pending":500,"max_pending_per_user":5}'::jsonb),
+  ('county_interest_limits', '{"per_county_per_10min":10000}'::jsonb),
+  ('report_limits', '{"per_hour":10,"per_day":30}'::jsonb),
+  ('photo_limits', '{"per_day":20,"max_pending_objects":50}'::jsonb)
 on conflict (key) do nothing;
 
 -- 讀取整數設定（找不到或不是正整數時回傳預設值）
@@ -88,10 +96,27 @@ revoke execute on function private.setting_int(text, text, int) from public;
 
 -- ---------------------------------------------------------------------
 -- 權限函式：SECURITY DEFINER（讀 private 表）、STABLE、search_path=''
---   is_admin()  = 有 admin 角色 且（JWT aal = 'aal2' 或 admin_require_mfa 明確設為 false）
---   has_role(r) = r = 'admin' → is_admin()；其他角色 → 有該角色 或 is_admin()
---                 （admin 未完成 MFA 時不會因 admin 身分取得 moderator 權限）
+--   private.staff_mfa_ok() = JWT aal = 'aal2' 或 admin_require_mfa 明確設為 JSON false
+--   is_admin()  = 有 admin 角色 且 staff_mfa_ok()
+--   has_role(r) = r = 'admin' → is_admin()；其他角色 →（有該角色 且 staff_mfa_ok()）或 is_admin()
+--                 （所有工作人員都要 MFA：aal1 的 moderator 沒有審核權限；
+--                   admin 未完成 MFA 時也不會因 admin 身分取得 moderator 權限）
 -- ---------------------------------------------------------------------
+create or replace function private.staff_mfa_ok()
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
+      or coalesce((select s.value from private.app_settings s where s.key = 'admin_require_mfa'),
+                  'true'::jsonb) = 'false'::jsonb
+$$;
+revoke execute on function private.staff_mfa_ok() from public;
+comment on function private.staff_mfa_ok() is
+  '工作人員 MFA 條件：JWT aal = aal2，或 private.app_settings.admin_require_mfa 明確為 JSON false（緊急開關）';
+
 create or replace function public.is_admin()
 returns boolean
 language sql
@@ -105,11 +130,7 @@ as $$
            where ur.user_id = auth.uid()
              and ur.role = 'admin'::public.app_role
          )
-     and (
-           coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
-           or coalesce((select s.value from private.app_settings s where s.key = 'admin_require_mfa'),
-                       'true'::jsonb) = 'false'::jsonb
-         )
+     and private.staff_mfa_ok()
 $$;
 comment on function public.is_admin() is
   '目前登入者是否為 admin（需 JWT aal = aal2，除非 private.app_settings.admin_require_mfa = false）';
@@ -123,22 +144,26 @@ set search_path = ''
 as $$
   select case
            when p_role = 'admin' then public.is_admin()
-           else exists (
-                  select 1
-                  from private.user_roles ur
-                  where ur.user_id = auth.uid()
-                    and ur.role::text = p_role
+           else (
+                  exists (
+                    select 1
+                    from private.user_roles ur
+                    where ur.user_id = auth.uid()
+                      and ur.role::text = p_role
+                  )
+                  and private.staff_mfa_ok()
                 )
                 or public.is_admin()
          end
 $$;
 comment on function public.has_role(text) is
-  '目前登入者是否具備角色（完成 MFA 的 admin 視為擁有所有角色）';
+  '目前登入者是否具備角色（所有工作人員都需 MFA aal2；完成 MFA 的 admin 視為擁有所有角色）';
 
 -- ---------------------------------------------------------------------
 -- my_roles()：App 判斷要不要顯示管理區、要不要提示啟用/驗證 MFA
 --   回傳 {"roles":["admin",…],"aal":"aal1","admin_requires_mfa":true,"is_admin":false,"is_moderator":false}
 --   roles 是角色表的原始內容（不論是否完成 MFA）；權限判斷仍以 is_admin / has_role 為準。
+--   admin_requires_mfa（名稱沿用）= 工作人員（admin 與 moderator）是否需要 aal2。
 -- ---------------------------------------------------------------------
 create or replace function public.my_roles()
 returns jsonb
@@ -161,10 +186,11 @@ $$;
 comment on function public.my_roles() is
   '目前登入者的角色、JWT aal、是否要求 MFA 與實際權限（App 顯示管理區/提示 MFA 用）';
 
--- profiles 政策
-create policy profiles_select_public on public.profiles
-  for select to anon, authenticated
-  using (true);
+-- profiles 政策：anon 完全不可讀（012 也不授權）；登入者只讀自己的一列，admin（aal2）可讀全部。
+--   欄位層級只開放 id / display_name（012）；created_at / updated_at 不對 API 開放（避免列舉註冊時間）。
+create policy profiles_select_own on public.profiles
+  for select to authenticated
+  using (id = (select auth.uid()) or (select public.is_admin()));
 
 create policy profiles_update_own on public.profiles
   for update to authenticated
@@ -198,6 +224,21 @@ create trigger on_auth_user_created_vendor_life
   for each row execute function private.handle_new_user();
 
 -- ---------------------------------------------------------------------
+-- private.deleted_user_id()：刪除帳號後，稽核紀錄中該使用者 uuid 的固定替代值（假名化）
+-- ---------------------------------------------------------------------
+create or replace function private.deleted_user_id()
+returns uuid
+language sql
+immutable
+set search_path = ''
+as $$
+  select '00000000-0000-0000-0000-00000000dead'::uuid
+$$;
+revoke execute on function private.deleted_user_id() from public;
+comment on function private.deleted_user_id() is
+  'delete_my_account 假名化用的固定 uuid（稽核紀錄的 actor_id 與 diff 內的使用者 uuid 一律換成此值）';
+
+-- ---------------------------------------------------------------------
 -- private.audit_log：只存變更欄位；geometry/geography 欄位只存 md5
 -- diff 格式：
 --   insert → {"欄位": {"new": 值}, ...}（略過 null）
@@ -225,6 +266,9 @@ create index audit_log_submission_idx on private.audit_log (submission_id) where
 
 -- 用法：create trigger t99_audit after insert or update or delete on public.x
 --         for each row execute function private.tg_audit('空間欄位1', '空間欄位2');
+--   submissions / content_reports 只掛 AFTER UPDATE（只記狀態變更的 diff，不複製投稿內容）。
+--   沒有 uuid id 欄位的表（venue_goods、goods_categories、freshness_policies）row_id 為 null，
+--   以 diff 內的鍵欄位辨識。
 create or replace function private.tg_audit()
 returns trigger
 language plpgsql

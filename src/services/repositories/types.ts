@@ -34,7 +34,7 @@ export interface SearchOptions extends RequestOptions {
 
 export interface BBoxOptions extends RequestOptions {
   sessionTypes?: SessionType[];
-  /** 預設 300（RPC 上限）；畫面上最多顯示 150 個標記 */
+  /** 預設 300，超過也一律夾成 300（clampBBoxLimit；DB 上限雖為 1000）；畫面上最多顯示 150 個標記 */
   limit?: number;
 }
 
@@ -52,10 +52,13 @@ export interface VenueRepository {
     opts?: RequestOptions,
   ): Promise<VenueCard[]>;
 
-  /** 各縣市已發佈場地數（首頁地圖著色用；沒有場地的縣市不回傳） */
+  /** 各縣市已發佈場地數（首頁地圖著色用；沒有場地的縣市不回傳）。DB 端彙總：v_county_venue_counts */
   countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]>;
 
-  /** 某縣市各鄉鎮市區的場地數（含各時段類型；沒有場地的區不回傳） */
+  /**
+   * 某縣市各鄉鎮市區的場地數（含各時段類型；沒有場地的區不回傳）。
+   * DB 端彙總：total ← v_district_venue_totals、bySession ← v_district_venue_counts
+   */
   countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]>;
 
   /** 場地詳情（id 可為 uuid 或 short_id）；找不到回傳 null */
@@ -64,6 +67,7 @@ export interface VenueRepository {
   /**
    * 搜尋場地（只回 kind = 'venue'）。縣市與鄉鎮市區由前端從地圖資產搜尋
    * （src/features/search/localPlaces.ts），不經網路。
+   * q 先去頭尾空白並截到 100 字（clampSearchQuery；DB 對更長的 q 回 22023）；空字串回 []。
    */
   search(q: string, opts?: SearchOptions): Promise<SearchResult[]>;
 
@@ -92,8 +96,9 @@ export class RequestAbortedError extends Error {
 }
 
 /**
- * 伺服器回傳錯誤（含 HTTP 狀態）。TanStack Query 依 status 決定是否重試：
- * 4xx 不重試（429 例外），5xx／網路錯誤（status 0）照退避重試。
+ * 伺服器回傳錯誤（含 HTTP 狀態與 PostgREST／SQLSTATE code）。
+ * 分類與是否重試見 src/lib/apiError.ts：只重試網路錯誤（status 0）與 5xx；
+ * PT429／429 限流、PT404／PT409 與其他 4xx 不重試。
  */
 export class RepositoryError extends Error {
   constructor(

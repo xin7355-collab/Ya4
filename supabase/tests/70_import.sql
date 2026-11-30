@@ -16,7 +16,7 @@ values ('33333333-0000-4000-8000-000000000001', 'gov_open_data', '測試：臺�
 -- ---------------------------------------------------------------------
 -- 非 admin 不能使用任何匯入 RPC
 -- ---------------------------------------------------------------------
-select vltest.set_claims(vltest.mod_id());
+select vltest.set_claims(vltest.mod_id(), 'aal2');
 set local role authenticated;
 do $$
 begin
@@ -77,10 +77,10 @@ begin
   perform vltest.expect_error(format('select public.admin_import_rows(%L, %L)', v_b, '[{"row_no":1,"raw":{"name":"重複列號"}}]'), '23505', '列號重複');
   perform vltest.expect_error(format('select public.admin_import_rows(%L, %L)', v_b, '[{"raw":{},"source_crs":9999}]'), '23514', '不支援的座標系統');
   perform vltest.expect_error(format('select public.admin_import_rows(%L, %L)', v_b, '[{"raw":{},"action":"destroy"}]'), '22023', 'action 值錯誤');
-  perform vltest.expect_error(format('select public.admin_import_rows(%L, %L)', gen_random_uuid(), '[{"raw":{}}]'), 'P0002', '批次不存在');
+  perform vltest.expect_error(format('select public.admin_import_rows(%L, %L)', gen_random_uuid(), '[{"raw":{}}]'), 'PT404', '批次不存在');
   perform vltest.expect_error($q$select public.admin_create_import_batch('photos')$q$, '22023', '不支援的實體類型');
   perform vltest.expect_error($q$select public.admin_create_import_batch('stall_fee_plans')$q$, '22023', '攤位費批次需要來源');
-  perform vltest.expect_error(format('select public.admin_create_import_batch(%L, %L)', 'venues', gen_random_uuid()), 'P0002', '來源不存在');
+  perform vltest.expect_error(format('select public.admin_create_import_batch(%L, %L)', 'venues', gen_random_uuid()), 'PT404', '來源不存在');
   assert (public.admin_get_import_batch(v_b) ->> 'total_rows')::int = 5, '失敗的呼叫沒有寫入任何列';
 end
 $$;
@@ -106,7 +106,9 @@ begin
   assert v_res ->> 'batch_status' = 'applying', '仍在套用中';
 
   -- 第 1 列：3826 → 4326 轉換正確、自動判定東區、legal_basis 匯入
-  select v2.*, extensions.st_x(v2.location::extensions.geometry) lng, extensions.st_y(v2.location::extensions.geometry) lat
+  -- 欄位層級授權：admin 經 API 也要明列欄位
+  select v2.id, v2.district_code, v2.location_method, v2.source_id, v2.aliases, v2.status, v2.legal_basis,
+         extensions.st_x(v2.location::extensions.geometry) lng, extensions.st_y(v2.location::extensions.geometry) lat
     into v from public.venues v2 where v2.name = '匯入測試東區市場';
   assert found, '第 1 列已套用';
   assert abs(v.lng - 120.69603) < 0.00001 and abs(v.lat - 24.13633) < 0.00001,
@@ -148,8 +150,8 @@ begin
      and jsonb_array_length(v_batch -> 'errors') = 3, '批次統計：' || v_batch::text;
 
   -- 已完成的批次不能再套用、不能再加列
-  perform vltest.expect_error(format('select public.admin_apply_import_batch(%L)', v_b), '55000', '已完成批次');
-  perform vltest.expect_error(format('select public.admin_import_rows(%L, %L)', v_b, '[{"raw":{"name":"晚到的列"}}]'), '55000', '已完成批次不能加列');
+  perform vltest.expect_error(format('select public.admin_apply_import_batch(%L)', v_b), 'PT409', '已完成批次');
+  perform vltest.expect_error(format('select public.admin_import_rows(%L, %L)', v_b, '[{"raw":{"name":"晚到的列"}}]'), 'PT409', '已完成批次不能加列');
 
   -- 稽核：匯入寫入的場地也有 audit_log（經 admin_audit_log 讀取）
   select id into v_match from public.venues where name = '匯入測試東區市場';
@@ -162,8 +164,8 @@ begin
   assert (public.admin_get_import_batch(v_b) ->> 'error_rows')::int = 2, 'error_rows 減為 2';
   v_res := public.admin_apply_import_batch(v_b);
   assert (v_res ->> 'processed')::int = 1 and v_res ->> 'batch_status' = 'applied', 'skip 列已處理：' || v_res::text;
-  perform vltest.expect_error(format('select public.admin_resolve_import_row(%L, 4, %L)', v_b, 'insert'), '55000', '已處理的列不能改');
-  perform vltest.expect_error(format('select public.admin_resolve_import_row(%L, 99, %L)', v_b, 'skip'), 'P0002', '不存在的列');
+  perform vltest.expect_error(format('select public.admin_resolve_import_row(%L, 4, %L)', v_b, 'insert'), 'PT409', '已處理的列不能改');
+  perform vltest.expect_error(format('select public.admin_resolve_import_row(%L, 99, %L)', v_b, 'skip'), 'PT404', '不存在的列');
   perform vltest.expect_error(format('select public.admin_resolve_import_row(%L, 2, %L)', v_b, 'update'), '22023', 'update 需要 match_venue_id');
 end
 $$;

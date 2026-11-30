@@ -3,10 +3,40 @@
 --   PostgREST 不能做空間過濾，空間查詢只透過 RPC：
 --     search_places / venues_in_bbox / venues_nearby / find_venues（攤販主力查詢）
 --   視圖一律 WITH (security_invoker = true)：
---     v_venue_cards / v_district_venue_counts / v_stall_fee_plan_summary
+--     v_venue_cards / v_district_venue_counts / v_stall_fee_plan_summary /
+--     v_county_venue_counts / v_district_venue_totals
+--   security_invoker 的視圖與 RPC 會以呼叫者身分檢查「欄位層級」權限（012）：
+--     這裡用到的欄位都必須在 012 授權給 anon / authenticated；內部欄位（created_by、deleted_reason、
+--     data_sources.note …）一律不得出現在視圖或 RPC 的輸出中。
+--   公開 RPC 的輸入一律有上限：search_places q ≤ 100 字；陣列參數 ≤ 50 個元素、每個 ≤ 64 字；
+--     縣市/鄉鎮代碼必須是 5/8 碼數字；超過 → 22023（HTTP 400）。
 --   healthcheck()：外部保活排程用（SECURITY DEFINER、唯讀、anon 可呼叫）
 --   「今天」一律用 public.taipei_today()。
 -- =====================================================================
+
+-- ---------------------------------------------------------------------
+-- 公開 RPC 共用的陣列參數檢查：元素數 ≤ 50、每個元素 ≤ 64 字（超過 → 22023）
+-- ---------------------------------------------------------------------
+create or replace function public.assert_text_array_param(p_name text, p_values text[])
+returns void
+language plpgsql
+immutable
+set search_path = ''
+as $$
+begin
+  if p_values is null then
+    return;
+  end if;
+  if pg_catalog.cardinality(p_values) > 50 then
+    raise exception '% 最多 50 個值（收到 %）', p_name, pg_catalog.cardinality(p_values) using errcode = '22023';
+  end if;
+  if exists (select 1 from pg_catalog.unnest(p_values) as x where pg_catalog.char_length(x) > 64) then
+    raise exception '% 的每個值最多 64 字', p_name using errcode = '22023';
+  end if;
+end
+$$;
+comment on function public.assert_text_array_param(text, text[]) is
+  '公開 RPC 的陣列參數上限檢查（≤ 50 個元素、每個 ≤ 64 字；否則 22023）';
 
 -- ---------------------------------------------------------------------
 -- 依營業時段推算「每月營業日」
@@ -201,8 +231,13 @@ select
   v.contact_phone,
   v.website_url,
   v.social_url,
-  v.parent_venue_id,
-  v.merged_into_id,
+  -- 只輸出指向「公開場地」的關聯（t30_visibility_refs 已禁止公開場地指向草稿/已刪除場地；此處再保險一次）
+  case when exists (select 1 from public.venues pv
+                    where pv.id = v.parent_venue_id and pv.deleted_at is null and pv.status <> 'draft')
+       then v.parent_venue_id end as parent_venue_id,
+  case when exists (select 1 from public.venues mv
+                    where mv.id = v.merged_into_id and mv.deleted_at is null and mv.status <> 'draft')
+       then v.merged_into_id end as merged_into_id,
   v.verification_level,
   v.verified_at,
   public.freshness_of(v.verified_at, 'venue_core') as freshness,
@@ -296,6 +331,43 @@ where v.deleted_at is null
 group by v.district_code, d.county_code, s.session_type;
 comment on view public.v_district_venue_counts is
   '各鄉鎮市區 × 時段類型的 published 場地數（security_invoker）';
+
+-- ---------------------------------------------------------------------
+-- 視圖：每個縣市 / 每個鄉鎮市區的 published（未刪除）場地總數
+--   每個縣市（22）與鄉鎮市區（368）都有一列，沒有場地時 venue_count = 0；
+--   App 不必再撈 v_venue_cards 自行加總。條件寫死 status = 'published'，工作人員看到的數字也一樣。
+-- ---------------------------------------------------------------------
+create or replace view public.v_county_venue_counts
+with (security_invoker = true)
+as
+select
+  c.code as county_code,
+  pg_catalog.count(v.id)::int as venue_count
+from public.counties c
+left join public.districts d on d.county_code = c.code
+left join public.venues v
+  on v.district_code = d.code
+ and v.deleted_at is null
+ and v.status = 'published'
+group by c.code;
+comment on view public.v_county_venue_counts is
+  '各縣市 published 場地總數（每個縣市一列，0 也列出；security_invoker）';
+
+create or replace view public.v_district_venue_totals
+with (security_invoker = true)
+as
+select
+  d.code as district_code,
+  d.county_code,
+  pg_catalog.count(v.id)::int as venue_count
+from public.districts d
+left join public.venues v
+  on v.district_code = d.code
+ and v.deleted_at is null
+ and v.status = 'published'
+group by d.code, d.county_code;
+comment on view public.v_district_venue_totals is
+  '各鄉鎮市區 published 場地總數（每區一列，0 也列出；security_invoker）';
 
 -- ---------------------------------------------------------------------
 -- 視圖：攤位費方案摘要
@@ -396,6 +468,7 @@ comment on view public.v_stall_fee_plan_summary is
 --   rank：1 = 完全符合、2 = 前綴、3 = 包含（越小越相關）；
 --   排序：rank → 種類（county > district > venue）→ 縣市排序 → 名稱長度
 --   venue 只回 published 且未刪除。p_limit 上限 50。
+--   q 超過 100 字 → 22023（在正規化之前就擋，避免超長輸入耗用 CPU）；p_county_code 必須是 5 碼。
 -- ---------------------------------------------------------------------
 create or replace function public.search_places(
   q text,
@@ -412,10 +485,20 @@ returns table (
   rank int,
   legal_basis public.legal_basis
 )
-language sql
+language plpgsql
 stable
 set search_path = ''
 as $$
+#variable_conflict use_column
+begin
+  if q is not null and pg_catalog.char_length(q) > 100 then
+    raise exception '搜尋字串過長（上限 100 字，收到 % 字）', pg_catalog.char_length(q) using errcode = '22023';
+  end if;
+  if p_county_code is not null and p_county_code !~ '^[0-9]{5}$' then
+    raise exception 'p_county_code 必須是 5 碼縣市代碼' using errcode = '22023';
+  end if;
+
+  return query
   with params as (
     select x.n, pg_catalog.replace(pg_catalog.replace(x.n, '\', '\\'), '%', '\%') as e
     from (select public.normalize_zh(q) as n) as x
@@ -517,15 +600,16 @@ as $$
   select h.kind, h.id_or_code, h.title, h.subtitle, h.lng, h.lat, h.rank, h.legal_basis
   from hits h
   order by h.rank, h.kind_order, h.sort_key, pg_catalog.char_length(h.title), h.title, h.id_or_code
-  limit least(greatest(coalesce(p_limit, 20), 1), 50)
+  limit least(greatest(coalesce(p_limit, 20), 1), 50);
+end
 $$;
 comment on function public.search_places(text, text, int) is
-  '搜尋縣市/鄉鎮市區/場地（normalize_zh 正規化，台臺互通）；rank 1=完全符合 2=前綴 3=包含；legal_basis 只有場地列有值';
+  '搜尋縣市/鄉鎮市區/場地（normalize_zh 正規化，台臺互通）；rank 1=完全符合 2=前綴 3=包含；legal_basis 只有場地列有值；q ≤ 100 字';
 
 -- ---------------------------------------------------------------------
 -- venues_in_bbox：地圖可視範圍內的 published 場地（只回地圖標記需要的欄位）
---   p_session_types：只回有任一指定時段類型的場地（null = 不篩選）
---   依距 bbox 中心排序；p_limit 上限 1000
+--   p_session_types：只回有任一指定時段類型的場地（null = 不篩選；≤ 50 個值，否則 22023）
+--   依距 bbox 中心排序；p_limit 上限 300（ADR-0002 / ADR-0007）
 -- ---------------------------------------------------------------------
 create or replace function public.venues_in_bbox(
   min_lng double precision,
@@ -545,10 +629,15 @@ returns table (
   lat double precision,
   session_types text[]
 )
-language sql
+language plpgsql
 stable
 set search_path = ''
 as $$
+#variable_conflict use_column
+begin
+  perform public.assert_text_array_param('p_session_types', p_session_types);
+
+  return query
   with env as (
     select extensions.st_makeenvelope(
              least(min_lng, max_lng), least(min_lat, max_lat),
@@ -577,10 +666,11 @@ as $$
     and (v.location::extensions.geometry) operator(extensions.&&) env.g
     and (p_session_types is null or st.session_types && p_session_types)
   order by (v.location::extensions.geometry) operator(extensions.<->) extensions.st_centroid(env.g), v.id
-  limit least(greatest(coalesce(p_limit, 300), 1), 1000)
+  limit least(greatest(coalesce(p_limit, 300), 1), 300);
+end
 $$;
 comment on function public.venues_in_bbox(double precision, double precision, double precision, double precision, text[], int) is
-  '地圖可視範圍內的 published 場地（WGS84 經緯度 bbox）；p_limit 上限 1000';
+  '地圖可視範圍內的 published 場地（WGS84 經緯度 bbox）；p_limit 上限 300';
 
 -- ---------------------------------------------------------------------
 -- venues_nearby：附近的 published 場地（KNN <-> 排序，回傳距離公尺）
@@ -682,9 +772,22 @@ comment on function public.venue_daily_fee_range(uuid) is
 --     p_max_daily_fee            場地現行方案每營業日估算的 min ≤ 上限；無法估算者排除（抽成以 has_commission 標示）
 --     p_goods                    goods_categories 代碼；選大類（food）含其子類，選子類也符合只標大類的場地
 --     p_recruiting_only          有實際狀態為 open / always_open 的招商（已過截止視為 closed）
---     p_county_code / p_district_code
---   排序：有座標 → 距離；否則 → 名稱。p_limit 上限 50；p_offset ≥ 0。
---   錯誤：22023（p_lng/p_lat 只給一個、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0）
+--     p_county_code / p_district_code（必須是 5 / 8 碼數字）
+--   排序：有座標 → 距離；否則 → 名稱。p_limit 夾在 1–50；p_offset 夾在 0–10000；半徑上限 300 km。
+--   錯誤：22023（p_lng/p_lat 只給一個、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0、
+--         陣列參數超過 50 個值或單值超過 64 字、代碼格式不符）
+--
+--   ⚠ 效能（已知、P1 接受）：有 p_max_daily_fee 時，會對「所有」通過便宜條件的候選場地逐一呼叫
+--     venue_daily_fee_range → stall_fee_daily_estimate（plpgsql，O(候選數)）。
+--     實測（本機 PG16 + PostGIS 3.4，3,000 個 published 場地、各 1 方案 3 組成 1 時段，anon，2026-11-30）：
+--       find_venues(p_limit => 50)                                         ≈ 40–55 ms
+--       find_venues(p_max_daily_fee => 0 或 1000, p_limit => 50)            ≈ 0.65–0.80 s（約 15–20 倍）
+--       find_venues(座標 + p_radius_km => 5 + p_max_daily_fee => 1000)     ≈ 0.55 s
+--     （安全審查在同樣資料量量到 26 ms → 743 ms，約 28 倍）
+--     P1 臺中試點只有數十個場地，影響可忽略。全國擴充（場地數千以上）前要改成「預先計算」：
+--     venues 加 daily_fee_min / daily_fee_max / has_commission，由 stall_fee_plans / stall_fee_components /
+--     venue_sessions 的 trigger 維護（或每日 refresh 的 materialized view），篩選改成一般欄位比較。
+--     在那之前，p_limit / p_offset / 半徑的上限必須維持。
 -- ---------------------------------------------------------------------
 create or replace function public.find_venues(
   p_lng double precision default null,
@@ -766,6 +869,14 @@ begin
   if p_max_daily_fee is not null and p_max_daily_fee < 0 then
     raise exception 'p_max_daily_fee 不可小於 0' using errcode = '22023';
   end if;
+  perform public.assert_text_array_param('p_session_types', p_session_types);
+  perform public.assert_text_array_param('p_goods', p_goods);
+  if p_county_code is not null and p_county_code !~ '^[0-9]{5}$' then
+    raise exception 'p_county_code 必須是 5 碼縣市代碼' using errcode = '22023';
+  end if;
+  if p_district_code is not null and p_district_code !~ '^[0-9]{8}$' then
+    raise exception 'p_district_code 必須是 8 碼鄉鎮市區代碼' using errcode = '22023';
+  end if;
 
   return query
   with cand as (
@@ -842,6 +953,7 @@ begin
   ),
   priced as (
     -- 2) 有費用上限時才對所有候選計算估算（否則只對分頁結果計算）
+    --    O(候選數) 的 plpgsql 估算：見函式說明的效能註記（全國擴充前改為預先計算欄位）
     select cand.*, f.daily_fee_min as f_min, f.daily_fee_max as f_max, f.has_commission as f_commission
     from cand
     left join lateral (
@@ -937,7 +1049,7 @@ comment on function public.find_venues(double precision, double precision, numer
   '攤販找攤位：星期/距離/時段類型/每營業日攤位費上限/商品類別/招商中/行政區篩選；預設排除合法依據未查證的場地；limit 上限 50';
 
 -- ---------------------------------------------------------------------
--- healthcheck()：外部保活排程（例：每 3 天）呼叫 POST /rest/v1/rpc/healthcheck
+-- healthcheck()：外部保活排程（Cloudflare Worker Cron，每天 2 次；ADR-0002 §8）呼叫 POST /rest/v1/rpc/healthcheck
 --   SECURITY DEFINER、唯讀（STABLE），回傳 {"now": 伺服器時間, "counties": 縣市數}
 -- ---------------------------------------------------------------------
 create or replace function public.healthcheck()

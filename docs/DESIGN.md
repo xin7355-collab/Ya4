@@ -363,12 +363,15 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 1. 場地名（`heading`，最多 2 行）＋「示意」徽章（若 `is_demo`）＋右上收藏鈕（44pt）。
 2. 「臺中市・北區・2.3 公里」（`caption`、`text.secondary`）。
 3. 場次 chip（圖示＋文字，最多 3 個，其餘顯示「+2」）＋營業時間（例「週二、五 17:00–翌日 01:00」）。
-4. 攤位費摘要：「約 NT$600–800／營業日」（`bodyStrong`、`text.accent`、tabular-nums）；無法估算顯示「攤位費見詳情」；有抽成加「另有抽成」。
+4. 攤位費摘要（`bodyStrong`、`text.accent`、tabular-nums；文字由 `src/lib/fee.ts` `cardFeeDisplay` 產生）：
+   - 每營業日估算（`find_venues`）：「約 NT$600–800／營業日」。
+   - 原始租金（`v_venue_cards`，不是估算）：單位放前面當名稱，「月租 NT$6,000–9,000」。兩種格式刻意不同，不可改成同一種寫法。
+   - 都沒有：「攤位費見詳情」（`body`、`text.secondary`）；有抽成加「另有抽成」（`caption`；只有估算來源有這個資訊）。
 5. 徽章列：招商狀態 → 合法性 → 可信度（附「11/02 確認」）。
 
 - 底色 `surface`、圓角 `md`、內距 `lg`、卡片間距 `md`、陰影 `card`。
 - 整張卡片可點（進詳情），按壓動畫見 §7。收藏鈕是獨立的無障礙元素。
-- 卡片 `accessibilityLabel` 串成一句：「北區某某市場，夜市，週二、五營業，每營業日約 600 到 800 元，招商中，官方確認」。
+- 卡片 `accessibilityLabel` 串成一句：「北區某某市場，夜市，週二、五營業，每營業日約 600 到 800 元（估算），招商中，官方確認」（原始租金唸「月租 6000 到 9000 元」）。
 - 清單用 FlashList；卡片高度隨字級變化，不寫死。
 
 ### 5.5 攤位費表格模組（詳情頁）
@@ -418,7 +421,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 
 | 情境 | 標題 | 說明／按鈕 |
 |---|---|---|
-| 非試點縣市 | 「{縣市}資料建置中」 | 「目前只有臺中市有資料，歡迎投稿。」／按鈕「回到臺中試點」（若已做 `county_interest`，加「希望優先開放」） |
+| 非試點縣市 | 「{縣市}資料建置中」 | 「目前只有臺中市有資料，歡迎投稿。」／按鈕「看臺中試點」＋「我要投稿」（若已做 `county_interest`，加「希望優先開放」） |
 | 區內無場地 | 「這個區目前沒有收錄的場地」 | 「歡迎到『投稿』了解如何提供資料。」 |
 | 搜尋無結果 | 「找不到「{關鍵字}」」 | 「試試縣市或區名，台／臺都可以。」 |
 | 篩選無結果 | 「沒有符合條件的場地」 | 按鈕「放寬條件」（清除最後一個篩選） |
@@ -435,7 +438,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 |---|---|---|
 | 離線 | WifiOff | 「目前離線，顯示上次儲存的資料（更新於 {時間}）」 |
 | 伺服器暫停／錯誤 | TriangleAlert | 「資料暫時無法更新，顯示上次儲存的資料」 |
-| 請求過於頻繁（429） | Clock | 「操作太頻繁，請稍後再試」 |
+| 請求過於頻繁（`PT429`／429） | Clock | 「操作太頻繁，請稍後再試」（不自動重試） |
 
 - 離線 banner 持續顯示到恢復連線；恢復後自動重抓並收起。
 - 沒有任何快取時才用全頁錯誤（圖示＋訊息＋重試）。
@@ -578,16 +581,16 @@ P1 **只做以下 5 種**，全部用 Reanimated 4、在 UI thread 執行。
 
 ## 9. 與程式碼的差異（待辦）
 
-以下是本規範與現行程式碼的差異。**畫面先照程式現值做**，修改由 App 工程負責，改完把該列刪掉。
+以下是本規範與現行程式碼的差異。**畫面先照程式現值做**，修改由 App 工程負責，改完標 ✅（確認後可刪列）。
 
-| # | 位置 | 現況 | 建議 |
+| # | 位置 | 現況（2026-11-30） | 建議／處理 |
 |---|---|---|---|
-| 1 | kinds.ts `SESSION_TYPES.evening_market.accent`、`VENUE_KINDS.shopping_district.accent` | `#D97706`，米黃底 2.58、卡片 3.08（圖形未達 3:1） | 亮色 accent 改 `#B45309`（米黃底 4.07）；改之前此圖示只放在 `surface` 上且一定配文字 |
-| 2 | theme.ts `Typography.display` | 28／38，行高 1.36（< 1.4） | lineHeight 改 40（1.43） |
-| 3 | theme.ts | 沒有 `Shadow`、`Motion` token | 依 §3.4、§7 新增 |
-| 4 | theme.ts | 沒有錯誤色 token | 新增 `danger`：亮 `#B91C1C`（卡片 6.26）、暗 `#FCA5A5`（卡片 7.42） |
-| 5 | theme.ts／kinds.ts | 沒有合法性、區域色 token | 依 §2.6、§2.7 新增（區域色 P2 才用） |
+| 1 | kinds.ts 黃昏市場、商圈的亮色 accent | ✅ 已改 `#B45309`（米黃底 4.07、卡片 4.86） | — |
+| 2 | theme.ts `Typography.display` | ✅ 已改 28／40（行高 1.43） | — |
+| 3 | theme.ts | ✅ 已有 `Shadow`、`Motion` token | — |
+| 4 | theme.ts | ✅ 已有 `danger`：亮 `#B91C1C`、暗 `#FCA5A5` | — |
+| 5 | theme.ts／kinds.ts | ✅ 已有合法性 token（`legal`、`legalUnknown`）；區域色依 §2.7 到 P2 才加 | — |
 | 6 | kinds.ts 商圈圖示 | ShoppingBag（原始規格寫 Store） | 維持 ShoppingBag（與公有市場 Store 區分）；本文件已採用 |
-| 7 | `src/lib/__tests__/contrast.test.ts` | 已涵蓋表 B 大部分組合；缺 `accentText / surfaceMuted`（估算框金額）、`mapLabel / mapLandDim` | 補上這兩組；並加亮色 accent 圖形對比（≥ 3:1）檢查 |
-| 8 | 地圖標籤元件 | `mapLabel` 在暗色 `mapPilot` 上只有 1.61 | 元件必須照 §6.1 依底色切換標籤色 |
-| 9 | app.json | name／slug／scheme 仍為範本值 `tpl`；啟動畫面底色 `#208AEF`、Android 圖示底 `#E6F4FE` 非品牌色 | 名稱改「攤販人生」、scheme 改唯一值（[ADR-0004](./adr/0004-auth-and-roles.md)）；啟動畫面底色亮 `#F5E6C8`／暗 `#0F1F1B` |
+| 7 | `src/lib/__tests__/contrast.test.ts` | ✅ 已補 `accentText / surfaceMuted`、`mapLabel / mapLandDim` 與亮色圖示 ≥ 3:1 檢查 | — |
+| 8 | 地圖標籤元件 | ✅ `TaiwanMap`／`CountyMap` 依底色切換標籤色（`src/lib/mapColors.ts`） | — |
+| 9 | app.json | ◐ 部分完成：名稱「攤販人生」、slug `vendor-life`、scheme `vendorlife`、Android 圖示底 `#153E35` 已改。**啟動畫面底色仍是 `#153E35`（暗色 `#0F1F1B`）**：目前的啟動圖是範本的白色圖示，放在米黃 `#F5E6C8` 上看不見 | 換成品牌啟動圖（深色圖案）後，亮色底再改 `#F5E6C8` |

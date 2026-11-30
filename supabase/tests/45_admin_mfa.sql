@@ -1,9 +1,9 @@
 -- =====================================================================
--- 測試 45：管理員必須完成 MFA（JWT aal = 'aal2'）
+-- 測試 45：所有工作人員（admin 與 moderator）都必須完成 MFA（JWT aal = 'aal2'）
 --   - admin 角色但 aal1 / 沒有 aal → is_admin() = false、不會因 admin 身分取得 moderator 權限
 --   - 所有 admin RPC 與事實表直接寫入都被拒（42501）
---   - 審核員不需 MFA
---   - private.app_settings.admin_require_mfa = false 時 aal1 也算 admin（緊急開關）
+--   - 審核員 aal1 → 沒有審核權限（approve/reject/讀草稿/讀投稿佇列都不行）；aal2 → 可審核
+--   - private.app_settings.admin_require_mfa = false 時 aal1 也算 admin / 審核員（緊急開關）
 -- =====================================================================
 \o /dev/null
 begin;
@@ -16,6 +16,7 @@ set local role authenticated;
 insert into public.submissions (target_table, target_id, op, base_version, patch)
 values ('venues', 'de000001-0000-4000-a000-000000000001', 'update', 1, '{"description":"MFA 測試投稿"}');
 reset role;
+select set_config('vltest.mfa_sub', (select id::text from public.submissions where patch ->> 'description' = 'MFA 測試投稿'), true);
 insert into private.import_batches (id, entity_type) values ('45454545-0000-4000-8000-0000000000b1', 'venues');
 insert into private.import_rows (batch_id, row_no, raw) values ('45454545-0000-4000-8000-0000000000b1', 1, '{"name":"x"}');
 insert into public.venues (id, name, location, location_method, status, is_demo)
@@ -88,16 +89,49 @@ end
 $$;
 reset role;
 
--- 審核員不需 MFA
+-- 審核員也需要 MFA（證據：單一被釣到的審核員密碼不能核准任何東西）
 select vltest.set_claims(vltest.mod_id(), 'aal1');
+set local role authenticated;
+do $$
+declare
+  v_sub uuid := (select id from public.submissions where patch ->> 'description' = 'MFA 測試投稿');
+  v_roles jsonb := public.my_roles();
+begin
+  assert not public.has_role('moderator') and not public.is_admin(), 'aal1 審核員沒有審核權限';
+  assert v_roles -> 'roles' = '["moderator"]'::jsonb and not (v_roles ->> 'is_moderator')::boolean,
+    'my_roles 顯示原始角色但 is_moderator = false（App 用來提示 MFA）：' || v_roles::text;
+  assert v_sub is null, 'aal1 審核員看不到別人的投稿';
+  assert (select count(*) from public.venues where id = '45454545-0000-4000-8000-000000000001') = 0, 'aal1 審核員看不到草稿';
+end
+$$;
+reset role;
+select vltest.set_claims(vltest.mod_id(), 'aal1');
+set local role authenticated;
+do $$
+begin
+  perform vltest.expect_error(
+    format('select public.approve_submission(%L)', current_setting('vltest.mfa_sub')), '42501', 'aal1 審核員不能核准');
+  perform vltest.expect_error(
+    format('select public.reject_submission(%L, %L)', current_setting('vltest.mfa_sub'), 'x'), '42501', 'aal1 審核員不能駁回');
+  -- 直接改狀態：RLS 擋下（0 列），下方以 postgres 確認仍是 pending
+  execute format($q$update public.submissions set status = 'superseded' where id = %L$q$, current_setting('vltest.mfa_sub'));
+end
+$$;
+reset role;
+do $$ begin
+  assert (select status from public.submissions where id = current_setting('vltest.mfa_sub')::uuid) = 'pending',
+    'aal1 審核員的動作都沒有生效';
+end $$;
+
+select vltest.set_claims(vltest.mod_id(), 'aal2');
 set local role authenticated;
 do $$
 declare
   v_res jsonb;
 begin
-  assert public.has_role('moderator') and not public.is_admin(), 'aal1 審核員仍是審核員';
-  v_res := public.approve_submission((select id from public.submissions where patch ->> 'description' = 'MFA 測試投稿'));
-  assert v_res ->> 'status' = 'approved', 'aal1 審核員可核准：' || v_res::text;
+  assert public.has_role('moderator') and not public.is_admin(), 'aal2 審核員';
+  v_res := public.approve_submission(current_setting('vltest.mfa_sub')::uuid);
+  assert v_res ->> 'status' = 'approved', 'aal2 審核員可核准：' || v_res::text;
 end
 $$;
 reset role;
@@ -124,6 +158,10 @@ begin
   assert not (public.my_roles() ->> 'admin_requires_mfa')::boolean, 'my_roles 反映設定';
 end
 $$;
+reset role;
+select vltest.set_claims(vltest.mod_id(), 'aal1');
+set local role authenticated;
+do $$ begin assert public.has_role('moderator'), '緊急開關也適用審核員'; end $$;
 reset role;
 
 -- 設定值不是明確的 false（例如被誤設成字串）→ 仍要求 MFA（安全側）

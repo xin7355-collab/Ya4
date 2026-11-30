@@ -1,6 +1,7 @@
 -- =====================================================================
 -- 測試 20：純函式（normalize_zh / is_valid_recurrence / gen_short_id / freshness_of）
 --          與查詢 RPC（search_places / venues_in_bbox / venues_nearby）— 以 anon 身分執行
+--          公開 RPC 的輸入上限：search_places q ≤ 100 字、代碼格式、陣列 ≤ 50 個值；venues_in_bbox p_limit ≤ 300
 -- =====================================================================
 \o /dev/null
 begin;
@@ -24,6 +25,20 @@ begin
   assert public.normalize_zh('A-B_C/D') = 'abcd', '去除 - _ /';
   assert public.normalize_zh('') = '', '空字串';
   assert public.normalize_zh(null) is null, 'null → null';
+  -- 輸入上限 10,000 字（anon 可直接呼叫的 RPC）
+  assert char_length(public.normalize_zh(repeat('臺', 10000))) = 10000, '剛好 10,000 字可以';
+  perform vltest.expect_error(format('select public.normalize_zh(%L)', repeat('臺', 10001)), '22023', 'normalize_zh 10,001 字');
+end
+$$;
+
+-- 證據：normalize_zh(7 MB) 曾讓單一 anon 請求耗 1.8 秒；現在立即以 22023 拒絕
+do $$
+declare
+  v_t0 timestamptz := clock_timestamp();
+begin
+  perform vltest.expect_error(format('select length(public.normalize_zh(%L))', repeat('臺 中、市。', 1000000)),
+    '22023', '證據：normalize_zh 超長輸入');
+  assert clock_timestamp() - v_t0 < interval '1 second', '超長輸入立即拒絕：' || (clock_timestamp() - v_t0)::text;
 end
 $$;
 
@@ -133,6 +148,22 @@ begin
   assert (select count(*) from public.search_places('區', null, 1000)) <= 50, 'p_limit 上限 50';
   assert (select count(*) from public.search_places('   ')) = 0, '空白查詢回傳 0 筆';
   assert (select count(*) from public.search_places('%')) = 0, '% 不應變成萬用字元';
+
+  -- 輸入上限：q ≤ 100 字（在正規化之前就擋）
+  assert (select count(*) from public.search_places(repeat('區', 100))) >= 0, '剛好 100 字可以';
+  perform vltest.expect_error(format('select * from public.search_places(%L)', repeat('區', 101)), '22023', 'q 101 字');
+  perform vltest.expect_error($q$select * from public.search_places('東區', 'not-a-code')$q$, '22023', 'p_county_code 格式');
+end
+$$;
+
+-- 證據：數 MB 的 q 曾讓單一 anon 請求耗 1.7–8.5 秒；現在立即以 22023 拒絕
+do $$
+declare
+  v_t0 timestamptz := clock_timestamp();
+begin
+  perform vltest.expect_error(format('select count(*) from public.search_places(%L)', repeat('東區市場夜', 200000)),
+    '22023', '證據：3 MB 的 q');
+  assert clock_timestamp() - v_t0 < interval '1 second', '超長 q 立即拒絕：' || (clock_timestamp() - v_t0)::text;
 end
 $$;
 
@@ -166,6 +197,10 @@ begin
   -- limit
   select count(*) into v_count from public.venues_in_bbox(120.5, 24.0, 120.8, 24.3, null, 3);
   assert v_count = 3, 'p_limit';
+  -- 陣列參數上限
+  perform vltest.expect_error(
+    format('select * from public.venues_in_bbox(120.5, 24.0, 120.8, 24.3, %L::text[])',
+           (select array_agg('night_market'::text) from generate_series(1, 51))), '22023', 'p_session_types 51 個值');
 
   -- nearby：東區 centroid 5 公里內，依距離排序
   select * into r from public.venues_nearby(120.69703, 24.13733, 5000) limit 1;
@@ -200,6 +235,27 @@ begin
 end
 $$;
 
+reset role;
+rollback;
+
+-- ---------------------------------------------------------------------
+-- venues_in_bbox：p_limit 上限 300（ADR-0002 / ADR-0007）— 另開交易建 310 個場地
+-- ---------------------------------------------------------------------
+begin;
+insert into public.venues (name, location, location_method, status, is_demo)
+select '【示意】bbox 上限 ' || g,
+       extensions.st_setsrid(extensions.st_makepoint(120.690 + (g % 20) * 0.0005, 24.130 + (g / 20) * 0.0005), 4326)::extensions.geography,
+       'pin', 'published', true
+from generate_series(1, 310) g;
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$
+begin
+  assert (select count(*) from public.venues_in_bbox(120.5, 24.0, 120.8, 24.3, null, 1000)) = 300, 'p_limit 1000 → 夾到 300';
+  assert (select count(*) from public.venues_in_bbox(120.5, 24.0, 120.8, 24.3)) = 300, '預設 300';
+  assert (select count(*) from public.venues_in_bbox(120.5, 24.0, 120.8, 24.3, null, 0)) = 1, 'p_limit 0 → 夾到 1';
+end
+$$;
 reset role;
 rollback;
 \o

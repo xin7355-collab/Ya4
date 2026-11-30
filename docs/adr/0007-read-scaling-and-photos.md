@@ -22,7 +22,8 @@
 
 - App 透過 RPC／視圖直接讀 Supabase（[ADR-0002](./0002-backend-supabase.md)）。
 - 防線：
-  - 每個 RPC 都有筆數上限（`find_venues` 每頁 20、上限 50；`venues_in_bbox` 上限 300）；PostgREST `max_rows` ≤ 1000。
+  - 每個 RPC 都有筆數上限（`find_venues` 每頁 20、上限 50；`venues_in_bbox` 上限 300；`search_places` 50）與輸入上限（搜尋字 ≤ 100 字、陣列 ≤ 50 個值）；PostgREST `max_rows` ≤ 1000。
+  - 計數由 DB 視圖彙總（`v_county_venue_counts`、`v_district_venue_totals`），不把場地列拉回前端數。
   - 查詢明列欄位，禁止 `select('*')`；行政區邊界不在公開表。
   - 本機快取＋請求佇列＋debounce（[ADR-0006](./0006-offline-cache-and-request-control.md)）。
 - 監看：每週看一次 Supabase 用量頁（流量、資料庫大小、Storage）。
@@ -64,9 +65,9 @@ flowchart LR
 | 壓縮（客戶端） | `expo-image-manipulator`（Expo Go 內建）產兩個版本：**full 長邊 1280px、JPEG 0.7**；**thumb 長邊 400px、JPEG 0.6**。HEIC 一律轉 JPEG |
 | 去除 EXIF | 以重新編碼去除中繼資料；**用 exiftool 抽查上傳後檔案沒有 GPS 標籤**（兩平台是否全部清除待實測） |
 | 上傳 | 經請求佇列**一次一張**，失敗指數退避 |
-| Bucket | `photos-public`（公開讀、只有管理員寫）；`photos-pending`（私有，P1b 一般使用者用，路徑限 `{auth.uid()}/...`）。單檔 ≤ 2 MB、只收 `image/jpeg`、`image/webp` |
-| 檔名 | 用內容雜湊（sha256）命名，`Cache-Control` 設一年（內容不變、網址就不變） |
-| 資料表 | `photos`：尺寸、位元組數、`sha256`（unique，擋重複）、`exif_stripped`、`rights`、`contains_identifiable_person`、`person_consent`、審核狀態 |
+| Bucket | `photos-public`（public bucket、只有管理員寫；經 API 列出／讀取時必須對應一筆符合公開條件的照片列）；`photos-pending`（私有，P1b 一般使用者用，每人最多 50 個檔案）。單檔 ≤ 2 MB、只收 `image/jpeg`、`image/webp`。⚠ `/object/public` 網址**不經 RLS**：下架時必須經 Storage API 刪除或搬走檔案；P4 開放使用者照片時建議改非公開 bucket＋signed URL |
+| 路徑與檔名 | 唯一佈局：`photos-pending/<uid>/<檔名>`、`photos-public/<venue_id>/<檔名>`，副檔名 jpg／jpeg／webp；`<檔名>` 限 `[A-Za-z0-9_-]{1,64}`（DB CHECK 與 Storage 政策共用）。公開檔用內容雜湊或隨機字串命名、不沿用原檔名，`Cache-Control` 設一年。注意 sha256 hex 已是 64 字，full／thumb 兩版要縮短前綴（例：前 32 碼＋`-f`／`-t`） |
+| 資料表 | `photos`：尺寸、位元組數、`sha256`（由 Edge Function 在伺服器端計算；**只在同一上傳者內唯一**，避免成為「別人是否上傳過」的探測器）、`exif_stripped`、`rights`、`contains_identifiable_person`、`person_consent`、審核狀態；上傳者、雜湊等欄位不公開（欄位層級授權） |
 | 公開條件 | 已核准 且 `rights <> 'unknown'` 且（無可識別人物 或 已取得同意） |
 | 顯示 | 清單、地圖卡片只載 thumb；詳情頁才載 full；`expo-image` 用磁碟快取 |
 | 不轉存 | 主辦單位海報、FB／IG 圖片：只存連結（`data_sources.may_rehost_media = false`） |
@@ -115,3 +116,7 @@ flowchart TD
 - 已升級 Supabase Pro 且流量充足時，可評估延後快照。
 - P4 開放使用者照片前 → 啟動 R2 方案。
 - Cloudflare 或 Supabase 的免費條款改變時。
+
+## 修訂紀錄
+
+- 2026-11-30：事實更正（不改決策）——補上輸入上限與計數視圖；照片路徑佈局、`sha256` 唯一範圍、photos-public 讀取條件與 `/object/public` 不經 RLS 的注意事項。

@@ -175,7 +175,12 @@ begin
   assert (select value from private.app_settings where key = 'admin_require_mfa') = 'true'::jsonb, 'admin_require_mfa 預設 true';
   assert (select value ->> 'per_hour' from private.app_settings where key = 'submission_limits') = '10', '每小時 10 筆';
   assert (select value ->> 'per_day' from private.app_settings where key = 'submission_limits') = '30', '每天 30 筆';
-  assert (select value ->> 'max_pending' from private.app_settings where key = 'submission_limits') = '500', '待審上限 500';
+  assert (select value ->> 'max_pending' from private.app_settings where key = 'submission_limits') = '500', '全站待審上限 500';
+  assert (select value ->> 'max_pending_per_user' from private.app_settings where key = 'submission_limits') = '5', '每人待審上限 5';
+  assert (select value ->> 'per_county_per_10min' from private.app_settings where key = 'county_interest_limits') = '10000',
+    '縣市意願只有安全天花板 10,000 / 10 分鐘';
+  assert (select value from private.app_settings where key = 'report_limits') = '{"per_hour":10,"per_day":30}'::jsonb, '檢舉限流';
+  assert (select value from private.app_settings where key = 'photo_limits') = '{"per_day":20,"max_pending_objects":50}'::jsonb, '照片限流';
   assert private.setting_int('submission_limits', 'per_hour', 99) = 10, 'setting_int 讀設定';
   assert private.setting_int('no_such_key', 'x', 7) = 7, 'setting_int 預設值';
 end
@@ -269,7 +274,27 @@ end
 $$;
 reset role;
 
--- 限流：同縣市 10 分鐘內超過上限 → PT429（以設定調低上限測試）
+-- 證據（DoS）：攻擊者用 100 個自訂 client_hash 灌票後，真實使用者仍可登記（不再有每縣市 100 筆的硬上限）
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$
+begin
+  insert into public.county_interest (county_code, client_hash)
+  select '66000', md5('attacker' || g) from generate_series(1, 150) g;
+  insert into public.county_interest (county_code, client_hash) values ('66000', 'legitDeviceHash_0001');
+end
+$$;
+reset role;
+
+-- 併發安全：計數前取得該縣市的 advisory lock（證據：3 個併發連線各 100 筆曾超過上限）
+do $$ begin assert not vltest.holds_advisory_lock('vl_ci:10017'), '登記前沒有 10017 的鎖'; end $$;
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+insert into public.county_interest (county_code, client_hash) values ('10017', 'lockcheck-000000001');
+reset role;
+do $$ begin assert vltest.holds_advisory_lock('vl_ci:10017'), '登記後持有該縣市的 advisory lock'; end $$;
+
+-- 安全天花板仍有效：同縣市 10 分鐘內超過上限 → PT429（以設定調低上限測試）
 update private.app_settings set value = '{"per_county_per_10min":3}' where key = 'county_interest_limits';
 select set_config('request.jwt.claims', '', true);
 set local role anon;

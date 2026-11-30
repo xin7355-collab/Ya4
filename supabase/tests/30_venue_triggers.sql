@@ -104,7 +104,7 @@ begin
 end
 $$;
 
--- 約束：同區同名（未刪除）唯一、merged 必須有 merged_into_id、網址必須 http(s)
+-- 約束：同區同名（未刪除）唯一、merged 必須有 merged_into_id、網址必須 https（≤ 2,048 字）
 do $$
 begin
   perform vltest.expect_error(
@@ -115,7 +115,27 @@ begin
     '23514', 'merged 缺 merged_into_id');
   perform vltest.expect_error(
     $q$update public.venues set website_url = 'javascript:alert(1)' where id = '11111111-0000-4000-8000-000000000001'$q$,
-    '23514', 'website_url 必須 http(s)');
+    '23514', 'website_url 不能是 javascript:');
+  perform vltest.expect_error(
+    $q$update public.venues set website_url = 'http://example.com' where id = '11111111-0000-4000-8000-000000000001'$q$,
+    '23514', 'website_url 必須 https');
+  perform vltest.expect_error(
+    $q$update public.venues set social_url = 'http://facebook.com/x' where id = '11111111-0000-4000-8000-000000000001'$q$,
+    '23514', 'social_url 必須 https');
+  perform vltest.expect_error(
+    format($q$update public.venues set website_url = %L where id = '11111111-0000-4000-8000-000000000001'$q$,
+           'https://example.com/' || repeat('a', 2100)),
+    '23514', 'website_url ≤ 2,048 字');
+  update public.venues set website_url = 'https://example.com', social_url = 'HTTPS://example.com/fb'
+   where id = '11111111-0000-4000-8000-000000000001';
+  perform vltest.expect_error(
+    $q$update public.recruitments set apply_url = 'http://example.com/apply' where id = 'de000005-0000-4000-a000-000000000004'$q$,
+    '23514', 'recruitments.apply_url 必須 https');
+  -- data_sources 允許 http（部分政府網站）
+  insert into public.data_sources (kind, title, url, archive_url)
+  values ('gov_open_data', '測試 http 來源', 'http://data.gov.example/x', 'http://archive.example/x');
+  perform vltest.expect_error(
+    $q$insert into public.data_sources (kind, title, url) values ('other', 'x', 'ftp://example.com')$q$, '23514', 'data_sources.url 只收 http(s)');
   -- 軟刪除後可再用同名
   update public.venues set deleted_at = now(), deleted_reason = '測試' where id = '11111111-0000-4000-8000-000000000001';
   insert into public.venues (name, location, location_method) values ('測試東區場地', 'SRID=4326;POINT(120.6267 24.18305)', 'pin');
@@ -147,7 +167,8 @@ declare
 begin
   insert into public.venues (id, name, location, location_method, status)
   values ('11111111-0000-4000-8000-000000000004', '測試 admin 直接新增', 'SRID=4326;POINT(120.61997 24.14358)', 'pin', 'draft');
-  select * into v from public.venues where id = '11111111-0000-4000-8000-000000000004';
+  -- 欄位層級授權：admin 經 API 也要明列欄位（created_by / deleted_reason 不開放）
+  select district_code, district_source, legal_basis into v from public.venues where id = '11111111-0000-4000-8000-000000000004';
   assert v.district_code = '66000070' and v.district_source = 'auto', 'admin 經 API 新增也會自動判定南屯區：' || v.district_code;
   assert v.legal_basis = 'unknown', 'legal_basis 預設 unknown';
 end
@@ -220,10 +241,80 @@ begin
   assert v_res ->> 'district_code' = '66000060' and (v_res ->> 'version')::int = 3, 'admin_set_venue_location → 西屯：' || v_res::text;
   perform vltest.expect_error(format('select public.admin_set_venue_location(%L, 119.9, 24.0)', v_id), '22023', '海峽中的座標');
   perform vltest.expect_error(format('select public.admin_set_venue_location(%L, null, 24.0)', v_id), '22023', 'null 座標');
-  perform vltest.expect_error($q$select public.admin_set_venue_location('00000000-0000-4000-8000-000000000000', 120.68, 24.158)$q$, 'P0002', '不存在的場地');
+  perform vltest.expect_error($q$select public.admin_set_venue_location('00000000-0000-4000-8000-000000000000', 120.68, 24.158)$q$, 'PT404', '不存在的場地');
 end
 $$;
 reset role;
+
+-- ---------------------------------------------------------------------
+-- t30_visibility_refs：公開場地不能指向草稿/已刪除場地（parent_venue_id / merged_into_id），
+--   有公開場地指向的場地不能改成草稿或軟刪除 → 公開資料不會洩漏草稿 id
+-- ---------------------------------------------------------------------
+insert into public.venues (id, name, location, location_method, status, is_demo)
+values ('dddddddd-0000-4000-8000-000000000001', '【示意】秘密草稿市場', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'draft', true),
+       ('dddddddd-0000-4000-8000-000000000002', '【示意】草稿子場地', 'SRID=4326;POINT(120.6267 24.18305)', 'pin', 'draft', true);
+do $$
+declare
+  v_ver int;
+begin
+  -- 證據：tcdemo02 指向草稿 parent → 拒絕
+  perform vltest.expect_error(
+    $q$update public.venues set parent_venue_id = 'dddddddd-0000-4000-8000-000000000001' where id = 'de000001-0000-4000-a000-000000000002'$q$,
+    '23514', '證據：公開場地不能以草稿為 parent');
+  perform vltest.expect_error(
+    $q$update public.venues set status = 'merged', merged_into_id = 'dddddddd-0000-4000-8000-000000000001' where id = 'de000001-0000-4000-a000-000000000008'$q$,
+    '23514', '公開（merged）場地不能併入草稿');
+  perform vltest.expect_error(
+    $q$insert into public.venues (name, location, location_method, status, parent_venue_id)
+       values ('公開子場地', 'SRID=4326;POINT(120.6267 24.18305)', 'pin', 'published', 'dddddddd-0000-4000-8000-000000000001')$q$,
+    '23514', '新增的公開場地不能以草稿為 parent');
+  -- 草稿子場地可以指向草稿 parent（都不公開）
+  update public.venues set parent_venue_id = 'dddddddd-0000-4000-8000-000000000001' where id = 'dddddddd-0000-4000-8000-000000000002';
+  -- …但它要公開時，parent 也必須公開
+  perform vltest.expect_error(
+    $q$update public.venues set status = 'published' where id = 'dddddddd-0000-4000-8000-000000000002'$q$,
+    '23514', '指向草稿 parent 的場地不能發佈');
+
+  -- 公開 → 公開的關聯可以；被指向的場地不能再改成草稿或刪除
+  update public.venues set parent_venue_id = 'de000001-0000-4000-a000-000000000001' where id = 'de000001-0000-4000-a000-000000000002';
+  perform vltest.expect_error(
+    $q$update public.venues set status = 'draft' where id = 'de000001-0000-4000-a000-000000000001'$q$,
+    '23514', '被公開子場地指向的場地不能改草稿');
+  perform vltest.expect_error(
+    $q$update public.venues set deleted_at = now() where id = 'de000001-0000-4000-a000-000000000001'$q$,
+    '23514', '被公開子場地指向的場地不能軟刪除');
+  -- 解除關聯後可以
+  update public.venues set parent_venue_id = null where id = 'de000001-0000-4000-a000-000000000002';
+  update public.venues set status = 'temporarily_closed' where id = 'de000001-0000-4000-a000-000000000001';  -- 仍公開，不受限
+
+  -- created_by 是內部欄位：清除它（delete_my_account）不跳版本、不讓待審投稿的 base_version 失效
+  v_ver := (select version from public.venues where id = 'de000001-0000-4000-a000-000000000003');
+  update public.venues set created_by = vltest.admin_id() where id = 'de000001-0000-4000-a000-000000000003';
+  update public.venues set created_by = null where id = 'de000001-0000-4000-a000-000000000003';
+  assert (select version from public.venues where id = 'de000001-0000-4000-a000-000000000003') = v_ver,
+    'created_by 變更不跳版本';
+end
+$$;
+
+-- 新增稽核的表：venue_closures / venue_goods / data_sources / goods_categories / freshness_policies
+select public.test_set_claims(vltest.admin_id(), 'authenticated');
+do $$
+declare
+  v_before bigint := (select max(id) from private.audit_log);
+begin
+  insert into public.venue_goods (venue_id, category_code) values ('de000001-0000-4000-a000-000000000003', 'agri');
+  update public.goods_categories set name = '其他（稽核測試）' where code = 'other';
+  update public.freshness_policies set stale_after = interval '31 days' where fact_type = 'stall_fee';
+  update public.data_sources set title = '示意資料（稽核測試）' where id = 'de000000-0000-4000-a000-000000000001';
+  insert into public.venue_closures (venue_id, during, reason) values ('de000001-0000-4000-a000-000000000003', '[2027-03-01,2027-03-02)', 'typhoon');
+  assert (select array_agg(distinct table_name order by table_name) from private.audit_log where id > v_before)
+       = array['data_sources', 'freshness_policies', 'goods_categories', 'venue_closures', 'venue_goods'],
+    '五張表都有稽核：' || (select array_agg(distinct table_name order by table_name) from private.audit_log where id > v_before)::text;
+  assert (select bool_and(actor_id = vltest.admin_id()) from private.audit_log where id > v_before), '稽核 actor';
+  assert (select diff -> 'name' ->> 'new' from private.audit_log where id > v_before and table_name = 'goods_categories')
+         = '其他（稽核測試）', 'goods_categories diff（沒有 uuid id → row_id null，以 diff 辨識）';
+end
+$$;
 
 rollback;
 \o

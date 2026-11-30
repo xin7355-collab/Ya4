@@ -44,23 +44,32 @@ comment on function public.taipei_today() is '台灣當地（Asia/Taipei）今�
 --      空白 · ・ ‧ . , 。 、 ; : ! ? ' " ‘ ’ “ ” 「 」 『 』 ( ) [ ] 【 】 〔 〕 < > 《 》 〈 〉
 --      - – — _ ~ 〜 / \ |
 --   NULL 輸入回傳 NULL（STRICT）。
+--   輸入上限 10,000 字（超過 → 22023）：本函式也是 anon 可直接呼叫的 RPC，
+--   不設上限時數 MB 的輸入可讓單一請求耗用數秒 CPU（安全審查 #8）。正常用途（名稱 ≤ 100、
+--   搜尋字 ≤ 100、別名、地址）遠低於此上限。plpgsql 版本（會快取正規表示式）實測比 SQL 版本快。
 -- ---------------------------------------------------------------------
 create or replace function public.normalize_zh(p_text text)
 returns text
-language sql
+language plpgsql
 immutable
 strict
 parallel safe
 set search_path = ''
 as $$
-  select pg_catalog.regexp_replace(
+begin
+  if pg_catalog.char_length(p_text) > 10000 then
+    raise exception 'normalize_zh 輸入過長（上限 10,000 字，收到 % 字）', pg_catalog.char_length(p_text)
+      using errcode = '22023';
+  end if;
+  return pg_catalog.regexp_replace(
            pg_catalog.translate(pg_catalog.lower(normalize(p_text, NFKC)), '臺峯舘', '台峰館'),
            '[[:space:]·・‧.,。、;:!?''"‘’“”「」『』()\[\]【】〔〕<>《》〈〉\-–—_~〜/\\|]+',
            '',
-           'g')
+           'g');
+end
 $$;
 comment on function public.normalize_zh(text) is
-  '搜尋正規化：NFKC → lower → 臺峯舘→台峰館 → 去空白與常見標點（與前端 normalizeZh 一致）';
+  '搜尋正規化：NFKC → lower → 臺峯舘→台峰館 → 去空白與常見標點（與前端 normalizeZh 一致）；輸入上限 10,000 字';
 
 -- ---------------------------------------------------------------------
 -- gen_short_id：8 碼短代碼（分享連結用），排除易混淆字元 0 1 i l o
@@ -184,8 +193,9 @@ $$;
 -- ---------------------------------------------------------------------
 -- 共用 trigger：可編輯實體的 version + updated_at
 --   - INSERT：version 固定為 1
---   - UPDATE：內容（不含 version/updated_at）有變更才 version+1、更新 updated_at；
+--   - UPDATE：內容（不含 version/updated_at/created_by）有變更才 version+1、更新 updated_at；
 --             無實際變更時維持原值（避免無意義的版本跳號）。呼叫端無法自行竄改 version。
+--             created_by 是內部追蹤欄位：delete_my_account 清除它時不應讓待審投稿的 base_version 失效。
 -- ---------------------------------------------------------------------
 create or replace function private.tg_bump_version()
 returns trigger
@@ -198,8 +208,8 @@ begin
     new.updated_at := coalesce(new.updated_at, pg_catalog.now());
     return new;
   end if;
-  if (pg_catalog.to_jsonb(new) - array['version', 'updated_at'])
-     = (pg_catalog.to_jsonb(old) - array['version', 'updated_at']) then
+  if (pg_catalog.to_jsonb(new) - array['version', 'updated_at', 'created_by'])
+     = (pg_catalog.to_jsonb(old) - array['version', 'updated_at', 'created_by']) then
     new.version := old.version;
     new.updated_at := old.updated_at;
   else

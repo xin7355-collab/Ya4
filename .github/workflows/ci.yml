@@ -30,9 +30,21 @@ jobs:
                --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=supabase --exclude-dir=docs . ; then
             echo "::error::偵測到疑似 secret key，請移除後再提交"; exit 1
           fi
+      - name: 金鑰外洩檢查（所有文字檔：只抓真正的金鑰格式）
+        run: |
+          if grep -RInE "sb_secret_[A-Za-z0-9_-]{10,}|eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|AGE-SECRET-KEY-1[0-9A-Z]{20,}" \
+               --exclude-dir=node_modules --exclude-dir=.git . ; then
+            echo "::error::偵測到疑似金鑰／私鑰，請移除後再提交"; exit 1
+          fi
       - run: npm ci
       - run: npm run typecheck
       - run: npm test -- --ci
+      - name: Web 打包驗證（react-native-maps 等原生模組不得進入 web bundle）
+        run: |
+          npx expo export --platform web --output-dir dist-ci
+          if grep -RIl "react-native-maps" dist-ci ; then
+            echo "::error::react-native-maps 被打包進 web，請改放 *.native.tsx"; exit 1
+          fi
 
   database:
     runs-on: ubuntu-latest

@@ -26,7 +26,8 @@
 ```bash
 npm start                 # 開發伺服器（iPhone 用 Expo Go 掃 QR code）
 npm run typecheck         # TypeScript 檢查（必須 0 錯誤）
-npm test                  # Jest 單元測試（src/lib 純函式）
+npm test                  # Jest 單元測試（src/lib、src/features、src/services）
+npm run check             # typecheck + jest（CI 同款）
 npm run db:test           # 在本機 PostGIS 套用全部 migration + seed 並跑 SQL 測試（含 RLS）
 npm run map:build         # 重新產生地圖資產與行政區 seed
 npm run web:export        # 驗證 web 打包（react-native-maps 不得被打包進 web）
@@ -42,6 +43,8 @@ src/services/       supabase client、repositories（Mock / Supabase 兩實作�
 src/lib/            純函式（normalizeZh、freshness、fee、schedule…），每個都要有 jest 測試
 src/constants/      theme tokens、場次/場地類型註冊表、出處標示
 src/types/          domain 型別、地圖資產型別
+src/store/          Zustand 狀態（收藏、篩選；收藏經 src/services/storage 存 SQLite）
+src/hooks/          共用 hooks（主題、debounce…）
 src/data/demo/      示意資料（一律標示「示意」，上線前移除）
 assets/maps/        產生的地圖資產（禁止手改）
 supabase/migrations 資料庫 migration（只增不改）
@@ -62,7 +65,14 @@ docs/               規格與決策
 7. 攤位費 = 方案（`stall_fee_plans`）＋組成（`stall_fee_components`）；金額用整數新台幣；改價＝關閉舊期間＋新增一列，不直接覆蓋。
 8. 每筆易變事實都要有來源（`source_id`）、驗證等級、驗證時間；新鮮度由 view 計算，不寫死在欄位。
 9. 座標一律 WGS84（EPSG:4326）；匯入其他座標系統（TWD97 TM2 3826/3825）時在伺服器端 `ST_Transform`。
-10. 空間查詢只透過 RPC（`venues_in_bbox`、`venues_nearby`、`search_places`），禁止前端撈全表再過濾；查詢必須明列欄位，禁止 `select('*')`。
+10. 空間查詢只透過 RPC（`venues_in_bbox`、`venues_nearby`、`search_places`、`find_venues`），統計用 view（`v_county_venue_counts` 等），禁止前端撈全表再過濾或自行加總；查詢必須明列欄位，禁止 `select('*')`（敏感欄位以欄位層級權限封鎖，`select *` 會失敗）。
+11. **安全審查學到的規則**（違反即退件）：
+    - 內部欄位（`created_by`、`deleted_reason`、內部備註、審核者 id、上傳者 id、sha256）不得對 anon／authenticated 開放；新增欄位時一併檢查欄位層級 grant。
+    - 計數型限流與上限檢查前先取 `pg_advisory_xact_lock`，否則併發可超量。
+    - 所有對外 RPC 的文字參數要有長度上限、陣列要有元素上限。
+    - 投稿目標必須是公開可見的資料（不得藉投稿探測或發佈草稿）；任何人不得核准自己的投稿；設定 `official_confirmed` 或 `legal_basis` 需管理員（aal2）。
+    - 管理員與審核員都需 MFA（aal2）；審核者／處理者欄位由 trigger 寫入，不開放用戶端更新。
+    - 用戶端錯誤用自訂 SQLSTATE `PT4xx`（PostgREST 會映射成對應 HTTP 狀態），不要依賴內建錯誤碼的 HTTP 映射。
 
 ## 5.1 日期與時間鐵律（台灣固定 UTC+8，無日光節約）
 - 全天性欄位用 `date`／`daterange`；有明確時刻（報名截止 17:00、起駕 23:00）用 `timestamptz`。
@@ -81,7 +91,7 @@ docs/               規格與決策
 
 ## 7. 效能與配額鐵律（免費方案）
 - 不一次載入大量資料：清單分頁、地圖 bbox 查詢上限、行政區圖依縣市延遲載入。
-- 前端請求：搜尋 debounce 300–350ms、地圖 `onRegionChangeComplete` debounce 400ms、同時只允許一個 bbox 請求、取消過期請求；TanStack Query retry 指數退避上限 30 秒；4xx 不重試。
+- 前端請求：所有 Supabase 呼叫經 `src/lib/requestQueue.ts`（全域併發 2）；搜尋 debounce 350ms、地圖 `onRegionChangeComplete` debounce 400ms、bbox 只保留最新一個請求；TanStack Query 只重試網路錯誤與 5xx（最多 3 次、指數退避上限 30 秒）；4xx 與 `PT429`（限流）不重試。
 - 本機持久化用 SQLite（WAL + busy_timeout + 重試）；只持久化公開參考資料與收藏，不持久化個人敏感查詢。
 - 照片上傳前壓縮（長邊 1280–1600px、JPEG 0.7）並重新編碼去除 EXIF；一次只傳一張。
 - 匯入一次最多 200 列一批，錯誤列略過並記錄。
@@ -90,7 +100,7 @@ docs/               規格與決策
 - 只收錄有管理單位／主辦單位／合法招商的地點；不收錄違規路邊攤點、不做流動攤販即時位置、不經手訂金或頂讓金。
 - 攤位費與招商頁固定顯示：「資訊僅供參考，擺攤前請向主管機關或管理單位確認」。
 - 不存自然人攤商的電話/LINE（P2 需認領＋同意機制，上線前請律師確認）。
-- 圖資出處必須顯示：「行政區界：內政部國土測繪中心，政府資料開放授權條款第1版」。
+- 圖資出處必須顯示（文字以 `src/constants/attribution.ts` 為準）：行政區界資料來源為內政部國土測繪中心（政府資料開放授權條款第1版）。
 - 示意資料一律 `is_demo = true` 並在 UI 標「示意」。
 
 ## 9. 工作方式

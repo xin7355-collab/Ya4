@@ -43,7 +43,8 @@
 ### 3. 查詢預設值（TanStack Query）
 
 - `staleTime` 5 分鐘。
-- `retry` 3 次，指數退避，上限 30 秒；**4xx 不重試**，唯一例外是 429（依 `Retry-After`，沒有就照退避）。
+- `retry` 最多 3 次，指數退避（1s → 2s → 4s…），上限 30 秒；**只重試網路錯誤與 5xx**。分類先看回應 body 的 `code`、再看 HTTP 狀態（`src/lib/apiError.ts`）：限流（`PT429`／429）、`PT404`、`PT409` 與其他 4xx **都不重試**（限流顯示「操作太頻繁，請稍後再試」）；取消的請求不重試。
+- supabase-js 內建的 PostgREST 重試關閉（`db: { retry: false }`），重試只由 TanStack Query 決定，避免兩層相乘。
 - 每個查詢把 `signal`（AbortSignal）傳給 repository，畫面離開或條件改變時取消舊請求。
 
 ### 4. 請求佇列：全域併發 2
@@ -108,3 +109,7 @@ flowchart LR
 - 改成靜態快照讀取時（[ADR-0007](./0007-read-scaling-and-photos.md)），快取改以 manifest 雜湊為主。
 - P1b 加入投稿：需要離線 outbox（待送佇列）設計。
 - 使用者回報離線資料太舊，或 SQLite 寫入錯誤率偏高。
+
+## 修訂紀錄
+
+- 2026-11-30：事實更正（不改決策）——重試規則與程式一致：429 也不重試；以 `code` 分類；關閉 supabase-js 內建重試。

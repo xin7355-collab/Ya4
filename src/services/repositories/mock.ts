@@ -2,17 +2,24 @@
  * MockVenueRepository：讀 src/data/demo 的示意資料，行為模擬 Supabase RPC/視圖
  * （只回已發佈資料、搜尋用 normalizeZh、附近依距離排序、bbox 上限）。
  * 未設定 Supabase 環境變數時使用，Expo Go 直接可測，單元測試也用它。
+ *
+ * 與 DB 保持一致的規則：
+ * - session_types 只算尚未結束的時段（v_venue_cards／v_district_venue_counts），依 enum 順序
+ * - recruitment_status 是實際狀態（open 但已過截止 → closed）
+ * - countsByCounty ＝ v_county_venue_counts；countsByDistrict ＝ v_district_venue_totals＋v_district_venue_counts
+ * - inBBox 的 limit 夾在 1–300；search 的 q 去空白並截到 100 字
  */
 import { GOODS_BY_CODE } from '@/data/demo/goods';
 import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
 import { taipeiToday } from '@/lib/datetime';
 import { summarizeFeePlan } from '@/lib/fee';
-import { findVenues } from '@/lib/findVenues';
+import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
-import { haversineMeters, roundCoord } from '@/lib/geo';
+import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
 import { matchRank, normalizeZh } from '@/lib/normalizeZh';
 import { venueRecruitmentStatus } from '@/lib/recruitment';
+import { clampSearchQuery } from '@/lib/searchQuery';
 import type {
   BBox,
   CountyVenueCount,
@@ -75,7 +82,11 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
   const county = getCounty(countyCode);
   // 「今天」一律以台灣時間計算（不用 toISOString 的 UTC 日期）
   const today = taipeiToday(now);
-  const sessionTypes = Array.from(new Set(v.sessions.map((s) => s.sessionType)));
+  // 與 v_venue_cards.session_types 相同：只算尚未結束的時段（上界不含），依 enum 順序
+  const activeTypes = new Set(
+    v.sessions.filter((s) => !s.validUntil || s.validUntil > today).map((s) => s.sessionType),
+  );
+  const sessionTypes = SESSION_TYPE_ENUM_ORDER.filter((t) => activeTypes.has(t));
   const goods = v.goods
     .map((code) => GOODS_BY_CODE.get(code))
     .filter((g): g is GoodsCategory => Boolean(g));
@@ -96,7 +107,8 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     lat: v.lat,
     sessionTypes,
     ...rentRange(v.feePlans, today),
-    recruitmentStatus: venueRecruitmentStatus(v.recruitments),
+    // 實際狀態（與 v_venue_cards.recruitment_status 相同）
+    recruitmentStatus: venueRecruitmentStatus(v.recruitments, now),
     verificationLevel: v.verificationLevel,
     verifiedAt: v.verifiedAt,
     freshness: computeFreshness(v.verifiedAt, 'venue_core', now),
@@ -200,6 +212,7 @@ export class MockVenueRepository implements VenueRepository {
       .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
   }
 
+  /** 模擬 v_county_venue_counts：各縣市 published 場地數，只列 > 0 */
   async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {
     await sleep(this.latencyMs, opts?.signal);
     const counts = new Map<string, number>();
@@ -207,6 +220,10 @@ export class MockVenueRepository implements VenueRepository {
     return Array.from(counts, ([countyCode, venueCount]) => ({ countyCode, venueCount }));
   }
 
+  /**
+   * 模擬 v_district_venue_totals（total：一個場地算一次，含沒有有效時段的場地）
+   * ＋ v_district_venue_counts（bySession：只算尚未結束的時段，同一場地多種時段分別計入）
+   */
   async countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]> {
     await sleep(this.latencyMs, opts?.signal);
     const map = new Map<string, DistrictVenueCount>();
@@ -227,7 +244,8 @@ export class MockVenueRepository implements VenueRepository {
 
   async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {
     await sleep(this.latencyMs, opts?.signal);
-    const needle = normalizeZh(q);
+    // 與 Supabase 版相同：去空白並截到 100 字再比對
+    const needle = normalizeZh(clampSearchQuery(q));
     if (!needle) return [];
     const results: SearchResult[] = [];
     for (const v of this.all()) {
@@ -280,7 +298,7 @@ export class MockVenueRepository implements VenueRepository {
           v.lng >= bbox.minLng && v.lng <= bbox.maxLng && v.lat >= bbox.minLat && v.lat <= bbox.maxLat,
       )
       .filter((v) => !types || types.length === 0 || v.sessionTypes.some((t) => types.includes(t)))
-      .slice(0, opts?.limit ?? 300)
+      .slice(0, clampBBoxLimit(opts?.limit))
       .map(toPin);
   }
 

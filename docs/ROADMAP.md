@@ -35,24 +35,24 @@ flowchart LR
 
 ## Phase 0：架構與骨架（本次）
 
-> 依 repo 實際檔案勾選（2026-11-30）。標「進行中」者完成後由 Claude Code 改為 ✅。
+> 依 repo 實際檔案勾選（2026-11-30）。Phase 0 全部完成。
 
 - ✅ **架構審查**：`docs/ARCHITECTURE_REVIEW.md`（6 個審查面向，事實錯誤與 Blocker 修正）
 - ✅ **Claude Code 規則**：`CLAUDE.md`
-- ✅ **規格文件**：`docs/APP_SPEC.md`、`docs/ROADMAP.md`、`docs/DESIGN.md`
-- ✅ **架構決策紀錄**：`docs/adr/0001-map-stack.md` 至 `0006-offline-cache-and-request-control.md`
+- ✅ **規格文件**：`docs/APP_SPEC.md`、`docs/ROADMAP.md`、`docs/DESIGN.md`、`docs/DATABASE.md`、`docs/DEVELOPMENT.md`
+- ✅ **架構決策紀錄**：`docs/adr/0001-map-stack.md` 至 `0007-read-scaling-and-photos.md`
 - ✅ **Expo SDK 58 骨架**：`package.json`（expo ~58.1.0、RN 0.88、React 19.3、TypeScript 6）、路由在 `src/app/`、`@/*` 路徑別名
 - ✅ **地圖資產管線**：`scripts/map/build-map-assets.mjs`（`npm run map:build`）→ `assets/maps/taiwan.json`（22 縣市）、`assets/maps/counties/*.json`（22 檔、368 鄉鎮市區）、`assets/maps/index.ts`、`src/types/map.ts`
 - ✅ **資料庫 P1 schema＋RLS**：`supabase/migrations/20261130000001`～`…012`（行政區、來源與分類、場地、營業時段、休市、攤位費方案＋組成、招商、收藏、投稿、檢舉、照片、匯入、稽核、查詢視圖與 RPC、管理 RPC、權限）
-- ✅ **Seed**：`01_admin_areas.sql`（22／368／臺中 29 區，由產生器輸出）、`02_reference_data.sql`（參考資料）、`03_demo_taichung.sql`（**示意資料，禁止載入正式環境**）
-- ✅ **資料庫測試基礎**：`supabase/tests/00_supabase_stubs.sql`、`scripts/db/test-local.sh`（`npm run db:test`）
-- ✅ **App 純函式＋單元測試**：`src/lib/`（normalizeZh、freshness、fee、schedule、contrast、geo、svgPath）與 `src/lib/__tests__/`（`geo` 尚缺測試）
-- ✅ **CI**：`.github/workflows/ci.yml`（secret 外洩檢查、typecheck、jest、PostGIS 上跑 migration＋SQL 測試）
-- ✅ **備份 workflow**：`.github/workflows/db-backup.yml`（每日 03:17 台灣時間，age 加密 → 私有 R2；**secrets 未設定前會自動跳過**）
+- ✅ **資料庫修正**：行政區邊界與 `user_roles`／`audit_log`／匯入表移到 `private` schema、工作人員需 MFA（`aal2`）、`venues.legal_basis`、`find_venues`、`healthcheck`、`admin_import_rows`
+- ✅ **安全強化**（2026-11-30 安全審查 17 項全部修正，[DATABASE.md](./DATABASE.md) §7、§9）：欄位層級授權（內部欄位不公開）、照片與 Storage 路徑佈局＋公開讀取條件、限流先取鎖（併發不能超過）、每人待審 5 筆、檢舉／照片限流、公開 RPC 輸入上限、草稿不可被探測、審核員也要 MFA、不能審自己的投稿、高可信度與 `legal_basis` 只限 admin、審核欄位由 trigger 寫入＋稽核、`delete_my_account` 擴充、seed 03 必須開旗標、網址只收 https、錯誤碼 `PT404`／`PT409`、縣市／鄉鎮計數視圖
+  - 驗收：49 個 mutation 全部被測試抓到（49／49）
+- ✅ **Seed**：`01_admin_areas.sql`（22／368／臺中 29 區，由產生器輸出）、`02_reference_data.sql`（參考資料）、`03_demo_taichung.sql`（**示意資料，禁止載入正式環境**；必須 `PGOPTIONS="-c app.allow_demo_seed=on"` 才能載入）
+- ✅ **資料庫 SQL 測試**：`supabase/tests/00_supabase_stubs.sql`＋13 個測試檔（10、15、20、30、40、42、45、50、55、60、70、80、90；RLS、欄位隱私、MFA、限流、每支 RPC 成功與拒絕案例）、`scripts/db/test-local.sh`（`npm run db:test` 全綠）
+- ✅ **App 純函式＋單元測試**：`src/lib/`（normalizeZh、freshness、fee、schedule、datetime、recruitment、findVenues、requestQueue、retry、apiError、searchQuery、contrast、geo、svgPath 等）與 `src/lib/__tests__/`（13 個測試檔）；jest 全部 20 個測試檔通過
+- ✅ **CI**：`.github/workflows/ci.yml`（secret 外洩檢查＋**全部文字檔的金鑰格式掃描**、typecheck、jest、**web 匯出檢查**（`react-native-maps` 不得進 web 包）、PostGIS 上跑 migration＋SQL 測試）
+- ✅ **備份 workflow**：`.github/workflows/db-backup.yml`（每日 03:17 台灣時間，Supabase CLI 固定 3.4.0，age 加密 → 私有 R2（rclone 帶 `--s3-no-check-bucket`）；**secrets 未設定前會自動跳過**）
 - ✅ **環境設定**：`.env.example`（只放可公開值）、`.gitignore`（`.env` 不入庫）
-- 進行中 **資料庫 SQL 測試**：`supabase/tests/1x_*.sql`（RLS、每支 RPC 成功與拒絕案例；`npm run db:test` 全綠）
-- 進行中 **資料庫修正**：行政區邊界與 `user_roles`／`audit_log`／匯入表移到 `private` schema、管理員需 MFA（`aal2`）、`venues.legal_basis`、`find_venues`、`healthcheck`、`admin_import_rows`
-- 進行中 **規格文件**：`docs/DATABASE.md`、`docs/DEVELOPMENT.md`
 
 ---
 
@@ -98,17 +98,17 @@ flowchart LR
 - [x] 示意資料：`src/data/demo/`（一律標「示意」）
 - [x] 場地元件：`src/components/venue/`（攤位費、招商、時段、可信度徽章、收藏鈕、可擺類別、外部地圖連結）
 - [x] 共用元件：`src/components/common/`、`src/components/cards/`
-- [x] 本機狀態：`src/store/favorites.ts`、`src/store/ui.ts`
+- [x] 本機狀態：`src/store/favorites.ts`、`src/store/find.ts`、`src/store/ui.ts`
 - [x] 搜尋本機比對：`src/features/search/localPlaces.ts`（縣市、鄉鎮離線可搜）
 - [x] 路由檔：5 個分頁 `src/app/(tabs)/`（index、explore、submit、favorites、profile）、`county/[code]`、`district/[code]`、`venue/[id]`、`search`、`about`、佔位 `event/`、`vendor/`
 
-### P1-B 待開發（建議依序）
+### P1-B 待開發（建議依序；已由程式完成者標 [x]）
 
 **基礎設施（第一週就做）**
 - [ ] **創辦人決策**（見本檔最後「決策待辦」）
   - 驗收：repo 公開／私有、只做 iOS＋Web、試點發布方式、埋點存放方式都有結論並記錄
-- [ ] **App 正式名稱與設定**：`app.json` 的 `name`／`slug`／`scheme` 由範本 `tpl` 改正式值；`web.output` 由 `server` 改 `static`；`app.config.ts` 注入 Android Google Maps key（未設定不注入）；定位權限文字；移除範本遺留檔與 `AGENTS.expo-template.md`（內容併入 CLAUDE.md）
-  - 驗收：`npm run typecheck`、`npm test`、`npm run web:export` 通過；repo 內沒有 `tpl` 字樣；web 產物不含 react-native-maps
+- [x] **App 正式名稱與設定**：`app.json` 名稱「攤販人生」、slug `vendor-life`、scheme `vendorlife`；`web.output` **維持 `single`**（Cloudflare Pages 沒有 `404.html` 時把深層連結交給 `index.html`，`/venue/<id>`、`/county/66000` 才打得開，[DEVELOPMENT.md §2.1](./DEVELOPMENT.md)）；`app.config.ts` 只在有 EAS 環境變數時注入 Android Google Maps key；定位權限文字；範本遺留檔已移除
+  - 驗收（2026-11-30）：`npm run typecheck`、`npm test`、`npm run web:export` 通過（CI 也會跑）；web 產物不含 react-native-maps、沒有 `404.html`
 - [ ] **連接 Supabase 專案**：建立專案（東京區）→ Supabase 帳號開 MFA → 套用全部 migration → 只載 seed 01、02（**03 示意資料禁止載入正式環境**）→ 填 `.env` 的 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY` → 以 SQL 授予創辦人 admin 角色
   - 驗收：App「我的」顯示「正式資料」；Security Advisor 的 RLS 未開、security definer view、search_path 可變三項皆為 0；anon 讀不到 `private` schema；counties = 22、districts = 368
 - [ ] **備份啟用**：建私有 R2 bucket＋lifecycle（daily 保留 35 天）、產生 age 金鑰（私鑰只存密碼管理器）、設定 GitHub Actions secrets（Session pooler 連線字串等 6 項）
@@ -117,20 +117,22 @@ flowchart LR
   - 驗收：連續 7 天每天都有成功紀錄；專案未被暫停
 
 **App 畫面（依 [APP_SPEC §4](./APP_SPEC.md) 各頁驗收）**
+
+> 各頁程式都已存在；未勾選者只差 APP_SPEC 驗收（多數要 iPhone 實機，見「品質與發布」）。已完成的部分：縣市／鄉鎮件數改由 DB 計數視圖彙總（`v_county_venue_counts`、`v_district_venue_totals`）；非試點縣市「資料建置中」空狀態（不查件數、畫面沒有「0」）；錯誤分類與白話訊息（`src/lib/apiError.ts`）；招商實際狀態（已過截止顯示「已截止」）；卡片攤費兩種格式；搜尋 100 字截斷。
 - [ ] **App 外殼收尾**：5 分頁（地圖／找攤位／投稿／收藏／我的）、Providers、暗色模式、離線橫幅、示意橫幅
   - 驗收：5 個分頁可切換；系統切暗色時全部頁面可讀；飛航模式顯示離線橫幅
-- [ ] **請求佇列與本機持久化**：`src/lib/requestQueue.ts`（全域併發 2，有測試）；TanStack persister 與收藏改用 `expo-sqlite`（WAL、`busy_timeout`、3 次退避重試），Web 用 localStorage；只持久化白名單 query、保留 7 天
-  - 驗收：單元測試證明同時最多 2 個請求；重開 App 後快取與收藏仍在
+- [x] **請求佇列與本機持久化**：`src/lib/requestQueue.ts`（全域併發 2，有測試）；TanStack persister 與收藏用 `expo-sqlite` kv（`src/services/storage/`：WAL、`busy_timeout`、3 次退避重試），Web 用 localStorage；只持久化白名單 query、保留 7 天
+  - 驗收：單元測試證明同時最多 2 個請求、kv 的 PRAGMA 與重試；「重開 App 後快取與收藏仍在」併入下方 iOS 實機驗收
 - [ ] **首頁地圖**（§4.1）
   - 驗收：冷啟動 2 秒內可點；iPhone SE 寬度可點中連江、金門、嘉義市、新竹市；件數 < 10 不顯示數字
-- [ ] **縣市頁**（§4.2）：含非試點「資料建置中」空狀態與「回到臺中試點」
+- [ ] **縣市頁**（§4.2）：非試點「資料建置中」空狀態與「看臺中試點」已完成
   - 驗收：臺中顯示 29 區；非試點縣市畫面沒有「0」
 - [ ] **鄉鎮市區頁**（§4.3）：四個時段分類磚（依 `session_type`）＋清單＋地圖模式
   - 驗收：磚數字等於清單筆數；同時有早市與黃昏市場的市場兩個磚都出現
 - [ ] **場地詳情**（§4.4）：時段、攤位費、招商、合法性、可信度、來源、免責、導航、回報更正
   - 驗收：押金與抽成不併入每日估算且附換算假設；截止已過不顯示「招商中」；固定免責文字出現在攤費與招商區塊
-- [ ] **找攤位篩選**（§4.5）：星期、距離（5／15／30／50 km）、攤費上限（500／1,000／2,000）、可擺類別、只看招商中；Repository 新增 `findVenues()` 對應 `find_venues`，Mock 同邏輯；每頁 20 筆
-  - 驗收：Mock 與 SQL 對同一組示意資料結果相同；拒絕定位隱藏距離；座標小數 ≤ 3 位
+- [x] **找攤位篩選**（§4.5）：星期、距離（5／15／30／50 km）、攤費上限（500／1,000／2,000）、可擺類別、只看招商中；Repository `findVenues()` 對應 `find_venues`，Mock 同邏輯（`src/lib/findVenues.ts`）；每頁 20 筆
+  - 驗收：Mock 與 SQL 對同一組示意資料的語意一致（jest＋`supabase/tests/90_find_venues.sql`）；拒絕定位隱藏距離；座標小數 ≤ 3 位（單元測試）。實機手感併入 iOS 實機驗收
 - [ ] **地圖模式**（§4.3、§4.5）：找攤位的清單／地圖共用同一查詢結果；鄉鎮頁地圖用 `venues_in_bbox`（debounce 400ms、量化 bbox、單一請求）；標記上限 150、靜態圖示
   - 驗收：切換清單／地圖不發新請求；拖動地圖同時最多 1 個請求
 - [ ] **搜尋**（§4.6）：台／臺互通、縣市／鄉鎮／場地分組、不存搜尋紀錄
@@ -143,8 +145,8 @@ flowchart LR
   - 驗收：P1 不寫入任何伺服器資料；從場地頁進來時外部連結帶入場地名與 short_id
 
 **管理（創辦人用 iPhone 維護資料）**
-- [ ] **管理員登入＋MFA**：Email＋密碼＋TOTP（`aal2`），session 用 `expo-secure-store` 加密，不提供註冊
-  - 驗收：沒有 `aal2` 時 `is_admin()` 為 false、管理寫入被拒（SQL 測試）
+- [ ] **管理員登入＋MFA**：Email＋密碼＋TOTP（`aal2`），session 用 `expo-secure-store` 加密，不提供註冊（審核員 P1b 同一套登入，也要 TOTP）
+  - 驗收：App 內可註冊 TOTP 並以 `aal2` 登入；沒有 `aal2` 時 `is_admin()`／`has_role('moderator')` 為 false、管理寫入被拒（SQL 測試 45 已涵蓋）
 - [ ] **App 內管理模式**（§4.10 第 1–6 項）：管理首頁（上線門檻進度）、待更新清單、仍正確、編輯攤費、下架、拖曳 pin、新增場地；缺的管理 RPC 先補 migration＋SQL 測試
   - 驗收：「仍正確」只改 `verified_at` 與來源；改攤費後舊方案保留且期間不重疊；每次寫入都有 `audit_log`
 - [ ] **CSV 匯入**（§4.10 第 7 項）：iPhone「檔案」選 CSV UTF-8 → 預覽 → 每 200 列一批 `admin_import_rows` → `admin_apply_import_batch` 直到完成；附 CSV 範本與說明
@@ -163,6 +165,8 @@ flowchart LR
   - 驗收：事件不含座標與搜尋字串；排隊批次送出；可算出每週不重複點擊安裝數
 
 **品質與發布**
+- [ ] **iOS 實機驗收（Expo Go）**：各頁 APP_SPEC 驗收逐項在 iPhone 上確認（Apple 地圖、定位、重開 App 後快取與收藏仍在、飛航模式）
+  - 驗收：逐頁勾選上方「App 畫面」各項
 - [ ] **效能與無障礙驗收**：iPhone 12 等級冷啟動 2 秒內可點；VoiceOver 走完主要流程；最大字級版面不破；「減少動態效果」生效；暗色模式對比通過 jest 測試
   - 驗收：以上逐項附截圖或錄影
 - [ ] **試點發布**（擇一，依決策）
@@ -173,15 +177,16 @@ flowchart LR
 ### 第一階段尚未完成的功能（截至 2026-11-30）
 1. 正式 Supabase 專案尚未建立，App 目前只有**示意資料**
 2. 真實場地資料：0／150
-3. 首頁地圖、縣市頁、鄉鎮市區頁、場地詳情、搜尋、我的／關於、投稿說明頁：路由與元件骨架已有，**尚未依規格逐頁驗收**
-4. 找攤位篩選頁（含 `find_venues` 對接）與清單／地圖切換
-5. 收藏改用 SQLite 持久化、全域請求佇列
-6. 管理員登入與 MFA、App 內管理模式、CSV 匯入（含缺少的管理 RPC）
-7. 隱私權政策、內容政策、排序與贊助政策頁與聯絡窗口
-8. 埋點與北極星量測（需先寫 ADR）
-9. 保活排程、備份 secrets 設定與第一次還原演練
-10. App 正式名稱／scheme（目前仍是範本 `tpl`）、web 靜態輸出設定
-11. 效能、無障礙實機驗收與試點發布
+3. 管理員登入＋TOTP 註冊畫面（App 內）
+4. App 內管理模式，以及缺少的管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_dashboard_stats`、`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
+5. CSV 匯入畫面（RPC 已有）
+6. 隱私權政策、內容政策、排序與贊助政策頁與聯絡窗口
+7. 埋點與北極星量測（需先寫 ADR）
+8. 保活排程（Cloudflare Worker）、備份 secrets 設定與第一次還原演練
+9. iOS 實機驗收（Expo Go）
+10. 效能與無障礙驗收
+11. 試點發布
+12. P1b 照片 Edge Functions：核准時搬移／改名並計算 `sha256`、下架時刪除 Storage 物件、`delete-account`（順序見 [ADR-0004](./adr/0004-auth-and-roles.md) §4）
 
 ---
 
@@ -196,7 +201,8 @@ flowchart LR
 **前置條件**
 - Apple Developer Program（Sign in with Apple 正式環境需要）
 - 使用條款／社群守則定稿；隱私權政策加入帳號資料
-- Edge Function `delete-account`（secret 只放 `supabase secrets`）
+- Edge Function `delete-account`（secret 只放 `supabase secrets`；順序：刪 Storage 檔 → 撤銷 Apple token → 呼叫 `delete_my_account()`，它已刪除 `auth.users`，**不再** `auth.admin.deleteUser`，[ADR-0004](./adr/0004-auth-and-roles.md) §4）
+- 照片 Edge Function：核准時從 `photos-pending/<uid>/` 搬到 `photos-public/<venue_id>/` 並改名、計算 `sha256`；下架時經 Storage API 刪除公開檔（`/object/public` 網址不經 RLS，[DATABASE.md](./DATABASE.md) §3.12）
 - 封鎖功能所需 migration（例：`user_blocks`）
 - 審核時間預算（建議每天 30 分鐘，待確認）
 
@@ -282,7 +288,7 @@ flowchart LR
 | 每日（自動） | 03:17 加密備份到 R2；保活呼叫 2 次 | GitHub Actions／Cloudflare Worker |
 | 每週 | 處理待更新清單（攤費 30 天、招商 14 天到期）；確認最近一次備份成功 | 創辦人 |
 | 每月 | 檢查免費額度使用率；Security Advisor 三項為 0；若 repo 公開，確認排程未被 GitHub 停用（60 天無活動會停，待確認） | 創辦人＋Claude Code |
-| **每季** | **備份還原演練**：解密最新備份 → 還原到另一個免費測試專案 → 跑 `supabase/tests` 核對列數 → 記錄耗時與問題 | Claude Code 協助 |
+| **每季** | **備份還原演練**：解密最新備份 → 還原到另一個免費測試專案 → 用 SQL 核對列數（[DEVELOPMENT.md §9.4](./DEVELOPMENT.md)；`supabase/tests` 需要本機 stub，不能在 Supabase 跑）→ 記錄耗時與問題 | Claude Code 協助 |
 | **Expo SDK 發布後 2 週內** | 升級 SDK（`EXPO_OFFLINE=1 npx expo install --fix`）→ typecheck／test／web export → iPhone Expo Go 實測（App Store 版 Expo Go 只支援最新 SDK） | Claude Code |
 | **每年 11 月（P3 起）** | 產生下一年度活動預估場次；抽查中央氣象署曆象表；匯入下一年國定假日 | Claude Code＋創辦人 |
 | 每年 | Apple Developer、網域續約；檢視隱私權政策與內容政策 | 創辦人 |

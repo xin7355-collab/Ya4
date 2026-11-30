@@ -1,6 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  RENT_UNIT_LABEL,
+  cardFeeDisplay,
   formatComponentAmount,
   formatDailyEstimate,
   formatPctRange,
@@ -146,5 +148,53 @@ describe('summarizeFeePlan', () => {
     );
     expect(s.oneTimeFees.map((c) => c.component)).toEqual(['application']);
     expect(s.dailyEstimate).toEqual({ min: 600, max: 600 });
+  });
+});
+
+describe('cardFeeDisplay（卡片：原始租金與每營業日估算絕不混用）', () => {
+  it('v_venue_cards 原始租金：單位當名稱，例「月租 NT$6,000–9,000」', () => {
+    const d = cardFeeDisplay({ rentMin: 6000, rentMax: 9000, rentUnit: 'per_month' });
+    expect(d.lines).toEqual([{ kind: 'rent', text: '月租 NT$6,000–9,000', spoken: '月租 6000 到 9000 元' }]);
+    expect(d.fallback).toBeNull();
+    expect(cardFeeDisplay({ rentMin: 800, rentMax: 1200, rentUnit: 'per_operating_day' }).lines[0].text).toBe(
+      '日租 NT$800–1,200',
+    );
+    expect(cardFeeDisplay({ rentMin: 3000, rentMax: 3000, rentUnit: 'per_quarter' }).lines[0].text).toBe('季租 NT$3,000');
+    expect(cardFeeDisplay({ rentMin: 500, rentMax: null, rentUnit: null }).lines[0].text).toBe('租金 NT$500 起');
+  });
+
+  it('find_venues 每營業日估算：「約 NT$x／營業日」', () => {
+    const d = cardFeeDisplay({ dailyFeeMin: 690, dailyFeeMax: 1035 });
+    expect(d.lines).toEqual([
+      { kind: 'daily_estimate', text: '約 NT$690–1,035／營業日', spoken: '每營業日約 690 到 1035 元（估算）' },
+    ]);
+  });
+
+  it('同樣的數字，原始租金與估算的文字也不同', () => {
+    const rent = cardFeeDisplay({ rentMin: 800, rentMax: 800, rentUnit: 'per_operating_day' }).lines[0].text;
+    const est = cardFeeDisplay({ dailyFeeMin: 800, dailyFeeMax: 800 }).lines[0].text;
+    expect(rent).toBe('日租 NT$800');
+    expect(est).toBe('約 NT$800／營業日');
+    expect(rent).not.toBe(est);
+    // 原始租金的文字不出現「營業日」與「約」，避免被讀成估算
+    for (const unit of Object.keys(RENT_UNIT_LABEL) as (keyof typeof RENT_UNIT_LABEL)[]) {
+      const t = cardFeeDisplay({ rentMin: 100, rentMax: 200, rentUnit: unit }).lines[0].text;
+      expect(t).not.toContain('營業日');
+      expect(t.startsWith('約')).toBe(false);
+    }
+  });
+
+  it('兩者都有：估算在前、租金在後，各自標示', () => {
+    const d = cardFeeDisplay({ dailyFeeMin: 690, dailyFeeMax: 1035, rentMin: 6000, rentMax: 9000, rentUnit: 'per_month' });
+    expect(d.lines.map((l) => l.text)).toEqual(['約 NT$690–1,035／營業日', '月租 NT$6,000–9,000']);
+  });
+
+  it('有抽成顯示「另有抽成」；都沒有顯示「攤位費見詳情」', () => {
+    expect(cardFeeDisplay({ dailyFeeMin: 600, dailyFeeMax: 600, hasCommission: true }).commissionNote).toBe('另有抽成');
+    expect(cardFeeDisplay({ dailyFeeMin: 600, dailyFeeMax: 600, hasCommission: false }).commissionNote).toBeNull();
+    const none = cardFeeDisplay({ hasCommission: true });
+    expect(none.lines).toEqual([]);
+    expect(none.fallback).toBe('攤位費見詳情');
+    expect(none.commissionNote).toBe('另有抽成');
   });
 });

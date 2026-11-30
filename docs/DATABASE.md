@@ -1,0 +1,1147 @@
+# 攤販人生 資料庫（DATABASE）
+
+> 更新：2026-11-30（含安全強化）｜對應 migration `20261130000001`～`…012`（P1）｜本機測試 PG16＋PostGIS 3.4：13 個測試檔全綠
+>
+> 規格 → [APP_SPEC.md](./APP_SPEC.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)｜決策 → [ADR-0002](./adr/0002-backend-supabase.md)、[ADR-0004](./adr/0004-auth-and-roles.md)、[ADR-0005](./adr/0005-data-model-core.md)｜操作手冊 → [supabase/README.md](../supabase/README.md)｜時程 → [ROADMAP.md](./ROADMAP.md)｜規則 → [CLAUDE.md](../CLAUDE.md)
+>
+> **以誰為準**：欄位、參數、錯誤碼以 [`supabase/migrations/`](../supabase/migrations/) 的 SQL 為準；本文件落後時改本文件。設計原則與 ADR 衝突時以最新 ADR 為準並回報（[CLAUDE.md](../CLAUDE.md)）。標「待確認」＝未查證的外部事實；標「建議」＝尚未實作、需新 migration。
+
+---
+
+## 30 秒版（給創辦人）
+
+- 資料分兩區：**`public`**（App 看得到，每張表都有 RLS 鎖）與 **`private`**（角色、稽核、匯入暫存、行政區邊界、系統設定；App 完全碰不到）。
+- 一個市場＝一筆 `venues`；早市、黃昏市場、夜市是它底下的**營業時段**（`venue_sessions`），不是場地類型。
+- 攤位費＝**方案＋組成**；改價是「關舊期間＋開新方案」，舊價永遠留著。每營業日估算由資料庫算，**押金、抽成不算進去**。
+- 每筆易變資料都有「來源＋驗證等級＋確認時間」；「多新」不存欄位，由政策表即時算。
+- **工作人員（管理員與審核員）都要兩步驟驗證（MFA，`aal2`）**才有權限；**沒有人能審核自己的投稿**。
+- 公開讀取是**欄位層級授權**：建立者、內部備註、審核者、照片上傳者等欄位 App（anon／登入者）讀不到。
+- 示意資料（seed 03）**禁止載入正式環境**；載入時必須明確開旗標 `app.allow_demo_seed=on`。
+
+## 目錄
+
+1. [總覽](#1-總覽)
+2. [命名與型別慣例](#2-命名與型別慣例)
+3. [資料表](#3-資料表)
+4. [Enum 一覽](#4-enum-一覽)
+5. [RPC 與視圖](#5-rpc-與視圖)
+6. [關鍵規則](#6-關鍵規則)
+7. [權限矩陣](#7-權限矩陣)
+8. [Seed（種子資料）](#8-seed種子資料)
+9. [測試](#9-測試)
+10. [Migration 規範](#10-migration-規範)
+11. [規劃中（不在 P1 migration）](#11-規劃中不在-p1-migration)
+12. [已知限制與待確認](#12-已知限制與待確認)
+
+---
+
+## 1. 總覽
+
+### 1.1 Schema 分層
+
+| Schema | 放什麼 | 誰能用 |
+|---|---|---|
+| `public` | App 用的表、視圖、RPC | anon／authenticated 依 GRANT＋RLS；**每張表都開 RLS**（測試 10 檢查） |
+| `private` | `user_roles`、`app_settings`、`audit_log`、`import_batches`、`import_rows`、`admin_area_boundaries`、內部函式 | anon／authenticated／service_role **沒有任何權限**；只能經 `SECURITY DEFINER` RPC 或 SQL Editor（postgres） |
+| `extensions` | `postgis`、`pg_trgm`、`btree_gist` | SQL 內一律寫 `extensions.st_*`、`extensions.geography(...)` |
+| `auth` | Supabase Auth（`auth.users`、`auth.uid()`、`auth.jwt()`） | 平台管理；本專案只 FK 到 `auth.users(id)`，**不自建 users 表** |
+| `storage` | `storage.buckets`、`storage.objects` | 兩個 bucket：`photos-pending`、`photos-public`（§3.12） |
+
+> Supabase「Exposed schemas」只能有 `public`（＋預設 `graphql_public`），**不可加 `private`**（選單位置待確認，見 [supabase/README.md §1](../supabase/README.md)）。
+
+### 1.2 ER 圖（P1 實際存在的 public 表）
+
+```mermaid
+erDiagram
+  counties ||--o{ districts : county_code
+  districts ||--o{ venues : district_code
+  counties ||--o{ county_interest : county_code
+  data_sources |o--o{ venues : source_id
+  data_sources ||--o{ stall_fee_plans : "source_id 必填"
+  venues |o--o{ venues : "parent／merged_into"
+  venues ||--o{ venue_sessions : venue_id
+  venues ||--o{ venue_closures : venue_id
+  venues ||--o{ venue_goods : venue_id
+  goods_categories ||--o{ venue_goods : category_code
+  goods_categories |o--o{ goods_categories : parent_code
+  venues ||--o{ stall_fee_plans : venue_id
+  stall_fee_plans ||--o{ stall_fee_components : plan_id
+  venues ||--o{ recruitments : venue_id
+  venues ||--o{ favorites : venue_id
+  venues ||--o{ photos : venue_id
+  venues ||--o{ content_reports : venue_id
+  auth_users ||--|| profiles : id
+  auth_users ||--o{ favorites : user_id
+  auth_users |o--o{ submissions : submitter_id
+  auth_users |o--o{ content_reports : reporter_id
+  auth_users |o--o{ photos : uploader_id
+```
+
+- `auth_users`＝`auth.users`。`venue_sessions`、`venue_closures`、`recruitments` 也有選填的 `source_id → data_sources`（圖中省略）。
+- `submissions.target_id` 指向四張表之一（`target_table` 決定），**沒有 FK**（由 trigger 檢查存在）。
+- 子表（時段、休市、類別、攤位費、招商、收藏、照片、檢舉）對 `venues` 都是 `on delete cascade`；使用者刪除時投稿／檢舉／照片的使用者欄位 `set null`（匿名化）。
+
+### 1.3 private 表與外鍵
+
+| 表 | 主鍵 | 外鍵 | 筆數（seed 後） |
+|---|---|---|---|
+| `private.user_roles` | `(user_id, role)` | `user_id → auth.users`（cascade） | 0（以 SQL 建第一位管理員） |
+| `private.app_settings` | `key` | — | 5 |
+| `private.audit_log` | `id`（identity） | 無（刻意不加，刪資料後仍保留紀錄） | 隨寫入成長 |
+| `private.import_batches` | `id` uuid | `source_id → data_sources` | 0 |
+| `private.import_rows` | `id`（identity） | `batch_id → import_batches`（cascade）、`match_venue_id → venues`（set null） | 0 |
+| `private.admin_area_boundaries` | `code` | 無（代碼對應 counties／districts） | 390（22＋368） |
+
+---
+
+## 2. 命名與型別慣例
+
+| 項目 | 規則 | 例 |
+|---|---|---|
+| 一般主鍵 | `id uuid default gen_random_uuid()` | venues、plans… |
+| 行政區主鍵 | **內政部代碼**：縣市 5 碼、鄉鎮市區 8 碼；`districts.code` 前 5 碼＝`county_code`（CHECK） | `66000` 臺中市、`66000020` 東區 |
+| 參考資料主鍵 | 小寫英數代碼 `^[a-z][a-z0-9_]*$` | `goods_categories.code`、`freshness_policies.fact_type` |
+| 流水號主鍵 | `bigint generated always as identity` | `audit_log`、`import_rows`、`county_interest` |
+| 分享代碼 | `venues.short_id`：8 碼，字元集 `23456789abcdefghjkmnpqrstuvwxyz`（排除 0 1 i l o），unique，`gen_short_id()` 產生；分享網址用它 | `tcdemo01`（示意） |
+| 全天性日期 | `date`／`daterange`；**daterange 一律半開區間 `[起, 迄)`，迄日不含**；`[2026-01-01,)` 表示無結束日 | `valid_during`、`apply_window`、`during` |
+| 精確時刻 | `timestamptz` | `deadline_at`（12/30 17:00）、`verified_at` |
+| 「今天」 | **`public.taipei_today()`**（Asia/Taipei），禁止 `current_date`（伺服器 UTC） | 新鮮度、招商、有效期間 |
+| 金額 | `integer` 新台幣元；百分比 `numeric(5,2)` | `amount_min 4500`、`pct_min 10.00` |
+| 座標 | 場地 `geography(Point,4326)`；邊界 `geometry(MultiPolygon,4326)`；對外輸出 `lng`、`lat`（double precision） | WGS84 |
+| 共同欄位（可編輯實體） | `version`（trigger 管：新增＝1；內容真的有變才 +1；呼叫端改不了）、`created_at`、`updated_at`、`created_by default auth.uid()`、`deleted_at`、`deleted_reason`（軟刪除） | venues、venue_sessions、stall_fee_plans、recruitments |
+| 來源三件組 | `source_id`、`verification_level`、`verified_at`（每筆易變事實各自一組） | 同上四表 |
+| 唯一約束 | 有軟刪除的表用 partial unique（`where deleted_at is null`） | `venues_district_name_uidx` |
+| enum | 存英文代碼；中文顯示文字放 App `src/constants/kinds.ts` | §4 |
+| trigger 名稱 | `t10_`→`t20_`→`t90_`（BEFORE）→`t99_audit`（AFTER）；同時機依名稱字母序執行 | `t10_assign_district` |
+| 函式 | `SECURITY DEFINER` 必須 `set search_path = ''` 並完整限定名稱（`pg_catalog.*`、`extensions.*`、`public.*`）；所有函式都固定 search_path（測試 10 檢查） | — |
+| 視圖 | 一律 `with (security_invoker = true)`（照查詢者的 RLS） | `v_venue_cards` |
+
+---
+
+## 3. 資料表
+
+每張表格式：用途 → 重要欄位與約束 → RLS（anon／登入者／審核員 aal2／管理員 aal2）。完整欄位見對應 migration。
+
+> **讀取權限分兩層**：RLS 決定「看得到哪些列」，[012](../supabase/migrations/20261130000012_grants.sql) 的**欄位層級 GRANT** 決定「看得到哪些欄」。內部欄位（`created_by`、`deleted_reason`、審核者、內部備註、照片上傳者…）對 anon／authenticated 一律不開放，完整清單見 §7.1。下表的「讀」都只指公開欄位。
+
+### 3.1 行政區（[003](../supabase/migrations/20261130000003_admin_areas.sql)）
+
+**`counties`（22）**：縣市。
+- `code` 5 碼 PK；`name` 官方名（用「臺」）；`short_name` 地圖標籤（例「台東」「馬祖」）；`name_en`；`region` ∈ north／central／south／east／islands；`sort_order`；`district_count`；`centroid`（`ST_PointOnSurface(邊界)`，保證在界內）；`aliases`（舊名，例 `臺中縣`）。
+- **沒有** boundary 欄位（邊界在 private）。
+
+**`districts`（368，臺中 29）**：鄉鎮市區。
+- `code` 8 碼 PK、`county_code` FK、CHECK 前 5 碼相符；`name`、`name_en`、`centroid`、`aliases`。
+- `is_outlying`：UI「離島」分組（19 區：澎湖、金門、連江全部＋琉球 `10013220`、綠島 `10014110`、蘭嶼 `10014160`），**不是行政層級**。
+
+**`private.admin_area_boundaries`**：簡化邊界（內政部國土測繪中心，OGDL v1；示意級精度，不可作地籍依據）。
+- `code` PK、`level` ∈ county／district（CHECK 碼長一致）、`boundary geometry(MultiPolygon,4326) not null`、GIST 索引。
+- 只給 `private.tg_venues_assign_district`（自動判定區）與 `private.point_in_taiwan`（臺灣範圍檢查）用。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| counties／districts | 讀 | 讀 | 讀 | 讀（寫入只能 SQL／seed） |
+| admin_area_boundaries | ✕ | ✕ | ✕ | ✕（只能 SQL） |
+
+### 3.2 來源與新鮮度（[004](../supabase/migrations/20261130000004_sources_taxonomy.sql)）
+
+**`data_sources`**：每筆事實的出處與授權。
+- `kind`（source_kind）、`title`（1–200 字）、`publisher`、`url`、`license`（source_license，預設 unknown）、`attribution_text`、`retrieved_at`、`archive_url`、`note`（內部備註，≤ 2,000 字，**不公開**）、`created_by`（**不公開**）。
+- `may_redistribute`（可否原樣轉載／匯出，預設 **false**）、`may_rehost_media`（可否把圖檔轉存本站，預設 **false**；false 時只能放原始連結）。
+- `url`／`archive_url` CHECK 為 `http(s)://`、≤ 2,048 字（來源可能是舊的 http 官網，刻意保留；App 只把 `https://` 顯示成連結）。
+- 核准「新增」投稿時自動建立的來源列只放公開資訊；投稿 id 與審核員只記在 `private.audit_log`（§6.6）。
+
+**`freshness_policies`**：新鮮度門檻（§6.4）。`fact_type` PK；CHECK `stale_after < alert_after < historical_after`。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| data_sources、freshness_policies | 讀全部列（data_sources 不含 `note`、`created_by`） | 同 anon | 同 anon | 讀寫（API 也讀不到 `note`、`created_by`，見 §12） |
+
+### 3.3 商品分類（[004](../supabase/migrations/20261130000004_sources_taxonomy.sql)、[005](../supabase/migrations/20261130000005_venues.sql)）
+
+**`goods_categories`**：兩層分類樹（seed 9 大類＋15 子類）。`code` PK、`parent_code` 自我 FK（CHECK 不可指向自己）、`name`、`icon`（lucide 名稱 kebab-case）、`sort_order`。
+
+**`venue_goods`**：場地常見／允許的攤販類別，PK `(venue_id, category_code)`。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| goods_categories | 讀 | 讀 | 讀 | 讀寫 |
+| venue_goods | 讀（場地公開者） | 同 anon | 同 anon | 讀寫 |
+
+### 3.4 場地 `venues`（[005](../supabase/migrations/20261130000005_venues.sql)）
+
+用途：地點本體（公有市場、夜市、商圈、市集、宮廟…）。**不存縣市**（由區推得，視圖提供 `county_code`）。
+
+| 欄位群 | 內容與約束 |
+|---|---|
+| 識別 | `id`、`short_id`（unique）、`name`（去頭尾空白 1–100 字）、`aliases text[]`、`search_norm`（trigger 維護：名稱、別名、地址各自 `normalize_zh` 後以直線分隔串接） |
+| 分類 | `venue_kind`（預設 other）、**`legal_basis`（not null，預設 `unknown`）**、`parent_venue_id`（不可指自己） |
+| 位置 | `location geography(Point,4326) not null`＋CHECK 經度 118.0–122.5、緯度 21.5–26.5（粗框後備）；`location_method not null`；`location_accuracy_m ≥ 0`；`address` |
+| 行政區 | `district_code not null` FK、`district_source`（auto／nearest／manual）、`needs_review`——由 trigger 決定（§6.1） |
+| 聯絡（只存組織） | `manager_org`、`contact_phone`、`website_url`／`social_url`（CHECK **只收 `https://`**、≤ 2,048 字） |
+| 狀態 | `status`（預設 **draft**）、`merged_into_id`：CHECK「`status='merged'` ⇔ `merged_into_id` 有值」且不可指自己；公開場地的 `parent_venue_id`／`merged_into_id` 只能指向公開場地（trigger，`23514`） |
+| 其他 | `description`、`is_demo`（示意資料）、來源三件組、共同欄位 |
+
+- **唯一**：`(district_code, normalize_zh(name))`，條件 `deleted_at is null and status <> 'merged'`（同區同名只能一筆）。
+- **索引**：location 的 geography 與 geometry GIST、`search_norm` 的 trigram GIN。
+- **trigger**：`t10_assign_district`（SECURITY DEFINER，讀 private 邊界）→ `t20_search_norm` → `t30_visibility_refs`（公開場地不能指向草稿／已刪除場地；被公開場地指向的場地不能改草稿或軟刪除，`23514`；避免公開資料洩漏草稿 id）→ `t90_bump_version`（忽略 `created_by`）→ `t99_audit('location')`。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| venues | 讀 `deleted_at is null and status <> 'draft'`（含暫停、歇業、合併）；不含 `created_by`、`deleted_reason` 欄 | 同 anon | 讀全部列（含草稿、已刪） | 讀寫全部 |
+
+> 公開查詢 RPC（`find_venues`、`search_places`、`venues_in_bbox`、`venues_nearby`）與三個計數視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`）只算 `status = 'published'`；`v_venue_cards` 會回非草稿的所有狀態，App 自行以 `status` 過濾。
+
+### 3.5 營業時段與休市（[005](../supabase/migrations/20261130000005_venues.sql)）
+
+**`venue_sessions`**：每筆＝一個時段（同一市場可有早市＋黃昏市場兩筆）。
+- `session_type`（§4）、`recurrence jsonb` CHECK `is_valid_recurrence()`（四種格式，§6.11）。
+- `opens_at`／`closes_at`（time）、`closes_next_day`：CHECK 兩個時間都有時 `closes_next_day = (closes_at <= opens_at)`（例 17:00–01:00 必須標 true）。
+- `valid_during daterange`（預設無限、不可為空區間）、`note`、來源三件組、共同欄位。
+- 「**目前或未來有效**」＝`upper_inf(valid_during) or upper(valid_during) > taipei_today()`：`session_types` 彙總與 `find_venues` 用這個；「**目前有效**」＝`valid_during @> taipei_today()`：每月營業日推算用這個。
+
+**`venue_closures`**：例外休市。`during daterange`（不可為空）、`reason`（closure_reason）、`note`（公開說明）、`source_id`、`created_at`／`created_by`（不公開）。**沒有 version、軟刪除**（§12）；有稽核。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| venue_sessions | 讀（未刪除＋場地公開；不含 `created_by`、`deleted_reason`；`note` 公開） | 同 anon | 讀全部列 | 讀寫 |
+| venue_closures | 讀（場地公開；不含 `created_by`） | 同 anon | 同 anon | 讀寫 |
+
+### 3.6 攤位費（[006](../supabase/migrations/20261130000006_fees_recruitments.sql)）
+
+**`stall_fee_plans`**：一個收費方案。
+- `venue_id not null`、`plan_label`（1–60 字）、`location_tier`（預設 `standard`，1–40 字，例 `corner`）、`goods_scope`（預設 any）。
+- `stall_width_m`／`stall_depth_m`（numeric(4,1)，> 0）、`size_note`。
+- `valid_during`（預設 `[taipei_today(),)`、不可為空）、`observed_at date`、`verified_at`、**`source_id not null`**、`verification_level`、`note`、共同欄位。
+- **EXCLUDE（不重疊）**：同 `venue_id`＋`plan_label`＋`location_tier`＋`goods_scope` 的 `valid_during` 不得重疊（`where deleted_at is null`，需 btree_gist）→ 違反回 `23P01`。
+- **改價**＝把舊方案 `valid_during` 上界設成生效日＋新增一列（不覆蓋）。
+
+**`stall_fee_components`**：方案的組成項目（沒有 version；版本記在方案上；有稽核）。
+- `component`（fee_component）、`amount_min`／`amount_max`（integer）、`pct_min`／`pct_max`（numeric(5,2)）、`unit`（fee_unit）、`refundable`、`note`。
+- CHECK：**金額與百分比擇一**；金額 ≥ 0；`max ≥ min`；百分比 0–100；**有金額就必須有 unit**。`*_max` 為 null 表示固定值（＝min）。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| stall_fee_plans | 讀（未刪除＋場地公開；含歷史方案；不含 `created_by`、`deleted_reason`；`note` 公開） | 同 anon | 讀全部列 | 讀寫 |
+| stall_fee_components | 讀（方案未刪除＋場地公開） | 同 anon | 讀全部 | 讀寫 |
+
+### 3.7 招商 `recruitments`（[006](../supabase/migrations/20261130000006_fees_recruitments.sql)）
+
+- `venue_id not null`（P1 只掛場地；P3 擴充見 §11.4）、`status`（預設 not_announced）。
+- `apply_window daterange`（可為 null，不可為空區間）、**`deadline_at timestamptz`**（精確截止）、**`result_announce_at timestamptz`**；CHECK `result_announce_at >= deadline_at`（兩者都有時）。
+- `apply_method`、`apply_url`（CHECK **只收 `https://`**、≤ 2,048 字）、`selection`、`quota ≥ 0`、`goods_restrictions`、`food_safety_req`、`required_documents text[]`、`contact_note`、來源三件組、共同欄位。
+- `status` 欄位**不會被自動改寫**；「實際狀態」由 `recruitment_effective_status()` 即時算（§6.5）。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| recruitments | 讀（未刪除＋場地公開；不含 `created_by`、`deleted_reason`） | 同 anon | 讀全部列 | 讀寫 |
+
+### 3.8 使用者資料與收藏（[002](../supabase/migrations/20261130000002_roles_audit.sql)、[007](../supabase/migrations/20261130000007_user_content.sql)）
+
+**`profiles`**：暱稱。`id` = `auth.users.id`（cascade）、`display_name`（1–40 字或 null）。`auth.users` 新增時由 `private.handle_new_user` 自動建立（暱稱只供顯示，**與權限無關**）。**不能被列舉**：anon 完全不可讀，登入者只讀得到自己那一列。
+
+**`favorites`**：雲端收藏（P1 App 收藏存本機，P1b 起才用）。
+- `user_id default auth.uid()`（cascade）、`venue_id`（cascade）。
+- CHECK `num_nonnulls(venue_id) = 1`（預留 P2／P3 擴充，§11.1）；partial unique `(user_id, venue_id) where venue_id is not null` → 重複回 `23505`。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| profiles | ✕ | 只讀自己（`id`、`display_name`）；只能改自己的 `display_name` | 同登入者 | 讀全部列 |
+| favorites | ✕ | 自己的：讀、新增（場地須公開）、刪除；不能改 | 同 | 同 |
+
+### 3.9 投稿（[007](../supabase/migrations/20261130000007_user_content.sql)）
+
+**`submission_field_whitelist`**：投稿可改的欄位，PK `(target_table, field)`，seed 44 列。虛擬欄位：`venues.lng`／`venues.lat`（座標）、`stall_fee_plans.components`（組成陣列）。**不在白名單**：`legal_basis`、驗證等級／時間、來源、刪除、`is_demo`、行政區等。只能以 SQL／seed 維護。
+
+**`submissions`**：使用者回報（P1b UI 開放；表已建好）。
+- `submitter_id`（trigger 強制＝`auth.uid()`；使用者刪除時 set null）、`target_table` ∈ venues／venue_sessions／stall_fee_plans／recruitments、`target_id`、`op`、`base_version`、`patch jsonb`、`evidence_url`（**只收 `https://`**、≤ 2,048 字）、`note`（≤ 2000 字）、`status`、`reviewer_id`（**不公開**）／`reviewed_at`／`review_note`、`dedupe_key`（trigger 算，**不公開**）、`created_at`。
+- `reviewer_id`／`reviewed_at` 不開放 API 更新：BEFORE UPDATE trigger `t10_actor` 依 `auth.uid()`／`now()` 寫入；狀態變更由 AFTER UPDATE 稽核（只記 diff）。
+- CHECK：patch 必須是物件、`pg_column_size(patch) ≤ 16384`、`op = 'create' or target_id is not null`。
+- 唯一：`(submitter_id, dedupe_key) where status = 'pending'`（同人同內容待審中不可重送 → `23505`）。
+- 規則與流程見 §6.6。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| submission_field_whitelist | 讀 | 讀 | 讀 | 讀 |
+| submissions | ✕ | 新增（欄位限 target_table、target_id、op、base_version、patch、evidence_url、note）；讀自己的（不含 `reviewer_id`、`dedupe_key`） | 讀全部；可把**別人的** pending／needs_info／conflict 改成 pending／needs_info／superseded（只能改 `status`、`review_note`）；核准駁回走 RPC | 同審核員 |
+
+### 3.10 檢舉 `content_reports`（[007](../supabase/migrations/20261130000007_user_content.sql)）
+
+App Store 1.2 檢舉機制。`reporter_id default auth.uid()`（刪帳號時 set null）、`venue_id not null`、`reason`（report_reason）、`detail`（≤ 2000 字）、`status`（open／resolved／dismissed）、`handled_by`（**不公開**）／`handled_at`（兩者由 trigger `t10_actor` 寫入，不開放 API 更新）。
+- 限流：每人每小時 10 筆、每 24 小時 30 筆（`app_settings.report_limits`，先取 advisory lock 再計數）→ `PT429`。狀態變更有稽核。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| content_reports | ✕ | 新增（status 須 open、場地須公開；欄位限 venue_id、reason、detail）；讀自己的（不含 `handled_by`） | 讀全部；只能改 `status` | 同審核員 |
+
+### 3.11 縣市開放意願 `county_interest`（[007](../supabase/migrations/20261130000007_user_content.sql)）
+
+非試點縣市「希望優先開放」按鈕。匿名、只能寫不能讀。
+- `id`（identity）、`county_code` FK、`client_hash`（App 產生的匿名裝置雜湊，CHECK `^[A-Za-z0-9+/=_-]{16,128}$`，不得含個資）、`created_at`（trigger 強制 now()）。
+- UNIQUE `(county_code, client_hash)` → 重複回 `23505`（HTTP 409），App 視為「已登記過」。
+- 安全天花板 trigger：同縣市 10 分鐘 **10,000** 筆（`app_settings.county_interest_limits`，先取該縣市的 advisory lock 再計數）→ `PT429`。刻意設很高：避免攻擊者用假 hash 吃光額度、擋掉真實使用者；真正的來源限流（IP、captcha）要放 API gateway／P1b Edge Function。
+- **App 必須用一般 insert**，不要 `upsert`、不要 `insert().select()`（兩者需要 SELECT 權限，anon 刻意沒有，會回 42501）。
+- 計數是**不可信的參考訊號**（換 client_hash 就能灌票），不得當投票結果或對外宣稱。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| county_interest | 只能新增（county_code、client_hash） | 同 anon | 同 anon | 新增＋讀 |
+
+### 3.12 照片與 Storage（[008](../supabase/migrations/20261130000008_photos_storage.sql)）
+
+P1 建 schema、**不顯示照片**；P1b 管理員上傳；P4 使用者照片改 R2（[ADR-0007](./adr/0007-read-scaling-and-photos.md)）。
+- `venue_id`（CHECK `num_nonnulls(venue_id) = 1`，預留擴充）、`storage_path`（unique，格式見下）、`width`／`height`（> 0）、`bytes`（≤ 2 MB）、`sha256`（64 位 hex；**只在同一上傳者內唯一**，不能拿來探測別人是否上傳過某張圖；由 P1b Edge Function 在伺服器端計算，App 不能寫）、`exif_stripped`、`rights not null`、`uploader_id`、`moderation_status`（預設 pending）、`contains_identifiable_person`、`person_consent`（預設 none）、`taken_on`。
+- **公開條件**（全部成立）：`moderation_status = 'approved'`、`rights <> 'unknown'`、`(not contains_identifiable_person or person_consent <> 'none')`、場地公開。
+- **路徑佈局（唯一）**：`storage_path = '<bucket>/<物件名稱>'`，CHECK 與 Storage 政策共用同一規則：
+  - `photos-pending/<上傳者 uid>/<檔名>.(jpg|jpeg|webp)`：使用者上傳、待審。
+  - `photos-public/<venue_id>/<檔名>.(jpg|jpeg|webp)`：核准後由 P1b Edge Function 搬移並改名（不沿用原檔名）。
+  - `<檔名>` ＝ `[A-Za-z0-9_-]{1,64}`；只有兩層，不可能有 `..` 或空路徑段。CHECK：`approved` 的照片一定在 `photos-public/<自己的 venue_id>/`（公開列不會洩漏上傳者 uid）。
+- 限流：照片列每人每 24 小時 20 張（`app_settings.photo_limits.per_day`，admin 不受限）→ `PT429`；`photos-pending` 每人最多 50 個檔案（`photo_limits.max_pending_objects`，Storage 政策拒絕）。
+
+| RLS | anon | 登入者 | 審核員 | 管理員 |
+|---|---|---|---|---|
+| photos | 讀符合公開條件者；只有 `id`、`venue_id`、`storage_path`、`width`、`height`、`taken_on`、`rights` 欄 | 公開者＋自己上傳的（另可讀 `moderation_status` 與人物同意欄）；新增 pending（路徑須 `photos-pending/<自己 uid>/`、場地公開；不能寫 `sha256`） | 讀全部列 | 讀寫全部 |
+
+| Storage bucket | 設定 | 權限 |
+|---|---|---|
+| `photos-pending` | 私有、單檔 ≤ 2 MB、只收 image/jpeg、image/webp | 登入者只能寫／讀／刪 `<自己 uid>/<檔名>`（上傳需 `storage_pending_upload_ok(name)`：檔名格式、資料夾＝自己、未滿 50 個）；管理員可讀、刪全部 |
+| `photos-public` | public bucket、同上限制 | 經 Storage API 列出／讀取：物件必須對應一筆**符合公開條件**的照片列（`photo_object_is_public(name)`，與 `photos_select_public` 同條件）；管理員另可讀全部、寫、改、刪（名稱須符合格式） |
+
+> ⚠ **`/storage/v1/object/public/...` 網址不經 RLS**：public bucket 知道網址就能下載，上面的讀取政策只管「經 API 列出／讀取」。照片下架（駁回、撤回人物同意、場地改草稿／刪除）時，**必須經 Storage API 刪除或搬走實體檔**（P1b Edge Function）；只改 `photos` 資料列不會讓已流傳的網址失效。P4 開放使用者照片時，建議把 `photos-public` 改成非公開 bucket＋signed URL（[ADR-0007](./adr/0007-read-scaling-and-photos.md)）。
+
+### 3.13 private 表（[002](../supabase/migrations/20261130000002_roles_audit.sql)、[009](../supabase/migrations/20261130000009_import_staging.sql)）
+
+全部 **RLS 開啟、沒有任何 policy**（縱深防禦）＋對 public／anon／authenticated 收回全部權限。
+
+| 表 | 重要欄位與約束 | 怎麼用 |
+|---|---|---|
+| `user_roles` | `user_id`、`role`（app_role）、`granted_by`、`granted_at` | 只能 SQL 寫入（[supabase/README.md §4](../supabase/README.md)）；App 用 `my_roles()` 讀 |
+| `app_settings` | `key`（`^[a-z][a-z0-9_]*$`）、`value jsonb`、`updated_at` | 只能 SQL 改；見 §6.9 |
+| `audit_log` | `table_name`、`row_id`、`action` ∈ insert／update／delete、`diff`、`actor_id`、`submission_id`、`at` | trigger 寫入；管理員用 `admin_audit_log()` 讀 |
+| `import_batches` | `entity_type` ∈ venues／venue_sessions／stall_fee_plans、`file_name`（≤ 200 字）、`source_id`、`status`、`total_rows`／`applied_rows`／`error_rows` | 只能經 `admin_*` 匯入 RPC |
+| `import_rows` | `row_no ≥ 1`、`raw jsonb`（物件）、`source_crs` ∈ 4326／3824／3826／3825／3828／3827（預設 4326）、`raw_x`／`raw_y`、`action`、`match_venue_id`、`error`、`applied_at`；UNIQUE `(batch_id, row_no)` | 同上 |
+| `admin_area_boundaries` | §3.1 | trigger／`point_in_taiwan` |
+
+---
+
+## 4. Enum 一覽
+
+| Enum | 用在 | 值（中文） |
+|---|---|---|
+| `app_role` | user_roles | `admin` 管理員／`moderator` 審核員 |
+| `source_kind` | data_sources | `gov_open_data` 政府開放資料／`official_site` 官方網站／`official_social` 官方社群／`organizer_notice` 主辦單位公告／`news` 新聞／`field_visit` 實地訪查／`phone_call` 電話確認／`user_submission` 使用者投稿／`partner` 合作單位／`other` 其他 |
+| `source_license` | data_sources | `ogdl_tw_v1` 政府資料開放授權條款第1版／`cc_by` 創用 CC 姓名標示／`permission_granted` 已取得授權／`fact_only` 僅引用事實／`unknown` 未知 |
+| `verification_level` | 事實表 | `official_confirmed` 官方確認／`staff_verified` 本站確認（UI「近期確認」）／`community_reported` 使用者回報（UI「待驗證」）／`unverified` 待驗證 |
+| `venue_kind` | venues | `public_market` 公有市場／`night_market` 夜市／`shopping_district` 商圈／`fair_ground` 市集場地／`temple` 宮廟／`tourist_spot` 觀光景點／`event_ground` 活動場地／`other` 其他 |
+| `legal_basis` | venues | `public_market` 公有市場／`vendor_zone` 攤販集中區（合法攤集場）／`licensed_night_market` 合法夜市（自治會管理）／`private_land` 私人場地／`event_permit` 活動臨時許可／`unknown` 合法性未查證（`find_venues` 預設排除） |
+| `district_source` | venues | `auto` 座標自動判定／`nearest` 500 公尺內最近區（需複查）／`manual` 人工指定（不被覆寫） |
+| `location_method` | venues | `pin` 人工拖曳／`import` 匯入／`geocode` 地理編碼（不得存 Google 結果）／`gps` 現場定位／`district_centroid` 行政區中心（非實際位置） |
+| `venue_status` | venues | `draft` 草稿（不公開）／`published` 已發佈／`temporarily_closed` 暫停營業／`permanently_closed` 已歇業（保留歷史）／`merged` 已合併 |
+| `session_type` | venue_sessions | `morning_market` 早市／`evening_market` 黃昏市場／`night_market` 夜市／`weekend_fair` 假日市集／`temple_fair` 廟會／`daytime_market` 日間市場／`other` 其他 |
+| `closure_reason` | venue_closures | `lunar_new_year` 春節／`typhoon` 颱風／`renovation` 整修／`festival` 節慶／`other` 其他 |
+| `goods_scope` | stall_fee_plans | `any` 不限／`food` 熟食／`non_food` 非食品／`drink` 飲料／`other` 其他 |
+| `fee_component` | stall_fee_components | `rent` 攤位租金／`management` 管理費／`cleaning` 清潔費／`electricity` 電費／`water` 水費／`association_dues` 自治會會費／`application` 報名費／`lottery` 抽籤費／`deposit` 押金／`commission` 抽成 |
+| `fee_unit` | stall_fee_components | `per_operating_day` 每營業日／`per_calendar_day` 每日曆日／`per_week` 每週／`per_month` 每月／`per_quarter` 每季／`per_year` 每年／`per_event` 每檔／`per_kwh` 每度／`per_lamp` 每盞燈／`one_time` 一次性 |
+| `recruitment_status` | recruitments | `not_announced` 尚未公告／`open` 招商中／`closed` 已截止／`full` 已額滿／`always_open` 常態招商 |
+| `apply_method` | recruitments | `online_form` 線上表單／`phone` 電話／`onsite` 現場／`email` 電子郵件／`line` LINE（官方帳號）／`other` 其他 |
+| `selection_method` | recruitments.selection | `first_come` 先到先得／`lottery` 抽籤／`tender` 標租／`invitation` 邀請制／`review` 書面審查 |
+| `submission_op` | submissions | `create` 新增／`update` 修改／`close` 結束（歇業、時段或方案結束）／`report_error` 回報錯誤（只標記） |
+| `submission_status` | submissions | `pending` 審核中／`approved` 已採用／`rejected` 未採用／`superseded` 已被取代／`conflict` 版本衝突／`needs_info` 需要補充 |
+| `report_reason` | content_reports | `wrong_info` 資訊錯誤／`closed` 已歇業／`duplicate` 重複／`inappropriate` 不當內容／`privacy` 隱私／`copyright` 著作權／`other` 其他 |
+| `report_status` | content_reports | `open` 待處理／`resolved` 已處理／`dismissed` 不成立 |
+| `photo_rights` | photos | `own_photo` 自行拍攝／`licensed` 已授權／`official_provided` 官方提供／`unknown` 未知（永不公開） |
+| `moderation_status` | photos | `pending` 待審／`approved` 通過／`rejected` 退回 |
+| `person_consent` | photos | `none` 未取得（不公開）／`verbal` 口頭同意／`written` 書面同意 |
+| `import_status` | import_batches | `uploaded` 已建立／`validated` 已驗證（目前沒有 RPC 會設這個值）／`applying` 套用中／`applied` 完成／`failed` 全部失敗 |
+| `import_action` | import_rows | `insert` 新增／`update` 更新既有場地（只限 venues）／`skip` 略過 |
+
+文字型「準 enum」：`freshness` ∈ `fresh`／`aging`／`stale`／`historical`；`search_places.kind` ∈ `county`／`district`／`venue`；`counties.region` ∈ north／central／south／east／islands。
+
+---
+
+## 5. RPC 與視圖
+
+App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('明列欄位')`；**禁止 `select('*')`、禁止撈全表再過濾**（[CLAUDE.md](../CLAUDE.md) §5）。欄位層級授權下，事實表的 `select=*` 與不帶欄位的 `.insert().select()`（`return=representation`）會直接 401／403。
+
+### 5.1 一覽
+
+| 名稱 | 型態 | 誰能呼叫 | 用途 |
+|---|---|---|---|
+| `find_venues` | INVOKER | anon、登入者 | 「找攤位」主力查詢 |
+| `search_places` | INVOKER | anon、登入者 | 縣市／鄉鎮／場地搜尋 |
+| `venues_in_bbox` | INVOKER | anon、登入者 | 地圖可視範圍標記 |
+| `venues_nearby` | INVOKER | anon、登入者 | 附近場地（KNN） |
+| `healthcheck` | DEFINER、唯讀 | anon、登入者、service_role | 外部保活排程 |
+| `is_admin`／`has_role` | DEFINER | anon、登入者 | 權限判斷（RLS 也用；工作人員都要 aal2） |
+| `my_roles` | DEFINER | 登入者 | App 決定是否顯示管理區、提示 MFA |
+| `approve_submission`／`reject_submission` | DEFINER | 登入者（內部要求 aal2 的審核員或管理員；不能審自己的） | 審核投稿 |
+| `admin_upsert_venue`、`admin_set_venue_location` | DEFINER | 登入者（內部要求 `is_admin()`） | 場地新增修改、拖曳 pin |
+| `admin_create_import_batch`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_resolve_import_row` | DEFINER | 同上 | CSV 匯入 |
+| `admin_audit_log` | DEFINER | 同上 | 讀稽核紀錄 |
+| `delete_my_account` | DEFINER | 登入者（本人） | 刪帳號 |
+| `freshness_of`、`recruitment_effective_status`、`venue_operating_days_per_month`、`stall_fee_daily_estimate`、`venue_daily_fee_range`、`taipei_today`、`normalize_zh`、`gen_short_id`、`is_valid_recurrence`、`assert_text_array_param` | 輔助（INVOKER） | anon、登入者 | 視圖、約束、RPC 內部使用；也可直接呼叫 |
+| `photo_object_is_public(name)` | DEFINER、STABLE | anon、登入者 | photos-public 的 Storage 讀取政策用（只回答「這個檔案現在是否公開」） |
+| `storage_pending_upload_ok(name)` | DEFINER（會取鎖計數） | 登入者 | photos-pending 的 Storage 上傳政策用 |
+
+管理類 RPC 都 `revoke execute from public, anon`，只授權 authenticated 與 service_role；函式第一行自行檢查角色。Storage 政策用的兩個 DEFINER 函式也會出現在 `/rest/v1/rpc/` 下，直接呼叫無害。
+
+### 5.2 查詢 RPC
+
+#### `find_venues`
+
+```sql
+public.find_venues(
+  p_lng double precision default null,
+  p_lat double precision default null,
+  p_radius_km numeric default null,
+  p_weekday smallint default null,          -- ISO 1=週一 … 7=週日
+  p_session_types text[] default null,
+  p_max_daily_fee integer default null,
+  p_goods text[] default null,
+  p_recruiting_only boolean default false,
+  p_county_code text default null,
+  p_district_code text default null,
+  p_include_unknown_legal boolean default false,
+  p_limit integer default 20,
+  p_offset integer default 0
+) returns table (
+  id uuid, short_id text, name text, venue_kind venue_kind, legal_basis legal_basis,
+  district_code text, district_name text, county_code text, county_name text,
+  lng double precision, lat double precision, distance_m double precision,
+  session_types text[], weekdays smallint[],
+  daily_fee_min integer, daily_fee_max integer, has_commission boolean,
+  recruitment_status text, verification_level verification_level,
+  verified_at timestamptz, freshness text, is_demo boolean
+)
+```
+
+| 參數 | 規則 |
+|---|---|
+| 範圍 | 只回 `published`、未刪除；`legal_basis = 'unknown'` 預設排除（`p_include_unknown_legal = true` 才含） |
+| `p_lng`／`p_lat` | 兩個要一起給；WGS84 範圍內（不限臺灣）；給了就依距離排序，`distance_m` 為公尺 |
+| `p_radius_km` | 需要座標、須 > 0、上限 300 km；不給半徑＝不限距離但仍依距離排序 |
+| `p_weekday` | 有「目前或未來有效」時段在該日營業：weekly 的 `byday` 含該日；daily 且 `except_byday` 不含該日。**農曆、不定期不算** |
+| `p_session_types` | 時段類型；**與星期必須落在同一個時段**（例「週日的夜市」）。空陣列＝不篩 |
+| `p_max_daily_fee` | 比對場地現行方案每營業日估算的 **min** ≤ 上限；無法估算者排除（§6.3） |
+| `p_goods` | `goods_categories` 代碼；選大類含子類，選子類也符合只標大類的場地。空陣列＝不篩 |
+| `p_recruiting_only` | 有實際狀態為 open 或 always_open 的招商（§6.5） |
+| `p_county_code`／`p_district_code` | 行政區篩選（P1 沒定位時 App 固定送 `66000`）；必須是 5／8 碼數字，否則 `22023` |
+| 陣列參數上限 | `p_session_types`、`p_goods` 各 ≤ 50 個值、每個 ≤ 64 字（`assert_text_array_param`），否則 `22023` |
+| `p_limit`／`p_offset` | limit 夾在 1–50；offset 夾在 0–10000 |
+| 排序 | 有座標：距離 → 名稱 → id；沒座標：名稱 → id |
+| 回傳 | `weekdays`＝weekly∪daily 推得的營業星期（農曆／不定期不列）；`daily_fee_*`＝現行方案估算的 min 的最小值／max 的最大值；`has_commission`＝任一現行方案含抽成；`recruitment_status`＝實際狀態（優先序同 §5.6）；`freshness` 用 `venue_core` |
+| 錯誤 `22023` | lng／lat 只給一個、座標超出 WGS84、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0、代碼格式錯、陣列超過上限 |
+| 費用篩選的成本（已知、P1 接受） | 有 `p_max_daily_fee` 時對每個候選場地逐一以 plpgsql 估算（O(候選數)）。本機實測 3,000 個 published 場地（anon）：不篩費用約 40–55 ms、篩費用約 0.65–0.80 s（約 15–20 倍）、加 5 km 半徑仍約 0.55 s。臺中試點數十筆可忽略；**全國擴充前**改成預先計算（venues 加 `daily_fee_min／max`、`has_commission`，由攤位費與時段 trigger 維護，或每日 refresh 的 materialized view）；在那之前 limit／offset／半徑上限不可放寬 |
+
+#### `search_places`
+
+```sql
+public.search_places(q text, p_county_code text default null, p_limit int default 20)
+returns table (kind text, id_or_code text, title text, subtitle text,
+               lng double precision, lat double precision, rank int, legal_basis legal_basis)
+```
+
+- `q` **≤ 100 字**（正規化前計算，超過 `22023`；App 先去空白並截到 100 字，`src/lib/searchQuery.ts`）；`p_county_code` 必須是 5 碼數字（`22023`）。
+- `q` 再 `normalize_zh`（台／臺互通、去空白標點）；空字串回 0 筆。
+- 比對：縣市（名稱、短名、英文、別名）、鄉鎮（名稱、「縣市＋區」、「短名＋區」、英文、別名）、場地（`search_norm` 包含，只限 published）。
+- `rank`：1 完全符合、2 開頭符合、3 包含。排序：rank → 縣市 > 鄉鎮 > 場地 → 縣市 sort_order → 標題長度。
+- `id_or_code`：縣市／鄉鎮為代碼、場地為 uuid；`legal_basis` 只有場地列有值（其他為 null，最後一欄）。
+- `p_limit` 夾在 1–50。
+
+#### `venues_in_bbox`
+
+```sql
+public.venues_in_bbox(min_lng double precision, min_lat double precision,
+                      max_lng double precision, max_lat double precision,
+                      p_session_types text[] default null, p_limit int default 300)
+returns table (id uuid, short_id text, name text, venue_kind venue_kind, legal_basis legal_basis,
+               lng double precision, lat double precision, session_types text[])
+```
+
+- 只回 published；min／max 寫反會自動校正；依距 bbox 中心排序。
+- `p_session_types`：有任一類型就算（不看星期）；≤ 50 個值、每個 ≤ 64 字（`22023`）。`p_limit` 夾在 1–**300**（預設 300；App 也夾到 ≤ 300，畫面標記上限 150，見 [APP_SPEC §4.3](./APP_SPEC.md)）。
+
+#### `venues_nearby`
+
+```sql
+public.venues_nearby(p_lng double precision, p_lat double precision,
+                     p_radius_m int default 5000, p_limit int default 50)
+returns table (id uuid, short_id text, name text, venue_kind venue_kind, legal_basis legal_basis,
+               lng double precision, lat double precision, session_types text[], distance_m double precision)
+```
+
+- 只回 published；KNN 排序；半徑夾在 1 m–100 km；`p_limit` 夾在 1–200。
+
+#### `healthcheck`
+
+```sql
+public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
+```
+
+- SECURITY DEFINER、STABLE（唯讀）；外部排程 `POST /rest/v1/rpc/healthcheck` 帶 anon key。`counties` ≠ 22 代表 seed 01 沒載或資料庫異常。
+
+> 本機效能（P1 示意資料量，僅供參考）：`find_venues` 冷啟約 28 ms、之後約 7 ms、全篩選約 17 ms；`search_places` 約 14 ms（`normalize_zh` 改 plpgsql 後）；`venues_in_bbox` 約 1.3 ms；`venues_nearby` 約 0.8 ms；`healthcheck` 約 0.3 ms。3,000 筆場地的 `find_venues` 數字見上表「費用篩選的成本」。
+
+### 5.3 權限 RPC
+
+| 函式 | 回傳 | 語意 |
+|---|---|---|
+| `is_admin()` | boolean | 有 admin 角色 **且** `private.staff_mfa_ok()`（JWT `aal = 'aal2'`，或 `app_settings.admin_require_mfa` 明確為 JSON `false`） |
+| `has_role(p_role text)` | boolean | `'admin'` → 等於 `is_admin()`；其他角色 →（有該角色列 **且** `staff_mfa_ok()`）**或** `is_admin()`。**所有工作人員都要 aal2**：aal1 的審核員沒有任何審核權限；admin 沒過 MFA 也不會因 admin 身分得到 moderator 權限 |
+| `my_roles()` | jsonb | `{"roles":["admin",…], "aal":"aal1", "admin_requires_mfa":true, "is_admin":false, "is_moderator":false}`；`roles` 是角色表原始內容（不論 MFA），判斷權限仍以 `is_admin`／`is_moderator` 為準；`admin_requires_mfa`（名稱沿用）＝工作人員（admin 與 moderator）是否需要 aal2。anon 不能呼叫 |
+
+### 5.4 審核、管理、匯入、帳號 RPC
+
+全部 SECURITY DEFINER；`admin_*` 不是 `is_admin()`（含沒過 aal2）一律 `42501`。找不到一律 `PT404`、狀態不允許一律 `PT409`（§5.7）。
+
+| 簽章 | 回傳 | 重點 |
+|---|---|---|
+| `approve_submission(p_id uuid, p_overrides jsonb default '{}')` | 核准：`{"status":"approved","submission_id","target_table","target_id","version","applied"}`；衝突：`{"status":"conflict","submission_id","target_table","target_id","base_version","current_version","diff":{"欄位":{"current","proposed"}}}` | aal2 的審核員或管理員；**不能核准自己的投稿**（`42501`，admin 也一樣）；只能核准 pending／needs_info（否則 `PT409`）；目標（或所屬場地）已變草稿／刪除 → `PT409`（請改用駁回）。`p_overrides` 可改白名單欄位，另可帶 `verification_level`（預設 community_reported；設成 `official_confirmed`／`staff_verified` **只限 admin**，否則 `42501`）與 `legal_basis`（只限 venues，否則 `22023`；**只限 admin**，否則 `42501`）。流程見 §6.6 |
+| `reject_submission(p_id uuid, p_note text)` | `{"status":"rejected","submission_id"}` | aal2 的審核員或管理員；不能駁回自己的投稿（`42501`）；只能駁回 pending／needs_info／conflict（否則 `PT409`）；找不到 `PT404` |
+| `admin_upsert_venue(payload jsonb)` | `{"id","short_id","version","district_code","district_source","needs_review","status","created"}` | `payload.id` 存在→更新，否則新增（可指定 id）；可帶 `version` 樂觀鎖（不符 `PT409`）；`lng`＋`lat` 必須同時給且在臺灣 1 km 內（`22023`）；只給 `district_code` 沒給 `district_source` → 視為 manual。新增需 `name`、`lng`、`lat`。允許鍵：id、version、lng、lat、name、aliases、venue_kind、legal_basis、parent_venue_id、address、location_method、location_accuracy_m、description、manager_org、contact_phone、website_url、social_url、status、merged_into_id、needs_review、is_demo、source_id、verification_level、verified_at、district_code、district_source、deleted_at、deleted_reason |
+| `admin_set_venue_location(p_venue_id uuid, p_lng double precision, p_lat double precision, p_method location_method default 'pin')` | `{"id","version","district_code","district_source","needs_review","lng","lat"}` | 臺灣 1 km 外 `22023`；找不到 `PT404`；`district_source = manual` 的場地不會改區 |
+| `admin_create_import_batch(p_entity_type text, p_source_id uuid default null, p_file_name text default null)` | 批次 uuid | entity_type ∈ venues／venue_sessions／stall_fee_plans（`22023`）；攤位費批次必須有來源（`22023`）；來源不存在 `PT404` |
+| `admin_import_rows(p_batch_id uuid, p_rows jsonb)` | integer（寫入列數） | 陣列 1–200 個元素（超過 `22023`）；元素格式見 §6.7；row_no 重複 `23505`；批次不存在 `PT404`；批次已 applied／failed `PT409` |
+| `admin_apply_import_batch(p_batch_id uuid, p_max_rows int default 200)` | `{"processed","applied","errors","remaining","batch_status"}` | 每次最多 200 列；單列錯誤記錄後略過；重複呼叫直到 `remaining = 0`；批次不存在 `PT404`、已完成 `PT409` |
+| `admin_get_import_batch(p_batch_id uuid, p_error_limit integer default 200)` | `{"id","entity_type","file_name","source_id","status","total_rows","applied_rows","error_rows","pending_rows","created_at","updated_at","errors":[{"row_no","action","match_venue_id","error"}]}` | errors 依列號、最多 500 筆 |
+| `admin_resolve_import_row(p_batch_id uuid, p_row_no integer, p_action import_action, p_match_venue_id uuid default null)` | `{"batch_id","row_no","action","match_venue_id","batch_status"}` | 清除該列 error；applied／failed 批次改回 applying；已處理的列 `PT409`；批次、列或場地不存在 `PT404`；`update` 只限 venues 批次且需場地 |
+| `admin_audit_log(p_table_name text default null, p_row_id uuid default null, p_submission_id uuid default null, p_limit integer default 50, p_before_id bigint default null)` | table(`id bigint, table_name text, row_id uuid, action text, diff jsonb, actor_id uuid, submission_id uuid, at timestamptz`) | id 由新到舊；limit 夾在 1–200；用 `p_before_id` 往前翻頁 |
+| `delete_my_account()` | `{"deleted":true,"anonymized_submissions","anonymized_reports","anonymized_photos","deleted_photos","pseudonymized_audit_rows"}` | 本人（未登入 `42501`）。見 §6.12 |
+
+### 5.5 輔助函式
+
+| 簽章 | 回傳 |
+|---|---|
+| `taipei_today()` | date（Asia/Taipei 今天） |
+| `normalize_zh(p_text text)` | text（§6.10；plpgsql、STRICT，null 回 null；輸入 > 10,000 字 `22023`） |
+| `gen_short_id()` | text（8 碼） |
+| `is_valid_recurrence(p_rule jsonb)` | boolean（§6.11） |
+| `freshness_of(p_verified_at timestamptz, p_fact_type text)` | text：fresh／aging／stale／historical；`verified_at` null → historical；找不到政策 → null |
+| `recruitment_effective_status(p_status recruitment_status, p_apply_window daterange, p_deadline_at timestamptz)` | recruitment_status（§6.5） |
+| `venue_operating_days_per_month(p_venue_id uuid)` | numeric 或 null（§6.3） |
+| `stall_fee_daily_estimate(p_plan_id uuid, OUT daily_estimate_min int, OUT daily_estimate_max int, OUT estimate_assumptions jsonb)` | §6.3 |
+| `venue_daily_fee_range(p_venue_id uuid, OUT daily_fee_min integer, OUT daily_fee_max integer, OUT has_commission boolean)` | 場地現行方案的估算範圍 |
+| `assert_text_array_param(p_name text, p_values text[])` | void；陣列 > 50 個值或任一值 > 64 字 → `22023`（公開 RPC 共用） |
+
+### 5.6 視圖（全部 `security_invoker = true`）
+
+**`v_venue_cards`**：場地卡片＋詳情頁（排除已刪除；anon 看不到草稿）。
+
+| 欄位群 | 欄位 |
+|---|---|
+| 識別 | `id`、`short_id`、`name`、`aliases`、`venue_kind`、`legal_basis`、`status`、`is_demo`、`needs_review` |
+| 行政區 | `district_code`、`district_name`、`county_code`、`county_name`、`county_short_name`、`is_outlying` |
+| 位置與聯絡 | `address`、`lng`、`lat`、`description`、`manager_org`、`contact_phone`、`website_url`、`social_url`、`parent_venue_id`、`merged_into_id`（後兩者只在目標是公開場地時才有值，否則 null） |
+| 可信度 | `verification_level`、`verified_at`、`freshness`（venue_core） |
+| 來源 | `source_id`、`source_title`、`source_kind`、`source_url`、`source_license`、`source_attribution` |
+| 時段 | `session_types text[]`（目前或未來有效時段的類型） |
+| 租金 | `rent_min`、`rent_max`、`rent_unit`、`fee_verified_at`、`fee_freshness`——取現行方案中**最多方案使用的租金單位**那一組的原始金額（**不是**每營業日估算）。**沒有 `has_commission`**：以本視圖為來源的卡片（鄉鎮市區清單、收藏）無法顯示「另有抽成」，只有 `find_venues` 的卡片能 |
+| 招商 | `recruitment_status`（實際狀態；多筆時優先序 open > always_open > not_announced > full > closed，再依 updated_at 新到舊） |
+| 版本 | `version`、`updated_at` |
+
+**`v_district_venue_counts`**：區域頁分類磚。`district_code`、`county_code`、`session_type text`、`venue_count integer`。只算 published、未刪除、目前或未來有效時段；只列 > 0 的組合；同一場地有多種時段會分別計入（區內總數改用 `v_district_venue_totals`；migration 010 的註解寫「以 `v_venue_cards` 計數」已過時）。**含 `legal_basis = 'unknown'`**（與 `v_venue_cards` 一致，與 `find_venues` 預設不同）。
+
+**`v_county_venue_counts`**：`county_code`、`venue_count integer`，22 列（每縣市一列，沒有場地也列出 0）。首頁地圖件數用。
+
+**`v_district_venue_totals`**：`district_code`、`county_code`、`venue_count integer`，368 列（0 也列出）。縣市頁、區域頁的區內總數（一個場地只算一次）。
+
+- 兩個計數視圖只算 published、未刪除場地，條件寫死（工作人員看到的數字也一樣）；含 `legal_basis = 'unknown'`。
+- **App 一律讀這些視圖計數**，不要把 `v_venue_cards` 的列拉回前端自己數（PostgREST `max_rows` ≤ 1000 會默默截斷）。
+
+**`v_stall_fee_plan_summary`**：攤位費方案摘要（排除已刪除方案與已刪除場地；含歷史方案）。
+
+| 欄位群 | 欄位 |
+|---|---|
+| 方案 | `plan_id`、`venue_id`、`plan_label`、`location_tier`、`goods_scope`、`stall_width_m`、`stall_depth_m`、`size_note`、`valid_during`、`is_current`（期間含今天）、`observed_at`、`note`、`version` |
+| 場地 | `venue_name`、`venue_short_id`、`is_demo`、`district_code`、`district_name`、`county_code`、`county_name` |
+| 可信度 | `verified_at`、`freshness`（stall_fee）、`verification_level`、`source_id`、`source_title` |
+| 租金 | `rent_min`、`rent_max`、`rent_unit` |
+| 另列項目 | `has_electricity_fee`、`has_water_fee`、`has_deposit`、`deposit_min`、`deposit_max`、`deposit_refundable`、`has_commission`、`commission_pct_min`、`commission_pct_max` |
+| 明細 | `components jsonb`（每項：id、component、amount_min、amount_max、pct_min、pct_max、unit、refundable、note） |
+| 估算 | `daily_estimate_min`、`daily_estimate_max`、`estimate_assumptions`（§6.3） |
+
+### 5.7 錯誤碼
+
+PostgREST v14 的 SQLSTATE→HTTP 對照中，`P0*`（P0001 除外）與 `55*` 都會變成 **500**，所以用戶端錯誤一律用自訂碼 **`PTxyz`**（xyz 就是 HTTP 狀態）。舊的 `P0002`、`55000` 已全部改成 `PT404`、`PT409`。
+
+| SQLSTATE | 意思 | PostgREST HTTP | App 分類（`src/lib/apiError.ts`） |
+|---|---|---|---|
+| `42501` | 權限不足：工作人員未過 aal2、anon 呼叫管理 RPC、**審核自己的投稿**、審核員設定高可信度／`legal_basis`、**讀不開放的欄位**（含 `select=*`） | 未登入 401／已登入 403 | forbidden |
+| `22023` | 參數錯誤：patch > 16 KB、座標不在臺灣、匯入 > 200 列、區判定失敗、`q` > 100 字、`normalize_zh` > 10,000 字、陣列 > 50 個值或值 > 64 字、代碼格式錯、投稿 patch 內的非 https 網址 | 400 | invalid_input |
+| `23502` | 必填為空（例：manual 區卻沒給 district_code） | 400 | invalid_input |
+| `23503` | 外鍵不存在 | 409 | conflict |
+| `23505` | 重複（收藏、待審投稿、縣市意願、row_no、同區同名場地、同一上傳者的重複照片） | 409 | conflict（縣市意願視為成功） |
+| `23514` | CHECK 不符（含非 https 網址、Storage 路徑格式、公開場地指向草稿） | 400 | invalid_input |
+| `23P01` | 攤位費期間重疊（EXCLUDE） | 400 | invalid_input |
+| `PT404` | 找不到：投稿、場地、匯入批次／列、資料來源；**投稿目標不存在、草稿或已刪除**（三者訊息相同，不能拿來探測草稿） | 404 | not_found |
+| `PT409` | 版本衝突（樂觀鎖）、狀態不允許此操作（已審核的投稿、已完成的批次、已處理的列、目標已變草稿／刪除、尚未開始的時段／方案不能 close） | 409 | conflict |
+| `PT429` | 限流：投稿（每小時、每天、每人待審 5 筆、全站待審 500 筆）、檢舉、照片、縣市意願天花板 | 429 | rate_limited |
+
+> **App 判斷錯誤先看回應 body 的 `code`，再看 HTTP 狀態**（`classifyApiError`）。只重試網路錯誤與 5xx（TanStack Query 最多 3 次、上限 30 秒；supabase-js 內建重試已關閉）；`PT429`、`PT404`、`PT409` 與其他 4xx 不重試。舊碼 `P0002`／`55000` 仍被歸為不重試的用戶端錯誤（相容用）。限流一律顯示「操作太頻繁，請稍後再試」（畫面可依情境改寫）。
+
+### 5.8 App 端呼叫守則（Claude Code 實作時）
+
+- [ ] 欄位明列；空間查詢只走 RPC；分頁用 `p_limit`／`p_offset`。
+- [ ] 座標送出前四捨五入到小數 3 位（[ADR-0006](./adr/0006-offline-cache-and-request-control.md)）。
+- [ ] 權限只用 `rpc('my_roles')` 判斷 UI（`private.user_roles` 讀不到）；真正的擋在 RLS／RPC。
+- [ ] `county_interest` 用一般 insert；`23505` 當成功。
+- [ ] 投稿／版本衝突：update／close 一定帶 `base_version`＝讀到的 `version`。
+- [ ] 錯誤看 `code`（`src/lib/apiError.ts`）：`PT429` 顯示「操作太頻繁，請稍後再試」、不要自動重送；`PT409` 提示重新載入；`PT404` 顯示「找不到（可能已下架）」。
+- [ ] 計數讀 `v_county_venue_counts`／`v_district_venue_totals`／`v_district_venue_counts`，不拉場地列回前端數。
+- [ ] 公開 RPC 輸入先在前端夾住：`search_places` 的 `q` 去空白並截到 100 字、`venues_in_bbox` 的 `p_limit` ≤ 300、陣列 ≤ 50 個值。
+- [ ] 不用 `select('*')`、不用不帶欄位的 `.insert().select()`／`upsert`（欄位層級授權會回 401／403）。
+
+---
+
+## 6. 關鍵規則
+
+### 6.1 行政區自動判定（trigger `t10_assign_district`）
+
+```mermaid
+flowchart TD
+  A["寫入 venues<br/>新增，或改 location／district_source／district_code"] --> B{"district_source = manual？"}
+  B -->|是| M["保留人工指定的區<br/>沒給 district_code → 23502"]
+  B -->|否| C{"座標落在某區界內？<br/>ST_Covers"}
+  C -->|是| AUTO["district_source = auto"]
+  C -->|否| D{"500 公尺內有區界？"}
+  D -->|是| N["取最近的區<br/>district_source = nearest<br/>needs_review = true"]
+  D -->|否| E["拒絕 22023<br/>請確認位置或改人工指定"]
+```
+
+- trigger 是 SECURITY DEFINER（呼叫者沒有 private 權限也能讀邊界）；改回 INVOKER 時管理員直接寫入會 permission denied（mutation 測試 M18 會抓到）。
+- 要讓 manual 場地重新自動判定：`admin_upsert_venue` 帶 `"district_source":"auto"`。
+
+### 6.2 臺灣範圍檢查 `private.point_in_taiwan(lng, lat, 1000)`
+
+- 先粗框（經度 118.0–122.5、緯度 21.5–26.5），再判斷是否在**任一縣市邊界 1 公里內**（private 邊界）。
+- 用在：投稿 patch 的 lng／lat、`admin_upsert_venue`、`admin_set_venue_location`、venues 匯入列。`venues.location` 另有粗框 CHECK 當後備。
+- 邊界是簡化版：被簡化掉的極小島礁可能被誤擋（待確認，§12）。
+
+### 6.3 攤位費「每營業日估算」
+
+**每月營業日**（`venue_operating_days_per_month`，只看**目前有效**、未刪除的時段，取聯集）：
+
+| 規則 | 換算 |
+|---|---|
+| weekly、daily（扣除 except_byday） | 不重複營業星期數 × 365.25 ÷ 7 ÷ 12（每個星期幾約 4.35 天／月） |
+| lunar_monthly | 不重複農曆日數直接加（初一、十五 → 2 天／月） |
+| irregular | 不計 |
+| 全部無法推算 | null |
+
+**公式**：每日估算 ＝ Σ（`per_operating_day` 金額）＋ Σ（換算成月費的金額）÷ 每月營業日；min 用 `amount_min`、max 用 `amount_max`（null 視同 min），四捨五入成整數。
+
+| 換算成月費 | 係數 |
+|---|---|
+| `per_calendar_day` | × 365.25 ÷ 12（≈ 30.44） |
+| `per_week` | × 365.25 ÷ 7 ÷ 12（≈ 4.35） |
+| `per_month` | × 1 |
+| `per_quarter` | × 1/3 |
+| `per_year` | × 1/12 |
+
+| 納入 | 排除（列在 `excluded_components` 並附原因） |
+|---|---|
+| `rent`、`management`、`cleaning`、`association_dues`、`electricity`、`water`，且為金額型、單位是上表或 `per_operating_day` | 抽成（百分比）、押金、報名費、抽籤費、`per_event`、`one_time`、`per_kwh`、`per_lamp`（依用量） |
+
+- 估算為 null 的兩種情況：沒有可換算的定期費用；或需要每月營業日但推算不出（`reason` 說明）。
+- `estimate_assumptions` 鍵：`operating_days_per_month`、`days_basis`（`venue_sessions`）、`month_days`（30.4375）、`formula`、`included_components`、`excluded_components`、`reason`。App「怎麼算的？」直接顯示它（[APP_SPEC §4.4](./APP_SPEC.md)）。
+- 示意資料實算（測試 60 鎖定）：北屯假日市集月租 6,000–9,000、週六日 → 每月約 8.70 天 → **690–1,035／營業日**；東區市場月租 4,500–6,000＋管理 600＋清潔 300、週二到週日 → **207–264**；北區夜市日租 800–1,200＋清潔 50 → **850–1,250**。
+- ⚠ 抽成方案若另有固定費用（例：清潔費 100／日），估算只算固定費用，會偏低並可能通過 `p_max_daily_fee` 篩選；UI 必須同時顯示 `has_commission`。
+
+### 6.4 新鮮度政策（`freshness_policies`，seed 02）
+
+| fact_type | 近期 fresh | 老化 aging | 可能過時 stale | 歷史 historical |
+|---|---|---|---|---|
+| `venue_core` 場地本體 | < 365 天 | 365–729 | 730–1094 | ≥ 1095 |
+| `venue_session` 營業時段 | < 90 | 90–179 | 180–364 | ≥ 365 |
+| `stall_fee` 攤位費 | < 30 | 30–89 | 90–179 | ≥ 180 |
+| `recruitment` 招商 | < 14 | 14–29 | 30–89 | ≥ 90 |
+
+- 依「距 `verified_at` 多久」即時計算；`verified_at` 為 null → historical。
+- 前端 `src/lib/freshness.ts` 用同一組數字；改門檻＝改 seed 02＋改前端＋改測試，同一個 PR（[APP_SPEC §5.3](./APP_SPEC.md)）。
+- UI 對應（[APP_SPEC §5.4](./APP_SPEC.md)）：stale／historical 一律顯示「資料可能過時」。
+
+### 6.5 招商「實際狀態」
+
+`recruitment_effective_status(status, apply_window, deadline_at)`：
+
+- `status = 'open'` **且**（`deadline_at <= now()` **或** `apply_window` 有上界且上界 ≤ `taipei_today()`）→ 回 `closed`。
+- 其他狀態原樣回傳。daterange 上界不含：`[2026-11-15,2026-12-31)` 最後一天是 12/30，12/31 起視為截止。
+- `v_venue_cards.recruitment_status`、`find_venues`（回傳欄與 `p_recruiting_only`）都用實際狀態；`recruitments.status` 欄位本身不改寫。
+- 詳情頁直接讀 `recruitments` 原始列，前端用**同一條規則**算實際狀態（`src/lib/recruitment.ts` 的 `effectiveRecruitmentStatus`），已過截止就顯示「已截止」＋一句說明（[APP_SPEC §4.4](./APP_SPEC.md)），與清單卡片一致。
+
+### 6.6 投稿流程
+
+```mermaid
+stateDiagram-v2
+  [*] --> pending: 送出（trigger 檢查）
+  pending --> approved: 核准且版本相符
+  needs_info --> approved: 核准且版本相符
+  pending --> conflict: 核准時版本不符
+  needs_info --> conflict: 同上
+  pending --> rejected: reject_submission
+  needs_info --> rejected: reject_submission
+  conflict --> rejected: reject_submission
+  pending --> needs_info: 審核員改狀態
+  conflict --> needs_info: 審核員改狀態
+  pending --> superseded: 審核員改狀態
+  conflict --> superseded: 審核員改狀態
+```
+
+**送出時（BEFORE INSERT trigger，依序）**
+
+1. 伺服器決定的欄位一律覆寫：`submitter_id = auth.uid()`、`status = pending`、審核欄位清空、`created_at = now()`。
+2. `pg_column_size(patch) ≤ 16 KB`，否則 `22023`。
+3. `create` 不可有 `target_id`；其他 op 必須有；**目標（子表看所屬場地；子表新增看 patch 的 `venue_id`）必須是公開場地**（`private.submission_target_visible`）——不存在、草稿、已刪除一律回**同一個** `PT404` 訊息（不能拿投稿探測草稿）；`update`／`close` 必須有 `base_version`；`update` 的 patch 不可為空。
+4. patch 檢查（`private.check_submission_patch`）：只准白名單欄位；修改時不能改 `venue_id`；新增必填（venues：name、venue_kind、lng、lat；venue_sessions：venue_id、session_type、recurrence；stall_fee_plans：venue_id、plan_label；recruitments：venue_id、status）；以目標表型別試解析；recurrence 合法；lng／lat 成對、為數字、在臺灣 1 km 內；網址欄位（`website_url`、`social_url`、`apply_url`）只收 `https://`（否則 `22023`）；venues 的 status 只能改成 published／temporarily_closed／permanently_closed；components 為物件陣列、鍵限 component、amount_min、amount_max、pct_min、pct_max、unit、refundable、note。
+5. 限流（只對 API 登入者；SQL／系統寫入 `auth.uid()` 為 null 不受限）：先取該使用者的 advisory lock 再計數 → 1 小時內 ≥ **10** 筆、或 24 小時內 ≥ **30** 筆（不論狀態）、或**自己待審已有 5 筆** → `PT429`；再取全站一把鎖 → 全站待審 ≥ **500** 筆 → `PT429`（緊急煞車）。有鎖，併發請求不能一起超過上限。上限在 `app_settings.submission_limits`（`per_hour`、`per_day`、`max_pending_per_user`、`max_pending`）。
+6. `dedupe_key = md5(target_table ‖ target_id ‖ op ‖ patch)`；同人同內容已在待審 → `23505`。
+
+**核准時（`approve_submission`）**
+
+1. 要求 aal2 的審核員或管理員 → 鎖投稿列（找不到 `PT404`）→ **投稿者是自己就拒絕（`42501`，admin 也一樣）** → 狀態須為 pending／needs_info（否則 `PT409`）→ 合併 `p_overrides`（可信度設 `official_confirmed`／`staff_verified` 或設 `legal_basis` **只限 admin**，否則 `42501`）→ 再跑一次 patch 檢查 → 目標（或所屬場地）必須仍公開，否則 `PT409`（請改用駁回）→ 設 `app.submission_id`（稽核會記錄是哪筆投稿）。
+2. `report_error`：只標 approved（`applied = false`），實際修正由管理員另做。
+3. `create`：自動建一筆 `data_sources`（kind `user_submission`、title「使用者投稿」、url＝evidence_url、license `fact_only`；**`note`、`created_by` 留空**，投稿 id 與審核員只在稽核紀錄）；venues 預設 `status = published`、`location_method = pin`；寫入 `source_id`、`verification_level`、`verified_at = now()`；沒指定 `legal_basis` 時為 unknown（`find_venues` 預設看不到）。
+4. `update`／`close`：`select … for update` 鎖目標列；`base_version` 不符（或核准瞬間目標剛被刪）→ 投稿標 `conflict`、回傳 diff，**不套用**。相符才套用（version +1、稽核由 trigger 處理）並設 `verification_level`、`verified_at = now()`。
+5. `close` 的意思：venues → status 改 temporarily_closed／permanently_closed（預設後者）；recruitments → status closed；時段／方案 → `valid_during` 上界設為今天（尚未開始的不能 close，`PT409`）。
+6. `conflict` 的投稿不能再核准（`PT409`）：審核員依 diff 手動修正後標 `superseded`，或駁回。
+7. 審核員也能直接改狀態（只限 `status`、`review_note`，不能改自己的投稿）；`reviewer_id`／`reviewed_at` 一律由 trigger 填入，API 無法偽造。
+
+> 營運上待審 > 50 筆就暫停收件（[APP_SPEC §4.8.2](./APP_SPEC.md)）；資料庫目前只有「每人待審 5 筆」與「全站待審 500 筆」兩個硬上限，軟上限的設定鍵見 §11.2（建議，P1b）。
+
+### 6.7 匯入流程（CSV → staging → 套用）
+
+```
+admin_create_import_batch → admin_import_rows（每次 ≤ 200 列，可多次）
+  → admin_apply_import_batch（每次 ≤ 200 列，重複到 remaining = 0）
+  → admin_get_import_batch（看錯誤列）→ admin_resolve_import_row → 再 apply
+```
+
+**`p_rows` 元素格式**（其他鍵 → `22023`）
+
+```json
+{"raw": {"name": "…", "lng": 120.68, "lat": 24.15},
+ "row_no": 12, "source_crs": 3826, "raw_x": 217000.1, "raw_y": 2669000.2,
+ "action": "insert", "match_venue_id": null}
+```
+
+- `raw` 必填（已對應成英文欄位名的物件；`_` 開頭的鍵會被忽略）；沒給 `row_no` 就接在目前最大列號之後。
+
+**raw 可用鍵**
+
+| 批次 | 鍵 |
+|---|---|
+| venues | name、aliases（陣列，或以 `,` `、` `;` `；` `，` 分隔的字串）、venue_kind、legal_basis、parent_venue_id、address、description、manager_org、contact_phone、website_url、social_url、status、verification_level、verified_at、location_accuracy_m、district_code（給了就是 manual）、lng、lat |
+| venue_sessions | venue_id 或 venue_short_id、session_type、recurrence（物件或 JSON 字串）、opens_at、closes_at、closes_next_day、valid_during、note、verification_level、verified_at |
+| stall_fee_plans | venue_id 或 venue_short_id、plan_label、location_tier、goods_scope、stall_width_m、stall_depth_m、size_note、valid_during、observed_at、verified_at、verification_level、note、components（陣列） |
+
+**座標系統**（伺服器端 `ST_Transform` → 4326；優先用 `raw_x`／`raw_y`＋`source_crs`，其次 `raw.lng`／`raw.lat`）
+
+| source_crs | 名稱 |
+|---|---|
+| 4326 | WGS84 經緯度（預設） |
+| 3824 | TWD97 經緯度 |
+| 3826 | TWD97 TM2 121°（臺灣本島） |
+| 3825 | TWD97 TM2 119°（澎湖、金門、馬祖） |
+| 3828 | TWD67 TM2 121° |
+| 3827 | TWD67 TM2 119° |
+
+**規則**
+
+- venues 新增：缺 name 或座標 → 錯誤列；座標不在臺灣 1 km 內 → 錯誤列（提示檢查 source_crs）；**150 公尺內同名（normalize 後）→ 不新增**，記 `match_venue_id`＋錯誤說明，由管理員改成 update 或 skip。
+- 匯入場地：`location_method = import`、`source_id` = 批次來源；沒給 status 就是 **draft**、沒給驗證等級就是 unverified（人工確認後才發佈）。
+- venue_sessions／stall_fee_plans 只支援 insert；攤位費批次必須有來源。
+- 單列錯誤記在 `error`（最多 500 字）並略過，不影響其他列。
+- 批次狀態：還有未處理列 → applying；全部處理完且 0 列成功、有錯誤 → failed；其他 → applied。
+- App 端負責：只收 CSV UTF-8、擋 Big5、預覽、匯出錯誤列時對 `= + - @` 開頭加 `'`（[APP_SPEC §4.10](./APP_SPEC.md)）。
+
+### 6.8 稽核（`private.audit_log`）
+
+- AFTER trigger `t99_audit` 掛在（insert／update／delete）：`venues`、`venue_sessions`、`venue_closures`、`venue_goods`、`stall_fee_plans`、`stall_fee_components`、`recruitments`、`photos`、`data_sources`、`goods_categories`、`freshness_policies`；`submissions`、`content_reports` 只稽核 **update**（狀態變更，只記 diff）。
+- **只存差異**：insert → `{"欄位":{"new":值}}`（略過 null）；update → `{"欄位":{"old":…,"new":…}}`（只列有變的）；delete → `{"欄位":{"old":值}}`。忽略 `updated_at`、`search_norm`；沒有實際變更的 update 不記。
+- **空間欄位只存雜湊**：`"md5:<32 碼>"`（venues.location）。
+- `actor_id = auth.uid()`（在 Dashboard SQL Editor 直接改表時為 null → 日常維護優先用 App 管理模式）；`submission_id` 來自核准投稿時設定的 `app.submission_id`。
+- 只有管理員能讀，經 `admin_audit_log()`。
+- 不稽核：`favorites`、`county_interest`、投稿與檢舉的新增（量大且只是使用者輸入）、`private.*`（只能 SQL 或 RPC 寫）。
+- 刪帳號時稽核紀錄不刪，但其中的使用者 uuid 會被假名化（§6.12）。
+
+### 6.9 權限與系統設定
+
+| 角色 | 怎麼成為 | 能做什麼 |
+|---|---|---|
+| anon | 沒登入（App P1 一般使用者） | 讀公開資料、呼叫查詢 RPC、`healthcheck`、登記縣市意願 |
+| authenticated | 登入（P1b 起一般使用者） | 上面全部＋自己的收藏、投稿、檢舉、照片上傳、刪帳號 |
+| moderator | `private.user_roles` 有 moderator 列 **且 JWT `aal = 'aal2'`**，或已過 aal2 的 admin | 讀全部事實（含草稿）、審核**別人的**投稿、處理檢舉；不能設高可信度或 `legal_basis` |
+| admin | user_roles 有 admin 列 **且** JWT `aal = 'aal2'` | 全部寫入、管理 RPC、匯入、稽核、讀縣市意願；核准時可設高可信度與 `legal_basis`；**也不能審核自己的投稿** |
+
+`private.app_settings`（只能 SQL 改；格式錯或缺少時用程式內安全預設）：
+
+| key | 預設值 | 說明 |
+|---|---|---|
+| `admin_require_mfa` | `true` | 名稱沿用，但適用**全部工作人員**（admin 與 moderator）；只有明確 JSON `false` 才關閉；緊急用、用完立刻改回 |
+| `submission_limits` | `{"per_hour":10,"per_day":30,"max_pending":500,"max_pending_per_user":5}` | §6.6 |
+| `county_interest_limits` | `{"per_county_per_10min":10000}` | 安全天花板，不是正常限流（§3.11） |
+| `report_limits` | `{"per_hour":10,"per_day":30}` | §3.10 |
+| `photo_limits` | `{"per_day":20,"max_pending_objects":50}` | §3.12 |
+
+- **絕不讀 `user_metadata`** 判斷權限（[ADR-0004](./adr/0004-auth-and-roles.md)）。
+- 第一位管理員：SQL 插入 `private.user_roles`＋在 App（supabase-js）完成 TOTP 註冊，步驟見 [supabase/README.md §4](../supabase/README.md)。
+
+### 6.10 搜尋正規化 `normalize_zh`
+
+NFKC（全形轉半形）→ 轉小寫 → 異體字 臺→台、峯→峰、舘→館 → 移除空白與常見標點（清單見 [migration 001](../supabase/migrations/20261130000001_extensions_helpers.sql) 註解）。前端 `src/lib/normalizeZh.ts` **必須逐條一致**，兩邊各有測試。函式是 plpgsql，anon 可直接呼叫，所以輸入上限 10,000 字（`22023`），避免超長字串耗 CPU。
+
+### 6.11 營業規則 `recurrence`（只允許四種，不得有多餘鍵）
+
+| 格式 | 範例 | 規則 |
+|---|---|---|
+| 每週 | `{"kind":"weekly","byday":[2,4,6]}` | ISO 1–7，至少 1 個、不重複 |
+| 每天（可排除） | `{"kind":"daily"}`、`{"kind":"daily","except_byday":[1]}` | except_byday 可空、不可 7 天全排除 |
+| 農曆每月 | `{"kind":"lunar_monthly","days":[1,15]}` | 農曆日 1–30，至少 1 個、不重複 |
+| 不定期 | `{"kind":"irregular","note":"依商圈活動公告"}` | note 為非空字串 |
+
+P1 沒有農曆對照表：App 對農曆、不定期時段**不判斷**「營業中」，`find_venues` 星期篩選也不納入。
+
+### 6.12 刪除帳號 `delete_my_account()`
+
+App Store 5.1.1(v)。以使用者本人的 JWT 呼叫，**同一個交易內**完成：
+
+| 動作 | 對象 |
+|---|---|
+| 刪除 | `profiles`、`favorites`、自己的 `user_roles`、**`auth.users` 帳號本身**、自己**未公開**（pending／rejected）的照片列 |
+| 匿名化保留（設 null） | 投稿 `submitter_id`、檢舉 `reporter_id`、已公開照片 `uploader_id` |
+| 清除工作人員歸屬（設 null） | 投稿 `reviewer_id`、檢舉 `handled_by`、`data_sources`／`venues`／`venue_sessions`／`venue_closures`／`stall_fee_plans`／`recruitments` 的 `created_by`、`private.import_batches.uploaded_by`、`private.user_roles.granted_by`（清 `created_by` 不跳版本號，不會讓待審投稿變成衝突） |
+| 假名化 | `private.audit_log` 的 `actor_id` 與 diff 內出現的此 uuid（`uploader_id`、`submitter_id`、`storage_path` 資料夾名…）一律換成 `private.deleted_user_id()` ＝ `00000000-0000-0000-0000-00000000dead` |
+
+- **Storage 實體檔不能用 SQL 刪**（`photos-pending/<uid>/…`）。P1b Edge Function `delete-account` 的順序（[ADR-0004](./adr/0004-auth-and-roles.md) §4）：驗證 JWT → 經 Storage API 刪該使用者的檔案 → 撤銷 Apple token → 以使用者 JWT 呼叫本函式（**它已刪除 `auth.users`**）→ **不要再呼叫 `auth.admin.deleteUser`**（若仍呼叫，「找不到使用者」要當成功）。前兩步任一失敗就中止，帳號保留，可重試。
+
+---
+
+## 7. 權限矩陣
+
+讀＝SELECT；寫＝INSERT／UPDATE／DELETE。「公開列」＝未刪除且場地非草稿。**審核員與管理員都必須過 aal2**；未過 aal2 時權限等同一般登入者。「讀」一律只到 §7.1 開放的欄位。
+
+| 物件 | anon | 登入者 | 審核員（aal2） | 管理員（aal2） |
+|---|---|---|---|---|
+| counties、districts | 讀 | 讀 | 讀 | 讀（寫只能 SQL） |
+| data_sources、freshness_policies、goods_categories | 讀 | 讀 | 讀 | 讀寫 |
+| submission_field_whitelist | 讀 | 讀 | 讀 | 讀（寫只能 SQL） |
+| venues、venue_sessions、stall_fee_plans、stall_fee_components、recruitments | 讀公開列 | 讀公開列 | 讀全部列 | 讀寫 |
+| venue_closures、venue_goods | 讀公開列 | 讀公開列 | 讀公開列 | 讀寫 |
+| v_venue_cards、v_stall_fee_plan_summary | 讀（依底層 RLS） | 同 | 同（看得到草稿） | 同 |
+| v_county_venue_counts、v_district_venue_totals、v_district_venue_counts | 讀（只算 published） | 同 | 同（數字相同） | 同 |
+| profiles | ✕ | 讀自己；改自己暱稱 | 同登入者 | 讀全部 |
+| favorites | ✕ | 自己的讀、增、刪 | 同 | 同 |
+| submissions | ✕ | 新增；讀自己的 | 讀全部；改**別人的**狀態（限定轉換） | 同審核員 |
+| content_reports | ✕ | 新增（限流）；讀自己的 | 讀全部；改 `status` | 同審核員 |
+| photos | 讀公開條件者 | 讀公開＋自己的；新增待審（限流） | 讀全部 | 讀寫 |
+| county_interest | 新增 | 新增 | 新增 | 新增＋讀 |
+| Storage `photos-pending` | ✕ | 自己資料夾寫（≤ 50 檔）、讀、刪 | ✕ | 讀、刪全部 |
+| Storage `photos-public`（經 API） | 只讀對應公開照片列的檔案 | 同 anon | 同 anon | 讀寫刪 |
+| Storage `photos-public`（`/object/public` 網址） | **不經 RLS，知道網址就能下載**（§3.12） | 同 | 同 | 同 |
+| `private.*` | ✕ | ✕ | ✕ | 只能經 RPC（user_roles、app_settings 只能 SQL） |
+| 查詢 RPC、`healthcheck`、輔助函式 | ✓ | ✓ | ✓ | ✓ |
+| `my_roles` | ✕ | ✓ | ✓ | ✓ |
+| `approve_submission`／`reject_submission` | ✕ | 42501 | ✓（自己的投稿 42501；高可信度／`legal_basis` 覆寫 42501） | ✓（自己的投稿 42501） |
+| `admin_*` | ✕ | 42501 | 42501 | ✓ |
+| `delete_my_account` | ✕ | ✓（本人） | ✓ | ✓ |
+
+| 伺服器端身分 | 權限 |
+|---|---|
+| `service_role`（只在伺服器、永不進前端） | public 全部表 ALL（繞過 RLS 與欄位授權）；**private 沒有任何權限**；可呼叫管理 RPC（但 `is_admin()` 看 JWT，service_role 沒有 user 身分會被拒） |
+| `postgres`（Dashboard SQL Editor／psql） | 全部；改表時稽核 actor 為 null |
+
+### 7.1 欄位層級授權（[012](../supabase/migrations/20261130000012_grants.sql)）
+
+整張表 SELECT 只給沒有內部欄位的表：`counties`、`districts`、`freshness_policies`、`goods_categories`、`submission_field_whitelist`、`venue_goods`、`stall_fee_components`，以及全部 5 個視圖。其他表只授權欄位清單：
+
+| 表 | anon／authenticated **讀不到**的欄位 | 刻意公開的說明欄位 |
+|---|---|---|
+| `venues` | `created_by`、`deleted_reason` | — |
+| `venue_sessions`、`stall_fee_plans`、`recruitments` | `created_by`、`deleted_reason` | `venue_sessions.note`、`stall_fee_plans.note` |
+| `venue_closures` | `created_by` | `note`（例：春節休市） |
+| `stall_fee_components` | — | `note` |
+| `data_sources` | `note`（內部備註）、`created_by` | — |
+| `submissions`（只有 authenticated） | `reviewer_id`、`dedupe_key` | 審核結果看 `status`／`review_note`／`reviewed_at` |
+| `content_reports`（只有 authenticated） | `handled_by` | 處理結果看 `status`／`handled_at` |
+| `photos` | `uploader_id`、`sha256`、`exif_stripped`、`bytes`、`created_at`；anon 另外讀不到 `moderation_status` 與人物同意欄 | — |
+| `profiles` | anon 全部；authenticated 只有 `id`、`display_name` | — |
+
+- 寫入欄位也有清單：投稿只能寫 `target_table`、`target_id`、`op`、`base_version`、`patch`、`evidence_url`、`note`；審核員只能改 `status`、`review_note`；檢舉只能寫 `venue_id`、`reason`、`detail`，審核員只能改 `status`；照片新增不能寫 `sha256`。
+- 目的：不能從公開資料辨認工作人員（`created_by`、`reviewer_id`）、讀內部備註，或把使用者和「何時在哪個場地」連起來（照片上傳者）。
+- **admin 經 API 也讀不到這些欄位**（同一個 authenticated 角色）；追查用 `admin_audit_log()` 或 SQL Editor（§12）。
+- 新增欄位預設**不開放**；要公開必須在新 migration 補 `grant select (欄位)`，並更新 `supabase/tests/42_column_privacy.sql`（它逐一驗證 App 用到的欄位清單，含嵌入資源）。
+
+---
+
+## 8. Seed（種子資料）
+
+| 檔案 | 內容 | 正式環境 |
+|---|---|---|
+| [`01_admin_areas.sql`](../supabase/seed/01_admin_areas.sql) | 縣市 22、鄉鎮市區 368（臺中 29）、private 邊界 390 筆；最後以 `ST_PointOnSurface` 更新代表點。由 `npm run map:build` 產生，**禁止手改**；約 0.9 MB | ✅ 載入 |
+| [`02_reference_data.sql`](../supabase/seed/02_reference_data.sql) | 商品分類 24（9 大類＋15 子類）、新鮮度政策 4、離島分組 19 區、縣市舊名別名、投稿白名單 44 | ✅ 載入 |
+| [`03_demo_taichung.sql`](../supabase/seed/03_demo_taichung.sql) | 臺中**示意**資料：來源 1、場地 9（`tcdemo01`–`09`，名稱前綴「【示意】」、`is_demo = true`）、時段 12、休市 1、攤位費方案 12（含 1 個歷史方案）、組成 27、招商 7（各種狀態）、場地類別 25；`tcdemo06` 豐原廟口刻意 `legal_basis = unknown` | ⛔ **禁止** |
+
+- 載入順序 01 → 02（→ 03 只限本機／開發）。三個檔都可重複執行（`on conflict`／冪等 update；實測重載筆數不變）。
+- **不要用 `supabase db push --include-seed`**（可能把 03 灌進正式環境）；用 psql 逐檔載入（[supabase/README.md §3](../supabase/README.md)）。
+- 03 的防呆有兩層：① **必須明確開旗標**：沒有 `app.allow_demo_seed = on` 直接報錯中止（全新正式庫還沒有場地，只看資料擋不住）；② 已有任何非示意場地也中止。開發庫載入方式：
+  ```bash
+  PGOPTIONS="-c app.allow_demo_seed=on" psql "$DEV_DB_URL" -v ON_ERROR_STOP=1 -f supabase/seed/03_demo_taichung.sql
+  ```
+  `scripts/db/test-local.sh` 只對 `03_demo*` 加這個旗標，並先確認「沒有旗標時會被拒絕」（防呆失效＝測試失敗）。正式環境**永遠不要**帶這個旗標連線。
+- 開發環境上線前清除示意資料：
+  ```sql
+  delete from public.venues where is_demo;   -- 子表 on delete cascade
+  delete from public.data_sources where id = 'de000000-0000-4000-a000-000000000001';
+  ```
+- 上線驗收：`select count(*) from venues where is_demo;` = 0（[ROADMAP](./ROADMAP.md) P1「上線前清除示意資料」）。
+
+---
+
+## 9. 測試
+
+**執行**
+
+```bash
+PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
+```
+
+`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`。13 個測試檔，約 5.5 秒。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
+
+**各檔涵蓋**（assert／預期錯誤 數量，約略）
+
+| 檔案 | 涵蓋 | assert／錯誤案例 |
+|---|---|---|
+| `10_helpers_schema.sql` | `vltest` 輔助函式（最先跑，含 `holds_advisory_lock`）；22／368／29、離島 19；**沒有未開 RLS 的表、每張表都有 policy、視圖皆 security_invoker、函式皆固定 search_path**；RPC 存在與 execute 權限；private 表不在 public | 96／1 |
+| `15_private_schema.sql` | anon／authenticated 對 private 每張表、序列、函式都沒權限；public 沒有 boundary；`healthcheck` anon 可呼叫；app_settings；county_interest（只寫不讀、重複、格式、縣市鎖、10,000 天花板、假 hash 灌不掉真實登記） | 44／13 |
+| `20_functions_search.sql` | `normalize_zh`（含 10,000 字上限）、`is_valid_recurrence`、`gen_short_id`、`freshness_of`；`search_places`（q ≤ 100 字、代碼格式）、`venues_in_bbox`（p_limit ≤ 300、陣列上限）、`venues_nearby`（anon） | 84／6 |
+| `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
+| `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |
+| `42_column_privacy.sql` | 內部欄位對 anon／登入者一律 `42501`、`select *` 也 `42501`；**App 實際用到的欄位清單（含嵌入）都能讀**；profiles 不可列舉；視圖不輸出內部欄位；`v_venue_cards` 不輸出指向草稿的 id；兩個計數視圖的數字與排除條件 | 36／15 |
+| `45_admin_mfa.sql` | admin 與 moderator 在 aal1 都沒有權限（管理 RPC、直接寫表、審核、讀草稿）；aal2 才有；`admin_require_mfa = false` 緊急開關兩者都適用 | 22／14 |
+| `50_submissions.sql` | 強制欄位、白名單、型別、去重、16 KB、https 證據連結 ≤ 2,048、臺灣範圍、目標須公開（5 種探測都回同一個 `PT404`）、10／30 限流、每人待審 5、500 待審上限、鎖、核准（套用、version +1、稽核、衝突 diff）、不能審自己的、override 只限 admin、`reviewer_id` 由 trigger 寫入、駁回、新增場地投稿 | 71／50 |
+| `55_abuse_limits.sql` | 檢舉 10／30 限流、照片 20／天、photos-pending 50 檔上限；單次大量寫入被擋；每個限流都先取鎖 | 6／8 |
+| `60_fees.sql` | EXCLUDE 不重疊、組成 CHECK、`v_stall_fee_plan_summary`（租金、押金與抽成另列、每日估算數字、歷史方案、時段不規則 → null） | 25／9 |
+| `70_import.sql` | 非 admin 全擋；≤ 200 列；3826 → 4326；錯誤列略過；150 m 同名重複候選；臺灣範圍；resolve 後再套用；時段與攤位費匯入；`PT404`／`PT409` | 52／24 |
+| `80_account.sql` | `delete_my_account`：刪 profile、收藏、角色、帳號、未公開照片；投稿／檢舉／已公開照片匿名化；清工作人員歸屬；稽核假名化；不影響他人 | 34／2 |
+| `90_find_venues.sql` | 簽章與回傳欄位、預設排除 unknown、星期（含 except_byday）、類型×星期同一時段、農曆不算、半徑與排序、費用上限、類別大小類、招商實際狀態與優先序、行政區、limit 50 與分頁、陣列與代碼上限、參數錯誤 | 78／12 |
+
+**寫法**：每個檔用 `begin; … rollback;` 互不影響；切身分用 `select vltest.set_claims(<uuid>, 'aal2'); set local role authenticated;`（admin 與 moderator 一定要 aal2），匿名用 `set local role anon`；預期錯誤用 `vltest.expect_error(sql, sqlstate, 說明)`；併發限流的鎖用 `vltest.holds_advisory_lock('鎖名')` 檢查。每支 RPC 至少一個成功案例＋一個拒絕案例。範例見 [supabase/README.md §5](../supabase/README.md)。
+
+**Mutation 檢查（測試品質抽查，2026-11-30）**
+
+- 第一輪：故意改壞 33 處（private 隔離、MFA、投稿限流、照片同意、行政區判定、`find_venues` 各篩選、匯入上限），全部被抓到。
+- 安全強化輪：每個修正各「改回去」一次，共 **49 處、49／49 全部被抓到**（另以真實平行連線重現併發競態：縣市意願天花板設 100 時 3×100 筆只成功 100 筆；每人待審上限 1 時兩人同時送只成功 1 筆）。
+
+| 範圍（安全強化輪） | 改壞的內容 | 抓到的測試 |
+|---|---|---|
+| 欄位隱私 | data_sources 整表 SELECT、`created_by`／`reviewer_id`／`deleted_reason`／`uploader_id` 開放、核准又把投稿 id 寫進來源、`sha256` 全域 unique、App 可寫 `sha256`、核准照片留在 pending、profiles 對 anon 公開 | 42、40 |
+| Storage | photos-public 讀取只看 bucket、待審檔案沒有上限／格式、`storage_path` 寬鬆格式 | 40、55 |
+| 併發與限流 | 縣市意願不取鎖、回到 100 筆硬上限；投稿全站上限不取鎖；移除每人待審上限；檢舉、照片沒限流；檢舉計數不取鎖；`evidence_url` 不限長度 | 15、50、55 |
+| 輸入上限 | `search_places` 不限 q、`find_venues` 陣列不限、`p_limit` 放寬、`venues_in_bbox` 上限 1000 | 20、90 |
+| 草稿探測 | 投稿只查存在、核准不查公開、拿掉可見性 trigger、視圖直接輸出 parent id | 30、42、50 |
+| 審核 | 審核員不需 MFA、可核准／駁回自己的、審核員可設高可信度／`legal_basis`、審核欄位可由 API 改、投稿／檢舉／venue_goods 沒稽核 | 30、40、45、50 |
+| 刪帳號 | 不假名化稽核、不刪未公開照片、不清 `reviewer_id`、`created_by` 變更跳版本 | 30、80 |
+| 錯誤碼與網址 | 找不到回 `P0002`、匯入狀態回 `55000`、`website_url`／patch 允許 http | 30、50、70 |
+| 計數視圖 | 把草稿也算進去 | 42 |
+
+- seed 03 的旗標防呆不在 mutation 範圍，由 `test-local.sh` 的「沒有旗標必須失敗」檢查守住。
+
+---
+
+## 10. Migration 規範
+
+- [ ] **只增不改**：已合併進主線的 migration 禁止修改；要改 schema 就新增一支。
+- [ ] 檔名：`supabase/migrations/YYYYMMDDHHMMSS_英文描述.sql`（例 `20261215090000_admin_confirm_fact.sql`），依檔名順序套用。
+- [ ] 開頭註解用繁中寫：做什麼、為什麼、影響哪些 RPC／視圖。
+- [ ] 新表**同一支 migration 內**：`alter table … enable row level security` → 建 policy → `revoke all … from anon, authenticated` → 逐一 `grant`（`012_grants` 只對當時已存在的物件生效，Supabase 會把新物件預設 ALL 給 anon／authenticated）。
+- [ ] 有內部欄位（建立者、審核者、內部備註、上傳者…）的表一律用**欄位層級** `grant select (欄位…)`，不給整表 SELECT；在既有表新增欄位時，該欄位預設讀不到，要公開必須明確 `grant select (新欄位)`，並更新 `tests/42_column_privacy.sql`（§7.1）。
+- [ ] 公開 RPC 的輸入要有上限（字串長度、陣列 ≤ 50、代碼格式、limit／offset 夾住）；用戶端錯誤用 `22023` 或 `PTxyz`，**不要用 `P0002`、`55000`**（PostgREST 會變 500，§5.7）。
+- [ ] 計數型的限流先取 `pg_advisory_xact_lock` 再計數（否則併發可以一起超過上限）。
+- [ ] 內部表／函式放 `private`，並 `revoke all … from public, anon, authenticated`（測試 15 會逐一檢查）。
+- [ ] 新函式：`SECURITY DEFINER` 一定 `set search_path = ''`＋完整限定名稱；管理類 `revoke execute … from public, anon`，再 `grant … to authenticated, service_role`；刻意公開的才 `grant … to anon`。
+- [ ] 新視圖：`with (security_invoker = true)`；不得把 private 欄位（邊界、角色、稽核）透出。
+- [ ] 可編輯事實表：加共同欄位、`t90_bump_version`、`t99_audit`（有空間欄位要把欄位名傳給 `tg_audit` 只存 md5）、來源三件組；網址欄位 CHECK `^https://` 且 ≤ 2,048 字。
+- [ ] 新增含使用者 uuid 的欄位時，同步更新 `delete_my_account()`（清除或匿名化）與 `tests/80_account.sql`。
+- [ ] 「今天」用 `taipei_today()`；金額 integer；座標 4326；日期區間 daterange。
+- [ ] 同 PR：在 `supabase/tests/` 加測試（成功＋拒絕案例）、更新本文件、必要時更新 seed 02 與前端對應常數。
+- [ ] 正式環境套用：`supabase db push --dry-run` → `supabase db push`（[supabase/README.md §2](../supabase/README.md)）；發版前 Security Advisor 三項為 0。
+
+---
+
+## 11. 規劃中（不在 P1 migration）
+
+本節定**表名與外鍵**，讓日後直接對上（[ADR-0005](./adr/0005-data-model-core.md) §8）。欄位為草案，建表時依當時規則再確認，並各自寫 migration＋RLS＋測試。
+
+### 11.1 向前相容做法：可為 null 的外鍵＋`num_nonnulls`
+
+不用「`entity_type` 文字＋`entity_id`」多型關聯（建不了外鍵、刪除留孤兒、RLS 難寫）。
+
+| 表 | P1 現況 | 之後（新 migration） |
+|---|---|---|
+| `favorites` | `venue_id`；`check (num_nonnulls(venue_id) = 1)` | P2 加 `vendor_id`、P3 加 `event_series_id`；CHECK 改 `num_nonnulls(venue_id, vendor_id, event_series_id) = 1`；各自 partial unique `(user_id, X) where X is not null` |
+| `photos` | `venue_id`；同上 | 加 `vendor_id`（P2）、`occurrence_id`（P3） |
+| `stall_fee_plans` | `venue_id not null` | P3 加 `recruitment_id`（活動招商的攤位費共用同一模組）；`venue_id` 改可為 null；CHECK `num_nonnulls(venue_id, recruitment_id) = 1`；EXCLUDE 另加一條以 `recruitment_id` 為鍵 |
+| `recruitments` | `venue_id not null` | P3 加 `occurrence_id`；同樣改成二擇一 |
+
+```sql
+-- 形式示意（P3 時的新 migration；不是現在要跑的 SQL）
+alter table public.favorites add column event_series_id uuid references public.event_series (id) on delete cascade;
+alter table public.favorites drop constraint favorites_one_target_chk;
+alter table public.favorites add constraint favorites_one_target_chk
+  check (num_nonnulls(venue_id, event_series_id) = 1);
+create unique index favorites_user_series_uidx on public.favorites (user_id, event_series_id)
+  where event_series_id is not null;
+-- RLS policy 的 exists(...) 也要改成依目標分支檢查
+```
+
+加「可為 null、無預設值」的欄位在 Postgres 不重寫既有資料列；換 CHECK 只驗證一次現有資料。
+
+### 11.2 P1 待補的管理 RPC 與 P1b 設定（建議名稱，**尚未實作**）
+
+[APP_SPEC §4.10](./APP_SPEC.md) 的「仍正確」「編輯攤費」「管理首頁」「待更新清單」需要以下 RPC（名稱以此為準；每支要成功＋拒絕 SQL 測試）：
+
+| RPC（建議） | 用途 | 重點 |
+|---|---|---|
+| `admin_dashboard_stats(p_county_code text default '66000') → jsonb` | 管理首頁 | 已發佈非示意數、`legal_basis` 已查證數、攤費＋時段＋招商三項 30 天內確認占比、待更新數、示意筆數、最近匯入 |
+| `admin_stale_facts(p_fact_type text default null, p_county_code text default '66000', p_limit int default 50, p_offset int default 0)` → table(fact_type, fact_id, venue_id, venue_short_id, venue_name, verified_at, freshness) | 待更新清單 | aging 以上，依 `verified_at` 由舊到新（null 最前） |
+| `admin_confirm_fact(p_fact_type text, p_fact_id uuid, p_method text, p_evidence_url text default null) → jsonb` | 仍正確 | `p_method` ∈ phone／onsite／official_notice → 自動建 data_sources（phone_call／field_visit／organizer_notice）；**只改 `verified_at` 與 `source_id`**（是否同時調整 verification_level：待確認） |
+| `admin_replace_fee_plan(p_plan_id uuid, p_effective_from date, p_plan jsonb, p_components jsonb, p_source_id uuid) → jsonb` | 編輯攤費 | 單一交易：舊方案上界設為生效日 → 新增方案＋組成；EXCLUDE 保證不重疊 |
+
+- 「下架」先用現有 `admin_upsert_venue`（帶 `version`＋`status`，誤建則帶 `deleted_at`、`deleted_reason`）；「拖曳 pin」用 `admin_set_venue_location`。
+- P1b 收件軟上限（APP_SPEC §4.8.2 待審 > 50 暫停）：`app_settings` 新增 key **`submission_intake`** = `{"soft_pause_pending":50,"paused":false}`，並提供 `submission_intake_open() → boolean`（SECURITY DEFINER，登入者可呼叫，App 據此顯示「回報量較多，暫停收件」；trigger 同步檢查）。
+
+### 11.3 P1b 帳號義務表（隨 Sign in with Apple 同時上線）
+
+| 表 | 用途 | 欄位草案 | RLS 草案 |
+|---|---|---|---|
+| `user_blocks` | 封鎖使用者（App Store 1.2） | `blocker_id`、`blocked_id`（皆 FK auth.users cascade）、`created_at`；PK `(blocker_id, blocked_id)`；CHECK 不可封鎖自己 | 只能讀寫自己是 blocker 的列 |
+| `terms_acceptances` | 記錄同意的條款版本（EULA、隱私權、社群守則） | `user_id`、`terms_kind` ∈ eula／privacy／community、`version text`、`accepted_at`；PK `(user_id, terms_kind, version)` | 自己新增、讀；不可改刪 |
+
+> 任務清單把這兩張表放在 P4；但 [ROADMAP](./ROADMAP.md) P1b 與 [APP_SPEC §7.2](./APP_SPEC.md) 要求開帳號時同時上線，**以 P1b 為準**。
+
+### 11.4 P2 攤商名錄、攤位圖（上線前律師確認個資法、肖像權）
+
+| 表 | 用途 | 欄位草案與約束 | 公開規則 |
+|---|---|---|---|
+| `vendors` | 攤商（品牌／商號） | `short_id`、`display_name`、`consent_status` ∈ `public_info_unclaimed`（未認領，只顯示商號層級）／`claimed`（已認領同意）／`opted_out`（要求不公開）、`claimed_by`（auth.users）、主要類別、來源三件組、共同欄位 | `opted_out` 永不公開；未認領只回商號層級欄位（以視圖控制） |
+| `vendor_contacts` | 攤商聯絡方式 | `vendor_id`、`kind` ∈ phone／line／instagram／facebook／website／email、`value`、`is_public`、`consent_at`、`consent_version` | **只有已認領＋同意（consent_at 有值）＋is_public 才公開**；自然人電話／LINE 未同意一律不存 |
+| `vendor_claims` | 認領申請 | `vendor_id`、`claimant_id`、證明（連結或說明）、`status` ∈ pending／approved／rejected、`reviewed_by`／`reviewed_at` | 申請人讀自己的；審核員處理 |
+| `venue_maps` | 場地內部平面圖（只和簽約管理單位做） | `venue_id`、`version`、圖檔路徑、`width_m`／`height_m`、`georef jsonb`（控制點，平面公尺 ↔ WGS84）、`valid_during`、`source_id`（合作授權） | 場地公開＋圖已發佈 |
+| `stall_slots` | 攤位格 | `venue_map_id`、`slot_code`（unique per map）、**`shape geometry(Polygon, 0)`（SRID 0＝本地公尺座標，不存 GPS）**、尺寸、是否有電 | 同上 |
+| `vendor_appearances` | 出攤規則（跑攤） | `vendor_id`、`venue_id`、`stall_slot_id`（可 null）、`recurrence`（**與 venue_sessions 同格式**，同一個 `is_valid_recurrence` 檢查）、`valid_during`、來源三件組 | 只公開已認領且同意的攤商（避免追蹤自然人行蹤） |
+| `vendor_products` | 商品（**攤商自填**） | `vendor_id`、`name`、`price_min`／`price_max`（integer，可 null）、`valid_during`（價格歷史） | 已認領攤商；[APP_SPEC §8](./APP_SPEC.md) 規定平台不主動收集商品價格 |
+| `takedown_requests` | 著作權／肖像／個資下架 | 放 **private**：目標（`vendor_id`／`photo_id`／`venue_id` 二擇一，`num_nonnulls = 1`）、通知人聯絡方式、`reason`、`received_at`、`hidden_at`（內部目標 72 小時內隱藏）、`status`、處理紀錄 | 只經 admin RPC；可提供匿名送件 RPC |
+| `data_subject_requests` | 當事人請求（個資法第 13 條） | 放 **private**：`request_type` ∈ access／copy／correction／stop_processing／deletion、聯絡方式、`identity_verified_at`、`received_at`、`due_at`（查詢／閱覽／複本 15 日、其他 30 日，可延長；**期限待律師確認**）、`extended_until`、`status`、`closed_at` | 只經 admin RPC |
+| `suppression_list` | 要求不收錄者的黑名單，防止重新建檔 | 放 **private**：`match_kind` ∈ vendor_name／phone／line_id、`value_hash`（正規化後雜湊，不存明文）、`reason`、`created_at` | 投稿、匯入、建檔時檢查；不對外 |
+
+### 11.5 P3 活動與宮廟（依第 6 份審查補充）
+
+```mermaid
+erDiagram
+  venues |o--o{ event_series : "host_venue_id 宮廟"
+  event_series ||--o{ event_occurrences : series_id
+  event_occurrences ||--o{ event_route_stops : occurrence_id
+  venues |o--o{ event_route_stops : "venue_id 停駐點"
+  event_occurrences |o--o{ recruitments : "occurrence_id 新增"
+  recruitments |o--o{ stall_fee_plans : "recruitment_id 新增"
+  venues ||--o{ temple_deity_celebrations : venue_id
+  deity_reference_dates |o--o{ temple_deity_celebrations : deity_ref_id
+  event_series |o--o{ temple_deity_celebrations : series_id
+  auth_users ||--o{ reminder_subscriptions : user_id
+  recruitments |o--o{ reminder_subscriptions : recruitment_id
+  event_occurrences |o--o{ reminder_subscriptions : occurrence_id
+```
+
+**`event_series`**（系列＝年度身分與日期規則；**永不封存**）
+
+| 欄位 | 說明 |
+|---|---|
+| `recurrence_type` | `lunar_annual` 農曆年度／`solar_annual` 國曆年度／`branch_cycle` 地支週期（例：只在特定地支年舉辦）／`every_n_years` 每 N 年（例：三年一科）／`announced_only` 僅依公告（擲筊定日、燈會城市）／`one_off` 單次 |
+| `lunar_month`、`lunar_day` | lunar_annual 用（1–12、1–30） |
+| `leap_policy` | 遇閏月：`regular_only` 只辦正月／`leap_only` 只辦閏月／`both` 兩者都辦 |
+| `day30_policy` | 當月沒有三十日：`last_day` 取當月最後一天／`skip` 當年跳過 |
+| `solar_month`、`solar_day` | solar_annual 用 |
+| `cycle_years`、`cycle_anchor_year`、`cycle_branches text[]` | every_n_years 與 branch_cycle 用 |
+| `coverage_level` | `curated` 本站整理（約 15 個高商機祭典）／`community` 社群回報／`reference_only` 只當參考、不產生提醒 |
+| 其他 | `short_id`、`name`、`aliases`、`host_venue_id`、`organizer`、來源三件組、共同欄位；CHECK 依 recurrence_type 要求對應欄位 |
+
+**`event_occurrences`**（場次＝每年實際日期；新鮮度以場次計）
+
+| 欄位 | 說明 |
+|---|---|
+| `series_id`、`cycle_key` | unique `(series_id, cycle_key)`，例 `2027` |
+| `start_date`、`end_date` | 全天日期 |
+| `starts_at` | 精確時刻（例：23:00 起駕），可 null |
+| `date_status` | `predicted` 預估／`announced` 已公告／`confirmed` 已確認／`postponed` 延期／`cancelled` 取消 |
+| `predicted_start_date` | 保留當初預估值（比對用） |
+| `route_mode` | `fixed` 固定路線／`announced_daily` 每日公告／`dynamic` 動態（只顯示起訖＋官方追蹤連結，不自建即時定位） |
+| `route_geom` | `geometry(MultiLineString,4326)`，只有 fixed 才填 |
+| `period` | `daterange` **generated always as** `daterange(start_date, end_date, '[]')` stored＋GiST 索引（行事曆查詢） |
+
+- `predicted` 一律顯示「預估・待擲筊／公告」，**不得用確定口吻提醒**（[CLAUDE.md](../CLAUDE.md) §5.1）。
+
+**`event_route_stops`**：遶境停駐點。`occurrence_id`、`seq`（unique per occurrence）、`stop_kind`（起駕／駐駕／停駕／回鑾…）、`venue_id`（宮廟，可 null）、`name`、`location geography(Point,4326)`、`district_code`（讓沿途鄉鎮頁查得到）、`planned_at`、`time_precision` ∈ exact／day／approx。
+
+**活動招商（審查補充稱 `event_recruitments`）**：P3 模型尚未定案；**目前規劃**依 [ADR-0005](./adr/0005-data-model-core.md) §8 與審查 B3「招商統一一張表」，實作為 **`recruitments` 加 `occurrence_id`**，不另建表。補充要求的欄位對應：`opens_at` → **新增**（報名開始精確時刻）；`closes_at` → 既有 `deadline_at`；`result_announce_at`、`method`（`apply_method`）、`quota`、`status` → 既有；`fee_plan` → `stall_fee_plans.recruitment_id`。若 P3 決定拆成獨立表，須先新增 ADR。
+
+**`reminder_subscriptions`**：提醒訂閱（P3b 伺服器推播或雲端同步用；P3a 本機通知可只存在手機）。`user_id`、`recruitment_id` 或 `occurrence_id`（二擇一，`num_nonnulls = 1`）、`anchor` ∈ `recruit_open`（報名開始）／`recruit_close`（報名截止，**預設錨點**）／`event_start`、`offset_days int[]`（預設 `{7,3,1}`）、`created_at`。只對 announced／confirmed 場次排程。
+
+**參考資料表**
+
+| 表 | 內容 | 規則 |
+|---|---|---|
+| `lunar_days` | 國曆↔農曆對照（2020–2040，約 7,700 列）：`solar_date` PK、`lunar_year`、`lunar_month`、`lunar_day`、`is_leap_month`、`month_days`（29／30）；unique `(lunar_year, lunar_month, is_leap_month, lunar_day)` | 伺服器端預先產生；每年抽查中央氣象署曆象表；必測 2028 閏五、2031 閏三、2033 閏十一、2026 七月無三十；不用 lunar-javascript 的節日字串與中國大陸假日 |
+| `tw_public_holidays` | `date` PK、`name`、`is_holiday`、`is_makeup_workday`（補班）、`source` | 來源：人事行政總處「行政機關辦公日曆表」開放資料；每年 11 月匯入下一年 |
+| `deity_reference_dates` | 神明聖誕「一般習俗日期」：`deity_name`、`aliases`、`lunar_month`、`lunar_day`、`authority`（CHECK＝`'typical'`）、`note` | 同一神明可多列（例：玄天上帝三月初三與九月初九）；只做預填、**不自動提醒** |
+| `temple_deity_celebrations` | 各廟實際做法：`venue_id`（宮廟）、`deity_ref_id`（可 null）、實際農曆月日、`leap_policy`、`day30_policy`、`series_id`（高商機者連到系列）、來源三件組 | 與參考日期分表，各廟可不同 |
+
+**`get_calendar(p_from date, p_to date, p_county_code text default null) → table(...)`**（草案）：回傳區間內每日的場次（含 `date_status`）、國定假日、農曆日；**一次最多 31 天**（超過 `22023`）；只用 `taipei_today()` 判斷今天。
+
+### 11.6 P4 社群（只評場域；上線前律師確認誹謗、妨害信用）
+
+| 表 | 決策 |
+|---|---|
+| `consumer_reviews` | **不做**：不評個人攤主（[APP_SPEC §8](./APP_SPEC.md)） |
+| `venue_experiences` | 攤販對場域的經驗：`user_id`、`venue_id` 或 `occurrence_id`（`num_nonnulls = 1`）、`crowd_level`（1–5）、`revenue_band`（區間 enum）、`fee_fairness`（1–5）、`comment`（選填、短文）、`is_anonymous`、`moderation_status`（**先審後發**）、`created_at`。公開只回 approved，匿名者以視圖隱藏身分 |
+| `user_blocks`、`terms_acceptances` | 見 §11.3（P1b 就需要） |
+
+### 11.7 P5 贊助 `sponsorships`（[APP_SPEC §6.7](./APP_SPEC.md)）
+
+- 獨立表：贊助方、目標（`venue_id`／`occurrence_id` 二擇一）、`placement`（固定版位代碼）、`active_during tstzrange`、`label`（一定顯示「贊助」）。
+- **自然排序與篩選結果（`find_venues` 等）永不 join 本表**；贊助不能改變驗證等級或新鮮度。
+
+---
+
+## 12. 已知限制與待確認
+
+**尚未在正式 Supabase 驗證**（只跑過本機 PG16＋PostGIS 3.4＋stub）。第一次 `supabase db push` 後要確認：
+- [ ] Exposed schemas 不含 `private`；`select has_schema_privilege('anon','private','usage')` 為 false。
+- [ ] TOTP MFA 已啟用、JWT 帶 `aal` claim（免費方案是否預設開啟：待確認）。
+- [ ] Security Advisor 對 private 表可能顯示 INFO「RLS 開啟但沒有 policy」——這是刻意的。
+- [ ] `auth.users` 上呼叫 `private.handle_new_user` 的 trigger 能在 `supabase_auth_admin` 下執行（未在平台測過）。
+- [ ] Storage 政策呼叫的 `photo_object_is_public`、`storage_pending_upload_ok` 只在本機 storage stub 測過，要在真的 Supabase Storage 上傳／列出一次確認。
+- [ ] `t10_actor` trigger 以 `current_user` ∈ anon／authenticated 判斷是 API 請求（依賴 PostgREST 的 `SET ROLE`，Supabase 標準行為，未在平台測過）。
+- [ ] `select has_table_privilege('anon','public.venues','select')` 為 false（欄位層級授權）。
+- [ ] PG15／17 相容性（未測）。
+
+**功能與營運限制**
+
+| # | 限制 | 影響／對策 |
+|---|---|---|
+| 1 | App 還沒有 TOTP 註冊畫面前，工作人員無法透過 API 達到 aal2，管理 RPC、審核與直接寫入都會被擋 | 暫時在 SQL Editor 同一交易內設 `aal2` claims，或暫時把 `admin_require_mfa` 設 false（不建議正式環境），見 [supabase/README.md §4](../supabase/README.md) |
+| 2 | 臺灣範圍檢查用簡化邊界＋1 km 緩衝 | 被簡化掉的極小島礁座標可能被誤擋（**待確認**：以外島真實座標測試） |
+| 3 | `county_interest` 匿名；10,000 筆／10 分鐘天花板仍是每縣市一個額度 | 換 `client_hash` 就能灌數、腳本可塞滿天花板；只當不可信的參考訊號；真正的來源限流（IP、captcha）要 API gateway／P1b Edge Function |
+| 4 | `find_venues` 有費用上限時逐一估算（3,000 筆約 0.65–0.80 s，§5.2） | 全國擴充前改預先計算；在那之前不放寬 limit／offset／半徑 |
+| 5 | 招商實際狀態只在查詢時算；`recruitments.status` 不改寫；投稿 `superseded` 不會自動設定 | 管理員定期整理 |
+| 6 | 內部欄位（`created_by`、`deleted_reason`、`data_sources.note`、`reviewer_id`、`handled_by`）**admin 經 API 也讀不到** | 追查用 `admin_audit_log()` 或 SQL Editor；P1b 管理畫面若要顯示，需新增 SECURITY DEFINER RPC |
+| 7 | 匯入重複候選只能改成 update 或 skip，無法「強制新增」150 m 內同名場地 | 需要時用 `admin_upsert_venue` 單筆新增 |
+| 8 | `venue_closures` 沒有 version 與軟刪除 | 有稽核；誤建直接刪除 |
+| 9 | `data_sources.url`／`archive_url` 仍允許 `http://`（其他網址欄只收 https） | 刻意保留舊官網來源；App 只把 `https://` 顯示成連結 |
+| 10 | photos-public 是 public bucket，`/object/public` 網址不經 RLS | 下架時必須經 Storage API 刪除或搬走檔案（P1b Edge Function）；P4 建議改非公開 bucket＋signed URL |
+| 11 | 審核員在 Storage 看不到 `photos-pending` 的檔案（只有管理員有 policy） | P1b 照片審核只由管理員做；要讓審核員看需新增 policy |
+| 12 | `import_status.validated` 沒有任何 RPC 使用 | 保留；或日後加「驗證不套用」模式 |
+| 13 | `v_venue_cards` 的租金是原始金額（月租／日租），沒有 `has_commission`；`find_venues` 是每營業日估算 | 卡片用兩種**刻意不同**的格式（「月租 NT$6,000–9,000」vs「約 NT$690–1,035／營業日」，`src/lib/fee.ts` `cardFeeDisplay`）；以 `v_venue_cards` 為來源的卡片不顯示「另有抽成」（[APP_SPEC §4.0](./APP_SPEC.md)） |
+| 14 | `delete_my_account()` 本身就會刪 `auth.users`；Storage 實體檔 SQL 刪不掉 | P1b Edge Function 先刪 Storage 檔、撤銷 Apple token，再呼叫 RPC，之後**不再** `auth.admin.deleteUser`（§6.12、[ADR-0004](./adr/0004-auth-and-roles.md) §4） |
+| 15 | admin 上傳照片時不能在 INSERT 直接設 `moderation_status`（核准是 UPDATE） | P1b 上傳流程：先新增（pending），再以 UPDATE 核准（核准的列必須在 `photos-public/<venue_id>/`） |
+
+**待確認（外部事實）**：Supabase Dashboard 選單路徑（MFA 設定、Exposed schemas、使用者 MFA factor）、免費方案是否預設開 TOTP、閒置暫停的確切天數與計算方式、SQL Editor 單次可執行大小；個資法當事人請求期限細節（律師）。

@@ -132,7 +132,7 @@ export default function DistrictScreen() {
   const empty = venues.isLoading ? (
     <ListSkeleton rows={3} />
   ) : venues.isError ? (
-    <ErrorState onRetry={() => venues.refetch()} />
+    <ErrorState error={venues.error} onRetry={() => venues.refetch()} />
   ) : (
     <EmptyState
       title={tile ? `這一區還沒有「${SESSION_TYPES[tile].label}」` : '這一區還沒有收錄場地'}

@@ -127,6 +127,23 @@ describe('MockVenueRepository', () => {
     expect([...dates].sort().reverse()).toEqual(dates);
   });
 
+  it('inBBox：limit 超過 300 也只回 300（與 Supabase 版相同的上限）', async () => {
+    const base = DEMO_VENUES[0];
+    const many = Array.from({ length: 400 }, (_, i) => ({ ...base, id: `bulk-${i}`, shortId: `bulk-${i}` }));
+    const bulk = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues: many });
+    const box = { minLng: 119, minLat: 21, maxLng: 123, maxLat: 26 };
+    expect(await bulk.inBBox(box, { limit: 1000 })).toHaveLength(300);
+    expect(await bulk.inBBox(box)).toHaveLength(300);
+    expect(await bulk.inBBox(box, { limit: 120 })).toHaveLength(120);
+  });
+
+  it('search：超過 100 字只用前 100 字比對，不丟錯', async () => {
+    const q = `東區公有${'x'.repeat(200)}`;
+    await expect(repo.search(q)).resolves.toEqual([]);
+    const ok = await repo.search(`東區公有${' '.repeat(200)}`);
+    expect(ok[0]?.title).toBe('【示意】東區公有零售市場');
+  });
+
   it('AbortSignal 取消時丟出 AbortError', async () => {
     const slow = new MockVenueRepository({ latencyMs: 50 });
     const ctrl = new AbortController();
@@ -212,5 +229,48 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
     const p2 = await repo.findVenues({}, { limit: 5, offset: 5 });
     expect(p1).toHaveLength(5);
     expect(p2[0].id).not.toBe(p1[4].id);
+  });
+});
+
+describe('Mock 與 DB 視圖語意一致', () => {
+  const east = DEMO_VENUES.find((v) => v.name === '【示意】東區公有零售市場')!;
+  const xitun = DEMO_VENUES.find((v) => v.name === '【示意】西屯假日創意市集')!;
+
+  it('countsByDistrict：total 一個場地算一次（v_district_venue_totals）；已結束的時段不算進 bySession（v_district_venue_counts）', async () => {
+    const ended = {
+      ...east,
+      id: 'ended-1',
+      shortId: 'ended-1',
+      sessions: east.sessions.map((s) =>
+        s.sessionType === 'evening_market' ? { ...s, validUntil: '2026-11-01' } : s,
+      ),
+    };
+    const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues: [ended] });
+    const [row] = await r.countsByDistrict('66000');
+    expect(row.total).toBe(1);
+    expect(row.bySession.morning_market).toBe(1);
+    expect(row.bySession.evening_market).toBeUndefined();
+    const [card] = await r.listByDistrict(ended.districtCode);
+    expect(card.sessionTypes).toEqual(['morning_market']);
+  });
+
+  it('countsByCounty（v_county_venue_counts）與 countsByDistrict 的總數一致', async () => {
+    const [county] = await repo.countsByCounty();
+    const districts = await repo.countsByDistrict('66000');
+    expect(districts.reduce((n, d) => n + d.total, 0)).toBe(county.venueCount);
+  });
+
+  it('招商實際狀態：open 但已過截止 → 卡片與找攤位都是 closed（v_venue_cards／find_venues）', async () => {
+    // 西屯：open，截止 2026-12-10 17:00（台灣）
+    const before = new MockVenueRepository({ latencyMs: 0, now: () => new Date('2026-12-10T08:59:00Z') });
+    const after = new MockVenueRepository({ latencyMs: 0, now: () => new Date('2026-12-10T09:00:00Z') });
+    expect((await before.getVenue(xitun.id))?.recruitmentStatus).toBe('open');
+    expect((await after.getVenue(xitun.id))?.recruitmentStatus).toBe('closed');
+    const [foundBefore] = await before.findVenues({ districtCode: xitun.districtCode });
+    const [foundAfter] = await after.findVenues({ districtCode: xitun.districtCode });
+    expect(foundBefore.recruitmentStatus).toBe('open');
+    expect(foundAfter.recruitmentStatus).toBe('closed');
+    const recruiting = await after.findVenues({ recruitingOnly: true, includeUnknownLegal: true });
+    expect(recruiting.some((v) => v.id === xitun.id)).toBe(false);
   });
 });

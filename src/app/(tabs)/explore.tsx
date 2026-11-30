@@ -105,7 +105,7 @@ export default function FindScreen() {
   const empty = result.isPending ? (
     <ListSkeleton rows={4} />
   ) : result.isError ? (
-    <ErrorState onRetry={() => result.refetch()} />
+    <ErrorState error={result.error} onRetry={() => result.refetch()} />
   ) : (
     <EmptyState
       icon={ListFilter}

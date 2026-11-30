@@ -1,16 +1,20 @@
 -- =====================================================================
 -- 攤販人生 P1 ‧ 011：審核 / 管理 / 匯入 / 稽核 / 刪除帳號 RPC
 --   全部 SECURITY DEFINER + set search_path = ''，函式內自行檢查權限：
---     approve_submission / reject_submission       → 審核員（moderator）或 admin
+--     approve_submission / reject_submission       → 審核員（moderator）或 admin，都需 MFA（aal2）；
+--                                                    任何人都不能審核自己的投稿；
+--                                                    把可信度設成 official_confirmed / staff_verified 或設定
+--                                                    legal_basis 只限 admin
 --     admin_upsert_venue / admin_set_venue_location
 --     admin_create_import_batch / admin_import_rows / admin_apply_import_batch
 --     admin_get_import_batch / admin_resolve_import_row
 --     admin_audit_log                               → admin（需 MFA：JWT aal = aal2）
 --     delete_my_account                             → 已登入者本人
 --   匯入 staging（private.import_*）與稽核（private.audit_log）不經 API 暴露，只能用這些 RPC。
---   錯誤碼（PostgREST 會轉成 HTTP 狀態）：
---     42501 權限不足（401/403）、22023 參數錯誤（400）、P0002 找不到（404）、
---     PT409 版本衝突（409）、55000 狀態不允許此操作（400）
+--   錯誤碼（PostgREST v14 文件的 SQLSTATE → HTTP 對應：P0* 與 55* 都會變成 500，
+--   因此用戶端錯誤一律用 PTxyz 自訂碼，xyz 即 HTTP 狀態）：
+--     42501 權限不足（未登入 401 / 已登入 403）、22023 參數錯誤（400）、PT404 找不到（404）、
+--     PT409 版本衝突或狀態不允許此操作（409）、PT429 限流（429）、23505 重複（409）、23514 CHECK（400）
 --   事實表的版本號 / 稽核由 trigger 統一處理（private.tg_bump_version / private.tg_audit）。
 -- =====================================================================
 
@@ -134,10 +138,13 @@ revoke execute on function private.patch_to_columns(text, jsonb) from public;
 -- ---------------------------------------------------------------------
 -- approve_submission(p_id, p_overrides)
 --   p_overrides：審核員修正後的欄位（同樣受白名單限制），另可帶
---                "verification_level"（預設 community_reported）、
---                "legal_basis"（只用於 venues；新增場地未指定時為 unknown，find_venues 預設不會列出）。
+--                "verification_level"（預設 community_reported；official_confirmed / staff_verified 只限 admin）、
+--                "legal_basis"（只用於 venues、只限 admin；新增場地未指定時為 unknown，find_venues 預設不會列出）。
+--   拒絕：自己的投稿（42501）；目標或所屬場地是草稿/已刪除（PT409，請改用駁回）。
 --   流程：鎖投稿 → 鎖目標列 → base_version 不符 → 標 conflict 並回傳 diff；
 --         相符 → 套用 patch（version+1 與 audit_log 由 trigger 處理）→ 投稿標 approved。
+--   新增投稿建立的 data_sources 列只放公開資訊（kind/title/url/license/retrieved_at）；
+--   投稿 id 與審核員只記在 private.audit_log（submission_id / actor_id），不寫進公開欄位。
 --   回傳：
 --     {"status":"approved","submission_id","target_table","target_id","version","applied":true|false}
 --     {"status":"conflict","submission_id","target_table","target_id","base_version","current_version",
@@ -175,25 +182,40 @@ begin
 
   select * into s from public.submissions where id = p_id for update;
   if not found then
-    raise exception '找不到投稿 %', p_id using errcode = 'P0002';
+    raise exception '找不到投稿 %', p_id using errcode = 'PT404';
+  end if;
+  if s.submitter_id is not null and s.submitter_id = auth.uid() then
+    raise exception '不能審核自己的投稿（請由其他工作人員處理）' using errcode = '42501';
   end if;
   if s.status not in ('pending', 'needs_info') then
-    raise exception '投稿目前狀態為 %，無法核准', s.status using errcode = '55000';
+    raise exception '投稿目前狀態為 %，無法核准', s.status using errcode = 'PT409';
   end if;
 
   if v_overrides ? 'verification_level' then
     v_level := (v_overrides ->> 'verification_level')::public.verification_level;
+    if v_level in ('official_confirmed', 'staff_verified') and not public.is_admin() then
+      raise exception '只有管理員可以把可信度設為 %', v_level using errcode = '42501';
+    end if;
     v_overrides := v_overrides - 'verification_level';
   end if;
   if v_overrides ? 'legal_basis' then
     if s.target_table <> 'venues' then
       raise exception 'legal_basis 只能用於場地（venues）投稿' using errcode = '22023';
     end if;
+    if not public.is_admin() then
+      raise exception '只有管理員可以設定 legal_basis' using errcode = '42501';
+    end if;
     v_legal := (v_overrides ->> 'legal_basis')::public.legal_basis;
     v_overrides := v_overrides - 'legal_basis';
   end if;
   v_patch := s.patch || v_overrides;
   perform private.check_submission_patch(s.target_table, s.op, v_patch);
+
+  -- 目標（或子表所屬場地、子表新增的 venue_id）必須公開：不能藉核准把草稿發佈或改到草稿上
+  if s.op in ('create', 'update', 'close')
+     and not private.submission_target_visible(s.target_table, s.op, s.target_id, v_patch) then
+    raise exception '目標資料（或所屬場地）未公開或已刪除，無法核准；請駁回此投稿' using errcode = 'PT409';
+  end if;
 
   perform pg_catalog.set_config('app.submission_id', p_id::text, true);
 
@@ -209,9 +231,9 @@ begin
   end if;
 
   if s.op = 'create' then
+    -- 公開來源列只放公開資訊；投稿 id / 審核員只在稽核紀錄（app.submission_id、actor_id）
     insert into public.data_sources (kind, title, url, license, retrieved_at, note, created_by)
-    values ('user_submission', '使用者投稿', s.evidence_url, 'fact_only', s.created_at,
-            'submission:' || s.id::text, auth.uid())
+    values ('user_submission', '使用者投稿', s.evidence_url, 'fact_only', s.created_at, null, null)
     returning id into v_source_id;
 
     v_data := private.patch_to_columns(s.target_table, v_patch);
@@ -280,7 +302,7 @@ begin
           into v_range
           using s.target_id;
         if not lower_inf(v_range) and lower(v_range) >= v_today then
-          raise exception '尚未開始的時段/方案無法結束，請改用駁回或由管理員刪除' using errcode = '55000';
+          raise exception '尚未開始的時段/方案無法結束，請改用駁回或由管理員刪除' using errcode = 'PT409';
         end if;
         v_patch := pg_catalog.jsonb_build_object('valid_during', pg_catalog.daterange(lower(v_range), v_today)::text);
       end if;
@@ -321,6 +343,7 @@ comment on function public.approve_submission(uuid, jsonb) is
 
 -- ---------------------------------------------------------------------
 -- reject_submission(p_id, p_note) → {"status":"rejected","submission_id":…}
+--   不能駁回自己的投稿（42501）。
 -- ---------------------------------------------------------------------
 create or replace function public.reject_submission(p_id uuid, p_note text)
 returns jsonb
@@ -330,16 +353,20 @@ set search_path = ''
 as $$
 declare
   v_status public.submission_status;
+  v_submitter uuid;
 begin
   if not public.has_role('moderator') then
     raise exception '需要審核員或管理員權限' using errcode = '42501';
   end if;
-  select status into v_status from public.submissions where id = p_id for update;
+  select status, submitter_id into v_status, v_submitter from public.submissions where id = p_id for update;
   if not found then
-    raise exception '找不到投稿 %', p_id using errcode = 'P0002';
+    raise exception '找不到投稿 %', p_id using errcode = 'PT404';
+  end if;
+  if v_submitter is not null and v_submitter = auth.uid() then
+    raise exception '不能審核自己的投稿（請由其他工作人員處理）' using errcode = '42501';
   end if;
   if v_status not in ('pending', 'needs_info', 'conflict') then
-    raise exception '投稿目前狀態為 %，無法駁回', v_status using errcode = '55000';
+    raise exception '投稿目前狀態為 %，無法駁回', v_status using errcode = 'PT409';
   end if;
   update public.submissions
      set status = 'rejected',
@@ -484,7 +511,7 @@ begin
          location_method = coalesce(p_method, 'pin')
    where id = p_venue_id;
   if not found then
-    raise exception '找不到場地 %', p_venue_id using errcode = 'P0002';
+    raise exception '找不到場地 %', p_venue_id using errcode = 'PT404';
   end if;
 
   select pg_catalog.jsonb_build_object(
@@ -553,10 +580,10 @@ begin
 
   select * into b from private.import_batches where id = p_batch_id for update;
   if not found then
-    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'P0002';
+    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'PT404';
   end if;
   if b.status in ('applied', 'failed') then
-    raise exception '批次狀態為 %，不能再套用', b.status using errcode = '55000';
+    raise exception '批次狀態為 %，不能再套用', b.status using errcode = 'PT409';
   end if;
 
   v_allowed := case b.entity_type
@@ -667,7 +694,7 @@ begin
             raise exception 'action = update 需要 match_venue_id' using errcode = '22023';
           end if;
           if not private.update_from_jsonb('venues', r.match_venue_id, v_data) then
-            raise exception '找不到要更新的場地 %', r.match_venue_id using errcode = 'P0002';
+            raise exception '找不到要更新的場地 %', r.match_venue_id using errcode = 'PT404';
           end if;
           update private.import_rows set applied_at = pg_catalog.now() where id = r.id;
         end if;
@@ -749,9 +776,17 @@ comment on function public.admin_apply_import_batch(uuid, int) is
 
 -- ---------------------------------------------------------------------
 -- delete_my_account()：App Store 5.1.1(v) 帳號刪除
---   刪除 profile / 收藏 / 角色 / auth.users 帳號；投稿、檢舉、照片改為匿名（保留內容以維持資料完整）。
---   回傳 {"deleted":true,"anonymized_submissions":n,"anonymized_reports":n,"anonymized_photos":n}
---   注意：photos-pending/{uid}/ 內的 Storage 檔案需由 Storage API 另行清除（SQL 刪 storage.objects 不會刪實體檔）。
+--   - 刪除：profile、收藏、角色、auth.users 帳號、自己「未公開」（pending / rejected）的照片列
+--   - 匿名化保留（維持資料完整）：投稿 submitter_id、檢舉 reporter_id、已公開照片的 uploader_id → null
+--   - 清除工作人員歸屬：投稿 reviewer_id、檢舉 handled_by、事實表/來源的 created_by、
+--     private.import_batches.uploaded_by、private.user_roles.granted_by → null
+--     （created_by 不觸發版本號 +1，見 private.tg_bump_version）
+--   - 稽核紀錄假名化：private.audit_log 的 actor_id 與 diff 內出現的此 uuid
+--     （uploader_id、submitter_id、storage_path 內的資料夾名稱…）一律換成 private.deleted_user_id()
+--   回傳 {"deleted":true,"anonymized_submissions":n,"anonymized_reports":n,"anonymized_photos":n,
+--         "deleted_photos":n,"pseudonymized_audit_rows":n}
+--   ⚠ Storage 實體檔（photos-pending/<uid>/…）不能用 SQL 刪（Supabase 禁止直接刪 storage.objects，且不會刪實體檔）：
+--     P1b 的 Edge Function `delete-account` 先經 Storage API 刪除該資料夾的檔案，再呼叫本函式（ADR-0004）。
 -- ---------------------------------------------------------------------
 create or replace function public.delete_my_account()
 returns jsonb
@@ -761,32 +796,66 @@ set search_path = ''
 as $$
 declare
   v_uid uuid := auth.uid();
+  v_pseudo constant uuid := private.deleted_user_id();
   v_sub int;
   v_rep int;
   v_pho int;
+  v_pho_deleted int;
+  v_audit int;
 begin
   if v_uid is null then
     raise exception '需要登入' using errcode = '42501';
   end if;
 
+  -- 使用者內容：匿名化保留
   update public.submissions set submitter_id = null where submitter_id = v_uid;
   get diagnostics v_sub = row_count;
   update public.content_reports set reporter_id = null where reporter_id = v_uid;
   get diagnostics v_rep = row_count;
+
+  -- 照片：未公開的直接刪（路徑含 uid、沒有保留價值）；已公開的只去掉上傳者
+  delete from public.photos where uploader_id = v_uid and moderation_status <> 'approved';
+  get diagnostics v_pho_deleted = row_count;
   update public.photos set uploader_id = null where uploader_id = v_uid;
   get diagnostics v_pho = row_count;
+
+  -- 工作人員歸屬
+  update public.submissions set reviewer_id = null where reviewer_id = v_uid;
+  update public.content_reports set handled_by = null where handled_by = v_uid;
+  update public.data_sources set created_by = null where created_by = v_uid;
+  update public.venues set created_by = null where created_by = v_uid;
+  update public.venue_sessions set created_by = null where created_by = v_uid;
+  update public.venue_closures set created_by = null where created_by = v_uid;
+  update public.stall_fee_plans set created_by = null where created_by = v_uid;
+  update public.recruitments set created_by = null where created_by = v_uid;
+  update private.import_batches set uploaded_by = null where uploaded_by = v_uid;
+  update private.user_roles set granted_by = null where granted_by = v_uid;
 
   delete from public.favorites where user_id = v_uid;
   delete from private.user_roles where user_id = v_uid;
   delete from public.profiles where id = v_uid;
   delete from auth.users where id = v_uid;
 
+  -- 稽核紀錄假名化（放最後：上面各敘述的稽核列此時都已寫入）
+  update private.audit_log
+     set actor_id = case when actor_id = v_uid then v_pseudo else actor_id end,
+         diff = case
+                  when diff::text like '%' || v_uid::text || '%'
+                  then pg_catalog.replace(diff::text, v_uid::text, v_pseudo::text)::jsonb
+                  else diff
+                end
+   where actor_id = v_uid
+      or diff::text like '%' || v_uid::text || '%';
+  get diagnostics v_audit = row_count;
+
   return pg_catalog.jsonb_build_object(
     'deleted', true, 'anonymized_submissions', v_sub,
-    'anonymized_reports', v_rep, 'anonymized_photos', v_pho);
+    'anonymized_reports', v_rep, 'anonymized_photos', v_pho,
+    'deleted_photos', v_pho_deleted, 'pseudonymized_audit_rows', v_audit);
 end
 $$;
-comment on function public.delete_my_account() is '刪除自己的帳號（個資刪除、投稿匿名化）';
+comment on function public.delete_my_account() is
+  '刪除自己的帳號（個資刪除、投稿/檢舉/已公開照片匿名化、未公開照片刪除、工作人員歸屬清除、稽核假名化）';
 
 -- =====================================================================
 -- 匯入 staging RPC（private.import_* 不經 API 暴露）
@@ -819,7 +888,7 @@ begin
     raise exception '攤位費匯入批次必須指定 p_source_id' using errcode = '22023';
   end if;
   if p_source_id is not null and not exists (select 1 from public.data_sources ds where ds.id = p_source_id) then
-    raise exception '找不到資料來源 %', p_source_id using errcode = 'P0002';
+    raise exception '找不到資料來源 %', p_source_id using errcode = 'PT404';
   end if;
 
   insert into private.import_batches (uploaded_by, entity_type, file_name, source_id)
@@ -839,7 +908,7 @@ comment on function public.admin_create_import_batch(text, uuid, text) is '建�
 --      "raw_x": 217000.1, "raw_y": 2669000.2,   選填，搭配 source_crs 的座標
 --      "action": "insert|update|skip", 選填
 --      "match_venue_id": "uuid"}      選填（action = update 時指定要更新的場地）
---   不允許其他鍵；row_no 重複 → 23505。已完成（applied/failed）的批次不能再加列（55000）。
+--   不允許其他鍵；row_no 重複 → 23505。已完成（applied/failed）的批次不能再加列（PT409）。
 -- ---------------------------------------------------------------------
 create or replace function public.admin_import_rows(p_batch_id uuid, p_rows jsonb)
 returns integer
@@ -870,10 +939,10 @@ begin
 
   select * into b from private.import_batches where id = p_batch_id for update;
   if not found then
-    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'P0002';
+    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'PT404';
   end if;
   if b.status in ('applied', 'failed') then
-    raise exception '批次狀態為 %，不能再加入資料列', b.status using errcode = '55000';
+    raise exception '批次狀態為 %，不能再加入資料列', b.status using errcode = 'PT409';
   end if;
 
   -- 每個元素的鍵與型別
@@ -973,7 +1042,7 @@ begin
     from private.import_batches b
    where b.id = p_batch_id;
   if v_result is null then
-    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'P0002';
+    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'PT404';
   end if;
   return v_result;
 end
@@ -984,7 +1053,7 @@ comment on function public.admin_get_import_batch(uuid, integer) is '匯入批�
 -- admin_resolve_import_row(p_batch_id, p_row_no, p_action, p_match_venue_id) → jsonb
 --   處理錯誤列（例如疑似重複）：設定 action / match_venue_id 並清除 error，之後再呼叫
 --   admin_apply_import_batch 套用。update 需要 p_match_venue_id（僅 venues 批次）。
---   已處理（applied_at 有值）的列不能改（55000）。批次若已是 applied/failed 會改回 applying。
+--   已處理（applied_at 有值）的列不能改（PT409）。批次若已是 applied/failed 會改回 applying。
 --   回傳 {"batch_id","row_no","action","match_venue_id","batch_status"}
 -- ---------------------------------------------------------------------
 create or replace function public.admin_resolve_import_row(
@@ -1012,14 +1081,14 @@ begin
 
   select * into b from private.import_batches where id = p_batch_id for update;
   if not found then
-    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'P0002';
+    raise exception '找不到匯入批次 %', p_batch_id using errcode = 'PT404';
   end if;
   select * into r from private.import_rows where batch_id = p_batch_id and row_no = p_row_no for update;
   if not found then
-    raise exception '找不到第 % 列', p_row_no using errcode = 'P0002';
+    raise exception '找不到第 % 列', p_row_no using errcode = 'PT404';
   end if;
   if r.applied_at is not null then
-    raise exception '第 % 列已處理，不能再修改', p_row_no using errcode = '55000';
+    raise exception '第 % 列已處理，不能再修改', p_row_no using errcode = 'PT409';
   end if;
   if p_action = 'update' then
     if b.entity_type <> 'venues' then
@@ -1029,7 +1098,7 @@ begin
       raise exception 'action = update 需要 p_match_venue_id' using errcode = '22023';
     end if;
     if not exists (select 1 from public.venues v where v.id = coalesce(p_match_venue_id, r.match_venue_id)) then
-      raise exception '找不到場地 %', coalesce(p_match_venue_id, r.match_venue_id) using errcode = 'P0002';
+      raise exception '找不到場地 %', coalesce(p_match_venue_id, r.match_venue_id) using errcode = 'PT404';
     end if;
   end if;
 

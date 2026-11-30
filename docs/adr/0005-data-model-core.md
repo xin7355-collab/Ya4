@@ -65,7 +65,8 @@
 - 可編輯實體都有 `version`、`deleted_at`、`deleted_reason`；唯一約束改 partial unique（`where deleted_at is null`）；用狀態（`temporarily_closed`、`permanently_closed`、`merged`）區分歇業與誤建。
 - `submissions` 只存**變更欄位的 patch**＋`base_version`；可投稿欄位由白名單控制；同內容待審中去重。
 - `approve_submission()`：`select ... for update` 鎖目標列 → `base_version` 不符標 `conflict` 並回傳差異 → 相符才套用、`version + 1`、寫稽核。
-- 防濫用（BEFORE INSERT trigger）：強制 `submitter_id = auth.uid()`、`status = 'pending'`；patch ≤ 16 KB；座標必須在臺灣範圍；每人**每小時 10 筆、每 24 小時 30 筆**；待審總數 > 500 時拒絕（資料庫硬上限）。營運上待審超過 50 筆即暫停開放新回報（ARCHITECTURE_REVIEW 審核負擔列）。
+- 防濫用（BEFORE INSERT trigger）：強制 `submitter_id = auth.uid()`、`status = 'pending'`；patch ≤ 16 KB；`evidence_url` 只收 https；座標必須在臺灣範圍；目標必須是公開場地（不存在／草稿／已刪除回同一個錯誤，不能探測草稿）；每人**每小時 10 筆、每 24 小時 30 筆**；**每人待審最多 5 筆**（一人灌不滿全站佇列）；全站待審達 **500** 筆即拒收（資料庫硬上限、緊急煞車）。計數前先取 advisory lock（每人一把、全站一把），併發請求不能一起超過上限。上限都在 `private.app_settings.submission_limits`。營運上待審超過 50 筆即暫停開放新回報（ARCHITECTURE_REVIEW 審核負擔列）。
+- 審核：任何人都不能核准／駁回自己的投稿；核准時設高可信度或 `legal_basis` 只限 admin（[ADR-0004](./0004-auth-and-roles.md)）。
 
 ### 6. 稽核只存差異
 
@@ -87,10 +88,12 @@
 |---|---|---|
 | `favorites` | `venue_id`；`check (num_nonnulls(venue_id) = 1)` | 加 `vendor_id`（P2）、`event_series_id`（P3）；檢查改 `num_nonnulls(venue_id, vendor_id, event_series_id) = 1`；各自 partial unique |
 | `photos` | `venue_id`；同上 | 加 `vendor_id`、`occurrence_id` |
-| `recruitments` | 掛 `venue_id` | 加 `occurrence_id`（P3 活動招商） |
+| `recruitments` | 掛 `venue_id` | 加 `occurrence_id`（P3 活動招商；見下方「P3 招商模型」） |
 | `stall_fee_plans` | 掛 `venue_id` | 加 `recruitment_id`（活動招商的攤位費共用同一模組） |
 
 外鍵與表名現在就在 [DATABASE.md](../DATABASE.md) 定好（`vendors`、`event_series`、`event_occurrences`…），日後新增時直接對上。
+
+**P3 招商模型（尚未定案，目前規劃）**：活動招商用 **`recruitments.occurrence_id`**（與場地招商同一張表、`num_nonnulls(venue_id, occurrence_id) = 1`），**不**另建 `event_recruitments`。理由：招商狀態、截止時刻、實際狀態計算、提醒錨點、攤位費（`stall_fee_plans.recruitment_id`）只維護一套。P3 若決定拆成獨立表，**必須先新增 ADR** 取代本段，再寫 migration。
 
 **為什麼 `event_series`／`event_occurrences` 不在 P1 建表**（審查中有人建議先建空表，未採用）：
 1. P3 模型還有未定案的規則：閏月政策、三十日政策、地支週期、遶境路線模式、資料涵蓋等級。依「已合併 migration 不得修改」規則，現在建表等於把未定案的設計鎖死，P3 仍要再改。
@@ -124,3 +127,7 @@
 - `recurrence` 出現四種格式表達不了的常見營業型態。
 - 搜尋量或資料量超過 5 萬列、ILIKE 變慢：升級 PGroonga。
 - 稽核或投稿表成長逼近容量：加保留期限與冷備份。
+
+## 修訂紀錄
+
+- 2026-11-30：事實更正（不改決策方向）——投稿防濫用補上每人待審 5 筆、全站 500 筆與 advisory lock、目標須公開、不能審核自己的投稿；明訂 P3 招商模型目前規劃為 `recruitments.occurrence_id`，要改須新 ADR。

@@ -2,9 +2,14 @@
 -- 攤販人生 P1 ‧ 007：收藏、投稿（含白名單/限流/去重）、檢舉、縣市開放意願
 --   一般使用者寫入只能 INSERT 自己的 favorites / submissions / content_reports。
 --   投稿由審核員/管理員以 approve_submission / reject_submission 處理（見 011）。
---   投稿保護（單人審核）：patch ≤ 16 KB、座標須在臺灣（任一縣市邊界 1 公里內）、
---     每人每小時 10 筆 / 每 24 小時 30 筆、全站待審 ≥ 500 筆時暫停收件（PT429 → HTTP 429）。
---   county_interest：「希望優先開放」按鈕（匿名可新增，不可讀）。
+--   投稿保護（單人審核）：patch ≤ 16 KB、evidence_url 只收 https:// 且 ≤ 2,048 字元、
+--     座標須在臺灣（任一縣市邊界 1 公里內）、目標（或子表所屬場地）必須是公開場地（不可當草稿存在與否的探測器）、
+--     每人每小時 10 筆 / 每 24 小時 30 筆、每人待審最多 5 筆、全站待審 ≥ 500 筆時暫停收件（緊急煞車）。
+--     限流一律先取 advisory lock 再計數（同一使用者、全站各一把），併發請求不能繞過（PT429 → HTTP 429）。
+--   審核欄位（reviewer_id / reviewed_at、handled_by / handled_at）不開放 API 更新，由 BEFORE UPDATE trigger
+--     依 auth.uid() / now() 寫入；狀態變更都寫入稽核（AFTER UPDATE，只記 diff）。
+--   檢舉：每人每小時 10 筆 / 每 24 小時 30 筆、detail ≤ 2,000 字元。
+--   county_interest：「希望優先開放」按鈕（匿名可新增，不可讀）；計數是不可信的參考訊號。
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -73,7 +78,7 @@ create table public.submissions (
   op public.submission_op not null,
   base_version int,
   patch jsonb not null default '{}'::jsonb,
-  evidence_url text check (evidence_url is null or evidence_url ~* '^https?://'),
+  evidence_url text check (evidence_url is null or (evidence_url ~* '^https://' and char_length(evidence_url) <= 2048)),
   note text check (note is null or char_length(note) <= 2000),
   status public.submission_status not null default 'pending',
   reviewer_id uuid,
@@ -188,6 +193,19 @@ begin
     end if;
   end if;
 
+  -- 網址欄位：只收 https://、≤ 2,048 字元（與表的 CHECK 一致，提早以 22023 回報）
+  select pg_catalog.array_agg(k order by k) into v_bad
+  from pg_catalog.unnest(array['website_url', 'social_url', 'apply_url']) as k
+  where p_patch ? k
+    and pg_catalog.jsonb_typeof(p_patch -> k) <> 'null'
+    and (pg_catalog.jsonb_typeof(p_patch -> k) <> 'string'
+         or (p_patch ->> k) !~* '^https://'
+         or pg_catalog.char_length(p_patch ->> k) > 2048);
+  if v_bad is not null then
+    raise exception '網址欄位只接受 https:// 開頭且 ≤ 2,048 字元：%', pg_catalog.array_to_string(v_bad, ', ')
+      using errcode = '22023';
+  end if;
+
   if p_table = 'stall_fee_plans' and p_patch ? 'components' then
     if pg_catalog.jsonb_typeof(p_patch -> 'components') <> 'array' then
       raise exception 'components 必須是陣列' using errcode = '22023';
@@ -217,12 +235,65 @@ end
 $$;
 revoke execute on function private.check_submission_patch(text, public.submission_op, jsonb) from public;
 
+-- 投稿目標是否「公開可見」（投稿 trigger 與 approve_submission 共用）
+--   update / close / report_error：目標列未刪除，且
+--     venues → 本身不是草稿；子表（venue_sessions / stall_fee_plans / recruitments）→ 所屬場地公開
+--   create：venues → 一律 true；子表 → patch.venue_id 指向公開場地
+--   「不存在」與「不公開」回傳相同結果（false），呼叫端回相同錯誤 → 不能拿來探測草稿是否存在。
+create or replace function private.submission_target_visible(
+  p_table text,
+  p_op public.submission_op,
+  p_target_id uuid,
+  p_patch jsonb
+)
+returns boolean
+language plpgsql
+stable
+security definer
+set search_path = ''
+as $$
+declare
+  v_venue_id uuid;
+  v_ok boolean;
+begin
+  if p_table not in ('venues', 'venue_sessions', 'stall_fee_plans', 'recruitments') then
+    return false;
+  end if;
+  if p_op = 'create' then
+    if p_table = 'venues' then
+      return true;
+    end if;
+    if pg_catalog.jsonb_typeof(p_patch -> 'venue_id') is distinct from 'string'
+       or (p_patch ->> 'venue_id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+      return false;
+    end if;
+    v_venue_id := (p_patch ->> 'venue_id')::uuid;
+  elsif p_target_id is null then
+    return false;
+  elsif p_table = 'venues' then
+    v_venue_id := p_target_id;
+  else
+    execute pg_catalog.format('select t.venue_id from public.%I t where t.id = $1 and t.deleted_at is null', p_table)
+      into v_venue_id using p_target_id;
+    if v_venue_id is null then
+      return false;
+    end if;
+  end if;
+  select (v.deleted_at is null and v.status <> 'draft'::public.venue_status) into v_ok
+    from public.venues v where v.id = v_venue_id;
+  return coalesce(v_ok, false);
+end
+$$;
+revoke execute on function private.submission_target_visible(text, public.submission_op, uuid, jsonb) from public;
+
 -- 投稿 BEFORE INSERT：
 --   1. 伺服器決定的欄位一律覆寫：submitter_id = auth.uid()、status = pending、審核欄位清空、created_at = now()
 --   2. patch 大小 ≤ 16 KB（pg_column_size）
---   3. 目標存在、op 規則、patch 白名單/型別/座標（check_submission_patch）
---   4. 限流（登入者）：每人每小時 10 筆、每 24 小時 30 筆；全站待審 ≥ 500 筆時拒絕（PT429）
---      上限可由 private.app_settings.submission_limits 調整（per_hour / per_day / max_pending）
+--   3. op 規則、patch 白名單/型別/座標/網址（check_submission_patch）、
+--      目標（或子表所屬場地、子表新增時的 venue_id）必須公開可見；不存在與草稿回相同錯誤 PT404
+--   4. 限流（登入者）：每人每小時 10 筆、每 24 小時 30 筆、每人待審 ≤ 5 筆；全站待審 ≥ 500 筆時拒絕（PT429）
+--      上限可由 private.app_settings.submission_limits 調整（per_hour / per_day / max_pending_per_user / max_pending）
+--      併發安全：先取「同一使用者」advisory lock，再取「全站」advisory lock，才計數（鎖到交易結束）
 --   5. 去重鍵
 create or replace function private.tg_submissions_before_insert()
 returns trigger
@@ -235,9 +306,11 @@ declare
   v_exists boolean;
   v_hour int;
   v_day int;
+  v_mine_pending int;
   v_pending int;
   v_per_hour int := private.setting_int('submission_limits', 'per_hour', 10);
   v_per_day int := private.setting_int('submission_limits', 'per_day', 30);
+  v_max_pending_user int := private.setting_int('submission_limits', 'max_pending_per_user', 5);
   v_max_pending int := private.setting_int('submission_limits', 'max_pending', 500);
 begin
   -- 1) 伺服器決定的欄位（無論呼叫端送什麼都覆寫）
@@ -257,16 +330,8 @@ begin
   if new.op = 'create' and new.target_id is not null then
     raise exception '新增投稿（create）不可指定 target_id' using errcode = '22023';
   end if;
-  if new.op <> 'create' then
-    if new.target_id is null then
-      raise exception '修改/結束/回報需要 target_id' using errcode = '22023';
-    end if;
-    execute pg_catalog.format(
-      'select exists (select 1 from public.%I t where t.id = $1 and t.deleted_at is null)', new.target_table)
-      into v_exists using new.target_id;
-    if not v_exists then
-      raise exception '找不到要投稿的資料（% %）', new.target_table, new.target_id using errcode = '23503';
-    end if;
+  if new.op <> 'create' and new.target_id is null then
+    raise exception '修改/結束/回報需要 target_id' using errcode = '22023';
   end if;
   if new.op in ('update', 'close') and new.base_version is null then
     raise exception 'update / close 投稿需要 base_version（目前看到的版本號）' using errcode = '22023';
@@ -276,6 +341,12 @@ begin
   end if;
 
   perform private.check_submission_patch(new.target_table, new.op, new.patch);
+
+  -- 目標必須公開可見（草稿/已刪除/不存在 → 同一個錯誤，不洩漏草稿是否存在）
+  v_exists := private.submission_target_visible(new.target_table, new.op, new.target_id, new.patch);
+  if not v_exists then
+    raise exception '找不到要投稿的資料（或該場地尚未公開）' using errcode = 'PT404';
+  end if;
 
   -- 4) 限流（只限 API 登入者；以 SQL/系統寫入時 auth.uid() 為 null 不受限）
   if v_uid is not null then
@@ -296,7 +367,19 @@ begin
       raise exception '投稿太頻繁：每 24 小時最多 % 筆，請明天再試', v_per_day using errcode = 'PT429';
     end if;
 
-    -- 全站待審上限（保護單人審核）
+    -- 每人待審上限（少數帳號不能塞滿全站佇列）
+    select pg_catalog.count(*) into v_mine_pending
+    from (
+      select 1 from public.submissions s
+      where s.submitter_id = v_uid and s.status = 'pending'
+      limit v_max_pending_user
+    ) as m;
+    if v_mine_pending >= v_max_pending_user then
+      raise exception '你已有 % 筆投稿待審，請等審核後再投稿', v_max_pending_user using errcode = 'PT429';
+    end if;
+
+    -- 全站待審上限（緊急煞車，保護單人審核）：全站一把鎖，併發投稿依序計數
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('vl_submissions_global', 0));
     select pg_catalog.count(*) into v_pending
     from (
       select 1 from public.submissions s where s.status = 'pending' limit v_max_pending
@@ -318,6 +401,38 @@ create trigger t10_validate
   before insert on public.submissions
   for each row execute function private.tg_submissions_before_insert();
 
+-- 投稿 BEFORE UPDATE：審核欄位由伺服器決定
+--   以 API 角色（anon / authenticated）直接更新時：status 或 review_note 有變 → reviewer_id = auth.uid()、
+--   reviewed_at = now()；否則維持原值。呼叫端不能把審核動作記到別人名下或改時間。
+--   SECURITY DEFINER 的 RPC（approve/reject、delete_my_account，current_user = 擁有者）與 SQL 寫入照常。
+--   （本函式刻意不是 SECURITY DEFINER，current_user 才會是 API 角色）
+create or replace function private.tg_submissions_before_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if new.status is distinct from old.status or new.review_note is distinct from old.review_note then
+      new.reviewer_id := auth.uid();
+      new.reviewed_at := pg_catalog.now();
+    else
+      new.reviewer_id := old.reviewer_id;
+      new.reviewed_at := old.reviewed_at;
+    end if;
+  end if;
+  return new;
+end
+$$;
+revoke execute on function private.tg_submissions_before_update() from public;
+
+create trigger t10_actor
+  before update on public.submissions
+  for each row execute function private.tg_submissions_before_update();
+create trigger t99_audit
+  after update on public.submissions
+  for each row execute function private.tg_audit();
+
 create policy submissions_insert_own on public.submissions
   for insert to authenticated
   with check (submitter_id = (select auth.uid()) and status = 'pending');
@@ -331,9 +446,14 @@ create policy submissions_select_staff on public.submissions
   using ((select public.has_role('moderator')));
 
 -- 審核員可直接把待審投稿標成 needs_info / superseded（核准、駁回請用 RPC，才會套用資料與記錄）
+--   不能處理自己的投稿；reviewer_id / reviewed_at 由 t10_actor 寫入。
 create policy submissions_update_staff on public.submissions
   for update to authenticated
-  using ((select public.has_role('moderator')) and status in ('pending', 'needs_info', 'conflict'))
+  using (
+    (select public.has_role('moderator'))
+    and status in ('pending', 'needs_info', 'conflict')
+    and submitter_id is distinct from (select auth.uid())
+  )
   with check ((select public.has_role('moderator')) and status in ('pending', 'needs_info', 'superseded'));
 
 -- ---------------------------------------------------------------------
@@ -359,8 +479,76 @@ alter table public.content_reports enable row level security;
 comment on table public.content_reports is '使用者檢舉（錯誤資訊、已歇業、重複、不當內容、隱私、著作權）';
 
 create index content_reports_status_idx on public.content_reports (status, created_at);
-create index content_reports_reporter_idx on public.content_reports (reporter_id);
+create index content_reports_reporter_idx on public.content_reports (reporter_id, created_at desc);
 create index content_reports_venue_idx on public.content_reports (venue_id);
+
+-- 檢舉 BEFORE INSERT：每人每小時 10 筆、每 24 小時 30 筆（private.app_settings.report_limits；PT429）
+--   同一使用者先取 advisory lock 再計數（併發安全）。以 SQL/系統寫入（auth.uid() 為 null）不受限。
+create or replace function private.tg_content_reports_before_insert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_uid uuid := auth.uid();
+  v_hour int;
+  v_day int;
+  v_per_hour int := private.setting_int('report_limits', 'per_hour', 10);
+  v_per_day int := private.setting_int('report_limits', 'per_day', 30);
+begin
+  new.created_at := pg_catalog.now();
+  if v_uid is not null then
+    perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('vl_reports:' || v_uid::text, 0));
+    select
+      pg_catalog.count(*) filter (where r.created_at > pg_catalog.now() - interval '1 hour'),
+      pg_catalog.count(*)
+    into v_hour, v_day
+    from public.content_reports r
+    where r.reporter_id = v_uid
+      and r.created_at > pg_catalog.now() - interval '24 hours';
+    if v_hour >= v_per_hour then
+      raise exception '檢舉太頻繁：每小時最多 % 筆，請稍後再試', v_per_hour using errcode = 'PT429';
+    end if;
+    if v_day >= v_per_day then
+      raise exception '檢舉太頻繁：每 24 小時最多 % 筆，請明天再試', v_per_day using errcode = 'PT429';
+    end if;
+  end if;
+  return new;
+end
+$$;
+revoke execute on function private.tg_content_reports_before_insert() from public;
+
+-- 檢舉 BEFORE UPDATE：handled_by / handled_at 由伺服器決定（規則同 submissions 的 t10_actor）
+create or replace function private.tg_content_reports_before_update()
+returns trigger
+language plpgsql
+set search_path = ''
+as $$
+begin
+  if current_user in ('anon', 'authenticated') then
+    if new.status is distinct from old.status then
+      new.handled_by := auth.uid();
+      new.handled_at := pg_catalog.now();
+    else
+      new.handled_by := old.handled_by;
+      new.handled_at := old.handled_at;
+    end if;
+  end if;
+  return new;
+end
+$$;
+revoke execute on function private.tg_content_reports_before_update() from public;
+
+create trigger t10_throttle
+  before insert on public.content_reports
+  for each row execute function private.tg_content_reports_before_insert();
+create trigger t10_actor
+  before update on public.content_reports
+  for each row execute function private.tg_content_reports_before_update();
+create trigger t99_audit
+  after update on public.content_reports
+  for each row execute function private.tg_audit();
 
 create policy content_reports_insert_own on public.content_reports
   for insert to authenticated
@@ -390,7 +578,11 @@ create policy content_reports_update_staff on public.content_reports
 -- county_interest：「希望優先開放此縣市」按鈕
 --   - anon / authenticated 只能 INSERT（county_code, client_hash），不能讀。
 --   - client_hash：App 端產生的匿名裝置雜湊（不得含個資）；同一縣市同一 client_hash 只能一筆。
---   - 濫用保護：同一縣市每 10 分鐘最多 100 筆（private.app_settings.county_interest_limits，PT429）。
+--   - client_hash 由呼叫端自訂，任何人都能灌票：計數只是「不可信的參考訊號」，不得當成投票結果。
+--   - 安全天花板：同一縣市每 10 分鐘 10,000 筆（private.app_settings.county_interest_limits，PT429）。
+--     刻意設很高：低門檻會讓攻擊者用假 client_hash 把額度吃光、擋掉真實使用者（DoS 槓桿）；
+--     天花板只防失控腳本塞爆資料庫。真正的來源限流在 API gateway / P1b Edge Function（IP、captcha）。
+--     計數前先取該縣市的 advisory lock（併發請求不能一起超過天花板）。
 --   - 管理員可讀（統計各縣市需求）。
 -- ---------------------------------------------------------------------
 create table public.county_interest (
@@ -401,7 +593,8 @@ create table public.county_interest (
   constraint county_interest_county_client_uniq unique (county_code, client_hash)
 );
 alter table public.county_interest enable row level security;
-comment on table public.county_interest is '「希望優先開放」意願（匿名；每縣市每 client_hash 一筆；anon 只能新增不能讀）';
+comment on table public.county_interest is
+  '「希望優先開放」意願（匿名；每縣市每 client_hash 一筆；anon 只能新增不能讀；計數為不可信的參考訊號）';
 
 create index county_interest_county_at_idx on public.county_interest (county_code, created_at desc);
 
@@ -412,10 +605,12 @@ security definer
 set search_path = ''
 as $$
 declare
-  v_limit int := private.setting_int('county_interest_limits', 'per_county_per_10min', 100);
+  v_limit int := private.setting_int('county_interest_limits', 'per_county_per_10min', 10000);
   v_recent int;
 begin
   new.created_at := pg_catalog.now();
+  -- 同一縣市序列化，避免併發請求各自計數後一起超過上限
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('vl_ci:' || new.county_code, 0));
   select pg_catalog.count(*) into v_recent
   from (
     select 1 from public.county_interest ci
@@ -424,7 +619,7 @@ begin
     limit v_limit
   ) as r;
   if v_recent >= v_limit then
-    raise exception '此縣市的意願登記太頻繁，請稍後再試' using errcode = 'PT429';
+    raise exception '此縣市的意願登記量異常，暫停收件，請稍後再試' using errcode = 'PT429';
   end if;
   return new;
 end

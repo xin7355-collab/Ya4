@@ -3,7 +3,8 @@
 # 本機 / CI 資料庫測試：在「全新」的 PostgreSQL + PostGIS 資料庫上
 #   1) 載入 Supabase 模擬物件（supabase/tests/00_supabase_stubs.sql）
 #   2) 依序套用 supabase/migrations/*.sql
-#   3) 依序載入 supabase/seed/*.sql
+#   3) 依序載入 supabase/seed/*.sql（03_demo* 只在這一步加 PGOPTIONS="-c app.allow_demo_seed=on"，
+#      並先驗證沒有旗標時會被拒絕）
 #   4) 執行 supabase/tests/[1-9]*.sql（任何 assert 失敗即中止）
 #
 # 用法：
@@ -43,7 +44,17 @@ done
 
 for f in "$ROOT"/supabase/seed/*.sql; do
   echo "▶ seed: $(basename "$f")"
-  psql_q -d "$TEST_DB" -f "$f"
+  if [[ "$(basename "$f")" == 03_demo* ]]; then
+    # 示意資料必須明確開啟 app.allow_demo_seed（防止誤載入正式環境）。
+    # 先確認「沒有旗標」時會被拒絕，再帶旗標載入；旗標只用在這個檔案。
+    if psql_q -d "$TEST_DB" -f "$f" >/dev/null 2>&1; then
+      echo "✖ $(basename "$f") 在沒有 app.allow_demo_seed=on 時竟然載入成功（防呆失效）" >&2
+      exit 1
+    fi
+    PGOPTIONS="${PGOPTIONS:-} -c app.allow_demo_seed=on" psql_q -d "$TEST_DB" -f "$f"
+  else
+    psql_q -d "$TEST_DB" -f "$f"
+  fi
 done
 
 status=0

@@ -11,6 +11,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { API_ERROR_MESSAGES, userErrorMessage } from '@/lib/apiError';
 
 import { AppText } from './AppText';
 import { Button } from './Button';
@@ -43,12 +44,24 @@ export function EmptyState({
   );
 }
 
-export function ErrorState({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+/**
+ * 錯誤狀態。給 `error` 時依錯誤分類顯示白話訊息（src/lib/apiError.ts：
+ * 限流顯示「操作太頻繁，請稍後再試」、網路錯誤請檢查連線…）；`message` 優先。
+ */
+export function ErrorState({
+  message,
+  error,
+  onRetry,
+}: {
+  message?: string;
+  error?: unknown;
+  onRetry?: () => void;
+}) {
   return (
     <EmptyState
       icon={CircleAlert}
       title="資料載入失敗"
-      message={message ?? '請檢查網路連線後再試一次。'}
+      message={message ?? (error != null ? userErrorMessage(error) : API_ERROR_MESSAGES.network)}
       action={onRetry ? <Button label="重新載入" variant="outline" onPress={onRetry} /> : undefined}
     />
   );

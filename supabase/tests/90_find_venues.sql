@@ -298,6 +298,21 @@ begin
   perform vltest.expect_error($q$select * from public.find_venues(p_weekday => 8::smallint)$q$, '22023', '星期 8');
   perform vltest.expect_error($q$select * from public.find_venues(p_max_daily_fee => -1)$q$, '22023', '費用上限負數');
   perform vltest.expect_error($q$select * from public.find_venues(p_lng => 200, p_lat => 24.1)$q$, '22023', '經度超出 WGS84');
+  -- 公開 RPC 的輸入上限：陣列 ≤ 50 個值、每個值 ≤ 64 字；代碼必須是 5 / 8 碼數字
+  perform vltest.expect_error(
+    format('select * from public.find_venues(p_session_types => %L::text[])',
+           (select array_agg('night_market'::text) from generate_series(1, 51))), '22023', 'p_session_types 51 個值');
+  perform vltest.expect_error(
+    format('select * from public.find_venues(p_goods => %L::text[])',
+           (select array_agg('food'::text) from generate_series(1, 51))), '22023', 'p_goods 51 個值');
+  perform vltest.expect_error(
+    format('select * from public.find_venues(p_goods => %L::text[])', array[repeat('f', 65)]), '22023', 'p_goods 單值 65 字');
+  perform vltest.expect_error($q$select * from public.find_venues(p_county_code => '66000; drop')$q$, '22023', 'p_county_code 格式');
+  perform vltest.expect_error(format('select * from public.find_venues(p_district_code => %L)', repeat('6', 10000)),
+    '22023', 'p_district_code 格式');
+  -- 50 個值以內照常運作
+  assert (select count(*) from public.find_venues(
+            p_session_types => (select array_agg('night_market'::text) from generate_series(1, 50)))) >= 1, '50 個值可以';
 end
 $$;
 reset role;

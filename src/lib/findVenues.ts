@@ -10,14 +10,14 @@
  * - 時段只看尚未結束者（valid_during 上界 > 今天，與 v_venue_cards.session_types 相同）
  * - 攤位費上限：用每營業日估算的最低值（各目前有效方案取最小）；設定上限時，無法估算者排除
  * - 可擺類別：場地的分類代碼或其父分類代碼命中任一所選代碼
- * - 只看招商中：open 或 always_open
+ * - 只看招商中：實際狀態（src/lib/recruitment.ts，open 但已過截止時刻／報名期間 → closed）為 open 或 always_open
  * - 有座標時依距離（haversine）排序、可設半徑；否則依名稱（字碼順序）；最後以 id 穩定排序
  * - limit 預設 20、上限 50
  */
 import { summarizeFeePlan } from '@/lib/fee';
 import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
-import { isRecruiting, venueRecruitmentStatus } from '@/lib/recruitment';
+import { isRecruiting, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
 import { isSessionValidOn, operatesOnWeekday, toTaipeiClock, weekdaysOf } from '@/lib/schedule';
 import type {
   FindVenuesFilters,
@@ -27,7 +27,6 @@ import type {
   GoodsCategory,
   IsoWeekday,
   LegalBasis,
-  Recruitment,
   RecruitmentStatus,
   SessionType,
   StallFeePlan,
@@ -123,7 +122,8 @@ export interface FindVenueSource {
   sessions: readonly Pick<VenueSession, 'sessionType' | 'recurrence' | 'validFrom' | 'validUntil'>[];
   feePlans: readonly Pick<StallFeePlan, 'components' | 'validFrom' | 'validUntil'>[];
   goods: readonly Pick<GoodsCategory, 'code' | 'parentCode'>[];
-  recruitments: readonly Pick<Recruitment, 'status'>[];
+  /** deadlineAt／applyUntil 用來算實際狀態（與 DB 相同） */
+  recruitments: readonly RecruitmentTiming[];
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
   freshness: Freshness;
@@ -207,7 +207,7 @@ export function findVenues(
       if (!ok) continue;
     }
 
-    const recruitmentStatus: RecruitmentStatus | null = venueRecruitmentStatus(v.recruitments);
+    const recruitmentStatus: RecruitmentStatus | null = venueRecruitmentStatus(v.recruitments, now);
     if (f.recruitingOnly && !isRecruiting(recruitmentStatus)) continue;
 
     let distanceM: number | null = null;

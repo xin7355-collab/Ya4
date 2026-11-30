@@ -168,7 +168,7 @@ export default function CountyScreen() {
         onSelectDistrict={openDistrict}
       />
 
-      {counts.isError ? <ErrorState onRetry={() => counts.refetch()} /> : null}
+      {counts.isError ? <ErrorState error={counts.error} onRetry={() => counts.refetch()} /> : null}
 
       {hasData ? (
         <View style={styles.section}>

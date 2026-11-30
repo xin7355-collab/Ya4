@@ -11,7 +11,8 @@ import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-qu
 import { useMemo } from 'react';
 
 import { FIND_PAGE_SIZE, normalizeFindFilters, type NormalizedFindFilters } from '@/lib/findVenues';
-import { quantizeBBox, roundLngLat } from '@/lib/geo';
+import { BBOX_MAX_LIMIT, quantizeBBox, roundLngLat } from '@/lib/geo';
+import { clampSearchQuery } from '@/lib/searchQuery';
 import { persistedQueryOptions } from '@/services/query/queryClient';
 import { getVenueRepository } from '@/services/repositories';
 import type { BBox, DistrictVenueCount, FindVenuesFilters, FoundVenue, SessionType } from '@/types/domain';
@@ -81,8 +82,9 @@ export function useVenue(id: string | undefined) {
   });
 }
 
+/** 場地搜尋：q 先去空白並截到 100 字（與 repository、DB 上限一致），query key 也用截過的字 */
 export function useVenueSearch(q: string, opts?: { countyCode?: string; limit?: number }) {
-  const trimmed = q.trim();
+  const trimmed = clampSearchQuery(q);
   return useQuery({
     queryKey: venueKeys.search(trimmed, opts?.countyCode),
     queryFn: ({ signal }) =>
@@ -113,7 +115,7 @@ export function useVenuesInBBox(bbox: BBox | null, sessionTypes?: SessionType[])
   const q = bbox ? quantizeBBox(bbox) : null;
   return useQuery({
     queryKey: q ? venueKeys.bbox(q, sessionTypes) : ['bbox', 'none'],
-    queryFn: ({ signal }) => getVenueRepository().inBBox(q as BBox, { signal, sessionTypes, limit: 300 }),
+    queryFn: ({ signal }) => getVenueRepository().inBBox(q as BBox, { signal, sessionTypes, limit: BBOX_MAX_LIMIT }),
     enabled: q !== null,
     placeholderData: keepPreviousData,
   });

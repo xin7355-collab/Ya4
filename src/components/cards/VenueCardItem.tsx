@@ -3,10 +3,14 @@
  * 1. 場地名（最多 2 行）
  * 2. 「臺中市・北區・2.3 公里」
  * 3. 時段徽章（圖示＋文字，最多 3 個，其餘「+N」）＋營業星期
- * 4. 攤位費：「約 NT$600–800／營業日」（等寬數字）；無法估算「攤位費見詳情」；有抽成加「另有抽成」
+ * 4. 攤位費（等寬數字，src/lib/fee.ts cardFeeDisplay）：
+ *    - find_venues 的每營業日估算 →「約 NT$600–800／營業日」
+ *    - v_venue_cards 的原始租金 → 連同單位「月租 NT$6,000–9,000」（**不是**每營業日估算，兩者格式刻意不同）
+ *    - 都沒有 →「攤位費見詳情」；有抽成加「另有抽成」
  * 5. 徽章列：示意 → 招商狀態 → 合法性 → 可信度（附確認時間）
  *
  * 同時支援 find_venues 結果（FoundVenue，有每營業日估算）與 v_venue_cards（VenueCard，只有租金）。
+ * 招商狀態是 DB 算好的實際狀態（open 但已過截止 → closed），與詳情頁同一條規則。
  */
 import { ChevronRight } from '@/components/common/icons';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -18,7 +22,7 @@ import { LegalBadge } from '@/components/venue/LegalBadge';
 import { CREDIBILITY, LEGAL_BASIS, RECRUITMENT_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { Radius, Spacing, shadowFor } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { formatDailyEstimate, formatRentShort } from '@/lib/fee';
+import { cardFeeDisplay } from '@/lib/fee';
 import { computeFreshness, credibilityLabel } from '@/lib/freshness';
 import { formatDistance } from '@/lib/geo';
 import { formatWeekdays } from '@/lib/schedule';
@@ -50,15 +54,9 @@ export type CardVenue = Pick<
 
 const MAX_SESSION_BADGES = 3;
 
-/** 金額唸法：「每營業日約 600 到 800 元」（不要讓 VoiceOver 唸「N T 錢字號」） */
-function spokenFee(min: number, max: number): string {
-  return min === max ? `每營業日約 ${min} 元` : `每營業日約 ${min} 到 ${max} 元`;
-}
-
 export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: () => void }) {
   const { colors, isDark } = useAppTheme();
-  const hasEstimate = venue.dailyFeeMin != null && venue.dailyFeeMax != null;
-  const rent = formatRentShort(venue.rentMin ?? null, venue.rentMax ?? null, venue.rentUnit ?? null);
+  const fee = cardFeeDisplay(venue);
   const rec = venue.recruitmentStatus ? RECRUITMENT_STATUS[venue.recruitmentStatus] : null;
   const legal = LEGAL_BASIS[venue.legalBasis];
   const cred = CREDIBILITY[credibilityLabel(venue.verificationLevel, computeFreshness(venue.verifiedAt, 'venue_core'))];
@@ -75,8 +73,9 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
     place,
     venue.sessionTypes.map((t) => SESSION_TYPES[t].label).join('、') || null,
     weekdaysText ? `${weekdaysText}營業` : null,
-    hasEstimate ? spokenFee(venue.dailyFeeMin as number, venue.dailyFeeMax as number) : rent ? `攤位租金 ${rent}` : '攤位費見詳情',
-    venue.hasCommission ? '另有抽成' : null,
+    ...fee.lines.map((l) => l.spoken),
+    fee.fallback,
+    fee.commissionNote,
     rec?.label ?? null,
     legal.label,
     cred.label,
@@ -121,22 +120,19 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
       ) : null}
 
       <View style={styles.feeRow}>
-        {hasEstimate ? (
-          <AppText variant="bodyStrong" color="accentText" tabular>
-            {formatDailyEstimate({ min: venue.dailyFeeMin as number, max: venue.dailyFeeMax as number })}
+        {fee.lines.map((line) => (
+          <AppText key={line.kind} variant="bodyStrong" color="accentText" tabular>
+            {line.text}
           </AppText>
-        ) : rent ? (
-          <AppText variant="bodyStrong" color="accentText" tabular>
-            攤位租金 {rent}
-          </AppText>
-        ) : (
+        ))}
+        {fee.fallback ? (
           <AppText variant="body" color="textSecondary">
-            攤位費見詳情
+            {fee.fallback}
           </AppText>
-        )}
-        {venue.hasCommission ? (
+        ) : null}
+        {fee.commissionNote ? (
           <AppText variant="caption" color="textSecondary">
-            另有抽成
+            {fee.commissionNote}
           </AppText>
         ) : null}
       </View>

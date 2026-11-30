@@ -25,10 +25,10 @@ import {
   type LucideIcon,
 } from '@/components/common/icons';
 
-import type { DisplayRecruitmentStatus } from '@/lib/recruitment';
 import type {
   CredibilityLabel,
   LegalBasis,
+  RecruitmentStatus,
   SessionType,
   VenueKind,
 } from '@/types/domain';
@@ -223,17 +223,17 @@ export const CREDIBILITY: Readonly<Record<CredibilityLabel, CredibilityMeta>> = 
 
 /**
  * 招商狀態（DESIGN §2.5）：實心底色＋白字＋Megaphone 圖示。
- * maybe_closed：資料庫仍是「招商中」但截止時刻已過（台灣時間），改提醒向主辦單位確認。
+ * 一律顯示「實際狀態」（src/lib/recruitment.ts，與 DB recruitment_effective_status 相同）：
+ * 資料庫仍是 open 但截止時刻／報名期間已過（台灣時間）→ closed「已截止」。
  */
 export const RECRUITMENT_STATUS: Readonly<
-  Record<DisplayRecruitmentStatus, { label: string; solid: string; icon: LucideIcon }>
+  Record<RecruitmentStatus, { label: string; solid: string; icon: LucideIcon }>
 > = {
   open: { label: '招商中', solid: '#166534', icon: Megaphone },
   always_open: { label: '常態招商', solid: '#166534', icon: Megaphone },
   not_announced: { label: '尚未公告', solid: '#475569', icon: Megaphone },
   full: { label: '已額滿', solid: '#B91C1C', icon: Megaphone },
   closed: { label: '已截止', solid: '#475569', icon: Megaphone },
-  maybe_closed: { label: '可能已截止', solid: '#B45309', icon: Clock },
 };
 
 export interface LegalBasisMeta {

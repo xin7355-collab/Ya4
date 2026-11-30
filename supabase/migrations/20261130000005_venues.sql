@@ -5,6 +5,11 @@
 --   - 公開可讀條件（anon / authenticated）：deleted_at is null 且 status <> 'draft'。
 --   - legal_basis：場地的合法依據（內容政策：只收錄有管理單位/主辦單位/合法招商的地點）；
 --     未查證者為 unknown，find_venues 預設排除。
+--   - 公開場地（未刪除且非草稿）的 parent_venue_id / merged_into_id 只能指向公開場地；
+--     有公開場地指向的場地不能改成草稿或軟刪除（t30_visibility_refs）→ 公開資料不會洩漏草稿 id。
+--   - created_by / deleted_reason 是內部欄位：012 的欄位層級授權不開放給 anon / authenticated
+--     （venues、venue_sessions、venue_closures 皆同）。
+--   - website_url / social_url 只接受 https://（≤ 2,048 字元）。
 -- =====================================================================
 
 create type public.venue_kind as enum (
@@ -51,8 +56,8 @@ create table public.venues (
   description text,
   manager_org text,
   contact_phone text,
-  website_url text check (website_url is null or website_url ~* '^https?://'),
-  social_url text check (social_url is null or social_url ~* '^https?://'),
+  website_url text check (website_url is null or (website_url ~* '^https://' and char_length(website_url) <= 2048)),
+  social_url text check (social_url is null or (social_url ~* '^https://' and char_length(social_url) <= 2048)),
   status public.venue_status not null default 'draft',
   merged_into_id uuid references public.venues (id),
   needs_review boolean not null default false,
@@ -174,13 +179,65 @@ end
 $$;
 revoke execute on function private.tg_venues_search_norm() from public;
 
--- 觸發順序依名稱字母序：t10 → t20 → t90（BEFORE），t99（AFTER）
+-- 公開可見性的參照一致性（防止公開資料洩漏草稿/已刪除場地的 id）
+--   1. 本列公開（deleted_at is null 且 status <> 'draft'）時，parent_venue_id / merged_into_id 必須指向公開場地
+--   2. 本列由公開變成不公開（改草稿或軟刪除）時，不能還有公開場地以它為 parent / merged_into
+--   SECURITY DEFINER：不受呼叫者 RLS 影響，看得到全部場地；被參照的列以 FOR SHARE 鎖住避免併發改變。
+create or replace function private.tg_venues_visibility_refs()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_new_public boolean := new.deleted_at is null and new.status <> 'draft';
+  v_old_public boolean;
+  v_ref uuid;
+  v_ok boolean;
+  v_referrer text;
+begin
+  if v_new_public then
+    foreach v_ref in array array[new.parent_venue_id, new.merged_into_id] loop
+      continue when v_ref is null;
+      select (p.deleted_at is null and p.status <> 'draft') into v_ok
+        from public.venues p where p.id = v_ref for share;
+      if not coalesce(v_ok, false) then
+        raise exception '公開場地的 parent_venue_id / merged_into_id 只能指向公開場地（未刪除且非草稿）'
+          using errcode = '23514';
+      end if;
+    end loop;
+  end if;
+
+  if tg_op = 'UPDATE' then
+    v_old_public := old.deleted_at is null and old.status <> 'draft';
+    if v_old_public and not v_new_public then
+      select c.short_id into v_referrer
+        from public.venues c
+       where (c.parent_venue_id = new.id or c.merged_into_id = new.id)
+         and c.id <> new.id
+         and c.deleted_at is null and c.status <> 'draft'
+       limit 1;
+      if v_referrer is not null then
+        raise exception '仍有公開場地（%）以此場地為 parent / merged_into，請先解除關聯再改成草稿或刪除', v_referrer
+          using errcode = '23514';
+      end if;
+    end if;
+  end if;
+  return new;
+end
+$$;
+revoke execute on function private.tg_venues_visibility_refs() from public;
+
+-- 觸發順序依名稱字母序：t10 → t20 → t30 → t90（BEFORE），t99（AFTER）
 create trigger t10_assign_district
   before insert or update of location, district_source, district_code on public.venues
   for each row execute function private.tg_venues_assign_district();
 create trigger t20_search_norm
   before insert or update of name, aliases, address on public.venues
   for each row execute function private.tg_venues_search_norm();
+create trigger t30_visibility_refs
+  before insert or update of parent_venue_id, merged_into_id, status, deleted_at on public.venues
+  for each row execute function private.tg_venues_visibility_refs();
 create trigger t90_bump_version
   before insert or update on public.venues
   for each row execute function private.tg_bump_version();
@@ -275,9 +332,13 @@ create table public.venue_closures (
   created_by uuid default auth.uid()
 );
 alter table public.venue_closures enable row level security;
-comment on table public.venue_closures is '公休/停業期間（台灣當地日期 daterange）';
+comment on table public.venue_closures is '公休/停業期間（台灣當地日期 daterange）；note 為公開說明（例：春節休市），created_by 不公開';
 
 create index venue_closures_venue_idx on public.venue_closures (venue_id);
+
+create trigger t99_audit
+  after insert or update or delete on public.venue_closures
+  for each row execute function private.tg_audit();
 
 create policy venue_closures_select_public on public.venue_closures
   for select to anon, authenticated
@@ -305,6 +366,10 @@ alter table public.venue_goods enable row level security;
 comment on table public.venue_goods is '場地常見/允許的攤販商品分類';
 
 create index venue_goods_category_idx on public.venue_goods (category_code);
+
+create trigger t99_audit
+  after insert or update or delete on public.venue_goods
+  for each row execute function private.tg_audit();
 
 create policy venue_goods_select_public on public.venue_goods
   for select to anon, authenticated

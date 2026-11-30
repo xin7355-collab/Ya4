@@ -1,15 +1,19 @@
 import { describe, expect, it } from '@jest/globals';
 import type { Query } from '@tanstack/react-query';
 
+import { RATE_LIMIT_MESSAGE, userErrorMessage } from '@/lib/apiError';
 import {
+  MAX_QUERY_RETRIES,
   PERSIST_MAX_AGE_MS,
   QUERY_CACHE_BUSTER,
+  createQueryClient,
   persistOptions,
   persistedQueryOptions,
   retryDelay,
   shouldPersistQuery,
   shouldRetry,
 } from '@/services/query/queryClient';
+import { unwrap } from '@/services/repositories/supabase';
 import { RepositoryError } from '@/services/repositories/types';
 
 function q(queryKey: unknown[], meta?: Record<string, unknown>, status: 'success' | 'error' | 'pending' = 'success') {
@@ -48,24 +52,108 @@ describe('持久化白名單', () => {
   });
 });
 
-describe('重試規則', () => {
+describe('重試規則（只重試網路錯誤與 5xx，最多 3 次）', () => {
   it('最多 3 次；取消不重試', () => {
+    expect(MAX_QUERY_RETRIES).toBe(3);
     expect(shouldRetry(0, new Error('network'))).toBe(true);
+    expect(shouldRetry(2, new Error('network'))).toBe(true);
     expect(shouldRetry(3, new Error('network'))).toBe(false);
     const abort = new Error('x');
     abort.name = 'AbortError';
     expect(shouldRetry(0, abort)).toBe(false);
   });
 
-  it('4xx 不重試，429 例外；5xx 重試', () => {
-    expect(shouldRetry(0, new RepositoryError('bad', 400, null))).toBe(false);
-    expect(shouldRetry(0, new RepositoryError('denied', 401, null))).toBe(false);
-    expect(shouldRetry(0, new RepositoryError('busy', 429, null))).toBe(true);
+  it('網路錯誤（status 0）與 5xx 重試', () => {
+    expect(shouldRetry(0, new RepositoryError('offline', 0, null))).toBe(true);
+    expect(shouldRetry(0, new RepositoryError('down', 500, null))).toBe(true);
     expect(shouldRetry(0, new RepositoryError('down', 503, null))).toBe(true);
+    expect(shouldRetry(0, new RepositoryError('schema cache', 503, 'PGRST002'))).toBe(true);
   });
 
-  it('退避上限 30 秒', () => {
+  it('PT429／429 限流不重試（不自動重送）', () => {
+    expect(shouldRetry(0, new RepositoryError('busy', 429, 'PT429'))).toBe(false);
+    expect(shouldRetry(0, new RepositoryError('busy', 429, null))).toBe(false);
+  });
+
+  it('PT404／PT409 與其他 4xx 不重試', () => {
+    expect(shouldRetry(0, new RepositoryError('gone', 404, 'PT404'))).toBe(false);
+    expect(shouldRetry(0, new RepositoryError('stale', 409, 'PT409'))).toBe(false);
+    expect(shouldRetry(0, new RepositoryError('bad', 400, '22023'))).toBe(false);
+    expect(shouldRetry(0, new RepositoryError('denied', 401, '42501'))).toBe(false);
+    expect(shouldRetry(0, new RepositoryError('bad', 400, null))).toBe(false);
+  });
+
+  it('PostgREST 回 500 但語意是用戶端錯誤（P0002、55000）不重試', () => {
+    expect(shouldRetry(0, new RepositoryError('not found', 500, 'P0002'))).toBe(false);
+    expect(shouldRetry(0, new RepositoryError('state', 500, '55000'))).toBe(false);
+  });
+
+  it('程式錯誤（非網路、無狀態）不重試', () => {
+    expect(shouldRetry(0, new TypeError("Cannot read properties of undefined (reading 'id')"))).toBe(false);
+  });
+
+  it('退避 1s、2s、4s…上限 30 秒', () => {
     expect([0, 1, 2].map(retryDelay)).toEqual([1000, 2000, 4000]);
     expect(retryDelay(10)).toBe(30000);
+  });
+
+  it('unwrap 產生的錯誤：supabase-js 網路錯誤（status 0、code 空字串）會重試；PT429 不會', () => {
+    let network: unknown;
+    try {
+      unwrap({ data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 }, '讀取');
+    } catch (e) {
+      network = e;
+    }
+    expect(network).toBeInstanceOf(RepositoryError);
+    expect((network as RepositoryError).code).toBeNull();
+    expect(shouldRetry(0, network)).toBe(true);
+
+    let limited: unknown;
+    try {
+      unwrap({ data: null, error: { message: 'too many', code: 'PT429' }, status: 429 }, '送出');
+    } catch (e) {
+      limited = e;
+    }
+    expect(shouldRetry(0, limited)).toBe(false);
+    expect(userErrorMessage(limited)).toBe(RATE_LIMIT_MESSAGE);
+  });
+});
+
+describe('QueryClient 預設值實際套用重試規則', () => {
+  /** 用真正的 QueryClient 跑 fetchQuery，計算 queryFn 被呼叫幾次（retryDelay 設 0 免等待） */
+  async function attemptsFor(error: unknown): Promise<number> {
+    const client = createQueryClient();
+    let calls = 0;
+    await client
+      .fetchQuery({
+        queryKey: ['retry-test', String(Math.random())],
+        queryFn: async () => {
+          calls += 1;
+          throw error;
+        },
+        retryDelay: 0,
+      })
+      .catch(() => undefined);
+    client.clear();
+    return calls;
+  }
+
+  it('預設選項就是 shouldRetry／retryDelay；寫入不自動重送', () => {
+    const d = createQueryClient().getDefaultOptions();
+    expect(d.queries?.retry).toBe(shouldRetry);
+    expect(d.queries?.retryDelay).toBe(retryDelay);
+    expect(d.mutations?.retry).toBe(false);
+  });
+
+  it('5xx／網路錯誤：1 次＋重試 3 次 = 4 次', async () => {
+    expect(await attemptsFor(new RepositoryError('down', 503, null))).toBe(4);
+    expect(await attemptsFor(new RepositoryError('offline', 0, null))).toBe(4);
+  });
+
+  it('PT429、PT404、PT409、22023：只呼叫 1 次', async () => {
+    expect(await attemptsFor(new RepositoryError('busy', 429, 'PT429'))).toBe(1);
+    expect(await attemptsFor(new RepositoryError('gone', 404, 'PT404'))).toBe(1);
+    expect(await attemptsFor(new RepositoryError('stale', 409, 'PT409'))).toBe(1);
+    expect(await attemptsFor(new RepositoryError('bad', 400, '22023'))).toBe(1);
   });
 });

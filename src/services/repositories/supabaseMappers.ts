@@ -2,10 +2,14 @@
  * DB（snake_case）→ 領域型別（camelCase）轉換。欄位名稱即 DB 契約，變更時兩邊同步。
  */
 import { normalizeFindFilters, normalizePage } from '@/lib/findVenues';
+import { clampBBoxLimit } from '@/lib/geo';
 import { computeFreshness } from '@/lib/freshness';
 import { normalizeTime } from '@/lib/schedule';
 import type {
+  BBox,
+  CountyVenueCount,
   DataSourceRef,
+  DistrictVenueCount,
   FindVenuesFilters,
   FindVenuesPage,
   FoundVenue,
@@ -54,6 +58,18 @@ export const VENUE_GOODS_COLUMNS =
 
 export const FEE_SUMMARY_COLUMNS =
   'plan_id, venue_id, venue_name, is_demo, county_name, district_name, plan_label, rent_min, rent_max, rent_unit, has_deposit, has_commission, daily_estimate_min, daily_estimate_max, verified_at, verification_level, is_current';
+
+/** v_county_venue_counts：各縣市 published 場地數（DB 端彙總，不把場地列拉到前端） */
+export const COUNTY_COUNTS_VIEW = 'v_county_venue_counts';
+export const COUNTY_COUNT_COLUMNS = 'county_code, venue_count';
+
+/** v_district_venue_totals：各鄉鎮市區 published 場地總數（一個場地只算一次） */
+export const DISTRICT_TOTALS_VIEW = 'v_district_venue_totals';
+export const DISTRICT_TOTAL_COLUMNS = 'district_code, venue_count';
+
+/** v_district_venue_counts：各鄉鎮市區 × 時段類型的場地數（同一場地多種時段會分別計入） */
+export const DISTRICT_SESSION_COUNTS_VIEW = 'v_district_venue_counts';
+export const DISTRICT_SESSION_COUNT_COLUMNS = 'district_code, session_type, venue_count';
 
 // ---------- 小工具 ----------
 
@@ -289,6 +305,67 @@ export function mapSearchRow(r: Row): SearchResult {
     lng: num(r.lng),
     lat: num(r.lat),
     rank: Math.max(0, (num(r.rank) ?? 3) - 1),
+  };
+}
+
+// ---------- 計數視圖 ----------
+
+/** v_county_venue_counts 的列 → CountyVenueCount；0 筆或代碼缺漏的列略過（與「沒有場地的縣市不回傳」一致） */
+export function mapCountyCounts(rows: readonly Row[]): CountyVenueCount[] {
+  const out: CountyVenueCount[] = [];
+  for (const r of rows) {
+    const countyCode = str(r.county_code);
+    const venueCount = num(r.venue_count) ?? 0;
+    if (!countyCode || venueCount <= 0) continue;
+    out.push({ countyCode, venueCount });
+  }
+  return out;
+}
+
+/**
+ * v_district_venue_totals（總數）＋ v_district_venue_counts（各時段）→ DistrictVenueCount[]。
+ * 總數以 totals 為準（一個場地只算一次）；萬一某區只出現在時段計數（兩個視圖讀取時間差），
+ * 總數至少取該區最大的時段計數，避免顯示 0 個場地卻有分類磚。
+ */
+export function buildDistrictCounts(totals: readonly Row[], bySession: readonly Row[]): DistrictVenueCount[] {
+  const map = new Map<string, DistrictVenueCount>();
+  const ensure = (code: string) => {
+    let row = map.get(code);
+    if (!row) {
+      row = { districtCode: code, total: 0, bySession: {} };
+      map.set(code, row);
+    }
+    return row;
+  };
+  for (const r of totals) {
+    const code = str(r.district_code);
+    const n = num(r.venue_count) ?? 0;
+    if (!code || n <= 0) continue;
+    ensure(code).total += n;
+  }
+  for (const r of bySession) {
+    const code = str(r.district_code);
+    const t = str(r.session_type) as SessionType | null;
+    const n = num(r.venue_count) ?? 0;
+    if (!code || !t || n <= 0) continue;
+    const row = ensure(code);
+    row.bySession[t] = (row.bySession[t] ?? 0) + n;
+    if (row.total < row.bySession[t]) row.total = row.bySession[t];
+  }
+  return Array.from(map.values());
+}
+
+// ---------- 地圖範圍（venues_in_bbox） ----------
+
+/** venues_in_bbox 參數（p_limit 一律 ≤ 300，見 clampBBoxLimit） */
+export function toBBoxRpcParams(bbox: BBox, opts: { sessionTypes?: SessionType[]; limit?: number } = {}) {
+  return {
+    min_lng: bbox.minLng,
+    min_lat: bbox.minLat,
+    max_lng: bbox.maxLng,
+    max_lat: bbox.maxLat,
+    p_session_types: opts.sessionTypes && opts.sessionTypes.length > 0 ? opts.sessionTypes : null,
+    p_limit: clampBBoxLimit(opts.limit),
   };
 }
 

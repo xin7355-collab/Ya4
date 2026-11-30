@@ -3,14 +3,22 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { RequestQueue } from '@/lib/requestQueue';
 import { SupabaseVenueRepository, unwrap } from '@/services/repositories/supabase';
-import { mapFoundVenue, toFindVenuesRpcParams } from '@/services/repositories/supabaseMappers';
+import {
+  buildDistrictCounts,
+  mapCountyCounts,
+  mapFoundVenue,
+  toBBoxRpcParams,
+  toFindVenuesRpcParams,
+} from '@/services/repositories/supabaseMappers';
 import { RepositoryError } from '@/services/repositories/types';
 
 /**
  * 假的 supabase client：from()/rpc() 回傳可串接的 builder，await 時才「送出」並記錄。
  * respond 由測試控制，可延遲完成以觀察併發數。
  */
-function fakeClient(respond: (call: Call) => Promise<{ data: unknown; error: null | { message: string }; status?: number }>) {
+function fakeClient(
+  respond: (call: Call) => Promise<{ data: unknown; error: null | { message: string; code?: string }; status?: number }>,
+) {
   const calls: Call[] = [];
   let inFlight = 0;
   let maxInFlight = 0;
@@ -252,9 +260,163 @@ describe('SupabaseVenueRepository', () => {
     await expect(second).resolves.toEqual([]);
   });
 
+  it('countsByCounty：只查 v_county_venue_counts（DB 彙總），不把場地列拉回前端', async () => {
+    const f = fakeClient(() =>
+      ok([
+        { county_code: '66000', venue_count: 1234 },
+        { county_code: '63000', venue_count: '7' },
+        { county_code: '10002', venue_count: 0 },
+      ]),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const rows = await repo.countsByCounty();
+    expect(rows).toEqual([
+      { countyCode: '66000', venueCount: 1234 },
+      { countyCode: '63000', venueCount: 7 },
+    ]);
+    expect(f.calls.map((c) => c.name)).toEqual(['v_county_venue_counts']);
+    expect(f.calls[0].chain.find(([m]) => m === 'select')?.[1][0]).toBe('county_code, venue_count');
+    expect(f.calls.some((c) => c.name === 'v_venue_cards')).toBe(false);
+  });
+
+  it('countsByDistrict：總數來自 v_district_venue_totals、各時段來自 v_district_venue_counts（皆限縣市）', async () => {
+    const f = fakeClient((call) =>
+      ok(
+        call.name === 'v_district_venue_totals'
+          ? [
+              { district_code: '66000020', venue_count: 2 },
+              { district_code: '66000050', venue_count: 1 },
+            ]
+          : [
+              { district_code: '66000020', session_type: 'morning_market', venue_count: 1 },
+              { district_code: '66000020', session_type: 'evening_market', venue_count: 1 },
+              { district_code: '66000020', session_type: 'weekend_fair', venue_count: 1 },
+              { district_code: '66000050', session_type: 'night_market', venue_count: 1 },
+            ],
+      ),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const rows = await repo.countsByDistrict('66000');
+    expect(rows).toEqual([
+      {
+        districtCode: '66000020',
+        total: 2,
+        bySession: { morning_market: 1, evening_market: 1, weekend_fair: 1 },
+      },
+      { districtCode: '66000050', total: 1, bySession: { night_market: 1 } },
+    ]);
+    expect(f.calls.map((c) => c.name).sort()).toEqual(['v_district_venue_counts', 'v_district_venue_totals']);
+    for (const c of f.calls) {
+      expect(c.chain).toContainEqual(['eq', ['county_code', '66000']]);
+    }
+    const totalsSelect = f.calls.find((c) => c.name === 'v_district_venue_totals')?.chain.find(([m]) => m === 'select');
+    expect(totalsSelect?.[1][0]).toBe('district_code, venue_count');
+    expect(f.calls.some((c) => c.name === 'v_venue_cards')).toBe(false);
+  });
+
+  it('inBBox：p_limit 一律 ≤ 300', async () => {
+    const f = fakeClient(() => ok([]));
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const bbox = { minLng: 120.6, minLat: 24.1, maxLng: 120.7, maxLat: 24.2 };
+    await repo.inBBox(bbox, { limit: 1000 });
+    await repo.inBBox(bbox);
+    await repo.inBBox(bbox, { limit: 150, sessionTypes: ['night_market'] });
+    expect(f.calls.map((c) => c.params?.p_limit)).toEqual([300, 300, 150]);
+    expect(f.calls[2].params).toEqual({
+      min_lng: 120.6,
+      min_lat: 24.1,
+      max_lng: 120.7,
+      max_lat: 24.2,
+      p_session_types: ['night_market'],
+      p_limit: 150,
+    });
+  });
+
+  it('search：q 去空白並截到 100 字；空字串不送；p_limit ≤ 50', async () => {
+    const f = fakeClient(() =>
+      ok([
+        { kind: 'district', id_or_code: '66000020', title: '東區', rank: 1 },
+        { kind: 'venue', id_or_code: 'v1', title: '東區市場', rank: 2, legal_basis: 'public_market' },
+      ]),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const rows = await repo.search(`  ${'東'.repeat(150)}  `, { limit: 40 });
+    expect(rows.map((r) => r.id)).toEqual(['v1']);
+    expect(f.calls[0].name).toBe('search_places');
+    expect(Array.from(f.calls[0].params?.q as string)).toHaveLength(100);
+    expect(f.calls[0].params?.p_limit).toBe(50);
+    expect(await repo.search('    ')).toEqual([]);
+    expect(f.calls).toHaveLength(1);
+  });
+
+  it('search 遇 22023（DB 拒絕）→ RepositoryError，code 保留給畫面顯示白話訊息', async () => {
+    const f = fakeClient(() =>
+      Promise.resolve({ data: null, error: { message: 'q too long', code: '22023' }, status: 400 }),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    await expect(repo.search('夜市')).rejects.toMatchObject({ name: 'RepositoryError', status: 400, code: '22023' });
+  });
+
+  it('PT429 → RepositoryError（status 429、code PT429）', async () => {
+    const f = fakeClient(() =>
+      Promise.resolve({ data: null, error: { message: 'rate limited', code: 'PT429' }, status: 429 }),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    await expect(repo.countsByCounty()).rejects.toMatchObject({ status: 429, code: 'PT429' });
+  });
+
   it('伺服器錯誤轉成 RepositoryError（含狀態碼）', async () => {
     const f = fakeClient(() => Promise.resolve({ data: null, error: { message: 'permission denied' }, status: 401 }));
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
     await expect(repo.countsByCounty()).rejects.toMatchObject({ name: 'RepositoryError', status: 401 });
+  });
+});
+
+describe('計數視圖 mappers', () => {
+  it('mapCountyCounts：字串數字轉數字、略過 0（視圖會列出 0 的縣市）與缺代碼', () => {
+    expect(
+      mapCountyCounts([
+        { county_code: '66000', venue_count: '12' },
+        { county_code: null, venue_count: 3 },
+        { county_code: '63000', venue_count: 0 },
+      ]),
+    ).toEqual([{ countyCode: '66000', venueCount: 12 }]);
+  });
+
+  it('buildDistrictCounts：v_district_venue_totals 會列出 0 的區，前端略過（沒有場地的區不回傳）', () => {
+    expect(
+      buildDistrictCounts(
+        [
+          { district_code: 'A', venue_count: 0 },
+          { district_code: 'B', venue_count: 2 },
+        ],
+        [],
+      ),
+    ).toEqual([{ districtCode: 'B', total: 2, bySession: {} }]);
+  });
+
+  it('buildDistrictCounts：總數以 totals 為準；只出現在時段計數的區，總數至少取最大時段數', () => {
+    const rows = buildDistrictCounts(
+      [{ district_code: 'A', venue_count: 3 }],
+      [
+        { district_code: 'A', session_type: 'morning_market', venue_count: 2 },
+        { district_code: 'A', session_type: 'evening_market', venue_count: 2 },
+        { district_code: 'B', session_type: 'night_market', venue_count: 2 },
+        { district_code: 'B', session_type: 'temple_fair', venue_count: 1 },
+      ],
+    );
+    expect(rows).toEqual([
+      { districtCode: 'A', total: 3, bySession: { morning_market: 2, evening_market: 2 } },
+      { districtCode: 'B', total: 2, bySession: { night_market: 2, temple_fair: 1 } },
+    ]);
+  });
+
+  it('toBBoxRpcParams：limit 夾在 1–300；空的時段陣列送 null', () => {
+    const b = { minLng: 1, minLat: 2, maxLng: 3, maxLat: 4 };
+    expect(toBBoxRpcParams(b, { limit: 999 }).p_limit).toBe(300);
+    expect(toBBoxRpcParams(b, { limit: 0 }).p_limit).toBe(1);
+    expect(toBBoxRpcParams(b, { limit: Number.NaN }).p_limit).toBe(300);
+    expect(toBBoxRpcParams(b, { limit: 42.7 }).p_limit).toBe(42);
+    expect(toBBoxRpcParams(b, { sessionTypes: [] }).p_session_types).toBeNull();
   });
 });

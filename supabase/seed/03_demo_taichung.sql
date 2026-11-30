@@ -2,7 +2,11 @@
 -- 攤販人生 seed 03：臺中市【示意】資料（非真實，請勿引用）
 --
 --   ⚠ 只可載入本機 / 開發 / 測試資料庫，絕對不要載入正式環境。
---   ⚠ 若資料庫已有任何非示意場地，本檔會直接報錯中止（防呆）。
+--   ⚠ 防呆：必須明確開啟旗標 app.allow_demo_seed = 'on' 才會載入，否則直接報錯中止
+--     （以「明確的開發標記」判斷，不靠資料長相：全新的正式資料庫還沒有場地，光看資料擋不住）：
+--       PGOPTIONS="-c app.allow_demo_seed=on" psql "$DEV_DB_URL" -v ON_ERROR_STOP=1 -f supabase/seed/03_demo_taichung.sql
+--     scripts/db/test-local.sh 只在載入 03_demo* 時加這個旗標（並先確認沒有旗標時會被拒絕）。
+--   ⚠ 另外，若資料庫已有任何非示意場地，本檔也會報錯中止。
 --
 --   - 所有場地 is_demo = true、名稱前綴「【示意】」、status = published
 --   - legal_basis：大多為合法依據（公有市場/攤販集中區/合法夜市/私人場地/活動許可），
@@ -18,6 +22,10 @@ begin;
 
 do $$
 begin
+  if coalesce(current_setting('app.allow_demo_seed', true), '') <> 'on' then
+    raise exception '拒絕載入 03_demo_taichung.sql：未設定 app.allow_demo_seed = on（示意資料只限本機/開發資料庫）'
+      using hint = 'PGOPTIONS="-c app.allow_demo_seed=on" psql ... -f supabase/seed/03_demo_taichung.sql';
+  end if;
   if exists (select 1 from public.venues where not is_demo) then
     raise exception '偵測到非示意場地資料，拒絕載入 03_demo_taichung.sql（請勿在正式環境載入示意資料）';
   end if;

@@ -14,7 +14,6 @@ import {
   toTaipei,
   weekdayOfDate,
 } from '@/lib/datetime';
-import { effectiveRecruitmentStatus, isRecruiting, venueRecruitmentStatus } from '@/lib/recruitment';
 
 describe('全天性日期（字串運算，不經 new Date("YYYY-MM-DD")）', () => {
   it('isDateOnly', () => {
@@ -92,35 +91,5 @@ describe('報名截止文字', () => {
     expect(formatDeadline('2027-01-05T12:00:00+08:00', new Date('2026-12-20T04:00:00Z'))).toBe(
       '2027/01/05（二）12:00 截止，還剩 16 天',
     );
-  });
-});
-
-describe('招商狀態', () => {
-  it('isRecruiting：open／always_open', () => {
-    expect(isRecruiting('open')).toBe(true);
-    expect(isRecruiting('always_open')).toBe(true);
-    expect(isRecruiting('full')).toBe(false);
-    expect(isRecruiting(null)).toBe(false);
-  });
-
-  it('venueRecruitmentStatus 取優先者', () => {
-    expect(venueRecruitmentStatus([{ status: 'closed' }, { status: 'always_open' }])).toBe('always_open');
-    expect(venueRecruitmentStatus([])).toBeNull();
-  });
-
-  it('招商中但截止時刻已過 → maybe_closed（台灣時間）', () => {
-    const r = { status: 'open' as const, deadlineAt: '2026-12-10T17:00:00+08:00', applyUntil: null };
-    expect(effectiveRecruitmentStatus(r, new Date('2026-12-10T08:59:00Z'))).toBe('open');
-    expect(effectiveRecruitmentStatus(r, new Date('2026-12-10T09:00:00Z'))).toBe('maybe_closed');
-  });
-
-  it('沒有截止時刻時以報名期間上界（不含）判斷', () => {
-    const r = { status: 'open' as const, deadlineAt: null, applyUntil: '2026-12-11' };
-    expect(effectiveRecruitmentStatus(r, new Date('2026-12-10T15:59:00Z'))).toBe('open'); // 台灣 12/10 23:59
-    expect(effectiveRecruitmentStatus(r, new Date('2026-12-10T16:00:00Z'))).toBe('maybe_closed'); // 台灣 12/11 00:00
-  });
-
-  it('其他狀態原樣回傳', () => {
-    expect(effectiveRecruitmentStatus({ status: 'full', deadlineAt: null, applyUntil: null })).toBe('full');
   });
 });

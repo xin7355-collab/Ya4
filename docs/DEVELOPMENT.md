@@ -1,0 +1,749 @@
+# 攤販人生 開發與維運手冊（DEVELOPMENT）
+
+> 更新：2026-11-30｜對應 Expo SDK 58、migration `20261130000001`～`…012`
+>
+> 規則 → [CLAUDE.md](../CLAUDE.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)｜規格 → [APP_SPEC.md](./APP_SPEC.md)｜資料庫 → [DATABASE.md](./DATABASE.md)、[supabase/README.md](../supabase/README.md)｜設計 → [DESIGN.md](./DESIGN.md)｜時程 → [ROADMAP.md](./ROADMAP.md)｜決策 → [adr/](./adr/README.md)
+>
+> **以誰為準**：版本看 [`package.json`](../package.json)；Supabase 操作細節看 [supabase/README.md](../supabase/README.md)；本文件與 ADR 衝突時以最新 ADR 為準並回報（[CLAUDE.md](../CLAUDE.md)）。
+> 標「待確認」＝未查證的外部事實（價格、額度、選單位置）；標「建議」＝尚未實作。
+
+---
+
+## 30 秒版（給創辦人）
+
+- **不用電腦也能看成果**：Claude Code 推上分支 → Cloudflare Pages 自動產生預覽網址 → 用 iPhone Safari 打開驗收（[§2.1](#21-web-預覽cloudflare-pages推薦先用)）。
+- 想在 iPhone 跑「真的 App」（Apple 地圖、定位）：要一台電腦跑 `npm start`＋Expo Go；要給攤販安裝：TestFlight（US$99／年）。
+- 每次改完：`npm run typecheck`、`npm test` 全過；動到資料庫再加 `npm run db:test`。沒過就不算完成。
+- 你要親手做的維運只有四件：建立 Supabase 專案、設定備份、設定保活、每季還原演練（[§9](#9-部署與維運)）。
+- P1 可以 0 元起步；什麼時候該付錢見 [§10](#10-免費額度與成本)。
+
+## 目錄
+
+1. [技術棧與版本](#1-技術棧與版本)
+2. [只有 iPhone 也能開發與驗收](#2-只有-iphone-也能開發與驗收)
+3. [本機開發與環境變數](#3-本機開發與環境變數)
+4. [專案結構](#4-專案結構)
+5. [開發規範](#5-開發規範)
+6. [資料庫工作流程](#6-資料庫工作流程)
+7. [測試與 CI](#7-測試與-ci)
+8. [地圖資產更新](#8-地圖資產更新)
+9. [部署與維運](#9-部署與維運)
+10. [免費額度與成本](#10-免費額度與成本)
+11. [疑難排解](#11-疑難排解)
+
+---
+
+## 1. 技術棧與版本
+
+以 [`package.json`](../package.json) 為準（2026-11-30 實際安裝版本相同）。**主版本不得擅自更換**（[CLAUDE.md](../CLAUDE.md) §2）。
+
+| 類別 | 套件 | 版本 |
+|---|---|---|
+| 執行環境 | Node.js | 22（與 CI 相同） |
+| 框架 | `expo` | ~58.1.0 |
+| | `react-native` | 0.88.1 |
+| | `react`／`react-dom` | 19.3.0 |
+| | `react-native-web` | ~0.21.4 |
+| 路由 | `expo-router` | ~58.0.33（`typedRoutes`、`reactCompiler` 已開） |
+| 語言 | `typescript` | ~6.0.3（`strict: true`） |
+| 地圖 L1–L3 | `react-native-svg` | 15.16.0 |
+| 地圖 L4 | `react-native-maps` | 1.29.11（只在 `*.native.tsx`） |
+| 動畫／手勢 | `react-native-reanimated`／`react-native-worklets`／`react-native-gesture-handler` | 4.7.1／0.13.0／~3.3.0 |
+| 清單 | `@shopify/flash-list` | ~2.3.2 |
+| 伺服器資料 | `@supabase/supabase-js` | ^2.120.0 |
+| | `@tanstack/react-query`（＋`-persist-client`、`query-async-storage-persister`） | ^5.108.4 |
+| 本機狀態 | `zustand` | ^5.1.0 |
+| 本機儲存 | `expo-sqlite`（web 改 localStorage） | ~58.0.18 |
+| 定位 | `expo-location` | ~58.0.23 |
+| 圖示 | `lucide-react-native` | ^1.84.0 |
+| 測試 | `jest`／`jest-expo` | ^30.5.2／^58.0.16 |
+| 地圖產生器（只在開發機） | `taiwan-atlas`、`d3-geo`、`topojson-client`、`topojson-simplify` | 見 package.json |
+| 後端 | Supabase（Postgres＋PostGIS＋Auth＋Storage，東京區） | Supabase 端 Postgres 主版本待確認 |
+| 本機／CI 資料庫 | PostgreSQL＋PostGIS | 16＋3.4（`postgis/postgis:16-3.4`） |
+
+- `@tanstack/query-async-storage-persister` 只是介面卡名稱；底層接的是 SQLite kv，**沒有安裝 AsyncStorage**（[ADR-0006](./adr/0006-offline-cache-and-request-control.md)）。
+- 其他 Expo 模組（`expo-image`、`expo-haptics`、`expo-symbols`、`@expo/ui` 等）都是 SDK 58 對應版，升級時一起由 `npx expo install --fix` 對齊。
+
+---
+
+## 2. 只有 iPhone 也能開發與驗收
+
+| 路線 | 需要電腦？ | 費用 | 適合做什麼 |
+|---|---|---|---|
+| **Web 預覽**（推薦先用） | 不需要 | 0 | 每次改完看畫面、給 LINE 社群少數人試用 |
+| **Expo Go** | 需要（跑 `npm start`） | 0 | 驗收 Apple 地圖、定位、手感、VoiceOver |
+| **TestFlight** | 不需要 Mac（EAS 雲端編譯），但要能跑 `eas` 指令 | US$99／年 | 給攤販安裝試用 |
+| **EAS Update**（待確認） | 同上 | 免費額度待確認 | 已裝 TestFlight 版的小改版 |
+
+日常只用 iPhone 的工作循環：
+
+```mermaid
+flowchart LR
+  A["Claude Code<br/>改程式＋跑測試"] --> B["push 分支"]
+  B --> C["GitHub CI<br/>型別／測試／資料庫"]
+  B --> D["Cloudflare Pages<br/>預覽網址"]
+  D --> E["iPhone Safari 驗收"]
+  E -->|回饋| A
+```
+
+### 2.1 Web 預覽（Cloudflare Pages，推薦先用）
+
+**一次性設定**（Cloudflare 選單名稱待確認）
+- [ ] 註冊 Cloudflare（免費）→ Workers & Pages → 建立 → Pages → 連接 GitHub，選本 repo（私有 repo 也可以）
+- [ ] Framework preset：無（None）
+- [ ] Build command：`npx expo export --platform web`
+- [ ] Build output directory：`dist`
+- [ ] 環境變數（Production 與 Preview 分開設）：
+  - `NODE_VERSION` = `22`（Cloudflare 預設 Node 版本待確認）
+  - `EXPO_PUBLIC_SUPABASE_URL`、`EXPO_PUBLIC_SUPABASE_ANON_KEY`：**不填＝示意資料模式**。值在 build 時寫進 JS，改了要重新部署。建議 Preview 留空或連 `vendor-life-dev`，Production 才連正式專案
+  - 絕不放 `service_role`／`sb_secret_` key
+- [ ] **不要放 `404.html`**：Cloudflare Pages 找不到頂層 `404.html` 時會把所有路徑當單頁應用（SPA）處理、回傳 `index.html`，`/venue/xxx`、`/county/66000` 這類深層連結才打得開。本專案 `app.json` 的 `web.output` 是 `"single"`，不會產生 `404.html`（2026-11-30 已實測：`dist/` 只有 `index.html`、`favicon.ico`、`metadata.json`、`_expo/`、`assets/`）。
+
+**之後**：每次 push 自動部署；每個分支／PR 有自己的預覽網址。
+
+| 看得到 | 看不到（要用 Expo Go 驗收） |
+|---|---|
+| 首頁台灣地圖、縣市、鄉鎮（SVG） | L4 Apple 地圖（web 改成清單＋外部地圖連結，[ADR-0001](./adr/0001-map-stack.md)） |
+| 找攤位清單、場地詳情、搜尋 | 管理模式（只有 iOS／Android，[ADR-0003](./adr/0003-admin-in-app.md)） |
+| 收藏（存 localStorage） | 定位權限文字、觸感回饋、原生字型 |
+
+⚠ 預覽網址是公開網址。**Production 網址在 LINE 公開分享＝對外公開**，依 [ADR-0002](./adr/0002-backend-supabase.md) §9 要先升級 Supabase Pro。
+
+### 2.2 Expo Go（需要一台電腦）
+
+- [ ] 電腦：`npm ci` → `npm start`（iPhone 與電腦同一個 Wi-Fi；不同網路可試 `npx expo start --tunnel`，需額外套件，待確認）
+- [ ] iPhone：App Store 安裝「Expo Go」→ 相機掃終端機的 QR code
+- **Expo Go 只支援最新 SDK**：App Store 上的 Expo Go 只跑一個 SDK 版本，iOS 也無法裝舊版。Expo 發布 SDK 59 後，本專案（SDK 58）在 iPhone 上就打不開 → 照 [§9.6](#96-expo-sdk-升級程序) 升級。
+- P1 規則：只用 Expo Go 內建的原生模組；要加需要 development build 的套件，先寫 ADR 並徵求同意（[CLAUDE.md](../CLAUDE.md) §2）。
+
+### 2.3 TestFlight（給攤販實機試用）
+
+**需要**：Apple Developer Program（US$99／年）、Expo 帳號、EAS Build（雲端編譯，不需要 Mac）、隱私權政策網址。
+
+```bash
+npx eas-cli login
+npx eas-cli build:configure                 # 產生 eas.json（repo 目前還沒有）
+npx eas-cli build -p ios --profile production
+npx eas-cli submit -p ios                   # 上傳到 App Store Connect → TestFlight
+```
+
+- Apple ID 的兩步驟驗證碼會送到你的 iPhone；簽章憑證由 EAS 代管。
+- 內部測試只限 App Store Connect 團隊成員；**給攤販用的是外部測試，要先過 Beta App Review**（[ROADMAP.md](./ROADMAP.md)）。
+- EAS 免費 build 額度有限（約每月 30 次、iOS 約 15 次，待確認）→ 只在要發給測試者時才 build。
+- Android（P1 不做）：Google Maps key 只經 EAS 環境變數注入，見 [§3.3](#33-環境變數)。
+
+### 2.4 EAS Update 預覽（待確認）
+
+- 用途：只改 JS／畫面時，直接推更新給已安裝的 TestFlight 版，省 build 額度。
+- 需要：`npx expo install expo-updates` ＋ `eas update:configure`（會改 `app.json` 的 `updates`、`runtimeVersion`）。加入前先徵求同意，並確認不影響 Expo Go 測試。
+- 原生設定、套件、SDK 有變動（runtime 改變）時**一定要重新 build**，EAS Update 推不過去。
+- 能否用 iPhone 版 Expo Go 直接開 EAS Update 預覽（iOS 可能只能開自己帳號的專案）、免費方案每月更新用戶上限：**皆待確認**。
+
+---
+
+## 3. 本機開發與環境變數
+
+### 3.1 第一次設定
+
+```bash
+npm ci                     # 依 package-lock.json 安裝（CI 也用 npm ci）
+cp .env.example .env       # 兩個值留空＝示意資料（Mock 模式）
+npm start                  # Expo Go 掃 QR code
+npm run check              # 型別檢查＋單元測試一次跑完
+```
+
+改了 `.env` 之後要清快取重啟：`npx expo start -c`（`EXPO_PUBLIC_*` 在打包時就寫死）。
+
+### 3.2 npm scripts
+
+| 指令 | 做什麼 | 何時跑 |
+|---|---|---|
+| `npm start` | `expo start`，開發伺服器 | 開發時 |
+| `npm run ios`／`android` | 開模擬器（只有 iPhone 時用不到） | 有 Mac／Android 環境時 |
+| `npm run web` | 瀏覽器開發預覽 | 開發時 |
+| `npm run typecheck` | `tsc --noEmit`，**必須 0 錯誤** | 每次完成工作前 |
+| `npm test` | Jest，跑所有 `__tests__/`（`src/lib`、`src/features`、`src/services`） | 每次完成工作前 |
+| `npm run check` | `typecheck`＋`jest --ci` | 推送前一次跑完 |
+| `npm run db:test` | 在本機 PostGIS 重建測試庫、套用全部 migration＋seed、跑 SQL 測試 | 動到 `supabase/` 時 |
+| `npm run map:build` | 重新產生地圖資產與 `seed/01_admin_areas.sql` | 行政區或產生器變動時（[§8](#8-地圖資產更新)） |
+| `npm run web:export` | `expo export --platform web` → `dist/` | 動到地圖或平台檔時（[§7.4](#74-web-匯出驗證)）；CI 每次都會跑一次 |
+| `npm run lint` | `expo lint` | **尚未設定 ESLint**（repo 沒有設定檔，第一次執行會詢問安裝，待確認）；目前不在 CI |
+
+### 3.3 環境變數
+
+**前端只允許兩個變數**（[CLAUDE.md](../CLAUDE.md) §6）。任何 `EXPO_PUBLIC_*` 都會被打包進公開的 App，**不得新增**其他前端變數。
+
+| 變數 | 放哪裡 | 可公開？ |
+|---|---|---|
+| `EXPO_PUBLIC_SUPABASE_URL` | `.env`、Cloudflare Pages、EAS 環境變數 | 是 |
+| `EXPO_PUBLIC_SUPABASE_ANON_KEY` | 同上 | 是（anon／publishable key，安全靠 RLS） |
+| `GOOGLE_MAPS_ANDROID_API_KEY` | **只放 EAS 環境變數**（sensitive），由 [`app.config.ts`](../app.config.ts) 注入 | 會嵌在 Android App 內，但**不進 repo**；必須限制 package name＋SHA-1、只開 Maps SDK for Android（[ADR-0001](./adr/0001-map-stack.md) §4） |
+| `SUPABASE_DB_URL`、`AGE_RECIPIENT`、`R2_*` | GitHub Actions secrets（[§9.3](#93-每日備份)） | 否 |
+| `SUPABASE_URL`、`SUPABASE_ANON_KEY` | Cloudflare Worker 變數（[§9.5](#95-保活cloudflare-worker)） | 是 |
+| `service_role`／`sb_secret_` key、資料庫密碼 | 只放 Supabase secrets（Edge Function）或 GitHub secrets | **絕不**進 App、`.env`、repo |
+
+- 兩個 `EXPO_PUBLIC_` 值要**同時**有才會連 Supabase（`isSupabaseConfigured`），否則自動用示意資料。
+- 程式裡必須寫成 `process.env.EXPO_PUBLIC_SUPABASE_URL` 這種完整寫法，Expo 才會在打包時替換（見 [`src/services/supabase/client.ts`](../src/services/supabase/client.ts)）。
+- `GOOGLE_MAPS_ANDROID_API_KEY` 設定方式（參數以 eas-cli 版本為準，待確認）：`npx eas-cli env:create --name GOOGLE_MAPS_ANDROID_API_KEY --visibility sensitive`。未設定時 `app.config.ts` 不注入，iOS／Expo Go／Web 都不需要。
+
+---
+
+## 4. 專案結構
+
+> 依 [CLAUDE.md](../CLAUDE.md) §4。下方「現有檔案」為 2026-11-30 實際存在者；`src/` 仍在開發中，新增檔案請放進對應層。
+
+```
+src/app/          路由（只放畫面）
+src/components/   UI 元件
+src/features/     功能 hooks 與功能元件
+src/services/     Supabase、repository、儲存、定位
+src/lib/          純函式（每個都有 jest 測試）
+src/constants/    主題、類型註冊表、出處文字
+src/types/        domain 型別、地圖型別
+src/store/        Zustand 本機狀態
+src/hooks/        跨功能共用 hooks
+src/data/demo/    示意資料（上線前移除）
+assets/maps/      產生的地圖資產（禁止手改）
+supabase/         migration、seed、SQL 測試
+scripts/          地圖產生器、資料庫測試腳本
+docs/             規格與決策
+```
+
+| 層 | 職責 | 不可以 | 現有檔案（摘要） |
+|---|---|---|---|
+| `src/app/` | Expo Router 路由；組合元件與 hooks | 放商業邏輯、直接呼叫 Supabase | `_layout.tsx`、`(tabs)/`（index、explore＝找攤位、submit、favorites、profile）、`county/[code]`、`district/[code]`、`venue/[id]`、`search`、`about`、佔位 `event/[id]`、`vendor/[id]`；規劃中 `(admin)/` |
+| `src/components/` | 純 UI（`common/`、`cards/`、`map/`、`venue/`、`find/`） | 抓資料；`map/` 以外 import `react-native-maps` | `map/VenueMap.native.tsx`／`.web.tsx`／`.d.ts`／`.types.ts`、`TaiwanMap.tsx`、`CountyMap.tsx` |
+| `src/features/` | 依功能分的 TanStack Query hooks 與功能元件 | 繞過 repository 直連 Supabase | `find/`（篩選、定位）、`map/`、`search/`、`venues/hooks.ts`、`account/useUserRole.ts`、`favorites/`（空） |
+| `src/services/` | `supabase/client.ts`；`repositories/`（`VenueRepository` 介面＋Mock＋Supabase 兩實作＋mapper）；`query/queryClient.ts`；`storage/kv.ts`（SQLite）／`kv.web.ts`（localStorage）／`kvCore.ts`；`location/` | 放 secret；`select('*')` | 全部已存在 |
+| `src/lib/` | 純函式：`normalizeZh`、`freshness`、`fee`（含卡片攤費 `cardFeeDisplay`）、`schedule`、`datetime`、`recruitment`（招商實際狀態）、`findVenues`、`requestQueue`、`retry`、`apiError`（錯誤分類與白話訊息）、`searchQuery`（搜尋字截斷）、`geo` 等 | import React Native 或 Expo（要能在 Node 直接測） | `__tests__/` 已有 13 個測試檔 |
+| `src/constants/` | `theme.ts`、`kinds.ts`（場次／場地類型註冊表）、`regions.ts`、`attribution.ts`（固定文字） | 在畫面裡寫死文案或色碼 | 全部已存在 |
+| `src/types/` | `domain.ts`、`map.ts` | — | 已存在；Supabase 產生型別尚未建立（[§6.5](#65-型別產生)） |
+| `src/store/` | Zustand：`favorites.ts`、`find.ts`、`ui.ts` | 存伺服器資料（那是 TanStack Query 的事） | 已存在 |
+| `src/hooks/` | `useAppTheme.ts`、`useDebouncedValue.ts` | — | 已存在 |
+| `src/data/demo/` | 示意場地、商品分類 | 沒標「示意」就顯示 | 上線前移除 |
+| `assets/maps/` | `taiwan.json`、`counties/*.json`（22 檔）、`index.ts` | **手改** | 由 `npm run map:build` 產生 |
+| `supabase/` | `migrations/`（只增不改）、`seed/` 01／02／03、`tests/` | 改已合併的 migration；03 載入正式環境 | 見 [supabase/README.md](../supabase/README.md) |
+| `scripts/` | `map/build-map-assets.mjs`、`db/test-local.sh` | — | 已存在 |
+| 根目錄 | `app.json`（主設定）、`app.config.ts`（建置時注入 Google key）、`tsconfig.json`（`@/*` → `src/*`）、`jest.setup.ts` | 建立或修改 `ios/`、`android/` | `expo-env.d.ts`、`.expo/` 為自動產生 |
+
+資料流向（畫面只透過 repository 拿資料，[ADR-0006](./adr/0006-offline-cache-and-request-control.md)）：
+
+```mermaid
+flowchart LR
+  UI["src/app 畫面"] --> H["src/features hooks"]
+  H --> R["VenueRepository<br/>Mock／Supabase"]
+  R --> Q["requestQueue<br/>併發 2"]
+  Q --> S["Supabase RPC／視圖"]
+  H <--> P["persister 白名單"] <--> KV["SQLite kv／localStorage"]
+```
+
+---
+
+## 5. 開發規範
+
+### 5.1 程式碼
+
+- [ ] **TypeScript strict**；`npm run typecheck` 0 錯誤，不用 `any` 逃避（真的需要時寫註解說明）。
+- [ ] **不得單檔過大**：畫面檔超過約 300 行就拆元件；一個檔案一個主要責任。
+- [ ] **純函式放 `src/lib/` 並寫 jest 測試**（成功、邊界、錯誤案例）；Mock repository 的篩選邏輯要與 SQL `find_venues` 結果一致並有測試。
+- [ ] **Expo API 不要相信記憶**：以 `node_modules/<套件>/build/*.d.ts` 或 Context7 文件為準（docs.expo.dev 可能連不上）。`Tabs` 從 `expo-router/js-tabs` 匯入；`Stack` 從 `expo-router`。
+- [ ] **安裝套件用 `npx expo install <pkg>`**（離線環境加 `EXPO_OFFLINE=1`），不要直接 `npm install` 原生套件；純開發工具（例如 mapshaper）才用 `npm install -D`。
+- [ ] **P1 只用 Expo Go 內建模組**；需要 development build 的套件先寫 ADR 並徵求同意。
+- [ ] **不可手動建立或修改 `ios/`、`android/`**（CNG 產生）；原生設定寫在 `app.json`／`app.config.ts`／config plugin。
+- [ ] **`assets/maps/` 與 `supabase/seed/01_admin_areas.sql` 不可手改**，一律 `npm run map:build`。
+- [ ] `react-native-maps` 只能出現在 `*.native.tsx`；其他地方 import `@/components/map/VenueMap`（不寫副檔名，Metro 依平台選檔）。
+- [ ] 文件、註解、UI 文案用繁體中文（台灣用語）；程式識別字用英文。
+
+### 5.2 日期與時間（台灣固定 UTC+8）
+
+| 規則 | 做法 |
+|---|---|
+| 全天性日期 | 當 `'YYYY-MM-DD'` 字串處理；**禁止 `new Date('YYYY-MM-DD')`**（會被當 UTC 午夜，海外時區差一天） |
+| 有明確時刻 | 資料庫用 `timestamptz`；前端運算以 Asia/Taipei 為準（工具在 `src/lib/datetime.ts`） |
+| SQL 的「今天」 | `public.taipei_today()`，不用 `current_date`（Supabase 是 UTC） |
+| 農曆 | 前端不打包農曆函式庫；伺服器端 `lunar_days` 對照表（P3） |
+| 推算日期 | 由農曆或神明聖誕推算的一律標「預估」 |
+
+### 5.3 請求節流（[ADR-0006](./adr/0006-offline-cache-and-request-control.md)）
+
+| 項目 | 規則 | 實作位置 |
+|---|---|---|
+| 全域併發 | 同時最多 2 個請求 | `src/lib/requestQueue.ts`（`requestQueue`） |
+| 地圖 bbox | 同時只 1 個、新的取消舊的；`onRegionChangeComplete` 後 400ms；bbox 四捨五入到小數 2 位當 query key | `createLatestOnly()`、`VenueMap.native.tsx` |
+| 搜尋 | 停止輸入 350ms 後才查；空字串不送 | `src/hooks/useDebouncedValue.ts`、`src/app/search.tsx` |
+| 重試 | 最多 3 次、1s→2s→4s…上限 30 秒；**只重試網路錯誤與 5xx**；`PT429`／429、`PT404`、`PT409` 與其他 4xx、取消的請求都不重試；supabase-js 內建重試已關閉（`db: { retry: false }`） | `src/lib/apiError.ts`（`isRetryableError`、`retryDelayMs`）、`src/services/query/queryClient.ts`、`src/services/supabase/client.ts` |
+| 公開 RPC 輸入 | 搜尋字去空白並截到 100 字（DB 超過回 `22023`）；`venues_in_bbox` 的 `p_limit` ≤ 300；`search_places` 的 `p_limit` ≤ 50 | `src/lib/searchQuery.ts`、`src/lib/geo.ts`（`clampBBoxLimit`）、`src/services/repositories/supabase.ts` |
+| 取消 | 每個查詢把 `signal` 傳給 repository；離開畫面就取消 | repository `abortable()` |
+| 使用者座標 | 送出前四捨五入到小數 3 位（約 100 公尺）；query key 用同一值 | `src/lib/geo.ts`（`roundLngLat`） |
+| 匯入／投稿／照片 | 一次一批（≤ 200 列）／一筆／一張，依序送出 | 管理模式（待開發） |
+| SQLite 寫入 | 3 次退避（100→200→400ms），仍失敗就放棄、App 照常運作 | `src/lib/retry.ts`、`src/services/storage/kvCore.ts` |
+| 持久化 | 只存白名單 query（`venue`、`district-venues`、`county-counts`、`find-venues` 且 `meta.persist`），保留 7 天 | `queryClient.ts` |
+
+### 5.4 資料存取
+
+- [ ] **查詢必須明列欄位，禁止 `select('*')`**：欄位寫成常數（例：`supabase.ts` 的 `VENUE_CARD_COLUMNS`），與 mapper 同步修改。
+- [ ] 空間查詢只走 RPC（`find_venues`、`venues_in_bbox`、`venues_nearby`、`search_places`）；禁止撈全表在前端過濾。
+- [ ] 權限只用 `rpc('my_roles')` 決定**要不要顯示** UI；真正的擋在 RLS／RPC。
+- [ ] 錯誤看 `code`，一律經 `src/lib/apiError.ts`（`classifyApiError`、`userErrorMessage`）：`PT429` 顯示「操作太頻繁，請稍後再試」、不自動重送；`PT404` 顯示找不到；`PT409` 提示重新載入；畫面用 `<ErrorState error={…} />` 自動帶白話訊息（[DATABASE.md](./DATABASE.md) §5.7–5.8）。
+- [ ] 計數讀 DB 視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`），不要把場地列拉回前端數（PostgREST `max_rows` 會截斷）。
+- [ ] 事實表是**欄位層級授權**：`select('*')` 與不帶欄位的 `.insert().select()`／`upsert` 會回 401／403；新增要讀的欄位前先確認 012 有授權（[DATABASE.md §7.1](./DATABASE.md#71-欄位層級授權012)）。
+- [ ] 使用者內容一律純文字渲染；網址只接受 `https://`。
+
+### 5.5 完成定義（每個功能都要）
+
+- [ ] `npm run typecheck`、`npm test` 通過；動到 `supabase/` 時 `npm run db:test` 通過
+- [ ] 動到地圖、平台檔（`*.native.tsx`／`*.web.tsx`）或新增套件時，`npm run web:export` 通過且 `dist/` 不含 `react-native-maps`
+- [ ] 畫面變動附 iPhone 尺寸截圖（[§7.5](#75-playwright-截圖驗收)）
+- [ ] 依 [APP_SPEC.md](./APP_SPEC.md) 該頁驗收條件逐項確認 → 勾選 [ROADMAP.md](./ROADMAP.md)
+- [ ] 架構有變 → 新增 `docs/adr/`；資料庫有變 → 更新 [DATABASE.md](./DATABASE.md)
+- [ ] 回報時誠實列出未完成與已知問題
+
+---
+
+## 6. 資料庫工作流程
+
+### 6.1 工具
+
+- Supabase CLI：`brew install supabase/tap/supabase`，或每次用 `npx supabase@latest <指令>`。
+- `psql`（PostgreSQL 用戶端）：載入 seed、還原備份用。
+
+### 6.2 把 migration 套用到 Supabase
+
+```bash
+supabase login
+supabase init                         # 只在 repo 還沒有 supabase/config.toml 時（是否必要待確認）
+supabase link --project-ref <專案 ref>
+supabase db push --dry-run            # 先看會套用哪些
+supabase db push
+supabase migration list               # Local 與 Remote 一致
+```
+
+- ⚠ **不要**用 `supabase db push --include-seed`（可能把示意資料灌進正式環境）；seed 照 [supabase/README.md](../supabase/README.md) §3 手動載入。
+- ⚠ **絕不**對正式專案執行 `supabase db reset --linked`（會清空資料庫）。
+- 套用後：Dashboard → Advisors → Security，三項（RLS 未開、security definer view、search_path 可變）必須為 0。
+
+### 6.3 新增 migration 檢查清單
+
+完整版見 [DATABASE.md §10](./DATABASE.md#10-migration-規範)；最常漏的：
+
+- [ ] 新檔 `supabase/migrations/YYYYMMDDHHMMSS_英文描述.sql`，時間戳晚於最後一支；**已合併的 migration 一律不改**
+- [ ] 開頭繁中註解：做什麼、為什麼、影響哪些 RPC／視圖
+- [ ] 新表同一支 migration 內：`enable row level security` → policy → `revoke all … from anon, authenticated` → 逐一 `grant`（`…012_grants.sql` 只管當時已存在的物件；Supabase 預設會把新物件的權限給 anon／authenticated）
+- [ ] 有內部欄位的表用**欄位層級** `grant select (欄位…)`；既有表新增欄位預設讀不到，要公開就補 grant 並更新 `tests/42_column_privacy.sql`
+- [ ] 用戶端錯誤用 `22023` 或 `PTxyz`（`PT404`、`PT409`、`PT429`），不要用 `P0002`／`55000`（PostgREST 會變 500，App 會誤判成可重試）
+- [ ] `SECURITY DEFINER` 函式：`set search_path = ''`＋完整限定名稱（PostGIS 寫 `extensions.st_…`）；管理類 `revoke execute … from public, anon`
+- [ ] 視圖 `with (security_invoker = true)`；內部表／函式放 `private` 並收回所有權限
+- [ ] 權限判斷只用 `public.is_admin()`／`public.has_role()`，**絕不讀 `user_metadata`**
+- [ ] 「今天」用 `taipei_today()`；金額 integer；座標 4326；日期區間 `daterange`
+- [ ] 在 `supabase/tests/` 加測試（成功＋拒絕案例）→ `npm run db:test` 全綠
+- [ ] 更新 [DATABASE.md](./DATABASE.md)、[supabase/README.md](../supabase/README.md) 目錄樹、前端 mapper／欄位常數
+- [ ] 正式環境：`db push --dry-run` → `db push` → Security Advisor 三項為 0
+
+### 6.4 本機 PostGIS 測試
+
+```bash
+# 本開發環境（雲端容器）已有一台：
+su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D /var/tmp/vl-pg/data -o '-p 54329 -k /var/tmp/vl-pg' -l /var/tmp/vl-pg/log.txt start"
+PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
+
+# 其他電腦（有 Docker）：
+docker run -d --name vl-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgis/postgis:16-3.4
+PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
+```
+
+[`scripts/db/test-local.sh`](../scripts/db/test-local.sh)：DROP 並重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql` → 套用全部 migration → 載入 seed 01／02／03（03 先確認「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再只對這個檔帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 13 個 `tests/[1-9]*.sql`（約 5.5 秒）。拒絕在名為 `postgres` 的資料庫上執行；**切勿把 `PGHOST` 指向正式資料庫**。
+
+### 6.5 型別產生
+
+- **P1 尚未產生 Supabase 型別**；目前用手寫的 `src/services/repositories/supabaseMappers.ts`（snake_case → camelCase，有測試）。
+- 建議在表變多、mapper 難維護時導入：
+  ```bash
+  npx supabase gen types typescript --project-id <專案 ref> --schema public > src/types/database.ts
+  ```
+  - 只產 `public`（`private` 不經 API 暴露）。
+  - 產生檔**不可手改**；每次 `db push` 後重產並提交。
+  - 導入後 `createClient<Database>(…)`，mapper 保留（領域型別仍是 camelCase）。
+
+---
+
+## 7. 測試與 CI
+
+### 7.1 Jest（`npm test`）
+
+| 設定 | 值 |
+|---|---|
+| preset | `jest-expo` |
+| 測試位置 | 模組旁的 `__tests__/`（目前在 `src/lib`、`src/features/find`、`src/features/search`、`src/services/query`、`src/services/repositories`、`src/services/storage`） |
+| 排除 | `/supabase/`（SQL 測試另跑） |
+| 共用設定 | [`jest.setup.ts`](../jest.setup.ts)：把 `expo-sqlite` 換成記憶體假資料庫 |
+| 路徑別名 | `@/` → `src/`、`@/assets/` → `assets/`（`package.json` 的 `moduleNameMapper`） |
+
+必測：`src/lib/` 每個函式；`requestQueue`（併發上限、取消、只留最新）；SQLite kv（PRAGMA、重試）；repository mapper；Mock 與 SQL 篩選結果一致。
+
+### 7.2 資料庫測試（`npm run db:test`）
+
+見 [§6.4](#64-本機-postgis-測試) 與 [DATABASE.md §9](./DATABASE.md#9-測試)（各檔涵蓋範圍、寫法、mutation 抽查）。每支 RPC 至少一個成功案例＋一個拒絕案例；每個測試檔 `begin; … rollback;`。
+
+### 7.3 CI（[`.github/workflows/ci.yml`](../.github/workflows/ci.yml)）
+
+每次 push 與 PR 觸發；同分支新的推送會取消舊的執行。**不需要任何 secret、不連正式 Supabase。**
+
+| Job | 步驟 |
+|---|---|
+| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ `npm ci` ④ `npm run typecheck` ⑤ `npm test -- --ci` ⑥ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 |
+| `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查） |
+
+**金鑰外洩檢查（兩道）**
+1. **關鍵字**：在 `.ts`、`.tsx`、`.js`、`.mjs`、`.json` 檔中搜尋 `sb_secret_`、`service_role`、`SUPABASE_SERVICE`、看起來像 JWT 的 `eyJhbGciOi…`；排除 `node_modules`、`.git`、`supabase/`、`docs/`。
+2. **金鑰格式（全部文字檔，含 `.md`、`.sql`、`.yml`、`.toml`、`docs/`、`supabase/`）**：只抓真正的金鑰長相——`sb_secret_` 後面接 10 字以上、完整三段的 JWT、PEM 私鑰標頭、age 私鑰（`AGE-SECRET-KEY-1…`）。只排除 `node_modules`、`.git`。
+- 文件裡要寫範例時用 `<專案 ref>`、`sb_secret_…` 之類的佔位字，**不要貼出完整長度的假金鑰**（會被第 2 道擋下）。
+- `.env` 不進 repo（`.gitignore`），兩道都掃不到本機 `.env`；提交前仍要自己看一次 diff。
+
+**目前 CI 沒做**：ESLint（repo 還沒有設定檔）。
+- commit 訊息含 `[skip ci]` 會跳過 CI，只用在 checkpoint，不可用在要合併的提交。
+
+### 7.4 Web 匯出驗證
+
+```bash
+npm run web:export                    # 產生 dist/
+grep -rl "react-native-maps" dist/    # 必須沒有任何輸出
+ls dist                               # 應有 index.html，且沒有 404.html
+```
+
+### 7.5 Playwright 截圖驗收
+
+用途：Claude Code 改完畫面後，用 iPhone 尺寸截圖給創辦人看（不能取代 Expo Go 實機驗收：web 沒有 Apple 地圖、字型也不同）。
+
+```bash
+npm run web:export
+npx serve -s dist -l 4173 &           # -s＝SPA 模式，模擬 Cloudflare Pages 的深層連結
+NODE_PATH="$(npm root -g)" node <scratchpad>/shot.cjs http://localhost:4173 <scratchpad>/shots
+```
+
+腳本放在 scratchpad（**不要提交進 repo**），本環境已有全域安裝的 Playwright（2026-11-30 實測可用）：
+
+```js
+// shot.cjs
+const { chromium, devices } = require('playwright');
+(async () => {
+  const [base, out] = process.argv.slice(2);
+  const browser = await chromium.launch();
+  for (const scheme of ['light', 'dark']) {
+    const ctx = await browser.newContext({
+      ...devices['iPhone 13'], locale: 'zh-TW', timezoneId: 'Asia/Taipei', colorScheme: scheme,
+    });
+    const page = await ctx.newPage();
+    for (const [name, path] of [['home', '/'], ['explore', '/explore'], ['taichung', '/county/66000']]) {
+      await page.goto(base + path, { waitUntil: 'networkidle' });
+      await page.screenshot({ path: `${out}/${name}-${scheme}.png` });
+    }
+    await ctx.close();
+  }
+  await browser.close();
+})();
+```
+
+- 小螢幕再加 `devices['iPhone SE']` 一輪（檢查連江、金門、嘉義市、新竹市點得到）。
+- 截圖附在回報或 PR；版面有明顯變化時前後對照。
+
+---
+
+## 8. 地圖資產更新
+
+### 8.1 現況
+
+| 項目 | 內容 |
+|---|---|
+| 來源 | npm `taiwan-atlas@2021.9.20`（內政部國土測繪中心「鄉鎮市區界線（TWD97 經緯度）」轉製，MIT；只在開發機用） |
+| 產生器 | [`scripts/map/build-map-assets.mjs`](../scripts/map/build-map-assets.mjs)（`npm run map:build`） |
+| 輸出 | `assets/maps/taiwan.json`（約 59 KB）、`assets/maps/counties/*.json`（22 檔，約 400 KB）、`assets/maps/index.ts`、`supabase/seed/01_admin_areas.sql` |
+| 斷言 | 22 縣市、368 鄉鎮市區、臺中 29 區 |
+| 精度 | 示意級（SVG 互動選區），不可作地籍或法律用途 |
+
+**輸出全部禁止手改**；App 執行時不載入 d3／topojson（[ADR-0001](./adr/0001-map-stack.md) §6）。
+
+### 8.2 行政區調整時（升格、改名、代碼變動）
+
+- [ ] 確認內政部已公告新界線
+- [ ] 更新來源（`taiwan-atlas` 新版，或改用官方原始檔，見 [§8.3](#83-改用國土測繪中心官方-shapefile規劃待確認)）
+- [ ] `npm run map:build` → 看 git diff：檔案大小、22／368／臺中 29 斷言
+- [ ] 代碼有變 → **另寫 migration** 搬移 `venues.district_code` 等外鍵（不改已合併的 migration）
+- [ ] `npm run db:test`、`npm test` 全綠；截圖比對首頁與受影響縣市（[§7.5](#75-playwright-截圖驗收)）
+- [ ] 正式環境重新載入 seed 01（可重複執行，[supabase/README.md](../supabase/README.md) §3）
+- [ ] 更新出處文字中的資料版本
+
+### 8.3 改用國土測繪中心官方 shapefile（規劃，待確認）
+
+`taiwan-atlas` 資料停在 2021 年。要更新時改用官方檔（ADR-0001 §6 已預留此路線，只換來源、不改分層決策）：
+
+1. **下載**：政府資料開放平臺／國土測繪中心「直轄市、縣市界線（TWD97 經緯度）」「鄉鎮市區界線（TWD97 經緯度）」SHP 檔（資料集編號、檔名待確認）；記錄下載日期與版本。
+2. **安裝工具**：`npm install -D mapshaper`（純 JS 開發工具，不進 App）。
+3. **轉成 TopoJSON**（欄位名稱、屬性編碼待確認；轉完先確認「臺中市」沒有亂碼）：
+   ```bash
+   npx mapshaper -i 鄉鎮市區界線.shp encoding=big5 \
+     -filter-fields COUNTYCODE,COUNTYNAME,TOWNCODE,TOWNNAME \
+     -o format=topojson scripts/map/source/towns.topo.json
+   ```
+   簡化仍交給產生器（`topojson-simplify`），不要在 mapshaper 先簡化兩次。
+4. **改產生器**：從讀 `taiwan-atlas` 改成讀 `scripts/map/source/*.topo.json`；輸出格式不變；`SOURCE_ATTRIBUTION` 改成官方資料版本。
+5. **入庫範圍（建議）**：只提交轉好的 TopoJSON（附下載日期說明），原始 SHP 不入庫。
+6. 跑 [§8.2](#82-行政區調整時升格改名代碼變動) 全部檢查；檔案大小應與舊版相近。
+7. 移除 `taiwan-atlas` devDependency；更新 [README.md](../README.md)「資料來源與授權」。
+
+### 8.4 出處標示（不可移除）
+
+- 固定文字在 [`src/constants/attribution.ts`](../src/constants/attribution.ts)：「行政區界：內政部國土測繪中心（政府資料開放授權條款第1版）」。
+- 顯示位置：「關於」頁、SVG 縣市地圖角落；Apple 地圖自帶的法律聲明不得遮住。
+- 仍使用 `taiwan-atlas` 時，README 保留其 MIT 標示。
+
+---
+
+## 9. 部署與維運
+
+例行排程總表見 [ROADMAP.md「維運固定排程」](./ROADMAP.md#維運固定排程)。
+
+### 9.1 建立 Supabase 專案（一次性）
+
+細節與 SQL 見 [supabase/README.md](../supabase/README.md) §1–§4。選單位置以 Supabase 現行介面為準（待確認）。
+
+- [ ] Supabase 帳號本身開啟 **MFA**
+- [ ] 建兩個專案：`vendor-life-prod`、`vendor-life-dev`（免費方案每組織 2 個，待確認）
+- [ ] Region：**Northeast Asia (Tokyo)**
+- [ ] 資料庫密碼用密碼管理器產生並保存（不寫進 repo、聊天、截圖）
+- [ ] Data API → Exposed schemas：只有 `public`（與預設的 `graphql_public`），**不含 `private`**
+- [ ] Authentication → MFA：TOTP 啟用
+- [ ] （建議）P1 關閉「允許新使用者註冊」：P1 只有管理員需要帳號（Dashboard → Add user）；P1b 開 Sign in with Apple 前再打開
+- [ ] `supabase db push` 套用全部 migration（[§6.2](#62-把-migration-套用到-supabase)）
+- [ ] **只載 seed 01 → 02**；`03_demo_taichung.sql` 只可進 dev 專案，而且要明確帶旗標：`PGOPTIONS="-c app.allow_demo_seed=on" psql "$DEV_DB_URL" -v ON_ERROR_STOP=1 -f supabase/seed/03_demo_taichung.sql`（沒帶旗標會被拒絕；正式環境永遠不要帶）
+- [ ] 驗證：counties 22、districts 368、臺中 29；`select has_schema_privilege('anon', 'private', 'usage');` 為 false；正式環境 `select count(*) from venues where is_demo;` 為 0
+- [ ] Security Advisor 三項為 0
+- [ ] Project URL＋anon（publishable）key → `.env`、Cloudflare Pages、EAS 環境變數
+
+### 9.2 第一位管理員
+
+1. 讓創辦人帳號存在：Dashboard → Authentication → Add user。
+2. SQL Editor 執行 `insert into private.user_roles …`（[supabase/README.md](../supabase/README.md) §4，角色只看這張表，**絕不**讀 `user_metadata`）。
+3. 註冊 TOTP：只能在 App（或任何用 supabase-js 的頁面）完成，Dashboard 不能代註冊。**admin 與 moderator 都必須註冊**，aal1 時沒有任何管理或審核權限。**App 的管理員登入＋MFA 畫面尚未開發**（[ROADMAP.md](./ROADMAP.md) P1-B）；在那之前管理工作用 Dashboard（帳號已開 MFA）。
+4. `private.app_settings.admin_require_mfa` 保持 `true`（名稱沿用，適用全部工作人員）。
+
+### 9.3 每日備份
+
+[`.github/workflows/db-backup.yml`](../.github/workflows/db-backup.yml)：每天台灣時間 03:17，`supabase db dump` 三段（角色、結構、資料）→ **age 公鑰加密** → rclone 上傳**私有** Cloudflare R2 `daily/`。缺任何 secret 會「跳過」而不是失敗——**所以沒設好時不會有任何警告**。
+- Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；要升級時改版本號後先手動觸發一次確認成功。
+- rclone 帶 `--s3-no-check-bucket`：只限單一 bucket 的 R2 token 沒有「列出／建立 bucket」權限，不加會 403。
+
+**GitHub → Settings → Secrets and variables → Actions，新增 6 個：**
+
+| Secret | 內容 |
+|---|---|
+| `SUPABASE_DB_URL` | Dashboard → Connect → **Session pooler**（port 5432）連線字串，含密碼。GitHub runner 只有 IPv4，直連位址是 IPv6 連不上 |
+| `AGE_RECIPIENT` | age 公鑰（`age1` 開頭） |
+| `R2_ACCOUNT_ID` | Cloudflare 帳戶 ID |
+| `R2_ACCESS_KEY_ID` | R2 API token 的 Access Key ID |
+| `R2_SECRET_ACCESS_KEY` | R2 API token 的 Secret |
+| `R2_BUCKET` | bucket 名稱（例：`vendorlife-backup`） |
+
+**age 金鑰（只做一次，要在可信任的電腦上）**
+```bash
+age-keygen -o vendorlife-backup.key
+# 畫面顯示 Public key: age1…  → 貼到 AGE_RECIPIENT
+```
+- [ ] `vendorlife-backup.key` 全文存進密碼管理器（安全筆記）＋一份離線備份（例：紙本放保險箱）
+- [ ] 存好後刪除電腦上的檔案；**不放任何雲端硬碟、repo、聊天**
+- [ ] **不要請 Claude 代產生私鑰**（會留在對話紀錄與雲端容器）
+- 私鑰遺失＝所有備份都打不開。
+
+**Cloudflare R2（選單名稱待確認）**
+- [ ] 建 bucket（私有；**不要**開 Public access、`r2.dev` 網址）
+- [ ] Lifecycle rule：前綴 `daily/`，35 天後刪除
+- [ ] API token：權限 Object Read & Write，**只限這個 bucket**；Secret 只顯示一次，直接貼進 GitHub secrets
+
+**驗收**
+- [ ] Actions → DB Backup → Run workflow，成功；R2 出現 `daily/vendorlife-…tar.gz.age`
+- [ ] 下載該檔，用私鑰解密成功（[§9.4](#94-還原演練每季) 第 1–2 步）
+- [ ] Actions 頁面、artifact 都沒有 dump
+- [ ] 每週看一次最近一次執行是否成功；公開 repo 60 天沒有活動，排程會被 GitHub 自動停用（待確認），每月檢查
+
+**限制**：`pg_dump` 不含 Storage 照片；有照片後另加 R2 同步備份（待建置，[ADR-0002](./adr/0002-backend-supabase.md) §7）。
+
+### 9.4 還原演練（每季）
+
+目標：證明備份真的救得回來。**還原到 dev 專案或另建的空專案，絕不還原到正式專案**（除非真的災難復原）。
+
+1. 從 R2 下載最新的 `daily/vendorlife-<時間>.tar.gz.age`。
+2. 解密解壓：
+   ```bash
+   age -d -i vendorlife-backup.key -o backup.tar.gz vendorlife-<時間>.tar.gz.age
+   mkdir restore && tar -xzf backup.tar.gz -C restore     # roles.sql、schema.sql、data.sql
+   ```
+3. 還原到**空的**目標專案（Supabase 官方 CLI 還原流程，參數待確認）：
+   ```bash
+   psql --single-transaction --variable ON_ERROR_STOP=1 \
+     --file restore/roles.sql \
+     --file restore/schema.sql \
+     --command 'SET session_replication_role = replica' \
+     --file restore/data.sql \
+     --dbname "$RESTORE_DB_URL"
+   ```
+4. 核對（與備份當時正式環境的數字比對）：
+   ```sql
+   select (select count(*) from public.counties) counties,       -- 22
+          (select count(*) from public.districts) districts,     -- 368
+          (select count(*) from public.venues) venues,
+          (select count(*) from public.stall_fee_plans) fee_plans;
+   select level, count(*) from private.admin_area_boundaries group by level;
+   select public.healthcheck();
+   ```
+   - `supabase/tests/` 是為本機模擬環境寫的（`00_supabase_stubs.sql` **禁止**在 Supabase 執行），演練時用上面的 SQL 核對。
+5. 在目標專案重做 [§9.1](#91-建立-supabase-專案一次性) 的設定項（Exposed schemas、MFA 等設定不在 dump 裡）。
+6. 記錄：日期、備份檔名、耗時、遇到的問題 → 回報並更新 [ROADMAP.md](./ROADMAP.md)。
+7. 刪除電腦上解密後的檔案（含個資）。
+
+### 9.5 保活（Cloudflare Worker）
+
+免費專案約 7 天沒有活動會被暫停（天數與「活動」的定義待確認）。主要保活用 **Cloudflare Worker Cron**（免費、不會像 GitHub 排程被自動停用），每天 2 次呼叫唯讀的 `healthcheck()`（[ADR-0002](./adr/0002-backend-supabase.md) §8）。
+
+**設定（可全程用 iPhone Safari 在 Cloudflare 網頁完成，選單名稱待確認）**
+- [ ] Workers & Pages → 建立 Worker（名稱例：`vendorlife-keepalive`）→ 編輯程式碼，貼上下方程式
+- [ ] Settings → Variables：`SUPABASE_URL`＝`https://<專案 ref>.supabase.co`、`SUPABASE_ANON_KEY`＝anon（publishable）key。anon key 本來就公開，放 Worker 環境變數即可（不要寫進 repo）
+- [ ] Triggers → Cron Triggers：`17 1,13 * * *`（UTC，＝台灣 09:17、21:17，避開 03:17 備份）
+- [ ] 隔天看 Worker 的 Logs／Cron 事件有成功紀錄；連續 7 天都成功才勾選 ROADMAP
+
+```js
+// Cloudflare Worker：每天 2 次呼叫 Supabase healthcheck（唯讀）
+export default {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(ping(env));
+  },
+};
+
+async function ping(env) {
+  const res = await fetch(`${env.SUPABASE_URL}/rest/v1/rpc/healthcheck`, {
+    method: 'POST',
+    headers: { apikey: env.SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    body: '{}',
+  });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`healthcheck HTTP ${res.status}: ${text}`);
+  const body = JSON.parse(text); // {"now":"…","counties":22}
+  if (body.counties !== 22) throw new Error(`counties 應為 22，實際 ${body.counties}`);
+  console.log('healthcheck ok', body.now);
+}
+```
+
+- 不寫 `fetch` handler：Worker 網址被打開時不會觸發任何東西，避免被拿來亂打。
+- `counties` 不是 22 → seed 01 沒載入或資料庫異常。
+- 失敗告警（建議）：UptimeRobot 等監測服務（免費條款、能否帶 header 待確認）；GitHub Actions 排程只當備援。
+
+### 9.6 Expo SDK 升級程序
+
+**時機**：Expo 每次發布新 SDK 後 **2 週內**（App Store 版 Expo Go 更新後，舊 SDK 專案在 iPhone 上打不開）。
+
+1. 開分支（例：`chore/expo-sdk-59`）；用 Context7 讀新版 changelog 與升級指南，列出 breaking changes（特別是 `expo-router`、`react-native-maps`、Reanimated／worklets、`expo-sqlite`）。
+2. 升級（指令以官方升級指南為準，待確認）：
+   ```bash
+   npx expo install expo@^59.0.0      # 換成新 SDK 主版本
+   npx expo install --fix             # 其他套件對齊新 SDK（離線環境加 EXPO_OFFLINE=1）
+   npx expo-doctor                    # 檢查相依版本（待確認）
+   ```
+3. 修型別與 deprecated API（以 `node_modules/*/build/*.d.ts` 為準）。
+4. `npm run typecheck`、`npm test`、`npm run web:export`（＋`grep -rl react-native-maps dist/` 無輸出）。
+5. [§7.5](#75-playwright-截圖驗收) 截圖，與升級前對照。
+6. iPhone Expo Go 實測主要流程：地圖 → 縣市 → 鄉鎮 → 場地詳情 → 導航；找攤位；搜尋；收藏（重開 App 仍在）。
+7. 有 TestFlight 版時重新 EAS Build（SDK 改變＝runtime 改變，EAS Update 推不過去）。
+8. 更新 [CLAUDE.md](../CLAUDE.md) §2 的版本字樣、本文件 [§1](#1-技術棧與版本)、[README.md](../README.md) 技術表。
+9. 全程不建立、不修改 `ios/`、`android/`。
+
+---
+
+## 10. 免費額度與成本
+
+> 數字依 [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md) §六、[ADR-0002](./adr/0002-backend-supabase.md)、[supabase/README.md](../supabase/README.md) §6；標「待確認」者上線前以官網再核對。
+
+### 10.1 免費額度
+
+| 服務 | 免費方案 | 本專案的對策 |
+|---|---|---|
+| Supabase 資料庫 | 500 MB | 稽核只存差異；邊界只存簡化版；每月看用量 |
+| Supabase Storage | 1 GB（待確認）；無伺服器端縮圖 | 客戶端壓縮；P1 只有管理員上傳（[ADR-0007](./adr/0007-read-scaling-and-photos.md)） |
+| Supabase 流量 | 每月 5 GB（另 5 GB cached，待確認） | 本機快取＋查詢上限＋節流 |
+| Supabase Auth | 50,000 MAU（待確認） | P1 足夠 |
+| Supabase Edge Functions | 每月 50 萬次、CPU 2 秒 | 只用在需要 secret 的操作 |
+| Supabase 其他 | 閒置約 7 天暫停；**沒有可下載備份、沒有 PITR**；每組織 2 個免費專案（待確認） | 保活 Worker（[§9.5](#95-保活cloudflare-worker)）；自建備份（[§9.3](#93-每日備份)） |
+| EAS Build | 約每月 30 次、iOS 約 15 次（待確認） | 只在發給測試者時 build |
+| EAS Update | 免費每月更新用戶上限待確認 | P1 未使用 |
+| Cloudflare Pages | 免費（每月 build 次數上限待確認） | Web 預覽、隱私權政策頁 |
+| Cloudflare Workers | 免費（每日請求上限、Cron 數量待確認） | 保活每天 2 次 |
+| Cloudflare R2 | 10 GB 內免費、egress 免費（待確認；是否需綁付款方式待確認） | 備份保留 35 天 |
+| GitHub Actions | 公開 repo 免費；**私有 repo 每月 2,000 分鐘**（待確認） | 改私有 repo 後注意 CI 分鐘數 |
+
+### 10.2 付費項目
+
+| 項目 | 費用 | 何時需要 |
+|---|---|---|
+| Apple Developer Program | US$99／年 | 上 TestFlight／App Store 前；最晚在 P1b（Sign in with Apple）或需要 development build 前 |
+| Google Play 開發者 | US$25（一次） | 決定做 Android 時；新個人帳號需 12 名測試者連續 14 天封閉測試 |
+| Supabase Pro | 約 US$25／月（待確認） | 見下方觸發條件 |
+| EAS Starter | 約 US$19／月（待確認） | 免費 build 額度連續 2 個月不夠用 |
+| 網域 | 約 US$10–15／年（待確認） | 公開 Web 試點或上架前（隱私權政策頁、下架窗口信箱） |
+| 自訂寄信服務 | 免費方案額度待確認 | 只有開放 Email 登入時 |
+| 律師諮詢 | 依事務所 | P2 名錄前、P4 評價前 |
+
+### 10.3 升級觸發條件
+
+與 [ADR-0002](./adr/0002-backend-supabase.md) §9、[ROADMAP.md「升級付費的觸發條件」](./ROADMAP.md#升級付費的觸發條件) 一致；改其中一份要同步改另外兩份。
+
+**Supabase Pro**（任一成立就升級）
+1. 對外公開（Web 經 LINE 公開分享、TestFlight 外部測試或 App Store）且有真實使用者
+2. 資料庫用量 ≥ 350 MB（500 MB 的 70%）
+3. 流量或 Storage 任一用量 ≥ 70%
+4. 月活躍使用者 ≥ 2,000（待確認）
+5. 需要 PITR 或更長的 log 保存
+
+**改靜態快照（架構改動，不是付費）**：流量達免費額度 50%、已發佈場地 > 5,000，或出現爬蟲（[ADR-0007](./adr/0007-read-scaling-and-photos.md)）。
+
+**每月檢查**：Supabase 用量頁（資料庫、流量、Storage）、Security Advisor、備份與保活紀錄、GitHub 排程是否被停用。
+
+---
+
+## 11. 疑難排解
+
+### Expo Go 顯示專案與 Expo Go 版本不相容
+- **原因**：App Store 的 Expo Go 已更新到新 SDK，本專案還是舊 SDK（iOS 不能裝舊版 Expo Go）。
+- **處理**：照 [§9.6](#96-expo-sdk-升級程序) 升級；升級完成前先用 Web 預覽（[§2.1](#21-web-預覽cloudflare-pages推薦先用)）驗收。
+
+### `react-native-maps` 被打包進 web（web 匯出失敗或網頁白畫面）
+- **原因**：某個非 `*.native.tsx` 的檔案 import 了 `react-native-maps`，或直接 import `VenueMap.native`。
+- **找出來**：`grep -rn "react-native-maps" src | grep -v "\.native\.tsx"`（註解行可忽略）。
+- **處理**：一律 import `@/components/map/VenueMap`（不寫副檔名）；型別放 `VenueMap.types.ts`。修完跑 [§7.4](#74-web-匯出驗證)。
+
+### CSV 匯入出現亂碼（Big5）
+- **原因**：Windows 繁中 Excel「另存 CSV」預設是 Big5。
+- **處理**：App 偵測到替代字元（U+FFFD）會整檔拒絕。請在 Excel → 另存新檔 → 選「**CSV UTF-8（逗號分隔）**」；Google 試算表下載的 CSV 是 UTF-8。不要用 npm 的 `xlsx@0.18.5`（[ADR-0003](./adr/0003-admin-in-app.md)）。
+
+### 錯誤碼 `PT429`（HTTP 429）
+- **原因**：投稿每人每小時 10 筆／每天 30 筆、每人待審已有 5 筆、全站待審達 500 筆；檢舉每小時 10 筆／每天 30 筆；照片每天 20 張；縣市開放意願同縣市 10 分鐘 10,000 筆（安全天花板，正常用不到——碰到代表有人灌票）。
+- **處理**：App 顯示「操作太頻繁，請稍後再試」、**不要自動重送**（`src/lib/apiError.ts` 已設定不重試）。上限可由管理員用 SQL 調整 `private.app_settings` 的 `submission_limits`／`report_limits`／`photo_limits`／`county_interest_limits`（[supabase/README.md](../supabase/README.md) §4）；調高前先確認不是被濫用。
+
+### 查詢回 401／403（`42501`），但 RLS 看起來沒問題
+- **原因**：事實表是欄位層級授權。`select('*')`、不帶欄位的 `.insert().select()`／`upsert`，或明列了不開放的欄位（例如 `created_by`、`reviewer_id`、`uploader_id`）都會被拒。工作人員未過 `aal2`、審核自己的投稿也是 `42501`。
+- **處理**：改成明列欄位；真的要公開新欄位，就新增 migration `grant select (欄位)` 並更新 `supabase/tests/42_column_privacy.sql`（[DATABASE.md §7.1](./DATABASE.md#71-欄位層級授權012)）。
+
+### seed 03 載入時報錯「拒絕載入」
+- **原因**：示意資料需要明確旗標 `app.allow_demo_seed=on`（防止誤灌正式環境）。
+- **處理**：確定是 dev 資料庫，才用 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入（[§9.1](#91-建立-supabase-專案一次性)）；正式環境不要載。
+
+### Supabase 專案被暫停
+- **症狀**：App 出現「資料暫時無法更新，顯示上次儲存的資料」橫幅；所有請求失敗。
+- **處理**：Dashboard → 專案 → Restore（暫停後可還原的期限以官方為準）；檢查 Worker Cron 紀錄為什麼沒保活；連續發生就依 [§10.3](#103-升級觸發條件) 評估升級 Pro。
+- 首頁與縣市 SVG 地圖是打包資產，暫停期間照常顯示。
+
+### 改了 `.env` 但 App 還是示意資料
+- 兩個 `EXPO_PUBLIC_` 值都要填；`npx expo start -c` 清快取重啟。Cloudflare Pages 改環境變數後要重新部署。
+
+### `npm run db:test` 連不上資料庫
+- 本機 PostGIS 沒啟動 → 用 [§6.4](#64-本機-postgis-測試) 的啟動指令；確認 `PGHOST`／`PGPORT` 指向**測試用**伺服器。
+
+### 備份上傳 R2 失敗（403／AccessDenied）
+- 確認 token 權限是該 bucket 的 Object Read & Write、6 個 secrets 名稱完全一致、`R2_BUCKET` 是正確的 bucket 名稱。
+- [`db-backup.yml`](../.github/workflows/db-backup.yml) 已帶 `--s3-no-check-bucket`（只限單一 bucket 的 token 不會因為檢查／建立 bucket 被拒）；仍 403 時多半是 token 綁錯 bucket 或已過期。
