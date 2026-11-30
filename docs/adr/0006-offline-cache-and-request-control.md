@@ -1,6 +1,6 @@
 # ADR-0006：本機快取（SQLite）與請求控制
 
-- 狀態：已採用
+- 狀態：已採用（§1「收藏」一條由 [ADR-0009](./0009-favorites-storage.md) 取代，其餘不變）
 - 日期：2026-11-30
 - 相關：[ARCHITECTURE_REVIEW.md](../ARCHITECTURE_REVIEW.md)（本機快取、地理、定位隱私列）、[ADR-0002](./0002-backend-supabase.md)、[ADR-0007](./0007-read-scaling-and-photos.md)、[CLAUDE.md](../../CLAUDE.md) §6、§7
 
@@ -23,9 +23,9 @@
   PRAGMA journal_mode = WAL;
   PRAGMA busy_timeout = 5000;
   ```
-- 寫入包 **3 次指數退避重試**（例：100ms → 200ms → 400ms）；仍失敗就放棄寫入並記錄，**App 照常運作**（只是下次啟動沒有快取）。
+- 寫入包 **3 次指數退避重試**（例：100ms → 200ms → 400ms）；仍失敗就放棄寫入並記錄，**App 照常運作**（只是下次啟動沒有快取）。這個「失敗就當沒有」的語意**只適用快取**。
 - TanStack 持久化：沿用 `createAsyncStoragePersister`，傳入以 SQLite kv 實作的 `getItem／setItem／removeItem` 介面卡（不用 AsyncStorage）。
-- 收藏（Zustand persist）也寫同一個 SQLite kv。
+- 收藏**不使用**這個 kv：改存同一個資料庫檔裡獨立的 `favorites` 表（一個場地一列，讀寫失敗丟錯），見 [ADR-0009](./0009-favorites-storage.md)。原本「收藏（Zustand persist）也寫同一個 SQLite kv」會讓讀取失敗時收藏被整包覆蓋（對抗式審查 ADV-01）。
 - **web**：expo-sqlite 在 web 需要 SharedArrayBuffer／wasm（支援度待確認），web 改用 localStorage 實作同一介面（`*.web.ts`）。
 
 ### 2. 只持久化白名單
@@ -113,3 +113,4 @@ flowchart LR
 ## 修訂紀錄
 
 - 2026-11-30：事實更正（不改決策）——重試規則與程式一致：429 也不重試；以 `code` 分類；關閉 supabase-js 內建重試。
+- 2026-12-01：§1「收藏（Zustand persist）也寫同一個 SQLite kv」已不正確，改寫成指向 [ADR-0009](./0009-favorites-storage.md)（收藏改存獨立 `favorites` 表）；狀態加註該條由 0009 取代；寫入失敗「放棄寫入」一句加註只適用快取。快取本身的決策不變。

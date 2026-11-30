@@ -1,5 +1,8 @@
 /**
- * 收藏：本機保存（Zustand persist → SQLite kv）。P1b 登入後同步到雲端。
+ * 收藏：本機保存（原生 SQLite favorites 表一個場地一列、網頁 localStorage；ADR-0009）。P1b 登入後同步到雲端。
+ *
+ * 讀取失敗時顯示「收藏讀取失敗＋重試」，不顯示「還沒有收藏」（ADV-01：收藏只存在這支手機，不能讓人以為不見了）。
+ * 移除失敗時短暫顯示「收藏沒有存成功，請再試一次」，清單由 store 還原（APP_SPEC §4.7）。
  */
 import { useRouter } from 'expo-router';
 import {
@@ -13,16 +16,25 @@ import { DemoBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
-import { EmptyState } from '@/components/common/StateViews';
+import { ListSkeleton } from '@/components/common/Skeleton';
+import { EmptyState, ErrorState } from '@/components/common/StateViews';
+import { FavoritesNoticeText } from '@/components/venue/FavoritesNoticeText';
+import { FAVORITES_MESSAGES } from '@/constants/favorites';
 import { MIN_TOUCH, Spacing } from '@/constants/theme';
+import { favoritesScreenView } from '@/features/favorites/presentation';
+import { useFavoritesNotice } from '@/features/favorites/useFavoritesNotice';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { useFavoritesStore } from '@/store/favorites';
+import { useFavoritesStatus, useFavoritesStore } from '@/store/favorites';
 
 export default function FavoritesScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const items = useFavoritesStore((s) => s.items);
   const remove = useFavoritesStore((s) => s.remove);
+  const hydrate = useFavoritesStore((s) => s.hydrate);
+  const status = useFavoritesStatus();
+  const flash = useFavoritesNotice();
+  const view = favoritesScreenView(status, items.length);
 
   return (
     <Screen edges={['top']}>
@@ -32,7 +44,21 @@ export default function FavoritesScreen() {
       <AppText variant="caption" color="textSecondary">
         收藏只存在這支手機上；登入功能推出後可同步。
       </AppText>
-      {items.length === 0 ? (
+      {flash ? (
+        <View style={styles.flash}>
+          <FavoritesNoticeText key={flash.key} flash={flash} />
+        </View>
+      ) : null}
+      {view === 'error' ? (
+        <ErrorState
+          title="收藏讀取失敗"
+          message={FAVORITES_MESSAGES.load_failed}
+          retryLabel="重試"
+          onRetry={() => void hydrate()}
+        />
+      ) : view === 'loading' ? (
+        <ListSkeleton rows={3} />
+      ) : view === 'empty' ? (
         <EmptyState
           icon={Bookmark}
           title="還沒有收藏"
@@ -68,6 +94,7 @@ export default function FavoritesScreen() {
 
 const styles = StyleSheet.create({
   title: { paddingTop: Spacing.sm },
+  flash: { paddingTop: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center' },
   flex: { flex: 1 },
   remove: { width: MIN_TOUCH, height: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },

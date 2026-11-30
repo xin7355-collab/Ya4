@@ -65,7 +65,7 @@ export async function getCurrentLocation(): Promise<LocationResult> {
 }
 
 export const LOCATION_MESSAGES = {
-  denied: '沒有定位權限。可以到「設定 → 隱私權 → 定位服務」開啟，或直接在地圖上點選縣市。',
+  denied: '沒有定位權限。可以到「設定 → 隱私權與安全性 → 定位服務」開啟，或直接在地圖上點選縣市。',
   deniedPermanently: '定位權限已關閉，請到系統設定開啟「攤販人生」的定位權限。',
   outside: '目前位置不在台灣範圍內，改用地圖或搜尋找場地。',
   error: '暫時無法取得位置，請稍後再試，或直接在地圖上點選縣市。',

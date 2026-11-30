@@ -1,0 +1,109 @@
+# E2E 測試（Playwright，網頁版手機尺寸）
+
+- 日期：2026-11-30（台灣時間）
+- 依據：`.claude/skills/e2e-testing/SKILL.md`。做法包括 Page Object、穩定的角色／文字定位器、不寫固定等待、只有 CI 重試、失敗才保留產物。
+- 範圍：新增 `e2e/**`、`playwright.config.ts`；`.github/workflows/ci.yml` 只新增 `e2e` job；`package.json` 只改 `e2e:build`（加上 `EXPO_NO_DOTENV=1`）。**沒有改 `src/**`**。
+- 結果：**44／44 通過**（2 個裝置 × 22 個測試）。連續跑 3 次都通過；壓力測試另跑了 90 次（5 輪），也全部通過。不穩定（flaky）0 次。
+
+## 怎麼跑
+
+```bash
+npm run e2e:build      # expo export --platform web → dist-e2e（強制示意資料模式，見下方「設計」）
+npm run e2e            # = npx playwright test；webServer 自動用 e2e/serve.mjs 提供 dist-e2e
+npx playwright show-report   # 打開 HTML 報告（playwright-report/）
+```
+
+- 裝置有兩個專案。`iphone-13` 是 iPhone 13 的尺寸（390×664、DPR 3、觸控、iOS UA），用 Chromium 跑。`iphone-se-320` 是 320×568、DPR 2、isMobile、hasTouch，這是最窄的支援寬度。
+- 時區固定 `Asia/Taipei`、語系 `zh-TW`（CLAUDE.md §5.1）。
+- 每個測試使用全新的 browser context，localStorage 互不影響（收藏測試不會殘留資料給其他測試）。
+
+## 測試清單（每一項都在兩個裝置上跑）
+
+| 檔案 | 驗證內容 |
+|---|---|
+| `journey.spec.ts` | 首頁出現「示意資料」徽章與台灣地圖。**點地圖上的「台中」**：點標籤所在座標，標籤本身 pointer-events: none，點擊會穿透到臺中市色塊。進入 `/county/66000` 後，摘要寫「29 個鄉鎮市區」，清單也正好 29 列。接著點東區，到 `/district/66000020`。點「早市」分類磚，看得到【示意】東區公有零售市場；改點「黃昏市場」，看得到**同一個市場**，卡片標示「早市、黃昏市場」。最後打開場地：攤位費卡片內有「每營業日固定成本估算」、「約 NT$…／營業日」，以及「資訊僅供參考，擺攤前請向主管機關或管理單位確認」。 |
+| `find.spec.ts` | 找攤位：先選「週六」，再選「NT$1,000 以內」，兩個 chip 都顯示已選取。結果筆數變少但不是 0，只在週一、四營業的「北屯週間夜市」消失；每張卡片的每營業日最低估算都 ≤ 1,000。切到**地圖模式**後，場地列數和清單筆數相同，篩選條件也還在；切回清單，筆數不變。 |
+| `search.spec.ts` | 從首頁搜尋列分別搜「台中」和「臺中」，兩個都找得到「臺中市 29 個鄉鎮市區」，點下去會進入縣市頁。 |
+| `county-nonpilot.spec.ts` | `/county/10013`（屏東縣）顯示「屏東縣資料建置中」、「看臺中試點」和淡色地圖。檢查整個無障礙樹（文字＋按鈕／圖片名稱），**沒有任何單獨的「0」**。展開「列出 33 個鄉鎮市區」後，33 列都標「資料建置中」，仍然沒有「0」。另外確認首頁縣市清單裡，非試點縣市的 chip 不顯示件數。 |
+| `favorites.spec.ts` | 一開始收藏是空的。在場地頁加入收藏後**重新整理**，仍是「已收藏」。重新載入收藏分頁，看得到該場地，點了會回到場地頁。移除後再重新整理，仍是空狀態。 |
+| `theme.spec.ts` | 分別用淺色、深色（`colorScheme: 'dark'`）開首頁，地圖、搜尋列、分頁列都要出現。深色背景的相對亮度 < 0.1，淺色背景 > 0.5；標題對比度 ≥ 4.5:1（WCAG AA）。兩種模式各附一張截圖在報告中。 |
+| `layout.spec.ts` | 11 個主要路由（首頁、找攤位、投稿、收藏、我的、搜尋、關於、臺中市、屏東縣、東區、場地頁）在 390px 與 **320px** 都**不能左右溢出**：整頁寬度 ≤ 視窗，看得到的元素也不能超出視窗左右邊。刻意設計成可左右捲動的 chip 列（overflow-x: auto）除外。另有一個對照組：塞入 150vw 的元素，確認檢查器真的抓得到。 |
+| `console-guard.spec.ts` | **守門對照組**（見下方）。 |
+
+**沒有 console 錯誤**：`e2e/fixtures.ts` 的 `consoleGuard` 是 `auto: true` fixture，所有測試都會自動套用。它收集測試期間每個分頁的 `console.error` 和未攔截的例外（`pageerror`）；只要有一筆，測試就失敗，內容會附在報告裡。上表每個測試走過的頁面都受它檢查，`layout.spec.ts` 等於把 11 個路由都巡過一次。
+
+## 對照組：確認檢查不是形同虛設
+
+| 檢查 | 怎麼證明它會失敗 | 結果 |
+|---|---|---|
+| console 守門 | `console-guard.spec.ts` 刻意 `console.error`，並用 `test.fail()` 標成「預期失敗」。暫時把 fixture 改成 `auto: false` 再跑一次，Playwright 回報「Expected to fail, but passed」，代表守門失效時一定會被發現。驗證完已改回。 | ✓ 失效時會被抓到 |
+| 溢出檢查器 | `layout.spec.ts` 的對照組塞入 150vw 的元素，斷言檢查器有回報它。 | ✓ 抓得到 |
+| 「單獨 0」規則 | `STANDALONE_ZERO` 會命中「夜市，0 個場地」「0」「共 0 筆」；不會命中「10013」「第1版」「2026/01/01」「0.5」「NT$1,000」「06:00」「100 號」。 | ✓ |
+| 示意資料模式 | 首頁測試斷言「示意資料」徽章存在。萬一打包時讀到開發者本機 `.env`、變成 Supabase 模式，測試會直接失敗，不會默默打到真的後端。 | ✓ |
+
+說明：`console-guard.spec.ts` 在清單報告裡顯示 ✘，但計為「通過」（expected failure）。標題已寫明「預期失敗」。
+
+## 執行紀錄（本機，4 核心，Chromium 1.63.0 預裝版）
+
+| 執行 | 設定 | 結果 | 時間 |
+|---|---|---|---|
+| 第 1 次 | 預設（本機 workers=4、retries=0） | 44 passed | 37.2 秒 |
+| 第 2 次 | 同上 | 44 passed | 36.7 秒 |
+| 第 3 次 | 同上 | 44 passed | 36.4 秒 |
+| 壓力測試 | 互動類 spec 各重複 5 次（`--repeat-each=5 --retries=0 --workers=4`） | 90 passed | 1 分 13 秒 |
+| 模擬 CI | `CI=1`（workers=2、retries=2、forbidOnly、github reporter） | 44 passed，0 flaky | 37.2 秒 |
+| 乾淨環境 | 暫存資料夾全新 `npm ci --ignore-scripts` → `npm run e2e:build` → `CI=1 npx playwright test` | 44 passed | 36.4 秒 |
+
+各測試耗時（iphone-13／iphone-se-320，毫秒）：
+
+- 收藏流程 5123／4621
+- 地圖探索路徑 3764／3432
+- 找攤位 3400／2869
+- 搜尋兩項各約 2550／2580
+- 非試點縣市 1378／1088
+- 版面 11 頁每頁 760–1630
+
+`npm run e2e:build` 本機有 Metro 快取，約 4 秒；CI 沒有快取，會比較久。
+
+## 設計重點（對應技能規範）
+
+- **Page Object**：`e2e/pages/` 下共 7 個頁面物件（Home／County／District／Venue／Find／Search／Favorites），由 `fixtures.ts` 注入。spec 只描述使用者行為。示意資料的代碼與名稱集中在 `e2e/support/demo.ts`，示意資料改版時只要改這一個檔案。
+- **穩定定位器**：只用 `getByRole`／`getByText`／無障礙名稱，不用 CSS class（react-native-web 的 class 是雜湊值）。唯一的結構定位是「同時包含『攤位費』標題與估算文字的最內層 div」，用來把免責聲明的檢查限定在攤位費卡片內。
+- **不寫固定等待**：`e2e/` 裡沒有 `waitForTimeout`／`sleep`，一律等待具體條件：`expect(...).toBeVisible()`、`toHaveCount`、`toHaveAccessibleName`、`expect.poll`。找攤位的狀態文字會先顯示舊筆數再更新，所以用 `expect.poll` 等到筆數真的改變，再等「更新中…」消失。
+- **只有 CI 重試**：`retries: CI ? 2 : 0`，所以本機一跑就看得出不穩定的測試。
+- **失敗才留產物**：截圖 `only-on-failure`、影片 `retain-on-failure`；trace 本機用 `retain-on-failure`，CI 用 `on-first-retry`。CI 只在失敗時上傳 `playwright-report/`，保留 14 天。
+- **靜態伺服器** `e2e/serve.mjs`：只用 Node 內建模組，只聽 127.0.0.1。路徑沒有副檔名時回 `index.html`（SPA 後備，深層連結重新整理仍可用）。缺少的 `.js` 回 404，不會回成 HTML。`../` 和編碼過的 `..%2f` 都無法跳出根目錄（已用 `curl --path-as-is` 驗證）。
+- **CI job `e2e`**：`npm ci --ignore-scripts`（與 app job 相同）→ `npx playwright install --with-deps chromium` → `npm run e2e:build` → `npx playwright test` → 失敗才上傳報告。不需要任何 secret，也不連後端。已用 js-yaml 與 PyYAML 解析 `ci.yml`，jobs 依序是 app、e2e、database。
+
+## 與其他檢查的相容性
+
+- `npm run check`：typecheck 0 錯誤；Jest 25 個測試檔、459 個測試全數通過。e2e 的 `.ts` 也納入 `tsc`（tsconfig 的 `**/*.ts`），Jest 照 `testPathIgnorePatterns` 略過 `e2e/`。
+- `npm run quality:floors`：全部底線守住。e2e 沒有 skip／only／fixme、壓制註解或 TODO，floor-guard 會掃 `e2e/`。
+
+## 沒有涵蓋到的部分（誠實列出）
+
+1. **只測 Chromium**。真正的 iPhone 是 WebKit（Safari），這裡只模擬了 iPhone 的尺寸、UA 與觸控。環境裡沒有 WebKit 瀏覽器，而且依指示不執行 `playwright install`。原生 App（Expo Go、iOS／Android）不在 E2E 範圍。
+2. **只測示意資料模式**，沒有測 Supabase 模式：E2E 不連任何後端。
+3. **定位相關流程**（「附近」、距離篩選）沒有測，因為瀏覽器定位權限的模擬需要另外設計。
+4. 本機沒有實際跑過 GitHub Actions。CI job 的每一步都已在本機的乾淨副本驗證，只有 `npx playwright install --with-deps chromium` 這一步沒跑（依指示）。
+
+## 測試過程發現的 App 問題（交給負責 `src/**` 的人；本次沒有修改）
+
+1. **網頁版沒有輸出選取狀態**：`accessibilityState` 在 react-native-web 0.21 不會轉成 `aria-selected`／`aria-checked`。用 DOM 實測，以下元素的 `aria-selected` 和 `aria-checked` 都是 null：
+   - `src/components/find/ViewToggle.tsx`（清單／地圖切換）
+   - `src/app/district/[code].tsx`（清單／地圖模式 segment）
+   - `src/components/find/FilterSheet.tsx`（選項 radio／checkbox）。其中篩選選單的選項名稱也不含「已選」，**網頁版螢幕閱讀器完全無法知道目前選了哪一天**。
+
+   底部分頁列有正確輸出，因為 react-navigation 直接設 aria-*。建議同時加上 `aria-selected={selected}`／`aria-checked={on}`；RN 0.88 原生也支援這些 aria 屬性。`FilterChip`、`SessionTypeTiles`、`FavoriteButton` 的選取狀態已寫進名稱（「已選取」「已篩選」「取消收藏」），影響較小。
+2. **網頁版地圖模式看不到筆數**：`src/components/find/FindFilterBar.tsx` 用 `hint ?? statusText`，沒有定位權限時只顯示「使用我的位置」提示，地圖模式因此沒有「已顯示 N 筆」。這不影響正確性，但地圖模式下使用者不知道有幾筆。
+3. **返回連結帶著目前頁面的參數**：網頁版導覽列的返回連結 href 是 `/?code=66000`、`/?id=…`，看起來是 expo-router 網頁版把目前路由參數帶進返回網址。點擊返回正常，只是語意上的網址不乾淨。影響低，供參考。
+
+## 後續處理（2026-12-01）
+
+| 發現 | 結果 | 回歸測試 |
+|---|---|---|
+| 1. 網頁版沒有輸出選取狀態 | **已修**：`ViewToggle`、鄉鎮頁清單／地圖切換加上 `aria-selected`；篩選選單選項加上 `aria-checked`（checkbox 全平台；radio 只給網頁，因為 RN 會把 `aria-checked` 併進原生的 `accessibilityState.checked`，與 radio 原本的 `selected` 一起會念兩次）。`accessibilityState` 保留給原生 | `find.spec.ts`：切換後 `aria-selected` 為 true／false、重新打開星期選單時「週六」`toBeChecked()`、「週日」沒有；`journey.spec.ts`：鄉鎮頁「清單」`aria-selected="true"`、「地圖模式」`"false"`。`FindPage.switchTo` 改用 `aria-selected` 判斷 |
+| 2. 網頁版地圖模式看不到筆數 | **已修**：`FindFilterBar` 定位提示與狀態文字都顯示（提示在上），狀態文字加 live region | `find.spec.ts`：地圖模式同時看得到「使用我的位置」與「已顯示 N 筆」，N 等於清單筆數 |
+| 3. 返回連結帶著目前頁面的參數 | 未處理（影響低） | — |
+
+另外新增收藏失敗情境的 3 個測試（見 `favorites.spec.ts`）。目前 **50／50 通過**（2 個裝置 × 25 個測試）。`.gitignore` 已加入 `playwright-report/`、`test-results/`、`blob-report/`、`dist-e2e/`、`dist-ci/`；floor-guard 也把這些產物資料夾的 guardrails 結果排除（審計腳本只略過 `dist`）。

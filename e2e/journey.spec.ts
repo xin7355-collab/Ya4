@@ -1,0 +1,64 @@
+/**
+ * 主要探索路徑：台灣地圖 → 縣市 → 鄉鎮市區 → 營業時段 → 場地 → 攤位費。
+ */
+import { expect, test } from './fixtures';
+import { EAST_DISTRICT, EAST_MARKET, PILOT } from './support/demo';
+
+test.describe('地圖探索路徑', () => {
+  test('點地圖「台中」→ 29 區 → 東區 → 同一市場同時屬於早市與黃昏市場 → 場地攤位費估算與免責聲明', async ({
+    page,
+    home,
+    county,
+    district,
+    venue,
+  }) => {
+    await test.step('首頁：示意資料模式、全台地圖', async () => {
+      await home.goto();
+      await expect(home.demoBadge).toBeVisible();
+      await expect(home.taiwanMap).toBeVisible();
+    });
+
+    await test.step(`在地圖上點「${PILOT.mapLabel}」`, async () => {
+      await home.tapMapLabel(PILOT.mapLabel);
+      await expect(page).toHaveURL(new RegExp(`/county/${PILOT.code}$`));
+      await county.expectLoaded(PILOT.name);
+    });
+
+    await test.step(`縣市頁列出 ${PILOT.districtCount} 個鄉鎮市區`, async () => {
+      expect(await county.districtCountFromSummary()).toBe(PILOT.districtCount);
+      await expect(county.districtRows).toHaveCount(PILOT.districtCount);
+    });
+
+    await test.step(`進入${EAST_DISTRICT.name}`, async () => {
+      await county.openDistrict(EAST_DISTRICT.name);
+      await expect(page).toHaveURL(new RegExp(`/district/${EAST_DISTRICT.code}$`));
+      await expect(district.heading(EAST_DISTRICT.name)).toBeVisible();
+      // 清單／地圖切換在網頁版也要輸出選取狀態（E2E.md 發現 1）
+      await expect(district.listTab).toHaveAttribute('aria-selected', 'true');
+      await expect(district.mapTab).toHaveAttribute('aria-selected', 'false');
+    });
+
+    const card = district.venueCard(EAST_MARKET.name);
+
+    await test.step('時段分類磚：同一市場在「早市」與「黃昏市場」都找得到', async () => {
+      await expect(district.sessionTile('早市')).toBeVisible();
+      await expect(district.sessionTile('黃昏市場')).toBeVisible();
+
+      await district.filterBySession('早市');
+      await expect(card).toBeVisible();
+      await expect(card).toHaveAccessibleName(/早市、黃昏市場/);
+
+      await district.filterBySession('黃昏市場');
+      await expect(district.sessionTile('早市')).not.toHaveAccessibleName(/已篩選/);
+      await expect(card).toBeVisible();
+      await expect(card).toHaveAccessibleName(/早市、黃昏市場/);
+    });
+
+    await test.step('打開場地：攤位費模組有「營業日」估算與免責聲明', async () => {
+      await card.tap();
+      await expect(page).toHaveURL(new RegExp(`/venue/${EAST_MARKET.id}$`));
+      await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
+      await venue.expectFeeModuleWithEstimate();
+    });
+  });
+});

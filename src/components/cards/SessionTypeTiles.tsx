@@ -11,11 +11,13 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 
 interface Props {
   counts: Partial<Record<DistrictTileType, number>>;
+  /** 件數是否已取得（載入中／失敗時為 false：不顯示「0 個場地」，避免誤以為沒有場地） */
+  countsKnown?: boolean;
   selected: DistrictTileType | null;
   onSelect: (t: DistrictTileType | null) => void;
 }
 
-export function SessionTypeTiles({ counts, selected, onSelect }: Props) {
+export function SessionTypeTiles({ counts, countsKnown = true, selected, onSelect }: Props) {
   const { colors, isDark } = useAppTheme();
   return (
     <View style={styles.grid}>
@@ -30,7 +32,7 @@ export function SessionTypeTiles({ counts, selected, onSelect }: Props) {
             key={t}
             accessibilityRole="button"
             accessibilityState={{ selected: isSel }}
-            accessibilityLabel={`${meta.label}，${n} 個場地${isSel ? '，已篩選' : ''}`}
+            accessibilityLabel={`${meta.label}${countsKnown ? `，${n} 個場地` : ''}${isSel ? '，已篩選' : ''}`}
             onPress={() => onSelect(isSel ? null : t)}
             style={({ pressed }) => [
               styles.tile,
@@ -45,8 +47,8 @@ export function SessionTypeTiles({ counts, selected, onSelect }: Props) {
             <AppText variant="bodyStrong" color={isSel ? '#FFFFFF' : 'text'} numberOfLines={1}>
               {meta.label}
             </AppText>
-            <AppText variant="caption" color={isSel ? '#FFFFFF' : 'textSecondary'}>
-              {n} 個場地
+            <AppText variant="caption" color={isSel ? '#FFFFFF' : 'textSecondary'} tabular>
+              {countsKnown ? `${n} 個場地` : '場地數未取得'}
             </AppText>
           </Pressable>
         );

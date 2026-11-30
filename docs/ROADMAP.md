@@ -48,7 +48,8 @@ flowchart LR
 - ✅ **安全強化**（2026-11-30 安全審查 17 項全部修正，[DATABASE.md](./DATABASE.md) §7、§9）：欄位層級授權（內部欄位不公開）、照片與 Storage 路徑佈局＋公開讀取條件、限流先取鎖（併發不能超過）、每人待審 5 筆、檢舉／照片限流、公開 RPC 輸入上限、草稿不可被探測、審核員也要 MFA、不能審自己的投稿、高可信度與 `legal_basis` 只限 admin、審核欄位由 trigger 寫入＋稽核、`delete_my_account` 擴充、seed 03 必須開旗標、網址只收 https、錯誤碼 `PT404`／`PT409`、縣市／鄉鎮計數視圖
   - 驗收：49 個 mutation 全部被測試抓到（49／49）
 - ✅ **Seed**：`01_admin_areas.sql`（22／368／臺中 29 區，由產生器輸出）、`02_reference_data.sql`（參考資料）、`03_demo_taichung.sql`（**示意資料，禁止載入正式環境**；必須 `PGOPTIONS="-c app.allow_demo_seed=on"` 才能載入）
-- ✅ **資料庫 SQL 測試**：`supabase/tests/00_supabase_stubs.sql`＋13 個測試檔（10、15、20、30、40、42、45、50、55、60、70、80、90；RLS、欄位隱私、MFA、限流、每支 RPC 成功與拒絕案例）、`scripts/db/test-local.sh`（`npm run db:test` 全綠）
+- ✅ **資料庫 SQL 測試**：`supabase/tests/00_supabase_stubs.sql`＋14 個測試檔（10、15、20、25、30、40、42、45、50、55、60、70、80、90；RLS、欄位隱私、MFA、限流、每支 RPC 成功與拒絕案例；25 是與前端共用的正規化測試字串）、`scripts/db/test-local.sh`（`npm run db:test` 全綠）
+- ✅ **搜尋正規化前後端一致（ADV-07）**：migration `20261201000001` 讓 `normalize_zh` 明確移除零寬字元（U+200B–U+200D、U+2060、U+FEFF），重算 `venues.search_norm`（不跳版本、不寫稽核）並重建同區同名唯一索引；前端 `normalizeZh` 同步；共用測試字串 `src/lib/__tests__/fixtures/normalize_cases.json` 由 jest 與 `supabase/tests/25_normalize_shared.sql` 各跑一次（[DATABASE.md](./DATABASE.md) §6.10）
 - ✅ **App 純函式＋單元測試**：`src/lib/`（normalizeZh、freshness、fee、schedule、datetime、recruitment、findVenues、requestQueue、retry、apiError、searchQuery、contrast、geo、svgPath 等）與 `src/lib/__tests__/`（13 個測試檔）；jest 全部 20 個測試檔通過
 - ✅ **CI**：`.github/workflows/ci.yml`（secret 外洩檢查＋**全部文字檔的金鑰格式掃描**、typecheck、jest、**web 匯出檢查**（`react-native-maps` 不得進 web 包）、PostGIS 上跑 migration＋SQL 測試）
 - ✅ **備份 workflow**：`.github/workflows/db-backup.yml`（每日 03:17 台灣時間，Supabase CLI 固定 3.4.0，age 加密 → 私有 R2（rclone 帶 `--s3-no-check-bucket`）；**secrets 未設定前會自動跳過**）
@@ -121,7 +122,7 @@ flowchart LR
 > 各頁程式都已存在；未勾選者只差 APP_SPEC 驗收（多數要 iPhone 實機，見「品質與發布」）。已完成的部分：縣市／鄉鎮件數改由 DB 計數視圖彙總（`v_county_venue_counts`、`v_district_venue_totals`）；非試點縣市「資料建置中」空狀態（不查件數、畫面沒有「0」）；錯誤分類與白話訊息（`src/lib/apiError.ts`）；招商實際狀態（已過截止顯示「已截止」）；卡片攤費兩種格式；搜尋 100 字截斷。
 - [ ] **App 外殼收尾**：5 分頁（地圖／找攤位／投稿／收藏／我的）、Providers、暗色模式、離線橫幅、示意橫幅
   - 驗收：5 個分頁可切換；系統切暗色時全部頁面可讀；飛航模式顯示離線橫幅
-- [x] **請求佇列與本機持久化**：`src/lib/requestQueue.ts`（全域併發 2，有測試）；TanStack persister 與收藏用 `expo-sqlite` kv（`src/services/storage/`：WAL、`busy_timeout`、3 次退避重試），Web 用 localStorage；只持久化白名單 query、保留 7 天
+- [x] **請求佇列與本機持久化**：`src/lib/requestQueue.ts`（全域併發 2，有測試）；TanStack persister 用 `expo-sqlite` kv（`src/services/storage/`：WAL、`busy_timeout`、3 次退避重試），Web 用 localStorage；只持久化白名單 query、保留 7 天。收藏改存同一資料庫檔的獨立 `favorites` 表（一個場地一列，[ADR-0009](./adr/0009-favorites-storage.md)）
   - 驗收：單元測試證明同時最多 2 個請求、kv 的 PRAGMA 與重試；「重開 App 後快取與收藏仍在」併入下方 iOS 實機驗收
 - [ ] **首頁地圖**（§4.1）
   - 驗收：冷啟動 2 秒內可點；iPhone SE 寬度可點中連江、金門、嘉義市、新竹市；件數 < 10 不顯示數字
@@ -138,7 +139,8 @@ flowchart LR
 - [ ] **搜尋**（§4.6）：台／臺互通、縣市／鄉鎮／場地分組、不存搜尋紀錄
   - 驗收：「台中」「臺中」「台 中」都找到臺中市；飛航模式可搜縣市與鄉鎮
 - [ ] **收藏**（§4.7）：本機 SQLite，Web 用 localStorage
-  - 驗收：收藏不發網路請求；重開 App 與飛航模式仍在；下架場地顯示「已下架」
+  - 已完成（[ADR-0009](./adr/0009-favorites-storage.md)）：一個場地一列、讀取失敗不當成沒有收藏、舊資料搬移、寫入失敗只撤回那一次、上限 200 筆；畫面：讀取中／讀取失敗時收藏按鈕停用、收藏分頁讀取失敗顯示「重試」、寫入失敗顯示「收藏沒有存成功，請再試一次」（jest＋網頁 e2e）
+  - 驗收：收藏不發網路請求；重開 App 與飛航模式仍在；下架場地顯示「已下架」（未做）
 - [ ] **我的＋關於**（§4.9）：資料模式、圖資出處、免責全文、政策連結、清除快取、頁面底部的管理員入口
   - 驗收：圖資標示文字與 `attribution.ts` 一致；清除快取不清收藏
 - [ ] **投稿說明頁**（§4.8.1）：收錄規則、不收什麼、目前聯絡管道

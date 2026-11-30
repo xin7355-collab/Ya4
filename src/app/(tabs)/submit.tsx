@@ -53,10 +53,10 @@ export default function SubmitScreen() {
       </AppText>
       <Card style={{ backgroundColor: colors.warningBg, borderColor: colors.warningBg }}>
         <AppText variant="bodyStrong" color="warningText">
-          投稿功能將於下一版（P1b）開放
+          投稿功能將在下一版開放
         </AppText>
         <AppText variant="body" color="warningText">
-          屆時需要登入，所有投稿先審後發。現在你可以先瀏覽台中試點資料，看看哪些資訊對你最有用。
+          屆時需要登入，所有投稿先審後發。現在可以先瀏覽臺中試點的資料，看看哪些資訊對你最有用。
         </AppText>
       </Card>
 

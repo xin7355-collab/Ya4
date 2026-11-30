@@ -47,22 +47,27 @@ export function EmptyState({
 /**
  * 錯誤狀態。給 `error` 時依錯誤分類顯示白話訊息（src/lib/apiError.ts：
  * 限流顯示「操作太頻繁，請稍後再試」、網路錯誤請檢查連線…）；`message` 優先。
+ * `title`、`retryLabel` 可換成情境用語（例：收藏分頁的「收藏讀取失敗」「重試」）。
  */
 export function ErrorState({
+  title = '資料載入失敗',
   message,
   error,
   onRetry,
+  retryLabel = '重新載入',
 }: {
+  title?: string;
   message?: string;
   error?: unknown;
   onRetry?: () => void;
+  retryLabel?: string;
 }) {
   return (
     <EmptyState
       icon={CircleAlert}
-      title="資料載入失敗"
+      title={title}
       message={message ?? (error != null ? userErrorMessage(error) : API_ERROR_MESSAGES.network)}
-      action={onRetry ? <Button label="重新載入" variant="outline" onPress={onRetry} /> : undefined}
+      action={onRetry ? <Button label={retryLabel} variant="outline" onPress={onRetry} /> : undefined}
     />
   );
 }

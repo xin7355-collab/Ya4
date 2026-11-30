@@ -1,0 +1,190 @@
+/**
+ * 收藏畫面的顯示規則（APP_SPEC §4.7；ADV-01／ADV-01c／ADV-05）。
+ * 專案沒有元件測試工具（沒有 react-test-renderer／testing-library），所以把「畫面要顯示什麼」寫成純函式在這裡測，
+ * 再用真的 store（注入假儲存）確認「store 發出的訊息 → 畫面會顯示的文字」整段串得起來；
+ * 實際畫面由 e2e/favorites.spec.ts 在網頁版驗證（讀取失敗＋重試、寫入失敗訊息）。
+ */
+import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
+
+import { FAVORITES_LIMIT, FAVORITES_MESSAGES } from '@/constants/favorites';
+import {
+  FAVORITES_FLASH_MS,
+  favoriteButtonView,
+  favoritesScreenView,
+  flashFor,
+} from '@/features/favorites/presentation';
+import type { FavoriteRecord, FavoritesStorage } from '@/services/storage/favoritesCore';
+import * as storeModule from '@/store/favorites';
+
+const { createFavoritesStore } = storeModule;
+
+const venue = (id: string) => ({ id, name: `場地 ${id}`, countyName: '臺中市', districtName: '北區', isDemo: false });
+
+function fakeStorage(initial: FavoriteRecord[] = []) {
+  const rows = new Map(initial.map((r) => [r.id, r]));
+  const ctl = { failWrites: false, failList: false };
+  const storage: FavoritesStorage = {
+    async list() {
+      if (ctl.failList) throw new Error('read failed');
+      return [...rows.values()];
+    },
+    async put(item) {
+      if (ctl.failWrites) throw new Error('write failed');
+      rows.set(item.id, item);
+    },
+    async remove(id) {
+      if (ctl.failWrites) throw new Error('write failed');
+      rows.delete(id);
+    },
+    async clear() {
+      if (ctl.failWrites) throw new Error('write failed');
+      rows.clear();
+    },
+  };
+  return { storage, ctl, rows };
+}
+
+beforeEach(() => {
+  jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+});
+afterEach(() => {
+  jest.restoreAllMocks();
+});
+
+describe('favoriteButtonView：收藏按鈕', () => {
+  it('讀取中：停用＋忙碌，名稱照樣說明按下去會做什麼', () => {
+    expect(favoriteButtonView('loading', false)).toEqual({
+      disabled: true,
+      busy: true,
+      accessibilityLabel: '加入收藏',
+      text: '收藏',
+      statusMessage: null,
+    });
+  });
+
+  it('讀取失敗：停用（不忙碌），下方顯示讀取失敗說明（旁邊有重試）', () => {
+    const v = favoriteButtonView('error', false);
+    expect(v.disabled).toBe(true);
+    expect(v.busy).toBe(false);
+    expect(v.statusMessage).toBe(FAVORITES_MESSAGES.load_failed);
+    expect(v.statusMessage).toBe('收藏暫時無法讀取，請稍後再試。');
+  });
+
+  it('可以操作：依是否已收藏切換名稱與文字，沒有說明', () => {
+    expect(favoriteButtonView('ready', false)).toEqual({
+      disabled: false,
+      busy: false,
+      accessibilityLabel: '加入收藏',
+      text: '收藏',
+      statusMessage: null,
+    });
+    expect(favoriteButtonView('ready', true)).toMatchObject({
+      disabled: false,
+      accessibilityLabel: '取消收藏',
+      text: '已收藏',
+    });
+  });
+});
+
+describe('favoritesScreenView：收藏分頁', () => {
+  it('讀取失敗一律顯示錯誤，絕不顯示「還沒有收藏」（ADV-01）', () => {
+    expect(favoritesScreenView('error', 0)).toBe('error');
+    expect(favoritesScreenView('error', 3)).toBe('error');
+  });
+
+  it('讀取中顯示載入中，不先閃一下空狀態', () => {
+    expect(favoritesScreenView('loading', 0)).toBe('loading');
+  });
+
+  it('讀完：有收藏列清單，沒有才顯示空狀態', () => {
+    expect(favoritesScreenView('ready', 0)).toBe('empty');
+    expect(favoritesScreenView('ready', 1)).toBe('list');
+  });
+});
+
+describe('flashFor：哪些訊息要短暫顯示', () => {
+  it('寫入失敗用規格原文（APP_SPEC §4.7），已達上限也要顯示', () => {
+    expect(flashFor({ kind: 'save_failed', message: FAVORITES_MESSAGES.save_failed, venueId: 'v-1' })).toEqual({
+      kind: 'save_failed',
+      message: '收藏沒有存成功，請再試一次',
+    });
+    expect(flashFor({ kind: 'limit_reached', message: FAVORITES_MESSAGES.limit_reached })).toEqual({
+      kind: 'limit_reached',
+      message: `收藏已達 ${FAVORITES_LIMIT} 筆上限，請先移除不需要的收藏。`,
+    });
+  });
+
+  it('讀取中／讀取失敗由按鈕與分頁的固定狀態表示，不重複跳訊息', () => {
+    expect(flashFor({ kind: 'load_failed', message: FAVORITES_MESSAGES.load_failed })).toBeNull();
+    expect(flashFor({ kind: 'not_ready', message: FAVORITES_MESSAGES.not_ready })).toBeNull();
+    expect(flashFor(null)).toBeNull();
+  });
+
+  it('訊息停留時間足夠閱讀（≥ 5 秒）', () => {
+    expect(FAVORITES_FLASH_MS).toBeGreaterThanOrEqual(5000);
+  });
+});
+
+describe('store → 畫面：整段串起來', () => {
+  it('store 轉出的常數與 constants 是同一份（舊的 import 路徑照樣可用）', () => {
+    expect(storeModule.FAVORITES_MESSAGES).toBe(FAVORITES_MESSAGES);
+    expect(storeModule.FAVORITES_LIMIT).toBe(FAVORITES_LIMIT);
+  });
+
+  it('寫入失敗：按鈕還原成「加入收藏」，畫面顯示「收藏沒有存成功，請再試一次」；dismiss 後不再顯示', async () => {
+    const f = fakeStorage();
+    const store = createFavoritesStore(f.storage);
+    await store.getState().hydrate();
+    expect(favoriteButtonView(store.getState().status, false).disabled).toBe(false);
+
+    f.ctl.failWrites = true;
+    expect(store.getState().toggle(venue('v-1'))).toBe(true);
+    await store.getState().flush();
+
+    const isFav = store.getState().items.some((x) => x.id === 'v-1');
+    expect(isFav).toBe(false);
+    expect(favoriteButtonView(store.getState().status, isFav).accessibilityLabel).toBe('加入收藏');
+    expect(flashFor(store.getState().notice)?.message).toBe('收藏沒有存成功，請再試一次');
+
+    store.getState().dismissNotice();
+    expect(flashFor(store.getState().notice)).toBeNull();
+  });
+
+  it('移除失敗（收藏分頁）：清單還原，同樣顯示寫入失敗訊息', async () => {
+    const f = fakeStorage([{ ...venue('v-1'), addedAt: '2026-11-01T00:00:00.000Z' }]);
+    const store = createFavoritesStore(f.storage);
+    await store.getState().hydrate();
+    f.ctl.failWrites = true;
+    store.getState().remove('v-1');
+    await store.getState().flush();
+    expect(favoritesScreenView(store.getState().status, store.getState().items.length)).toBe('list');
+    expect(flashFor(store.getState().notice)?.kind).toBe('save_failed');
+  });
+
+  it('已達上限：顯示上限訊息，按鈕不變成已收藏', async () => {
+    const f = fakeStorage();
+    const store = createFavoritesStore(f.storage, { limit: 1 });
+    await store.getState().hydrate();
+    store.getState().toggle(venue('a'));
+    expect(store.getState().toggle(venue('b'))).toBe(false);
+    expect(flashFor(store.getState().notice)?.kind).toBe('limit_reached');
+  });
+
+  it('讀取失敗：分頁顯示錯誤、按鈕停用；按「重試」（hydrate）成功後恢復', async () => {
+    const f = fakeStorage([{ ...venue('old'), addedAt: '2026-11-01T00:00:00.000Z' }]);
+    f.ctl.failList = true;
+    const store = createFavoritesStore(f.storage);
+    await store.getState().hydrate();
+    const s1 = store.getState();
+    expect(favoritesScreenView(s1.status, s1.items.length)).toBe('error');
+    expect(favoriteButtonView(s1.status, false)).toMatchObject({ disabled: true, statusMessage: FAVORITES_MESSAGES.load_failed });
+    // 讀取失敗的訊息由固定狀態表示，不另外跳出
+    expect(flashFor(s1.notice)).toBeNull();
+
+    f.ctl.failList = false;
+    await store.getState().hydrate();
+    const s2 = store.getState();
+    expect(favoritesScreenView(s2.status, s2.items.length)).toBe('list');
+    expect(favoriteButtonView(s2.status, true)).toMatchObject({ disabled: false, statusMessage: null });
+  });
+});

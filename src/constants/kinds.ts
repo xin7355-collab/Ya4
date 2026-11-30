@@ -217,7 +217,7 @@ export const CREDIBILITY: Readonly<Record<CredibilityLabel, CredibilityMeta>> = 
     accent: '#B45309',
     accentDark: '#FBBF24',
     icon: Clock,
-    description: '距離上次確認已有一段時間，請以主辦/管理單位公告為準。',
+    description: '距離上次確認已有一段時間，請以主辦／管理單位公告為準。',
   },
 };
 
@@ -235,6 +235,15 @@ export const RECRUITMENT_STATUS: Readonly<
   full: { label: '已額滿', solid: '#B91C1C', icon: Megaphone },
   closed: { label: '已截止', solid: '#475569', icon: Megaphone },
 };
+
+/**
+ * 目前是否營業（場地頁標題列、營業時段列）：實心底色＋白字，文字本身就說明狀態（不只靠顏色）。
+ * 色值與招商狀態共用（皆已在 contrast.test.ts 檢查白字 ≥ 4.5:1）。
+ */
+export const OPEN_STATUS = {
+  open: { label: '營業中', solid: RECRUITMENT_STATUS.open.solid },
+  closed: { label: '非營業時間', solid: RECRUITMENT_STATUS.closed.solid },
+} as const;
 
 export interface LegalBasisMeta {
   /** 徽章文字 */

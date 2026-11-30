@@ -82,7 +82,11 @@ export default function CountyScreen() {
     return (
       <Screen>
         <Stack.Screen options={{ title: '找不到縣市' }} />
-        <EmptyState title="找不到這個縣市" message="請回到地圖重新選擇。" />
+        <EmptyState
+          title="找不到這個縣市"
+          message="請回到地圖重新選擇。"
+          action={<Button label="回到地圖" variant="outline" onPress={() => router.replace('/')} />}
+        />
       </Screen>
     );
   }
@@ -151,6 +155,8 @@ export default function CountyScreen() {
   }
 
   const hasData = (counts.data?.length ?? 0) > 0;
+  // 件數查詢失敗時不知道各區有沒有場地：清單照樣可點，但不顯示件數也不淡化
+  const countsKnown = counts.isSuccess;
   const districts = [...asset.districts].sort((a, b) => {
     const diff = (totalByDistrict[b.code] ?? 0) - (totalByDistrict[a.code] ?? 0);
     return diff !== 0 ? diff : a.code.localeCompare(b.code);
@@ -182,20 +188,21 @@ export default function CountyScreen() {
           title="鄉鎮市區"
           subtitle={tile ? `顯示有「${SESSION_TYPES[tile].label}」的場地數` : '數字為已收錄的場地數'}
         />
-        {counts.isLoading ? (
+        {counts.isPending ? (
           <ListSkeleton rows={3} />
         ) : (
           <View>
             {districts.map((d) => {
               const n = totalByDistrict[d.code] ?? 0;
+              const countText = countsKnown ? (n > 0 ? `${n} 個場地` : '尚無收錄場地') : null;
               return (
                 <ListRow
                   key={d.code}
                   title={d.name}
-                  subtitle={n > 0 ? `${n} 個場地` : '尚無收錄場地'}
-                  dimmed={n === 0}
+                  subtitle={countText}
+                  dimmed={countsKnown && n === 0}
                   onPress={() => openDistrict(d.code)}
-                  accessibilityLabel={`${d.name}，${n > 0 ? `${n} 個場地` : '尚無收錄場地'}`}
+                  accessibilityLabel={countText ? `${d.name}，${countText}` : d.name}
                 />
               );
             })}

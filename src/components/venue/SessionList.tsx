@@ -5,7 +5,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Badge } from '@/components/common/Badge';
-import { SESSION_TYPES } from '@/constants/kinds';
+import { OPEN_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { formatRecurrence, formatTimeRange, isSessionOpenAt } from '@/lib/schedule';
@@ -35,8 +35,8 @@ export function SessionList({ sessions, now = new Date() }: { sessions: VenueSes
               <AppText variant="bodyStrong" style={styles.flex}>
                 {meta.label}
               </AppText>
-              {open === true ? <Badge label="營業中" color="#166534" /> : null}
-              {open === false ? <Badge label="非營業時間" color="#475569" /> : null}
+              {open === true ? <Badge label={OPEN_STATUS.open.label} color={OPEN_STATUS.open.solid} /> : null}
+              {open === false ? <Badge label={OPEN_STATUS.closed.label} color={OPEN_STATUS.closed.solid} /> : null}
             </View>
             <AppText variant="body">
               {formatRecurrence(s.recurrence)}　{formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}

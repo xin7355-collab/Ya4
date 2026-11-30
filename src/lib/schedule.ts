@@ -239,7 +239,13 @@ export function isSessionOpenAt(
   );
 }
 
-/** 場地目前是否營業：任一時段營業即為 true；全部無法判斷 → null */
+/**
+ * 場地目前是否營業：
+ * - 任一時段正在營業 → true
+ * - 沒有時段正在營業，但**任一**時段無法判斷（例如農曆、不定期）→ null（不能說「今天休息」）
+ * - 沒有任何時段 → null
+ * - 其餘（每個時段都能判斷且都不在營業）→ false
+ */
 export function isOpenNow(
   sessions: readonly Pick<
     VenueSession,

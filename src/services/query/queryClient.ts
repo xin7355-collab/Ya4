@@ -7,7 +7,11 @@
  *   supabase-js 內建的重試已在 client 關閉（src/services/supabase/client.ts），只在這一層重試。
  * - 持久化：只存白名單（queryKey[0] ∈ PERSISTED_QUERY_ROOTS 且 meta.persist === true），保留 7 天，
  *   寫入 SQLite kv（網頁為 localStorage），buster = App 版本＋資料結構版本
- * - 不持久化：搜尋字、使用者位置相關查詢、登入 session、管理員查詢
+ * - 不持久化：搜尋字、使用者位置相關查詢、登入 session、管理員查詢（ADV-08）：
+ *   · 有登入 session 的期間（P1 只有管理員會登入）一律不持久化
+ *   · 草稿場地（status = 'draft'，只有管理員讀得到）一律不持久化
+ *   · 登出或換帳號時清空記憶體快取並刪除持久化快取（bindCacheToAuth，createQueryClient 自動綁定）
+ * - 逾時：supabase client 的 db.timeout（15 秒）逾時會被視為網路錯誤並重試（ADV-02，見 repositories/supabase.ts unwrap）
  */
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
 import { QueryClient, defaultShouldDehydrateQuery, type Query } from '@tanstack/react-query';
@@ -15,6 +19,7 @@ import Constants from 'expo-constants';
 
 import { MAX_QUERY_RETRIES, MAX_RETRY_DELAY_MS, isRetryableError, retryDelayMs } from '@/lib/apiError';
 import { kvStorage } from '@/services/storage/kv';
+import { getSupabase } from '@/services/supabase/client';
 
 export const STALE_TIME_MS = 5 * 60 * 1000;
 /** 一般查詢在記憶體中保留 24 小時 */
@@ -56,15 +61,76 @@ export function shouldRetry(failureCount: number, error: unknown): boolean {
   return failureCount < MAX_QUERY_RETRIES;
 }
 
-/** 持久化白名單：成功的查詢、queryKey 第一段在白名單內、且明確標記 meta.persist */
-export function shouldPersistQuery(query: Pick<Query, 'queryKey' | 'meta' | 'state'>): boolean {
-  if (!defaultShouldDehydrateQuery(query as Query)) return false;
-  const root = query.queryKey[0];
-  return typeof root === 'string' && PERSISTED_QUERY_ROOTS.has(root) && query.meta?.persist === true;
+/** 目前是否有登入 session（由 bindCacheToAuth 維護）；有的話不持久化任何查詢 */
+let signedInUserId: string | null = null;
+
+/** 只有管理員讀得到的資料（草稿場地）：不寫進手機 */
+function isStaffOnlyData(data: unknown): boolean {
+  return typeof data === 'object' && data !== null && (data as { status?: unknown }).status === 'draft';
 }
 
-export function createQueryClient(): QueryClient {
-  return new QueryClient({
+/**
+ * 持久化白名單：成功的查詢、queryKey 第一段在白名單內、且明確標記 meta.persist；
+ * 而且目前沒有登入 session、資料不是草稿（ADR-0006 §2：不持久化管理員查詢）。
+ */
+export function shouldPersistQuery(query: Pick<Query, 'queryKey' | 'meta' | 'state'>): boolean {
+  if (signedInUserId !== null) return false;
+  if (!defaultShouldDehydrateQuery(query as Query)) return false;
+  const root = query.queryKey[0];
+  if (!(typeof root === 'string' && PERSISTED_QUERY_ROOTS.has(root) && query.meta?.persist === true)) return false;
+  return !isStaffOnlyData(query.state.data);
+}
+
+/** supabase.auth 需要的最小介面（方法寫法：與 supabase-js 的 AuthChangeEvent／Session 型別相容） */
+export interface AuthLike {
+  onAuthStateChange(callback: (event: string, session: { user?: { id?: string } } | null) => void): {
+    data: { subscription: { unsubscribe(): void } };
+  };
+}
+
+/**
+ * 登入狀態 → 快取（ADV-08）：
+ * - 有 session 的期間不持久化任何查詢（P1 會登入的只有管理員／審核員，他們看得到草稿）
+ * - 使用者從「某個帳號」變成「沒有」或「另一個帳號」（登出、換人）→ 清空記憶體快取並刪除持久化快取，
+ *   管理員看過的資料不會留給下一個用這支手機的人（創辦人會把手機借給攤販試用）
+ * - 匿名 → 登入不必清（匿名資料是公開資料的子集）
+ * 回呼裡不呼叫任何 supabase 方法也不 await（supabase-js 的建議，避免死結）。回傳解除綁定的函式。
+ */
+export function bindCacheToAuth(
+  auth: AuthLike,
+  client: Pick<QueryClient, 'clear'>,
+  persister: { removeClient: () => unknown },
+): () => void {
+  let current: string | null = null;
+  const { data } = auth.onAuthStateChange((_event, session) => {
+    const next = session?.user?.id ?? null;
+    if (current !== null && next !== current) {
+      client.clear();
+      const warn = (e: unknown) =>
+        console.warn('[query] 刪除持久化快取失敗：', e instanceof Error ? e.message : e);
+      try {
+        Promise.resolve(persister.removeClient()).catch(warn);
+      } catch (e) {
+        warn(e);
+      }
+    }
+    current = next;
+    signedInUserId = next;
+  });
+  return () => {
+    data.subscription.unsubscribe();
+    current = null;
+    signedInUserId = null;
+  };
+}
+
+export interface CreateQueryClientOptions {
+  /** 要綁定的登入狀態來源；預設為 supabase client 的 auth（未設定 Supabase 時不綁定）；null 表示不綁定 */
+  auth?: AuthLike | null;
+}
+
+export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryClient {
+  const client = new QueryClient({
     defaultOptions: {
       queries: {
         staleTime: STALE_TIME_MS,
@@ -77,6 +143,9 @@ export function createQueryClient(): QueryClient {
       mutations: { retry: false },
     },
   });
+  const auth = opts.auth === undefined ? (getSupabase()?.auth ?? null) : opts.auth;
+  if (auth) bindCacheToAuth(auth, client, queryPersister);
+  return client;
 }
 
 export const queryPersister = createAsyncStoragePersister({

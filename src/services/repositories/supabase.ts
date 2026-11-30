@@ -107,10 +107,20 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 /** search_places 的 p_limit 上限（DB 夾在 1–50） */
 const SEARCH_RPC_MAX_LIMIT = 50;
 
-/** PostgREST 回應：有 error 就丟出（讓 TanStack Query 重試/顯示錯誤）；取消的請求丟 AbortError（不重試） */
+/**
+ * PostgREST 回應：有 error 就丟出（讓 TanStack Query 重試/顯示錯誤）。
+ *
+ * 「AbortError」有兩種來源，必須分開（ADV-02b）：
+ * - 呼叫端取消（換條件、離開畫面、bbox 被新的取代）：呼叫端的 signal 已 aborted → QueueAbortError，不重試
+ * - 逾時（client 的 db.timeout，postgrest-js 用不帶原因的 abort() 中止）：呼叫端沒有取消 →
+ *   RepositoryError（status 0）＝網路錯誤，會重試，畫面顯示「請檢查網路連線後再試一次」而不是「已取消」
+ */
 export function unwrap<T>(res: PgResponse, what: string, signal?: AbortSignal): T {
   if (res.error) {
-    if (signal?.aborted || res.error.message.startsWith('AbortError')) throw new QueueAbortError();
+    if (signal?.aborted) throw new QueueAbortError();
+    if (res.error.message.startsWith('AbortError')) {
+      throw new RepositoryError(`${what}逾時：伺服器在時限內沒有回應`, 0, null);
+    }
     // supabase-js 的網路錯誤 code 是空字串、status 是 0：code 正規化成 null（分類見 src/lib/apiError.ts）
     const code = res.error.code ? res.error.code : null;
     throw new RepositoryError(`${what}失敗：${res.error.message}`, res.status ?? null, code);

@@ -86,6 +86,23 @@ describe('格式化', () => {
     expect(formatVerifiedAgo(daysAgo(800), NOW)).toBe('約 2 年前確認');
     expect(formatVerifiedAgo(null, NOW)).toBe('尚未確認');
   });
+  it('「今天／N 天前」用台灣日曆日，與畫面上的確認日期一致（ADV-06）', () => {
+    const morning = new Date('2026-11-30T08:00:00+08:00');
+    // 昨晚 23:00 確認、今早 08:00 查看：日期是 11/29，不能說「今天確認」
+    expect(formatDateTw('2026-11-29T23:00:00+08:00')).toBe('2026-11-29');
+    expect(formatVerifiedAgo('2026-11-29T23:00:00+08:00', morning)).toBe('1 天前確認');
+    // 前天 23:00 確認：日曆上是 2 天前
+    expect(formatVerifiedAgo('2026-11-28T23:00:00+08:00', morning)).toBe('2 天前確認');
+    // 今天 00:05 確認、23:55 查看：仍是今天
+    expect(formatVerifiedAgo('2026-11-30T00:05:00+08:00', new Date('2026-11-30T23:55:00+08:00'))).toBe('今天確認');
+    // UTC 已跨日但台灣仍是同一天（UTC 15:59 = 台灣 23:59）
+    expect(formatVerifiedAgo('2026-11-30T00:10:00+08:00', new Date('2026-11-30T15:59:00Z'))).toBe('今天確認');
+    // 全天性日期字串也能用；時鐘誤差造成的未來時間視為今天；無法解析視為尚未確認
+    expect(formatVerifiedAgo('2026-11-27', morning)).toBe('3 天前確認');
+    expect(formatVerifiedAgo('2026-11-30T09:00:00+08:00', morning)).toBe('今天確認');
+    expect(formatVerifiedAgo('not-a-date', morning)).toBe('尚未確認');
+  });
+
   it('台灣日期（UTC+8 跨日）', () => {
     expect(formatDateTw('2026-11-30T17:00:00Z')).toBe('2026-12-01');
     expect(formatDateTw(null)).toBe('—');

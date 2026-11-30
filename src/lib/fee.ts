@@ -5,8 +5,13 @@
  * - 押金（deposit）與抽成（commission）一律分開列，不併入每日估算
  * - 月租等長週期費用換算「每營業日」時，必須附上假設（每月營業日數從營業時段推算）
  * - 電費按燈/按度計價，依用量而定，不併入估算，只在假設中提醒
- * - 換算規則與 DB public.stall_fee_daily_estimate 一致（v_stall_fee_plan_summary 的估算值相同），
- *   唯一差異：攤位租金無法換算（例如按檔計費）時，前端不給估算，避免只算清潔費造成誤導
+ * - 換算規則與 DB public.stall_fee_daily_estimate 完全一致（DATABASE.md §6.3；對抗式審查 ADV-03）：
+ *   · 按檔（per_event）／一次性（one_time）的項目不計入，其餘定期費用照算——租金按檔時估算只含清潔費等，
+ *     所以 assumptions 會明講「租金按檔計費，未列入估算，實際成本較高」，避免誤導
+ *   · 任何一項需要「每月營業日」卻推算不出（營業時段不定期）→ 整個估算為 null（不默默略過該項）
+ *   這樣 Mock 的 find_venues 篩選、卡片（DB 估算）與詳情頁（前端估算）才會是同一個數字（APP_SPEC §4.5 驗收）。
+ *   若之後改採「租金無法換算就不給估算」，必須新增 migration 同步改 DB，兩邊一起改。
+ * - 「是否有抽成」（planHasCommission）也與 DB 相同：只看 component = 'commission'
  */
 import { DAYS_PER_MONTH, WEEKS_PER_MONTH, operatingDaysPerMonth } from '@/lib/schedule';
 import type {
@@ -194,41 +199,54 @@ export function summarizeFeePlan(
   let max = 0;
   let counted = 0;
   let needsDays = false;
-  let blocked = false;
+  /** 有項目需要每月營業日但推算不出 → 整個估算為 null（與 DB 相同） */
+  let missingDays = false;
+  /** 租金按檔／一次性收費，未計入估算 */
+  let rentExcluded = false;
+  let rentCounted = false;
 
   for (const c of plan.components) {
     if (!RECURRING_KINDS.has(c.component)) continue;
-    if (c.amountMin == null && c.amountMax == null) continue;
+    if (c.amountMin == null && c.amountMax == null) continue; // 百分比，另列
     if (c.unit === 'per_lamp' || c.unit === 'per_kwh') continue; // 依用量，另計
+    if (c.unit === 'per_event' || c.unit === 'one_time') {
+      // 每檔／一次性：不計入每日估算（DB 同）
+      if (c.component === 'rent') rentExcluded = true;
+      continue;
+    }
     const lo = c.amountMin ?? (c.amountMax as number);
     const hi = c.amountMax ?? (c.amountMin as number);
     if (c.unit !== 'per_operating_day') needsDays = true;
     const loDay = perOperatingDay(lo, c.unit, daysPerMonth);
     const hiDay = perOperatingDay(hi, c.unit, daysPerMonth);
     if (loDay == null || hiDay == null) {
-      if (c.component === 'rent') blocked = true;
+      missingDays = true;
       continue;
     }
     min += loDay;
     max += hiDay;
     counted += 1;
+    if (c.component === 'rent') rentCounted = true;
   }
 
   let dailyEstimate: DailyEstimate | null = null;
-  if (counted > 0 && !blocked) {
+  if (counted > 0 && !missingDays) {
     dailyEstimate = { min: Math.round(min), max: Math.round(max) };
     if (needsDays && daysPerMonth) {
       assumptions.push(
         `以每月約 ${Math.round(daysPerMonth * 10) / 10} 個營業日估算（依營業時段推算，實際以管理單位排定為準）。`,
       );
     }
-    assumptions.push('估算含租金與管理、清潔等定期費用。');
-  } else if (rentComponents.length > 0) {
     assumptions.push(
-      daysPerMonth == null
-        ? '營業日不固定，無法換算每營業日成本。'
-        : '收費單位無法換算為每營業日（例如按檔計費）。',
+      rentCounted ? '估算含租金與管理、清潔等定期費用。' : '估算只含管理、清潔等定期費用。',
     );
+    if (rentExcluded) {
+      assumptions.push('租金按檔或一次性收費，未列入每營業日估算；實際成本會比估算高。');
+    }
+  } else if (missingDays) {
+    assumptions.push('營業日不固定，無法換算每營業日成本。');
+  } else if (rentComponents.length > 0) {
+    assumptions.push('收費單位無法換算為每營業日（例如按檔計費）。');
   }
   if (plan.components.some((c) => c.unit === 'per_lamp' || c.unit === 'per_kwh')) {
     assumptions.push('電費（水費）依燈數或用量另計，未列入估算。');
@@ -246,6 +264,11 @@ export function summarizeFeePlan(
     dailyEstimate,
     assumptions,
   };
+}
+
+/** 方案是否含抽成：與 DB 相同，只看 component = 'commission'（find_venues／venue_daily_fee_range 的 has_commission） */
+export function planHasCommission(plan: Pick<StallFeePlan, 'components'>): boolean {
+  return plan.components.some((c) => c.component === 'commission');
 }
 
 /** 估算文字：「約 NT$400–600／營業日」 */

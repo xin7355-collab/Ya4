@@ -16,6 +16,13 @@ import { createQueryClient, persistOptions } from '@/services/query/queryClient'
 
 const queryClient = createQueryClient();
 
+/**
+ * 深層連結（例如分享的場地網址 vendorlife://venue/…）直接開到內頁時，
+ * 底下仍墊一層分頁，左上角才有返回鍵可以回到 App（HIG：導覽要能退回上一層）。
+ * SDK 58 用 `anchor`（`initialRouteName` 已 deprecated）。
+ */
+export const unstable_settings = { anchor: '(tabs)' };
+
 /** App 回到前景時讓 TanStack Query 視為 focus（重新整理過期資料） */
 function useAppStateFocus() {
   useEffect(() => {
@@ -66,6 +73,7 @@ export default function RootLayout() {
               <Stack.Screen name="county/[code]" options={{ title: '縣市' }} />
               <Stack.Screen name="district/[code]" options={{ title: '鄉鎮市區' }} />
               <Stack.Screen name="venue/[id]" options={{ title: '場地資訊' }} />
+              {/* 搜尋 modal 的「完成」鍵在 search.tsx（需要 router 決定返回或回首頁） */}
               <Stack.Screen name="search" options={{ presentation: 'modal', title: '搜尋' }} />
               <Stack.Screen name="about" options={{ title: '資料來源與授權' }} />
               <Stack.Screen name="event/[id]" options={{ title: '活動' }} />

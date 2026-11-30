@@ -41,6 +41,7 @@
   },
   "devDependencies": {
     "@jest/globals": "^30.5.2",
+    "@playwright/test": "1.63.0",
     "@types/d3-geo": "^3.1.1",
     "@types/geojson": "^7946.0.16",
     "@types/jest": "^30.0.0",
@@ -66,15 +67,23 @@
     "test": "jest",
     "map:build": "node scripts/map/build-map-assets.mjs",
     "db:test": "bash scripts/db/test-local.sh",
+    "db:gen-normalize": "node scripts/db/gen-normalize-cases.mjs",
     "web:export": "expo export --platform web",
-    "check": "npm run typecheck && npm run test -- --ci"
+    "check": "npm run typecheck && npm run test -- --ci",
+    "quality:floors": "node scripts/quality/floor-guard.mjs --tsc",
+    "quality:guardrails": "python3 -I .claude/skills/app-guardrails-audit/scripts/guardrails_audit.py audit .",
+    "audit:deps": "npm audit --omit=dev --audit-level=high",
+    "e2e": "playwright test",
+    "e2e:build": "EXPO_NO_DOTENV=1 EXPO_OFFLINE=1 CI=1 expo export --platform web --output-dir dist-e2e"
   },
   "private": true,
   "jest": {
     "preset": "jest-expo",
     "testPathIgnorePatterns": [
       "/node_modules/",
-      "/supabase/"
+      "/supabase/",
+      "<rootDir>/e2e/",
+      "<rootDir>/dist"
     ],
     "moduleNameMapper": {
       "^@/assets/(.*)$": "<rootDir>/assets/$1",

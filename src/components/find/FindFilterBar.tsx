@@ -48,7 +48,10 @@ interface Props {
   location: { status: FindLocationStatus; locate: () => void };
   viewMode: FindViewMode;
   onViewMode: (m: FindViewMode) => void;
-  /** 第二列左側的狀態文字（例：依名稱排序・已顯示 9 筆）；定位提示優先 */
+  /**
+   * 第二列左側的狀態文字（例：依名稱排序・已顯示 9 筆）。有定位提示時兩者都顯示（提示在上）：
+   * 地圖模式只有這裡看得到筆數，不能被「使用我的位置」蓋掉（E2E.md 發現 2）。
+   */
   statusText: string | null;
 }
 
@@ -89,7 +92,9 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
       <Pressable
         accessibilityRole={Platform.OS === 'web' ? 'text' : 'button'}
         disabled={Platform.OS === 'web'}
+        accessibilityHint={Platform.OS === 'web' ? undefined : '開啟系統設定的定位權限'}
         onPress={() => Linking.openSettings().catch(() => undefined)}
+        hitSlop={8}
         style={styles.hintBtn}>
         <MapPinOff size={16} color={colors.textSecondary} />
         <AppText variant="caption" color="textSecondary" style={styles.flexShrink}>
@@ -163,12 +168,17 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
 
       <View style={styles.second}>
         <View style={styles.status}>
-          {hint ??
-            (statusText ? (
-              <AppText variant="caption" color="textSecondary" tabular numberOfLines={2}>
-                {statusText}
-              </AppText>
-            ) : null)}
+          {hint}
+          {statusText ? (
+            <AppText
+              variant="caption"
+              color="textSecondary"
+              tabular
+              numberOfLines={2}
+              accessibilityLiveRegion="polite">
+              {statusText}
+            </AppText>
+          ) : null}
         </View>
         <ViewToggle mode={viewMode} onChange={onViewMode} />
       </View>
@@ -233,7 +243,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: Spacing.lg,
     minHeight: MIN_TOUCH,
   },
-  status: { flex: 1 },
+  status: { flex: 1, gap: 2 },
   hintBtn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minHeight: MIN_TOUCH - 8 },
   flexShrink: { flexShrink: 1 },
 });

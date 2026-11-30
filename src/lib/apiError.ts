@@ -46,7 +46,7 @@ export const API_ERROR_MESSAGES: Readonly<Record<ApiErrorKind, string>> = {
   aborted: '已取消。',
   rate_limited: RATE_LIMIT_MESSAGE,
   not_found: '找不到這筆資料，可能已下架或合併。',
-  conflict: '資料已被更新，請重新載入後再試。',
+  conflict: '這筆資料已經有更新，請重新載入後再試。',
   invalid_input: '查詢條件不正確，請調整後再試。',
   forbidden: '沒有權限查看這項資料。',
   client: '這個請求無法完成，請重新整理後再試。',

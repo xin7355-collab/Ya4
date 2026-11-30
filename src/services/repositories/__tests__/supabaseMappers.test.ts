@@ -1,6 +1,8 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { formatComponentAmount } from '@/lib/fee';
 import {
+  mapFeeComponent,
   mapFeePlan,
   mapRecurrence,
   mapSession,
@@ -76,5 +78,34 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
     expect(c.lng).toBe(120.68);
     expect(c.freshness).toBe('historical');
     expect(c.isDemo).toBe(false);
+  });
+});
+
+describe('mapFeeComponent：amount_max／pct_max 為 null 表示固定值（ADV-04）', () => {
+  // supabase/seed/03_demo_taichung.sql 東區市場的兩列（DB 契約：max 為 null ＝ 固定值 = min）
+  const management = {
+    id: 'de000004-0000-4000-a000-000000000002',
+    component: 'management',
+    amount_min: 600,
+    amount_max: null,
+    pct_min: null,
+    pct_max: null,
+    unit: 'per_month',
+    refundable: false,
+    note: null,
+  };
+  const deposit = { ...management, id: 'de000004-0000-4000-a000-000000000005', component: 'deposit', amount_min: 10000, unit: 'one_time', refundable: true };
+
+  it('固定金額不顯示成「起」', () => {
+    expect(formatComponentAmount(mapFeeComponent(management))).toBe('NT$600／月');
+    expect(formatComponentAmount(mapFeeComponent(deposit))).toBe('NT$10,000（一次）');
+    expect(mapFeeComponent(management)).toMatchObject({ amountMin: 600, amountMax: 600 });
+  });
+
+  it('百分比固定值同理；有上限的區間照原樣', () => {
+    const pct = { ...management, component: 'commission', amount_min: null, amount_max: null, pct_min: 5, pct_max: null, unit: null };
+    expect(mapFeeComponent(pct)).toMatchObject({ pctMin: 5, pctMax: 5, amountMin: null, amountMax: null });
+    expect(formatComponentAmount(mapFeeComponent(pct))).toBe('營業額 5%');
+    expect(mapFeeComponent({ ...management, amount_max: 900 })).toMatchObject({ amountMin: 600, amountMax: 900 });
   });
 });

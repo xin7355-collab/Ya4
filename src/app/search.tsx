@@ -4,7 +4,7 @@
  * 台/臺互通：「台中」找得到「臺中市」。
  * 關鍵字先去空白並截到 100 字（DB 對更長的字回 22023）；查詢失敗顯示白話訊息（src/lib/apiError.ts）。
  */
-import { useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import {
   Building2,
   MapPinned,
@@ -73,16 +73,29 @@ export default function SearchScreen() {
 
   // modal 內的結果改以 replace 導覽，返回時直接回到原畫面
   const go = (r: SearchResult) => router.replace(hrefOf(r));
+  // HIG：modal 一定要有看得到的關閉鍵（不能只靠下滑手勢）；深層連結直接開到搜尋時回首頁
+  const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
     <Screen>
-      <View
-        style={[
-          styles.inputBox,
-          // 焦點指示改由外框呈現（取代網頁預設的方形 outline）
-          { backgroundColor: colors.card, borderColor: focused ? colors.tint : colors.border },
-        ]}>
-        <Search size={20} color={colors.textSecondary} />
+      <Stack.Screen
+        options={{
+          headerRight: () => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="取消搜尋"
+              accessibilityHint="關閉搜尋，回到上一頁"
+              onPress={close}
+              hitSlop={8}
+              style={styles.headerButton}>
+              <AppText variant="body" color="tint">
+                取消
+              </AppText>
+            </Pressable>
+          ),
+        }}
+      />
+      <View style={styles.inputBox}>
         <TextInput
           value={text}
           onChangeText={(t) => {
@@ -92,20 +105,33 @@ export default function SearchScreen() {
           autoFocus
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
-          placeholder="縣市、鄉鎮市區或市場名稱（台/臺皆可）"
+          // 320pt 寬時長版提示會被切掉；「台／臺互通」改在下方空狀態說明
+          placeholder="縣市、鄉鎮市區或市場名稱"
           placeholderTextColor={colors.textSecondary}
           returnKeyType="search"
           clearButtonMode="never"
           autoCorrect={false}
           accessibilityLabel="搜尋關鍵字"
-          style={[styles.input, { color: colors.text, fontFamily: FontFamily }]}
+          style={[
+            styles.input,
+            {
+              color: colors.text,
+              fontFamily: FontFamily,
+              backgroundColor: colors.card,
+              // 焦點指示畫在輸入框本身的外框上（取代網頁預設的方形 outline；鍵盤操作看得到，design-qa 也量得到）
+              borderColor: focused ? colors.tint : colors.border,
+              paddingRight: text ? MIN_TOUCH + Spacing.xs : Spacing.md,
+            },
+          ]}
         />
+        <View style={styles.searchIcon}>
+          <Search size={ICON_SIZE} color={colors.textSecondary} />
+        </View>
         {text ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="清除搜尋"
             onPress={() => setText('')}
-            hitSlop={12}
             style={styles.clear}>
             <X size={18} color={colors.textSecondary} />
           </Pressable>
@@ -154,7 +180,7 @@ export default function SearchScreen() {
       {hasQuery ? (
         <View style={styles.group}>
           <SectionHeader title="場地" />
-          {venues.isLoading ? <ListSkeleton rows={2} /> : null}
+          {venues.isPending ? <ListSkeleton rows={2} /> : null}
           {venues.isError ? (
             <ErrorState
               message={userErrorMessage(venues.error, SEARCH_ERROR_OVERRIDES)}
@@ -171,7 +197,7 @@ export default function SearchScreen() {
               onPress={() => go(r)}
             />
           ))}
-          {!venues.isLoading && !venues.isError && venues.data?.length === 0 ? (
+          {!venues.isPending && !venues.isError && venues.data?.length === 0 ? (
             <AppText variant="caption" color="textSecondary">
               沒有符合的場地。
             </AppText>
@@ -179,33 +205,49 @@ export default function SearchScreen() {
         </View>
       ) : null}
 
-      {hasQuery && !venues.isLoading && !venues.isError && total === 0 ? (
+      {hasQuery && !venues.isPending && !venues.isError && total === 0 ? (
         <EmptyState title="找不到結果" message="換個關鍵字試試，例如只輸入區名或市場名稱的一部分。" />
       ) : null}
     </Screen>
   );
 }
 
+/** 搜尋圖示寬 20pt：輸入文字從圖示右邊開始 */
+const ICON_SIZE = 20;
+
 const styles = StyleSheet.create({
-  inputBox: {
-    marginTop: Spacing.md,
+  inputBox: { marginTop: Spacing.md, justifyContent: 'center' },
+  input: {
+    ...Typography.body,
     minHeight: MIN_TOUCH + 4,
     borderRadius: Radius.md,
     borderWidth: 2,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-  },
-  input: {
-    flex: 1,
-    ...Typography.body,
-    minHeight: MIN_TOUCH,
     paddingVertical: 0,
-    // 網頁預設的 focus 外框會蓋在圓角框內；外層框線已足夠辨識
-    // RN 型別不含 'none'，但 react-native-web 會原樣輸出成 CSS（僅網頁）
+    paddingLeft: Spacing.md + ICON_SIZE + Spacing.sm,
+    // 網頁預設的 focus 外框會蓋在圓角框內；改由本身的外框變色表示焦點（見上方 borderColor）
+    // 為什麼要 as unknown as：RN 0.88 的 outlineStyle 型別只有 'solid' | 'dotted' | 'dashed'
+    // （react-native/types_generated/Libraries/StyleSheet/StyleSheetTypes.d.ts），沒有 'none'；
+    // 'none' 是 CSS 值，只有 react-native-web 認得並原樣輸出，所以只在網頁套用，原生不會收到這個值。
     ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as unknown as TextStyle) : null),
   },
-  clear: { minWidth: 32, minHeight: 32, alignItems: 'center', justifyContent: 'center' },
+  searchIcon: {
+    position: 'absolute',
+    left: Spacing.md,
+    top: 0,
+    bottom: 0,
+    justifyContent: 'center',
+    pointerEvents: 'none',
+  },
+  // 清除鍵：整個 44pt 方塊都可點（HIG 觸控目標），不靠 hitSlop
+  clear: {
+    position: 'absolute',
+    right: Spacing.xs,
+    top: 0,
+    bottom: 0,
+    width: MIN_TOUCH,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  headerButton: { minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
   group: { gap: Spacing.xs },
 });

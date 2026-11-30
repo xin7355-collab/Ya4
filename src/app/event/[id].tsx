@@ -13,7 +13,7 @@ export default function EventPlaceholder() {
     <Screen>
       <EmptyState
         icon={CalendarClock}
-        title="活動頁面規劃中（Phase 3）"
+        title="活動頁面規劃中"
         message="宮廟慶典、遶境與活動招商的日期與攤位資訊，將在第三階段推出。"
       />
     </Screen>

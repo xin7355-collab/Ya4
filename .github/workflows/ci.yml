@@ -1,13 +1,18 @@
 # 攤販人生 CI：每次 push / PR 自動檢查
-#  - App：TypeScript 型別檢查 + Jest 單元測試
+#  - App：金鑰掃描、防禦準則審計、相依套件漏洞、TypeScript 型別、Jest 單元測試、Web 打包、品質底線（CONSTRAINTS.md）
 #  - DB ：在全新的 PostGIS 資料庫套用所有 migration + seed，並執行 SQL 測試（含 RLS 檢查）
 # 不需要任何 secret；不連線正式 Supabase。
+#
+# 公開 repo 注意：Actions 的 log 人人看得到。任何檢查都只能印「檔名、行號、筆數」，絕不印出命中的內容。
 name: CI
 
 on:
   push:
     branches: ['**']
   pull_request:
+
+permissions:
+  contents: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -16,35 +21,118 @@ concurrency:
 jobs:
   app:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          # floor-guard 要和 merge base 比對（測試有沒有被刪、門檻有沒有被調低），需要完整歷史
+          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - name: 金鑰外洩檢查（前端與設定檔不得出現 secret / service_role key）
+
+      - name: 金鑰外洩檢查（前端與設定檔不得出現 secret / service_role key；只列檔名與行數）
         run: |
-          if grep -RInE "sb_secret_|service_role|SUPABASE_SERVICE|eyJhbGciOi[A-Za-z0-9_-]{20,}" \
-               --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' \
-               --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=supabase --exclude-dir=docs . ; then
-            echo "::error::偵測到疑似 secret key，請移除後再提交"; exit 1
+          pattern='sb_secret_|service_role|SUPABASE_SERVICE|eyJhbGciOi[A-Za-z0-9_-]{20,}'
+          set +e
+          files=$(grep -RIlE "$pattern" \
+            --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' \
+            --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=supabase --exclude-dir=docs .)
+          rc=$?
+          set -e
+          if [ "$rc" -gt 1 ]; then echo "::error::金鑰掃描本身執行失敗（grep 結束碼 $rc）"; exit 2; fi
+          if [ -n "$files" ]; then
+            echo "::error::偵測到疑似金鑰。為了不在公開 log 外洩，以下只列檔名與命中行數，請在本機自行查看並移除："
+            while IFS= read -r f; do
+              echo "  $f：$(grep -cE "$pattern" "$f") 行"
+            done <<< "$files"
+            exit 1
           fi
-      - name: 金鑰外洩檢查（所有文字檔：只抓真正的金鑰格式）
+          echo "未發現疑似金鑰"
+
+      - name: 金鑰外洩檢查（所有文字檔：只抓真正的金鑰格式；只列檔名與行數）
         run: |
-          if grep -RInE "sb_secret_[A-Za-z0-9_-]{10,}|eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|AGE-SECRET-KEY-1[0-9A-Z]{20,}" \
-               --exclude-dir=node_modules --exclude-dir=.git . ; then
-            echo "::error::偵測到疑似金鑰／私鑰，請移除後再提交"; exit 1
+          pattern='sb_secret_[A-Za-z0-9_-]{10,}|eyJhbGciOi[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}|-----BEGIN (RSA |EC )?PRIVATE KEY-----|AGE-SECRET-KEY-1[0-9A-Z]{20,}'
+          set +e
+          files=$(grep -RIlE "$pattern" --exclude-dir=node_modules --exclude-dir=.git .)
+          rc=$?
+          set -e
+          if [ "$rc" -gt 1 ]; then echo "::error::金鑰掃描本身執行失敗（grep 結束碼 $rc）"; exit 2; fi
+          if [ -n "$files" ]; then
+            echo "::error::偵測到疑似金鑰／私鑰。為了不在公開 log 外洩，以下只列檔名與命中行數，請在本機自行查看並移除，並到服務商後台撤銷："
+            while IFS= read -r f; do
+              echo "  $f：$(grep -cE "$pattern" "$f") 行"
+            done <<< "$files"
+            exit 1
           fi
-      - run: npm ci
+          echo "未發現金鑰格式"
+
+      - name: 防禦準則審計（guardrails；只有「必修」會讓 CI 失敗，建議修只顯示）
+        run: python3 -I .claude/skills/app-guardrails-audit/scripts/guardrails_audit.py audit .
+
+      # --ignore-scripts：不執行任何套件的 install 腳本（供應鏈攻擊最常見的入口）。
+      # 已驗證：目前只有 @parcel/watcher（預設不編譯，用預先編好的平台套件）與 fsevents（macOS 專用）有 install 腳本，
+      # 略過後 typecheck／Jest／web 打包都正常。日後若有套件真的需要編譯，另加一步 `npm rebuild <套件>`。
+      - run: npm ci --ignore-scripts
+
+      - name: 相依套件漏洞（正式相依，high 以上才擋；moderate 的已知風險見 docs/audits/DEPENDENCIES.md）
+        run: npm audit --omit=dev --audit-level=high
+
       - run: npm run typecheck
-      - run: npm test -- --ci
+
+      - name: 單元測試（結果另存 JSON 給品質底線計數）
+        run: npm test -- --ci --json --outputFile="$RUNNER_TEMP/jest-results.json"
+
       - name: Web 打包驗證（react-native-maps 等原生模組不得進入 web bundle）
         run: |
           npx expo export --platform web --output-dir dist-ci
           if grep -RIl "react-native-maps" dist-ci ; then
             echo "::error::react-native-maps 被打包進 web，請改放 *.native.tsx"; exit 1
           fi
+
+      - name: 品質底線（CONSTRAINTS.md／scripts/quality/floors.json）
+        env:
+          # PR：和目標分支比；push：和這次 push 之前的 commit 比（新分支會退回預設分支的 merge base）
+          FLOOR_BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          FLOOR_DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: node scripts/quality/floor-guard.mjs --ci --jest-json "$RUNNER_TEMP/jest-results.json" --web-dist dist-ci
+
+  # E2E：網頁版在手機尺寸（iPhone 13 與 320px 寬 iPhone SE）跑主要流程（設定在 playwright.config.ts、測試在 e2e/）。
+  # 用示意資料打包（EXPO_NO_DOTENV），不連任何後端、不需要 secret。CI 才重試（最多 2 次），失敗才上傳報告。
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # 與 app job 相同：不執行套件的 install 腳本；瀏覽器由下一步明確安裝
+      - run: npm ci --ignore-scripts
+
+      - name: 安裝 Playwright Chromium（含系統相依套件）
+        run: npx playwright install --with-deps chromium
+
+      - name: 打包網頁版（示意資料模式 → dist-e2e）
+        run: npm run e2e:build
+
+      - name: 執行 E2E（iphone-13、iphone-se-320）
+        run: npx playwright test
+
+      - name: 上傳 Playwright 報告（只在失敗時；含截圖、影片、trace）
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 14
+          if-no-files-found: ignore
 
   database:
     runs-on: ubuntu-latest
@@ -68,6 +156,8 @@ jobs:
       PGPASSWORD: postgres
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: 安裝 psql 用戶端
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: 套用 migration、seed 並執行 SQL 測試

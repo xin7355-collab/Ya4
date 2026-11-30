@@ -788,7 +788,11 @@ admin_create_import_batch → admin_import_rows（每次 ≤ 200 列，可多次
 
 ### 6.10 搜尋正規化 `normalize_zh`
 
-NFKC（全形轉半形）→ 轉小寫 → 異體字 臺→台、峯→峰、舘→館 → 移除空白與常見標點（清單見 [migration 001](../supabase/migrations/20261130000001_extensions_helpers.sql) 註解）。前端 `src/lib/normalizeZh.ts` **必須逐條一致**，兩邊各有測試。函式是 plpgsql，anon 可直接呼叫，所以輸入上限 10,000 字（`22023`），避免超長字串耗 CPU。
+NFKC（全形轉半形）→ 轉小寫 → 異體字 臺→台、峯→峰、舘→館 → 移除空白、零寬字元與常見標點（清單見 [migration 001](../supabase/migrations/20261130000001_extensions_helpers.sql) 註解；零寬字元見 [migration 20261201000001](../supabase/migrations/20261201000001_normalize_zh_zero_width.sql)）。前端 `src/lib/normalizeZh.ts` **必須逐條一致**。函式是 plpgsql，anon 可直接呼叫，所以輸入上限 10,000 字（`22023`），避免超長字串耗 CPU。
+
+- **零寬字元明確列出**（ADV-07）：U+200B 零寬空格、U+200C 零寬不連字、U+200D 零寬連字、U+2060 字連接符、U+FEFF（BOM）。不依賴「空白」的定義：JS 的 `\s` 含 U+FEFF，PostgreSQL 的 `[[:space:]]` 不含，從 Excel／CSV 或網頁複製時兩邊結果會不同。
+- **共用測試字串**：`src/lib/__tests__/fixtures/normalize_cases.json`。jest 直接讀；`supabase/tests/25_normalize_shared.sql` 標記之間的區塊由 `npm run db:gen-normalize`（`scripts/db/gen-normalize-cases.mjs`）把 JSON 原文嵌進去，由 `npm run db:test` 對 DB 跑同一批。jest 會比對嵌入的內容與 JSON 原文，忘記重新產生就失敗。新增規則時兩邊一起改、在 JSON 加案例。
+- **改了 `normalize_zh` 之後要重算存下來的結果**（函式是 immutable）：`venues.search_norm` 用 `select private.refresh_venues_search_norm();`（沿用 trigger `t20_search_norm` 的算法；暫停 `t90_bump_version`，不跳版本號、不改 `updated_at`；稽核本來就忽略 `search_norm`，不寫紀錄；回傳改變的列數），唯一索引用 `reindex index public.venues_district_name_uidx;`。若有「只差被移除字元」的同區同名場地，重算會以 `23505` 失敗，代表資料本來就重複，要先人工合併。
 
 ### 6.11 營業規則 `recurrence`（只允許四種，不得有多餘鍵）
 
@@ -905,7 +909,7 @@ App Store 5.1.1(v)。以使用者本人的 JWT 呼叫，**同一個交易內**�
 PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 ```
 
-`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`。13 個測試檔，約 5.5 秒。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
+`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`。14 個測試檔，約 6 秒。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
 
 **各檔涵蓋**（assert／預期錯誤 數量，約略）
 
@@ -914,6 +918,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `10_helpers_schema.sql` | `vltest` 輔助函式（最先跑，含 `holds_advisory_lock`）；22／368／29、離島 19；**沒有未開 RLS 的表、每張表都有 policy、視圖皆 security_invoker、函式皆固定 search_path**；RPC 存在與 execute 權限；private 表不在 public | 96／1 |
 | `15_private_schema.sql` | anon／authenticated 對 private 每張表、序列、函式都沒權限；public 沒有 boundary；`healthcheck` anon 可呼叫；app_settings；county_interest（只寫不讀、重複、格式、縣市鎖、10,000 天花板、假 hash 灌不掉真實登記） | 44／13 |
 | `20_functions_search.sql` | `normalize_zh`（含 10,000 字上限）、`is_valid_recurrence`、`gen_short_id`、`freshness_of`；`search_places`（q ≤ 100 字、代碼格式）、`venues_in_bbox`（p_limit ≤ 300、陣列上限）、`venues_nearby`（anon） | 84／6 |
+| `25_normalize_shared.sql` | 與前端共用的正規化測試字串（JSON 由 `npm run db:gen-normalize` 嵌入，anon 身分逐組比對）、BOM／零寬字元搜尋（`search_places`）、零寬字元與 10,000 字上限；`normalize_zh` 重建後屬性不變（immutable、strict、parallel safe、search_path、execute 權限）；trigger 與同區同名唯一索引都用新規則；`private.refresh_venues_search_norm()` 只改需要的列、不跳版本、不改 `updated_at`、不寫稽核、trigger 恢復啟用、可重跑 | 33／2 |
 | `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |
 | `42_column_privacy.sql` | 內部欄位對 anon／登入者一律 `42501`、`select *` 也 `42501`；**App 實際用到的欄位清單（含嵌入）都能讀**；profiles 不可列舉；視圖不輸出內部欄位；`v_venue_cards` 不輸出指向草稿的 id；兩個計數視圖的數字與排除條件 | 36／15 |

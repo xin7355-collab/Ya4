@@ -28,7 +28,7 @@ import { LegalBadge } from '@/components/venue/LegalBadge';
 import { RecruitmentSection } from '@/components/venue/RecruitmentSection';
 import { SessionList } from '@/components/venue/SessionList';
 import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
-import { CREDIBILITY, VENUE_KINDS } from '@/constants/kinds';
+import { CREDIBILITY, OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -52,9 +52,19 @@ export default function VenueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
-  const { data: venue, isLoading, isError, error, refetch } = useVenue(id);
+  const { data: venue, isPending, isError, error, refetch } = useVenue(id);
 
-  if (isLoading) {
+  // 用 isPending 而非 isLoading：App 剛開、離線快取還原中時查詢暫停（isLoading=false），
+  // 若用 isLoading 會先閃出「找不到場地」，標題也會卡在「找不到場地」（design-qa 狀態擷取發現）。
+  // 背景重新整理失敗但手上已有（離線快取的）資料時，照常顯示資料，不整頁換成錯誤。
+  if (isError && !venue) {
+    return (
+      <Screen>
+        <ErrorState error={error} onRetry={() => refetch()} />
+      </Screen>
+    );
+  }
+  if (id && isPending) {
     return (
       <Screen>
         <View style={styles.loading}>
@@ -65,18 +75,15 @@ export default function VenueScreen() {
       </Screen>
     );
   }
-  if (isError) {
-    return (
-      <Screen>
-        <ErrorState error={error} onRetry={() => refetch()} />
-      </Screen>
-    );
-  }
   if (!venue) {
     return (
       <Screen>
         <Stack.Screen options={{ title: '找不到場地' }} />
-        <EmptyState title="找不到這個場地" message="場地可能已下架或合併，請回上一頁重新查詢。" />
+        <EmptyState
+          title="找不到這個場地"
+          message="場地可能已下架或合併，請回上一頁重新查詢。"
+          action={<Button label="回到地圖" variant="outline" onPress={() => router.replace('/')} />}
+        />
       </Screen>
     );
   }
@@ -93,7 +100,7 @@ export default function VenueScreen() {
   const reportError = () =>
     Alert.alert(
       '回報錯誤（即將推出）',
-      '回報與投稿功能將在下一版（P1b）開放，屆時需登入。現在可以先記下錯誤內容，或寄信給我們。',
+      '回報與投稿功能將在下一版開放，屆時需要登入。現在可以先把錯誤內容記下來，開放後再回報。',
       [{ text: '好' }],
     );
 
@@ -105,7 +112,7 @@ export default function VenueScreen() {
         <View style={styles.badges}>
           {venue.isDemo ? <DemoBadge /> : null}
           <Badge label={kind.label} icon={KindIcon} color={kind.solid} />
-          {openNow === true ? <Badge label="營業中" color="#166534" /> : null}
+          {openNow === true ? <Badge label={OPEN_STATUS.open.label} color={OPEN_STATUS.open.solid} /> : null}
         </View>
         <AppText variant="title" accessibilityRole="header">
           {venue.name}

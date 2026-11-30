@@ -1,0 +1,101 @@
+# 攤販人生：網頁預覽（GitHub Pages，試點通路）
+#
+# - 只在「預設分支」push（或手動觸發）時發佈到 https://<帳號>.github.io/<repo>/（本 repo：https://xin7355-collab.github.io/Ya4/）。
+# - 子路徑由 EXPO_BASE_URL 傳給 app.config.ts → experiments.baseUrl；本機開發與 CI 打包不受影響。
+# - 預覽站一律 noindex（scripts/quality/inject-noindex.mjs），內容是示意資料；不設定任何 EXPO_PUBLIC_SUPABASE_* → 不連正式資料庫。
+# - index.html 另存成 404.html，/Ya4/county/66000 這類深層連結才開得起來（GitHub Pages 會以 404 狀態回這個檔，畫面正常）。
+#
+# 啟用方式（只有 repo 擁有者能做）：GitHub repo → Settings → Pages → Build and deployment → Source 選「GitHub Actions」。
+# 尚未啟用時，本工作流會顯示提醒並「跳過」，不會失敗。不需要任何 secret。
+name: Pages
+
+on:
+  push:
+    branches: ['**'] # 預設分支名稱不寫死，由下面的 if 判斷
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false # 不要中斷進行中的部署
+
+jobs:
+  check:
+    name: 檢查 Pages 是否已啟用
+    if: github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: read
+    outputs:
+      enabled: ${{ steps.probe.outputs.enabled }}
+    steps:
+      - id: probe
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set +e
+          build_type=$(gh api "repos/$REPO/pages" --jq '.build_type' 2>/dev/null)
+          rc=$?
+          set -e
+          if [ "$rc" -ne 0 ]; then
+            echo "::notice title=網頁預覽已跳過::尚未啟用 GitHub Pages：請到 Settings → Pages → Source 選 GitHub Actions"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          elif [ "$build_type" != "workflow" ]; then
+            echo "::notice title=網頁預覽已跳過::GitHub Pages 目前的來源是「從分支部署」：請到 Settings → Pages → Source 改選 GitHub Actions"
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "GitHub Pages 已啟用（來源：GitHub Actions）"
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: 打包網頁預覽
+    needs: check
+    if: needs.check.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - name: 打包（子路徑 /<repo 名稱>）
+        env:
+          EXPO_BASE_URL: /${{ github.event.repository.name }}
+          EXPO_NO_TELEMETRY: '1'
+        run: npx expo export --platform web --output-dir dist-pages
+      - name: 原生地圖不得進入 web bundle
+        run: |
+          if grep -RIl "react-native-maps" dist-pages ; then
+            echo "::error::react-native-maps 被打包進 web，請改放 *.native.tsx"; exit 1
+          fi
+      - name: 加入 noindex 並建立 404.html（深層連結）
+        run: node scripts/quality/inject-noindex.mjs dist-pages --spa-404
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist-pages
+
+  deploy:
+    name: 部署到 GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

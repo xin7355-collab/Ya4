@@ -7,6 +7,7 @@ import { Check, ChevronDown, type LucideIcon } from '@/components/common/icons';
 import { Pressable, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
+import { revealOnFocus } from '@/components/common/revealOnFocus';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
@@ -40,6 +41,7 @@ export function FilterChip({ label, value, selected, hasMenu, icon: Icon, onPres
       accessibilityHint={hasMenu ? '開啟選項' : undefined}
       hitSlop={{ top: HIT, bottom: HIT, left: 2, right: 2 }}
       onPress={onPress}
+      onFocus={revealOnFocus}
       style={({ pressed }) => [
         styles.chip,
         { backgroundColor: bg, borderColor: on ? bg : colors.border, opacity: pressed ? 0.75 : 1 },

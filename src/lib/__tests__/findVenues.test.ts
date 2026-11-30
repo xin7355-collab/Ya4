@@ -294,6 +294,25 @@ describe('攤位費上限（每營業日估算的最低值）', () => {
     }
   });
 
+  it('按檔租金＋清潔 50／營業日：估算 50，費用上限 100 會回傳（與 DB find_venues 相同，ADV-03 情境 B）', () => {
+    const perEventWithCleaning = venue({
+      name: '按檔＋清潔',
+      sessions: [ses('night_market', weekly(2, 4, 6))],
+      feePlans: [plan([fee('rent', 1500, 1500, 'per_event'), fee('cleaning', 50, 50, 'per_operating_day')])],
+    });
+    const [row] = findVenues([perEventWithCleaning], {}, {}, NOW);
+    expect(row).toMatchObject({ dailyFeeMin: 50, dailyFeeMax: 50 });
+    expect(names(findVenues([perEventWithCleaning], { maxDailyFee: 100 }, {}, NOW))).toEqual(['按檔＋清潔']);
+  });
+
+  it('百分比計價的管理費不算「抽成」（DB has_commission 只看 component = commission）', () => {
+    const pctManagement = venue({
+      name: '管理費抽 3%',
+      feePlans: [plan([fee('rent', 300, 300, 'per_operating_day'), fee('management', null, null, 'per_month', [3, 3])])],
+    });
+    expect(findVenues([pctManagement], {}, {}, NOW)[0].hasCommission).toBe(false);
+  });
+
   it('抽成另以 hasCommission 標示', () => {
     const rows = findVenues(all, {}, {}, NOW);
     expect(rows.find((r) => r.name === '只有抽成')?.hasCommission).toBe(true);

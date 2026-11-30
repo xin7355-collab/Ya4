@@ -1,0 +1,37 @@
+{
+  "$comment": "機器可讀的品質底線（人看的版本與理由在 CONSTRAINTS.md，兩邊數字必須一致）。鍵名結尾 .min＝不得低於、.max＝不得高於。調低 .min／調高 .max／刪除任何一項，都必須在同一個變更於 CONSTRAINTS.md「門檻調整紀錄」新增一行有日期的理由，否則 scripts/quality/floor-guard.mjs 會擋下。調嚴不需要理由。",
+  "measuredAt": "2026-11-30",
+  "measuredOn": "4ce13cc（P1 骨架＋技能安裝後的 HEAD）",
+  "floors": {
+    "jest.tests.min": 403,
+    "jest.skipped.max": 0,
+    "tests.skipOrOnly.max": 0,
+    "contrast.tests.min": 148,
+    "sql.testFiles.min": 14,
+    "sql.asserts.min": 689,
+    "tsc.errors.max": 0,
+    "suppressions.max": 1,
+    "guardrails.errors.max": 0,
+    "web.jsBytes.max": 3983704,
+    "web.mapsHits.max": 0
+  },
+  "contrastTestFile": "src/lib/__tests__/contrast.test.ts",
+  "sqlTestFiles": [
+    "00_supabase_stubs.sql",
+    "10_helpers_schema.sql",
+    "15_private_schema.sql",
+    "20_functions_search.sql",
+    "25_normalize_shared.sql",
+    "30_venue_triggers.sql",
+    "40_rls.sql",
+    "42_column_privacy.sql",
+    "45_admin_mfa.sql",
+    "50_submissions.sql",
+    "55_abuse_limits.sql",
+    "60_fees.sql",
+    "70_import.sql",
+    "80_account.sql",
+    "90_find_venues.sql"
+  ],
+  "jestIgnoreAllowlist": ["/node_modules/", "/supabase/", "<rootDir>/e2e/", "<rootDir>/dist"]
+}

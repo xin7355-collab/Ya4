@@ -107,6 +107,15 @@ describe('isSessionOpenAt / isOpenNow', () => {
     expect(isOpenNow([morning, evening], tw('2026-12-01T13:00:00'))).toBe(false);
     expect(isOpenNow([], tw('2026-12-01T13:00:00'))).toBeNull();
   });
+
+  it('沒有時段正在營業、但任一時段無法判斷（農曆）→ null，不說「今天休息」（N1 註解所述）', () => {
+    const closedNow = session({ recurrence: { kind: 'daily', exceptByday: [] }, opensAt: '06:00', closesAt: '12:00' });
+    const lunar = session({ recurrence: { kind: 'lunar_monthly', days: [1, 15] }, opensAt: '06:00', closesAt: '12:00' });
+    expect(isOpenNow([closedNow], tw('2026-12-01T13:00:00'))).toBe(false);
+    expect(isOpenNow([closedNow, lunar], tw('2026-12-01T13:00:00'))).toBeNull();
+    // 有任一時段正在營業時，無法判斷的時段不影響
+    expect(isOpenNow([closedNow, lunar], tw('2026-12-01T07:00:00'))).toBe(true);
+  });
 });
 
 describe('operatingDaysPerMonth（與 DB venue_operating_days_per_month 相同）', () => {

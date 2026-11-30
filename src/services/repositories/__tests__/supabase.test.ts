@@ -170,10 +170,12 @@ describe('unwrap', () => {
     }
   });
 
-  it('被取消的請求丟 AbortError（不重試）', () => {
-    expect(() => unwrap({ data: null, error: { message: 'AbortError: aborted' }, status: 0 }, '讀取')).toThrow(
-      expect.objectContaining({ name: 'AbortError' }),
-    );
+  it('呼叫端取消的請求丟 AbortError（不重試）', () => {
+    const ctrl = new AbortController();
+    ctrl.abort();
+    expect(() =>
+      unwrap({ data: null, error: { message: 'AbortError: aborted' }, status: 0 }, '讀取', ctrl.signal),
+    ).toThrow(expect.objectContaining({ name: 'AbortError' }));
   });
 });
 

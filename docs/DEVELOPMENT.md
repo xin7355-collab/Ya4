@@ -113,7 +113,7 @@ flowchart LR
 
 - [ ] 電腦：`npm ci` → `npm start`（iPhone 與電腦同一個 Wi-Fi；不同網路可試 `npx expo start --tunnel`，需額外套件，待確認）
 - [ ] iPhone：App Store 安裝「Expo Go」→ 相機掃終端機的 QR code
-- **Expo Go 只支援最新 SDK**：App Store 上的 Expo Go 只跑一個 SDK 版本，iOS 也無法裝舊版。Expo 發布 SDK 59 後，本專案（SDK 58）在 iPhone 上就打不開 → 照 [§9.6](#96-expo-sdk-升級程序) 升級。
+- **Expo Go 只支援最新 SDK**：App Store 上的 Expo Go 只跑一個 SDK 版本，iOS 也無法裝舊版。Expo 發布 SDK 59 後，本專案（SDK 58）在 iPhone 上就打不開 → 照 [§9.6](#96-expo-sdk-升級步驟) 升級。
 - P1 規則：只用 Expo Go 內建的原生模組；要加需要 development build 的套件，先寫 ADR 並徵求同意（[CLAUDE.md](../CLAUDE.md) §2）。
 
 ### 2.3 TestFlight（給攤販實機試用）
@@ -137,7 +137,7 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 - 用途：只改 JS／畫面時，直接推更新給已安裝的 TestFlight 版，省 build 額度。
 - 需要：`npx expo install expo-updates` ＋ `eas update:configure`（會改 `app.json` 的 `updates`、`runtimeVersion`）。加入前先徵求同意，並確認不影響 Expo Go 測試。
 - 原生設定、套件、SDK 有變動（runtime 改變）時**一定要重新 build**，EAS Update 推不過去。
-- 能否用 iPhone 版 Expo Go 直接開 EAS Update 預覽（iOS 可能只能開自己帳號的專案）、免費方案每月更新用戶上限：**皆待確認**。
+- 能否用 iPhone 版 Expo Go 直接開 EAS Update 預覽（iOS 可能只能開自己帳號的專案）、免費方案每月更新的使用者人數上限：**皆待確認**。
 
 ---
 
@@ -165,6 +165,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `npm test` | Jest，跑所有 `__tests__/`（`src/lib`、`src/features`、`src/services`） | 每次完成工作前 |
 | `npm run check` | `typecheck`＋`jest --ci` | 推送前一次跑完 |
 | `npm run db:test` | 在本機 PostGIS 重建測試庫、套用全部 migration＋seed、跑 SQL 測試 | 動到 `supabase/` 時 |
+| `npm run db:gen-normalize` | 把 `src/lib/__tests__/fixtures/normalize_cases.json`（前後端共用的正規化測試字串）嵌進 `supabase/tests/25_normalize_shared.sql`；加 `-- --check` 只檢查是否同步 | 改了那份 JSON 之後（jest 會檢查有沒有忘記） |
 | `npm run map:build` | 重新產生地圖資產與 `seed/01_admin_areas.sql` | 行政區或產生器變動時（[§8](#8-地圖資產更新)） |
 | `npm run web:export` | `expo export --platform web` → `dist/` | 動到地圖或平台檔時（[§7.4](#74-web-匯出驗證)）；CI 每次都會跑一次 |
 | `npm run lint` | `expo lint` | **尚未設定 ESLint**（repo 沒有設定檔，第一次執行會詢問安裝，待確認）；目前不在 CI |
@@ -635,7 +636,7 @@ async function ping(env) {
 - `counties` 不是 22 → seed 01 沒載入或資料庫異常。
 - 失敗告警（建議）：UptimeRobot 等監測服務（免費條款、能否帶 header 待確認）；GitHub Actions 排程只當備援。
 
-### 9.6 Expo SDK 升級程序
+### 9.6 Expo SDK 升級步驟
 
 **時機**：Expo 每次發布新 SDK 後 **2 週內**（App Store 版 Expo Go 更新後，舊 SDK 專案在 iPhone 上打不開）。
 
@@ -671,7 +672,7 @@ async function ping(env) {
 | Supabase Edge Functions | 每月 50 萬次、CPU 2 秒 | 只用在需要 secret 的操作 |
 | Supabase 其他 | 閒置約 7 天暫停；**沒有可下載備份、沒有 PITR**；每組織 2 個免費專案（待確認） | 保活 Worker（[§9.5](#95-保活cloudflare-worker)）；自建備份（[§9.3](#93-每日備份)） |
 | EAS Build | 約每月 30 次、iOS 約 15 次（待確認） | 只在發給測試者時 build |
-| EAS Update | 免費每月更新用戶上限待確認 | P1 未使用 |
+| EAS Update | 免費方案每月更新的使用者人數上限待確認 | P1 未使用 |
 | Cloudflare Pages | 免費（每月 build 次數上限待確認） | Web 預覽、隱私權政策頁 |
 | Cloudflare Workers | 免費（每日請求上限、Cron 數量待確認） | 保活每天 2 次 |
 | Cloudflare R2 | 10 GB 內免費、egress 免費（待確認；是否需綁付款方式待確認） | 備份保留 35 天 |
@@ -710,7 +711,7 @@ async function ping(env) {
 
 ### Expo Go 顯示專案與 Expo Go 版本不相容
 - **原因**：App Store 的 Expo Go 已更新到新 SDK，本專案還是舊 SDK（iOS 不能裝舊版 Expo Go）。
-- **處理**：照 [§9.6](#96-expo-sdk-升級程序) 升級；升級完成前先用 Web 預覽（[§2.1](#21-web-預覽cloudflare-pages推薦先用)）驗收。
+- **處理**：照 [§9.6](#96-expo-sdk-升級步驟) 升級；升級完成前先用 Web 預覽（[§2.1](#21-web-預覽cloudflare-pages推薦先用)）驗收。
 
 ### `react-native-maps` 被打包進 web（web 匯出失敗或網頁白畫面）
 - **原因**：某個非 `*.native.tsx` 的檔案 import 了 `react-native-maps`，或直接 import `VenueMap.native`。

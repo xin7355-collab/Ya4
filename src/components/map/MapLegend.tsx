@@ -8,7 +8,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 export function MapLegend() {
   const { colors } = useAppTheme();
   const items = [
-    { color: colors.mapPilot, label: '試點縣市（台中）' },
+    { color: colors.mapPilot, label: '試點縣市（臺中市）' },
     { color: colors.mapLand, label: '資料建置中' },
   ];
   return (

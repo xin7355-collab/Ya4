@@ -72,7 +72,11 @@ export default function DistrictScreen() {
     return (
       <Screen>
         <Stack.Screen options={{ title: '找不到區域' }} />
-        <EmptyState title="找不到這個鄉鎮市區" message="請回到地圖重新選擇。" />
+        <EmptyState
+          title="找不到這個鄉鎮市區"
+          message="請回到地圖重新選擇。"
+          action={<Button label="回到地圖" variant="outline" onPress={() => router.replace('/')} />}
+        />
       </Screen>
     );
   }
@@ -89,7 +93,7 @@ export default function DistrictScreen() {
           {district.countyName}
         </AppText>
       </View>
-      <SessionTypeTiles counts={tileCounts} selected={tile} onSelect={setTile} />
+      <SessionTypeTiles counts={tileCounts} countsKnown={counts.isSuccess} selected={tile} onSelect={setTile} />
       <View style={[styles.segment, { backgroundColor: colors.surfaceMuted }]} accessibilityRole="tablist">
         {(
           [
@@ -104,6 +108,8 @@ export default function DistrictScreen() {
               key={opt.key}
               accessibilityRole="tab"
               accessibilityState={{ selected }}
+              // react-native-web 0.21 只認 aria-*（E2E.md 發現 1）；原生兩者合併成同一個 selected
+              aria-selected={selected}
               onPress={() => setMode(opt.key)}
               style={[styles.segmentItem, selected && { backgroundColor: colors.card }]}>
               <Icon size={18} color={colors.text} />
@@ -129,7 +135,7 @@ export default function DistrictScreen() {
     </View>
   );
 
-  const empty = venues.isLoading ? (
+  const empty = venues.isPending ? (
     <ListSkeleton rows={3} />
   ) : venues.isError ? (
     <ErrorState error={venues.error} onRetry={() => venues.refetch()} />
@@ -168,7 +174,7 @@ const styles = StyleSheet.create({
   segment: { flexDirection: 'row', borderRadius: Radius.md, padding: 3, gap: 3 },
   segmentItem: {
     flex: 1,
-    minHeight: MIN_TOUCH - 2,
+    minHeight: MIN_TOUCH, // HIG 44pt（原 42pt）
     borderRadius: Radius.sm,
     flexDirection: 'row',
     alignItems: 'center',

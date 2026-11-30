@@ -51,7 +51,8 @@ export function Button({
         style,
       ]}>
       {loading ? <ActivityIndicator color={fg} /> : Icon ? <Icon size={20} color={fg} /> : null}
-      <AppText variant="bodyStrong" color={fg} numberOfLines={1}>
+      {/* 窄螢幕（320pt）或大字級時折成兩行，不截成「Apple 地…」（design-qa TRUNCATED） */}
+      <AppText variant="bodyStrong" color={fg} numberOfLines={2} style={styles.label}>
         {label}
       </AppText>
     </Pressable>
@@ -69,4 +70,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: Spacing.sm,
   },
+  label: { flexShrink: 1, textAlign: 'center' },
 });

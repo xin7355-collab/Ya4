@@ -12,13 +12,16 @@ import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { AppText } from '@/components/common/AppText';
 import { MAP_ATTRIBUTION_SHORT } from '@/constants/attribution';
 import { Spacing } from '@/constants/theme';
-import { getCountyMap } from '@/features/map/adminAreas';
+import { getCounty, getCountyMap } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { mapLabelColors } from '@/lib/mapColors';
 import { pathBBox, placeLabels, type SvgBox } from '@/lib/svgPath';
 
 /** 標籤目標字級（pt） */
 const LABEL_PT = 11;
+
+/** VoiceOver：整張圖當一張圖片唸摘要（理由同 TaiwanMap：path 外框中心常落在鄰區，點兩下會導錯區） */
+const ignoreAccessibilityTap = () => undefined;
 
 interface CountyMapProps {
   countyCode: string;
@@ -65,6 +68,11 @@ export function CountyMap({ countyCode, width, counts, onSelectDistrict, dimmed 
   if (!asset) return null;
   const [vx, vy, , vh] = asset.viewBox;
   const height = vh * pxPerUnit;
+  const countyName = getCounty(countyCode)?.name ?? '';
+  const withData = dimmed ? 0 : districts.filter((d) => (counts[d.code] ?? 0) > 0).length;
+  const a11yLabel = dimmed
+    ? `${countyName}鄉鎮市區地圖，資料建置中。`
+    : `${countyName}鄉鎮市區地圖，${withData} 個區已有收錄場地。`;
 
   /** 按壓：mapActive＋mapHighlight 描邊；有資料：mapActive；無資料或非試點：mapLandDim */
   function fillOf(code: string): string {
@@ -75,74 +83,81 @@ export function CountyMap({ countyCode, width, counts, onSelectDistrict, dimmed 
 
   return (
     <View>
-      <Svg width={width} height={height} viewBox={`${vx} ${vy} ${vw} ${vh}`}>
-        {asset.insets.map((inset, i) => {
-          const [x, y, w, h] = inset.frame;
-          return (
-            <G key={`inset-${i}`}>
-              <Rect
-                x={x}
-                y={y}
-                width={w}
-                height={h}
-                rx={8}
-                fill="none"
-                stroke={colors.mapInsetFrame}
-                strokeWidth={1.5 / pxPerUnit}
-                strokeDasharray={`${6 / pxPerUnit} ${4 / pxPerUnit}`}
+      <View
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={a11yLabel}
+        accessibilityHint="地圖下方的鄉鎮市區清單可以逐一選擇"
+        onAccessibilityTap={ignoreAccessibilityTap}>
+        <Svg width={width} height={height} viewBox={`${vx} ${vy} ${vw} ${vh}`}>
+          {asset.insets.map((inset, i) => {
+            const [x, y, w, h] = inset.frame;
+            return (
+              <G key={`inset-${i}`}>
+                <Rect
+                  x={x}
+                  y={y}
+                  width={w}
+                  height={h}
+                  rx={8}
+                  fill="none"
+                  stroke={colors.mapInsetFrame}
+                  strokeWidth={1.5 / pxPerUnit}
+                  strokeDasharray={`${6 / pxPerUnit} ${4 / pxPerUnit}`}
+                />
+                <SvgText x={x + 6 / pxPerUnit} y={y + fontSize * 1.2} fontSize={fontSize} fill={colors.textSecondary}>
+                  {inset.label}
+                </SvgText>
+              </G>
+            );
+          })}
+          {districts.map((d) => {
+            const isPressed = pressedCode === d.code;
+            return (
+              <Path
+                key={d.code}
+                d={d.d}
+                fill={fillOf(d.code)}
+                stroke={isPressed ? colors.mapHighlight : colors.mapStroke}
+                strokeWidth={(isPressed ? 3 : 1.2) / pxPerUnit}
+                strokeLinejoin="round"
+                onPressIn={() => setPressedCode(d.code)}
+                onPressOut={() => setPressedCode(null)}
+                onPress={() => onSelectDistrict(d.code)}
               />
-              <SvgText x={x + 6 / pxPerUnit} y={y + fontSize * 1.2} fontSize={fontSize} fill={colors.textSecondary}>
-                {inset.label}
-              </SvgText>
-            </G>
-          );
-        })}
-        {districts.map((d) => {
-          const isPressed = pressedCode === d.code;
-          return (
-            <Path
-              key={d.code}
-              d={d.d}
-              fill={fillOf(d.code)}
-              stroke={isPressed ? colors.mapHighlight : colors.mapStroke}
-              strokeWidth={(isPressed ? 3 : 1.2) / pxPerUnit}
-              strokeLinejoin="round"
-              onPressIn={() => setPressedCode(d.code)}
-              onPressOut={() => setPressedCode(null)}
-              onPress={() => onSelectDistrict(d.code)}
-            />
-          );
-        })}
-        <G pointerEvents="none">
-          {districts
-            .filter((d) => labelled.has(d.code))
-            .flatMap((d) => {
-              // 標籤色依底色切換；先畫對比色描邊（halo）再畫字：標籤跨越深淺不同的區塊時仍清楚
-              const label = mapLabelColors(fillOf(d.code), colors);
-              const common = {
-                x: d.labelPoint[0],
-                y: d.labelPoint[1] + fontSize * 0.35,
-                fontSize,
-                fontWeight: '700' as const,
-                textAnchor: 'middle' as const,
-              };
-              return [
-                <SvgText
-                  key={`halo-${d.code}`}
-                  {...common}
-                  fill={label.halo}
-                  stroke={label.halo}
-                  strokeWidth={fontSize * 0.22}
-                  strokeLinejoin="round">
-                  {d.name}
-                </SvgText>,
-                <SvgText key={`label-${d.code}`} {...common} fill={label.fill}>
-                  {d.name}
-                </SvgText>,
-              ];
-            })}
-        </G>
-      </Svg>
+            );
+          })}
+          <G pointerEvents="none">
+            {districts
+              .filter((d) => labelled.has(d.code))
+              .flatMap((d) => {
+                // 標籤色依底色切換；先畫對比色描邊（halo）再畫字：標籤跨越深淺不同的區塊時仍清楚
+                const label = mapLabelColors(fillOf(d.code), colors);
+                const common = {
+                  x: d.labelPoint[0],
+                  y: d.labelPoint[1] + fontSize * 0.35,
+                  fontSize,
+                  fontWeight: '700' as const,
+                  textAnchor: 'middle' as const,
+                };
+                return [
+                  <SvgText
+                    key={`halo-${d.code}`}
+                    {...common}
+                    fill={label.halo}
+                    stroke={label.halo}
+                    strokeWidth={fontSize * 0.22}
+                    strokeLinejoin="round">
+                    {d.name}
+                  </SvgText>,
+                  <SvgText key={`label-${d.code}`} {...common} fill={label.fill}>
+                    {d.name}
+                  </SvgText>,
+                ];
+              })}
+          </G>
+        </Svg>
+      </View>
       <AppText variant="caption" color="textSecondary" style={styles.attribution}>
         {MAP_ATTRIBUTION_SHORT}
       </AppText>

@@ -36,6 +36,7 @@ export default function ProfileScreen() {
         <ListRow
           icon={Database}
           title={dataMode === 'mock' ? '示意資料' : 'Supabase'}
+          subtitleLines={0}
           subtitle={
             dataMode === 'mock'
               ? '尚未設定雲端資料庫，顯示內建的【示意】資料（虛構，僅供介面展示）。'
@@ -52,7 +53,7 @@ export default function ProfileScreen() {
             icon={Wrench}
             title="管理後台"
             subtitle="審核投稿、匯入資料（即將推出）"
-            onPress={() => Alert.alert('管理後台', '管理功能將在 P1b 開放。')}
+            onPress={() => Alert.alert('管理後台', '管理功能將在下一版開放。')}
           />
         ) : null}
       </Card>

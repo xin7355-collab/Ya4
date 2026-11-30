@@ -62,7 +62,9 @@ export default function FindScreen() {
   const scope = result.filters.radiusKm ? `${result.filters.radiusKm} 公里內` : '臺中市（試點）';
   const statusText = result.isPending
     ? '搜尋中…'
-    : `${scope}・依${byDistance ? '距離' : '名稱'}排序・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`;
+    : result.isError
+      ? '查詢失敗，請稍後再試'
+      : `${scope}・依${byDistance ? '距離' : '名稱'}排序・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`;
 
   const openVenue = (id: string) => router.push({ pathname: '/venue/[id]', params: { id } });
 
@@ -110,7 +112,7 @@ export default function FindScreen() {
     <EmptyState
       icon={ListFilter}
       title="沒有符合條件的場地"
-      message="試著放寬一個條件。目前只收錄臺中市。"
+      message="放寬一個條件再找找看。目前只收錄臺中市。"
       action={<Button label="放寬條件" onPress={relax} />}
     />
   );

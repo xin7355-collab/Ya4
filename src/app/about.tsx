@@ -43,7 +43,7 @@ export default function AboutScreen() {
           每筆場地、營業時段、攤位費與招商資訊都標示來源（政府開放資料、主辦單位公告、本站實地或電話確認、使用者投稿等）與確認日期。
         </AppText>
         <AppText variant="body">
-          可信度標籤：官方確認（主辦/管理單位確認）、近期確認（本站人員確認）、待驗證（使用者回報或尚未確認）、資料可能過時（超過時效未重新確認）。
+          可信度標籤：官方確認（主辦／管理單位確認）、近期確認（本站人員確認）、待驗證（使用者回報或尚未確認）、資料可能過時（超過時效未重新確認）。
         </AppText>
         <AppText variant="caption" color="textSecondary">
           地圖連結使用 Apple 地圖與 Google 地圖的公開網址開啟，本 App 不儲存其地理編碼結果。

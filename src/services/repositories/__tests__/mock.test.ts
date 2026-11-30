@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import { DEMO_VENUES } from '@/data/demo/venues';
 import { MockVenueRepository } from '@/services/repositories/mock';
 import { summarizeFeePlan } from '@/lib/fee';
+import type { Freshness } from '@/types/domain';
 
 const NOW = new Date('2026-11-30T04:00:00Z');
 const repo = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
@@ -40,8 +41,14 @@ describe('示意資料完整性', () => {
   });
 
   it('同時有新鮮與過時的確認日期', async () => {
-    const cards = (await Promise.all(DEMO_VENUES.map((v) => repo.getVenue(v.id)))).filter(Boolean);
-    const fresh = cards.map((c) => c!.freshness);
+    // 依序查詢，不用 Promise.all + map：CLAUDE.md §7 的「全域併發上限」在測試裡也照守，
+    // 示意資料變多時才不會一次丟出 N 個請求（guardrails 規則 unbounded-promise-all）。
+    const fresh: Freshness[] = [];
+    for (const v of DEMO_VENUES) {
+      const card = await repo.getVenue(v.id);
+      if (card) fresh.push(card.freshness);
+    }
+    expect(fresh).toHaveLength(DEMO_VENUES.length);
     expect(fresh).toContain('fresh');
     expect(fresh.some((f) => f === 'stale' || f === 'historical' || f === 'aging')).toBe(true);
   });

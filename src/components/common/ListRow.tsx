@@ -22,14 +22,29 @@ interface ListRowProps {
   onPress?: () => void;
   dimmed?: boolean;
   accessibilityLabel?: string;
+  accessibilityHint?: string;
+  /** 副標最多幾行（預設 2；說明型的靜態列傳 0 = 不截斷） */
+  subtitleLines?: number;
 }
 
-export function ListRow({ title, subtitle, right, icon: Icon, iconColor, onPress, dimmed, accessibilityLabel }: ListRowProps) {
+export function ListRow({
+  title,
+  subtitle,
+  right,
+  icon: Icon,
+  iconColor,
+  onPress,
+  dimmed,
+  accessibilityLabel,
+  accessibilityHint,
+  subtitleLines = 2,
+}: ListRowProps) {
   const { colors } = useAppTheme();
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
       accessibilityLabel={accessibilityLabel}
+      accessibilityHint={accessibilityHint}
       onPress={onPress}
       disabled={!onPress}
       style={({ pressed }) => [
@@ -42,7 +57,7 @@ export function ListRow({ title, subtitle, right, icon: Icon, iconColor, onPress
           {title}
         </AppText>
         {subtitle ? (
-          <AppText variant="caption" color="textSecondary" numberOfLines={2}>
+          <AppText variant="caption" color="textSecondary" numberOfLines={subtitleLines}>
             {subtitle}
           </AppText>
         ) : null}

@@ -13,7 +13,7 @@ export default function VendorPlaceholder() {
     <Screen>
       <EmptyState
         icon={Store}
-        title="攤商頁面規劃中（Phase 2）"
+        title="攤商頁面規劃中"
         message="攤商名錄將在第二階段推出，並提供攤商認領與下架機制。"
       />
     </Screen>

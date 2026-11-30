@@ -207,13 +207,17 @@ export function mapSession(r: Row): VenueSession {
 }
 
 export function mapFeeComponent(r: Row): StallFeeComponent {
+  const amountMin = num(r.amount_min);
+  const pctMin = num(r.pct_min);
   return {
     id: String(r.id),
     component: r.component as StallFeeComponent['component'],
-    amountMin: num(r.amount_min),
-    amountMax: num(r.amount_max),
-    pctMin: num(r.pct_min),
-    pctMax: num(r.pct_max),
+    // DB 契約：amount_max／pct_max 為 null 表示固定值（= min），不是「只有下限」（ADV-04）。
+    // 不轉換的話 formatTwdRange 會把固定的管理費 600 顯示成「NT$600 起」；示意資料在建立時已做同樣的轉換。
+    amountMin,
+    amountMax: num(r.amount_max) ?? amountMin,
+    pctMin,
+    pctMax: num(r.pct_max) ?? pctMin,
     // 百分比抽成的 unit 可為 null（DB CHECK 只要求金額型必填）
     unit: (r.unit as StallFeeComponent['unit']) ?? 'per_month',
     refundable: bool(r.refundable),

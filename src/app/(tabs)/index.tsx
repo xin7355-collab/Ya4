@@ -63,6 +63,7 @@ export default function HomeScreen() {
       <Pressable
         accessibilityRole="search"
         accessibilityLabel="搜尋縣市、鄉鎮市區或市場名稱"
+        accessibilityHint="開啟搜尋畫面"
         onPress={() => router.push('/search')}
         style={({ pressed }) => [
           styles.search,
@@ -87,9 +88,20 @@ export default function HomeScreen() {
         showsHorizontalScrollIndicator={false}
         contentContainerStyle={styles.chips}
         accessibilityLabel="區域篩選">
-        <Chip label="全部" selected={region === null} onPress={() => setRegion(null)} />
+        <Chip
+          label="全部"
+          selected={region === null}
+          onPress={() => setRegion(null)}
+          accessibilityHint="地圖與縣市清單顯示全部區域"
+        />
         {REGIONS.map((r) => (
-          <Chip key={r.key} label={r.label} selected={region === r.key} onPress={() => setRegion(r.key)} />
+          <Chip
+            key={r.key}
+            label={r.label}
+            selected={region === r.key}
+            onPress={() => setRegion(r.key)}
+            accessibilityHint={`地圖與縣市清單只顯示${r.label}`}
+          />
         ))}
       </ScrollView>
 
@@ -126,6 +138,7 @@ export default function HomeScreen() {
             <Card key={v.id}>
               <Pressable
                 accessibilityRole="button"
+                accessibilityHint="查看場地資訊"
                 onPress={() => router.push({ pathname: '/venue/[id]', params: { id: v.id } })}
                 style={styles.nearbyRow}>
                 <View style={styles.flex}>

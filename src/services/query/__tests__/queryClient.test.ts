@@ -38,6 +38,18 @@ describe('持久化白名單', () => {
     }
   });
 
+  it('草稿場地（只有管理員讀得到）不持久化；公開場地與「找不到」照常（ADV-08）', () => {
+    const withData = (data: unknown) =>
+      ({ queryKey: ['venue', 'x'], meta: { persist: true }, state: { status: 'success', data } }) as unknown as Pick<
+        Query,
+        'queryKey' | 'meta' | 'state'
+      >;
+    expect(shouldPersistQuery(withData({ id: 'x', status: 'draft' }))).toBe(false);
+    expect(shouldPersistQuery(withData({ id: 'x', status: 'published' }))).toBe(true);
+    expect(shouldPersistQuery(withData({ id: 'x', status: 'temporarily_closed' }))).toBe(true);
+    expect(shouldPersistQuery(withData(null))).toBe(true);
+  });
+
   it('失敗或載入中的查詢不持久化', () => {
     expect(shouldPersistQuery(q(['venue', 'x'], { persist: true }, 'error'))).toBe(false);
     expect(shouldPersistQuery(q(['venue', 'x'], { persist: true }, 'pending'))).toBe(false);
@@ -120,12 +132,16 @@ describe('重試規則（只重試網路錯誤與 5xx，最多 3 次）', () => 
 });
 
 describe('QueryClient 預設值實際套用重試規則', () => {
-  /** 用真正的 QueryClient 跑 fetchQuery，計算 queryFn 被呼叫幾次（retryDelay 設 0 免等待） */
+  /**
+   * 用真正的 QueryClient 跑 query()，計算 queryFn 被呼叫幾次（retryDelay 設 0 免等待）。
+   * 不用已棄用的 fetchQuery（STRICT_API 問題 1）。query() 只在「選項與 client 預設都沒設定 retry」時才改成不重試
+   * （query-core queryClient.js：先 defaultQueryOptions 再補 retry: false），所以這裡驗的正是 client 預設的 shouldRetry。
+   */
   async function attemptsFor(error: unknown): Promise<number> {
     const client = createQueryClient();
     let calls = 0;
     await client
-      .fetchQuery({
+      .query({
         queryKey: ['retry-test', String(Math.random())],
         queryFn: async () => {
           calls += 1;

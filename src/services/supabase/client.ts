@@ -19,6 +19,14 @@ const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
 
 export const isSupabaseConfigured = SUPABASE_URL.length > 0 && SUPABASE_ANON_KEY.length > 0;
 
+/**
+ * PostgREST 請求逾時（毫秒，ADV-02）。Android 的 OkHttp 預設完全不逾時，訊號差時 TCP 卡住又沒收到 RST，
+ * 請求會永遠不結束，並一直佔住全域佇列（同時 2 個）的名額，之後整個 App 的請求都排不到。
+ * 15 秒：find_venues 篩費用在 3,000 筆時約 0.8 秒（DATABASE.md §5.2），留足餘裕。
+ * 逾時由 postgrest-js 以 AbortError 回報，repositories/supabase.ts 的 unwrap 會判斷成「網路錯誤」並重試。
+ */
+export const DB_REQUEST_TIMEOUT_MS = 15_000;
+
 let client: SupabaseClient | null = null;
 let appStateBound = false;
 
@@ -30,7 +38,8 @@ export function getSupabase(): SupabaseClient | null {
       // 關閉 supabase-js 內建的 PostgREST 重試（GET 遇網路錯誤／503／520 會自己再試 3 次）：
       // 重試統一由 TanStack Query 決定（只重試網路錯誤與 5xx，最多 3 次，見 src/lib/apiError.ts），
       // 否則兩層相乘，一次失敗最多會打 16 次請求。
-      db: { retry: false },
+      // timeout：見 DB_REQUEST_TIMEOUT_MS
+      db: { retry: false, timeout: DB_REQUEST_TIMEOUT_MS },
       auth: {
         flowType: 'pkce',
         // P1 沒有一般使用者登入：不持久化 session（P1b 換成 LargeSecureStore 後再開）

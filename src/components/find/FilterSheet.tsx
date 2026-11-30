@@ -3,7 +3,8 @@
  * 背後遮罩點一下關閉；「不限」清除此條件。
  */
 import { Check } from '@/components/common/icons';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useReducedMotion } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/common/AppText';
@@ -40,6 +41,8 @@ export function FilterSheet<V extends string | number>({
 }: FilterSheetProps<V>) {
   const { colors, isDark } = useAppTheme();
   const insets = useSafeAreaInsets();
+  // 「減少動態效果」開啟時改用淡入，不做整片滑入（DESIGN §7、HIG Motion）
+  const reduceMotion = useReducedMotion();
 
   const toggle = (v: V) => {
     if (!multi) {
@@ -51,7 +54,11 @@ export function FilterSheet<V extends string | number>({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType={reduceMotion ? 'fade' : 'slide'}
+      onRequestClose={onClose}>
       <View style={styles.root}>
         <Pressable
           accessibilityRole="button"
@@ -83,6 +90,10 @@ export function FilterSheet<V extends string | number>({
                   key={String(o.value)}
                   accessibilityRole={multi ? 'checkbox' : 'radio'}
                   accessibilityState={multi ? { checked: on } : { selected: on }}
+                  // react-native-web 0.21 只認 aria-*；ARIA 的 radio 與 checkbox 都用 aria-checked 表示選取。
+                  // 原生 radio 仍用 accessibilityState.selected：RN 會把 aria-checked 併進 accessibilityState.checked，
+                  // 兩個都給會念成「已選取、已勾選」，所以 radio 的 aria-checked 只給網頁。
+                  aria-checked={multi || Platform.OS === 'web' ? on : undefined}
                   onPress={() => toggle(o.value)}
                   style={({ pressed }) => [
                     styles.option,

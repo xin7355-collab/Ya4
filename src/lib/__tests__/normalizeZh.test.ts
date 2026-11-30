@@ -1,6 +1,20 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import { matchRank, normalizeZh } from '@/lib/normalizeZh';
+
+/**
+ * 與 DB 共用的測試字串（ADV-07）：同一份 JSON 也嵌在 supabase/tests/25_normalize_shared.sql，
+ * 由 `npm run db:test` 對 public.normalize_zh 跑一次。改 JSON 後執行 `npm run db:gen-normalize`。
+ */
+// 讀測試資料檔。刻意不載入 @types/node（TypeScript 6 預設不載入；一旦載入，Buffer、process 等 Node 全域型別
+// 會混進 App 程式的型別檢查），只宣告這裡用到的最小介面；__dirname 由 jest 的 CommonJS 包裝提供。
+declare const __dirname: string;
+const { readFileSync } = jest.requireActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs');
+const join = (...parts: string[]) => parts.join('/');
+const FIXTURE_PATH = join(__dirname, 'fixtures', 'normalize_cases.json');
+const SQL_TEST_PATH = join(__dirname, '..', '..', '..', 'supabase', 'tests', '25_normalize_shared.sql');
+const fixtureText = readFileSync(FIXTURE_PATH, 'utf8').replace(/\r\n/g, '\n').trim();
+const shared = JSON.parse(fixtureText) as { cases: { name: string; input: string; expected: string }[] };
 
 describe('normalizeZh（須與 DB public.normalize_zh 一致）', () => {
   it('臺→台、峯→峰、舘→館', () => {
@@ -38,6 +52,32 @@ describe('normalizeZh（須與 DB public.normalize_zh 一致）', () => {
     expect(normalizeZh('')).toBe('');
     expect(normalizeZh(null)).toBe('');
     expect(normalizeZh(undefined)).toBe('');
+  });
+});
+
+describe('與 DB 共用的測試字串（normalize_cases.json）', () => {
+  it.each(shared.cases.map((c) => [c.name, c.input, c.expected] as const))('%s', (_name, input, expected) => {
+    expect(normalizeZh(input)).toBe(expected);
+  });
+
+  it('包含 ADV-07 的零寬字元（U+200B、U+200C、U+200D、U+2060、U+FEFF）', () => {
+    for (const ch of ['\u200B', '\u200C', '\u200D', '\u2060', '\uFEFF']) {
+      expect(shared.cases.some((c) => c.input.includes(ch))).toBe(true);
+    }
+  });
+
+  it('SQL 測試嵌入的內容與 JSON 原文一致（沒忘記執行 npm run db:gen-normalize）', () => {
+    const sql = readFileSync(SQL_TEST_PATH, 'utf8').replace(/\r\n/g, '\n');
+    const m = /^-- >>> normalize_cases\.json\n[\s\S]*?\$cases\$\n([\s\S]*?)\n\$cases\$::jsonb -> 'cases'\) as c;\n-- <<< normalize_cases\.json$/m.exec(sql);
+    expect(m).not.toBeNull();
+    expect((m as RegExpExecArray)[1]).toBe(fixtureText);
+  });
+});
+
+describe('零寬字元（ADV-07：明確列出，不依賴 \\s）', () => {
+  it('U+FEFF、U+200B–U+200D、U+2060 都移除', () => {
+    expect(normalizeZh('台中\uFEFF市')).toBe('台中市');
+    expect(normalizeZh('\u200B臺\u200C中\u200D市\u2060')).toBe('台中市');
   });
 });
 

@@ -7,6 +7,7 @@
  *   alertAfter ≤ 天數 < historicalAfter → stale（資料可能過時）
  *   天數 ≥ historicalAfter 或從未確認    → historical（僅供參考的歷史資料）
  */
+import { diffDays, isDateOnly, taipeiToday } from '@/lib/datetime';
 import type {
   CredibilityLabel,
   Freshness,
@@ -83,14 +84,21 @@ export const FRESHNESS_TEXT: Readonly<Record<Freshness, string>> = {
   historical: '歷史資料，僅供參考',
 };
 
-/** 「3 天前確認」「約 2 個月前確認」等相對時間 */
+/**
+ * 「今天確認」「3 天前確認」「約 2 個月前確認」等相對時間。
+ *
+ * 用**台灣日曆日**相減（ADV-06）：昨晚 23:00 確認、今早查看是「1 天前」，與同一頁顯示的確認日期
+ * （formatDateTw）一致。時效等級（computeFreshness）仍用經過時間，與 DB `now() - verified_at` 相同，兩者刻意不同。
+ */
 export function formatVerifiedAgo(
   verifiedAt: string | null | undefined,
   now: Date = new Date(),
 ): string {
   if (!verifiedAt) return '尚未確認';
-  const days = daysSince(verifiedAt, now);
-  if (!Number.isFinite(days)) return '尚未確認';
+  const verifiedDate = formatDateTw(verifiedAt);
+  if (!isDateOnly(verifiedDate)) return '尚未確認';
+  // 時鐘誤差造成的未來時間視為今天
+  const days = Math.max(0, diffDays(verifiedDate, taipeiToday(now)));
   if (days === 0) return '今天確認';
   if (days < 30) return `${days} 天前確認`;
   if (days < 365) return `約 ${Math.floor(days / 30)} 個月前確認`;

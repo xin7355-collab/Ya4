@@ -57,7 +57,8 @@ export { default as Sunset } from 'lucide-react-native/icons/sunset';
 export { default as Tent } from 'lucide-react-native/icons/tent';
 export { default as Trash2 } from 'lucide-react-native/icons/trash';
 export { default as TreePalm } from 'lucide-react-native/icons/tree-palm';
-export { default as TriangleAlert } from 'lucide-react-native/icons/triangle-alert';
+// lucide 1.84 的正式名稱是 triangle-exclamation-point；triangle-alert 只是改名後保留的別名（STRICT_API.md 問題 2）
+export { default as TriangleAlert } from 'lucide-react-native/icons/triangle-exclamation-point';
 export { default as User } from 'lucide-react-native/icons/user';
 export { default as Wallet } from 'lucide-react-native/icons/wallet';
 export { default as Wrench } from 'lucide-react-native/icons/wrench';

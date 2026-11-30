@@ -8,6 +8,7 @@ import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
 import { AppText } from './AppText';
+import { revealOnFocus } from './revealOnFocus';
 
 interface ChipProps {
   label: string;
@@ -42,6 +43,7 @@ export function Chip({
       accessibilityHint={accessibilityHint}
       accessibilityLabel={accessibilityLabel}
       onPress={onPress}
+      onFocus={revealOnFocus}
       style={({ pressed }) => [
         styles.chip,
         { backgroundColor: bg, borderColor: selected ? bg : colors.border, opacity: pressed ? 0.75 : 1 },

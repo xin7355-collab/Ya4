@@ -1,0 +1,93 @@
+# 品質約束（CONSTRAINTS.md）
+
+> 最後檢視：2026-11-30（建立；量測基準 commit 4ce13cc）。
+> 機器可讀版本：`scripts/quality/floors.json`（數字必須與本檔一致）；守門程式：`scripts/quality/floor-guard.mjs`。
+> 這是「什麼程度才算可以交付」的書面契約。任何人（含 AI 代理）**不得為了讓變更通過而放寬本檔**；
+> 遇到紅燈請修程式，真的要放寬就走下面的「門檻調整紀錄」或「例外」流程，讓它在審查時被看見。
+
+開工前先讀本檔；交付前跑 `npm run check` 與 `npm run quality:floors`。
+
+## 底線（一律執行，不需要設定）
+
+以下各條由 `floor-guard.mjs` 比對「這次變更」與 merge base 的差異來檢查（只看新增／刪除的行，不翻舊帳）。
+
+- `floor.no-skip`：`src/`、`e2e/` 不得出現 `it.skip`、`it.only`、`describe.skip`、`describe.only`、`test.only`、`test.fixme`、`xit`、`fit` 等跳過或聚焦的測試（全庫掃描，不只看差異）。
+- `floor.no-suppress`：不得新增 `@ts-ignore`、`@ts-nocheck`、`@ts-expect-error`、`eslint-disable`、`istanbul ignore` 等壓制註解。
+- `floor.no-stub`：程式碼不得新增 `TODO`／`FIXME`、空的 `catch {}`、`throw new Error('not implemented')` 這類未完成的工作。
+- `floor.no-test-delete`：不得刪除測試檔（Jest、`supabase/tests/`、`e2e/`），也不得讓測試檔的斷言淨減少（改寫一行 `expect` 不算）。
+- `floor.no-secret`：不得提交任何金鑰；CI 金鑰掃描只印檔名與命中行數，絕不印內容（公開 repo 的 log 人人看得到）。
+- `floor.no-weaken`：本檔與 `floors.json` 的門檻不得調低、刪除或改寫成較寬鬆的說法，除非同一個變更在「門檻調整紀錄」新增一行有日期的理由。
+
+## 有數字的約束（CI 會擋）
+
+鍵名以 `.min` 結尾＝不得低於、`.max` 結尾＝不得高於。下表門檻數字就是 `floors.json` 的值。
+
+| 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
+|---|---|---|---|---|---|
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 403 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
+| `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
+| `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 148 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 14 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 689 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
+| `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
+| `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
+| `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
+| `web.mapsHits.max` | web 打包含 `react-native-maps` 的檔案數 | ≤ 0 | floor-guard 掃描打包結果（CI 另有獨立步驟） | CI、本機 | ADR-0001：原生地圖只能出現在 `*.native.tsx` |
+| `deps.audit.high.max` | 正式相依套件 high 以上漏洞 | ≤ 0 | `npm audit --omit=dev --audit-level=high`（`npm run audit:deps`） | CI | 外部意見（GitHub Advisory Database）；moderate 以下的已知風險見 `docs/audits/DEPENDENCIES.md` |
+| `secrets.hits.max` | CI 金鑰掃描命中 | ≤ 0 | `ci.yml` 兩道金鑰外洩檢查 | CI | 零容忍 |
+
+最後兩列不在 `floors.json`（由 CI 步驟本身的結束碼把關），其餘各列由 `floor-guard.mjs` 比對。
+
+2026-11-30 量測值：Jest 403 個測試（20 個檔案）、對比度 148 個案例、SQL 測試檔 13 個（另有 `00_supabase_stubs.sql`）、SQL `assert` 656 行、
+tsc 0 錯誤、壓制註解 1 處、guardrails 必修 0、web JS 合計 3464090 bytes（gzip 後約 898 KB）。
+web 預算 = 3464090 × 1.15 = 3983703.5，無條件進位為 3983704。
+
+2026-12-01 調嚴：新增 `supabase/tests/25_normalize_shared.sql`（ADV-07，與前端共用的正規化測試字串），SQL 測試檔 14 個、SQL `assert` 689 行；該檔也加入 `floors.json` 的必要 SQL 測試清單。
+
+## 量測但不擋（只看方向）
+
+guardrails「建議修」：目前 0，方向是不得變多。CI 的 guardrails 步驟只在「必修」時失敗；建議修由 floor-guard 印成提醒，審查時要看。
+
+web JS gzip 後大小：目前約 898 KB，方向是不得變大（手機網路下載量；目前只記錄不擋）。
+
+npm audit moderate（含開發用套件）：目前 22 筆，全部來自 Expo SDK 58 與 Jest 的 minimatch／glob，修正需降版 Expo，已記為接受風險，重新檢查日見 `docs/audits/DEPENDENCIES.md`。
+
+## 外部意見
+
+不是所有約束都由我們自己寫的測試判定（自己寫的測試只證明「我同意我自己」）：
+`npm audit`（GitHub Advisory Database）、guardrails 審計（獨立的防禦準則）、WCAG 對比度公式（外部標準）
+這三項的判定標準都不是本專案能自行修改的。
+
+## 執行時機
+
+| 階段 | 指令 | 跑什麼 |
+|---|---|---|
+| 改完檔案 | `npm run typecheck` | 型別（幾秒） |
+| 交付前 | `npm run check` 與 `npm run quality:floors` | 型別、全部單元測試、底線守門（含自己打包一次 web） |
+| 只想快速看差異 | `node scripts/quality/floor-guard.mjs --fast` | 只跑掃描與差異守門，Jest 與 web 標為未檢查 |
+| CI | `.github/workflows/ci.yml` | 金鑰掃描、guardrails、npm audit、型別、Jest、web 打包、floor-guard（不重跑測試，沿用前面步驟的結果） |
+| 資料庫 | `npm run db:test` | SQL 測試（動到 `supabase/` 時必跑；CI 的 database job） |
+
+floor-guard 結束碼：0 全部守住、1 有底線被打破、2 守門本身無法執行（例如找不到 merge base）。2 絕不可當成通過。
+
+## 例外
+
+需要暫時豁免某條差異規則時，在下表新增一列：ID 用 E 加流水號；規則填 floor-guard 印出的規則名（例如 `silenced-checker`）；
+路徑填檔案路徑，結尾可用 `*` 表示整個資料夾；負責人填 GitHub 帳號；到期日 YYYY-MM-DD，最長一年、預設九十天。
+新增例外時 floor-guard 會大聲提醒（不擋），請在 PR 說明為什麼；過期或欄位不完整的例外會擋下。
+
+| ID | 規則 | 路徑 | 理由 | 負責人 | 到期日 |
+|---|---|---|---|---|---|
+
+目前沒有例外。
+
+## 門檻調整紀錄
+
+調低任何 `.min`、調高任何 `.max`、刪除任何規則或 `floors.json` 項目、從必要 SQL 測試清單移除檔案、在 Jest 忽略清單新增路徑，
+都必須在同一個變更於本節**新增**一行（只增不刪，刪除舊紀錄也會被擋）。格式：`- YYYY-MM-DD｜鍵｜舊值 → 新值｜理由（至少四個字）`。
+調嚴（數字往更嚴格的方向改）不需要理由，但請同步更新 `floors.json` 與上表。
+
+- 2026-12-01｜sql.testFiles.min｜13 → 14｜調嚴：新增 25_normalize_shared.sql（ADV-07 前後端共用正規化測試字串），並列入必要 SQL 測試清單
+- 2026-12-01｜sql.asserts.min｜656 → 689｜調嚴：25_normalize_shared.sql 新增 33 行 assert（共用字串、零寬字元搜尋、search_norm 重算不跳版本不寫稽核）

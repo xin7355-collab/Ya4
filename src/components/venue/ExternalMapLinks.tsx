@@ -49,7 +49,10 @@ export function ExternalMapLinks({ lat, lng, label }: Props) {
   );
 }
 
+/** 每顆按鈕至少這麼寬才並排；320pt 螢幕或大字級時自動換成上下兩排 */
+const MIN_BUTTON_WIDTH = 150;
+
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', gap: Spacing.sm },
-  flex: { flex: 1 },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
+  flex: { flexGrow: 1, flexBasis: MIN_BUTTON_WIDTH },
 });

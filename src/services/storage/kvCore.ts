@@ -8,7 +8,11 @@
  */
 import { withRetry, type RetryOptions } from '@/lib/retry';
 
-/** TanStack persister 與 Zustand persist 共用的非同步儲存介面 */
+/**
+ * TanStack persister 用的非同步儲存介面（**只給快取用**）。
+ * 讀取失敗回傳 null，與「沒有這個 key」無法區分——對快取無妨（下次重抓），
+ * 但對「只存在手機、無法復原」的資料是致命的：收藏請用 favoritesCore.ts（讀寫失敗會丟錯，ADV-01）。
+ */
 export interface KeyValueStore {
   getItem(key: string): Promise<string | null>;
   setItem(key: string, value: string): Promise<void>;
@@ -33,7 +37,10 @@ export const KV_INIT_SQL = [
 ].join('\n');
 
 export interface SqliteKvOptions extends RetryOptions {
-  /** 放棄時的記錄（預設 console.warn）；App 照常運作，只是下次啟動沒有快取 */
+  /**
+   * 放棄時的記錄（預設 console.warn）。讀取放棄 → 回傳 null（當成沒有快取）；寫入放棄 → 略過。
+   * 對快取來說 App 照常運作，只是下次啟動沒有快取；**不可**拿來存無法重抓的資料（見 KeyValueStore 說明）。
+   */
   onGiveUp?: (op: 'get' | 'set' | 'remove', key: string, error: unknown) => void;
   now?: () => number;
 }

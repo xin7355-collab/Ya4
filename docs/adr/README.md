@@ -12,14 +12,17 @@ ADR（Architecture Decision Record）記錄「為什麼這樣做」。每份只�
 | [0003](./0003-admin-in-app.md) | 管理後台 | 已採用 | P1＝App 內管理模式＋Supabase Dashboard（MFA）；不放 GitHub Pages；CSV 每批 200 列 |
 | [0004](./0004-auth-and-roles.md) | 帳號與角色 | 已採用 | P1 一般使用者免帳號；角色在 private schema、所有工作人員（admin 與 moderator）都要 MFA；P1b 加 Sign in with Apple 與刪帳號 |
 | [0005](./0005-data-model-core.md) | 核心資料模型 | 已採用 | 官方行政區代碼、場地與時段分開、攤位費方案＋組成、新鮮度由視圖算、投稿 patch＋版本 |
-| [0006](./0006-offline-cache-and-request-control.md) | 本機快取與請求控制 | 已採用 | expo-sqlite（WAL）持久化白名單查詢；請求併發 2；debounce；座標四捨五入 |
+| [0006](./0006-offline-cache-and-request-control.md) | 本機快取與請求控制 | 已採用（收藏儲存一條由 0009 取代） | expo-sqlite（WAL）持久化白名單查詢；請求併發 2；debounce；座標四捨五入 |
 | [0007](./0007-read-scaling-and-photos.md) | 讀取擴充與照片 | 已採用 | P1 直連 Supabase，達門檻改靜態快照；照片 P1 管理員上傳 Supabase，P4 改 R2 |
+| [0008](./0008-analytics.md) | 埋點與北極星指標 | 提議中 | 北極星＝每週有可行動點擊的不重複安裝；自有 private 表＋限流 RPC、記憶體批次；不送座標與搜尋字；原始 90 天、週彙總 400 天 |
+| [0009](./0009-favorites-storage.md) | 收藏儲存 | 已採用 | 收藏不再與快取共用 kv 整包 JSON：獨立 favorites 表一個場地一列；讀寫失敗丟錯、讀完才可寫、只撤回失敗的那次；舊資料搬完才刪；上限 200 筆 |
 
 ## 決策之間的關係
 
 - 地圖（0001）的 L4 點位查詢用 0002 的 RPC，請求節流在 0006。
 - 權限（0004）是 0003 管理模式與 0005 投稿流程的基礎。
 - 快取（0006）與讀取擴充（0007）共同處理免費方案流量限制（0002）。
+- 收藏（0009）與快取（0006）共用同一個 SQLite 資料庫檔與 WAL 設定，但表與失敗語意分開：快取讀不到＝沒有快取，收藏讀不到＝錯誤（不可當成沒有收藏）。
 
 ## 狀態說明
 

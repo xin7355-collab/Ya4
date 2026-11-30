@@ -1,0 +1,157 @@
+# Design QA 稽核報告（design-qa 技能）
+
+> 稽核日期：2026-11-30（台灣時間 12-01）
+> 範圍：`src/` 全部畫面（網頁輸出版，用手機寬度量測）
+> 技能：`.claude/skills/design-qa`（`finish_lint.py`、`state_matrix_checker.py`、`capture_snapshot.mjs`＋`rendered_audit.py`，含 Playwright 鍵盤 Tab 走訪）
+> 結論：**所有阻擋項已修正；最終 0 blocker、0 high。** 留下 1 個 WARN（`TOKEN_DRIFT`，接受，理由見 §5）。
+> 簽核人：待創辦人確認（技能規定簽核要由人來做，不能是 agent）
+
+## 1. 怎麼量的
+
+```bash
+# 1. 網頁輸出（示意資料模式）
+EXPO_OFFLINE=1 CI=1 npx expo export --platform web --output-dir <scratchpad>/web-qa
+# 用小型 SPA 靜態伺服器（找不到檔案就回 index.html）開在 localhost
+
+# 2. 原始碼完工檢查
+python3 -I .claude/skills/design-qa/scripts/finish_lint.py src/
+
+# 3. 每條路由 × 320／390 寬，各跑一次真實鍵盤 Tab 走訪
+node .claude/skills/design-qa/assets/capture_snapshot.mjs http://localhost:8766/<route> --width 320 --height 844 --out s.json
+python3 -I .claude/skills/design-qa/scripts/rendered_audit.py --snapshot s.json [--waivers waivers.csv]
+
+# 4. 狀態矩陣
+python3 -I .claude/skills/design-qa/scripts/state_matrix_checker.py --matrix states.csv --evidence-root <scratchpad>/dqa
+```
+
+量測路由：`/`、`/explore`、`/county/66000`（試點）、`/county/10013`（非試點，屏東縣）、`/district/66000020`（東區）、`/venue/7b1c4a10-0001-4000-8000-000000000001`（示意場地）、`/search`、`/favorites`、`/submit`、`/profile`、`/about`。
+
+載入中與錯誤狀態：另外輸出一份「假 Supabase 網址」的網頁版（`EXPO_PUBLIC_SUPABASE_URL=https://qa-placeholder.example.com`，key 是假字串，不是金鑰、沒有進 repo），用 Playwright 攔截請求：不回應＝載入中、回 400（`22023`）或 429（`PT429`）＝錯誤。
+
+> 截圖、snapshot JSON、waivers、狀態矩陣 CSV 都放在 session scratchpad（`/tmp/claude-0/.../scratchpad/dqa/`），不進 repo；要重跑照上面指令即可。
+
+## 2. 修正前的結果
+
+| 檢查 | 結果 | 內容 |
+|---|---|---|
+| finish_lint | 0 blocker、1 warn | `TOKEN_DRIFT`：22 個原始色碼在 token 檔外（多數在 `src/constants/kinds.ts`） |
+| rendered 首頁 320／390 | **BLOCKED** | `FOCUS_OBSCURED`：Tab 到「東部／離島」區域 chip 時，chip 被橫向捲動容器切掉，沒有捲進畫面 |
+| rendered 找攤位 320 | **BLOCKED** | `FOCUS_OBSCURED`：篩選列最後一顆「含合法性未查證」chip 同樣被切掉 |
+| rendered 搜尋 320／390 | **BLOCKED** | `NO_FOCUS_INDICATOR`：輸入框本身沒有焦點樣式（外框變色畫在外層 View 上，量不到）；而且輸入框是 autoFocus，靜止樣式其實就是聚焦樣式 |
+| rendered 關於 320 | WARN | `TRUNCATED`：「政府資料開放授權條款第1版」按鈕文字被截成「…」 |
+| rendered 我的 320 | WARN | `TRUNCATED`：資料模式說明被截成兩行 |
+| rendered 場地 320 | WARN ×2 | `TRUNCATED`：「Apple 地圖」「Google 地圖」兩顆按鈕並排時被截斷 |
+
+狀態擷取（載入中／錯誤）另外抓到 4 個**實際的 bug**，rendered_audit 本身量不到，是看截圖與文字發現的：
+
+1. **場地頁載入中標題顯示「找不到場地」**：App 開啟時離線快取還在還原，TanStack Query 暫停查詢（`isLoading=false`、`isPending=true`），畫面先走到「找不到」分支、把標題設成「找不到場地」，之後即使載入成功或失敗標題都卡住。
+2. **縣市頁件數查詢失敗時，29 區全部標成「尚無收錄場地」並淡化**：會讓人以為整個臺中市都沒有場地。
+3. **區域頁分類磚在載入中／失敗時顯示「0 個場地」**。
+4. **找攤位查詢失敗時狀態列寫「已顯示 0 筆」**，和下方錯誤訊息矛盾。
+
+## 3. 做了哪些修正（都在 `src/`）
+
+| 問題 | 修正 | 檔案 |
+|---|---|---|
+| 焦點被橫向捲動列切掉 | 新增 `revealOnFocus`：網頁聚焦時 `scrollIntoView({ block: 'nearest', inline: 'nearest' })`；Chip、FilterChip 都掛上（原生 App 由 VoiceOver 自動捲動，不受影響） | `src/components/common/revealOnFocus.ts`（新）、`Chip.tsx`、`find/FilterChip.tsx` |
+| 搜尋框焦點量不到 | 外框改畫在 TextInput 本身（`#D9C9A3` → 聚焦 `#153E35`，2pt）；搜尋圖示改絕對定位、清除鍵改成完整 44×48pt 可點區（不靠 hitSlop） | `src/app/search.tsx` |
+| 搜尋 placeholder 在 320 被切 | 縮成「縣市、鄉鎮市區或市場名稱」；台／臺互通的說明本來就在下方空狀態 | `src/app/search.tsx` |
+| 按鈕文字截斷 | Button 標籤允許折成兩行（置中），窄螢幕與大字級都不再出現「…」 | `src/components/common/Button.tsx` |
+| 地圖連結兩顆擠在一起 | 改成 `flexWrap`＋每顆至少 150pt：390 寬並排、320 寬上下排 | `src/components/venue/ExternalMapLinks.tsx` |
+| 資料模式說明被截 | ListRow 新增 `subtitleLines`（預設 2，靜態說明列傳 0＝不截） | `ListRow.tsx`、`(tabs)/profile.tsx` |
+| 場地頁「找不到場地」閃現 | 載入判斷改用 `isPending`；錯誤但手上已有快取資料時照常顯示資料 | `src/app/venue/[id].tsx` |
+| 件數失敗時誤標「尚無收錄場地」 | 件數未取得時清單照樣可點，但不顯示件數、不淡化 | `src/app/county/[code].tsx` |
+| 分類磚顯示 0 | `SessionTypeTiles` 新增 `countsKnown`，未取得時顯示「場地數未取得」 | `cards/SessionTypeTiles.tsx`、`district/[code].tsx` |
+| 錯誤時狀態列寫「已顯示 0 筆」 | 改成「查詢失敗，請稍後再試」 | `src/app/(tabs)/explore.tsx` |
+| 搜尋結果載入中判斷 | 同樣改用 `isPending`，避免快取還原時先閃「沒有符合的場地」 | `src/app/search.tsx`、`district/[code].tsx`、`county/[code].tsx` |
+| 找不到頁面沒有下一步 | 場地／縣市／鄉鎮「找不到」空狀態加「回到地圖」 | `venue/[id].tsx`、`county/[code].tsx`、`district/[code].tsx` |
+| 營業中徽章寫死色碼 | 移到 `kinds.ts` 的 `OPEN_STATUS`（與招商狀態共用已測過對比的色） | `constants/kinds.ts`、`venue/SessionList.tsx`、`venue/[id].tsx` |
+
+HIG 稽核一併修的項目（觸控目標、modal 取消鍵、深層連結返回、地圖 VoiceOver）見 `docs/audits/HIG_AUDIT.md`。
+
+## 4. 修正後的結果
+
+### 4.1 finish_lint
+
+```
+design-qa finish lint: FINDINGS  (95 files; 0 blocker, 0 high, 1 warn; template traits 0 -> generic risk LOW)
+[WARN] TOKEN_DRIFT  22 distinct raw colors/arbitrary values outside token files (limit 12).
+```
+
+排除 `src/constants/kinds.ts` 再跑一次：`CLEAN (95 files; 0 blocker, 0 high, 0 warn; template traits 0 -> generic risk LOW)`。
+
+### 4.2 rendered_audit（真實鍵盤 Tab 走訪）
+
+| Snapshot | 寬度 | 狀態 | 結果 | waived |
+|---|---|---|---|---|
+| 11 條路由（亮色） | 320 | 有資料 | 11／11 CLEAN | 0 |
+| 11 條路由（亮色） | 390 | 有資料 | 11／11 CLEAN | 0 |
+| 首頁、找攤位、場地、縣市（試點）、區域、搜尋、我的（暗色） | 390 | 有資料 | 7／7 CLEAN | 38（見 §5） |
+| 首頁、找攤位、場地、縣市（試點）、區域、搜尋（暗色） | 320 | 有資料 | 6／6 CLEAN | 34（見 §5） |
+| 找攤位、區域、場地、縣市（試點）、搜尋 | 320 | 載入中 | 5／5 CLEAN | 0 |
+| 同上 | 320 | 錯誤 400 | 5／5 CLEAN | 0 |
+| 同上 | 320 | 錯誤 429（限流） | 5／5 CLEAN | 0 |
+| 區域無場地、搜尋無結果、搜尋「台中」長清單、找攤位篩到 0 筆、收藏有資料、場地不存在 | 320 | 空／長內容／其他 | 6 張皆 0 blocker、0 high（找攤位篩選那張有 `FOCUS_UNVERIFIED` WARN，見 §5） | 0 |
+| 附近：定位成功／在國外／拒絕定位 | 320 | 附近區塊 | 0 blocker、0 high（同上，只有 `FOCUS_UNVERIFIED` WARN） | 0 |
+| 首頁、找攤位、場地、縣市 | 1440 | 有資料 | 4／4 CLEAN | 0 |
+| 找攤位＋「星期」篩選 sheet 開啟 | 320 | modal 開啟 | CLEAN | 22（見 §5） |
+
+320 寬全部沒有水平捲動（`scrollWidth == innerWidth`）。
+
+### 4.3 鍵盤操作與導覽（Playwright）
+
+- 篩選 sheet：Tab 到「星期」chip → Enter 開啟 → 焦點進到 sheet、Tab 只在 sheet 內循環（今天、週一…週日、不限、關閉選項）→ Esc 關閉 → 焦點回到「星期」chip；Enter 選「週五」後 chip 顯示「星期，週五，已選取」。
+- 深層連結 `/venue/…` 點返回 → `/`（修正前沒有返回鍵）；深層連結 `/search` 按「取消」→ `/`。
+- 首頁 → 搜尋 → 取消 → 首頁；縣市 chip → `/county/66000` → 東區 → 場地卡片 → 瀏覽器返回回到 `/district/66000020`；過程沒有 page error。
+- 地圖點「臺中市」path → `/county/66000`；縣市圖點區 → `/district/66000020`（地圖改成無障礙圖片後，滑鼠／手指點擊照常運作）。
+
+### 4.4 狀態矩陣
+
+```
+design-qa state matrix: COMPLETE  (17 surfaces, 100% of required states covered; 0 blocker, 0 high, 0 warn)
+```
+
+| 介面 | 種類 | 載入中 | 空 | 錯誤 | 有資料 | 長內容 | 備註 |
+|---|---|---|---|---|---|---|---|
+| 找攤位清單 | data_view | 骨架＋「搜尋中…」 | 「沒有符合條件的場地」＋放寬條件 | ErrorState＋重新載入 | ✓ | 每頁 20 筆＋載入更多 | |
+| 區域場地清單 | data_view | 骨架；磚顯示「場地數未取得」 | 「這一區還沒有收錄場地」＋我要投稿 | ✓ | ✓ | FlashList | |
+| 縣市鄉鎮清單 | data_view | 骨架 | 非試點「資料建置中」 | 清單可點、不標件數 | ✓ | 29 區 | |
+| 場地詳情 | data_view | 骨架，標題維持「場地資訊」 | 找不到＋回到地圖 | ✓ | ✓ | ✓ | |
+| 搜尋結果 | data_view | 骨架 | 「找不到結果」／未輸入「想找哪裡？」 | 22023 改寫成搜尋說法 | ✓ | 先列 6 區＋顯示全部 | |
+| 收藏清單 | data_view | NA | 「還沒有收藏」＋去地圖找場地 | NA | ✓ | 名稱 2 行 | 本機資料，不經網路 |
+| 附近的場地 | data_view | 定位中轉圈＋骨架 | 「附近 10 公里內還沒有收錄的場地」 | 拒絕／國外各有說明 | ✓ | NA（RPC 有上限） | |
+| 附近按鈕 | action | | | | | | busy＝轉圈＋disabled；失敗＝說明卡 |
+| 收藏按鈕 | action | | | | | | busy／failure NA：同步更新記憶體（理由見 §6） |
+| 篩選 chip、篩選 sheet、搜尋欄 | control | | | | | | focus_visible 皆以鍵盤實測；hover NA（iPhone 觸控） |
+| 5 類頁面 | page | | | | | | narrow_320 全部 DONE；wide_1440 4 頁實測，其餘 NA（iPhone 直式、`supportsTablet=false`） |
+
+## 5. 接受的警告與 waiver（每一條都有理由）
+
+| 代碼 | 數量 | 理由 |
+|---|---|---|
+| `TOKEN_DRIFT`（WARN） | 1 | 原始色碼幾乎都在 `src/constants/kinds.ts`：這是時段／場地類型／可信度／招商狀態的**色彩註冊表**，功能上就是 token 檔（檔名不含 theme/token，linter 認不出來），白字對比由 `contrast.test.ts` 逐一檢查。排除該檔後 lint 為 CLEAN。其餘只剩 `#FFFFFF`（實心徽章上的白字）與 `#000000`（地圖透明點擊區，`fillOpacity 0.001`）。 |
+| `TEXT_CONTRAST`（暗色，waived） | 首頁 20、縣市 18（390）；首頁 20、縣市 14（320） | **量測限制，不是實際對比不足。** SVG `<text>` 用 `fill` 屬性上色，底下是縣市色塊（`<path>`），collector 只讀 CSS `color`（預設黑）和頁面底色，量到「黑字在深綠底 1.23:1」。實際配對改用 `hig_checker.py` 驗證：亮色 6.03–11.47、暗色 5.09–9.85，全部 ≥ 4.5:1（10 組，見 HIG_AUDIT §3）。亮色模式的同一批文字也是量測假象（剛好「黑字在米色」會過），同樣以 hig_checker 為準。 |
+| `NOT_KEYBOARD_REACHED`（sheet 開啟，waived） | 22 | WCAG 2.4.3／2.1.1：篩選 sheet 是 modal，開著時背景本來就不該拿到焦點；關閉後全部可達（§4.3 實測）。 |
+| `FOCUS_UNVERIFIED`（WARN） | 狀態截圖中的控制項 | 狀態截圖用的是 script focus；同一批控制項在 §4.2 的鍵盤走訪都已驗證。 |
+
+另外一個工具限制：技能內建的 `capture_snapshot.mjs` 在 `/search` 會量到 `NO_FOCUS_INDICATOR`，因為搜尋框 autoFocus，「靜止樣式」被量成聚焦樣式。我在 scratchpad 複製一份變體，擷取前先 `blur()` 再量（其他邏輯不變），量到輸入框外框 `borderColor` 由 `rgb(217,201,163)` 變成 `#153E35`，`indicator: true`、`obscured: false`。
+
+## 6. 腳本量不到、要人看的
+
+- [ ] **VoiceOver 實機走一遍主流程**（首頁 → 縣市 → 區域 → 場地 → 收藏），確認地圖圖片的摘要與提示、chip 的選取狀態、分頁列都唸得通。見 HIG_AUDIT「需實機驗收」。
+- [ ] 文案朗讀一次：每顆按鈕說清楚按了會怎樣；錯誤訊息都有說下一步（目前白話訊息由 `src/lib/apiError.ts` 統一）。
+- [ ] 真實資料：最長的場地名稱、最多時段的場地、慢速網路（目前只用示意資料與攔截請求）。
+- [ ] 收藏寫入 SQLite 失敗：依 ADR-0006 重試 3 次後放棄並記錄，畫面不會提示。下次開 App 這筆收藏可能不見。建議 P1b 登入同步時一併加提示（屬 `src/services/storage`，已回報）。
+- [ ] 網頁版的限制（只影響網頁預覽，不影響 iPhone）：`hitSlop` 在 react-native-web 不生效，篩選 chip 在網頁是 36px 高（仍 ≥ WCAG 2.5.8 的 24px）；網頁導覽列返回鍵是 30×30px（iPhone 用系統返回鍵）。
+
+## 7. 簽核
+
+- 修正後 rendered：亮色 22／22 CLEAN、暗色 13／13 CLEAN（含 waiver）、載入中與錯誤 15／15 CLEAN、空狀態與其他 6 張＋附近 3 張＋sheet 1 張皆 0 blocker／0 high、1440 寬 4／4 CLEAN。
+- 狀態矩陣：17 個介面、100%。
+- `npx tsc --noEmit`：0 錯誤；`npx jest`：20 個測試檔、403 個測試全部通過。
+- 決定：
+  - [ ] 可上線：沒有阻擋項，每個 waiver 都有 WCAG 理由或量測說明
+  - [ ] 可上線，附後續事項：§6 的實機項目
+  - [ ] 未完成
+
+簽核人：＿＿＿＿＿＿　日期：＿＿＿＿＿＿

@@ -40,6 +40,16 @@ const LABEL_SIZE = 28;
 const INSET_LABEL_SIZE = 25;
 const PRESS_ANIMATION_MS = Motion.fast;
 
+/**
+ * VoiceOver 把整張地圖當成一張「圖片」唸出摘要，再引導到下方縣市清單（等價的無障礙路徑）。
+ * 個別縣市 path 不開放成無障礙元素：VoiceOver 點兩下是點在元素外框中心，
+ * 新北市（外框中心落在臺北市）、嘉義縣（中心落在嘉義市）會被導到錯的縣市。
+ * onAccessibilityTap 接住點兩下，避免系統把點擊送到地圖正中央的縣市。
+ */
+const MAP_A11Y_LABEL = '台灣縣市地圖。臺中市為試點縣市，其他縣市資料建置中。';
+const MAP_A11Y_HINT = '地圖下方的縣市清單可以逐一選擇縣市';
+const ignoreAccessibilityTap = () => undefined;
+
 interface TaiwanMapProps {
   width: number;
   /** 各縣市場地數 */
@@ -154,8 +164,11 @@ export function TaiwanMap({ width, counts, region, onSelectCounty }: TaiwanMapPr
   return (
     <View
       style={{ width, height }}
-      accessibilityLabel="台灣縣市地圖。地圖下方有縣市清單可直接點選。"
-      accessible={false}>
+      accessible
+      accessibilityRole="image"
+      accessibilityLabel={MAP_A11Y_LABEL}
+      accessibilityHint={MAP_A11Y_HINT}
+      onAccessibilityTap={ignoreAccessibilityTap}>
       <Svg
         width={width}
         height={height}

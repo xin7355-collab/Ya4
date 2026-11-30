@@ -6,6 +6,8 @@ node_modules/
 # Expo
 .expo/
 dist/
+dist-e2e/
+dist-ci/
 web-build/
 expo-env.d.ts
 
@@ -52,3 +54,8 @@ coverage/
 .claude/settings.local.json
 GoogleService-Info.plist
 google-services.json
+
+# Playwright（E2E 產物：報告、失敗截圖／影片／trace、分片報告）
+playwright-report/
+test-results/
+blob-report/

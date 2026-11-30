@@ -14,7 +14,7 @@
  * - 有座標時依距離（haversine）排序、可設半徑；否則依名稱（字碼順序）；最後以 id 穩定排序
  * - limit 預設 20、上限 50
  */
-import { summarizeFeePlan } from '@/lib/fee';
+import { planHasCommission, summarizeFeePlan } from '@/lib/fee';
 import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
 import { isRecruiting, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
@@ -140,7 +140,7 @@ function planValidOn(p: Pick<StallFeePlan, 'validFrom' | 'validUntil'>, today: s
 
 /**
  * 場地層級的每營業日攤位費：目前有效方案各自估算（src/lib/fee.ts，與詳情頁同一套），
- * 取最低的 min 與最高的 max；任何方案有抽成即 hasCommission。
+ * 取最低的 min 與最高的 max；任何方案有 component = 'commission' 即 hasCommission（與 DB 相同）。
  */
 export function venueDailyFee(
   plans: FindVenueSource['feePlans'],
@@ -154,7 +154,7 @@ export function venueDailyFee(
   for (const p of plans) {
     if (!planValidOn(p, today)) continue;
     const s = summarizeFeePlan(p, recurrences);
-    if (s.commissions.length > 0) hasCommission = true;
+    if (planHasCommission(p)) hasCommission = true;
     if (!s.dailyEstimate) continue;
     min = min == null ? s.dailyEstimate.min : Math.min(min, s.dailyEstimate.min);
     max = max == null ? s.dailyEstimate.max : Math.max(max, s.dailyEstimate.max);

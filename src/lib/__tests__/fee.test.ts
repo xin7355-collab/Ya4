@@ -10,6 +10,7 @@ import {
   formatThousands,
   formatTwdRange,
   perOperatingDay,
+  planHasCommission,
   summarizeFeePlan,
 } from '@/lib/fee';
 import { WEEKS_PER_MONTH } from '@/lib/schedule';
@@ -196,5 +197,60 @@ describe('cardFeeDisplay（卡片：原始租金與每營業日估算絕不混�
     expect(none.lines).toEqual([]);
     expect(none.fallback).toBe('攤位費見詳情');
     expect(none.commissionNote).toBe('另有抽成');
+  });
+});
+
+/**
+ * 與 DB public.stall_fee_daily_estimate 一致（ADV-03；DATABASE.md §6.3）。
+ * 期望值是對抗式審查在本機 PostGIS 實際執行 SQL 得到的結果。
+ */
+describe('每營業日估算與 DB 一致（ADV-03）', () => {
+  it('情境 A：日租＋清潔（每營業日）＋管理費（月）、營業日推算不出 → null（不默默略過管理費）', () => {
+    const s = summarizeFeePlan(
+      {
+        components: [
+          comp({ component: 'rent', unit: 'per_operating_day', amountMin: 800, amountMax: 1200 }),
+          comp({ component: 'cleaning', unit: 'per_operating_day', amountMin: 50, amountMax: 50 }),
+          comp({ component: 'management', unit: 'per_month', amountMin: 300, amountMax: 300 }),
+        ],
+      },
+      [{ kind: 'irregular' }],
+    );
+    expect(s.dailyEstimate).toBeNull();
+    expect(s.assumptions.join()).toContain('營業日不固定');
+  });
+
+  it('情境 A 變形：沒有租金、只有月繳管理費且營業日不固定 → null 並說明原因', () => {
+    const s = summarizeFeePlan(
+      { components: [comp({ component: 'management', unit: 'per_month', amountMin: 300, amountMax: 300 })] },
+      [{ kind: 'irregular' }],
+    );
+    expect(s.dailyEstimate).toBeNull();
+    expect(s.assumptions.join()).toContain('營業日不固定');
+  });
+
+  it('情境 B：按檔租金＋清潔 50／營業日（每週二四六）→ 50–50（按檔租金不計入），並提醒租金未列入', () => {
+    const s = summarizeFeePlan(
+      {
+        components: [
+          comp({ component: 'rent', unit: 'per_event', amountMin: 1500, amountMax: 1500 }),
+          comp({ component: 'cleaning', unit: 'per_operating_day', amountMin: 50, amountMax: 50 }),
+        ],
+      },
+      [{ kind: 'weekly', byday: [2, 4, 6] }],
+    );
+    expect(s.dailyEstimate).toEqual({ min: 50, max: 50 });
+    expect(s.assumptions.join()).toContain('租金按檔');
+    expect(s.assumptions.join()).toContain('未列入');
+  });
+
+  it('has_commission 只看 component = commission（與 find_venues 相同）', () => {
+    expect(
+      planHasCommission({ components: [comp({ component: 'commission', unit: 'per_month', pctMin: 5, pctMax: 8 })] }),
+    ).toBe(true);
+    // 管理費以營業額百分比計：畫面仍另列「營業額 x%」，但 DB 的 has_commission 為 false
+    expect(
+      planHasCommission({ components: [comp({ component: 'management', unit: 'per_month', pctMin: 3, pctMax: 3 })] }),
+    ).toBe(false);
   });
 });
