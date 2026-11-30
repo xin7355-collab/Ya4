@@ -1,0 +1,83 @@
+/**
+ * 資料存取介面（ADR-005）。畫面與 hooks 只透過此介面取資料：
+ * - MockVenueRepository：讀 src/data/demo（未設定 Supabase 環境變數時使用，Expo Go 直接可測）
+ * - SupabaseVenueRepository：呼叫 RPC / 視圖
+ *
+ * 所有方法都接受 AbortSignal（TanStack Query 傳入），切換查詢時可取消舊請求。
+ */
+import type {
+  BBox,
+  CountyVenueCount,
+  DataMode,
+  DistrictVenueCount,
+  NearbyVenue,
+  SearchResult,
+  SessionType,
+  StallFeePlanSummary,
+  VenueCard,
+  VenueDetail,
+  VenuePin,
+} from '@/types/domain';
+
+export interface RequestOptions {
+  signal?: AbortSignal;
+}
+
+export interface SearchOptions extends RequestOptions {
+  /** 限定縣市（5 碼代碼） */
+  countyCode?: string;
+  limit?: number;
+}
+
+export interface BBoxOptions extends RequestOptions {
+  sessionTypes?: SessionType[];
+  /** 預設 300（RPC 上限）；畫面上最多顯示 150 個標記 */
+  limit?: number;
+}
+
+export interface NearbyOptions extends RequestOptions {
+  limit?: number;
+}
+
+export interface VenueRepository {
+  readonly mode: DataMode;
+
+  /** 某鄉鎮市區的已發佈場地；指定 sessionType 時只回有該時段的場地 */
+  listByDistrict(
+    districtCode: string,
+    sessionType?: SessionType,
+    opts?: RequestOptions,
+  ): Promise<VenueCard[]>;
+
+  /** 各縣市已發佈場地數（首頁地圖著色用；沒有場地的縣市不回傳） */
+  countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]>;
+
+  /** 某縣市各鄉鎮市區的場地數（含各時段類型；沒有場地的區不回傳） */
+  countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]>;
+
+  /** 場地詳情（id 可為 uuid 或 short_id）；找不到回傳 null */
+  getVenue(id: string, opts?: RequestOptions): Promise<VenueDetail | null>;
+
+  /**
+   * 搜尋場地（只回 kind = 'venue'）。縣市與鄉鎮市區由前端從地圖資產搜尋
+   * （src/features/search/localPlaces.ts），不經網路。
+   */
+  search(q: string, opts?: SearchOptions): Promise<SearchResult[]>;
+
+  /** 附近場地，依距離排序 */
+  nearby(lng: number, lat: number, radiusM: number, opts?: NearbyOptions): Promise<NearbyVenue[]>;
+
+  /** 地圖可視範圍內的場地 */
+  inBBox(bbox: BBox, opts?: BBoxOptions): Promise<VenuePin[]>;
+
+  /** 最近確認的攤位費方案（探索頁） */
+  recentFeePlans(limit: number, opts?: RequestOptions): Promise<StallFeePlanSummary[]>;
+}
+
+/** 由 AbortSignal 取消時拋出的錯誤 */
+export class RequestAbortedError extends Error {
+  constructor() {
+    super('請求已取消');
+    this.name = 'AbortError';
+  }
+}

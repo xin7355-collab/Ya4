@@ -1,0 +1,181 @@
+/**
+ * 設計 token（亮色＋暗色）。色票與對比修正依 brief §4，
+ * 主要文字/背景組合的對比值由 src/lib/__tests__/contrast.test.ts 自動檢查（≥ 4.5:1）。
+ *
+ * 規則：
+ * - #D97706（暖橘）只作裝飾/圖示/大面積色塊；按鈕底色用 #B45309（白字 5.02:1）
+ * - 米黃底上的強調文字用 #92400E（5.75:1）
+ * - 次要文字用 #475569（米黃底 6.15:1），不用 #64748B（3.86:1，未達 AA）
+ */
+import { Platform } from 'react-native';
+
+/** 品牌原色（不直接用於文字，文字請用 Colors.*） */
+export const Brand = {
+  forest: '#153E35',
+  orange: '#D97706',
+  cream: '#F5E6C8',
+  brick: '#C2410C',
+  grass: '#166534',
+  purple: '#7C3AED',
+  slate: '#64748B',
+  temple: '#B91C1C',
+} as const;
+
+export interface ThemeColors {
+  /** 畫面背景 */
+  background: string;
+  /** 卡片、清單列 */
+  card: string;
+  /** 次一層底色（輸入框、chip 未選取） */
+  surfaceMuted: string;
+  border: string;
+  /** 主要文字 */
+  text: string;
+  /** 次要文字 */
+  textSecondary: string;
+  /** 強調文字（金額、警示） */
+  accentText: string;
+  /** 主要按鈕底色 */
+  primary: string;
+  /** 主要按鈕上的文字 */
+  onPrimary: string;
+  /** 次要行動（品牌深綠）底色 */
+  secondary: string;
+  onSecondary: string;
+  /** 分頁列、連結 */
+  tint: string;
+  tabInactive: string;
+  /** 「示意」徽章 */
+  demoBg: string;
+  demoText: string;
+  /** 警告區塊 */
+  warningBg: string;
+  warningText: string;
+  /** 地圖 */
+  mapLand: string;
+  mapLandDim: string;
+  mapActive: string;
+  mapPilot: string;
+  mapStroke: string;
+  mapShadow: string;
+  mapLabel: string;
+  mapLabelHalo: string;
+  mapHighlight: string;
+  mapInsetFrame: string;
+  skeleton: string;
+  overlay: string;
+}
+
+export const Colors: { light: ThemeColors; dark: ThemeColors } = {
+  light: {
+    background: '#F5E6C8',
+    card: '#FFFBF2',
+    surfaceMuted: '#EFE2C4',
+    border: '#D9C9A3',
+    text: '#153E35',
+    textSecondary: '#475569',
+    accentText: '#92400E',
+    primary: '#B45309',
+    onPrimary: '#FFFFFF',
+    secondary: '#153E35',
+    onSecondary: '#FFFFFF',
+    tint: '#153E35',
+    tabInactive: '#475569',
+    demoBg: '#92400E',
+    demoText: '#FFFFFF',
+    warningBg: '#FDF0D5',
+    warningText: '#7C2D12',
+    mapLand: '#E4D3AC',
+    mapLandDim: '#EDE1C6',
+    mapActive: '#2F6B5A',
+    mapPilot: '#153E35',
+    mapStroke: '#FFFBF2',
+    mapShadow: '#D9C9A3',
+    mapLabel: '#153E35',
+    mapLabelHalo: '#FFFBF2',
+    mapHighlight: '#D97706',
+    mapInsetFrame: '#B8A67E',
+    skeleton: '#E9DBBB',
+    overlay: 'rgba(15, 31, 27, 0.4)',
+  },
+  dark: {
+    background: '#0F1F1B',
+    card: '#173029',
+    surfaceMuted: '#1E3B33',
+    border: '#2B4A41',
+    text: '#F5E6C8',
+    textSecondary: '#C9BFA8',
+    accentText: '#FBBF24',
+    primary: '#F59E0B',
+    onPrimary: '#0F1F1B',
+    secondary: '#F5E6C8',
+    onSecondary: '#0F1F1B',
+    tint: '#FBBF24',
+    tabInactive: '#C9BFA8',
+    demoBg: '#FBBF24',
+    demoText: '#0F1F1B',
+    warningBg: '#3A2A12',
+    warningText: '#FDE68A',
+    mapLand: '#2B4A41',
+    mapLandDim: '#1E3B33',
+    mapActive: '#4F9A82',
+    mapPilot: '#86C5AE',
+    mapStroke: '#0F1F1B',
+    mapShadow: '#0A1512',
+    mapLabel: '#F5E6C8',
+    mapLabelHalo: '#0F1F1B',
+    mapHighlight: '#F59E0B',
+    mapInsetFrame: '#3D5F55',
+    skeleton: '#213F37',
+    overlay: 'rgba(0, 0, 0, 0.5)',
+  },
+};
+
+export type ColorSchemeName = keyof typeof Colors;
+
+/** 間距（pt） */
+export const Spacing = {
+  xxs: 2,
+  xs: 4,
+  sm: 8,
+  md: 12,
+  lg: 16,
+  xl: 24,
+  xxl: 32,
+} as const;
+
+export const Radius = {
+  sm: 8,
+  md: 12,
+  lg: 16,
+  pill: 999,
+} as const;
+
+/** 觸控目標最小尺寸（Apple HIG 44pt） */
+export const MIN_TOUCH = 44;
+
+/**
+ * 字級：標題 22–28、內文 16、輔助 13；中文行高 ≥ 1.4。
+ * 系統字（iOS 為 PingFang TC），不載入自訂字型（冷啟動快、繁中字形正確）。
+ */
+export const Typography = {
+  display: { fontSize: 28, lineHeight: 38, fontWeight: '700' as const },
+  title: { fontSize: 22, lineHeight: 31, fontWeight: '700' as const },
+  heading: { fontSize: 18, lineHeight: 26, fontWeight: '600' as const },
+  body: { fontSize: 16, lineHeight: 24, fontWeight: '400' as const },
+  bodyStrong: { fontSize: 16, lineHeight: 24, fontWeight: '600' as const },
+  caption: { fontSize: 13, lineHeight: 19, fontWeight: '400' as const },
+  captionStrong: { fontSize: 13, lineHeight: 19, fontWeight: '600' as const },
+} as const;
+
+export type TypographyVariant = keyof typeof Typography;
+
+export const FontFamily = Platform.select({
+  ios: undefined, // 系統字 PingFang TC
+  android: undefined,
+  web: '-apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif',
+  default: undefined,
+});
+
+/** 內容最大寬度（平板/網頁置中） */
+export const MaxContentWidth = 720;

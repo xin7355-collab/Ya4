@@ -1,0 +1,308 @@
+/**
+ * MockVenueRepository：讀 src/data/demo 的示意資料，行為模擬 Supabase RPC/視圖
+ * （只回已發佈資料、搜尋用 normalizeZh、附近依距離排序、bbox 上限）。
+ * 未設定 Supabase 環境變數時使用，Expo Go 直接可測，單元測試也用它。
+ */
+import { GOODS_BY_CODE } from '@/data/demo/goods';
+import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
+import { getCounty, getDistrict } from '@/features/map/adminAreas';
+import { computeFreshness } from '@/lib/freshness';
+import { haversineMeters } from '@/lib/geo';
+import { matchRank, normalizeZh } from '@/lib/normalizeZh';
+import { summarizeFeePlan } from '@/lib/fee';
+import type {
+  BBox,
+  CountyVenueCount,
+  DistrictVenueCount,
+  GoodsCategory,
+  NearbyVenue,
+  SearchResult,
+  SessionType,
+  StallFeePlan,
+  StallFeePlanSummary,
+  VenueCard,
+  VenueDetail,
+  VenuePin,
+} from '@/types/domain';
+
+import {
+  RequestAbortedError,
+  type BBoxOptions,
+  type NearbyOptions,
+  type RequestOptions,
+  type SearchOptions,
+  type VenueRepository,
+} from './types';
+
+export interface MockRepositoryOptions {
+  /** 模擬網路延遲（毫秒），測試時設 0 */
+  latencyMs?: number;
+  /** 計算時效用的「現在」；預設為呼叫當下 */
+  now?: () => Date;
+  venues?: readonly DemoVenueRecord[];
+}
+
+/** 取方案中「目前有效且最新」的一筆（validFrom 最新者） */
+function latestPlan(plans: readonly StallFeePlan[], today: string): StallFeePlan | null {
+  const valid = plans.filter(
+    (p) => (!p.validFrom || p.validFrom <= today) && (!p.validUntil || today < p.validUntil),
+  );
+  const pool = valid.length > 0 ? valid : plans;
+  return (
+    [...pool].sort((a, b) => (b.validFrom ?? '').localeCompare(a.validFrom ?? ''))[0] ?? null
+  );
+}
+
+function rentRange(plans: readonly StallFeePlan[], today: string) {
+  const p = latestPlan(plans, today);
+  const rent = p?.components.find((c) => c.component === 'rent' && c.amountMin != null);
+  return {
+    rentMin: rent?.amountMin ?? null,
+    rentMax: rent?.amountMax ?? null,
+    rentUnit: rent?.unit ?? null,
+  };
+}
+
+export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
+  const district = getDistrict(v.districtCode);
+  const countyCode = v.districtCode.slice(0, 5);
+  const county = getCounty(countyCode);
+  const today = now.toISOString().slice(0, 10);
+  const sessionTypes = Array.from(new Set(v.sessions.map((s) => s.sessionType)));
+  const goods = v.goods
+    .map((code) => GOODS_BY_CODE.get(code))
+    .filter((g): g is GoodsCategory => Boolean(g));
+  const openRecruitment = v.recruitments[0]?.status ?? null;
+  return {
+    id: v.id,
+    shortId: v.shortId,
+    name: v.name,
+    venueKind: v.venueKind,
+    status: 'published',
+    isDemo: true,
+    countyCode,
+    countyName: county?.name ?? '',
+    districtCode: v.districtCode,
+    districtName: district?.name ?? '',
+    address: v.address,
+    lng: v.lng,
+    lat: v.lat,
+    sessionTypes,
+    ...rentRange(v.feePlans, today),
+    recruitmentStatus: openRecruitment,
+    verificationLevel: v.verificationLevel,
+    verifiedAt: v.verifiedAt,
+    freshness: computeFreshness(v.verifiedAt, 'venue_core', now),
+    aliases: v.aliases,
+    description: v.description,
+    managerOrg: v.managerOrg,
+    websiteUrl: v.websiteUrl,
+    socialUrl: v.socialUrl,
+    locationMethod: v.locationMethod,
+    source: DEMO_SOURCE,
+    sessions: v.sessions,
+    feePlans: v.feePlans,
+    recruitments: v.recruitments,
+    goods,
+  };
+}
+
+export function toCard(d: VenueDetail): VenueCard {
+  return {
+    id: d.id,
+    shortId: d.shortId,
+    name: d.name,
+    venueKind: d.venueKind,
+    status: d.status,
+    isDemo: d.isDemo,
+    countyCode: d.countyCode,
+    countyName: d.countyName,
+    districtCode: d.districtCode,
+    districtName: d.districtName,
+    address: d.address,
+    lng: d.lng,
+    lat: d.lat,
+    sessionTypes: d.sessionTypes,
+    rentMin: d.rentMin,
+    rentMax: d.rentMax,
+    rentUnit: d.rentUnit,
+    recruitmentStatus: d.recruitmentStatus,
+    verificationLevel: d.verificationLevel,
+    verifiedAt: d.verifiedAt,
+    freshness: d.freshness,
+  };
+}
+
+function toPin(d: VenueDetail): VenuePin {
+  return {
+    id: d.id,
+    shortId: d.shortId,
+    name: d.name,
+    venueKind: d.venueKind,
+    lng: d.lng,
+    lat: d.lat,
+    sessionTypes: d.sessionTypes,
+  };
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(new RequestAbortedError());
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new RequestAbortedError());
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export class MockVenueRepository implements VenueRepository {
+  readonly mode = 'mock' as const;
+  private readonly latencyMs: number;
+  private readonly now: () => Date;
+  private readonly records: readonly DemoVenueRecord[];
+
+  constructor(opts: MockRepositoryOptions = {}) {
+    this.latencyMs = opts.latencyMs ?? 120;
+    this.now = opts.now ?? (() => new Date());
+    this.records = opts.venues ?? DEMO_VENUES;
+  }
+
+  private all(): VenueDetail[] {
+    const now = this.now();
+    return this.records.map((r) => buildDemoDetail(r, now)).filter((v) => v.status === 'published');
+  }
+
+  async listByDistrict(
+    districtCode: string,
+    sessionType?: SessionType,
+    opts?: RequestOptions,
+  ): Promise<VenueCard[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    return this.all()
+      .filter((v) => v.districtCode === districtCode)
+      .filter((v) => !sessionType || v.sessionTypes.includes(sessionType))
+      .map(toCard)
+      .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+  }
+
+  async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    const counts = new Map<string, number>();
+    for (const v of this.all()) counts.set(v.countyCode, (counts.get(v.countyCode) ?? 0) + 1);
+    return Array.from(counts, ([countyCode, venueCount]) => ({ countyCode, venueCount }));
+  }
+
+  async countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    const map = new Map<string, DistrictVenueCount>();
+    for (const v of this.all()) {
+      if (v.countyCode !== countyCode) continue;
+      const row = map.get(v.districtCode) ?? { districtCode: v.districtCode, total: 0, bySession: {} };
+      row.total += 1;
+      for (const t of v.sessionTypes) row.bySession[t] = (row.bySession[t] ?? 0) + 1;
+      map.set(v.districtCode, row);
+    }
+    return Array.from(map.values());
+  }
+
+  async getVenue(id: string, opts?: RequestOptions): Promise<VenueDetail | null> {
+    await sleep(this.latencyMs, opts?.signal);
+    return this.all().find((v) => v.id === id || v.shortId === id) ?? null;
+  }
+
+  async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    const needle = normalizeZh(q);
+    if (!needle) return [];
+    const results: SearchResult[] = [];
+    for (const v of this.all()) {
+      if (opts?.countyCode && v.countyCode !== opts.countyCode) continue;
+      const ranks = [v.name, ...v.aliases]
+        .map((s) => matchRank(normalizeZh(s), needle))
+        .filter((r) => r >= 0);
+      // 地址只算「包含」
+      if (matchRank(normalizeZh(v.address), needle) >= 0) ranks.push(2);
+      if (ranks.length === 0) continue;
+      results.push({
+        kind: 'venue',
+        id: v.id,
+        title: v.name,
+        subtitle: `${v.countyName}${v.districtName}`,
+        lng: v.lng,
+        lat: v.lat,
+        rank: Math.min(...ranks),
+        isDemo: v.isDemo,
+      });
+    }
+    return results
+      .sort((a, b) => a.rank - b.rank || a.title.length - b.title.length)
+      .slice(0, opts?.limit ?? 20);
+  }
+
+  async nearby(
+    lng: number,
+    lat: number,
+    radiusM: number,
+    opts?: NearbyOptions,
+  ): Promise<NearbyVenue[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    return this.all()
+      .map((v) => ({ ...toPin(v), distanceM: Math.round(haversineMeters(lng, lat, v.lng, v.lat)) }))
+      .filter((v) => v.distanceM <= radiusM)
+      .sort((a, b) => a.distanceM - b.distanceM)
+      .slice(0, opts?.limit ?? 50);
+  }
+
+  async inBBox(bbox: BBox, opts?: BBoxOptions): Promise<VenuePin[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    const types = opts?.sessionTypes;
+    return this.all()
+      .filter(
+        (v) =>
+          v.lng >= bbox.minLng && v.lng <= bbox.maxLng && v.lat >= bbox.minLat && v.lat <= bbox.maxLat,
+      )
+      .filter((v) => !types || types.length === 0 || v.sessionTypes.some((t) => types.includes(t)))
+      .slice(0, opts?.limit ?? 300)
+      .map(toPin);
+  }
+
+  async recentFeePlans(limit: number, opts?: RequestOptions): Promise<StallFeePlanSummary[]> {
+    await sleep(this.latencyMs, opts?.signal);
+    const rows: StallFeePlanSummary[] = [];
+    for (const v of this.all()) {
+      const recurrences = v.sessions.map((s) => s.recurrence);
+      for (const p of v.feePlans) {
+        const summary = summarizeFeePlan(p, recurrences);
+        const rent = summary.rentComponents[0];
+        rows.push({
+          planId: p.id,
+          venueId: v.id,
+          venueName: v.name,
+          isDemo: v.isDemo,
+          countyName: v.countyName,
+          districtName: v.districtName,
+          planLabel: p.planLabel,
+          rentMin: rent?.amountMin ?? null,
+          rentMax: rent?.amountMax ?? null,
+          rentUnit: rent?.unit ?? null,
+          hasDeposit: summary.deposits.length > 0,
+          hasCommission: summary.commissions.length > 0,
+          dailyEstimateMin: summary.dailyEstimate?.min ?? null,
+          dailyEstimateMax: summary.dailyEstimate?.max ?? null,
+          verifiedAt: p.verifiedAt,
+          verificationLevel: p.verificationLevel,
+        });
+      }
+    }
+    return rows
+      .filter((r) => r.verifiedAt)
+      .sort((a, b) => (b.verifiedAt ?? '').localeCompare(a.verifiedAt ?? ''))
+      .slice(0, limit);
+  }
+}

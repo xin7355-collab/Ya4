@@ -1,0 +1,262 @@
+/**
+ * 攤位費工具：金額區間格式化、單位標籤、方案摘要、每營業日估算。
+ *
+ * 原則：
+ * - 押金（deposit）與抽成（commission）一律分開列，不併入每日估算
+ * - 月租等長週期費用換算「每營業日」時，必須附上假設（每月營業日數從營業時段推算）
+ * - 電費按燈/按度計價，依用量而定，不併入估算，只在假設中提醒
+ */
+import { operatingDaysPerMonth } from '@/lib/schedule';
+import type {
+  FeeComponentKind,
+  FeeUnit,
+  Recurrence,
+  StallFeeComponent,
+  StallFeePlan,
+} from '@/types/domain';
+
+export const FEE_COMPONENT_LABEL: Readonly<Record<FeeComponentKind, string>> = {
+  rent: '攤位租金',
+  management: '管理費',
+  cleaning: '清潔費',
+  electricity: '電費',
+  water: '水費',
+  association_dues: '自治會費',
+  application: '報名費',
+  lottery: '抽籤費',
+  deposit: '押金／保證金',
+  commission: '營業額抽成',
+};
+
+/** 接在金額後面的單位，例：NT$800／日 */
+export const FEE_UNIT_SUFFIX: Readonly<Record<FeeUnit, string>> = {
+  per_operating_day: '／日',
+  per_calendar_day: '／曆日',
+  per_week: '／週',
+  per_month: '／月',
+  per_quarter: '／季',
+  per_year: '／年',
+  per_event: '／檔',
+  per_kwh: '／度',
+  per_lamp: '／燈',
+  one_time: '（一次）',
+};
+
+/** 單位完整說明（無障礙標籤、表格用） */
+export const FEE_UNIT_LABEL: Readonly<Record<FeeUnit, string>> = {
+  per_operating_day: '每營業日',
+  per_calendar_day: '每日曆日',
+  per_week: '每週',
+  per_month: '每月',
+  per_quarter: '每季',
+  per_year: '每年',
+  per_event: '每檔活動',
+  per_kwh: '每度電',
+  per_lamp: '每盞燈',
+  one_time: '一次性',
+};
+
+/** 千分位（不依賴 Intl，確保各執行環境一致） */
+export function formatThousands(n: number): string {
+  const rounded = Math.round(n);
+  const sign = rounded < 0 ? '-' : '';
+  return sign + String(Math.abs(rounded)).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+}
+
+/** 金額區間：「NT$800–1,200」；相同為「NT$800」；只有下限「NT$800 起」；只有上限「最高 NT$1,200」 */
+export function formatTwdRange(min: number | null | undefined, max: number | null | undefined): string {
+  const hasMin = min != null;
+  const hasMax = max != null;
+  if (!hasMin && !hasMax) return '未提供';
+  if (hasMin && hasMax) {
+    if (min === max) return `NT$${formatThousands(min)}`;
+    return `NT$${formatThousands(min)}–${formatThousands(max)}`;
+  }
+  if (hasMin) return `NT$${formatThousands(min)} 起`;
+  return `最高 NT$${formatThousands(max as number)}`;
+}
+
+/** 百分比區間：「5–8%」 */
+export function formatPctRange(min: number | null | undefined, max: number | null | undefined): string {
+  const f = (v: number) => String(Math.round(v * 100) / 100);
+  if (min == null && max == null) return '未提供';
+  if (min != null && max != null) return min === max ? `${f(min)}%` : `${f(min)}–${f(max)}%`;
+  if (min != null) return `${f(min)}% 起`;
+  return `最高 ${f(max as number)}%`;
+}
+
+/** 單一組成項目的金額文字：「NT$800–1,200／日」「營業額 5–8%」 */
+export function formatComponentAmount(c: StallFeeComponent): string {
+  if (c.pctMin != null || c.pctMax != null) {
+    return `營業額 ${formatPctRange(c.pctMin, c.pctMax)}`;
+  }
+  const range = formatTwdRange(c.amountMin, c.amountMax);
+  if (range === '未提供') return range;
+  return `${range}${FEE_UNIT_SUFFIX[c.unit]}`;
+}
+
+/** 列入「每營業日固定成本」估算的項目 */
+const RECURRING_KINDS: ReadonlySet<FeeComponentKind> = new Set([
+  'rent',
+  'management',
+  'cleaning',
+  'association_dues',
+  'water',
+]);
+
+export interface DailyEstimate {
+  min: number;
+  max: number;
+}
+
+export interface FeePlanSummary {
+  /** 攤位租金文字（主要顯示） */
+  rentText: string;
+  rentComponents: StallFeeComponent[];
+  /** 其他定期費用（管理費、清潔費、電費…） */
+  otherComponents: StallFeeComponent[];
+  /** 押金／保證金（另列） */
+  deposits: StallFeeComponent[];
+  /** 抽成（另列） */
+  commissions: StallFeeComponent[];
+  /** 一次性費用（報名費、抽籤費…） */
+  oneTimeFees: StallFeeComponent[];
+  /** 每營業日固定成本估算（新台幣元，四捨五入到 10 元）；無法估算為 null */
+  dailyEstimate: DailyEstimate | null;
+  /** 估算所用假設與注意事項（顯示在估算下方） */
+  assumptions: string[];
+}
+
+/** 把一筆費用換算為「每營業日」；無法換算回傳 null */
+export function perOperatingDay(
+  amount: number,
+  unit: FeeUnit,
+  daysPerMonth: number | null,
+): number | null {
+  switch (unit) {
+    case 'per_operating_day':
+      return amount;
+    case 'per_calendar_day':
+      // 每曆日都要付，平均到營業日
+      return daysPerMonth ? (amount * 30.4) / daysPerMonth : null;
+    case 'per_week':
+      return daysPerMonth ? amount / (daysPerMonth / (52 / 12)) : null;
+    case 'per_month':
+      return daysPerMonth ? amount / daysPerMonth : null;
+    case 'per_quarter':
+      return daysPerMonth ? amount / (daysPerMonth * 3) : null;
+    case 'per_year':
+      return daysPerMonth ? amount / (daysPerMonth * 12) : null;
+    default:
+      return null;
+  }
+}
+
+const roundTo10 = (n: number) => Math.round(n / 10) * 10;
+
+/**
+ * 方案摘要與每營業日估算。
+ * @param recurrences 場地所有營業時段的週期（用來推算每月營業日數）
+ */
+export function summarizeFeePlan(
+  plan: Pick<StallFeePlan, 'components'>,
+  recurrences: readonly Recurrence[],
+): FeePlanSummary {
+  const rentComponents = plan.components.filter((c) => c.component === 'rent');
+  const deposits = plan.components.filter((c) => c.component === 'deposit');
+  const commissions = plan.components.filter(
+    (c) => c.component === 'commission' || (c.pctMin != null || c.pctMax != null),
+  );
+  const oneTimeFees = plan.components.filter(
+    (c) =>
+      c.component !== 'deposit' &&
+      !commissions.includes(c) &&
+      (c.unit === 'one_time' || c.component === 'application' || c.component === 'lottery'),
+  );
+  const otherComponents = plan.components.filter(
+    (c) =>
+      c.component !== 'rent' &&
+      !deposits.includes(c) &&
+      !commissions.includes(c) &&
+      !oneTimeFees.includes(c),
+  );
+
+  const rentText =
+    rentComponents.length > 0
+      ? rentComponents.map(formatComponentAmount).join('；')
+      : '未提供';
+
+  const daysPerMonth = operatingDaysPerMonth(recurrences);
+  const assumptions: string[] = [];
+  let min = 0;
+  let max = 0;
+  let counted = 0;
+  let needsDays = false;
+  let blocked = false;
+
+  for (const c of plan.components) {
+    if (!RECURRING_KINDS.has(c.component)) continue;
+    if (c.amountMin == null && c.amountMax == null) continue;
+    const lo = c.amountMin ?? (c.amountMax as number);
+    const hi = c.amountMax ?? (c.amountMin as number);
+    if (c.unit !== 'per_operating_day') needsDays = true;
+    const loDay = perOperatingDay(lo, c.unit, daysPerMonth);
+    const hiDay = perOperatingDay(hi, c.unit, daysPerMonth);
+    if (loDay == null || hiDay == null) {
+      if (c.component === 'rent') blocked = true;
+      continue;
+    }
+    min += loDay;
+    max += hiDay;
+    counted += 1;
+  }
+
+  let dailyEstimate: DailyEstimate | null = null;
+  if (counted > 0 && !blocked) {
+    dailyEstimate = { min: roundTo10(min), max: roundTo10(max) };
+    if (needsDays && daysPerMonth) {
+      assumptions.push(
+        `以每月約 ${daysPerMonth} 個營業日估算（依營業時段推算，實際以管理單位排定為準）。`,
+      );
+    }
+    assumptions.push('估算含租金與管理、清潔等固定費用，四捨五入到 10 元。');
+  } else if (rentComponents.length > 0) {
+    assumptions.push(
+      daysPerMonth == null
+        ? '營業日不固定，無法換算每營業日成本。'
+        : '收費單位無法換算為每營業日（例如按檔計費）。',
+    );
+  }
+  if (plan.components.some((c) => c.component === 'electricity')) {
+    assumptions.push('電費依燈數或用電度數另計，未列入估算。');
+  }
+  if (deposits.length > 0) assumptions.push('押金／保證金另列，未列入每日成本。');
+  if (commissions.length > 0) assumptions.push('營業額抽成依實際營收計算，未列入估算。');
+
+  return {
+    rentText,
+    rentComponents,
+    otherComponents,
+    deposits,
+    commissions,
+    oneTimeFees,
+    dailyEstimate,
+    assumptions,
+  };
+}
+
+/** 估算文字：「約 NT$400–600／營業日」 */
+export function formatDailyEstimate(e: DailyEstimate | null): string {
+  if (!e) return '無法估算';
+  return `約 ${formatTwdRange(e.min, e.max)}／營業日`;
+}
+
+/** 卡片用的租金短文字 */
+export function formatRentShort(
+  min: number | null,
+  max: number | null,
+  unit: FeeUnit | null,
+): string | null {
+  if (min == null && max == null) return null;
+  return `${formatTwdRange(min, max)}${unit ? FEE_UNIT_SUFFIX[unit] : ''}`;
+}

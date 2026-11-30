@@ -1,0 +1,332 @@
+/**
+ * 領域型別（App 內部一律 camelCase）。
+ *
+ * 對應資料庫契約（docs/brief §3，snake_case）。轉換集中在
+ * `src/services/repositories/supabaseMappers.ts`，畫面與 hooks 只認得這裡的型別。
+ */
+import type { RegionKey } from '@/types/map';
+
+export type { RegionKey };
+
+/** ISO 星期：1 = 週一 … 7 = 週日 */
+export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+
+/** 場地類型（venues.venue_kind） */
+export type VenueKind =
+  | 'public_market'
+  | 'night_market'
+  | 'shopping_district'
+  | 'fair_ground'
+  | 'temple'
+  | 'tourist_spot'
+  | 'event_ground'
+  | 'other';
+
+/** 營業時段類型（venue_sessions.session_type）。區域頁分類磚以此為準，不看 venue_kind。 */
+export type SessionType =
+  | 'morning_market'
+  | 'evening_market'
+  | 'night_market'
+  | 'weekend_fair'
+  | 'temple_fair'
+  | 'daytime_market'
+  | 'other';
+
+export type VenueStatus =
+  | 'draft'
+  | 'published'
+  | 'temporarily_closed'
+  | 'permanently_closed'
+  | 'merged';
+
+export type LocationMethod = 'pin' | 'import' | 'geocode' | 'gps' | 'district_centroid';
+
+/** 可信度等級（verification_level） */
+export type VerificationLevel =
+  | 'official_confirmed'
+  | 'staff_verified'
+  | 'community_reported'
+  | 'unverified';
+
+/** 時效（由 verified_at 與 freshness_policies 計算，不存欄位） */
+export type Freshness = 'fresh' | 'aging' | 'stale' | 'historical';
+
+/** freshness_policies.fact_type */
+export type FreshnessFactType = 'venue_core' | 'venue_session' | 'stall_fee' | 'recruitment';
+
+/** 前端顯示的四種可信度標籤 */
+export type CredibilityLabel = 'official' | 'recent' | 'unverified' | 'outdated';
+
+/**
+ * 營業週期（venue_sessions.recurrence jsonb）。
+ * DB 格式：{"kind":"weekly","byday":[1..7]}、{"kind":"daily","except_byday":[1]}、
+ * {"kind":"lunar_monthly","days":[1,15]}、{"kind":"irregular","note":"..."}
+ */
+export type Recurrence =
+  | { kind: 'weekly'; byday: IsoWeekday[] }
+  | { kind: 'daily'; exceptByday?: IsoWeekday[] }
+  | { kind: 'lunar_monthly'; days: number[] }
+  | { kind: 'irregular'; note?: string };
+
+export type SourceKind =
+  | 'gov_open_data'
+  | 'official_site'
+  | 'official_social'
+  | 'organizer_notice'
+  | 'news'
+  | 'field_visit'
+  | 'phone_call'
+  | 'user_submission'
+  | 'partner'
+  | 'other';
+
+export type SourceLicense =
+  | 'ogdl_tw_v1'
+  | 'cc_by'
+  | 'permission_granted'
+  | 'fact_only'
+  | 'unknown';
+
+export interface DataSourceRef {
+  id: string;
+  kind: SourceKind;
+  title: string;
+  publisher: string | null;
+  url: string | null;
+  license: SourceLicense;
+  attributionText: string | null;
+  /** ISO 日期時間 */
+  retrievedAt: string | null;
+}
+
+/** 營業時段 */
+export interface VenueSession {
+  id: string;
+  sessionType: SessionType;
+  recurrence: Recurrence;
+  /** 'HH:MM'（台灣當地時間） */
+  opensAt: string | null;
+  /** 'HH:MM'（台灣當地時間） */
+  closesAt: string | null;
+  /** 收攤時間是否在隔天（跨午夜） */
+  closesNextDay: boolean;
+  /** 有效期間（含），'YYYY-MM-DD'；null 表示不限 */
+  validFrom: string | null;
+  /** 有效期間（不含），'YYYY-MM-DD'；null 表示不限 */
+  validUntil: string | null;
+  note: string | null;
+  verificationLevel: VerificationLevel;
+  verifiedAt: string | null;
+}
+
+// ---------- 攤位費 ----------
+
+export type FeeComponentKind =
+  | 'rent'
+  | 'management'
+  | 'cleaning'
+  | 'electricity'
+  | 'water'
+  | 'association_dues'
+  | 'application'
+  | 'lottery'
+  | 'deposit'
+  | 'commission';
+
+export type FeeUnit =
+  | 'per_operating_day'
+  | 'per_calendar_day'
+  | 'per_week'
+  | 'per_month'
+  | 'per_quarter'
+  | 'per_year'
+  | 'per_event'
+  | 'per_kwh'
+  | 'per_lamp'
+  | 'one_time';
+
+export type GoodsScope = 'any' | 'food' | 'non_food' | 'drink' | 'other';
+
+/** 攤位費組成項目：金額（新台幣元，整數）與百分比擇一 */
+export interface StallFeeComponent {
+  id: string;
+  component: FeeComponentKind;
+  amountMin: number | null;
+  amountMax: number | null;
+  pctMin: number | null;
+  pctMax: number | null;
+  unit: FeeUnit;
+  refundable: boolean;
+  note: string | null;
+}
+
+export interface StallFeePlan {
+  id: string;
+  venueId: string;
+  planLabel: string;
+  locationTier: string;
+  goodsScope: GoodsScope;
+  stallWidthM: number | null;
+  stallDepthM: number | null;
+  sizeNote: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  /** 'YYYY-MM-DD' */
+  observedAt: string | null;
+  verifiedAt: string | null;
+  verificationLevel: VerificationLevel;
+  source: DataSourceRef | null;
+  note: string | null;
+  components: StallFeeComponent[];
+}
+
+/** v_stall_fee_plan_summary 的一列（探索頁「最近確認的攤位費」用） */
+export interface StallFeePlanSummary {
+  planId: string;
+  venueId: string;
+  venueName: string;
+  isDemo: boolean;
+  countyName: string | null;
+  districtName: string | null;
+  planLabel: string;
+  rentMin: number | null;
+  rentMax: number | null;
+  rentUnit: FeeUnit | null;
+  hasDeposit: boolean;
+  hasCommission: boolean;
+  dailyEstimateMin: number | null;
+  dailyEstimateMax: number | null;
+  verifiedAt: string | null;
+  verificationLevel: VerificationLevel;
+}
+
+// ---------- 招商 ----------
+
+export type RecruitmentStatus = 'not_announced' | 'open' | 'closed' | 'full' | 'always_open';
+export type ApplyMethod = 'online_form' | 'phone' | 'onsite' | 'email' | 'line' | 'other';
+export type SelectionMethod = 'first_come' | 'lottery' | 'tender' | 'invitation' | 'review';
+
+export interface Recruitment {
+  id: string;
+  venueId: string;
+  status: RecruitmentStatus;
+  /** 報名期間（含），'YYYY-MM-DD' */
+  applyFrom: string | null;
+  /** 報名期間（不含），'YYYY-MM-DD' */
+  applyUntil: string | null;
+  applyMethod: ApplyMethod | null;
+  applyUrl: string | null;
+  selection: SelectionMethod | null;
+  quota: number | null;
+  goodsRestrictions: string | null;
+  foodSafetyReq: string | null;
+  requiredDocuments: string[];
+  contactNote: string | null;
+  verificationLevel: VerificationLevel;
+  verifiedAt: string | null;
+}
+
+// ---------- 分類 ----------
+
+export interface GoodsCategory {
+  code: string;
+  parentCode: string | null;
+  name: string;
+  /** lucide 圖示名稱 */
+  icon: string | null;
+  sortOrder: number;
+}
+
+// ---------- 場地 ----------
+
+/** 清單卡片（對應 v_venue_cards） */
+export interface VenueCard {
+  id: string;
+  shortId: string | null;
+  name: string;
+  venueKind: VenueKind;
+  status: VenueStatus;
+  isDemo: boolean;
+  countyCode: string;
+  countyName: string;
+  districtCode: string;
+  districtName: string;
+  address: string | null;
+  lng: number;
+  lat: number;
+  sessionTypes: SessionType[];
+  /** 最新有效方案的攤位租金區間（新台幣元） */
+  rentMin: number | null;
+  rentMax: number | null;
+  rentUnit: FeeUnit | null;
+  recruitmentStatus: RecruitmentStatus | null;
+  verificationLevel: VerificationLevel;
+  verifiedAt: string | null;
+  freshness: Freshness;
+}
+
+export interface VenueDetail extends VenueCard {
+  aliases: string[];
+  description: string | null;
+  managerOrg: string | null;
+  websiteUrl: string | null;
+  socialUrl: string | null;
+  locationMethod: LocationMethod;
+  source: DataSourceRef | null;
+  sessions: VenueSession[];
+  feePlans: StallFeePlan[];
+  recruitments: Recruitment[];
+  goods: GoodsCategory[];
+}
+
+/** 地圖標記（venues_in_bbox） */
+export interface VenuePin {
+  id: string;
+  shortId: string | null;
+  name: string;
+  venueKind: VenueKind;
+  lng: number;
+  lat: number;
+  sessionTypes: SessionType[];
+}
+
+/** venues_nearby 的結果 */
+export interface NearbyVenue extends VenuePin {
+  distanceM: number;
+}
+
+export interface BBox {
+  minLng: number;
+  minLat: number;
+  maxLng: number;
+  maxLat: number;
+}
+
+export interface CountyVenueCount {
+  countyCode: string;
+  venueCount: number;
+}
+
+/** 每個鄉鎮市區的場地數：total 為不重複場地數；bySession 為各時段類型的場地數 */
+export interface DistrictVenueCount {
+  districtCode: string;
+  total: number;
+  bySession: Partial<Record<SessionType, number>>;
+}
+
+export type SearchResultKind = 'county' | 'district' | 'venue';
+
+export interface SearchResult {
+  kind: SearchResultKind;
+  /** 縣市/鄉鎮市區代碼或場地 uuid */
+  id: string;
+  title: string;
+  subtitle: string | null;
+  lng: number | null;
+  lat: number | null;
+  /** 排序：0 完全符合、1 前綴、2 包含（越小越前） */
+  rank: number;
+  isDemo?: boolean;
+}
+
+export type DataMode = 'mock' | 'supabase';

@@ -1,0 +1,110 @@
+/**
+ * 資料時效計算（與 DB freshness_policies 相同門檻；時效不存欄位，一律即時計算）。
+ *
+ * 以「距上次確認（verified_at）的天數」對照政策的三個門檻：
+ *   天數 < staleAfter                 → fresh（近期確認）
+ *   staleAfter ≤ 天數 < alertAfter     → aging（開始老化，後台提醒重新確認）
+ *   alertAfter ≤ 天數 < historicalAfter → stale（資料可能過時）
+ *   天數 ≥ historicalAfter 或從未確認    → historical（僅供參考的歷史資料）
+ */
+import type {
+  CredibilityLabel,
+  Freshness,
+  FreshnessFactType,
+  VerificationLevel,
+} from '@/types/domain';
+
+export interface FreshnessPolicy {
+  staleAfterDays: number;
+  alertAfterDays: number;
+  historicalAfterDays: number;
+}
+
+/** 與 supabase/seed/02_reference_data.sql 的 freshness_policies 一致 */
+export const FRESHNESS_POLICIES: Readonly<Record<FreshnessFactType, FreshnessPolicy>> = {
+  venue_core: { staleAfterDays: 365, alertAfterDays: 730, historicalAfterDays: 1095 },
+  venue_session: { staleAfterDays: 90, alertAfterDays: 180, historicalAfterDays: 365 },
+  stall_fee: { staleAfterDays: 30, alertAfterDays: 90, historicalAfterDays: 180 },
+  recruitment: { staleAfterDays: 14, alertAfterDays: 30, historicalAfterDays: 90 },
+};
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** 兩個時間點相差的天數（無條件捨去；未來日期視為 0 天） */
+export function daysSince(verifiedAt: string | Date, now: Date = new Date()): number {
+  const t = typeof verifiedAt === 'string' ? Date.parse(verifiedAt) : verifiedAt.getTime();
+  if (Number.isNaN(t)) return Number.POSITIVE_INFINITY;
+  return Math.max(0, Math.floor((now.getTime() - t) / DAY_MS));
+}
+
+export function computeFreshness(
+  verifiedAt: string | Date | null | undefined,
+  policy: FreshnessPolicy | FreshnessFactType,
+  now: Date = new Date(),
+): Freshness {
+  const p = typeof policy === 'string' ? FRESHNESS_POLICIES[policy] : policy;
+  if (verifiedAt == null) return 'historical';
+  const days = daysSince(verifiedAt, now);
+  if (!Number.isFinite(days)) return 'historical';
+  if (days < p.staleAfterDays) return 'fresh';
+  if (days < p.alertAfterDays) return 'aging';
+  if (days < p.historicalAfterDays) return 'stale';
+  return 'historical';
+}
+
+/**
+ * 前端四種標籤：官方確認／近期確認／待驗證／資料可能過時。
+ * - 時效 stale/historical 一律「資料可能過時」（即使曾經官方確認）
+ * - official_confirmed → 官方確認
+ * - staff_verified → 近期確認
+ * - community_reported / unverified → 待驗證
+ */
+export function credibilityLabel(
+  level: VerificationLevel,
+  freshness: Freshness,
+): CredibilityLabel {
+  if (freshness === 'stale' || freshness === 'historical') return 'outdated';
+  if (level === 'official_confirmed') return 'official';
+  if (level === 'staff_verified') return 'recent';
+  return 'unverified';
+}
+
+export const CREDIBILITY_TEXT: Readonly<Record<CredibilityLabel, string>> = {
+  official: '官方確認',
+  recent: '近期確認',
+  unverified: '待驗證',
+  outdated: '資料可能過時',
+};
+
+export const FRESHNESS_TEXT: Readonly<Record<Freshness, string>> = {
+  fresh: '近期確認',
+  aging: '有一段時間未確認',
+  stale: '資料可能過時',
+  historical: '歷史資料，僅供參考',
+};
+
+/** 「3 天前確認」「約 2 個月前確認」等相對時間 */
+export function formatVerifiedAgo(
+  verifiedAt: string | null | undefined,
+  now: Date = new Date(),
+): string {
+  if (!verifiedAt) return '尚未確認';
+  const days = daysSince(verifiedAt, now);
+  if (!Number.isFinite(days)) return '尚未確認';
+  if (days === 0) return '今天確認';
+  if (days < 30) return `${days} 天前確認`;
+  if (days < 365) return `約 ${Math.floor(days / 30)} 個月前確認`;
+  return `約 ${Math.floor(days / 365)} 年前確認`;
+}
+
+/** 'YYYY-MM-DD'（台灣時間） */
+export function formatDateTw(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return iso;
+  const d = new Date(t + 8 * 60 * 60 * 1000);
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}

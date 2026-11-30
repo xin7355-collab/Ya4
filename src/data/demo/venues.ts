@@ -1,0 +1,714 @@
+/**
+ * 【示意】臺中市試點資料（虛構，僅供介面展示；上線前清除）。
+ *
+ * - 名稱一律以「【示意】」開頭、isDemo = true，UI 顯示「示意」徽章
+ * - 座標為各區中心附近的小位移，不代表真實地點
+ * - 涵蓋：同一公有市場同時有早市與黃昏市場、跨午夜夜市、月租/日租/季租/按檔、
+ *   押金、電費按燈、抽成、招商（招商中/額滿/未公告/常態）、新鮮與過時的確認日期
+ */
+import type {
+  DataSourceRef,
+  FeeComponentKind,
+  FeeUnit,
+  GoodsScope,
+  IsoWeekday,
+  LocationMethod,
+  Recruitment,
+  Recurrence,
+  SessionType,
+  StallFeeComponent,
+  StallFeePlan,
+  VenueKind,
+  VenueSession,
+  VerificationLevel,
+} from '@/types/domain';
+
+export const DEMO_SOURCE: DataSourceRef = {
+  id: '00000000-0000-4000-8000-000000000001',
+  kind: 'other',
+  title: '示意資料（非真實）',
+  publisher: '攤販人生',
+  url: null,
+  license: 'unknown',
+  attributionText: '示意資料，僅供介面展示',
+  retrievedAt: '2026-11-01T00:00:00+08:00',
+};
+
+/** 示意場地的原始紀錄（縣市/區名稱由 Mock repository 依代碼從地圖資產補上） */
+export interface DemoVenueRecord {
+  id: string;
+  shortId: string;
+  name: string;
+  aliases: string[];
+  venueKind: VenueKind;
+  districtCode: string;
+  address: string;
+  lng: number;
+  lat: number;
+  locationMethod: LocationMethod;
+  description: string;
+  managerOrg: string | null;
+  websiteUrl: string | null;
+  socialUrl: string | null;
+  verificationLevel: VerificationLevel;
+  verifiedAt: string | null;
+  sessions: VenueSession[];
+  feePlans: StallFeePlan[];
+  recruitments: Recruitment[];
+  goods: string[];
+}
+
+// ---------- 小工具：讓下方資料好讀 ----------
+
+let seq = 0;
+const uid = (prefix: string) => {
+  seq += 1;
+  return `${prefix}-${String(seq).padStart(4, '0')}`;
+};
+
+const weekly = (...byday: IsoWeekday[]): Recurrence => ({ kind: 'weekly', byday });
+const daily = (...exceptByday: IsoWeekday[]): Recurrence => ({ kind: 'daily', exceptByday });
+const lunar = (...days: number[]): Recurrence => ({ kind: 'lunar_monthly', days });
+
+function session(
+  sessionType: SessionType,
+  recurrence: Recurrence,
+  opensAt: string,
+  closesAt: string,
+  extra: Partial<VenueSession> = {},
+): VenueSession {
+  return {
+    id: uid('ses'),
+    sessionType,
+    recurrence,
+    opensAt,
+    closesAt,
+    closesNextDay: false,
+    validFrom: null,
+    validUntil: null,
+    note: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-11-15T10:00:00+08:00',
+    ...extra,
+  };
+}
+
+function money(
+  component: FeeComponentKind,
+  amountMin: number,
+  amountMax: number | null,
+  unit: FeeUnit,
+  extra: Partial<StallFeeComponent> = {},
+): StallFeeComponent {
+  return {
+    id: uid('fee'),
+    component,
+    amountMin,
+    amountMax: amountMax ?? amountMin,
+    pctMin: null,
+    pctMax: null,
+    unit,
+    refundable: component === 'deposit',
+    note: null,
+    ...extra,
+  };
+}
+
+function pct(pctMin: number, pctMax: number, note: string | null = null): StallFeeComponent {
+  return {
+    id: uid('fee'),
+    component: 'commission',
+    amountMin: null,
+    amountMax: null,
+    pctMin,
+    pctMax,
+    unit: 'per_month',
+    refundable: false,
+    note,
+  };
+}
+
+function plan(
+  venueId: string,
+  planLabel: string,
+  components: StallFeeComponent[],
+  extra: Partial<StallFeePlan> & { goodsScope?: GoodsScope } = {},
+): StallFeePlan {
+  return {
+    id: uid('plan'),
+    venueId,
+    planLabel,
+    locationTier: 'standard',
+    goodsScope: 'any',
+    stallWidthM: null,
+    stallDepthM: null,
+    sizeNote: null,
+    validFrom: '2026-01-01',
+    validUntil: null,
+    observedAt: null,
+    verifiedAt: '2026-11-20T10:00:00+08:00',
+    verificationLevel: 'staff_verified',
+    source: DEMO_SOURCE,
+    note: null,
+    components,
+    ...extra,
+  };
+}
+
+function recruitment(venueId: string, r: Partial<Recruitment> & Pick<Recruitment, 'status'>): Recruitment {
+  return {
+    id: uid('rec'),
+    venueId,
+    applyFrom: null,
+    applyUntil: null,
+    applyMethod: null,
+    applyUrl: null,
+    selection: null,
+    quota: null,
+    goodsRestrictions: null,
+    foodSafetyReq: null,
+    requiredDocuments: [],
+    contactNote: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-11-20T10:00:00+08:00',
+    ...r,
+  };
+}
+
+const V = {
+  eastMarket: '7b1c4a10-0001-4000-8000-000000000001',
+  northNight: '7b1c4a10-0002-4000-8000-000000000002',
+  xitunFair: '7b1c4a10-0003-4000-8000-000000000003',
+  nantunEvening: '7b1c4a10-0004-4000-8000-000000000004',
+  fengyuanDistrict: '7b1c4a10-0005-4000-8000-000000000005',
+  dajiaTemple: '7b1c4a10-0006-4000-8000-000000000006',
+  taipingMorning: '7b1c4a10-0007-4000-8000-000000000007',
+  daliNight: '7b1c4a10-0008-4000-8000-000000000008',
+  shaluEvening: '7b1c4a10-0009-4000-8000-000000000009',
+  centralCraft: '7b1c4a10-0010-4000-8000-000000000010',
+  wufengMarket: '7b1c4a10-0011-4000-8000-000000000011',
+  beitunNight: '7b1c4a10-0012-4000-8000-000000000012',
+  eastFarmers: '7b1c4a10-0013-4000-8000-000000000013',
+} as const;
+
+const DEMO_MANAGER = '【示意】市場管理委員會';
+
+export const DEMO_VENUES: readonly DemoVenueRecord[] = [
+  {
+    id: V.eastMarket,
+    shortId: 'tc-e01',
+    name: '【示意】東區公有零售市場',
+    aliases: ['東區市場'],
+    venueKind: 'public_market',
+    districtCode: '66000020',
+    address: '臺中市東區示意路 100 號',
+    lng: 120.6982,
+    lat: 24.1381,
+    locationMethod: 'pin',
+    description: '同一棟市場早上是早市、傍晚是黃昏市場，兩個時段的攤位分開出租。',
+    managerOrg: DEMO_MANAGER,
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'official_confirmed',
+    verifiedAt: '2026-11-20T10:00:00+08:00',
+    sessions: [
+      session('morning_market', daily(1), '06:00', '12:00', { verificationLevel: 'official_confirmed' }),
+      session('evening_market', daily(1), '15:30', '19:00', {
+        verificationLevel: 'official_confirmed',
+        note: '週一全日休市',
+      }),
+    ],
+    feePlans: [
+      plan(
+        V.eastMarket,
+        '早市固定攤位',
+        [
+          money('rent', 4500, 6000, 'per_month', { note: '依攤位位置不同' }),
+          money('management', 500, 500, 'per_month'),
+          money('electricity', 30, 30, 'per_lamp', { note: '每燈每營業日' }),
+          money('deposit', 10000, 10000, 'one_time', { note: '退租時無息退還' }),
+        ],
+        { stallWidthM: 2, stallDepthM: 1.5, verificationLevel: 'official_confirmed' },
+      ),
+      plan(
+        V.eastMarket,
+        '黃昏市場臨時攤',
+        [money('rent', 300, 400, 'per_operating_day'), money('cleaning', 50, 50, 'per_operating_day')],
+        { goodsScope: 'food', verificationLevel: 'official_confirmed' },
+      ),
+    ],
+    recruitments: [
+      recruitment(V.eastMarket, {
+        status: 'open',
+        applyFrom: '2026-11-15',
+        applyUntil: '2026-12-31',
+        applyMethod: 'onsite',
+        selection: 'lottery',
+        quota: 6,
+        goodsRestrictions: '黃昏市場優先熟食、蔬果',
+        foodSafetyReq: '熟食攤需備妥食品業者登錄字號',
+        requiredDocuments: ['身分證影本', '食品業者登錄字號（熟食）'],
+        contactNote: '洽市場管理委員會辦公室',
+        verificationLevel: 'official_confirmed',
+      }),
+    ],
+    goods: ['produce', 'staple', 'snack', 'daily_goods'],
+  },
+  {
+    id: V.eastFarmers,
+    shortId: 'tc-e02',
+    name: '【示意】東區假日農夫市集',
+    aliases: ['東區農夫市集'],
+    venueKind: 'fair_ground',
+    districtCode: '66000020',
+    address: '臺中市東區示意公園旁廣場',
+    lng: 120.6948,
+    lat: 24.1352,
+    locationMethod: 'pin',
+    description: '小農與手作攤為主的週六上午市集。',
+    managerOrg: '【示意】農夫市集籌備會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-11-02T10:00:00+08:00',
+    sessions: [session('weekend_fair', weekly(6), '08:00', '12:00')],
+    feePlans: [
+      plan(V.eastFarmers, '小農攤', [money('rent', 350, 350, 'per_operating_day')], {
+        goodsScope: 'other',
+        stallWidthM: 2,
+        stallDepthM: 2,
+        sizeNote: '自備帳篷',
+      }),
+    ],
+    recruitments: [
+      recruitment(V.eastFarmers, {
+        status: 'always_open',
+        applyMethod: 'online_form',
+        selection: 'review',
+        goodsRestrictions: '限自產農產品與手作商品',
+      }),
+    ],
+    goods: ['produce', 'flowers', 'handmade'],
+  },
+  {
+    id: V.northNight,
+    shortId: 'tc-n01',
+    name: '【示意】北區學區夜市',
+    aliases: ['北區夜市'],
+    venueKind: 'night_market',
+    districtCode: '66000050',
+    address: '臺中市北區示意街一段',
+    lng: 120.6815,
+    lat: 24.1601,
+    locationMethod: 'pin',
+    description: '學生客群為主，營業到午夜過後。',
+    managerOrg: '【示意】夜市自治會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-09-30T10:00:00+08:00',
+    sessions: [
+      session('night_market', daily(), '17:00', '01:00', {
+        closesNextDay: true,
+        verifiedAt: '2026-09-30T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(
+        V.northNight,
+        '一般攤位',
+        [
+          money('rent', 800, 1200, 'per_operating_day', { note: '主街較高' }),
+          money('cleaning', 100, 100, 'per_operating_day'),
+          money('electricity', 50, 50, 'per_lamp', { note: '每燈每晚' }),
+          money('association_dues', 1000, 1000, 'per_month'),
+          money('deposit', 20000, 20000, 'one_time'),
+        ],
+        { verifiedAt: '2026-10-01T10:00:00+08:00', stallWidthM: 2.5, stallDepthM: 2 },
+      ),
+    ],
+    recruitments: [
+      recruitment(V.northNight, {
+        status: 'full',
+        selection: 'first_come',
+        contactNote: '候補登記請洽自治會',
+        verifiedAt: '2026-10-01T10:00:00+08:00',
+      }),
+    ],
+    goods: ['fried', 'grill', 'snack', 'tea', 'games'],
+  },
+  {
+    id: V.xitunFair,
+    shortId: 'tc-x01',
+    name: '【示意】西屯假日創意市集',
+    aliases: ['西屯創意市集'],
+    venueKind: 'fair_ground',
+    districtCode: '66000060',
+    address: '臺中市西屯區示意大道二段廣場',
+    lng: 120.6282,
+    lat: 24.1818,
+    locationMethod: 'pin',
+    description: '週末文創市集，每月報名、抽籤分配攤位。',
+    managerOrg: '【示意】文創市集主辦單位',
+    websiteUrl: 'https://example.com/demo-market',
+    socialUrl: null,
+    verificationLevel: 'official_confirmed',
+    verifiedAt: '2026-11-25T10:00:00+08:00',
+    sessions: [
+      session('weekend_fair', weekly(6, 7), '14:00', '21:00', {
+        verificationLevel: 'official_confirmed',
+        verifiedAt: '2026-11-25T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(
+        V.xitunFair,
+        '標準攤位（2×2 公尺）',
+        [
+          money('rent', 600, 600, 'per_operating_day'),
+          money('application', 200, 200, 'one_time', { note: '每月報名一次' }),
+          pct(5, 8, '依當日營業額'),
+        ],
+        {
+          goodsScope: 'non_food',
+          stallWidthM: 2,
+          stallDepthM: 2,
+          verificationLevel: 'official_confirmed',
+          verifiedAt: '2026-11-25T10:00:00+08:00',
+        },
+      ),
+    ],
+    recruitments: [
+      recruitment(V.xitunFair, {
+        status: 'open',
+        applyFrom: '2026-11-20',
+        applyUntil: '2026-12-10',
+        applyMethod: 'online_form',
+        applyUrl: 'https://example.com/demo-apply',
+        selection: 'lottery',
+        quota: 40,
+        goodsRestrictions: '不收食品攤',
+        requiredDocuments: ['商品照片 3 張'],
+        verificationLevel: 'official_confirmed',
+        verifiedAt: '2026-11-25T10:00:00+08:00',
+      }),
+    ],
+    goods: ['creative', 'handmade', 'accessories'],
+  },
+  {
+    id: V.nantunEvening,
+    shortId: 'tc-s01',
+    name: '【示意】南屯黃昏市場',
+    aliases: [],
+    venueKind: 'public_market',
+    districtCode: '66000070',
+    address: '臺中市南屯區示意路 50 號',
+    lng: 120.6195,
+    lat: 24.1402,
+    locationMethod: 'pin',
+    description: '社區型黃昏市場。攤位費資料已超過半年未確認。',
+    managerOrg: null,
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'community_reported',
+    verifiedAt: '2025-12-01T10:00:00+08:00',
+    sessions: [
+      session('evening_market', daily(7), '15:00', '19:30', {
+        verificationLevel: 'community_reported',
+        verifiedAt: '2025-12-01T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(V.nantunEvening, '固定攤', [money('rent', 3000, 3000, 'per_month')], {
+        verificationLevel: 'community_reported',
+        verifiedAt: '2025-12-01T10:00:00+08:00',
+        observedAt: '2025-11-28',
+      }),
+    ],
+    recruitments: [],
+    goods: ['produce', 'snack'],
+  },
+  {
+    id: V.fengyuanDistrict,
+    shortId: 'tc-f01',
+    name: '【示意】豐原廟東商圈',
+    aliases: ['廟東商圈'],
+    venueKind: 'shopping_district',
+    districtCode: '66000090',
+    address: '臺中市豐原區示意街',
+    lng: 120.7388,
+    lat: 24.2512,
+    locationMethod: 'pin',
+    description: '商圈騎樓攤位，抽成制。資料已超過一年未確認。',
+    managerOrg: '【示意】商圈發展協會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'unverified',
+    verifiedAt: '2024-05-01T10:00:00+08:00',
+    sessions: [
+      session('daytime_market', daily(), '10:00', '22:00', {
+        verificationLevel: 'unverified',
+        verifiedAt: '2024-05-01T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(
+        V.fengyuanDistrict,
+        '騎樓攤位',
+        [money('management', 2000, 2000, 'per_month'), pct(10, 15)],
+        { verificationLevel: 'unverified', verifiedAt: '2024-05-01T10:00:00+08:00' },
+      ),
+    ],
+    recruitments: [
+      recruitment(V.fengyuanDistrict, {
+        status: 'not_announced',
+        verificationLevel: 'unverified',
+        verifiedAt: '2024-05-01T10:00:00+08:00',
+      }),
+    ],
+    goods: ['snack', 'dessert', 'tea'],
+  },
+  {
+    id: V.dajiaTemple,
+    shortId: 'tc-d01',
+    name: '【示意】大甲宮前廟會市集',
+    aliases: [],
+    venueKind: 'temple',
+    districtCode: '66000110',
+    address: '臺中市大甲區示意路宮前廣場',
+    lng: 120.6252,
+    lat: 24.3462,
+    locationMethod: 'pin',
+    description: '農曆初一、十五在廟前廣場擺攤，按檔收費。',
+    managerOrg: '【示意】宮廟管理委員會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-08-15T10:00:00+08:00',
+    sessions: [
+      session('temple_fair', lunar(1, 15), '08:00', '17:00', { verifiedAt: '2026-08-15T10:00:00+08:00' }),
+    ],
+    feePlans: [
+      plan(V.dajiaTemple, '廟埕攤位', [money('rent', 1500, 1500, 'per_event')], {
+        verifiedAt: '2026-08-15T10:00:00+08:00',
+      }),
+    ],
+    recruitments: [
+      recruitment(V.dajiaTemple, {
+        status: 'not_announced',
+        contactNote: '大型慶典前約一個月公告',
+        verifiedAt: '2026-08-15T10:00:00+08:00',
+      }),
+    ],
+    goods: ['snack', 'games', 'other'],
+  },
+  {
+    id: V.taipingMorning,
+    shortId: 'tc-t01',
+    name: '【示意】太平早市',
+    aliases: [],
+    venueKind: 'public_market',
+    districtCode: '66000270',
+    address: '臺中市太平區示意路 8 號',
+    lng: 120.7709,
+    lat: 24.1265,
+    locationMethod: 'pin',
+    description: '週二至週日的清晨早市。',
+    managerOrg: DEMO_MANAGER,
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-11-10T10:00:00+08:00',
+    sessions: [session('morning_market', weekly(2, 3, 4, 5, 6, 7), '05:30', '11:30')],
+    feePlans: [
+      plan(V.taipingMorning, '週租攤位', [money('rent', 1200, 1500, 'per_week')], {
+        verifiedAt: '2026-11-10T10:00:00+08:00',
+      }),
+    ],
+    recruitments: [],
+    goods: ['produce', 'staple'],
+  },
+  {
+    id: V.daliNight,
+    shortId: 'tc-l01',
+    name: '【示意】大里週三週六夜市',
+    aliases: ['大里夜市'],
+    venueKind: 'night_market',
+    districtCode: '66000280',
+    address: '臺中市大里區示意路空地（夜市專用區）',
+    lng: 120.6942,
+    lat: 24.0982,
+    locationMethod: 'pin',
+    description: '每週三、六營業的流動夜市。',
+    managerOrg: '【示意】夜市主辦單位',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-11-18T10:00:00+08:00',
+    sessions: [
+      session('night_market', weekly(3, 6), '17:30', '00:30', {
+        closesNextDay: true,
+        verifiedAt: '2026-11-18T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(
+        V.daliNight,
+        '一般攤位',
+        [money('rent', 700, 900, 'per_operating_day'), money('deposit', 5000, 5000, 'one_time')],
+        { verifiedAt: '2026-11-18T10:00:00+08:00' },
+      ),
+    ],
+    recruitments: [
+      recruitment(V.daliNight, {
+        status: 'open',
+        applyMethod: 'phone',
+        selection: 'first_come',
+        quota: 10,
+        contactNote: '電話洽主辦單位',
+        verifiedAt: '2026-11-18T10:00:00+08:00',
+      }),
+    ],
+    goods: ['fried', 'grill', 'games', 'clothing'],
+  },
+  {
+    id: V.shaluEvening,
+    shortId: 'tc-h01',
+    name: '【示意】沙鹿黃昏市場',
+    aliases: [],
+    venueKind: 'public_market',
+    districtCode: '66000130',
+    address: '臺中市沙鹿區示意路 20 號',
+    lng: 120.5851,
+    lat: 24.2351,
+    locationMethod: 'pin',
+    description: '每日傍晚營業。',
+    managerOrg: DEMO_MANAGER,
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-10-20T10:00:00+08:00',
+    sessions: [session('evening_market', daily(), '16:00', '20:00', { verifiedAt: '2026-10-20T10:00:00+08:00' })],
+    feePlans: [
+      plan(
+        V.shaluEvening,
+        '固定攤',
+        [money('rent', 2500, 3500, 'per_month'), money('cleaning', 300, 300, 'per_month')],
+        { verifiedAt: '2026-10-20T10:00:00+08:00' },
+      ),
+    ],
+    recruitments: [],
+    goods: ['produce', 'snack', 'staple'],
+  },
+  {
+    id: V.centralCraft,
+    shortId: 'tc-c01',
+    name: '【示意】中區綠川文創市集',
+    aliases: ['綠川市集'],
+    venueKind: 'fair_ground',
+    districtCode: '66000010',
+    address: '臺中市中區示意河岸步道',
+    lng: 120.6812,
+    lat: 24.1409,
+    locationMethod: 'pin',
+    description: '週末河岸文創市集。',
+    managerOrg: '【示意】文創市集主辦單位',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'official_confirmed',
+    verifiedAt: '2026-11-28T10:00:00+08:00',
+    sessions: [
+      session('weekend_fair', weekly(6, 7), '11:00', '19:00', {
+        verificationLevel: 'official_confirmed',
+        verifiedAt: '2026-11-28T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(
+        V.centralCraft,
+        '文創攤位',
+        [money('rent', 500, 500, 'per_operating_day'), money('deposit', 2000, 2000, 'one_time')],
+        { goodsScope: 'non_food', verificationLevel: 'official_confirmed', verifiedAt: '2026-11-28T10:00:00+08:00' },
+      ),
+    ],
+    recruitments: [
+      recruitment(V.centralCraft, {
+        status: 'always_open',
+        applyMethod: 'online_form',
+        applyUrl: 'https://example.com/demo-craft',
+        selection: 'review',
+        verificationLevel: 'official_confirmed',
+        verifiedAt: '2026-11-28T10:00:00+08:00',
+      }),
+    ],
+    goods: ['creative', 'handmade', 'accessories'],
+  },
+  {
+    id: V.wufengMarket,
+    shortId: 'tc-w01',
+    name: '【示意】霧峰公有市場',
+    aliases: [],
+    venueKind: 'public_market',
+    districtCode: '66000260',
+    address: '臺中市霧峰區示意路 3 號',
+    lng: 120.7015,
+    lat: 24.0612,
+    locationMethod: 'pin',
+    description: '按季繳費的公有市場早市。',
+    managerOrg: DEMO_MANAGER,
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-03-01T10:00:00+08:00',
+    sessions: [session('morning_market', daily(1), '06:00', '13:00', { verifiedAt: '2026-03-01T10:00:00+08:00' })],
+    feePlans: [
+      plan(V.wufengMarket, '季租攤位', [money('rent', 9000, 9000, 'per_quarter')], {
+        verifiedAt: '2026-03-01T10:00:00+08:00',
+      }),
+    ],
+    recruitments: [],
+    goods: ['produce', 'staple', 'daily_goods'],
+  },
+  {
+    id: V.beitunNight,
+    shortId: 'tc-b01',
+    name: '【示意】北屯週間夜市',
+    aliases: [],
+    venueKind: 'night_market',
+    districtCode: '66000080',
+    address: '臺中市北屯區示意路夜市專用區',
+    lng: 120.7215,
+    lat: 24.1803,
+    locationMethod: 'pin',
+    description: '每週一、四營業的夜市。',
+    managerOrg: '【示意】夜市自治會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-11-05T10:00:00+08:00',
+    sessions: [
+      session('night_market', weekly(1, 4), '17:00', '00:00', {
+        closesNextDay: true,
+        verifiedAt: '2026-11-05T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(
+        V.beitunNight,
+        '一般攤位',
+        [money('rent', 650, 850, 'per_operating_day'), money('electricity', 40, 40, 'per_lamp')],
+        { verifiedAt: '2026-11-05T10:00:00+08:00' },
+      ),
+    ],
+    recruitments: [
+      recruitment(V.beitunNight, {
+        status: 'open',
+        applyMethod: 'line',
+        selection: 'first_come',
+        contactNote: '加入自治會官方帳號詢問（示意）',
+        verifiedAt: '2026-11-05T10:00:00+08:00',
+      }),
+    ],
+    goods: ['fried', 'snack', 'drink', 'games'],
+  },
+];

@@ -1,0 +1,247 @@
+/**
+ * 營業時段工具：星期遮罩/週期格式化、跨午夜時段、目前是否營業。
+ *
+ * 時區：台灣（Asia/Taipei）自 1979 年起無日光節約時間，固定 UTC+8。
+ * 這裡直接以 UTC+8 換算，不依賴執行環境的 Intl 時區資料（Hermes/Jest 結果一致）。
+ */
+import type { IsoWeekday, Recurrence, VenueSession } from '@/types/domain';
+
+export const TAIPEI_OFFSET_MINUTES = 8 * 60;
+
+export const WEEKDAY_ZH: Readonly<Record<IsoWeekday, string>> = {
+  1: '一',
+  2: '二',
+  3: '三',
+  4: '四',
+  5: '五',
+  6: '六',
+  7: '日',
+};
+
+const ALL_DAYS: IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];
+const LUNAR_DAY_ZH = [
+  '',
+  '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
+  '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',
+  '廿一', '廿二', '廿三', '廿四', '廿五', '廿六', '廿七', '廿八', '廿九', '三十',
+];
+
+/** 台灣當地時間的日期與分鐘 */
+export interface TaipeiClock {
+  /** ISO 星期 1–7 */
+  weekday: IsoWeekday;
+  /** 0–1439 */
+  minutes: number;
+  /** 'YYYY-MM-DD' */
+  date: string;
+}
+
+export function toTaipeiClock(now: Date): TaipeiClock {
+  const local = new Date(now.getTime() + TAIPEI_OFFSET_MINUTES * 60 * 1000);
+  const jsDay = local.getUTCDay(); // 0 = 週日
+  const weekday = (jsDay === 0 ? 7 : jsDay) as IsoWeekday;
+  const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const date = `${local.getUTCFullYear()}-${String(local.getUTCMonth() + 1).padStart(2, '0')}-${String(local.getUTCDate()).padStart(2, '0')}`;
+  return { weekday, minutes, date };
+}
+
+/** 'HH:MM' 或 'HH:MM:SS' → 分鐘；格式錯誤回傳 null */
+export function parseTimeToMinutes(t: string | null | undefined): number | null {
+  if (!t) return null;
+  const m = /^(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(t.trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 24 || min > 59) return null;
+  return h * 60 + min;
+}
+
+/** 'HH:MM:SS' → 'HH:MM' */
+export function normalizeTime(t: string | null | undefined): string | null {
+  const minutes = parseTimeToMinutes(t);
+  if (minutes == null) return null;
+  return `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+}
+
+/** 營業時間文字：「06:00–12:00」，跨午夜為「17:00–翌日01:00」 */
+export function formatTimeRange(
+  opensAt: string | null,
+  closesAt: string | null,
+  closesNextDay = false,
+): string {
+  const o = normalizeTime(opensAt);
+  const c = normalizeTime(closesAt);
+  if (!o && !c) return '時間未提供';
+  if (o && !c) return `${o} 起`;
+  if (!o && c) return `至${closesNextDay ? '翌日' : ''}${c}`;
+  return `${o}–${closesNextDay ? '翌日' : ''}${c}`;
+}
+
+/** 依星期排序並去重 */
+function sortDays(days: readonly number[]): IsoWeekday[] {
+  return Array.from(new Set(days))
+    .filter((d): d is IsoWeekday => d >= 1 && d <= 7)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * 星期清單文字：連續 3 天以上用「至」。
+ * 例：[1,2,3,4,5] → 週一至週五；[6,7] → 每週六、日；[1,2,3,5,6,7] → 週一至週三、週五至週日
+ */
+export function formatWeekdays(days: readonly number[]): string {
+  const sorted = sortDays(days);
+  if (sorted.length === 0) return '';
+  if (sorted.length === 7) return '每天';
+  const groups: IsoWeekday[][] = [];
+  for (const d of sorted) {
+    const last = groups[groups.length - 1];
+    if (last && last[last.length - 1] === d - 1) last.push(d);
+    else groups.push([d]);
+  }
+  if (groups.every((g) => g.length < 3)) {
+    return `每週${sorted.map((d) => WEEKDAY_ZH[d]).join('、')}`;
+  }
+  return groups
+    .map((g) =>
+      g.length >= 3
+        ? `週${WEEKDAY_ZH[g[0]]}至週${WEEKDAY_ZH[g[g.length - 1]]}`
+        : g.map((d) => `週${WEEKDAY_ZH[d]}`).join('、'),
+    )
+    .join('、');
+}
+
+/** 週期文字：「每週六、日」「每天（週一公休）」「農曆每月初一、十五」「不定期」 */
+export function formatRecurrence(r: Recurrence): string {
+  switch (r.kind) {
+    case 'weekly':
+      return formatWeekdays(r.byday) || '每週（日期未提供）';
+    case 'daily': {
+      const except = sortDays(r.exceptByday ?? []);
+      if (except.length === 0) return '每天';
+      return `每天（週${except.map((d) => WEEKDAY_ZH[d]).join('、')}公休）`;
+    }
+    case 'lunar_monthly': {
+      const days = Array.from(new Set(r.days))
+        .filter((d) => d >= 1 && d <= 30)
+        .sort((a, b) => a - b);
+      if (days.length === 0) return '農曆每月（日期未提供）';
+      return `農曆每月${days.map((d) => LUNAR_DAY_ZH[d]).join('、')}`;
+    }
+    case 'irregular':
+      return r.note ? `不定期（${r.note}）` : '不定期';
+  }
+}
+
+/** 該週期在某個 ISO 星期是否營業；農曆/不定期無法以星期判斷時回傳 null */
+export function operatesOnWeekday(r: Recurrence, weekday: IsoWeekday): boolean | null {
+  switch (r.kind) {
+    case 'weekly':
+      return r.byday.includes(weekday);
+    case 'daily':
+      return !(r.exceptByday ?? []).includes(weekday);
+    case 'lunar_monthly':
+    case 'irregular':
+      return null;
+  }
+}
+
+/** 週期中的營業星期（農曆/不定期回傳 null） */
+export function weekdaysOf(r: Recurrence): IsoWeekday[] | null {
+  switch (r.kind) {
+    case 'weekly':
+      return sortDays(r.byday);
+    case 'daily':
+      return ALL_DAYS.filter((d) => !(r.exceptByday ?? []).includes(d));
+    default:
+      return null;
+  }
+}
+
+const AVG_WEEKS_PER_MONTH = 52 / 12; // ≈ 4.33
+
+/**
+ * 每月營業日數估算（供攤位費換算每營業日）。
+ * 多個時段在同一天營業只算一天（例：同一公有市場的早市與黃昏市場）。
+ * 任何時段為不定期，或沒有時段 → null（無法估算）。
+ */
+export function operatingDaysPerMonth(recurrences: readonly Recurrence[]): number | null {
+  if (recurrences.length === 0) return null;
+  const weekdays = new Set<IsoWeekday>();
+  const lunarDays = new Set<number>();
+  for (const r of recurrences) {
+    if (r.kind === 'irregular') return null;
+    if (r.kind === 'lunar_monthly') {
+      r.days.forEach((d) => lunarDays.add(d));
+      continue;
+    }
+    weekdaysOf(r)?.forEach((d) => weekdays.add(d));
+  }
+  const weekly = weekdays.size * AVG_WEEKS_PER_MONTH;
+  // 農曆日與星期日可能重疊；P1 以較大者估算（保守：不重複加總）
+  const total = Math.max(weekly, lunarDays.size);
+  return total > 0 ? Math.round(total * 10) / 10 : null;
+}
+
+function isWithinValidity(session: Pick<VenueSession, 'validFrom' | 'validUntil'>, date: string): boolean {
+  if (session.validFrom && date < session.validFrom) return false;
+  if (session.validUntil && date >= session.validUntil) return false;
+  return true;
+}
+
+function previousDate(date: string): string {
+  const t = Date.parse(`${date}T00:00:00Z`) - 24 * 60 * 60 * 1000;
+  return new Date(t).toISOString().slice(0, 10);
+}
+
+/**
+ * 某時段在指定時間（以台灣時間判斷）是否營業中。
+ * - 跨午夜（closesNextDay）：前一天開市的場次在今天凌晨 closesAt 之前仍算營業
+ * - 農曆/不定期週期或缺少時間 → null（不確定，UI 不顯示「營業中」）
+ */
+export function isSessionOpenAt(
+  session: Pick<
+    VenueSession,
+    'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'
+  >,
+  now: Date,
+): boolean | null {
+  const open = parseTimeToMinutes(session.opensAt);
+  const close = parseTimeToMinutes(session.closesAt);
+  if (open == null || close == null) return null;
+  const clock = toTaipeiClock(now);
+  const today = operatesOnWeekday(session.recurrence, clock.weekday);
+  if (today == null) return null;
+
+  if (!session.closesNextDay) {
+    return (
+      today && isWithinValidity(session, clock.date) && clock.minutes >= open && clock.minutes < close
+    );
+  }
+  // 跨午夜：今天 open 之後，或昨天開市、今天 close 之前
+  if (today && isWithinValidity(session, clock.date) && clock.minutes >= open) return true;
+  const yesterdayWeekday = (clock.weekday === 1 ? 7 : clock.weekday - 1) as IsoWeekday;
+  const yesterday = operatesOnWeekday(session.recurrence, yesterdayWeekday);
+  return (
+    Boolean(yesterday) &&
+    isWithinValidity(session, previousDate(clock.date)) &&
+    clock.minutes < close
+  );
+}
+
+/** 場地目前是否營業：任一時段營業即為 true；全部無法判斷 → null */
+export function isOpenNow(
+  sessions: readonly Pick<
+    VenueSession,
+    'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'
+  >[],
+  now: Date = new Date(),
+): boolean | null {
+  let unknown = false;
+  for (const s of sessions) {
+    const r = isSessionOpenAt(s, now);
+    if (r === true) return true;
+    if (r == null) unknown = true;
+  }
+  if (sessions.length === 0) return null;
+  return unknown ? null : false;
+}
