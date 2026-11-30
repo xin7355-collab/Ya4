@@ -1,0 +1,42 @@
+{
+  "skills": [
+    "adversarial-reviewer",
+    "app-guardrails-audit",
+    "apple-hig-expert",
+    "constraint-driven-development",
+    "dependency-auditor",
+    "design-qa",
+    "e2e-testing",
+    "product-analytics",
+    "strict-api",
+    "zh-tw-humanizer"
+  ],
+  "source_repo": "https://github.com/xin7355-collab/skl",
+  "source_commit": "50b0d60",
+  "updated_at": "2026-11-30T16:41:38Z",
+  "packs": [],
+  "extra_skills": [
+    "community/skills/constraint-driven-development",
+    "community/skills/zh-tw-humanizer",
+    "ecc/skills/e2e-testing",
+    "engineering-team/skills/adversarial-reviewer",
+    "engineering/skills/dependency-auditor",
+    "engineering/strict-api",
+    "product-team/apple-hig-expert/skills/apple-hig-expert",
+    "product-team/skills/design-qa",
+    "product-team/skills/product-analytics",
+    "xin-toolkit/skills/app-guardrails-audit"
+  ],
+  "hashes": {
+    "adversarial-reviewer": "153b327a15a6dc276d60d753f8eb1da037f1ce2e077ee24a6f5f679964d61040",
+    "app-guardrails-audit": "b1bef1b2680a1630c889d0579542c22e6451585ef4ef9cada876467428fa973b",
+    "apple-hig-expert": "97cfa6208dba67559d09826acd5cb13ec8c409f1aaa8fce3186c5fec311226de",
+    "constraint-driven-development": "6384162c5684d08f270d2680334e9bce1d1ebfae0baafcfef66a01c5da4c3df3",
+    "dependency-auditor": "728ac3cabd83c85debb2654c5ab1557abe043c28d368707f859855dd41a91649",
+    "design-qa": "adb74a83a0f65698f3fb68e5fb50be9a015aeb6e5d93fa69d8d29e9415999389",
+    "e2e-testing": "b1048eeaa3e5a7bb0244cad46831715d2c64f8d92f98ff74d4b12dff897fbe74",
+    "product-analytics": "81d345d4523e9469b028f940daaaf427d0519f04b36f0bff46f94cbb1ca6a628",
+    "strict-api": "1e870cd0cfcc33ed03235ac948ac07076d7eacc1fc772688fb9c9cf636f38c93",
+    "zh-tw-humanizer": "817fd773312419a3e5b31d3f241d4f0d9404a18314dcdb18b3e7e9fe818ae7a7"
+  }
+}

@@ -2,6 +2,29 @@
 
 > 每次開啟本專案都先讀這份。這裡是**規則**；細節在 `docs/`。與 `docs/` 衝突時以 `docs/adr/` 的最新決策為準，並回報衝突。
 
+## 0. 工作守則（來自創辦人的 skl 工作守則範本）
+
+### 0.1 溝通
+- 一律用繁體中文（台灣用語）回覆、寫註解、寫 commit 訊息。
+- 創辦人主要用 iPhone、沒有電腦：步驟以手機能完成為準；要他去設定頁時直接給網址。
+- 回報要誠實：哪些驗過、哪些沒驗到分開講。不確定的事實先查證再講。
+- 他說「只是先問問題」時只回答，不動手改東西。
+
+### 0.2 隱私與公開 repo
+- 他說過「不要上傳 GitHub」的東西永遠不 commit，打包給他下載。
+- 金鑰、Token 絕不印出（log、commit、回覆都不行）；金鑰放 repo Secrets，程式用 HTTP 標頭傳、不放網址。
+- repo 保持公開（Actions 分鐘數無上限）：README 精簡、不詳述軟體在做什麼（細節放 `docs/`）；Issue 通知只寫數量不寫內容；網站加 `<meta name="robots" content="noindex, nofollow">`。
+- 用到付費 API 時提醒他設預算上限。
+
+### 0.3 做事方式
+- 先重現再修：用實際資料或真的瀏覽器（Playwright，手機尺寸）重現，修完用同樣方法驗證。
+- 新功能附離線可跑的自我測試，涵蓋邊界情況。
+- 不要默默失敗：部分失敗要講幾個、哪幾個；分清「還沒設定」（安靜等）與「真的壞掉」（紅燈）；錯誤訊息要說使用者能做什麼。
+- 註解寫「為什麼」與避開了什麼失敗情境；commit 訊息寫問題、根本原因、怎麼修、怎麼驗證。
+- 不寫死外部 AI 模型名稱；範圍外的問題簡短提出，不擅自擴大範圍；不留死碼，改名後全專案搜一次舊名稱。
+- 裝了新技能後不停在「裝好了」：先列執行方案再直接做；需要金鑰、帳號、付款或本檔沒授權的動作才先問。
+- 本檔控制在 200 行內；只跟特定檔案有關的細節放 `.claude/rules/`（開頭寫 `paths:`）。
+
 ## 1. 專案是什麼
 以台灣地圖為入口的「攤販擺攤情報」App：幫攤販找到市場、夜市、活動、廟會的擺攤地點，並看到**營業時段、攤位費、招商狀態、資料來源與新鮮度**。
 - 主要使用者：攤販（含想入行者）。消費者功能（攤商名錄、商品）是 P2 以後。
@@ -55,31 +78,10 @@ docs/               規格與決策
 ```
 不要把程式塞進單一檔案；畫面檔超過約 300 行就拆元件。
 
-## 5. 資料與資料庫鐵律
-1. **每次改資料庫都新增一支 migration**（`supabase/migrations/YYYYMMDDHHMMSS_描述.sql`）。已合併的 migration 禁止修改。
-2. 每張 public 表建立後**立刻** `enable row level security` 並寫 policy；view 一律 `with (security_invoker = true)`；`SECURITY DEFINER` 函式必須 `set search_path = ''` 並完整限定名稱，且撤銷 anon/public 的 execute（除非刻意公開）。
-3. 權限判斷只用 `public.is_admin()` / `public.has_role()`（查角色表），**絕不讀 `user_metadata`**。
-4. 一般使用者對事實資料只有 SELECT；所有寫入經 RPC 或 `submissions`（審核流程），並寫入稽核紀錄。
-5. 行政區主鍵是內政部代碼（縣市 5 碼、鄉鎮 8 碼）；不手打行政區清單。官方名稱用「臺」，搜尋要台／臺互通（`normalize_zh` / `normalizeZh` 規則必須一致）。
-6. 場地的「早市／黃昏市場／夜市」是**營業時段**（`venue_sessions.session_type`），不是場地類型。
-7. 攤位費 = 方案（`stall_fee_plans`）＋組成（`stall_fee_components`）；金額用整數新台幣；改價＝關閉舊期間＋新增一列，不直接覆蓋。
-8. 每筆易變事實都要有來源（`source_id`）、驗證等級、驗證時間；新鮮度由 view 計算，不寫死在欄位。
-9. 座標一律 WGS84（EPSG:4326）；匯入其他座標系統（TWD97 TM2 3826/3825）時在伺服器端 `ST_Transform`。
-10. 空間查詢只透過 RPC（`venues_in_bbox`、`venues_nearby`、`search_places`、`find_venues`），統計用 view（`v_county_venue_counts` 等），禁止前端撈全表再過濾或自行加總；查詢必須明列欄位，禁止 `select('*')`（敏感欄位以欄位層級權限封鎖，`select *` 會失敗）。
-11. **安全審查學到的規則**（違反即退件）：
-    - 內部欄位（`created_by`、`deleted_reason`、內部備註、審核者 id、上傳者 id、sha256）不得對 anon／authenticated 開放；新增欄位時一併檢查欄位層級 grant。
-    - 計數型限流與上限檢查前先取 `pg_advisory_xact_lock`，否則併發可超量。
-    - 所有對外 RPC 的文字參數要有長度上限、陣列要有元素上限。
-    - 投稿目標必須是公開可見的資料（不得藉投稿探測或發佈草稿）；任何人不得核准自己的投稿；設定 `official_confirmed` 或 `legal_basis` 需管理員（aal2）。
-    - 管理員與審核員都需 MFA（aal2）；審核者／處理者欄位由 trigger 寫入，不開放用戶端更新。
-    - 用戶端錯誤用自訂 SQLSTATE `PT4xx`（PostgREST 會映射成對應 HTTP 狀態），不要依賴內建錯誤碼的 HTTP 映射。
-
-## 5.1 日期與時間鐵律（台灣固定 UTC+8，無日光節約）
-- 全天性欄位用 `date`／`daterange`；有明確時刻（報名截止 17:00、起駕 23:00）用 `timestamptz`。
-- SQL 判斷「今天、已結束、還剩幾天」一律用 `public.taipei_today()`，不要用 `current_date`（Supabase 預設 UTC）。
-- 前端把日期當 `'YYYY-MM-DD'` 字串處理，**禁止 `new Date('YYYY-MM-DD')`**（會被當 UTC 午夜，海外時區差一天）；需要運算時以 Asia/Taipei 為準。
-- 農曆：前端不打包農曆函式庫；伺服器端預先產生 `lunar_days` 對照表。不得使用 lunar-javascript 的節日字串（簡體）與 HolidayUtil（中國大陸假日）。閏月與「當月無三十日」必須依規則欄位處理並有測試。
-- 由農曆或神明聖誕推算的日期一律標示「預估」，不得以確定口吻提醒。
+## 5. 資料庫與日期（細節見 `.claude/rules/database.md`、`.claude/rules/datetime.md`，改到相關檔案時自動載入）
+- 改資料庫一律新增 migration；已合併的 migration 禁止修改；每張表立刻開 RLS；`npm run db:test` 必須全綠。
+- 早市／黃昏市場／夜市是「營業時段」不是場地類型；攤位費＝方案＋組成；行政區主鍵用內政部代碼。
+- 日期字串禁止 `new Date('YYYY-MM-DD')`；SQL 的「今天」用 `public.taipei_today()`。
 
 ## 6. 安全鐵律
 - **禁止**把 service_role / `sb_secret_` key、資料庫密碼、任何第三方 secret 寫進程式碼、`app.json`、`.env.example` 或 repo。`.env` 已被 gitignore。
@@ -109,3 +111,11 @@ docs/               規格與決策
 - 不得擅自更改既有資料庫結構或技術棧；需要時先說明理由、影響與替代方案。
 - 發現錯誤先修正再繼續；回報時誠實列出未完成與已知問題。
 - 文件、註解、UI 文案使用繁體中文（台灣用語）；程式識別字用英文。
+
+## 10. 本專案資訊
+- 用途：台灣攤販擺攤情報 App（試點臺中），詳見 `docs/APP_SPEC.md`。
+- 主要檔案：`src/app/`（畫面）、`src/services/repositories/`（資料層）、`supabase/migrations/`（資料庫）、`assets/maps/`（地圖資產，產生器 `scripts/map/`）。
+- 需要的 Secrets：P1 尚無。日後 App 用公開值 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`；備份用 GitHub Secrets（見 `.github/workflows/db-backup.yml`）。
+- 部署在哪：Web 預覽＝GitHub Pages；iOS＝日後 EAS／TestFlight。
+- 已裝技能（skl）：`.claude/skills/`；開工 hook（`.claude/hooks/skl-session-start.sh`）會先跑離線健檢。更新：`bootstrap_app.py update --target .`。
+- 特別注意：示意資料不得進正式資料庫；`assets/maps/` 禁止手改；Expo Go 只支援最新 SDK。
