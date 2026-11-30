@@ -1,0 +1,79 @@
+# 攤販人生：Supabase 資料庫每日備份
+#
+# 為什麼需要：Supabase 免費方案「沒有可下載的備份、沒有 PITR」。資料（攤位費、招商、審核紀錄）是本產品的核心資產。
+#
+# 安全規則（違反任何一條都會造成個資外洩）：
+#   1. 絕不使用 actions/upload-artifact 上傳 dump；絕不 commit dump 到任何 repo。
+#   2. dump 先用 age 公鑰加密，再上傳到「私有」Cloudflare R2 bucket。age 私鑰只存在你的密碼管理器，不放任何雲端。
+#   3. SUPABASE_DB_URL 必須是 Session pooler（port 5432）連線字串（GitHub runner 只有 IPv4，direct connection 是 IPv6 連不上）。
+#
+# 啟用方式（在 GitHub repo → Settings → Secrets and variables → Actions 新增）：
+#   SUPABASE_DB_URL      Session pooler 連線字串（含密碼）
+#   AGE_RECIPIENT        age 公鑰（age1 開頭；私鑰自己保管）
+#   R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_BUCKET   私有 R2 bucket 與 API token（只給該 bucket 寫入權）
+# 任何一個 secret 缺少時，本 workflow 會「跳過」而不是失敗。
+name: DB Backup
+
+on:
+  schedule:
+    - cron: '17 19 * * *' # 每日台灣時間 03:17
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+    steps:
+      - name: 檢查 secrets 是否齊全
+        id: gate
+        run: |
+          for v in SUPABASE_DB_URL AGE_RECIPIENT R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
+            if [ -z "${!v}" ]; then echo "缺少 $v，跳過備份"; echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          done
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: supabase/setup-cli@v1
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          version: latest
+
+      - name: 安裝 age 與 rclone
+        if: steps.gate.outputs.ready == 'true'
+        run: sudo apt-get update && sudo apt-get install -y age rclone
+
+      - name: Dump（角色、結構、資料分三段）並加密
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          STAMP=$(date -u +%Y%m%dT%H%M%SZ)
+          mkdir -p out
+          supabase db dump --db-url "$SUPABASE_DB_URL" --role-only -f out/roles.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/schema.sql
+          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy -f out/data.sql
+          tar -czf - -C out . | age -r "$AGE_RECIPIENT" -o "vendorlife-$STAMP.tar.gz.age"
+          rm -rf out
+          echo "FILE=vendorlife-$STAMP.tar.gz.age" >> "$GITHUB_ENV"
+
+      - name: 上傳到私有 R2
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          set -euo pipefail
+          rclone copyto "$FILE" ":s3:$R2_BUCKET/daily/$FILE" \
+            --s3-provider Cloudflare \
+            --s3-access-key-id "$R2_ACCESS_KEY_ID" \
+            --s3-secret-access-key "$R2_SECRET_ACCESS_KEY" \
+            --s3-endpoint "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+            --retries 4 --low-level-retries 10
+          rm -f "$FILE"
+          echo "備份完成：daily/$FILE（請在 R2 設定 lifecycle：daily/ 保留 35 天）"

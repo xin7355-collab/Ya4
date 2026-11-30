@@ -1,0 +1,62 @@
+# 攤販人生 CI：每次 push / PR 自動檢查
+#  - App：TypeScript 型別檢查 + Jest 單元測試
+#  - DB ：在全新的 PostGIS 資料庫套用所有 migration + seed，並執行 SQL 測試（含 RLS 檢查）
+# 不需要任何 secret；不連線正式 Supabase。
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: 金鑰外洩檢查（前端與設定檔不得出現 secret / service_role key）
+        run: |
+          if grep -RInE "sb_secret_|service_role|SUPABASE_SERVICE|eyJhbGciOi[A-Za-z0-9_-]{20,}" \
+               --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' \
+               --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=supabase --exclude-dir=docs . ; then
+            echo "::error::偵測到疑似 secret key，請移除後再提交"; exit 1
+          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test -- --ci
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安裝 psql 用戶端
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+      - name: 套用 migration、seed 並執行 SQL 測試
+        run: bash scripts/db/test-local.sh

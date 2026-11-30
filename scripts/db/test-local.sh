@@ -1,0 +1,61 @@
+#!/usr/bin/env bash
+# =====================================================================
+# 本機 / CI 資料庫測試：在「全新」的 PostgreSQL + PostGIS 資料庫上
+#   1) 載入 Supabase 模擬物件（supabase/tests/00_supabase_stubs.sql）
+#   2) 依序套用 supabase/migrations/*.sql
+#   3) 依序載入 supabase/seed/*.sql
+#   4) 執行 supabase/tests/[1-9]*.sql（任何 assert 失敗即中止）
+#
+# 用法：
+#   PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres bash scripts/db/test-local.sh
+#   （CI 會以 postgis/postgis 服務容器提供資料庫，見 .github/workflows/ci.yml）
+# 注意：會 DROP 並重建 $TEST_DB，切勿指向正式資料庫。
+# =====================================================================
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+TEST_DB="${TEST_DB:-vendor_life_test}"
+export PGHOST="${PGHOST:-/var/tmp/vl-pg}"
+export PGPORT="${PGPORT:-54329}"
+export PGUSER="${PGUSER:-postgres}"
+
+if [[ "$TEST_DB" == "postgres" ]]; then
+  echo "拒絕在 postgres 資料庫上執行測試" >&2
+  exit 1
+fi
+
+psql_q() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+
+echo "▶ 重建測試資料庫 $TEST_DB"
+psql_q -d postgres -c "drop database if exists $TEST_DB with (force);"
+psql_q -d postgres -c "create database $TEST_DB;"
+# 與 Supabase 相同的 search_path（擴充套件安裝於 extensions schema）
+psql_q -d postgres -c "alter database $TEST_DB set search_path = \"\$user\", public, extensions;"
+
+echo "▶ 載入 Supabase 模擬物件"
+psql_q -d "$TEST_DB" -f "$ROOT/supabase/tests/00_supabase_stubs.sql"
+
+shopt -s nullglob
+for f in "$ROOT"/supabase/migrations/*.sql; do
+  echo "▶ migration: $(basename "$f")"
+  psql_q -d "$TEST_DB" -f "$f"
+done
+
+for f in "$ROOT"/supabase/seed/*.sql; do
+  echo "▶ seed: $(basename "$f")"
+  psql_q -d "$TEST_DB" -f "$f"
+done
+
+status=0
+for f in "$ROOT"/supabase/tests/[1-9]*.sql; do
+  echo "▶ test: $(basename "$f")"
+  if ! psql_q -d "$TEST_DB" -f "$f"; then
+    echo "✖ 測試失敗：$(basename "$f")" >&2
+    status=1
+  fi
+done
+
+if [[ $status -eq 0 ]]; then
+  echo "✔ 資料庫測試全部通過"
+fi
+exit $status
