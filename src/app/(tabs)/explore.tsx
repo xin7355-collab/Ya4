@@ -7,6 +7,8 @@
  * - 清單／地圖共用同一份結果，切換不重新查詢
  * - 篩選狀態在 Zustand（不持久化）：切換分頁保留，重開 App 重設
  * - P1 沒有距離條件時固定臺中市；預設排除合法性未查證
+ * - 匿名使用統計（ADR-0008）：新的篩選組合第一頁結果回來時記 find_filter_applied（只記 chip 的選擇與筆數，
+ *   不記位置）；翻頁、背景重新整理不記
  */
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
@@ -31,6 +33,8 @@ import { useFindLocation } from '@/features/find/useFindLocation';
 import { getCounty } from '@/features/map/adminAreas';
 import { useFindVenues } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { noteVenueSource } from '@/services/analytics';
+import { useTrackFindFilterApplied } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
 import { useFindStore } from '@/store/find';
 import type { FoundVenue } from '@/types/domain';
@@ -58,6 +62,8 @@ export default function FindScreen() {
   const query = useMemo(() => toFindFilters(filters, { coords: location.coords }), [filters, location.coords]);
   const result = useFindVenues(query);
   const venues = result.venues;
+  // 上一組條件的暫時資料（keepPreviousData）不算這一組的結果
+  useTrackFindFilterApplied(filters, result.isPlaceholderData ? undefined : result.data?.pages[0]);
   const byDistance = result.filters.near !== null;
   const scope = result.filters.radiusKm ? `${result.filters.radiusKm} 公里內` : '臺中市（試點）';
   const statusText = result.isPending
@@ -66,7 +72,10 @@ export default function FindScreen() {
       ? '查詢失敗，請稍後再試'
       : `${scope}・依${byDistance ? '距離' : '名稱'}排序・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`;
 
-  const openVenue = (id: string) => router.push({ pathname: '/venue/[id]', params: { id } });
+  const openVenue = (id: string) => {
+    noteVenueSource(id, 'find');
+    router.push({ pathname: '/venue/[id]', params: { id } });
+  };
 
   const header = (
     <View style={styles.listHeader}>

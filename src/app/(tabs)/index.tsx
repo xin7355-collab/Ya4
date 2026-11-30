@@ -28,6 +28,7 @@ import { useCountyCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
 import { formatDistance } from '@/lib/geo';
+import { noteVenueSource } from '@/services/analytics';
 import { dataMode } from '@/services/repositories';
 import { useUiStore } from '@/store/ui';
 
@@ -139,7 +140,10 @@ export default function HomeScreen() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityHint="查看場地資訊"
-                onPress={() => router.push({ pathname: '/venue/[id]', params: { id: v.id } })}
+                onPress={() => {
+                  noteVenueSource(v.id, 'map');
+                  router.push({ pathname: '/venue/[id]', params: { id: v.id } });
+                }}
                 style={styles.nearbyRow}>
                 <View style={styles.flex}>
                   <AppText variant="bodyStrong">{v.name}</AppText>

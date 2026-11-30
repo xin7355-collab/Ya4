@@ -24,6 +24,7 @@ import { MIN_TOUCH, Spacing } from '@/constants/theme';
 import { favoritesScreenView } from '@/features/favorites/presentation';
 import { useFavoritesNotice } from '@/features/favorites/useFavoritesNotice';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { noteVenueSource } from '@/services/analytics';
 import { useFavoritesStatus, useFavoritesStore } from '@/store/favorites';
 
 export default function FavoritesScreen() {
@@ -74,7 +75,10 @@ export default function FavoritesScreen() {
                   title={f.name}
                   subtitle={`${f.countyName}${f.districtName}`}
                   right={f.isDemo ? <DemoBadge /> : undefined}
-                  onPress={() => router.push({ pathname: '/venue/[id]', params: { id: f.id } })}
+                  onPress={() => {
+                    noteVenueSource(f.id, 'favorites');
+                    router.push({ pathname: '/venue/[id]', params: { id: f.id } });
+                  }}
                 />
               </View>
               <Pressable

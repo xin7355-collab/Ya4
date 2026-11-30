@@ -24,6 +24,7 @@ import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { getDistrict } from '@/features/map/adminAreas';
 import { useDistrictCounts, useDistrictVenues, useVenuesInBBox } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { noteVenueSource } from '@/services/analytics';
 import { useUiStore } from '@/store/ui';
 import type { BBox, SessionType, VenueCard, VenuePin } from '@/types/domain';
 
@@ -81,7 +82,10 @@ export default function DistrictScreen() {
     );
   }
 
-  const openVenue = (id: string) => router.push({ pathname: '/venue/[id]', params: { id } });
+  const openVenue = (id: string) => {
+    noteVenueSource(id, 'district_list'); // 匿名使用統計：場地頁的來源（不放網址）
+    router.push({ pathname: '/venue/[id]', params: { id } });
+  };
 
   const header = (
     <View style={styles.headerBox}>

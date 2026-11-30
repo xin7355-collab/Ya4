@@ -13,7 +13,7 @@ import { GOODS_BY_CODE } from '@/data/demo/goods';
 import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
 import { taipeiToday } from '@/lib/datetime';
-import { summarizeFeePlan } from '@/lib/fee';
+import { planHasCommission, summarizeFeePlan } from '@/lib/fee';
 import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
@@ -322,7 +322,9 @@ export class MockVenueRepository implements VenueRepository {
           rentMax: rent?.amountMax ?? null,
           rentUnit: rent?.unit ?? null,
           hasDeposit: summary.deposits.length > 0,
-          hasCommission: summary.commissions.length > 0,
+          // 與 v_stall_fee_plan_summary.has_commission 相同：百分比計價的 commission 才算
+          // （summary.commissions 是畫面上「抽成（另列）」群組，還含百分比計價的管理費等，不能拿來當旗標）
+          hasCommission: planHasCommission(p),
           dailyEstimateMin: summary.dailyEstimate?.min ?? null,
           dailyEstimateMax: summary.dailyEstimate?.max ?? null,
           verifiedAt: p.verifiedAt,

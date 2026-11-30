@@ -1,6 +1,7 @@
 # ADR-0008：埋點與北極星指標
 
-- 狀態：提議中（P1 實作前需創辦人同意；實作完成並通過文末「驗收」後改為「已採用」）
+- 狀態：已核准、已實作，**尚未採用**（2026-11-30 創辦人同意實作；2026-12-01 程式完成，文末「驗收」5 項通過 4 項。
+  第 5 項的隱私權政策與 App 隱私標示還沒做，做完才改為「已採用」。待確認事項見文末「實作紀錄」）
 - 日期：2026-11-30
 - 相關：[APP_SPEC.md](../APP_SPEC.md) §2（成功指標）、§4.4（場地頁外部按鈕）、§6.4（個資）；[ROADMAP.md](../ROADMAP.md) P1「埋點與北極星」與「決策待辦 6」；[ADR-0002](./0002-backend-supabase.md)（免費方案、升級 Pro 條件）、[ADR-0004](./0004-auth-and-roles.md)（private schema、`is_admin()`、MFA）、[ADR-0006](./0006-offline-cache-and-request-control.md)（請求佇列、錯誤分類、本機儲存）；[CLAUDE.md](../../CLAUDE.md) §5、§6、§7
 
@@ -237,11 +238,17 @@ order by 1;
 
 ## 驗收（實作時，全部通過才能把狀態改為「已採用」）
 
-- [ ] jest：白名單拒絕含 `lat`／`lng`／`query`／`q`／`text`／`email`／`phone`／`url` 等鍵的事件；佇列上限 200 且 `outbound_click` 最後才丟；滿 50 筆或 30 秒觸發 flush；4xx 丟棄、5xx 與網路錯誤用同一個 `batch_id` 重送；`requestQueue.pending > 0` 時不送。
-- [ ] jest：install ID 第 90 天之後的第一個台灣週一才輪替（固定時間測試，含跨年）；輪替後第一個 `app_open` 帶 `id_rotated: true`。
-- [ ] SQL 測試：anon 對 `private.analytics_*` 的 SELECT／INSERT 都被拒；`track_events` 超過 50 筆、超過 16 KB → `PT400`；同一 install_id 第 601 筆 → `PT429`；同一 `batch_id` 重送寫入 0 筆；未知事件或未知鍵只略過那一筆；`occurred_at` 被夾住；非管理員呼叫 `admin_analytics_*` → `PT403`。
-- [ ] 北極星 SQL 與 `metrics_calculator.py funnel` 對同一週匯出結果相同。
+- [x] jest：白名單拒絕含 `lat`／`lng`／`query`／`q`／`text`／`email`／`phone`／`url` 等鍵的事件；佇列上限 200 且 `outbound_click` 最後才丟；滿 50 筆或 30 秒觸發 flush；4xx 丟棄、5xx 與網路錯誤用同一個 `batch_id` 重送；`requestQueue.pending > 0` 時不送。
+  （`src/lib/__tests__/analyticsEvents.test.ts`、`src/services/analytics/__tests__/tracker.test.ts`；2026-12-01 通過）
+- [x] jest：install ID 第 90 天之後的第一個台灣週一才輪替（固定時間測試，含跨年）；輪替後第一個 `app_open` 帶 `id_rotated: true`。
+  （`src/lib/__tests__/analyticsInstallId.test.ts`、`tracker.test.ts`；2026-12-01 通過）
+- [x] SQL 測試：anon 對 `private.analytics_*` 的 SELECT／INSERT 都被拒；`track_events` 超過 50 筆、超過 16 KB → `PT400`；同一 install_id 第 601 筆 → `PT429`；同一 `batch_id` 重送寫入 0 筆；未知事件或未知鍵只略過那一筆；`occurred_at` 被夾住；非管理員呼叫 `admin_analytics_*` → `PT403`。
+  （`supabase/tests/95_analytics.sql`；另含 aal1 管理員被拒、台灣週界、W4、清理每次 ≤ 5,000 筆、資料量斷路器；2026-12-01 通過）
+- [x] 北極星 SQL 與 `metrics_calculator.py funnel` 對同一週匯出結果相同。
+  （`scripts/db/analytics-crosscheck.sh`：300 個合成安裝，2026-12-01 結果北極星 82＝82、轉換率 0.5467＝0.5467）
 - [ ] 隱私權政策與 App 隱私標示已更新；「我的」有關閉統計與重設 ID 的操作。
+  （「我的 → 本機資料」的開關與重設已完成，e2e `e2e/analytics.spec.ts` 驗證；**隱私權政策頁面還不存在**（ROADMAP P1 另一項），
+  App Store 隱私標示要等上架前填寫，兩者都還沒做）
 
 ## 何時重新評估
 
@@ -250,3 +257,41 @@ order by 1;
 - P1b 開放登入：重新檢討 install_id 與帳號的關係（預設仍不連結）。
 - 律師或 App 審查對「與身分連結」或「預設開啟」有不同意見。
 - Supabase Cron 在免費方案不可用，或 RPC 內順手清理影響寫入延遲。
+
+## 實作紀錄（2026-12-01）
+
+實作位置：`supabase/migrations/20261201000003_analytics.sql`、`supabase/tests/95_analytics.sql`、`src/lib/analyticsEvents.ts`、
+`src/lib/analyticsInstallId.ts`、`src/services/analytics/`、「我的」的 `src/components/profile/AnalyticsSettingsCard.tsx`、
+`e2e/analytics.spec.ts`、`scripts/db/analytics-crosscheck.sh`。
+
+### 照本 ADR 做、但細節要知道的地方
+
+- **禁止的鍵＝整筆略過，不是整批拒收**：照 §3 與驗收「未知事件或未知鍵只略過那一筆」。用戶端白名單先擋（不合格的事件不進佇列，並用 console.warn 說明，不印內容），伺服器再擋一次。
+- **計算視圖**：§5 的三個視圖都有，但指標只定義在一個函式 `private.analytics_compute(from, to)`，視圖與週彙總都呼叫它，避免兩份 SQL 算出不同數字。北極星與 §8 的 SQL 結果相同（SQL 測試有比對）。
+- **週彙總**：`analytics_weekly` 多一列 `metric = 'aggregated'` 當「這週已彙總」的標記（值＝事件數，不含 install_id）；分群週 C 的 W4 在彙總 C＋5 週那一週時寫入（那時第 28–34 天都已結束）。另有 `ns_suspect`（單週點擊 > 200 次的 ID 數，`analytics_limits.suspect_clicks_per_week`），**仍計入北極星**，只供人判斷。
+- **排程**：pg_cron 在免費方案能否使用仍待確認，所以 migration 不建排程，只做 §7 的後備：`track_events` 以 1/200 的機率執行 `private.analytics_maintenance()`（先彙總最舊一個已結束未彙總的週，最多往前 11 週；再清理，三張表合計每次 ≤ 5,000 筆；失敗只記 WARNING，不影響寫入）。確定可用 pg_cron 時，每天排 `select private.analytics_maintenance(null)` 即可（週一 01:10 台灣＝週日 17:10 UTC）。
+- **管理員週報** `admin_analytics_weekly`：回傳 `(week_start, metric, dim, value, is_final)`；還沒彙總的週（含本週）即時計算，`is_final = false`。
+- **匯出** `admin_analytics_export`：`p_kind` 只有 `funnel`（`user_id, stage`）與 `retention`（`user_id, cohort_date, activity_date`）；日期是台灣日期、含頭尾。
+- **場地頁來源 `source`**：清單在導覽前留一個記憶體內的提示（60 秒內、同一個路由 id 才算），不放進網址：分享出去的連結不會把收到的人算成「從找攤位來的」，也不改既有網址。沒有提示＝`link`。
+- **網頁版的 app_open**：react-native-web 的 AppState 以分頁可見度判斷，切換瀏覽器分頁回來也算一次開啟（WAU 用不重複 ID，不受影響；`app_open` 次數會偏高）。
+- **favorite_added**：等本機寫入完成、確認還在收藏裡才送（寫入失敗被還原的不算）。
+
+### 本 ADR 沒寫、實作時加上的保護
+
+- **資料量斷路器**：原始事件表（含索引）超過 `analytics_limits.max_table_mb`（預設 150 MB）就暫停收件（`PT429`）。理由：install_id 可以偽造，攻擊者壓著全站天花板（每分鐘 6,000 筆）每小時可寫入約 87 MB，不到 6 小時就能塞滿免費方案的 500 MB，拖垮整個資料庫。斷路器讓最壞情況停在「統計暫停」。代價：被灌滿後統計會停到資料過期或人工刪除為止。
+- `analytics_batches` 多一欄 `event_count`（這批實際寫入幾筆），全站天花板用它計數；每一筆都不合格的批次也算 1 筆額度，免得有人用垃圾批次灌爆去重表（空陣列在整批檢查就回 0，不寫去重表、不計數）。
+- 用戶端估算一批大小時把 jsonb 轉文字多出的空白算進去，上限抓 15 KB（伺服器 16 KB）。
+
+### 還沒做、要追蹤的
+
+- **隱私權政策與 App Store 隱私標示**（驗收第 5 項）：隱私權政策頁面還不存在；App 隱私標示在上架前填寫。
+- **電話按鈕**：事件已支援 `contact_phone`，但場地頁目前沒有「撥電話」按鈕（APP_SPEC §4.4 有規格、尚未實作），所以現在不會有這種點擊。`social` 同樣保留未用。
+
+### 待確認（保持可見，不要刪）
+
+- **預設開啟是否需要事前同意**（個資法）：待律師確認。目前照本 ADR 預設開啟，「我的 → 本機資料」可關閉。
+- **App Store「與身分連結」**：保守做法先申報「是」，待確認。
+- **Supabase API gateway 保留 IP 的天數**：隱私權政策要揭露，待確認。
+- **pg_cron 在免費方案能否使用**：待確認；目前靠 `track_events` 內順手維護。
+- **各輸入指標的門檻**（轉換率 ≥ 25%、零結果率等）：仍是建議值，待創辦人確認。
+

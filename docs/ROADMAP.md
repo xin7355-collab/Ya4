@@ -1,6 +1,6 @@
 # 攤販人生 開發路線圖（ROADMAP）
 
-> 更新：2026-11-30｜目前位置：**Phase 0 完成 → P1 開發中**，Phase 0.5（需求驗證）可同時開始
+> 更新：2026-12-01（埋點程式完成、攤位費保守估算）｜目前位置：**Phase 0 完成 → P1 開發中**，Phase 0.5（需求驗證）可同時開始
 >
 > 規格 → [APP_SPEC.md](./APP_SPEC.md)｜資料庫 → [DATABASE.md](./DATABASE.md)｜開發流程 → [DEVELOPMENT.md](./DEVELOPMENT.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)
 
@@ -131,6 +131,8 @@ flowchart LR
 - [ ] **鄉鎮市區頁**（§4.3）：四個時段分類磚（依 `session_type`）＋清單＋地圖模式
   - 驗收：磚數字等於清單筆數；同時有早市與黃昏市場的市場兩個磚都出現
 - [ ] **場地詳情**（§4.4）：時段、攤位費、招商、合法性、可信度、來源、免責、導航、回報更正
+  - 已完成：**攤位費保守估算**（創辦人核准，[ADR-0010](./adr/0010-fee-estimate-rule.md)，migration `20261201000002`）：任一租金無法換算每營業日（按檔、一次性、按度、按燈、按營業額）就不給估算，改顯示原始租金與「無法換算每營業日」；「另有抽成」只看百分比計價的抽成；前後端共用 35 個案例（`fee_cases.json`，jest＋`65_fee_shared.sql`）；網頁 e2e `e2e/fee.spec.ts`
+  - 待確認（創辦人）：沒有租金項目的方案（抽成＋清潔費、只有管理費）目前仍照其他定期費用估算
   - 驗收：押金與抽成不併入每日估算且附換算假設；截止已過不顯示「招商中」；固定免責文字出現在攤費與招商區塊
 - [x] **找攤位篩選**（§4.5）：星期、距離（5／15／30／50 km）、攤費上限（500／1,000／2,000）、可擺類別、只看招商中；Repository `findVenues()` 對應 `find_venues`，Mock 同邏輯（`src/lib/findVenues.ts`）；每頁 20 筆
   - 驗收：Mock 與 SQL 對同一組示意資料的語意一致（jest＋`supabase/tests/90_find_venues.sql`）；拒絕定位隱藏距離；座標小數 ≤ 3 位（單元測試）。實機手感併入 iOS 實機驗收
@@ -141,7 +143,7 @@ flowchart LR
 - [ ] **收藏**（§4.7）：本機 SQLite，Web 用 localStorage
   - 已完成（[ADR-0009](./adr/0009-favorites-storage.md)）：一個場地一列、讀取失敗不當成沒有收藏、舊資料搬移、寫入失敗只撤回那一次、上限 200 筆；畫面：讀取中／讀取失敗時收藏按鈕停用、收藏分頁讀取失敗顯示「重試」、寫入失敗顯示「收藏沒有存成功，請再試一次」（jest＋網頁 e2e）
   - 驗收：收藏不發網路請求；重開 App 與飛航模式仍在；下架場地顯示「已下架」（未做）
-- [ ] **我的＋關於**（§4.9）：資料模式、圖資出處、免責全文、政策連結、清除快取、頁面底部的管理員入口
+- [ ] **我的＋關於**（§4.9）：資料模式、圖資出處、免責全文、政策連結、清除快取、頁面底部的管理員入口（「本機資料」的匿名統計開關與重設 ID 已完成）
   - 驗收：圖資標示文字與 `attribution.ts` 一致；清除快取不清收藏
 - [ ] **投稿說明頁**（§4.8.1）：收錄規則、不收什麼、目前聯絡管道
   - 驗收：P1 不寫入任何伺服器資料；從場地頁進來時外部連結帶入場地名與 short_id
@@ -163,8 +165,14 @@ flowchart LR
 **法務與量測**
 - [ ] **隱私權政策頁**（必要，App Store 5.1.1(i)）＋內容政策＋排序與贊助政策＋著作權／個資窗口；放 Cloudflare Pages 靜態頁
   - 驗收：網址可公開開啟；「我的」可連過去；內容涵蓋定位、匿名埋點、本機收藏、聯絡窗口
-- [ ] **埋點與北極星**：先寫 ADR 決定存放處（自有表或第三方），再實作 `outbound_click` 等事件（[APP_SPEC §2.3](./APP_SPEC.md)）
-  - 驗收：事件不含座標與搜尋字串；排隊批次送出；可算出每週不重複點擊安裝數
+- [ ] **埋點與北極星**：程式已完成，[ADR-0008](./adr/0008-analytics.md) 狀態「已核准、已實作，尚未採用」（驗收 5 項過 4 項）（[APP_SPEC §2.3](./APP_SPEC.md)）
+  - [x] 存放處決定：自有 `private.analytics_*` 表＋限流 RPC `track_events`（migration `20261201000003`，SQL 測試 `95_analytics.sql`）
+  - [x] 事件：`app_open`、`venue_viewed`、`outbound_click`（導航、官網、報名；開連結前送）、`find_filter_applied`、`favorite_added`、`search_performed`、`report_opened`；記憶體批次（30 秒／50 筆／進背景）經 `requestQueue` 送出
+  - [x] 「我的 → 本機資料」：「分享匿名使用統計」開關與「重設統計 ID」（e2e `e2e/analytics.spec.ts`）
+  - [x] 驗收：事件不含座標與搜尋字串（jest＋e2e 檢查實際送出的內容）；排隊批次送出；可算出每週不重複點擊安裝數（北極星 SQL 與 `metrics_calculator.py` 交叉驗證一致，`scripts/db/analytics-crosscheck.sh`）
+  - [ ] 隱私權政策寫入匿名統計（等上面「隱私權政策頁」）；App Store 隱私標示上架前填寫。兩者完成才把 ADR-0008 改成「已採用」
+  - [ ] 撥電話按鈕（場地頁還沒有；事件已支援 `contact_phone`）
+  - 待確認（保持可見）：預設開啟是否需要事前同意（律師）；App Store「與身分連結」先保守申報「是」；Supabase API gateway 保留 IP 的天數（隱私權政策要揭露）；免費方案能否用 pg_cron（目前由 `track_events` 以 1/200 機率順手彙總與清理）；各輸入指標門檻仍是建議值
 
 **品質與發布**
 - [ ] **iOS 實機驗收（Expo Go）**：各頁 APP_SPEC 驗收逐項在 iPhone 上確認（Apple 地圖、定位、重開 App 後快取與收藏仍在、飛航模式）
@@ -176,14 +184,14 @@ flowchart LR
   - TestFlight：申請 Apple Developer → EAS Build → TestFlight（內部測試只限 App Store Connect 團隊成員；給攤販用外部測試，需通過 Beta App Review）。驗收：創辦人與 ≥ 5 位攤販可安裝並完成同一流程
 - [ ] **公開上線**：達成上線門檻＋以上全部勾選
 
-### 第一階段尚未完成的功能（截至 2026-11-30）
+### 第一階段尚未完成的功能（截至 2026-12-01）
 1. 正式 Supabase 專案尚未建立，App 目前只有**示意資料**
 2. 真實場地資料：0／150
 3. 管理員登入＋TOTP 註冊畫面（App 內）
 4. App 內管理模式，以及缺少的管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_dashboard_stats`、`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
 5. CSV 匯入畫面（RPC 已有）
 6. 隱私權政策、內容政策、排序與贊助政策頁與聯絡窗口
-7. 埋點與北極星量測（需先寫 ADR）
+7. 埋點與北極星量測：程式完成（ADR-0008）；差隱私權政策與 App Store 隱私標示
 8. 保活排程（Cloudflare Worker）、備份 secrets 設定與第一次還原演練
 9. iOS 實機驗收（Expo Go）
 10. 效能與無障礙驗收
@@ -321,5 +329,6 @@ flowchart LR
 3. **Repo 公開或私有**：建議私有（migration 與 RLS 規則不公開；私有 repo 免費）。
 4. **Android 時程**：建議 P1 只做 iOS＋Web。
 5. **試點發布方式**：建議先 Web 版經 LINE 分享（免 Apple 年費），需求驗證後再上 TestFlight。
-6. **埋點存放**：自有表或第三方免費方案（需寫 ADR）。
+6. ~~**埋點存放**~~：已決定自有表（[ADR-0008](./adr/0008-analytics.md)，2026-11-30 同意實作）。仍待確認：預設開啟是否需要事前同意（律師）。
 7. **對外聯絡**：一般聯絡、著作權／個資窗口 Email 與網域；投稿頁要放的 LINE 社群或 Email。
+8. ~~**攤位費估算規則**~~：已決定保守規則：租金無法換算每營業日就不給估算（[ADR-0010](./adr/0010-fee-estimate-rule.md)）。仍待確認：沒有租金項目的方案是否也不給估算。

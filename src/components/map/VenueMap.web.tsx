@@ -39,7 +39,7 @@ export function VenueMap({ venues, center, onSelectVenue }: VenueMapProps) {
                 subtitle={v.sessionTypes.map((t) => SESSION_TYPES[t].label).join('、')}
                 onPress={() => onSelectVenue(v.id)}
               />
-              <ExternalMapLinks lat={v.lat} lng={v.lng} label={v.name} />
+              <ExternalMapLinks lat={v.lat} lng={v.lng} label={v.name} venueId={v.id} surface="map_callout" />
             </View>
           ))}
         </View>

@@ -9,6 +9,8 @@
  * - 時段類型與星期要落在**同一個時段**（避免「早市每天、夜市只有週六」被誤判週一有夜市）
  * - 時段只看尚未結束者（valid_during 上界 > 今天，與 v_venue_cards.session_types 相同）
  * - 攤位費上限：用每營業日估算的最低值（各目前有效方案取最小）；設定上限時，無法估算者排除
+ *   （估算規則在 src/lib/fee.ts：任一租金無法換算每營業日——按檔、一次性、按度、按燈、按營業額——該方案就是 null，
+ *    不會只用清潔費算出很低的數字而被「≤ NT$100」篩進來；與 DB 共用案例 fixtures/fee_cases.json）
  * - 可擺類別：場地的分類代碼或其父分類代碼命中任一所選代碼
  * - 只看招商中：實際狀態（src/lib/recruitment.ts，open 但已過截止時刻／報名期間 → closed）為 open 或 always_open
  * - 有座標時依距離（haversine）排序、可設半徑；否則依名稱（字碼順序）；最後以 id 穩定排序
@@ -140,7 +142,8 @@ function planValidOn(p: Pick<StallFeePlan, 'validFrom' | 'validUntil'>, today: s
 
 /**
  * 場地層級的每營業日攤位費：目前有效方案各自估算（src/lib/fee.ts，與詳情頁同一套），
- * 取最低的 min 與最高的 max；任何方案有 component = 'commission' 即 hasCommission（與 DB 相同）。
+ * 取最低的 min 與最高的 max（無法估算的方案略過，全部無法估算 → null）；
+ * 任一目前有效方案有百分比計價的 commission 即 hasCommission（planHasCommission，與 DB venue_daily_fee_range 相同）。
  */
 export function venueDailyFee(
   plans: FindVenueSource['feePlans'],

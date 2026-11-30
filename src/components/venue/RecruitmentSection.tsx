@@ -7,6 +7,8 @@
  *
  * 狀態一律顯示「實際狀態」（effectiveRecruitmentStatus，與 v_venue_cards／find_venues 同一條規則）：
  * 資料庫仍寫 open，但截止時刻已到或報名期間已結束 → 顯示「已截止」，並加一句說明。
+ *
+ * 「前往報名頁面」有 venueId 時記一筆 outbound_click（apply_url，北極星；ADR-0008），在開啟連結之前送。
  */
 import { ExternalLink } from '@/components/common/icons';
 import { Linking, StyleSheet, View } from 'react-native';
@@ -18,6 +20,7 @@ import { RECRUITMENT_STATUS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { formatDateRange, formatDeadline, formatTaipeiDateTime } from '@/lib/datetime';
 import { effectiveRecruitmentStatus, isAutoClosed } from '@/lib/recruitment';
+import { trackOutboundClick } from '@/services/analytics';
 import type { ApplyMethod, Recruitment, SelectionMethod } from '@/types/domain';
 
 import { CredibilityBadge } from './CredibilityBadge';
@@ -67,7 +70,16 @@ function Line({
   );
 }
 
-export function RecruitmentSection({ recruitments, now = new Date() }: { recruitments: Recruitment[]; now?: Date }) {
+export function RecruitmentSection({
+  recruitments,
+  venueId,
+  now = new Date(),
+}: {
+  recruitments: Recruitment[];
+  /** 這些招商屬於哪個場地（記錄可行動點擊用） */
+  venueId?: string;
+  now?: Date;
+}) {
   return (
     <View style={styles.list}>
       {recruitments.length === 0 ? (
@@ -105,7 +117,10 @@ export function RecruitmentSection({ recruitments, now = new Date() }: { recruit
                 label="前往報名頁面"
                 icon={ExternalLink}
                 variant="outline"
-                onPress={() => Linking.openURL(r.applyUrl as string).catch(() => undefined)}
+                onPress={() => {
+                  if (venueId) trackOutboundClick(venueId, 'apply_url', 'venue_detail');
+                  Linking.openURL(r.applyUrl as string).catch(() => undefined);
+                }}
               />
             ) : null}
             <CredibilityBadge level={r.verificationLevel} verifiedAt={r.verifiedAt} factType="recruitment" />

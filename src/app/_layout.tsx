@@ -12,6 +12,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useAnalyticsLifecycle } from '@/services/analytics/hooks';
 import { createQueryClient, persistOptions } from '@/services/query/queryClient';
 
 const queryClient = createQueryClient();
@@ -35,6 +36,8 @@ function useAppStateFocus() {
 export default function RootLayout() {
   const { colors, isDark } = useAppTheme();
   useAppStateFocus();
+  // 匿名使用統計（ADR-0008）：啟動送 app_open、進背景送出、回前景再算一次開啟；示意資料模式與開發中不送
+  useAnalyticsLifecycle();
 
   const navTheme = useMemo<Theme>(() => {
     const base = isDark ? DarkTheme : DefaultTheme;

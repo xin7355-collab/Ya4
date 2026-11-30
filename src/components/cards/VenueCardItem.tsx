@@ -6,6 +6,7 @@
  * 4. 攤位費（等寬數字，src/lib/fee.ts cardFeeDisplay）：
  *    - find_venues 的每營業日估算 →「約 NT$600–800／營業日」
  *    - v_venue_cards 的原始租金 → 連同單位「月租 NT$6,000–9,000」（**不是**每營業日估算，兩者格式刻意不同）
+ *    - 租金按檔等無法換算、又沒有估算 →「按檔 NT$9,000／檔」加「無法換算每營業日」
  *    - 都沒有 →「攤位費見詳情」；有抽成加「另有抽成」
  * 5. 徽章列：示意 → 招商狀態 → 合法性 → 可信度（附確認時間）
  *
@@ -74,6 +75,7 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
     venue.sessionTypes.map((t) => SESSION_TYPES[t].label).join('、') || null,
     weekdaysText ? `${weekdaysText}營業` : null,
     ...fee.lines.map((l) => l.spoken),
+    fee.estimateNote,
     fee.fallback,
     fee.commissionNote,
     rec?.label ?? null,
@@ -125,6 +127,11 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
             {line.text}
           </AppText>
         ))}
+        {fee.estimateNote ? (
+          <AppText variant="caption" color="textSecondary">
+            {fee.estimateNote}
+          </AppText>
+        ) : null}
         {fee.fallback ? (
           <AppText variant="body" color="textSecondary">
             {fee.fallback}

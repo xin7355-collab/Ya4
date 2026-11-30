@@ -1,8 +1,8 @@
 # 攤販人生 資料庫（DATABASE）
 
-> 更新：2026-11-30（含安全強化）｜對應 migration `20261130000001`～`…012`（P1）｜本機測試 PG16＋PostGIS 3.4：13 個測試檔全綠
+> 更新：2026-12-01（攤位費保守估算 ADR-0010、匿名使用統計 ADR-0008）｜對應 migration `20261130000001`～`…012`（P1）＋`20261201000001`～`…003`｜本機測試 PG16＋PostGIS 3.4：16 個測試檔全綠
 >
-> 規格 → [APP_SPEC.md](./APP_SPEC.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)｜決策 → [ADR-0002](./adr/0002-backend-supabase.md)、[ADR-0004](./adr/0004-auth-and-roles.md)、[ADR-0005](./adr/0005-data-model-core.md)｜操作手冊 → [supabase/README.md](../supabase/README.md)｜時程 → [ROADMAP.md](./ROADMAP.md)｜規則 → [CLAUDE.md](../CLAUDE.md)
+> 規格 → [APP_SPEC.md](./APP_SPEC.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)｜決策 → [ADR-0002](./adr/0002-backend-supabase.md)、[ADR-0004](./adr/0004-auth-and-roles.md)、[ADR-0005](./adr/0005-data-model-core.md)、[ADR-0008](./adr/0008-analytics.md)、[ADR-0010](./adr/0010-fee-estimate-rule.md)｜操作手冊 → [supabase/README.md](../supabase/README.md)｜時程 → [ROADMAP.md](./ROADMAP.md)｜規則 → [CLAUDE.md](../CLAUDE.md)
 >
 > **以誰為準**：欄位、參數、錯誤碼以 [`supabase/migrations/`](../supabase/migrations/) 的 SQL 為準；本文件落後時改本文件。設計原則與 ADR 衝突時以最新 ADR 為準並回報（[CLAUDE.md](../CLAUDE.md)）。標「待確認」＝未查證的外部事實；標「建議」＝尚未實作、需新 migration。
 
@@ -12,11 +12,12 @@
 
 - 資料分兩區：**`public`**（App 看得到，每張表都有 RLS 鎖）與 **`private`**（角色、稽核、匯入暫存、行政區邊界、系統設定；App 完全碰不到）。
 - 一個市場＝一筆 `venues`；早市、黃昏市場、夜市是它底下的**營業時段**（`venue_sessions`），不是場地類型。
-- 攤位費＝**方案＋組成**；改價是「關舊期間＋開新方案」，舊價永遠留著。每營業日估算由資料庫算，**押金、抽成不算進去**。
+- 攤位費＝**方案＋組成**；改價是「關舊期間＋開新方案」，舊價永遠留著。每營業日估算由資料庫算，**押金、抽成不算進去**；**租金按檔、一次性、按用量或按營業額計價時不給估算**（改顯示原始租金，[ADR-0010](./adr/0010-fee-estimate-rule.md)）。
 - 每筆易變資料都有「來源＋驗證等級＋確認時間」；「多新」不存欄位，由政策表即時算。
 - **工作人員（管理員與審核員）都要兩步驟驗證（MFA，`aal2`）**才有權限；**沒有人能審核自己的投稿**。
 - 公開讀取是**欄位層級授權**：建立者、內部備註、審核者、照片上傳者等欄位 App（anon／登入者）讀不到。
 - 示意資料（seed 03）**禁止載入正式環境**；載入時必須明確開旗標 `app.allow_demo_seed=on`。
+- **匿名使用統計**（[ADR-0008](./adr/0008-analytics.md)）存在 `private`：App 只能經 `track_events` 寫入（不存座標、搜尋字、IP、使用者 id），只有管理員（aal2）能讀週報與匯出；原始事件留 90 天、週彙總留 400 天。
 
 ## 目錄
 
@@ -42,7 +43,7 @@
 | Schema | 放什麼 | 誰能用 |
 |---|---|---|
 | `public` | App 用的表、視圖、RPC | anon／authenticated 依 GRANT＋RLS；**每張表都開 RLS**（測試 10 檢查） |
-| `private` | `user_roles`、`app_settings`、`audit_log`、`import_batches`、`import_rows`、`admin_area_boundaries`、內部函式 | anon／authenticated／service_role **沒有任何權限**；只能經 `SECURITY DEFINER` RPC 或 SQL Editor（postgres） |
+| `private` | `user_roles`、`app_settings`、`audit_log`、`import_batches`、`import_rows`、`admin_area_boundaries`、`analytics_events`／`analytics_batches`／`analytics_weekly`（§3.14）、內部函式 | anon／authenticated／service_role **沒有任何權限**；只能經 `SECURITY DEFINER` RPC 或 SQL Editor（postgres） |
 | `extensions` | `postgis`、`pg_trgm`、`btree_gist` | SQL 內一律寫 `extensions.st_*`、`extensions.geography(...)` |
 | `auth` | Supabase Auth（`auth.users`、`auth.uid()`、`auth.jwt()`） | 平台管理；本專案只 FK 到 `auth.users(id)`，**不自建 users 表** |
 | `storage` | `storage.buckets`、`storage.objects` | 兩個 bucket：`photos-pending`、`photos-public`（§3.12） |
@@ -91,6 +92,9 @@ erDiagram
 | `private.import_batches` | `id` uuid | `source_id → data_sources` | 0 |
 | `private.import_rows` | `id`（identity） | `batch_id → import_batches`（cascade）、`match_venue_id → venues`（set null） | 0 |
 | `private.admin_area_boundaries` | `code` | 無（代碼對應 counties／districts） | 390（22＋368） |
+| `private.analytics_events` | `id`（identity） | 無（`venue_id` 刻意不加外鍵，不影響場地刪除；彙總時才 join） | 0（隨寫入成長，保留 90 天） |
+| `private.analytics_batches` | `batch_id` uuid | 無 | 0（去重用，保留 48 小時） |
+| `private.analytics_weekly` | `(week_start, metric, dim)` | 無 | 0（每週彙總，保留 400 天） |
 
 ---
 
@@ -322,6 +326,20 @@ P1 建 schema、**不顯示照片**；P1b 管理員上傳；P4 使用者照片�
 | `import_rows` | `row_no ≥ 1`、`raw jsonb`（物件）、`source_crs` ∈ 4326／3824／3826／3825／3828／3827（預設 4326）、`raw_x`／`raw_y`、`action`、`match_venue_id`、`error`、`applied_at`；UNIQUE `(batch_id, row_no)` | 同上 |
 | `admin_area_boundaries` | §3.1 | trigger／`point_in_taiwan` |
 
+### 3.14 匿名使用統計（[20261201000003](../supabase/migrations/20261201000003_analytics.sql)、[ADR-0008](./adr/0008-analytics.md)）
+
+三張表都在 `private`：RLS 開啟、沒有 policy、對 public／anon／authenticated 收回全部權限（測試 15、95 檢查）。**唯一的寫入入口是 `public.track_events`**（§6.13），讀取只有管理員 RPC（§5.4）。
+
+| 表 | 重要欄位與約束 | 保留 |
+|---|---|---|
+| `analytics_events` | `received_at`（伺服器時間）、`occurred_at`（夾在收到前 24 小時內）、`install_id` uuid、`event` ∈ app_open／venue_viewed／outbound_click／find_filter_applied／favorite_added／search_performed／report_opened、`venue_id`（無外鍵）、`props jsonb`（物件、≤ 512 bytes，只有白名單屬性）、`platform` ∈ ios／android／web、`app_version`（x.y.z）、`schema_version ≥ 1`；索引 `(occurred_at)`、`(install_id, received_at)` | 90 天 |
+| `analytics_batches` | `batch_id` PK（去重）、`received_at`、`event_count` 0–50（這批實際寫入筆數，全站天花板用它計數） | 48 小時 |
+| `analytics_weekly` | `week_start`（必須是週一，台灣週界）、`metric`（`^[a-z][a-z0-9_]{0,39}$`）、`dim`（≤ 40 字；空字串＝合計，否則平台或點擊類型）、`value ≥ 0`、`computed_at`；**不含 install_id**；`metric = 'aggregated'` 是「這週已彙總」的標記 | 400 天（供去年同週比較） |
+
+- **不存**：使用者 id（不讀 `auth.uid()`／JWT）、IP、請求標頭、座標、搜尋字、自由文字、聯絡資料、網址、裝置指紋。資料庫不寫 IP，但 Supabase API 閘道的請求紀錄本身會短期保留 IP（平台行為，天數待確認，隱私權政策要揭露）。
+- 計算視圖 `private.v_analytics_weekly_ns`、`v_analytics_weekly_funnel`、`v_analytics_weekly_zero_results`（`security_invoker`，不對 API 開放）都呼叫同一個 `private.analytics_compute(from, to)`，指標只定義一次。
+- 門檻在 `private.app_settings.analytics_limits`（§6.9）。
+
 ---
 
 ## 4. Enum 一覽
@@ -379,6 +397,8 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | `admin_create_import_batch`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_resolve_import_row` | DEFINER | 同上 | CSV 匯入 |
 | `admin_audit_log` | DEFINER | 同上 | 讀稽核紀錄 |
 | `delete_my_account` | DEFINER | 登入者（本人） | 刪帳號 |
+| `track_events` | DEFINER（會取鎖計數） | anon、登入者（**刻意公開**） | 匿名使用統計的唯一寫入入口（§6.13） |
+| `admin_analytics_weekly`、`admin_analytics_export` | DEFINER | 登入者（內部要求 `is_admin()`，否則 `PT403`） | 統計週報、交叉驗證用匯出（§5.4） |
 | `freshness_of`、`recruitment_effective_status`、`venue_operating_days_per_month`、`stall_fee_daily_estimate`、`venue_daily_fee_range`、`taipei_today`、`normalize_zh`、`gen_short_id`、`is_valid_recurrence`、`assert_text_array_param` | 輔助（INVOKER） | anon、登入者 | 視圖、約束、RPC 內部使用；也可直接呼叫 |
 | `photo_object_is_public(name)` | DEFINER、STABLE | anon、登入者 | photos-public 的 Storage 讀取政策用（只回答「這個檔案現在是否公開」） |
 | `storage_pending_upload_ok(name)` | DEFINER（會取鎖計數） | 登入者 | photos-pending 的 Storage 上傳政策用 |
@@ -422,14 +442,14 @@ public.find_venues(
 | `p_radius_km` | 需要座標、須 > 0、上限 300 km；不給半徑＝不限距離但仍依距離排序 |
 | `p_weekday` | 有「目前或未來有效」時段在該日營業：weekly 的 `byday` 含該日；daily 且 `except_byday` 不含該日。**農曆、不定期不算** |
 | `p_session_types` | 時段類型；**與星期必須落在同一個時段**（例「週日的夜市」）。空陣列＝不篩 |
-| `p_max_daily_fee` | 比對場地現行方案每營業日估算的 **min** ≤ 上限；無法估算者排除（§6.3） |
+| `p_max_daily_fee` | 比對場地現行方案每營業日估算的 **min** ≤ 上限；無法估算者排除（§6.3；含租金按檔等無法換算的場地） |
 | `p_goods` | `goods_categories` 代碼；選大類含子類，選子類也符合只標大類的場地。空陣列＝不篩 |
 | `p_recruiting_only` | 有實際狀態為 open 或 always_open 的招商（§6.5） |
 | `p_county_code`／`p_district_code` | 行政區篩選（P1 沒定位時 App 固定送 `66000`）；必須是 5／8 碼數字，否則 `22023` |
 | 陣列參數上限 | `p_session_types`、`p_goods` 各 ≤ 50 個值、每個 ≤ 64 字（`assert_text_array_param`），否則 `22023` |
 | `p_limit`／`p_offset` | limit 夾在 1–50；offset 夾在 0–10000 |
 | 排序 | 有座標：距離 → 名稱 → id；沒座標：名稱 → id |
-| 回傳 | `weekdays`＝weekly∪daily 推得的營業星期（農曆／不定期不列）；`daily_fee_*`＝現行方案估算的 min 的最小值／max 的最大值；`has_commission`＝任一現行方案含抽成；`recruitment_status`＝實際狀態（優先序同 §5.6）；`freshness` 用 `venue_core` |
+| 回傳 | `weekdays`＝weekly∪daily 推得的營業星期（農曆／不定期不列）；`daily_fee_*`＝現行方案估算的 min 的最小值／max 的最大值（無法估算的方案略過，全部無法估算＝null；§6.3）；`has_commission`＝任一現行方案有**以百分比計價**的 `commission`（`pct_min` 有值；金額計價的 commission 不算，[ADR-0010](./adr/0010-fee-estimate-rule.md)）；`recruitment_status`＝實際狀態（優先序同 §5.6）；`freshness` 用 `venue_core` |
 | 錯誤 `22023` | lng／lat 只給一個、座標超出 WGS84、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0、代碼格式錯、陣列超過上限 |
 | 費用篩選的成本（已知、P1 接受） | 有 `p_max_daily_fee` 時對每個候選場地逐一以 plpgsql 估算（O(候選數)）。本機實測 3,000 個 published 場地（anon）：不篩費用約 40–55 ms、篩費用約 0.65–0.80 s（約 15–20 倍）、加 5 km 半徑仍約 0.55 s。臺中試點數十筆可忽略；**全國擴充前**改成預先計算（venues 加 `daily_fee_min／max`、`has_commission`，由攤位費與時段 trigger 維護，或每日 refresh 的 materialized view）；在那之前 limit／offset／半徑上限不可放寬 |
 
@@ -492,7 +512,7 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 
 ### 5.4 審核、管理、匯入、帳號 RPC
 
-全部 SECURITY DEFINER；`admin_*` 不是 `is_admin()`（含沒過 aal2）一律 `42501`。找不到一律 `PT404`、狀態不允許一律 `PT409`（§5.7）。
+全部 SECURITY DEFINER；`admin_*` 不是 `is_admin()`（含沒過 aal2）一律 `42501`（例外：後來新增的 `admin_analytics_*` 用 `PT403`，照 [.claude/rules/database.md](../.claude/rules/database.md)「用戶端錯誤用 `PT4xx`」）。找不到一律 `PT404`、狀態不允許一律 `PT409`（§5.7）。
 
 | 簽章 | 回傳 | 重點 |
 |---|---|---|
@@ -507,6 +527,8 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | `admin_resolve_import_row(p_batch_id uuid, p_row_no integer, p_action import_action, p_match_venue_id uuid default null)` | `{"batch_id","row_no","action","match_venue_id","batch_status"}` | 清除該列 error；applied／failed 批次改回 applying；已處理的列 `PT409`；批次、列或場地不存在 `PT404`；`update` 只限 venues 批次且需場地 |
 | `admin_audit_log(p_table_name text default null, p_row_id uuid default null, p_submission_id uuid default null, p_limit integer default 50, p_before_id bigint default null)` | table(`id bigint, table_name text, row_id uuid, action text, diff jsonb, actor_id uuid, submission_id uuid, at timestamptz`) | id 由新到舊；limit 夾在 1–200；用 `p_before_id` 往前翻頁 |
 | `delete_my_account()` | `{"deleted":true,"anonymized_submissions","anonymized_reports","anonymized_photos","deleted_photos","pseudonymized_audit_rows"}` | 本人（未登入 `42501`）。見 §6.12 |
+| `admin_analytics_weekly(p_weeks int default 12)` | table(`week_start date, metric text, dim text, value bigint, is_final boolean`) | 需 `is_admin()`（aal2），否則 `PT403`；`p_weeks` 1–104（否則 `PT400`）。已彙總的週 `is_final = true`；本週與還沒彙總的週即時計算（最多往前 11 週，原始資料只留 90 天）、`is_final = false`。指標見 §6.13 |
+| `admin_analytics_export(p_kind text, p_from date, p_to date)` | table(`user_id text, stage text, cohort_date date, activity_date date`) | 需 `is_admin()`（aal2），否則 `PT403`；`p_kind` ∈ `funnel`（`user_id, stage`；場地事件只算非示意場地）／`retention`（`user_id, cohort_date, activity_date`）；台灣日期含頭尾、區間 ≤ 120 天（否則 `PT400`）。`user_id`＝install_id 加「這次匯出專用的隨機 salt」取 md5 前 16 碼，不同次匯出無法互相對應。給 `metrics_calculator.py` 交叉驗證（`scripts/db/analytics-crosscheck.sh`） |
 
 ### 5.5 輔助函式
 
@@ -520,7 +542,7 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | `recruitment_effective_status(p_status recruitment_status, p_apply_window daterange, p_deadline_at timestamptz)` | recruitment_status（§6.5） |
 | `venue_operating_days_per_month(p_venue_id uuid)` | numeric 或 null（§6.3） |
 | `stall_fee_daily_estimate(p_plan_id uuid, OUT daily_estimate_min int, OUT daily_estimate_max int, OUT estimate_assumptions jsonb)` | §6.3 |
-| `venue_daily_fee_range(p_venue_id uuid, OUT daily_fee_min integer, OUT daily_fee_max integer, OUT has_commission boolean)` | 場地現行方案的估算範圍 |
+| `venue_daily_fee_range(p_venue_id uuid, OUT daily_fee_min integer, OUT daily_fee_max integer, OUT has_commission boolean)` | 場地現行方案的估算範圍（無法估算的方案略過）；`has_commission`＝任一現行方案有百分比計價的 `commission`（[20261201000002](../supabase/migrations/20261201000002_fee_estimate_rule.sql)） |
 | `assert_text_array_param(p_name text, p_values text[])` | void；陣列 > 50 個值或任一值 > 64 字 → `22023`（公開 RPC 共用） |
 
 ### 5.6 視圖（全部 `security_invoker = true`）
@@ -556,9 +578,9 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | 場地 | `venue_name`、`venue_short_id`、`is_demo`、`district_code`、`district_name`、`county_code`、`county_name` |
 | 可信度 | `verified_at`、`freshness`（stall_fee）、`verification_level`、`source_id`、`source_title` |
 | 租金 | `rent_min`、`rent_max`、`rent_unit` |
-| 另列項目 | `has_electricity_fee`、`has_water_fee`、`has_deposit`、`deposit_min`、`deposit_max`、`deposit_refundable`、`has_commission`、`commission_pct_min`、`commission_pct_max` |
+| 另列項目 | `has_electricity_fee`、`has_water_fee`、`has_deposit`、`deposit_min`、`deposit_max`、`deposit_refundable`、`has_commission`（＝`commission_pct_min` 有值，與 `find_venues` 相同）、`commission_pct_min`、`commission_pct_max` |
 | 明細 | `components jsonb`（每項：id、component、amount_min、amount_max、pct_min、pct_max、unit、refundable、note） |
-| 估算 | `daily_estimate_min`、`daily_estimate_max`、`estimate_assumptions`（§6.3） |
+| 估算 | `daily_estimate_min`、`daily_estimate_max`、`estimate_assumptions`（§6.3；為 null 時看 `blocked_by`） |
 
 ### 5.7 錯誤碼
 
@@ -573,9 +595,11 @@ PostgREST v14 的 SQLSTATE→HTTP 對照中，`P0*`（P0001 除外）與 `55*` �
 | `23505` | 重複（收藏、待審投稿、縣市意願、row_no、同區同名場地、同一上傳者的重複照片） | 409 | conflict（縣市意願視為成功） |
 | `23514` | CHECK 不符（含非 https 網址、Storage 路徑格式、公開場地指向草稿） | 400 | invalid_input |
 | `23P01` | 攤位費期間重疊（EXCLUDE） | 400 | invalid_input |
+| `PT400` | 參數錯誤（後來新增的 RPC 用這個，不用 `22023`）：`track_events` 整批不合格（> 50 筆、> 16 KB、平台／版本／schema_version／id 不對）、`admin_analytics_*` 參數超出範圍 | 400 | invalid_input |
+| `PT403` | 權限不足：非管理員（或沒過 aal2）呼叫 `admin_analytics_*` | 403 | forbidden |
 | `PT404` | 找不到：投稿、場地、匯入批次／列、資料來源；**投稿目標不存在、草稿或已刪除**（三者訊息相同，不能拿來探測草稿） | 404 | not_found |
 | `PT409` | 版本衝突（樂觀鎖）、狀態不允許此操作（已審核的投稿、已完成的批次、已處理的列、目標已變草稿／刪除、尚未開始的時段／方案不能 close） | 409 | conflict |
-| `PT429` | 限流：投稿（每小時、每天、每人待審 5 筆、全站待審 500 筆）、檢舉、照片、縣市意願天花板 | 429 | rate_limited |
+| `PT429` | 限流：投稿（每小時、每天、每人待審 5 筆、全站待審 500 筆）、檢舉、照片、縣市意願天花板；`track_events`（同一安裝每小時 600 筆、全站每分鐘 6,000 筆、原始事件表超過 150 MB 的斷路器） | 429 | rate_limited |
 
 > **App 判斷錯誤先看回應 body 的 `code`，再看 HTTP 狀態**（`classifyApiError`）。只重試網路錯誤與 5xx（TanStack Query 最多 3 次、上限 30 秒；supabase-js 內建重試已關閉）；`PT429`、`PT404`、`PT409` 與其他 4xx 不重試。舊碼 `P0002`／`55000` 仍被歸為不重試的用戶端錯誤（相容用）。限流一律顯示「操作太頻繁，請稍後再試」（畫面可依情境改寫）。
 
@@ -590,6 +614,7 @@ PostgREST v14 的 SQLSTATE→HTTP 對照中，`P0*`（P0001 除外）與 `55*` �
 - [ ] 計數讀 `v_county_venue_counts`／`v_district_venue_totals`／`v_district_venue_counts`，不拉場地列回前端數。
 - [ ] 公開 RPC 輸入先在前端夾住：`search_places` 的 `q` 去空白並截到 100 字、`venues_in_bbox` 的 `p_limit` ≤ 300、陣列 ≤ 50 個值。
 - [ ] 不用 `select('*')`、不用不帶欄位的 `.insert().select()`／`upsert`（欄位層級授權會回 401／403）。
+- [ ] 匿名使用統計只經 `src/services/analytics`（記憶體批次、經 `requestQueue`）呼叫 `track_events`；畫面不要自己呼叫。`PT400` 丟棄、`PT429` 丟棄並暫停 10 分鐘、5xx／網路錯誤用同一個 `batch_id` 重送（[ADR-0008](./adr/0008-analytics.md)）。
 
 ---
 
@@ -640,12 +665,23 @@ flowchart TD
 
 | 納入 | 排除（列在 `excluded_components` 並附原因） |
 |---|---|
-| `rent`、`management`、`cleaning`、`association_dues`、`electricity`、`water`，且為金額型、單位是上表或 `per_operating_day` | 抽成（百分比）、押金、報名費、抽籤費、`per_event`、`one_time`、`per_kwh`、`per_lamp`（依用量） |
+| `rent`、`management`、`cleaning`、`association_dues`、`electricity`、`water`，且為金額型、單位是上表或 `per_operating_day` | 抽成（百分比）、押金、報名費、抽籤費；**非租金**的 `per_event`、`one_time`、`per_kwh`、`per_lamp`（依用量）與日後新增的非時間單位 |
 
-- 估算為 null 的兩種情況：沒有可換算的定期費用；或需要每月營業日但推算不出（`reason` 說明）。
-- `estimate_assumptions` 鍵：`operating_days_per_month`、`days_basis`（`venue_sessions`）、`month_days`（30.4375）、`formula`、`included_components`、`excluded_components`、`reason`。App「怎麼算的？」直接顯示它（[APP_SPEC §4.4](./APP_SPEC.md)）。
-- 示意資料實算（測試 60 鎖定）：北屯假日市集月租 6,000–9,000、週六日 → 每月約 8.70 天 → **690–1,035／營業日**；東區市場月租 4,500–6,000＋管理 600＋清潔 300、週二到週日 → **207–264**；北區夜市日租 800–1,200＋清潔 50 → **850–1,250**。
-- ⚠ 抽成方案若另有固定費用（例：清潔費 100／日），估算只算固定費用，會偏低並可能通過 `p_max_daily_fee` 篩選；UI 必須同時顯示 `has_commission`。
+**保守規則**（[migration 20261201000002](../supabase/migrations/20261201000002_fee_estimate_rule.sql)、[ADR-0010](./adr/0010-fee-estimate-rule.md)）：**租金**無法換算時不是「排除這一項」，而是**整個方案的估算為 null**。估算為 null 的原因依序判斷，寫在 `estimate_assumptions.blocked_by`：
+
+| 順序 | `blocked_by` | 條件 | `reason`（例） |
+|---|---|---|---|
+| 1 | `rent_not_convertible` | 任一 `rent` 沒有金額（按營業額比例），或單位不是上表的時間單位（按檔、一次性、按度、按燈、日後新增的單位） | 「租金按檔計價，無法換算每營業日」 |
+| 2 | `no_recurring_fee` | 沒有任何可換算的定期費用 | 「沒有可換算成每日的定期費用」 |
+| 3 | `operating_days_unknown` | 有項目需要每月營業日但推算不出 | 「無法由營業時段推算每月營業日（時段不規則或尚未建檔）」 |
+
+- 可換算的單位用**白名單**（`per_operating_day`、`per_calendar_day`、`per_week`、`per_month`、`per_quarter`、`per_year`）；新增的 `fee_unit` 預設不能換算。
+- 一個方案有多筆無法換算的租金時，`reason` 依固定優先序挑一筆：按營業額 → 按檔 → 一次性 → 按度／按燈 → 其他（DB 與前端的資料列順序不同，用優先序兩邊才會是同一句話）。
+- **沒有租金項目的方案不受第 1 條影響**（例：抽成＋清潔費、只有管理費），照其他定期費用估算；抽成另以 `has_commission` 標示。這點列在 ADR-0010「待確認」。
+- `estimate_assumptions` 鍵：`operating_days_per_month`、`days_basis`（`venue_sessions`）、`month_days`（30.4375）、`formula`、`included_components`、`excluded_components`、`reason`、`blocked_by`（有估算時為 null）。App「怎麼算的？」直接顯示它（[APP_SPEC §4.4](./APP_SPEC.md)）。
+- **前後端共用案例**：`src/lib/__tests__/fixtures/fee_cases.json`（35 個情境，期望值依公式手算）。jest（`src/lib/__tests__/feeShared.test.ts`）直接讀；`supabase/tests/65_fee_shared.sql` 標記之間的區塊由 `npm run db:gen-fee`（`scripts/db/gen-fee-cases.mjs`）把 JSON 原文嵌進去，由 `npm run db:test` 以 anon 身分比對每個方案的估算、`reason`、`blocked_by`、`has_commission`、場地估算範圍，以及 `find_venues` 在 19 個費用上限下回傳的場地。jest 會比對嵌入的內容與 JSON 原文，忘記重新產生就失敗。改規則時：先改 JSON → `src/lib/fee.ts` → 新 migration → `npm run db:gen-fee`。
+- 示意資料實算（測試 60 鎖定）：北屯假日市集月租 6,000–9,000、週六日 → 每月約 8.70 天 → **690–1,035／營業日**；東區市場月租 4,500–6,000＋管理 600＋清潔 300、週二到週日 → **207–264**；北區夜市日租 800–1,200＋清潔 50 → **850–1,250**；豐原廟口（方案 9，租金按檔）→ null、`blocked_by = rent_not_convertible`。
+- ⚠ 沒有租金的抽成方案若另有固定費用（例：抽成 10–15%＋清潔費 100／營業日），估算只算固定費用（約 NT$100），會偏低並可能通過 `p_max_daily_fee` 篩選；UI 必須同時顯示 `has_commission`（卡片「另有抽成」）。
 
 ### 6.4 新鮮度政策（`freshness_policies`，seed 02）
 
@@ -782,6 +818,7 @@ admin_create_import_batch → admin_import_rows（每次 ≤ 200 列，可多次
 | `county_interest_limits` | `{"per_county_per_10min":10000}` | 安全天花板，不是正常限流（§3.11） |
 | `report_limits` | `{"per_hour":10,"per_day":30}` | §3.10 |
 | `photo_limits` | `{"per_day":20,"max_pending_objects":50}` | §3.12 |
+| `analytics_limits` | `{"per_install_per_hour":600,"global_per_minute":6000,"cleanup_one_in":200,"cleanup_max_rows":5000,"suspect_clicks_per_week":200,"max_table_mb":150}` | §6.13（`track_events` 限流、順手維護機率與每次清理上限、異常點擊門檻、資料量斷路器） |
 
 - **絕不讀 `user_metadata`** 判斷權限（[ADR-0004](./adr/0004-auth-and-roles.md)）。
 - 第一位管理員：SQL 插入 `private.user_roles`＋在 App（supabase-js）完成 TOTP 註冊，步驟見 [supabase/README.md §4](../supabase/README.md)。
@@ -818,6 +855,40 @@ App Store 5.1.1(v)。以使用者本人的 JWT 呼叫，**同一個交易內**�
 
 - **Storage 實體檔不能用 SQL 刪**（`photos-pending/<uid>/…`）。P1b Edge Function `delete-account` 的順序（[ADR-0004](./adr/0004-auth-and-roles.md) §4）：驗證 JWT → 經 Storage API 刪該使用者的檔案 → 撤銷 Apple token → 以使用者 JWT 呼叫本函式（**它已刪除 `auth.users`**）→ **不要再呼叫 `auth.admin.deleteUser`**（若仍呼叫，「找不到使用者」要當成功）。前兩步任一失敗就中止，帳號保留，可重試。
 
+### 6.13 匿名使用統計 `track_events`（[ADR-0008](./adr/0008-analytics.md)）
+
+```sql
+public.track_events(p_batch_id uuid, p_install_id uuid, p_platform text, p_app_version text,
+                    p_schema_version smallint, p_events jsonb) returns integer   -- 實際寫入筆數
+```
+
+SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated（App 免帳號）。處理順序：
+
+1. **整批檢查**（不合格整批拒收 `PT400`，App 丟棄不重試）：`batch_id`、`install_id` 必填；`platform` ∈ ios／android／web；`app_version` 為 x.y.z 且 ≤ 20 字；`schema_version = 1`；`p_events` 是陣列、≤ 50 筆、整批 ≤ 16 KB（16,384 bytes）。空陣列回 0。
+2. **資料量斷路器**：`private.analytics_events`（含索引）超過 `max_table_mb`（預設 150 MB）就 `PT429`。install_id 可以偽造，攻擊者壓著全站天花板每小時約可寫入 87 MB；斷路器讓最壞情況停在「統計暫停」，不會塞滿免費方案的 500 MB。代價：被灌滿後統計會停到資料過期或人工刪除為止。
+3. **順手維護**（沒有 pg_cron 時的後備）：以 1/`cleanup_one_in`（預設 1/200）的機率呼叫 `private.analytics_maintenance()`；失敗只記 WARNING，不影響寫入。
+4. **去重**：同一個 `batch_id` 第二次送來回 0（App 遇到 5xx／網路錯誤會用同一個 `batch_id` 重送）。
+5. **逐筆白名單**（`private.analytics_clean_event`）：事件物件只能有 `event`、`occurred_at`、`props`；事件名、屬性鍵、型別、列舉值、範圍都要符合 ADR-0008 §2–§3。**不合格的那一筆略過、其餘照寫**（未知鍵、`lat`／`lng`、`query`／`q`／`text`、`email`／`phone`／`url`、`user_id` 都會讓那一筆被略過）。`occurred_at` 夾在 [now() − 24 小時, now()]。`venue_id` 從 `props` 抽出存成欄位，其餘 `props` ≤ 512 bytes。
+6. **限流**（**先取 `pg_advisory_xact_lock` 再計數**，順序固定：同一安裝 → 全站）：同一 `install_id` 每小時 ≤ 600 筆；全站每分鐘 ≤ 6,000 筆（每一筆都不合格的批次也算 1 筆額度，免得有人用垃圾批次灌爆去重表；空陣列在第 1 步就回 0，不計數也不寫去重表）。超過 `PT429`，App 丟棄並暫停 10 分鐘。
+7. 寫入；`analytics_batches.event_count` 記這批實際寫入筆數。
+
+**指標**（`private.analytics_compute(from, to)`，唯一的定義；週一律用台灣週界 `date_trunc('week', occurred_at at time zone 'Asia/Taipei')`）：
+
+| metric | 意思 |
+|---|---|
+| `ns` | 北極星：有 `outbound_click`、且場地 `is_demo = false` 的不重複 install_id（`dim` 空字串＝合計，或 ios／android／web） |
+| `wau` | 有 `app_open` 的不重複 install_id |
+| `new_installs` | `first_open = true` 的不重複 install_id |
+| `venue_viewers` | 看過非示意場地頁的不重複 install_id（轉換率分母） |
+| `outbound_clicks` | 非示意場地的點擊次數（`dim`＝點擊類型） |
+| `find_applied`／`find_zero`、`search_performed`／`search_zero`、`report_opened`、`favorite_added` | 次數（零結果率用） |
+| `ns_suspect` | 單週點擊 > `suspect_clicks_per_week`（預設 200）的 install_id 數；**仍計入 `ns`**，只供人判斷 |
+| `w4_cohort`／`w4_retained` | 以首次開啟的台灣週分群；第 28–34 天（含）有 `app_open` 算留存；分群週一＋41 天 ≤ 台灣今天才輸出 |
+
+**彙總與清理**（`private.analytics_maintenance(p_max_rows)`，同時只跑一個，搶不到鎖就跳過）：先彙總最舊一個「已結束、還沒彙總」的週（最多往前 11 週，再舊的原始事件可能已被清掉），同時補寫 5 週前分群的 W4；再清理過期列（原始 90 天 → 去重 48 小時 → 週彙總 400 天），三張表合計每次最多 5,000 筆。確定免費方案可用 pg_cron 時，每天排 `select private.analytics_maintenance(null)` 即可（週一 01:10 台灣＝週日 17:10 UTC）。
+
+**交叉驗證**：先跑過 `npm run db:test`，再 `TEST_DB=<測試庫> bash scripts/db/analytics-crosscheck.sh`：在交易內建 300 個合成安裝，比對北極星 SQL 與 `metrics_calculator.py funnel` 的結果，最後 rollback。
+
 ---
 
 ## 7. 權限矩陣
@@ -848,6 +919,9 @@ App Store 5.1.1(v)。以使用者本人的 JWT 呼叫，**同一個交易內**�
 | `approve_submission`／`reject_submission` | ✕ | 42501 | ✓（自己的投稿 42501；高可信度／`legal_basis` 覆寫 42501） | ✓（自己的投稿 42501） |
 | `admin_*` | ✕ | 42501 | 42501 | ✓ |
 | `delete_my_account` | ✕ | ✓（本人） | ✓ | ✓ |
+| `track_events` | ✓（限流） | ✓（限流） | ✓ | ✓ |
+| `admin_analytics_weekly`／`admin_analytics_export` | ✕ | PT403 | PT403 | ✓ |
+| `private.analytics_*`（表與計算視圖） | ✕ | ✕ | ✕ | ✕（只能經上面兩支 RPC 讀；SQL Editor 另計） |
 
 | 伺服器端身分 | 權限 |
 |---|---|
@@ -909,26 +983,28 @@ App Store 5.1.1(v)。以使用者本人的 JWT 呼叫，**同一個交易內**�
 PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 ```
 
-`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`。14 個測試檔，約 6 秒。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
+`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`。16 個測試檔。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
 
 **各檔涵蓋**（assert／預期錯誤 數量，約略）
 
 | 檔案 | 涵蓋 | assert／錯誤案例 |
 |---|---|---|
 | `10_helpers_schema.sql` | `vltest` 輔助函式（最先跑，含 `holds_advisory_lock`）；22／368／29、離島 19；**沒有未開 RLS 的表、每張表都有 policy、視圖皆 security_invoker、函式皆固定 search_path**；RPC 存在與 execute 權限；private 表不在 public | 96／1 |
-| `15_private_schema.sql` | anon／authenticated 對 private 每張表、序列、函式都沒權限；public 沒有 boundary；`healthcheck` anon 可呼叫；app_settings；county_interest（只寫不讀、重複、格式、縣市鎖、10,000 天花板、假 hash 灌不掉真實登記） | 44／13 |
+| `15_private_schema.sql` | anon／authenticated 對 private 每張表、序列、函式都沒權限；public 沒有 boundary；`healthcheck` anon 可呼叫；app_settings；county_interest（只寫不讀、重複、格式、縣市鎖、10,000 天花板、假 hash 灌不掉真實登記） | 46／13 |
 | `20_functions_search.sql` | `normalize_zh`（含 10,000 字上限）、`is_valid_recurrence`、`gen_short_id`、`freshness_of`；`search_places`（q ≤ 100 字、代碼格式）、`venues_in_bbox`（p_limit ≤ 300、陣列上限）、`venues_nearby`（anon） | 84／6 |
 | `25_normalize_shared.sql` | 與前端共用的正規化測試字串（JSON 由 `npm run db:gen-normalize` 嵌入，anon 身分逐組比對）、BOM／零寬字元搜尋（`search_places`）、零寬字元與 10,000 字上限；`normalize_zh` 重建後屬性不變（immutable、strict、parallel safe、search_path、execute 權限）；trigger 與同區同名唯一索引都用新規則；`private.refresh_venues_search_norm()` 只改需要的列、不跳版本、不改 `updated_at`、不寫稽核、trigger 恢復啟用、可重跑 | 33／2 |
 | `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |
 | `42_column_privacy.sql` | 內部欄位對 anon／登入者一律 `42501`、`select *` 也 `42501`；**App 實際用到的欄位清單（含嵌入）都能讀**；profiles 不可列舉；視圖不輸出內部欄位；`v_venue_cards` 不輸出指向草稿的 id；兩個計數視圖的數字與排除條件 | 36／15 |
-| `45_admin_mfa.sql` | admin 與 moderator 在 aal1 都沒有權限（管理 RPC、直接寫表、審核、讀草稿）；aal2 才有；`admin_require_mfa = false` 緊急開關兩者都適用 | 22／14 |
+| `45_admin_mfa.sql` | admin 與 moderator 在 aal1 都沒有權限（管理 RPC、直接寫表、審核、讀草稿）；aal2 才有；`admin_require_mfa = false` 緊急開關兩者都適用 | 25／14 |
 | `50_submissions.sql` | 強制欄位、白名單、型別、去重、16 KB、https 證據連結 ≤ 2,048、臺灣範圍、目標須公開（5 種探測都回同一個 `PT404`）、10／30 限流、每人待審 5、500 待審上限、鎖、核准（套用、version +1、稽核、衝突 diff）、不能審自己的、override 只限 admin、`reviewer_id` 由 trigger 寫入、駁回、新增場地投稿 | 71／50 |
 | `55_abuse_limits.sql` | 檢舉 10／30 限流、照片 20／天、photos-pending 50 檔上限；單次大量寫入被擋；每個限流都先取鎖 | 6／8 |
-| `60_fees.sql` | EXCLUDE 不重疊、組成 CHECK、`v_stall_fee_plan_summary`（租金、押金與抽成另列、每日估算數字、歷史方案、時段不規則 → null） | 25／9 |
+| `60_fees.sql` | EXCLUDE 不重疊、組成 CHECK、`v_stall_fee_plan_summary`（租金、押金與抽成另列、每日估算數字、歷史方案、時段不規則 → null）；示意方案的 `blocked_by`（豐原按檔租金 `rent_not_convertible`、沙鹿 `no_recurring_fee` 且 `has_commission`、不規則時段 `operating_days_unknown`） | 29／9 |
+| `65_fee_shared.sql` | 與前端共用的攤位費案例（35 個情境，JSON 由 `npm run db:gen-fee` 嵌入，§6.3）：在交易內建成真的場地，以 anon 身分逐一比對每個方案的估算、`reason`、`blocked_by`、`v_stall_fee_plan_summary` 列、`has_commission`，場地的 `venue_daily_fee_range` 與 `find_venues` 列，以及 19 個費用上限各自回傳哪些場地 | 15（迴圈內逐案）／0 |
 | `70_import.sql` | 非 admin 全擋；≤ 200 列；3826 → 4326；錯誤列略過；150 m 同名重複候選；臺灣範圍；resolve 後再套用；時段與攤位費匯入；`PT404`／`PT409` | 52／24 |
 | `80_account.sql` | `delete_my_account`：刪 profile、收藏、角色、帳號、未公開照片；投稿／檢舉／已公開照片匿名化；清工作人員歸屬；稽核假名化；不影響他人 | 34／2 |
 | `90_find_venues.sql` | 簽章與回傳欄位、預設排除 unknown、星期（含 except_byday）、類型×星期同一時段、農曆不算、半徑與排序、費用上限、類別大小類、招商實際狀態與優先序、行政區、limit 50 與分頁、陣列與代碼上限、參數錯誤 | 78／12 |
+| `95_analytics.sql` | 匿名使用統計（§3.14、§6.13）：anon／authenticated 對 `private.analytics_*` 讀寫都被拒、事件表欄位固定（不得新增 user_id／ip）；`track_events` 整批上限（> 50 筆、> 16 KB、平台／版本／schema_version → `PT400`）、`batch_id` 去重、未知事件或未知鍵只略過那一筆、`occurred_at` 被夾住、同一安裝第 601 筆與全站天花板 `PT429`（先取鎖）、資料量斷路器；台灣週界、示意場地不計入北極星、W4 留存、清理每次 ≤ 5,000 筆；非管理員與 aal1 管理員呼叫 `admin_analytics_*` → `PT403` | 114／31 |
 
 **寫法**：每個檔用 `begin; … rollback;` 互不影響；切身分用 `select vltest.set_claims(<uuid>, 'aal2'); set local role authenticated;`（admin 與 moderator 一定要 aal2），匿名用 `set local role anon`；預期錯誤用 `vltest.expect_error(sql, sqlstate, 說明)`；併發限流的鎖用 `vltest.holds_advisory_lock('鎖名')` 檢查。每支 RPC 至少一個成功案例＋一個拒絕案例。範例見 [supabase/README.md §5](../supabase/README.md)。
 
@@ -1145,8 +1221,11 @@ erDiagram
 | 10 | photos-public 是 public bucket，`/object/public` 網址不經 RLS | 下架時必須經 Storage API 刪除或搬走檔案（P1b Edge Function）；P4 建議改非公開 bucket＋signed URL |
 | 11 | 審核員在 Storage 看不到 `photos-pending` 的檔案（只有管理員有 policy） | P1b 照片審核只由管理員做；要讓審核員看需新增 policy |
 | 12 | `import_status.validated` 沒有任何 RPC 使用 | 保留；或日後加「驗證不套用」模式 |
-| 13 | `v_venue_cards` 的租金是原始金額（月租／日租），沒有 `has_commission`；`find_venues` 是每營業日估算 | 卡片用兩種**刻意不同**的格式（「月租 NT$6,000–9,000」vs「約 NT$690–1,035／營業日」，`src/lib/fee.ts` `cardFeeDisplay`）；以 `v_venue_cards` 為來源的卡片不顯示「另有抽成」（[APP_SPEC §4.0](./APP_SPEC.md)） |
+| 13 | `v_venue_cards` 的租金是原始金額（月租／日租），沒有 `has_commission`；`find_venues` 是每營業日估算 | 卡片用兩種**刻意不同**的格式（「月租 NT$6,000–9,000」vs「約 NT$690–1,035／營業日」，`src/lib/fee.ts` `cardFeeDisplay`）；租金單位無法換算時是「按檔 NT$1,500／檔」＋「無法換算每營業日」；以 `v_venue_cards` 為來源的卡片不顯示「另有抽成」（[APP_SPEC §4.0](./APP_SPEC.md)） |
 | 14 | `delete_my_account()` 本身就會刪 `auth.users`；Storage 實體檔 SQL 刪不掉 | P1b Edge Function 先刪 Storage 檔、撤銷 Apple token，再呼叫 RPC，之後**不再** `auth.admin.deleteUser`（§6.12、[ADR-0004](./adr/0004-auth-and-roles.md) §4） |
 | 15 | admin 上傳照片時不能在 INSERT 直接設 `moderation_status`（核准是 UPDATE） | P1b 上傳流程：先新增（pending），再以 UPDATE 核准（核准的列必須在 `photos-public/<venue_id>/`） |
+| 16 | 匿名使用統計的 `install_id` 可以偽造，限流只能擋「同一個 ID」與全站總量 | 北極星只當趨勢參考；`ns_suspect` 標出單週點擊異常多的 ID；資料量斷路器（150 MB）讓最壞情況停在「統計暫停」（§6.13）。被灌滿後要等資料過期或人工刪除才恢復 |
+| 17 | 沒有排程時，統計的彙總與清理靠 `track_events` 以 1/200 機率順手執行 | 沒人使用的那幾週不會彙總（管理員週報會即時計算、`is_final = false`）；超過 11 週沒彙總的週不再補（原始事件可能已清掉）。確定可用 pg_cron 後改成每天排程 |
+| 18 | 沒有租金項目的方案（抽成＋清潔費、只有管理費）仍照其他定期費用估算 | 估算可能偏低；卡片以「另有抽成」提醒。是否也改成不給估算，列在 [ADR-0010](./adr/0010-fee-estimate-rule.md)「待確認」 |
 
-**待確認（外部事實）**：Supabase Dashboard 選單路徑（MFA 設定、Exposed schemas、使用者 MFA factor）、免費方案是否預設開 TOTP、閒置暫停的確切天數與計算方式、SQL Editor 單次可執行大小；個資法當事人請求期限細節（律師）。
+**待確認（外部事實）**：Supabase Dashboard 選單路徑（MFA 設定、Exposed schemas、使用者 MFA factor）、免費方案是否預設開 TOTP、閒置暫停的確切天數與計算方式、SQL Editor 單次可執行大小；個資法當事人請求期限細節（律師）；免費方案能否使用 pg_cron；Supabase API gateway 保留請求 IP 的天數（隱私權政策要揭露）；匿名統計預設開啟是否需要事前同意（律師，[ADR-0008](./adr/0008-analytics.md)「待確認」）。

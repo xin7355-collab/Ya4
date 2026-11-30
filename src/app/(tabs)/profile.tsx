@@ -1,5 +1,6 @@
 /**
- * 我的：資料模式、關於/授權、免責聲明、版本；管理入口僅管理員可見（P1 尚未開放登入）。
+ * 我的：資料模式、本機資料（匿名使用統計開關、重設統計 ID；ADR-0008）、關於/授權、免責聲明、版本；
+ * 管理入口僅管理員可見（P1 尚未開放登入）。
  */
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
@@ -15,6 +16,7 @@ import { Card } from '@/components/common/Card';
 import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
+import { AnalyticsSettingsCard } from '@/components/profile/AnalyticsSettingsCard';
 import { DISCLAIMER_FULL } from '@/constants/attribution';
 import { Spacing } from '@/constants/theme';
 import { useUserRole } from '@/features/account/useUserRole';
@@ -44,6 +46,8 @@ export default function ProfileScreen() {
           }
         />
       </Card>
+
+      <AnalyticsSettingsCard />
 
       <Card>
         <SectionHeader title="關於" />

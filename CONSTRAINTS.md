@@ -1,6 +1,6 @@
 # 品質約束（CONSTRAINTS.md）
 
-> 最後檢視：2026-11-30（建立；量測基準 commit 4ce13cc）。
+> 最後檢視：2026-12-01（整合匿名使用統計與攤位費保守估算後調嚴 Jest／SQL 底線）；建立於 2026-11-30（量測基準 commit 4ce13cc）。
 > 機器可讀版本：`scripts/quality/floors.json`（數字必須與本檔一致）；守門程式：`scripts/quality/floor-guard.mjs`。
 > 這是「什麼程度才算可以交付」的書面契約。任何人（含 AI 代理）**不得為了讓變更通過而放寬本檔**；
 > 遇到紅燈請修程式，真的要放寬就走下面的「門檻調整紀錄」或「例外」流程，讓它在審查時被看見。
@@ -24,12 +24,12 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 403 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 838 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 148 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
-| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 14 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
-| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 689 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 16 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 822 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
@@ -46,11 +46,18 @@ web 預算 = 3464090 × 1.15 = 3983703.5，無條件進位為 3983704。
 
 2026-12-01 調嚴：新增 `supabase/tests/25_normalize_shared.sql`（ADV-07，與前端共用的正規化測試字串），SQL 測試檔 14 個、SQL `assert` 689 行；該檔也加入 `floors.json` 的必要 SQL 測試清單。
 
+2026-12-01 調嚴（匿名使用統計 ADR-0008＋攤位費保守估算 ADR-0010 整合後量測）：Jest 838 個測試（31 個檔案，全部通過、0 跳過）、對比度 148 個案例（不變）、
+SQL 測試檔 16 個（新增 `65_fee_shared.sql`、`95_analytics.sql`，兩個都加入 `floors.json` 的必要 SQL 測試清單）、SQL `assert` 822 行、
+tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0。
+web JS 合計 3508183 bytes（18 個檔，比 2026-11-30 的 3464090 多 44093 bytes、約 1.3%；新增的是統計模組、`expo-crypto` 與攤位費顯示），
+仍在預算 3983704 內，所以 **`web.jsBytes.max` 不調整**（調高上限＝放寬，量測值沒超過就沒有理由放寬）。
+gzip 後 916152 bytes（Node zlib 預設壓縮等級量測；先前「約 898 KB」的量法沒有記錄，兩個數字不一定可以直接比）。
+
 ## 量測但不擋（只看方向）
 
 guardrails「建議修」：目前 0，方向是不得變多。CI 的 guardrails 步驟只在「必修」時失敗；建議修由 floor-guard 印成提醒，審查時要看。
 
-web JS gzip 後大小：目前約 898 KB，方向是不得變大（手機網路下載量；目前只記錄不擋）。
+web JS gzip 後大小：2026-12-01 為 916152 bytes（約 916 KB，Node zlib 預設等級；之前記錄約 898 KB），方向是不得變大（手機網路下載量；目前只記錄不擋）。同期原始 JS 增加約 1.3%，來自新增的匿名使用統計（ADR-0008）與攤位費顯示，屬於功能本身的成本。
 
 npm audit moderate（含開發用套件）：目前 22 筆，全部來自 Expo SDK 58 與 Jest 的 minimatch／glob，修正需降版 Expo，已記為接受風險，重新檢查日見 `docs/audits/DEPENDENCIES.md`。
 
@@ -91,3 +98,6 @@ floor-guard 結束碼：0 全部守住、1 有底線被打破、2 守門本身�
 
 - 2026-12-01｜sql.testFiles.min｜13 → 14｜調嚴：新增 25_normalize_shared.sql（ADV-07 前後端共用正規化測試字串），並列入必要 SQL 測試清單
 - 2026-12-01｜sql.asserts.min｜656 → 689｜調嚴：25_normalize_shared.sql 新增 33 行 assert（共用字串、零寬字元搜尋、search_norm 重算不跳版本不寫稽核）
+- 2026-12-01｜jest.tests.min｜403 → 838｜調嚴：量測整合後的 Jest 數量（含 analyticsEvents 117、analyticsInstallId 27、tracker 27、feeShared 93 等新測試）並守住
+- 2026-12-01｜sql.testFiles.min｜14 → 16｜調嚴：新增 65_fee_shared.sql（前後端共用攤位費案例）與 95_analytics.sql（匿名使用統計），兩檔列入必要 SQL 測試清單
+- 2026-12-01｜sql.asserts.min｜689 → 822｜調嚴：65_fee_shared.sql 15 行、95_analytics.sql 114 行、60_fees.sql 增加 4 行 assert

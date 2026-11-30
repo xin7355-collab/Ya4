@@ -4,6 +4,7 @@
  * APP_SPEC §4.7／ADV-01／ADV-01c（顯示規則見 src/features/favorites/presentation.ts）：
  * - 收藏還在讀取（loading）或讀取失敗（error）時停用；讀取失敗時下方顯示說明與「重試」（重新讀取）。
  * - 寫入失敗、已達上限：在按鈕下方短暫顯示訊息（「收藏沒有存成功，請再試一次」），按鈕狀態由 store 還原。
+ * - 匿名使用統計 favorite_added（ADR-0008）：等本機寫入完成、確認還在收藏裡才記（寫入失敗被還原的不算）。
  */
 import * as Haptics from 'expo-haptics';
 import {
@@ -25,6 +26,7 @@ import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { favoriteButtonView } from '@/features/favorites/presentation';
 import { useFavoritesNotice } from '@/features/favorites/useFavoritesNotice';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { trackFavoriteAdded } from '@/services/analytics';
 import { useFavoritesStatus, useFavoritesStore, useIsFavorite, type FavoriteVenue } from '@/store/favorites';
 
 import { FavoritesNoticeText } from './FavoritesNoticeText';
@@ -35,6 +37,7 @@ export function FavoriteButton({ venue }: { venue: Omit<FavoriteVenue, 'addedAt'
   const status = useFavoritesStatus();
   const toggle = useFavoritesStore((s) => s.toggle);
   const hydrate = useFavoritesStore((s) => s.hydrate);
+  const flushWrites = useFavoritesStore((s) => s.flush);
   const flash = useFavoritesNotice();
   const view = favoriteButtonView(status, isFav);
   const reduceMotion = useReducedMotion();
@@ -43,6 +46,12 @@ export function FavoriteButton({ venue }: { venue: Omit<FavoriteVenue, 'addedAt'
 
   const onPress = () => {
     const nowFav = toggle(venue);
+    if (nowFav) {
+      // 寫入失敗時 store 會把這筆撤掉：等寫完再確認一次
+      void flushWrites().then(() => {
+        if (useFavoritesStore.getState().items.some((f) => f.id === venue.id)) trackFavoriteAdded(venue.id);
+      });
+    }
     if (Platform.OS !== 'web') {
       Haptics.impactAsync(nowFav ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(
         () => undefined,

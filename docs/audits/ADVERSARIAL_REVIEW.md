@@ -242,3 +242,14 @@ expect(JSON.parse(rows.get(KEY)).state.items.map(i => i.id)).toEqual(['new-1']);
 | 待辦 4：ADV-03 攤位費共用測試資料 | 未做 | 不在本輪範圍 | — |
 
 這一輪沒有驗證到的：實機（iOS／Android）上的停用狀態、訊息朗讀（VoiceOver／TalkBack）與舊版收藏升級；網頁只測 Chromium。正式 Supabase 執行 migration 時是否整支包在同一個交易裡（Supabase CLI 的行為）沒有實測，本機以 `psql -1` 驗證；即使沒有包交易，每一步都可以重跑。
+
+---
+
+## 處理結果（第三輪，2026-12-01：ADV-03 保守規則與共用案例）
+
+| 項目 | 結果 | 怎麼做 | 驗證 |
+|---|---|---|---|
+| ADV-03 保守規則（第一輪「待決定」） | **已改**（創辦人核准，[ADR-0010](../adr/0010-fee-estimate-rule.md)） | 新增 migration `20261201000002_fee_estimate_rule.sql`：任一租金無法換算每營業日（按檔、一次性、按度、按燈、按營業額）→ 整個估算為 null，原因寫在 `estimate_assumptions.blocked_by`；`has_commission` 統一成「百分比計價的 commission」。前端 `src/lib/fee.ts` 同一套；畫面改顯示原始租金與「無法換算每營業日」 | 情境 B 在 DB 從 50–50 變 null；`find_venues(p_max_daily_fee => 100)` 不再回傳它 |
+| 待辦 4：ADV-03 攤位費共用測試資料 | **已做** | `src/lib/__tests__/fixtures/fee_cases.json`（35 個情境）由 jest（`feeShared.test.ts`）與 `supabase/tests/65_fee_shared.sql`（`npm run db:gen-fee` 嵌入）各跑一次 | `npm test`、`npm run db:test` 全綠；對照組（實作時做的）：在交易內換回舊的 `venue_daily_fee_range`，65 號測試在「金額計價的 commission」案例失敗 |
+
+這一輪沒有驗證到的：iPhone 實機上的攤位費畫面與 VoiceOver 唸法（只有網頁 e2e `e2e/fee.spec.ts`）。

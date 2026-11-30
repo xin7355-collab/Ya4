@@ -121,6 +121,15 @@ begin
   select * into s from public.v_stall_fee_plan_summary where plan_id = 'de000003-0000-4000-a000-000000000009';
   assert s.daily_estimate_min is null and s.daily_estimate_max is null, '每檔計費無法估算';
   assert s.estimate_assumptions ->> 'reason' is not null, '說明無法估算原因';
+  -- 20261201000002 保守規則：原因明確寫「租金按檔計價」（以前是籠統的「沒有可換算成每日的定期費用」）
+  assert s.estimate_assumptions ->> 'blocked_by' = 'rent_not_convertible'
+     and s.estimate_assumptions ->> 'reason' = '租金按檔計價，無法換算每營業日',
+    '豐原廟口原因：' || coalesce(s.estimate_assumptions ->> 'reason', 'null');
+
+  -- 沙鹿商圈（抽成＋每次活動報名費）：沒有可換算的定期費用；抽成是百分比 → has_commission
+  select * into s from public.v_stall_fee_plan_summary where plan_id = 'de000003-0000-4000-a000-000000000011';
+  assert s.daily_estimate_min is null and s.estimate_assumptions ->> 'blocked_by' = 'no_recurring_fee', '沙鹿：沒有定期費用';
+  assert s.has_commission, '沙鹿：百分比抽成 has_commission';
 
   -- 歷史方案 is_current = false
   select * into s from public.v_stall_fee_plan_summary where plan_id = 'de000003-0000-4000-a000-000000000002';
@@ -154,6 +163,7 @@ begin
   select * into s from public.v_stall_fee_plan_summary where plan_id = 'de000003-0000-4000-a000-000000000007';
   assert s.daily_estimate_min is null, '營業日無法推算時估算為 null';
   assert s.estimate_assumptions ->> 'reason' like '%營業日%', '原因說明：' || coalesce(s.estimate_assumptions ->> 'reason', 'null');
+  assert s.estimate_assumptions ->> 'blocked_by' = 'operating_days_unknown', 'blocked_by = operating_days_unknown';
 end
 $$;
 rollback;

@@ -1,5 +1,7 @@
 /**
  * 外部地圖連結：Apple 地圖（iOS 會直接開啟地圖 App）與 Google 地圖。
+ * 有 `venueId` 時按下就記一筆 outbound_click（北極星，ADR-0008），在開啟連結**之前**送（打不開也算意圖）；
+ * 沒有場地的「此區域」連結不記。
  */
 import {
   MapIcon,
@@ -9,12 +11,18 @@ import { Alert, Linking, StyleSheet, View } from 'react-native';
 
 import { Button } from '@/components/common/Button';
 import { Spacing } from '@/constants/theme';
+import type { OutboundSurface, OutboundTarget } from '@/lib/analyticsEvents';
 import { externalMapUrls } from '@/lib/geo';
+import { trackOutboundClick } from '@/services/analytics';
 
 interface Props {
   lat: number;
   lng: number;
   label: string;
+  /** 這是哪個場地的導航（記錄可行動點擊用）；沒有就不記 */
+  venueId?: string;
+  /** 按鈕出現在哪裡（場地頁、網頁版地圖清單…） */
+  surface?: OutboundSurface;
 }
 
 async function open(url: string) {
@@ -25,15 +33,19 @@ async function open(url: string) {
   }
 }
 
-export function ExternalMapLinks({ lat, lng, label }: Props) {
+export function ExternalMapLinks({ lat, lng, label, venueId, surface = 'venue_detail' }: Props) {
   const urls = externalMapUrls(lat, lng, label);
+  const go = (url: string, target: OutboundTarget) => {
+    if (venueId) trackOutboundClick(venueId, target, surface);
+    void open(url);
+  };
   return (
     <View style={styles.row}>
       <Button
         label="Apple 地圖"
         icon={MapIcon}
         variant="outline"
-        onPress={() => open(urls.apple)}
+        onPress={() => go(urls.apple, 'navigate_apple')}
         style={styles.flex}
         accessibilityHint={`在 Apple 地圖開啟${label}`}
       />
@@ -41,7 +53,7 @@ export function ExternalMapLinks({ lat, lng, label }: Props) {
         label="Google 地圖"
         icon={Navigation}
         variant="outline"
-        onPress={() => open(urls.google)}
+        onPress={() => go(urls.google, 'navigate_google')}
         style={styles.flex}
         accessibilityHint={`在 Google 地圖開啟${label}`}
       />

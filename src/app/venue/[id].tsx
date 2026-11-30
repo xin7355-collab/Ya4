@@ -2,6 +2,8 @@
  * 場地頁：名稱、類型、區、示意徽章、合法性徽章、可信度＋時效、營業時段、攤位費模組、
  * 招商、商品分類、地址＋外部地圖、來源與確認日期、收藏、回報錯誤（P1b）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
+ * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
+ * 導航／官網／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -9,6 +11,7 @@ import {
   Globe,
   MapPin,
 } from '@/components/common/icons';
+import { useMemo } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
@@ -34,6 +37,8 @@ import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { computeFreshness, credibilityLabel, formatDateTw, FRESHNESS_TEXT } from '@/lib/freshness';
 import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
+import { peekVenueSource, trackOutboundClick, trackReportOpened } from '@/services/analytics';
+import { useTrackVenueViewed } from '@/services/analytics/hooks';
 
 const SOURCE_KIND_LABEL: Record<string, string> = {
   gov_open_data: '政府開放資料',
@@ -53,6 +58,9 @@ export default function VenueScreen() {
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
   const { data: venue, isPending, isError, error, refetch } = useVenue(id);
+  const viewSource = useMemo(() => peekVenueSource(id), [id]);
+  // 有資料（含離線快取）才算看過；用場地 uuid（路由參數可能是 short_id）
+  useTrackVenueViewed(venue?.id, viewSource);
 
   // 用 isPending 而非 isLoading：App 剛開、離線快取還原中時查詢暫停（isLoading=false），
   // 若用 isLoading 會先閃出「找不到場地」，標題也會卡在「找不到場地」（design-qa 狀態擷取發現）。
@@ -97,12 +105,14 @@ export default function VenueScreen() {
   const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
   const openNow = isOpenNow(venue.sessions);
 
-  const reportError = () =>
+  const reportError = () => {
+    trackReportOpened(venue.id, 'venue_detail');
     Alert.alert(
       '回報錯誤（即將推出）',
       '回報與投稿功能將在下一版開放，屆時需要登入。現在可以先把錯誤內容記下來，開放後再回報。',
       [{ text: '好' }],
     );
+  };
 
   return (
     <Screen>
@@ -167,7 +177,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="招商" />
-        <RecruitmentSection recruitments={venue.recruitments} />
+        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} />
       </Card>
 
       <Card>
@@ -188,13 +198,16 @@ export default function VenueScreen() {
             示意資料的座標為該區中心附近的虛構位置。
           </AppText>
         ) : null}
-        <ExternalMapLinks lat={venue.lat} lng={venue.lng} label={venue.name} />
+        <ExternalMapLinks lat={venue.lat} lng={venue.lng} label={venue.name} venueId={venue.id} surface="venue_detail" />
         {venue.websiteUrl ? (
           <Button
             label="官方網站"
             icon={Globe}
             variant="outline"
-            onPress={() => Linking.openURL(venue.websiteUrl as string).catch(() => undefined)}
+            onPress={() => {
+              trackOutboundClick(venue.id, 'website', 'venue_detail');
+              Linking.openURL(venue.websiteUrl as string).catch(() => undefined);
+            }}
           />
         ) : null}
       </Card>

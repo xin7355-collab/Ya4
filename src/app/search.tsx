@@ -3,6 +3,8 @@
  * 縣市與鄉鎮市區在本機搜尋地圖資產；場地走 repository（search_places RPC）。
  * 台/臺互通：「台中」找得到「臺中市」。
  * 關鍵字先去空白並截到 100 字（DB 對更長的字回 22023）；查詢失敗顯示白話訊息（src/lib/apiError.ts）。
+ * 匿名使用統計（ADR-0008）：一次搜尋結束（點了結果或離開畫面）送一筆 search_performed，
+ * 只有結果數、選了哪一類、是否被截斷；**不送搜尋字與字數**。
  */
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import {
@@ -12,7 +14,7 @@ import {
   Store,
   X,
 } from '@/components/common/icons';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
@@ -28,8 +30,10 @@ import { searchLocalPlaces } from '@/features/search/localPlaces';
 import { useVenueSearch } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { buildSearchPerformedProps, type SearchSelected } from '@/lib/analyticsEvents';
 import { userErrorMessage } from '@/lib/apiError';
 import { SEARCH_QUERY_MAX_CHARS, clampSearchQuery, isSearchQueryTooLong } from '@/lib/searchQuery';
+import { noteVenueSource, track } from '@/services/analytics';
 import type { SearchResult } from '@/types/domain';
 
 /** 搜尋 debounce（ADR-0006 §5：停止輸入 350ms 後才查；空字串不送） */
@@ -71,8 +75,35 @@ export default function SearchScreen() {
   const hasQuery = q.length > 0;
   const total = local.counties.length + local.districts.length + (venues.data?.length ?? 0);
 
+  // 這次搜尋的摘要（每次 render 後更新）：結束時只送結果數與選擇，不送字
+  const summary = useRef({ hasQuery: false, placeResults: 0, venueResults: 0, rawText: '', done: false });
+  useEffect(() => {
+    summary.current.hasQuery = hasQuery;
+    summary.current.placeResults = local.counties.length + local.districts.length;
+    summary.current.venueResults = venues.data?.length ?? 0;
+    summary.current.rawText = text;
+  });
+  const finishSearch = (selected: SearchSelected) => {
+    const s = summary.current;
+    if (s.done || !s.hasQuery) return;
+    s.done = true;
+    track({ event: 'search_performed', props: buildSearchPerformedProps({ ...s, selected }) });
+  };
+  // 離開搜尋畫面（取消、下滑關閉）也算一次結束。掛載時重設 done：開發模式（StrictMode）會先模擬卸載一次，
+  // 帶 ?q= 打開時那一次就會被當成「結束」，之後真正的搜尋就記不到了
+  useEffect(() => {
+    summary.current.done = false;
+    return () => finishSearch('none');
+    // finishSearch 只讀 ref，用第一次 render 的版本即可
+    // （不加進依賴：每次 render 都重建，加了會在每次輸入時誤送）
+  }, []);
+
   // modal 內的結果改以 replace 導覽，返回時直接回到原畫面
-  const go = (r: SearchResult) => router.replace(hrefOf(r));
+  const go = (r: SearchResult) => {
+    finishSearch(r.kind);
+    if (r.kind === 'venue') noteVenueSource(r.id, 'search');
+    router.replace(hrefOf(r));
+  };
   // HIG：modal 一定要有看得到的關閉鍵（不能只靠下滑手勢）；深層連結直接開到搜尋時回首頁
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 

@@ -5,13 +5,21 @@
  * - 押金（deposit）與抽成（commission）一律分開列，不併入每日估算
  * - 月租等長週期費用換算「每營業日」時，必須附上假設（每月營業日數從營業時段推算）
  * - 電費按燈/按度計價，依用量而定，不併入估算，只在假設中提醒
- * - 換算規則與 DB public.stall_fee_daily_estimate 完全一致（DATABASE.md §6.3；對抗式審查 ADV-03）：
- *   · 按檔（per_event）／一次性（one_time）的項目不計入，其餘定期費用照算——租金按檔時估算只含清潔費等，
- *     所以 assumptions 會明講「租金按檔計費，未列入估算，實際成本較高」，避免誤導
- *   · 任何一項需要「每月營業日」卻推算不出（營業時段不定期）→ 整個估算為 null（不默默略過該項）
+ * - 換算規則與 DB public.stall_fee_daily_estimate 完全一致（migration 20261201000002_fee_estimate_rule；
+ *   對抗式審查 ADV-03；創辦人核准的保守規則）。估算為 null 的原因依序判斷（estimateBlocked，與 DB 的
+ *   estimate_assumptions.blocked_by 相同）：
+ *   1. rent_not_convertible：任一租金項目無法換算每營業日（按檔、一次性、按度、按燈或按營業額比例）。
+ *      以前的規則會把這種租金排除、只用清潔費等小項算出「約 NT$50／營業日」，攤販以為很便宜，
+ *      實際每檔要付上千元；現在直接給 null，畫面改顯示原始租金（例：「按檔 NT$9,000／檔」）與「無法換算每營業日」。
+ *   2. no_recurring_fee：沒有任何可換算的定期費用（只有押金、抽成、報名費…）。
+ *   3. operating_days_unknown：有項目需要「每月營業日」卻推算不出（營業時段不定期或沒建檔）→ 整個估算為 null，
+ *      不默默略過該項（ADV-03 情境 A）。
+ *   沒有租金項目（例：抽成＋清潔費、只有管理費）不受第 1 條影響，照其餘定期費用估算；抽成另以 has_commission 標示。
  *   這樣 Mock 的 find_venues 篩選、卡片（DB 估算）與詳情頁（前端估算）才會是同一個數字（APP_SPEC §4.5 驗收）。
- *   若之後改採「租金無法換算就不給估算」，必須新增 migration 同步改 DB，兩邊一起改。
- * - 「是否有抽成」（planHasCommission）也與 DB 相同：只看 component = 'commission'
+ *   兩邊共用的案例：src/lib/__tests__/fixtures/fee_cases.json（jest 與 supabase/tests/65_fee_shared.sql 各跑一次），
+ *   改規則時兩邊一起改，並先改這份案例。
+ * - 「是否有抽成」（planHasCommission）也與 DB 相同：有 component = 'commission' 且以百分比計價的組成
+ *   （百分比計價的管理費、金額計價的 commission 都不算；DB 契約是 pct_min 有值＝百分比計價）
  */
 import { DAYS_PER_MONTH, WEEKS_PER_MONTH, operatingDaysPerMonth } from '@/lib/schedule';
 import type {
@@ -112,6 +120,69 @@ const RECURRING_KINDS: ReadonlySet<FeeComponentKind> = new Set([
   'water',
 ]);
 
+/**
+ * 能換算成「每營業日」的時間單位。其餘（按檔、一次性、按度、按燈，或日後新增的單位）一律視為無法換算，
+ * 與 DB 寫法相同：列出「可以」的單位，而不是列出「不可以」的，新單位預設保守。
+ */
+const TIME_BASED_UNITS: ReadonlySet<FeeUnit> = new Set<FeeUnit>([
+  'per_operating_day',
+  'per_calendar_day',
+  'per_week',
+  'per_month',
+  'per_quarter',
+  'per_year',
+]);
+
+/** 每營業日估算為 null 的原因（與 DB stall_fee_daily_estimate 的 estimate_assumptions.blocked_by 相同；判斷順序依此） */
+export const ESTIMATE_BLOCKED_REASONS = ['rent_not_convertible', 'no_recurring_fee', 'operating_days_unknown'] as const;
+export type EstimateBlockedReason = (typeof ESTIMATE_BLOCKED_REASONS)[number];
+
+/** 百分比計價（金額欄位都沒有）；DB CHECK 保證金額與百分比擇一 */
+function isPercentBased(c: StallFeeComponent): boolean {
+  return c.amountMin == null && c.amountMax == null;
+}
+
+/** 租金能不能換算成每營業日：金額型且單位是時間單位（DB：amount_min 有值且 unit 在時間單位內） */
+function isRentConvertible(c: StallFeeComponent): boolean {
+  return !isPercentBased(c) && TIME_BASED_UNITS.has(c.unit);
+}
+
+/**
+ * 同一方案有多筆無法換算的租金時，說明取哪一筆：依這個順序（數字小者優先），不依資料列順序——
+ * DB 依 uuid 排序、App 依 PostgREST 回傳順序，兩邊順序不同，用固定優先序才會得到同一句話。
+ * 與 DB stall_fee_daily_estimate 的 v_rank 相同。
+ */
+function rentBlockRank(c: StallFeeComponent): number {
+  if (isPercentBased(c)) return 0;
+  switch (c.unit) {
+    case 'per_event':
+      return 1;
+    case 'one_time':
+      return 2;
+    case 'per_kwh':
+    case 'per_lamp':
+      return 3;
+    default:
+      return 4;
+  }
+}
+
+/** 租金無法換算時的說明（與 DB estimate_assumptions.reason 的文字相同；共用案例 fee_cases.json 的 expected.reason 會比對兩邊） */
+function rentNotConvertibleReason(c: StallFeeComponent): string {
+  if (isPercentBased(c)) return '租金按營業額比例計算，無法換算每營業日';
+  switch (c.unit) {
+    case 'per_event':
+      return '租金按檔計價，無法換算每營業日';
+    case 'one_time':
+      return '租金為一次性收費，無法換算每營業日';
+    case 'per_kwh':
+    case 'per_lamp':
+      return '租金依用量計價（每度／每盞燈），無法換算每營業日';
+    default:
+      return '租金的計價單位無法換算每營業日';
+  }
+}
+
 export interface DailyEstimate {
   min: number;
   max: number;
@@ -131,6 +202,10 @@ export interface FeePlanSummary {
   oneTimeFees: StallFeeComponent[];
   /** 每營業日固定成本估算（新台幣元，四捨五入到整數，與 DB 相同）；無法估算為 null */
   dailyEstimate: DailyEstimate | null;
+  /** 估算為 null 的原因；有估算時為 null */
+  estimateBlocked: EstimateBlockedReason | null;
+  /** 讓估算變成 null 的租金項目（estimateBlocked = rent_not_convertible 時才有；畫面顯示原始金額用） */
+  unconvertibleRent: StallFeeComponent[];
   /** 估算所用假設與注意事項（顯示在估算下方） */
   assumptions: string[];
 }
@@ -171,12 +246,17 @@ export function summarizeFeePlan(
 ): FeePlanSummary {
   const rentComponents = plan.components.filter((c) => c.component === 'rent');
   const deposits = plan.components.filter((c) => c.component === 'deposit');
+  // 「抽成（另列）」群組：commission 與其他按營業額比例的項目（例：管理費 3%）。
+  // 按營業額比例的租金留在租金那一列，不重複列在這裡（以前會同時出現在「定期費用」與「抽成」兩個群組）。
   const commissions = plan.components.filter(
-    (c) => c.component === 'commission' || (c.pctMin != null || c.pctMax != null),
+    (c) => c.component === 'commission' || (c.component !== 'rent' && (c.pctMin != null || c.pctMax != null)),
   );
+  // 一次性費用（報名費、抽籤費…）。一次性的租金留在租金那一列，不重複列在這裡
+  // （以前會同時出現在「定期費用」與「一次性費用」兩個群組）。
   const oneTimeFees = plan.components.filter(
     (c) =>
       c.component !== 'deposit' &&
+      c.component !== 'rent' &&
       !commissions.includes(c) &&
       (c.unit === 'one_time' || c.component === 'application' || c.component === 'lottery'),
   );
@@ -197,23 +277,26 @@ export function summarizeFeePlan(
   const assumptions: string[] = [];
   let min = 0;
   let max = 0;
-  let counted = 0;
+  /** 納入估算的項目數（含推算不出營業日的項目；與 DB 的 included_components 相同） */
+  let included = 0;
   let needsDays = false;
   /** 有項目需要每月營業日但推算不出 → 整個估算為 null（與 DB 相同） */
   let missingDays = false;
-  /** 租金按檔／一次性收費，未計入估算 */
-  let rentExcluded = false;
   let rentCounted = false;
+  /** 無法換算每營業日的租金（任一筆 → 整個估算為 null） */
+  const unconvertibleRent: StallFeeComponent[] = [];
 
   for (const c of plan.components) {
-    if (!RECURRING_KINDS.has(c.component)) continue;
-    if (c.amountMin == null && c.amountMax == null) continue; // 百分比，另列
-    if (c.unit === 'per_lamp' || c.unit === 'per_kwh') continue; // 依用量，另計
-    if (c.unit === 'per_event' || c.unit === 'one_time') {
-      // 每檔／一次性：不計入每日估算（DB 同）
-      if (c.component === 'rent') rentExcluded = true;
+    if (c.component === 'rent' && !isRentConvertible(c)) {
+      // 保守規則：不能把按檔／一次性／按用量／按營業額的租金排除後，只用清潔費等小項算出估算
+      unconvertibleRent.push(c);
       continue;
     }
+    if (!RECURRING_KINDS.has(c.component)) continue;
+    if (isPercentBased(c)) continue; // 百分比，另列
+    if (!TIME_BASED_UNITS.has(c.unit)) continue; // 按檔、一次性、按燈、按度：不計入每日估算（DB 同）
+    included += 1;
+    if (c.component === 'rent') rentCounted = true;
     const lo = c.amountMin ?? (c.amountMax as number);
     const hi = c.amountMax ?? (c.amountMin as number);
     if (c.unit !== 'per_operating_day') needsDays = true;
@@ -225,12 +308,16 @@ export function summarizeFeePlan(
     }
     min += loDay;
     max += hiDay;
-    counted += 1;
-    if (c.component === 'rent') rentCounted = true;
   }
 
+  // 判斷順序與 DB 相同：租金無法換算 → 沒有可換算的定期費用 → 推算不出每月營業日
+  let estimateBlocked: EstimateBlockedReason | null = null;
+  if (unconvertibleRent.length > 0) estimateBlocked = 'rent_not_convertible';
+  else if (included === 0) estimateBlocked = 'no_recurring_fee';
+  else if (missingDays) estimateBlocked = 'operating_days_unknown';
+
   let dailyEstimate: DailyEstimate | null = null;
-  if (counted > 0 && !missingDays) {
+  if (estimateBlocked == null) {
     dailyEstimate = { min: Math.round(min), max: Math.round(max) };
     if (needsDays && daysPerMonth) {
       assumptions.push(
@@ -240,13 +327,14 @@ export function summarizeFeePlan(
     assumptions.push(
       rentCounted ? '估算含租金與管理、清潔等定期費用。' : '估算只含管理、清潔等定期費用。',
     );
-    if (rentExcluded) {
-      assumptions.push('租金按檔或一次性收費，未列入每營業日估算；實際成本會比估算高。');
-    }
-  } else if (missingDays) {
-    assumptions.push('營業日不固定，無法換算每營業日成本。');
-  } else if (rentComponents.length > 0) {
-    assumptions.push('收費單位無法換算為每營業日（例如按檔計費）。');
+  } else if (estimateBlocked === 'rent_not_convertible') {
+    // 多筆時說明取優先序最前的一筆（與 DB 相同）；原始金額由 describeDailyEstimate 全部列出
+    const primary = unconvertibleRent.reduce((a, b) => (rentBlockRank(b) < rentBlockRank(a) ? b : a));
+    assumptions.push(`${rentNotConvertibleReason(primary)}，請以租金原始金額評估成本。`);
+  } else if (estimateBlocked === 'operating_days_unknown') {
+    assumptions.push('營業日不固定或營業時段尚未建檔，無法換算每營業日成本。');
+  } else {
+    assumptions.push('沒有可換算成每營業日的定期費用。');
   }
   if (plan.components.some((c) => c.unit === 'per_lamp' || c.unit === 'per_kwh')) {
     assumptions.push('電費（水費）依燈數或用量另計，未列入估算。');
@@ -262,19 +350,50 @@ export function summarizeFeePlan(
     commissions,
     oneTimeFees,
     dailyEstimate,
+    estimateBlocked,
+    unconvertibleRent,
     assumptions,
   };
 }
 
-/** 方案是否含抽成：與 DB 相同，只看 component = 'commission'（find_venues／venue_daily_fee_range 的 has_commission） */
+/**
+ * 方案是否含抽成：有 component = 'commission' 且以百分比計價的組成。
+ * 與 DB 相同（v_stall_fee_plan_summary.has_commission、venue_daily_fee_range／find_venues 的 has_commission：
+ * component = 'commission' and pct_min is not null）。卡片的「另有抽成」就是看這個值：
+ * 抽成依營收計算、不在估算內，估算可能偏低；金額計價的 commission 不是「依營收」，不算。
+ */
 export function planHasCommission(plan: Pick<StallFeePlan, 'components'>): boolean {
-  return plan.components.some((c) => c.component === 'commission');
+  return plan.components.some((c) => c.component === 'commission' && c.pctMin != null);
 }
 
 /** 估算文字：「約 NT$400–600／營業日」 */
 export function formatDailyEstimate(e: DailyEstimate | null): string {
   if (!e) return '無法估算';
   return `約 ${formatTwdRange(e.min, e.max)}／營業日`;
+}
+
+export interface DailyEstimateDisplay {
+  /** 大字：「約 NT$400–600／營業日」「無法換算每營業日」「無法估算」 */
+  headline: string;
+  /** 租金無法換算時的原始租金（例：「租金：按檔 NT$9,000／檔」）；其他情況 null */
+  rentLine: string | null;
+}
+
+/**
+ * 詳情頁「每營業日固定成本估算」區塊的文字。
+ * 租金無法換算時不只寫「無法估算」：攤販最需要的是那筆租金本身，所以把原始租金連同單位列出來。
+ */
+export function describeDailyEstimate(
+  s: Pick<FeePlanSummary, 'dailyEstimate' | 'estimateBlocked' | 'unconvertibleRent'>,
+): DailyEstimateDisplay {
+  if (s.dailyEstimate) return { headline: formatDailyEstimate(s.dailyEstimate), rentLine: null };
+  if (s.estimateBlocked === 'rent_not_convertible' && s.unconvertibleRent.length > 0) {
+    const parts = s.unconvertibleRent.map((c) =>
+      isPercentBased(c) ? formatComponentAmount(c) : formatRawRent(c.amountMin, c.amountMax, c.unit),
+    );
+    return { headline: '無法換算每營業日', rentLine: `租金：${parts.join('；')}` };
+  }
+  return { headline: formatDailyEstimate(null), rentLine: null };
 }
 
 /** 卡片用的租金短文字 */
@@ -290,8 +409,10 @@ export function formatRentShort(
 // ---------- 卡片上的攤位費（APP_SPEC §4.0、DATABASE §5.6／§6.3） ----------
 
 /**
- * 原始租金的名稱（卡片用）：v_venue_cards 的 rent_min／rent_max 是**原始金額**，不是每營業日估算，
- * 一定要連同單位一起顯示（例：「月租 NT$6,000–9,000」），不能和「約 NT$x／營業日」混為一談。
+ * 原始租金的名稱（卡片與詳情頁用）：v_venue_cards 的 rent_min／rent_max 是**原始金額**，不是每營業日估算，
+ * 一定要連同單位一起顯示（例：「月租 NT$6,000–9,000」「按檔 NT$9,000／檔」），不能和「約 NT$x／營業日」混為一談。
+ * 時間單位的名稱本身就說明了週期（月租）；非時間單位另在金額後面加上單位（RENT_UNIT_TRAILING），
+ * 否則「按檔 NT$9,000」看不出是一檔還是整季。
  */
 export const RENT_UNIT_LABEL: Readonly<Record<FeeUnit, string>> = {
   per_operating_day: '日租',
@@ -300,11 +421,47 @@ export const RENT_UNIT_LABEL: Readonly<Record<FeeUnit, string>> = {
   per_month: '月租',
   per_quarter: '季租',
   per_year: '年租',
+  per_event: '按檔',
+  per_kwh: '按度',
+  per_lamp: '按燈',
+  one_time: '一次性',
+};
+
+/** 非時間單位接在金額後面的單位（時間單位為空字串） */
+const RENT_UNIT_TRAILING: Readonly<Record<FeeUnit, string>> = {
+  per_operating_day: '',
+  per_calendar_day: '',
+  per_week: '',
+  per_month: '',
+  per_quarter: '',
+  per_year: '',
+  per_event: '／檔',
+  per_kwh: '／度',
+  per_lamp: '／燈',
+  one_time: '',
+};
+
+/** VoiceOver 唸法的租金名稱（「按檔 9000 元／檔」唸起來不通順，改唸「每檔租金 9000 元」） */
+const RENT_UNIT_SPOKEN: Readonly<Record<FeeUnit, string>> = {
+  ...RENT_UNIT_LABEL,
   per_event: '每檔租金',
-  per_kwh: '租金（按度）',
-  per_lamp: '租金（按燈）',
+  per_kwh: '每度租金',
+  per_lamp: '每盞燈租金',
   one_time: '一次性租金',
 };
+
+/** 原始租金文字：「月租 NT$6,000–9,000」「按檔 NT$9,000／檔」；沒有單位叫「租金」 */
+export function formatRawRent(
+  min: number | null | undefined,
+  max: number | null | undefined,
+  unit: FeeUnit | null | undefined,
+): string {
+  const range = formatTwdRange(min, max);
+  // DB 日後新增、App 還不認得的單位：顯示「租金 NT$x」，不要出現「undefined」
+  const label = unit ? RENT_UNIT_LABEL[unit] : undefined;
+  if (!unit || label === undefined) return `租金 ${range}`;
+  return `${label} ${range}${RENT_UNIT_TRAILING[unit] ?? ''}`;
+}
 
 /** 卡片需要的攤位費欄位：find_venues（每營業日估算）或 v_venue_cards（原始租金＋單位） */
 export interface CardFeeInput {
@@ -329,6 +486,8 @@ export interface CardFeeLine {
 export interface CardFeeDisplay {
   /** 估算在前、原始租金在後；兩者文字格式不同，絕不會被看成同一個數字 */
   lines: CardFeeLine[];
+  /** 租金單位無法換算每營業日（按檔等）而且沒有估算時「無法換算每營業日」，避免攤販自己把每檔租金當日租比較 */
+  estimateNote: string | null;
   /** 有抽成時「另有抽成」（估算不含抽成，可能偏低） */
   commissionNote: string | null;
   /** 兩者都沒有時「攤位費見詳情」 */
@@ -344,28 +503,33 @@ function spokenRange(min: number | null | undefined, max: number | null | undefi
 /**
  * 卡片的攤位費文字：
  * - 每營業日估算（find_venues）→「約 NT$690–1,035／營業日」
- * - 原始租金（v_venue_cards）→「月租 NT$6,000–9,000」（單位放在前面當名稱；沒有單位就叫「租金」）
+ * - 原始租金（v_venue_cards）→「月租 NT$6,000–9,000」「按檔 NT$9,000／檔」（formatRawRent；沒有單位就叫「租金」）
+ * - 租金按檔等無法換算、又沒有估算 →「無法換算每營業日」
  * - 有抽成 →「另有抽成」
  */
 export function cardFeeDisplay(v: CardFeeInput): CardFeeDisplay {
   const lines: CardFeeLine[] = [];
-  if (v.dailyFeeMin != null || v.dailyFeeMax != null) {
+  const hasEstimate = v.dailyFeeMin != null || v.dailyFeeMax != null;
+  const hasRent = v.rentMin != null || v.rentMax != null;
+  if (hasEstimate) {
     lines.push({
       kind: 'daily_estimate',
       text: `約 ${formatTwdRange(v.dailyFeeMin, v.dailyFeeMax)}／營業日`,
       spoken: `每營業日約 ${spokenRange(v.dailyFeeMin, v.dailyFeeMax)}（估算）`,
     });
   }
-  if (v.rentMin != null || v.rentMax != null) {
-    const label = v.rentUnit ? RENT_UNIT_LABEL[v.rentUnit] : '租金';
+  if (hasRent) {
+    const spokenLabel = (v.rentUnit && RENT_UNIT_SPOKEN[v.rentUnit]) || '租金';
     lines.push({
       kind: 'rent',
-      text: `${label} ${formatTwdRange(v.rentMin, v.rentMax)}`,
-      spoken: `${label} ${spokenRange(v.rentMin, v.rentMax)}`,
+      text: formatRawRent(v.rentMin, v.rentMax, v.rentUnit),
+      spoken: `${spokenLabel} ${spokenRange(v.rentMin, v.rentMax)}`,
     });
   }
   return {
     lines,
+    estimateNote:
+      !hasEstimate && hasRent && v.rentUnit != null && !TIME_BASED_UNITS.has(v.rentUnit) ? '無法換算每營業日' : null,
     commissionNote: v.hasCommission ? '另有抽成' : null,
     fallback: lines.length === 0 ? '攤位費見詳情' : null,
   };

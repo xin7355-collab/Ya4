@@ -19,6 +19,17 @@ export const EAST_MARKET = {
   name: '【示意】東區公有零售市場',
 } as const;
 
+/**
+ * 租金按檔計價（每檔 NT$1,500，農曆初一、十五）的廟會市集：保守規則下每營業日估算為 null，
+ * 畫面要顯示原始租金「按檔 NT$1,500／檔」與「無法換算每營業日」（src/lib/fee.ts）
+ */
+export const DAJIA_TEMPLE = {
+  id: '7b1c4a10-0006-4000-8000-000000000006',
+  name: '【示意】大甲宮前廟會市集',
+  district: { code: '66000110', name: '大甲區' },
+  rawRent: '按檔 NT$1,500／檔',
+} as const;
+
 /** 只在週一、四營業的夜市：篩「週六」時一定不能出現 */
 export const BEITUN_WEEKDAY_NIGHT = { name: '【示意】北屯週間夜市' } as const;
 

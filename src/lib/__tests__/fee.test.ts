@@ -3,9 +3,11 @@ import { describe, expect, it } from '@jest/globals';
 import {
   RENT_UNIT_LABEL,
   cardFeeDisplay,
+  describeDailyEstimate,
   formatComponentAmount,
   formatDailyEstimate,
   formatPctRange,
+  formatRawRent,
   formatRentShort,
   formatThousands,
   formatTwdRange,
@@ -14,7 +16,7 @@ import {
   summarizeFeePlan,
 } from '@/lib/fee';
 import { WEEKS_PER_MONTH } from '@/lib/schedule';
-import type { StallFeeComponent } from '@/types/domain';
+import type { FeeUnit, Recurrence, StallFeeComponent } from '@/types/domain';
 
 let n = 0;
 function comp(p: Partial<StallFeeComponent> & Pick<StallFeeComponent, 'component' | 'unit'>): StallFeeComponent {
@@ -229,7 +231,9 @@ describe('每營業日估算與 DB 一致（ADV-03）', () => {
     expect(s.assumptions.join()).toContain('營業日不固定');
   });
 
-  it('情境 B：按檔租金＋清潔 50／營業日（每週二四六）→ 50–50（按檔租金不計入），並提醒租金未列入', () => {
+  // 改期望值（2026-11-30）：創辦人核准保守規則——租金無法換算每營業日時估算為 null，不再只用清潔費估成 50–50
+  // （migration 20261201000002_fee_estimate_rule 同步修改 DB；共用案例 fixtures/fee_cases.json「ADV-03 情境 B」）。
+  it('情境 B：按檔租金＋清潔 50／營業日（每週二四六）→ null（不只用清潔費估算），說明租金按檔無法換算', () => {
     const s = summarizeFeePlan(
       {
         components: [
@@ -239,12 +243,14 @@ describe('每營業日估算與 DB 一致（ADV-03）', () => {
       },
       [{ kind: 'weekly', byday: [2, 4, 6] }],
     );
-    expect(s.dailyEstimate).toEqual({ min: 50, max: 50 });
+    expect(s.dailyEstimate).toBeNull();
+    expect(s.estimateBlocked).toBe('rent_not_convertible');
     expect(s.assumptions.join()).toContain('租金按檔');
-    expect(s.assumptions.join()).toContain('未列入');
+    expect(s.assumptions.join()).toContain('無法換算每營業日');
   });
 
-  it('has_commission 只看 component = commission（與 find_venues 相同）', () => {
+  // has_commission 的定義（2026-11-30 對齊 DB）：component = commission 且以百分比計價
+  it('has_commission：百分比計價的 commission 才算（與 find_venues、v_stall_fee_plan_summary 相同）', () => {
     expect(
       planHasCommission({ components: [comp({ component: 'commission', unit: 'per_month', pctMin: 5, pctMax: 8 })] }),
     ).toBe(true);
@@ -252,5 +258,136 @@ describe('每營業日估算與 DB 一致（ADV-03）', () => {
     expect(
       planHasCommission({ components: [comp({ component: 'management', unit: 'per_month', pctMin: 3, pctMax: 3 })] }),
     ).toBe(false);
+    // 金額計價的 commission（不是依營收）不算
+    expect(
+      planHasCommission({ components: [comp({ component: 'commission', unit: 'per_event', amountMin: 500, amountMax: 500 })] }),
+    ).toBe(false);
+  });
+});
+
+/**
+ * 保守規則的畫面文案（2026-11-30 創辦人核准）：租金無法換算時，不只寫「無法估算」，
+ * 要列出原始租金與單位（例：「按檔 NT$9,000／檔」）並說明「無法換算每營業日」。
+ */
+describe('租金無法換算每營業日的畫面文字', () => {
+  const weekendOnly: Recurrence[] = [{ kind: 'weekly', byday: [6, 7] }];
+
+  it('formatRawRent：時間單位用名稱（月租），非時間單位在金額後面加上單位', () => {
+    expect(formatRawRent(6000, 9000, 'per_month')).toBe('月租 NT$6,000–9,000');
+    expect(formatRawRent(9000, 9000, 'per_event')).toBe('按檔 NT$9,000／檔');
+    expect(formatRawRent(50, 50, 'per_lamp')).toBe('按燈 NT$50／燈');
+    expect(formatRawRent(5, 5, 'per_kwh')).toBe('按度 NT$5／度');
+    expect(formatRawRent(20000, 20000, 'one_time')).toBe('一次性 NT$20,000');
+    expect(formatRawRent(500, null, null)).toBe('租金 NT$500 起');
+  });
+
+  it('詳情頁：按檔租金 → 大字「無法換算每營業日」＋「租金：按檔 NT$9,000／檔」', () => {
+    const s = summarizeFeePlan(
+      {
+        components: [
+          comp({ component: 'rent', unit: 'per_event', amountMin: 9000, amountMax: 9000 }),
+          comp({ component: 'cleaning', unit: 'per_operating_day', amountMin: 50, amountMax: 50 }),
+        ],
+      },
+      weekendOnly,
+    );
+    expect(describeDailyEstimate(s)).toEqual({ headline: '無法換算每營業日', rentLine: '租金：按檔 NT$9,000／檔' });
+    expect(s.unconvertibleRent.map((c) => c.unit)).toEqual(['per_event']);
+    expect(s.assumptions[0]).toBe('租金按檔計價，無法換算每營業日，請以租金原始金額評估成本。');
+    // 清潔費仍列在定期費用裡（只是不拿來湊估算）
+    expect(s.otherComponents.map((c) => c.component)).toEqual(['cleaning']);
+  });
+
+  it('詳情頁：多筆無法換算的租金全部列出；按營業額比例的租金顯示百分比', () => {
+    const s = summarizeFeePlan(
+      {
+        components: [
+          comp({ component: 'rent', unit: 'per_event', amountMin: 3000, amountMax: 3000 }),
+          comp({ component: 'rent', unit: 'per_month', pctMin: 10, pctMax: 10 }),
+        ],
+      },
+      weekendOnly,
+    );
+    expect(describeDailyEstimate(s)).toEqual({ headline: '無法換算每營業日', rentLine: '租金：按檔 NT$3,000／檔；營業額 10%' });
+    // 按營業額比例的租金只列在租金，不重複列進「抽成（另列）」群組，也不算 has_commission
+    expect(s.commissions).toEqual([]);
+    expect(planHasCommission({ components: s.rentComponents })).toBe(false);
+  });
+
+  it('一次性租金只列在租金，不重複列進「一次性費用」；報名費照列', () => {
+    const s = summarizeFeePlan(
+      {
+        components: [
+          comp({ component: 'rent', unit: 'one_time', amountMin: 20000, amountMax: 20000 }),
+          comp({ component: 'application', unit: 'one_time', amountMin: 200, amountMax: 200 }),
+        ],
+      },
+      weekendOnly,
+    );
+    expect(s.rentComponents.map((c) => c.unit)).toEqual(['one_time']);
+    expect(s.oneTimeFees.map((c) => c.component)).toEqual(['application']);
+    expect(describeDailyEstimate(s)).toEqual({ headline: '無法換算每營業日', rentLine: '租金：一次性 NT$20,000' });
+  });
+
+  it('多筆無法換算的租金：說明依固定優先序（按檔優先於一次性），與資料順序無關', () => {
+    const a = comp({ component: 'rent', unit: 'one_time', amountMin: 20000, amountMax: 20000 });
+    const b = comp({ component: 'rent', unit: 'per_event', amountMin: 1500, amountMax: 1500 });
+    for (const components of [[a, b], [b, a]]) {
+      expect(summarizeFeePlan({ components }, weekendOnly).assumptions[0]).toBe(
+        '租金按檔計價，無法換算每營業日，請以租金原始金額評估成本。',
+      );
+    }
+  });
+
+  it('App 還不認得的單位（DB 日後新增）：顯示「租金 NT$x」，不出現 undefined', () => {
+    const unknownUnit = 'per_season' as unknown as FeeUnit;
+    expect(formatRawRent(800, 800, unknownUnit)).toBe('租金 NT$800');
+    const d = cardFeeDisplay({ rentMin: 800, rentMax: 800, rentUnit: unknownUnit });
+    expect(d.lines[0]).toEqual({ kind: 'rent', text: '租金 NT$800', spoken: '租金 800 元' });
+    // 不認得的單位也不能換算：保守地說明無法換算
+    expect(d.estimateNote).toBe('無法換算每營業日');
+  });
+
+  it('詳情頁：其他原因無法估算 → 「無法估算」、沒有租金列；可估算 → 「約 NT$x／營業日」', () => {
+    const irregular = summarizeFeePlan(
+      { components: [comp({ component: 'rent', unit: 'per_month', amountMin: 3000, amountMax: 3000 })] },
+      [{ kind: 'irregular' }],
+    );
+    expect(irregular.estimateBlocked).toBe('operating_days_unknown');
+    expect(describeDailyEstimate(irregular)).toEqual({ headline: '無法估算', rentLine: null });
+
+    const depositOnly = summarizeFeePlan(
+      { components: [comp({ component: 'deposit', unit: 'one_time', amountMin: 10000, amountMax: 10000 })] },
+      weekendOnly,
+    );
+    expect(depositOnly.estimateBlocked).toBe('no_recurring_fee');
+    expect(depositOnly.assumptions.join()).toContain('沒有可換算成每營業日的定期費用');
+    expect(describeDailyEstimate(depositOnly)).toEqual({ headline: '無法估算', rentLine: null });
+
+    const daily = summarizeFeePlan(
+      { components: [comp({ component: 'rent', unit: 'per_operating_day', amountMin: 800, amountMax: 800 })] },
+      weekendOnly,
+    );
+    expect(daily.estimateBlocked).toBeNull();
+    expect(daily.unconvertibleRent).toEqual([]);
+    expect(describeDailyEstimate(daily)).toEqual({ headline: '約 NT$800／營業日', rentLine: null });
+  });
+
+  it('卡片：按檔租金顯示「按檔 NT$9,000／檔」與「無法換算每營業日」；VoiceOver 唸「每檔租金」', () => {
+    const d = cardFeeDisplay({ rentMin: 9000, rentMax: 9000, rentUnit: 'per_event' });
+    expect(d.lines).toEqual([{ kind: 'rent', text: '按檔 NT$9,000／檔', spoken: '每檔租金 9000 元' }]);
+    expect(d.estimateNote).toBe('無法換算每營業日');
+    expect(d.fallback).toBeNull();
+    expect(cardFeeDisplay({ rentMin: 50, rentMax: 50, rentUnit: 'per_lamp' }).estimateNote).toBe('無法換算每營業日');
+    expect(cardFeeDisplay({ rentMin: 20000, rentMax: 20000, rentUnit: 'one_time' }).estimateNote).toBe('無法換算每營業日');
+  });
+
+  it('卡片：時間單位的租金、已有估算、或沒有租金時，不顯示「無法換算每營業日」', () => {
+    expect(cardFeeDisplay({ rentMin: 6000, rentMax: 9000, rentUnit: 'per_month' }).estimateNote).toBeNull();
+    expect(
+      cardFeeDisplay({ dailyFeeMin: 300, dailyFeeMax: 700, rentMin: 9000, rentMax: 9000, rentUnit: 'per_event' }).estimateNote,
+    ).toBeNull();
+    expect(cardFeeDisplay({ rentMin: 500, rentMax: 500, rentUnit: null }).estimateNote).toBeNull();
+    expect(cardFeeDisplay({}).estimateNote).toBeNull();
   });
 });

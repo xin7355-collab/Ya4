@@ -1,13 +1,16 @@
 /**
  * 投稿說明（P1）：投稿流程在 P1b 開放（需登入、先審後發）。
  * 內容政策：只收錄有管理單位／主辦單位／合法招商的地點。
+ * 匿名使用統計（ADR-0008）：每次進入這一頁記一筆 report_opened（entry = submit_tab），當作資料問題的領先指標。
  */
+import { useFocusEffect } from 'expo-router';
 import {
   Ban,
   CircleCheck,
   ClipboardList,
   ShieldCheck,
 } from '@/components/common/icons';
+import { useCallback } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
@@ -16,6 +19,7 @@ import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { trackReportOpened } from '@/services/analytics';
 
 const CAN_SUBMIT = [
   '新的場地：公有市場、夜市、黃昏市場、商圈、假日市集、廟會或活動招商',
@@ -46,6 +50,11 @@ function Bullet({ text, ok = true }: { text: string; ok?: boolean }) {
 
 export default function SubmitScreen() {
   const { colors } = useAppTheme();
+  useFocusEffect(
+    useCallback(() => {
+      trackReportOpened(null, 'submit_tab');
+    }, []),
+  );
   return (
     <Screen edges={['top']}>
       <AppText variant="display" accessibilityRole="header" style={styles.title}>

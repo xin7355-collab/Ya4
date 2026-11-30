@@ -294,15 +294,18 @@ describe('攤位費上限（每營業日估算的最低值）', () => {
     }
   });
 
-  it('按檔租金＋清潔 50／營業日：估算 50，費用上限 100 會回傳（與 DB find_venues 相同，ADV-03 情境 B）', () => {
+  // 改期望值（2026-11-30）：創辦人核准保守規則——租金按檔無法換算每營業日，估算為 null，
+  // 設定費用上限時排除（以前只用清潔費估成 50，會被「≤ NT$100」篩進來）。DB 同步：migration 20261201000002。
+  it('按檔租金＋清潔 50／營業日：無法估算，費用上限 100 不回傳（與 DB find_venues 相同，ADV-03 情境 B）', () => {
     const perEventWithCleaning = venue({
       name: '按檔＋清潔',
       sessions: [ses('night_market', weekly(2, 4, 6))],
       feePlans: [plan([fee('rent', 1500, 1500, 'per_event'), fee('cleaning', 50, 50, 'per_operating_day')])],
     });
     const [row] = findVenues([perEventWithCleaning], {}, {}, NOW);
-    expect(row).toMatchObject({ dailyFeeMin: 50, dailyFeeMax: 50 });
-    expect(names(findVenues([perEventWithCleaning], { maxDailyFee: 100 }, {}, NOW))).toEqual(['按檔＋清潔']);
+    expect(row).toMatchObject({ dailyFeeMin: null, dailyFeeMax: null });
+    expect(names(findVenues([perEventWithCleaning], { maxDailyFee: 100 }, {}, NOW))).toEqual([]);
+    expect(names(findVenues([perEventWithCleaning], { maxDailyFee: 100000 }, {}, NOW))).toEqual([]);
   });
 
   it('百分比計價的管理費不算「抽成」（DB has_commission 只看 component = commission）', () => {

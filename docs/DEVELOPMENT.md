@@ -1,6 +1,6 @@
 # 攤販人生 開發與維運手冊（DEVELOPMENT）
 
-> 更新：2026-11-30｜對應 Expo SDK 58、migration `20261130000001`～`…012`
+> 更新：2026-12-01｜對應 Expo SDK 58、migration `20261130000001`～`…012`＋`20261201000001`～`…003`
 >
 > 規則 → [CLAUDE.md](../CLAUDE.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)｜規格 → [APP_SPEC.md](./APP_SPEC.md)｜資料庫 → [DATABASE.md](./DATABASE.md)、[supabase/README.md](../supabase/README.md)｜設計 → [DESIGN.md](./DESIGN.md)｜時程 → [ROADMAP.md](./ROADMAP.md)｜決策 → [adr/](./adr/README.md)
 >
@@ -55,6 +55,7 @@
 | 本機狀態 | `zustand` | ^5.1.0 |
 | 本機儲存 | `expo-sqlite`（web 改 localStorage） | ~58.0.18 |
 | 定位 | `expo-location` | ~58.0.23 |
+| 亂數 UUID（匿名統計安裝 ID） | `expo-crypto`（Expo Go 內建；`EXPO_OFFLINE=1 npx expo install expo-crypto` 安裝） | ~58.0.9 |
 | 圖示 | `lucide-react-native` | ^1.84.0 |
 | 測試 | `jest`／`jest-expo` | ^30.5.2／^58.0.16 |
 | 地圖產生器（只在開發機） | `taiwan-atlas`、`d3-geo`、`topojson-client`、`topojson-simplify` | 見 package.json |
@@ -166,6 +167,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `npm run check` | `typecheck`＋`jest --ci` | 推送前一次跑完 |
 | `npm run db:test` | 在本機 PostGIS 重建測試庫、套用全部 migration＋seed、跑 SQL 測試 | 動到 `supabase/` 時 |
 | `npm run db:gen-normalize` | 把 `src/lib/__tests__/fixtures/normalize_cases.json`（前後端共用的正規化測試字串）嵌進 `supabase/tests/25_normalize_shared.sql`；加 `-- --check` 只檢查是否同步 | 改了那份 JSON 之後（jest 會檢查有沒有忘記） |
+| `npm run db:gen-fee` | 把 `src/lib/__tests__/fixtures/fee_cases.json`（前後端共用的攤位費估算案例，[ADR-0010](./adr/0010-fee-estimate-rule.md)）嵌進 `supabase/tests/65_fee_shared.sql`；加 `-- --check` 只檢查是否同步 | 改了攤位費規則或那份 JSON 之後（順序：JSON → `src/lib/fee.ts` → 新 migration → 本指令；jest 會檢查有沒有忘記） |
 | `npm run map:build` | 重新產生地圖資產與 `seed/01_admin_areas.sql` | 行政區或產生器變動時（[§8](#8-地圖資產更新)） |
 | `npm run web:export` | `expo export --platform web` → `dist/` | 動到地圖或平台檔時（[§7.4](#74-web-匯出驗證)）；CI 每次都會跑一次 |
 | `npm run lint` | `expo lint` | **尚未設定 ESLint**（repo 沒有設定檔，第一次執行會詢問安裝，待確認）；目前不在 CI |
@@ -299,6 +301,25 @@ flowchart LR
 - [ ] 架構有變 → 新增 `docs/adr/`；資料庫有變 → 更新 [DATABASE.md](./DATABASE.md)
 - [ ] 回報時誠實列出未完成與已知問題
 
+### 5.6 匿名使用統計（[ADR-0008](./adr/0008-analytics.md)）
+
+- **畫面只呼叫 `src/services/analytics`**（`track`、`trackOutboundClick`、`trackFavoriteAdded`、`trackReportOpened`、`noteVenueSource` 與 `hooks.ts`），不要自己呼叫 RPC `track_events`。事件與屬性的白名單在 `src/lib/analyticsEvents.ts`，伺服器 `private.analytics_clean_event` 再擋一次；**要加事件或屬性＝改 `schema_version`＋兩邊白名單＋ADR 表格＋新 migration**。
+- **絕不放進事件**：座標（即使四捨五入）、距離數值、地址、搜尋字與字數、自由文字、聯絡資料、網址、使用者 id。型別上就沒有這些欄位；執行期遇到未知的鍵會整筆丟掉（不是剝掉多的鍵再送）。
+- `outbound_click` 一定在 `Linking.openURL`／`window.open` **之前**送；場地頁的來源用 `noteVenueSource(id, 'find')` 這種記憶體提示在導覽前留下，不放進網址（既有網址與分享連結不變）。
+- **什麼時候真的會送**：只有「有設定 Supabase（正式資料）且不是開發版（`__DEV__`）」。開發中、示意資料模式、jest 都不送，`track()` 直接略過。所以在 Expo Go 開發時看不到任何送出，這是正常的。
+
+**除錯**
+- 看「本來要送什麼」：網頁 e2e 在示意資料模式下，頁面載入前放 `window.__VENDORLIFE_ANALYTICS_E2E__ = { sent: [] }`，App 會把要送的參數複製進 `sent`、**不連網路**，並補上 `flush()`／`state()` 讓測試呼叫（寫法見 `e2e/analytics.spec.ts`）。正式（Supabase）模式不看這個變數。
+- 正式資料庫查最近收到的事件（Dashboard SQL Editor，只有 postgres 身分讀得到 `private`）：
+  ```sql
+  select received_at, event, platform, app_version, props
+  from private.analytics_events order by received_at desc limit 20;
+  ```
+  週報：App 管理員（aal2）呼叫 `admin_analytics_weekly(12)`；SQL Editor 可直接 `select * from private.v_analytics_weekly_ns;`。
+- 一直收到 `PT429`：先看是同一安裝每小時 600 筆、全站每分鐘 6,000 筆，還是資料量斷路器（原始事件表超過 150 MB）；斷路器跳開時看 §11「`PT429`」。
+- 手動彙總與清理（例如 pg_cron 還沒設定、很久沒人用）：`select private.analytics_maintenance(null);`（每次最多刪 5,000 筆，可重複執行）。
+- 本機交叉驗證北極星：先 `npm run db:test`，再 `TEST_DB=vendor_life_test bash scripts/db/analytics-crosscheck.sh`（交易內建合成資料、比對 `metrics_calculator.py`，最後 rollback）。
+
 ---
 
 ## 6. 資料庫工作流程
@@ -374,12 +395,14 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 | 設定 | 值 |
 |---|---|
 | preset | `jest-expo` |
-| 測試位置 | 模組旁的 `__tests__/`（目前在 `src/lib`、`src/features/find`、`src/features/search`、`src/services/query`、`src/services/repositories`、`src/services/storage`） |
+| 測試位置 | 模組旁的 `__tests__/`（目前在 `src/lib`、`src/features/find`、`src/features/search`、`src/features/favorites`、`src/services/analytics`、`src/services/query`、`src/services/repositories`、`src/services/storage`、`src/store`、`src/components/common`） |
 | 排除 | `/supabase/`（SQL 測試另跑） |
 | 共用設定 | [`jest.setup.ts`](../jest.setup.ts)：把 `expo-sqlite` 換成記憶體假資料庫 |
 | 路徑別名 | `@/` → `src/`、`@/assets/` → `assets/`（`package.json` 的 `moduleNameMapper`） |
 
 必測：`src/lib/` 每個函式；`requestQueue`（併發上限、取消、只留最新）；SQLite kv（PRAGMA、重試）；repository mapper；Mock 與 SQL 篩選結果一致。
+
+**前後端共用案例**（同一份 JSON 由 jest 與 SQL 測試各跑一次，防止兩邊規則漂移）：正規化 `fixtures/normalize_cases.json`（`npm run db:gen-normalize` → `25_normalize_shared.sql`）、攤位費 `fixtures/fee_cases.json`（`npm run db:gen-fee` → `65_fee_shared.sql`）。jest 會檢查 SQL 檔裡嵌入的內容與 JSON 相同；改 JSON 忘了重新產生，`npm test` 就會失敗。
 
 ### 7.2 資料庫測試（`npm run db:test`）
 
@@ -723,8 +746,9 @@ async function ping(env) {
 - **處理**：App 偵測到替代字元（U+FFFD）會整檔拒絕。請在 Excel → 另存新檔 → 選「**CSV UTF-8（逗號分隔）**」；Google 試算表下載的 CSV 是 UTF-8。不要用 npm 的 `xlsx@0.18.5`（[ADR-0003](./adr/0003-admin-in-app.md)）。
 
 ### 錯誤碼 `PT429`（HTTP 429）
-- **原因**：投稿每人每小時 10 筆／每天 30 筆、每人待審已有 5 筆、全站待審達 500 筆；檢舉每小時 10 筆／每天 30 筆；照片每天 20 張；縣市開放意願同縣市 10 分鐘 10,000 筆（安全天花板，正常用不到——碰到代表有人灌票）。
-- **處理**：App 顯示「操作太頻繁，請稍後再試」、**不要自動重送**（`src/lib/apiError.ts` 已設定不重試）。上限可由管理員用 SQL 調整 `private.app_settings` 的 `submission_limits`／`report_limits`／`photo_limits`／`county_interest_limits`（[supabase/README.md](../supabase/README.md) §4）；調高前先確認不是被濫用。
+- **原因**：投稿每人每小時 10 筆／每天 30 筆、每人待審已有 5 筆、全站待審達 500 筆；檢舉每小時 10 筆／每天 30 筆；照片每天 20 張；縣市開放意願同縣市 10 分鐘 10,000 筆（安全天花板，正常用不到；碰到代表有人灌票）；匿名使用統計 `track_events` 同一安裝每小時 600 筆、全站每分鐘 6,000 筆，或原始事件表超過 150 MB（資料量斷路器）。
+- **匿名統計的 `PT429`**：App 會自己丟掉那一批並暫停 10 分鐘，不影響其他功能，使用者看不到。斷路器跳開時，先用 SQL 看是不是被灌假資料（`select install_id, count(*) from private.analytics_events where received_at > now() - interval '1 day' group by 1 order by 2 desc limit 10;`），確認後刪掉灌進來的列或等 90 天過期；**不要直接把 `max_table_mb` 調高**（免費方案資料庫只有 500 MB）。
+- **處理**：App 顯示「操作太頻繁，請稍後再試」、**不要自動重送**（`src/lib/apiError.ts` 已設定不重試）。上限可由管理員用 SQL 調整 `private.app_settings` 的 `submission_limits`／`report_limits`／`photo_limits`／`county_interest_limits`／`analytics_limits`（[supabase/README.md](../supabase/README.md) §4）；調高前先確認不是被濫用。
 
 ### 查詢回 401／403（`42501`），但 RLS 看起來沒問題
 - **原因**：事實表是欄位層級授權。`select('*')`、不帶欄位的 `.insert().select()`／`upsert`，或明列了不開放的欄位（例如 `created_by`、`reviewer_id`、`uploader_id`）都會被拒。工作人員未過 `aal2`、審核自己的投稿也是 `42501`。
