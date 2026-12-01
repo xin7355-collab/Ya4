@@ -1,5 +1,5 @@
 # Supabase CLI 設定（只放部署需要的最小設定；不含任何金鑰或密碼）
-# 部署流程：.github/workflows/supabase-deploy.yml（supabase db push --remote=<專案代碼> --include-seed）
+# 部署流程：.github/workflows/supabase-deploy.yml（Session pooler 連線字串＋資料庫密碼，db push --include-seed；見 docs/adr/0011）
 project_id = "ya4"
 
 [db.seed]

@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+# 部署腳本（pooler-db-url.sh、db-cli.sh）的離線自我測試：不連網路、不需要 Supabase、不需要真的 CLI。
+# 執行：bash scripts/supabase/deploy-scripts.test.sh（CI 的 app job 也會跑）
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+passed=0
+failed=0
+
+check() { # check <說明> <條件成立時為 0 的指令…>
+  local name="$1"
+  shift
+  if "$@"; then passed=$((passed + 1)); else
+    failed=$((failed + 1))
+    echo "✗ $name"
+    sed 's/^/    | /' "$tmp/stdout" 2>/dev/null
+  fi
+}
+has() { grep -qF -- "$1" "$tmp/stdout"; }
+lacks() { ! grep -qF -- "$1" "$tmp/stdout"; }
+file_is() { [ "$(cat "$tmp/url" 2>/dev/null)" = "$1" ]; }
+
+REF=abcdefghijklmnopqrst
+HOST=aws-1-ap-northeast-1.pooler.supabase.com
+SIMPLE=abc123
+
+# url <SUPABASE_DB_URL> <SUPABASE_DB_PASSWORD> [SUPABASE_PROJECT_REF] → 結束碼存在 $code
+url() {
+  rm -f "$tmp/url"
+  SUPABASE_DB_URL="$1" SUPABASE_DB_PASSWORD="$2" SUPABASE_PROJECT_REF="${3:-}" \
+    bash "$here/pooler-db-url.sh" "$tmp/url" >"$tmp/stdout" 2>&1
+  code=$?
+}
+
+# ---- pooler-db-url.sh：成功的情況 ----
+url "postgresql://postgres.$REF:[YOUR-PASSWORD]@$HOST:5432/postgres" "$SIMPLE"
+check "佔位字串：成功" [ "$code" -eq 0 ]
+check "佔位字串：密碼換成 Secret" file_is "postgresql://postgres.$REF:$SIMPLE@$HOST:5432/postgres"
+check "佔位字串：印出機房" has "機房：東京"
+check "佔位字串：密碼沒特殊字元就不必另外遮蔽" lacks "::add-mask::"
+check "連線檔權限 600" [ "$(stat -c %a "$tmp/url")" = "600" ]
+
+NASTY='P@ss:w/rd#?% 中'
+NASTY_ENC='P%40ss%3Aw%2Frd%23%3F%25%20%E4%B8%AD'
+url "postgresql://postgres.$REF:[YOUR-PASSWORD]@$HOST:5432/postgres" "$NASTY"
+check "特殊字元密碼：成功" [ "$code" -eq 0 ]
+check "特殊字元密碼：百分比編碼" file_is "postgresql://postgres.$REF:$NASTY_ENC@$HOST:5432/postgres"
+check "特殊字元密碼：編碼後的值登記遮蔽" has "::add-mask::$NASTY_ENC"
+check "特殊字元密碼：原文不出現在畫面" lacks "$NASTY"
+
+url "postgresql://postgres.$REF:old@pw@$HOST:5432/postgres" "$SIMPLE"
+check "字串內含舊密碼（含 @）：改用 Secret" file_is "postgresql://postgres.$REF:$SIMPLE@$HOST:5432/postgres"
+
+url "postgresql://postgres.$REF:[YOUR-PASSWORD]@$HOST:6543/postgres" "$SIMPLE"
+check "Transaction pooler：成功" [ "$code" -eq 0 ]
+check "Transaction pooler：改成 5432" file_is "postgresql://postgres.$REF:$SIMPLE@$HOST:5432/postgres"
+check "Transaction pooler：有提示" has "已改用 Session 模式"
+
+url "postgres://postgres.$REF@$HOST/postgres?sslmode=disable&pgbouncer=true" "$SIMPLE"
+check "postgres://、沒寫埠號、帶查詢參數：成功" [ "$code" -eq 0 ]
+check "postgres://、沒寫埠號、帶查詢參數：正規化且丟掉參數" file_is "postgresql://postgres.$REF:$SIMPLE@$HOST:5432/postgres"
+
+url "postgresql://postgres.$REF:x@$HOST:5432?sslmode=disable" "$SIMPLE"
+check "沒有資料庫路徑、直接接查詢參數：成功" [ "$code" -eq 0 ]
+check "沒有資料庫路徑、直接接查詢參數：丟掉參數" file_is "postgresql://postgres.$REF:$SIMPLE@$HOST:5432/postgres"
+
+url "postgresql://postgres.$REF:x@$HOST?sslmode=disable" "$SIMPLE"
+check "沒有埠號也沒有路徑、只有查詢參數：丟掉參數" file_is "postgresql://postgres.$REF:$SIMPLE@$HOST:5432/postgres"
+
+url "postgresql://postgres.$REF:x@AWS-0-EU-CENTRAL-1.POOLER.SUPABASE.COM:5432/?sslmode=require" "$SIMPLE"
+check "大寫主機、沒寫資料庫：成功" [ "$code" -eq 0 ]
+check "大寫主機、沒寫資料庫：轉小寫、預設 postgres" file_is "postgresql://postgres.$REF:$SIMPLE@aws-0-eu-central-1.pooler.supabase.com:5432/postgres"
+check "不在對照表的機房：印原始代碼" has "機房：eu-central-1"
+
+url "postgresql://postgres.$REF:[YOUR-PASSWORD]@$HOST:5432/postgres" "$SIMPLE" "$REF"
+check "專案代碼一致：成功" [ "$code" -eq 0 ]
+
+# ---- pooler-db-url.sh：要擋下來的情況（每個都要有 ::error、不留連線檔、不印密碼） ----
+SECRET_PW='S3cret!pw'
+reject() { # reject <說明> <預期錯誤標題> <SUPABASE_DB_URL> [SUPABASE_DB_PASSWORD] [SUPABASE_PROJECT_REF]
+  url "$3" "${4-$SECRET_PW}" "${5:-}"
+  check "$1：結束碼 1" [ "$code" -eq 1 ]
+  check "$1：錯誤標題「$2」" has "::error title=$2::"
+  check "$1：不產生連線檔" [ ! -e "$tmp/url" ]
+  check "$1：不印密碼" lacks "$SECRET_PW"
+}
+reject "空字串" "缺少連線字串" ""
+reject "沒有密碼" "缺少資料庫密碼" "postgresql://postgres.$REF@$HOST:5432/postgres" ""
+reject "直連位址" "選到直連位址了" "postgresql://postgres:[YOUR-PASSWORD]@db.$REF.supabase.co:5432/postgres"
+reject "貼成專案網址" "連線字串格式不對" "https://$REF.supabase.co"
+reject "沒有 @" "連線字串格式不對" "postgresql://$HOST:5432/postgres"
+reject "不是 Supabase 連線池" "連線池主機不對" "postgresql://postgres.$REF:x@example.com:5432/postgres"
+reject "奇怪的埠號" "連接埠不對" "postgresql://postgres.$REF:x@$HOST:1234/postgres"
+reject "帳號少了專案代碼" "帳號格式不對" "postgresql://postgres:x@$HOST:5432/postgres"
+reject "專案代碼不一致" "連線字串是另一個專案的" "postgresql://postgres.$REF:x@$HOST:5432/postgres" "$SECRET_PW" "zyxwvutsrqponmlkjihg"
+reject "資料庫名稱怪異" "資料庫名稱不對" "postgresql://postgres.$REF:x@$HOST:5432/post-gres"
+
+# ---- db-cli.sh：用假的 supabase 指令測錯誤翻譯 ----
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/supabase" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" >"$FAKE_ARGS"
+printf '%s\n' "$FAKE_OUT"
+exit "$FAKE_CODE"
+EOF
+chmod +x "$tmp/bin/supabase"
+printf 'postgresql://postgres.%s:%s@%s:5432/postgres' "$REF" "$SIMPLE" "$HOST" >"$tmp/conn"
+
+cli() { # cli <假輸出> <假結束碼> [連線檔] → 結束碼存在 $code
+  PATH="$tmp/bin:$PATH" FAKE_ARGS="$tmp/args" FAKE_OUT="$1" FAKE_CODE="$2" \
+    bash "$here/db-cli.sh" "${3:-$tmp/conn}" db push --include-seed --dry-run >"$tmp/stdout" 2>&1
+  code=$?
+}
+
+cli "Would push these migrations:" 0
+check "CLI 成功：結束碼 0" [ "$code" -eq 0 ]
+check "CLI 成功：輸出照樣顯示" has "Would push these migrations:"
+check "CLI 成功：沒有錯誤訊息" lacks "::error"
+# CLI 3.4.0 起 --db-url 已標示淘汰（會印警告、v4 移除），改用 --remote=<連線字串>（本機實測 db push、migration list 皆可）
+check "CLI 成功：參數與連線字串原樣傳給 CLI（--remote=<連線字串>）" \
+  [ "$(tr '\n' ' ' <"$tmp/args")" = "db push --include-seed --dry-run --remote=$(cat "$tmp/conn") " ]
+
+explain() { # explain <說明> <假輸出> <假結束碼> <預期錯誤標題>
+  cli "$2" "$3"
+  check "$1：結束碼照 CLI（$3）" [ "$code" -eq "$3" ]
+  check "$1：翻成「$4」" has "::error title=$4::"
+}
+explain "密碼錯" 'failed to connect: FATAL: password authentication failed for user "postgres" (SQLSTATE 28P01)' 1 "資料庫密碼不對"
+explain "連線池找不到專案" "FATAL: Tenant or user not found (SQLSTATE XX000)" 1 "連線字串對不到專案"
+explain "遠端多了 migration" "Remote migration versions not found in local migrations directory." 1 "遠端資料庫和 repo 對不起來"
+explain "網路逾時" "dial tcp 1.2.3.4:5432: i/o timeout" 1 "連不上資料庫"
+explain "其他錯誤" "something unexpected" 3 "Supabase CLI 執行失敗"
+
+cli "x" 0 "$tmp/no-such-file"
+check "沒有連線檔：結束碼 1" [ "$code" -eq 1 ]
+check "沒有連線檔：說明要先準備連線" has "::error title=沒有資料庫連線::"
+
+echo "部署腳本自我測試：通過 $passed、失敗 $failed"
+[ "$failed" -eq 0 ]

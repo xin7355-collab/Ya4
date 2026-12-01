@@ -181,7 +181,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `EXPO_PUBLIC_SUPABASE_URL` | `.env`、Cloudflare Pages、EAS 環境變數 | 是 |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | 同上 | 是（anon／publishable key，安全靠 RLS） |
 | `GOOGLE_MAPS_ANDROID_API_KEY` | **只放 EAS 環境變數**（sensitive），由 [`app.config.ts`](../app.config.ts) 注入 | 會嵌在 Android App 內，但**不進 repo**；必須限制 package name＋SHA-1、只開 Maps SDK for Android（[ADR-0001](./adr/0001-map-stack.md) §4） |
-| `SUPABASE_DB_URL`、`AGE_RECIPIENT`、`R2_*` | GitHub Actions secrets（[§9.3](#93-每日備份)） | 否 |
+| `SUPABASE_DB_URL`、`SUPABASE_DB_PASSWORD`（部署與備份共用）、`SUPABASE_PROJECT_REF`（選填）、`AGE_RECIPIENT`、`R2_*` | GitHub Actions secrets（[supabase/README.md](../supabase/README.md) §2、[§9.3](#93-每日備份)）；**CI 不放 Supabase 存取權杖**（[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)） | 否 |
 | `SUPABASE_URL`、`SUPABASE_ANON_KEY` | Cloudflare Worker 變數（[§9.5](#95-保活cloudflare-worker)） | 是 |
 | `service_role`／`sb_secret_` key、資料庫密碼 | 只放 Supabase secrets（Edge Function）或 GitHub secrets | **絕不**進 App、`.env`、repo |
 
@@ -412,22 +412,15 @@ flowchart LR
 
 ### 6.1 工具
 
-- Supabase CLI：`brew install supabase/tap/supabase`，或每次用 `npx supabase@latest <指令>`。
+- Supabase CLI：固定 **3.4.0**（與 CI 相同），用 `npx supabase@3.4.0 <指令>`；升級時先在本機與 GitHub 試跑。
 - `psql`（PostgreSQL 用戶端）：載入 seed、還原備份用。
 
 ### 6.2 把 migration 套用到 Supabase
 
-```bash
-supabase login
-supabase init                         # 只在 repo 還沒有 supabase/config.toml 時（是否必要待確認）
-supabase link --project-ref <專案 ref>
-supabase db push --dry-run            # 先看會套用哪些
-supabase db push
-supabase migration list               # Local 與 Remote 一致
-```
+步驟以 [supabase/README.md](../supabase/README.md) §2 為準：手機用 GitHub Actions「Supabase Deploy」，有電腦時用 `scripts/supabase/` 的兩支腳本（同一套連線整理與錯誤說明）。為什麼 CI 不用 `supabase link`＋存取權杖，見 [ADR-0011](./adr/0011-ci-deploy-without-access-token.md)。
 
-- ⚠ **不要**用 `supabase db push --include-seed`（可能把示意資料灌進正式環境）；seed 照 [supabase/README.md](../supabase/README.md) §3 手動載入。
-- ⚠ **絕不**對正式專案執行 `supabase db reset --linked`（會清空資料庫）。
+- `--include-seed` 只會執行 `supabase/config.toml` 列出的 01、02；**絕不可**把 03 示意資料加進清單（03 本身也需要 `app.allow_demo_seed=on` 才能載入）。
+- ⚠ **絕不**對正式專案執行 `supabase db reset`（會清空資料庫）。
 - 套用後：Dashboard → Advisors → Security，三項（RLS 未開、security definer view、search_path 可變）必須為 0。
 
 ### 6.3 新增 migration 檢查清單
@@ -643,11 +636,12 @@ const { chromium, devices } = require('playwright');
 - Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；要升級時改版本號後先手動觸發一次確認成功。
 - rclone 帶 `--s3-no-check-bucket`：只限單一 bucket 的 R2 token 沒有「列出／建立 bucket」權限，不加會 403。
 
-**GitHub → Settings → Secrets and variables → Actions，新增 6 個：**
+**GitHub → Settings → Secrets and variables → Actions，共 7 個（前 2 個與部署共用，設過就不用再設）：**
 
 | Secret | 內容 |
 |---|---|
-| `SUPABASE_DB_URL` | Dashboard → Connect → **Session pooler**（port 5432）連線字串，含密碼。GitHub runner 只有 IPv4，直連位址是 IPv6 連不上 |
+| `SUPABASE_DB_URL` | Dashboard → Connect → **Session pooler** 連線字串；`[YOUR-PASSWORD]` 不用改（[`pooler-db-url.sh`](../scripts/supabase/pooler-db-url.sh) 會換成下一項）。GitHub runner 只有 IPv4，直連位址是 IPv6 連不上 |
+| `SUPABASE_DB_PASSWORD` | 資料庫密碼 |
 | `AGE_RECIPIENT` | age 公鑰（`age1` 開頭） |
 | `R2_ACCOUNT_ID` | Cloudflare 帳戶 ID |
 | `R2_ACCESS_KEY_ID` | R2 API token 的 Access Key ID |

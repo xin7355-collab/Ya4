@@ -116,7 +116,8 @@ flowchart LR
   - 驗收（2026-11-30）：`npm run typecheck`、`npm test`、`npm run web:export` 通過（CI 也會跑）；web 產物不含 react-native-maps、沒有 `404.html`
 - [ ] **連接 Supabase 專案**：建立專案（東京區）→ Supabase 帳號開 MFA → 套用全部 migration → 只載 seed 01、02（**03 示意資料禁止載入正式環境**）→ 填 `.env` 的 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY` → 以 SQL 授予創辦人 admin 角色
   - 驗收：App「我的」顯示「正式資料」；Security Advisor 的 RLS 未開、security definer view、search_path 可變三項皆為 0；anon 讀不到 `private` schema；counties = 22、districts = 368
-- [ ] **備份啟用**：建私有 R2 bucket＋lifecycle（daily 保留 35 天）、產生 age 金鑰（私鑰只存密碼管理器）、設定 GitHub Actions secrets（Session pooler 連線字串等 6 項）
+  - 進度（2026-12-01）：新專案已建立（第一個建在孟買，已改建）；部署流程改成 Session pooler 連線字串＋資料庫密碼、不放存取權杖（[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)），等 GitHub Secrets 設好 `SUPABASE_DB_URL` 後試跑、套用
+- [ ] **備份啟用**：建私有 R2 bucket＋lifecycle（daily 保留 35 天）、產生 age 金鑰（私鑰只存密碼管理器）、設定 GitHub Actions secrets（共 7 項，其中 Session pooler 連線字串與資料庫密碼和部署共用）
   - 驗收：手動觸發 `DB Backup` 成功，R2 出現加密檔；用私鑰解密可讀；Actions 頁面與 artifact 都沒有 dump
 - [ ] **保活排程**：Cloudflare Worker cron 每天 2 次呼叫唯讀 `healthcheck()`；（選用）UptimeRobot 監測同一端點當可用性告警（免費條款待確認）
   - 驗收：連續 7 天每天都有成功紀錄；專案未被暫停

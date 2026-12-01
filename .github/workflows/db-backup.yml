@@ -5,10 +5,12 @@
 # 安全規則（違反任何一條都會造成個資外洩）：
 #   1. 絕不使用 actions/upload-artifact 上傳 dump；絕不 commit dump 到任何 repo。
 #   2. dump 先用 age 公鑰加密，再上傳到「私有」Cloudflare R2 bucket。age 私鑰只存在你的密碼管理器，不放任何雲端。
-#   3. SUPABASE_DB_URL 必須是 Session pooler（port 5432）連線字串（GitHub runner 只有 IPv4，direct connection 是 IPv6 連不上）。
+#   3. SUPABASE_DB_URL 必須是 Session pooler 連線字串（GitHub runner 只有 IPv4，direct connection 是 IPv6 連不上）。
+#      與部署共用同一套整理規則（scripts/supabase/pooler-db-url.sh）：[YOUR-PASSWORD] 不用改，密碼一律用 SUPABASE_DB_PASSWORD。
 #
 # 啟用方式（在 GitHub repo → Settings → Secrets and variables → Actions 新增）：
-#   SUPABASE_DB_URL      Session pooler 連線字串（含密碼）
+#   SUPABASE_DB_URL      Session pooler 連線字串（與 Supabase Deploy 共用；[YOUR-PASSWORD] 不用改）
+#   SUPABASE_DB_PASSWORD 資料庫密碼（與 Supabase Deploy 共用）
 #   AGE_RECIPIENT        age 公鑰（age1 開頭；私鑰自己保管）
 #   R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_BUCKET   私有 R2 bucket 與 API token（只給該 bucket 寫入權）
 # 任何一個 secret 缺少時，本 workflow 會「跳過」而不是失敗。
@@ -28,6 +30,8 @@ jobs:
     timeout-minutes: 20
     env:
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }} # 選填：有設就核對連線字串是不是同一個專案
       AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -37,15 +41,24 @@ jobs:
       - name: 檢查 secrets 是否齊全
         id: gate
         run: |
-          for v in SUPABASE_DB_URL AGE_RECIPIENT R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
+          for v in SUPABASE_DB_URL SUPABASE_DB_PASSWORD AGE_RECIPIENT R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
             if [ -z "${!v}" ]; then echo "缺少 $v，跳過備份"; echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0; fi
           done
           echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4 # 只為了取得 scripts/supabase 的連線整理腳本
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          persist-credentials: false
 
       - uses: supabase/setup-cli@v1
         if: steps.gate.outputs.ready == 'true'
         with:
           version: 3.4.0 # 固定版本；升級時手動調整並先手動觸發一次驗證
+
+      - name: 準備資料庫連線（Session pooler）
+        if: steps.gate.outputs.ready == 'true'
+        run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
 
       - name: 安裝 age 與 rclone
         if: steps.gate.outputs.ready == 'true'
@@ -58,9 +71,10 @@ jobs:
           umask 077
           STAMP=$(date -u +%Y%m%dT%H%M%SZ)
           mkdir -p out
-          supabase db dump --db-url "$SUPABASE_DB_URL" --role-only -f out/roles.sql
-          supabase db dump --db-url "$SUPABASE_DB_URL" -f out/schema.sql
-          supabase db dump --db-url "$SUPABASE_DB_URL" --data-only --use-copy -f out/data.sql
+          conn="$RUNNER_TEMP/db-url"
+          bash scripts/supabase/db-cli.sh "$conn" db dump --role-only -f out/roles.sql
+          bash scripts/supabase/db-cli.sh "$conn" db dump -f out/schema.sql
+          bash scripts/supabase/db-cli.sh "$conn" db dump --data-only --use-copy -f out/data.sql
           tar -czf - -C out . | age -r "$AGE_RECIPIENT" -o "vendorlife-$STAMP.tar.gz.age"
           rm -rf out
           echo "FILE=vendorlife-$STAMP.tar.gz.age" >> "$GITHUB_ENV"

@@ -79,17 +79,23 @@ supabase/
 
 ## 2. 套用 migration（Supabase CLI）
 
-**推薦（只用手機）：GitHub Actions「Supabase Deploy」**（`.github/workflows/supabase-deploy.yml`）
-1. 在 GitHub Secrets 設好 `SUPABASE_PROJECT_REF`、`SUPABASE_ACCESS_TOKEN`、`SUPABASE_DB_PASSWORD`。
-2. Actions → Supabase Deploy → Run workflow，先選 `dry-run`（只列出會做什麼），確認後再選 `apply`。
+**推薦（只用手機）：GitHub Actions「Supabase Deploy」**（`.github/workflows/supabase-deploy.yml`；為什麼不用存取權杖見 [ADR-0011](../docs/adr/0011-ci-deploy-without-access-token.md)）
+1. 在 GitHub Secrets 設好：
+   - `SUPABASE_DB_URL`：打開 <https://supabase.com/dashboard/project/_?showConnect=true&method=session>（或專案頁上方的 **Connect**）→ 選 **Session pooler** → 複製整串。字串裡的 `[YOUR-PASSWORD]` 不用改。
+   - `SUPABASE_DB_PASSWORD`：資料庫密碼。
+   - `SUPABASE_PROJECT_REF`（選填）：有設就核對連線字串是不是同一個專案，避免部署到舊專案。
+2. Actions → Supabase Deploy → Run workflow，先選 `dry-run`（只列出會做什麼，並印出連線池機房），確認後再選 `apply`。
 3. 一次完成：15 支 migration＋種子 01（行政區）、02（參考資料）。
 
 **有電腦時（Supabase CLI 3.4.0，已在本機 PostGIS 演練通過）**
 ```bash
-export SUPABASE_ACCESS_TOKEN=...  SUPABASE_DB_PASSWORD=...     # 只放環境變數，不要寫進檔案
-npx supabase@3.4.0 db push --remote=<專案代碼> --include-seed --dry-run   # 先看會做什麼
-npx supabase@3.4.0 db push --remote=<專案代碼> --include-seed --yes       # 正式套用
-npx supabase@3.4.0 migration list --remote=<專案代碼>                     # 確認 Local 與 Remote 一致
+export SUPABASE_DB_URL='<Connect → Session pooler 複製的字串>' SUPABASE_DB_PASSWORD='<資料庫密碼>'   # 只放環境變數
+bash scripts/supabase/pooler-db-url.sh /tmp/vl-db-url      # 檢查並整理連線字串（印出機房），結果權限 600
+export PATH="$PWD/node_modules/.bin:$PATH" PGSSLMODE=require  # 或先裝好 supabase CLI 3.4.0
+bash scripts/supabase/db-cli.sh /tmp/vl-db-url db push --include-seed --dry-run   # 先看會做什麼
+bash scripts/supabase/db-cli.sh /tmp/vl-db-url db push --include-seed --yes       # 正式套用
+bash scripts/supabase/db-cli.sh /tmp/vl-db-url migration list                     # 確認 Local 與 Remote 一致
+rm /tmp/vl-db-url                                                                 # 裡面有密碼，用完就刪
 ```
 
 - `--include-seed` 只會執行 `supabase/config.toml` 列出的 01、02。示意資料 03 **不在清單內**，而且本身需要 `app.allow_demo_seed=on` 才能載入，正式環境不會被灌入示意資料。修改 `config.toml` 的種子清單時，絕不可加入 03。
@@ -106,7 +112,7 @@ npx supabase@3.4.0 migration list --remote=<專案代碼>                     # 
 
 ## 3. 載入種子資料（順序：01 → 02；03 只限本機/開發，且必須明確開旗標）
 
-連線字串在 Dashboard 的 **Connect**（建議用 Session pooler 或 Direct connection 的 URI）。以 psql 載入最穩：
+正常情況下 §2 的部署已經載入 01、02，不需要這一節；只有要手動補載時才用。連線字串在 Dashboard 的 **Connect**（建議用 Session pooler 或 Direct connection 的 URI）。以 psql 載入最穩：
 
 ```bash
 export SUPABASE_DB_URL='postgresql://postgres.<ref>:<密碼>@<host>:5432/postgres'   # 只放在自己電腦的環境變數

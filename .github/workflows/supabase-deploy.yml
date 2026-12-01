@@ -4,10 +4,15 @@
 # 確認試跑內容沒問題後，再選 mode = apply 正式套用。
 #
 # 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
-#   SUPABASE_PROJECT_REF   專案代碼（專案網址 https://<代碼>.supabase.co 的 <代碼>，20 個小寫英文字母）
-#   SUPABASE_ACCESS_TOKEN  Supabase 個人存取權杖（https://supabase.com/dashboard/account/tokens 產生）
-#   SUPABASE_DB_PASSWORD   建立專案時設定的資料庫密碼
-# 任何一個沒設定 → 顯示提醒後跳過，不會失敗。
+#   SUPABASE_DB_URL        Session pooler 連線字串。手機打開
+#                          https://supabase.com/dashboard/project/_?showConnect=true&method=session
+#                          （或專案頁上方的 Connect）→ 選 Session pooler → 複製整串。[YOUR-PASSWORD] 不用改。
+#   SUPABASE_DB_PASSWORD   資料庫密碼（建立專案時設定；忘了可在 Database Settings 重設）
+#   SUPABASE_PROJECT_REF   選填。有設就核對連線字串是不是同一個專案，避免部署到舊專案。
+# 必填的沒設定 → 顯示提醒後跳過，不會失敗。
+#
+# 為什麼不用 Supabase 存取權杖（supabase link）：見 docs/adr/0011-ci-deploy-without-access-token.md。
+# 簡單說：部署資料庫本來就只需要資料庫密碼；權杖要另外開對權限、會過期，CI 也就多放一把鑰匙。
 #
 # 安全：示意資料 03_demo_taichung.sql 不在 supabase/config.toml 的種子清單內，且本身需要 app.allow_demo_seed=on 才能載入。
 name: Supabase Deploy
@@ -33,16 +38,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       DEPLOY_MODE: ${{ inputs.mode }}
+      # 只接受加密連線：連線池萬一不支援 TLS，寧可失敗也不送出密碼（本機演練過：沒有 TLS 時 CLI 會拒絕連線）
+      PGSSLMODE: require
     steps:
       - name: 檢查 Secrets 是否齊全
         id: gate
         run: |
           missing=""
-          for v in SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+          for v in SUPABASE_DB_URL SUPABASE_DB_PASSWORD; do
             if [ -z "${!v}" ]; then missing="$missing $v"; fi
           done
           if [ -n "$missing" ]; then
@@ -50,19 +57,16 @@ jobs:
             echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # 手機複製貼上常把空白或換行一起貼進 Secret，導致「密碼錯誤」卻看不出原因；先擋下並說清楚
-          for v in SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+          for v in SUPABASE_DB_URL SUPABASE_DB_PASSWORD SUPABASE_PROJECT_REF; do
             val="${!v}"
+            [ -z "$val" ] && continue
             if [[ "$val" =~ ^[[:space:]] || "$val" =~ [[:space:]]$ || "$val" == *$'\n'* ]]; then
               echo "::error title=$v 前後有空白或換行::請到 GitHub Secrets 重新編輯 $v，貼上後確認開頭與結尾沒有空白或換行。"
               exit 1
             fi
           done
-          # Supabase 個人存取權杖以 sbp_ 開頭；不是的話多半貼成別的金鑰（只提醒，不擋）
-          if [[ "$SUPABASE_ACCESS_TOKEN" != sbp_* ]]; then
-            echo "::warning title=存取權杖格式少見::SUPABASE_ACCESS_TOKEN 通常以 sbp_ 開頭；若部署失敗，請確認貼的是 https://supabase.com/dashboard/account/tokens 產生的權杖。"
-          fi
-          # 專案代碼格式檢查（擋掉貼錯成整個網址或含空白的情況）
-          if ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z]{20}$'; then
+          # 專案代碼（選填）格式檢查：擋掉貼成整個網址的情況
+          if [ -n "$SUPABASE_PROJECT_REF" ] && ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z]{20}$'; then
             echo "::error title=專案代碼格式不對::SUPABASE_PROJECT_REF 應該是 20 個小寫英文字母（網址 https://<代碼>.supabase.co 中間那段），不要含 https:// 或 .supabase.co"
             exit 1
           fi
@@ -79,67 +83,19 @@ jobs:
         with:
           version: 3.4.0 # 與本機演練相同版本；升級時先試跑
 
-      # 為什麼先 link：新專案的資料庫直連位址只有 IPv6，GitHub 主機只有 IPv4。
-      # supabase link 會向 Supabase 查出連線池位址並存成 supabase/.temp/pooler-url；
-      # 之後用「不帶代碼的 --remote」，CLI 在只有 IPv4 時才會改用這個連線池
-      # （CLI 3.4.0：--remote=<代碼> 會刻意忽略存好的連線池位址，2026-12-01 實際踩到）。
-      - name: 連結專案（取得 IPv4 連線池位址）
+      # 整理連線字串（換上 SUPABASE_DB_PASSWORD、6543→5432、丟掉查詢參數、核對專案），只印連線池主機與機房
+      - name: 準備資料庫連線（Session pooler）
         if: steps.gate.outputs.ready == 'true'
-        run: |
-          set +e
-          out=$(supabase link "$SUPABASE_PROJECT_REF" --yes 2>&1)
-          code=$?
-          set -e
-          printf '%s\n' "$out"
-          if [ "$code" -ne 0 ]; then
-            if printf '%s' "$out" | grep -qiE '401|unauthori[sz]ed|invalid.*token'; then
-              echo "::error title=存取權杖無效::Supabase 拒絕了存取權杖。請到 https://supabase.com/dashboard/account/tokens 重新產生，並更新 GitHub Secrets 的存取權杖那一項。"
-            elif printf '%s' "$out" | grep -qiE '403|forbidden'; then
-              echo "::error title=沒有這個專案的權限::存取權杖對這個專案沒有權限。請確認權杖與專案在同一個 Supabase 帳號，且專案代碼是新專案的代碼。"
-            elif printf '%s' "$out" | grep -qiE '404|not found'; then
-              echo "::error title=找不到這個專案::專案代碼對不到你帳號裡的專案，請確認 GitHub Secrets 的專案代碼。"
-            elif printf '%s' "$out" | grep -q '28P01'; then
-              echo "::error title=資料庫密碼不對::Supabase 拒絕了資料庫密碼。請重設資料庫密碼並更新 GitHub Secrets 的資料庫密碼那一項（不要多貼空白），等 1～2 分鐘再重跑。"
-            fi
-            exit "$code"
-          fi
-          # 只印連線池主機（看得出機房區域），不印整個連線字串
-          f=supabase/.temp/pooler-url
-          if [ -s "$f" ]; then
-            # 取「最後一個 @」之後的主機名：就算連線字串含密碼、密碼裡有 @，也只會印出主機
-            echo "連線池主機：$(sed -nE 's#^.*@([^:/@]+)(:[0-9]+)?/.*#\1#p' "$f" | head -1)"
-          else
-            echo "::warning title=沒有取得連線池位址::link 沒有存下連線池位址；若下一步出現 IPv6 錯誤，代表新專案的連線池還在準備，請 5～10 分鐘後再試。"
-          fi
+        run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
 
       - name: 試跑：列出會套用的 migration 與種子檔
         if: steps.gate.outputs.ready == 'true'
-        env:
-          PGSSLMODE: require # 只接受加密連線，連線池不支援 TLS 時寧可失敗也不送明文密碼
-        run: |
-          set +e
-          out=$(supabase db push --remote --include-seed --dry-run 2>&1)
-          code=$?
-          set -e
-          printf '%s\n' "$out"
-          if [ "$code" -ne 0 ]; then
-            # 把最常見的失敗翻成看得懂、知道下一步的訊息
-            if printf '%s' "$out" | grep -q '28P01'; then
-              echo "::error title=資料庫密碼不對::Supabase 拒絕了資料庫密碼。請到專案的 Database Settings 按「重設資料庫密碼」（英文介面是 Reset 開頭的按鈕）產生新密碼，複製後到 GitHub Secrets 更新資料庫密碼那一項（不要多貼空白），等 1～2 分鐘再重跑。"
-            elif printf '%s' "$out" | grep -qiE 'tenant or user not found|XX000|IPv6'; then
-              echo "::error title=連線池還沒準備好::新專案的連線池可能還在同步，請 5～10 分鐘後再執行一次。"
-            fi
-            exit "$code"
-          fi
+        run: bash scripts/supabase/db-cli.sh "$RUNNER_TEMP/db-url" db push --include-seed --dry-run
 
       - name: 正式套用
         if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
-        env:
-          PGSSLMODE: require
-        run: supabase db push --remote --include-seed --yes
+        run: bash scripts/supabase/db-cli.sh "$RUNNER_TEMP/db-url" db push --include-seed --yes
 
       - name: 部署後檢查 migration 紀錄
         if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
-        env:
-          PGSSLMODE: require
-        run: supabase migration list --remote
+        run: bash scripts/supabase/db-cli.sh "$RUNNER_TEMP/db-url" migration list
