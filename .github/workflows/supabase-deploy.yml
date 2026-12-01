@@ -44,16 +44,30 @@ jobs:
       DEPLOY_MODE: ${{ inputs.mode }}
       # 只接受加密連線：連線池萬一不支援 TLS，寧可失敗也不送出密碼（本機演練過：沒有 TLS 時 CLI 會拒絕連線）
       PGSSLMODE: require
+      # 下面兩個只在「沒收到 SUPABASE_DB_URL」時用來判斷放錯哪裡（手機上最常見的兩種）。
+      # GitHub 先算成 true／false，Variable 與 Secret 的內容都不會進到步驟裡。
+      DB_URL_SAVED_AS_VARIABLE: ${{ vars.SUPABASE_DB_URL != '' }}
+      DB_URL_IN_PASSWORD_SECRET: ${{ startsWith(secrets.SUPABASE_DB_PASSWORD, 'postgres://') || startsWith(secrets.SUPABASE_DB_PASSWORD, 'postgresql://') }}
     steps:
       - name: 檢查 Secrets 是否齊全
         id: gate
         run: |
+          repo_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY"
+          add_page="$repo_url/settings/secrets/actions/new"
+          if [ -z "$SUPABASE_DB_URL" ] && [ "$DB_URL_SAVED_AS_VARIABLE" = true ]; then
+            echo "::error title=SUPABASE_DB_URL 加到 Variables 了::它要放在 Secrets（Variables 不會遮蔽）。請到 $repo_url/settings/variables/actions 刪掉這個 Variable，再到 $add_page 用同樣的名稱新增成 Secret。"
+            exit 1
+          fi
+          if [ -z "$SUPABASE_DB_URL" ] && [ "$DB_URL_IN_PASSWORD_SECRET" = true ]; then
+            echo "::error title=連線字串貼到 SUPABASE_DB_PASSWORD 了::請到 $add_page 把連線字串新增成 SUPABASE_DB_URL，再把 SUPABASE_DB_PASSWORD 改回資料庫密碼（忘了就到 https://supabase.com/dashboard/project/_/database/settings 重設）。"
+            exit 1
+          fi
           missing=""
           for v in SUPABASE_DB_URL SUPABASE_DB_PASSWORD; do
             if [ -z "${!v}" ]; then missing="$missing $v"; fi
           done
           if [ -n "$missing" ]; then
-            echo "::notice title=尚未設定 Supabase 部署::缺少 GitHub Secrets：$missing。設定後再手動執行一次。"
+            echo "::notice title=尚未設定 Supabase 部署::缺少 GitHub Secrets：$missing。請到 $add_page 新增（要在 Secrets 分頁、不是 Variables，名稱一字不差，按下綠色按鈕才算存好），再手動執行一次。"
             echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
           # 手機複製貼上常把空白或換行一起貼進 Secret，導致「密碼錯誤」卻看不出原因；先擋下並說清楚
