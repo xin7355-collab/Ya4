@@ -58,7 +58,9 @@ export function FavoriteButton({ venue }: { venue: Omit<FavoriteVenue, 'addedAt'
       );
     }
     if (!reduceMotion) {
-      scale.value = withSequence(withTiming(1.25, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 220 }));
+      // 用 .set() 而不是直接指定 .value：React Compiler 的規則（react-hooks/immutability）把 Hook 回傳值視為不可變，
+      // 在事件處理函式裡改 `scale.value` 會被判成錯誤；Reanimated 4 為此提供 set()，行為相同（也接受動畫）。
+      scale.set(withSequence(withTiming(1.25, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 220 })));
     }
   };
 

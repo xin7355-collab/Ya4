@@ -34,7 +34,7 @@ function describeConsole(msg: ConsoleMessage, page: Page): string {
 
 export const test = base.extend<Fixtures>({
   consoleGuard: [
-    async ({ context }, use, testInfo) => {
+    async ({ context }, provide, testInfo) => {
       const problems: string[] = [];
       const watch = (page: Page) => {
         page.on('console', (msg) => {
@@ -45,7 +45,7 @@ export const test = base.extend<Fixtures>({
       context.pages().forEach(watch);
       context.on('page', watch);
 
-      await use();
+      await provide();
 
       if (problems.length > 0) {
         await testInfo.attach('console-errors.txt', { body: problems.join('\n\n'), contentType: 'text/plain' });
@@ -54,13 +54,16 @@ export const test = base.extend<Fixtures>({
     },
     { auto: true },
   ],
-  home: async ({ page }, use) => use(new HomePage(page)),
-  county: async ({ page }, use) => use(new CountyPage(page)),
-  district: async ({ page }, use) => use(new DistrictPage(page)),
-  venue: async ({ page }, use) => use(new VenuePage(page)),
-  find: async ({ page }, use) => use(new FindPage(page)),
-  search: async ({ page }, use) => use(new SearchPage(page)),
-  favorites: async ({ page }, use) => use(new FavoritesPage(page)),
+  // 頁面物件 fixture：Playwright 傳進來的第二個參數習慣叫 `use`，但 eslint-plugin-react-hooks 會把
+  // 名為 `use` 的呼叫當成 React 19 的 use() Hook，在 home、county… 這些函式裡報 rules-of-hooks。
+  // 參數名稱 Playwright 不在意，所以改叫 `provide`，不用關掉規則。
+  home: async ({ page }, provide) => provide(new HomePage(page)),
+  county: async ({ page }, provide) => provide(new CountyPage(page)),
+  district: async ({ page }, provide) => provide(new DistrictPage(page)),
+  venue: async ({ page }, provide) => provide(new VenuePage(page)),
+  find: async ({ page }, provide) => provide(new FindPage(page)),
+  search: async ({ page }, provide) => provide(new SearchPage(page)),
+  favorites: async ({ page }, provide) => provide(new FavoritesPage(page)),
 });
 
 export { expect };

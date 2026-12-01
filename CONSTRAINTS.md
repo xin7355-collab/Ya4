@@ -1,6 +1,6 @@
 # 品質約束（CONSTRAINTS.md）
 
-> 最後檢視：2026-12-01（整合匿名使用統計與攤位費保守估算後調嚴 Jest／SQL 底線）；建立於 2026-11-30（量測基準 commit 4ce13cc）。
+> 最後檢視：2026-12-01（地圖標記整合後調嚴 Jest 底線、新增 ESLint 兩項底線；更早一次是整合匿名使用統計與攤位費保守估算後調嚴 Jest／SQL 底線）；建立於 2026-11-30（量測基準 commit 4ce13cc）。
 > 機器可讀版本：`scripts/quality/floors.json`（數字必須與本檔一致）；守門程式：`scripts/quality/floor-guard.mjs`。
 > 這是「什麼程度才算可以交付」的書面契約。任何人（含 AI 代理）**不得為了讓變更通過而放寬本檔**；
 > 遇到紅燈請修程式，真的要放寬就走下面的「門檻調整紀錄」或「例外」流程，讓它在審查時被看見。
@@ -13,6 +13,7 @@
 
 - `floor.no-skip`：`src/`、`e2e/` 不得出現 `it.skip`、`it.only`、`describe.skip`、`describe.only`、`test.only`、`test.fixme`、`xit`、`fit` 等跳過或聚焦的測試（全庫掃描，不只看差異）。
 - `floor.no-suppress`：不得新增 `@ts-ignore`、`@ts-nocheck`、`@ts-expect-error`、`eslint-disable`、`istanbul ignore` 等壓制註解。
+- `floor.no-lint-off`：`eslint.config.*` 不得新增把規則設成 `off`／`warn`（或 0／1）的設定——那等於全專案一起壓制；要例外請用單行 `eslint-disable-next-line` 加理由（計入 `suppressions.max`），或走下方「例外」流程。
 - `floor.no-stub`：程式碼不得新增 `TODO`／`FIXME`、空的 `catch {}`、`throw new Error('not implemented')` 這類未完成的工作。
 - `floor.no-test-delete`：不得刪除測試檔（Jest、`supabase/tests/`、`e2e/`），也不得讓測試檔的斷言淨減少（改寫一行 `expect` 不算）。
 - `floor.no-secret`：不得提交任何金鑰；CI 金鑰掃描只印檔名與命中行數，絕不印內容（公開 repo 的 log 人人看得到）。
@@ -24,14 +25,16 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 838 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 1058 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 148 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
 | `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 16 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
 | `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 822 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
-| `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
+| `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 193 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
 | `web.mapsHits.max` | web 打包含 `react-native-maps` 的檔案數 | ≤ 0 | floor-guard 掃描打包結果（CI 另有獨立步驟） | CI、本機 | ADR-0001：原生地圖只能出現在 `*.native.tsx` |
@@ -53,7 +56,15 @@ web JS 合計 3508183 bytes（18 個檔，比 2026-11-30 的 3464090 多 44093 b
 仍在預算 3983704 內，所以 **`web.jsBytes.max` 不調整**（調高上限＝放寬，量測值沒超過就沒有理由放寬）。
 gzip 後 916152 bytes（Node zlib 預設壓縮等級量測；先前「約 898 KB」的量法沒有記錄，兩個數字不一定可以直接比）。
 
+2026-12-01 調嚴（地圖標記與底部資訊卡＋ESLint 整合後量測）：Jest 1058 個測試（34 個檔案，全部通過、0 跳過；新增的是 `mapProjection` 192 個、`mapMarkers` 22 個，以及 ESLint 修正時抽出的收藏訊息取用 `noticeConsumer` 6 個）、
+對比度 148 個案例（不變）、SQL 測試檔 16 個與 `assert` 822 行（不變）、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0。
+ESLint 9.39.5＋eslint-config-expo 58.0.4（`expo lint` 在 SDK 58 會安裝的組合：eslint `^9.0.0`，eslint-config-expo 依 Expo 的相容表 `~58.0.4`）：
+檢查 193 個檔案（等於 repo 內 git 追蹤＋這次新增的全部 JS／TS 檔扣掉 ignores）、0 錯誤、0 警告；上線時修掉的 10 個錯誤都是改程式，沒有新增任何停用註解。
+web JS 合計 3585974 bytes（比上次 3508183 多 77791 bytes、約 2.2%；新增的是地圖標記、底部資訊卡與投影計算），仍在預算 3983704 內，`web.jsBytes.max` 不調整。
+
 ## 量測但不擋（只看方向）
+
+ESLint 警告：2026-12-01 為 0（193 個檔案），方向是不得變多；floor-guard 在有警告時印提醒，不擋。
 
 guardrails「建議修」：目前 0，方向是不得變多。CI 的 guardrails 步驟只在「必修」時失敗；建議修由 floor-guard 印成提醒，審查時要看。
 
@@ -71,10 +82,10 @@ npm audit moderate（含開發用套件）：目前 22 筆，全部來自 Expo S
 
 | 階段 | 指令 | 跑什麼 |
 |---|---|---|
-| 改完檔案 | `npm run typecheck` | 型別（幾秒） |
+| 改完檔案 | `npm run typecheck`、`npm run lint` | 型別、ESLint（各幾秒） |
 | 交付前 | `npm run check` 與 `npm run quality:floors` | 型別、全部單元測試、底線守門（含自己打包一次 web） |
 | 只想快速看差異 | `node scripts/quality/floor-guard.mjs --fast` | 只跑掃描與差異守門，Jest 與 web 標為未檢查 |
-| CI | `.github/workflows/ci.yml` | 金鑰掃描、guardrails、npm audit、型別、Jest、web 打包、floor-guard（不重跑測試，沿用前面步驟的結果） |
+| CI | `.github/workflows/ci.yml` | 金鑰掃描、guardrails、npm audit、ESLint、型別、Jest、web 打包、floor-guard（不重跑 Jest 與打包，沿用前面步驟的結果；ESLint 自己再跑一次 JSON 計數） |
 | 資料庫 | `npm run db:test` | SQL 測試（動到 `supabase/` 時必跑；CI 的 database job） |
 
 floor-guard 結束碼：0 全部守住、1 有底線被打破、2 守門本身無法執行（例如找不到 merge base）。2 絕不可當成通過。
@@ -101,3 +112,6 @@ floor-guard 結束碼：0 全部守住、1 有底線被打破、2 守門本身�
 - 2026-12-01｜jest.tests.min｜403 → 838｜調嚴：量測整合後的 Jest 數量（含 analyticsEvents 117、analyticsInstallId 27、tracker 27、feeShared 93 等新測試）並守住
 - 2026-12-01｜sql.testFiles.min｜14 → 16｜調嚴：新增 65_fee_shared.sql（前後端共用攤位費案例）與 95_analytics.sql（匿名使用統計），兩檔列入必要 SQL 測試清單
 - 2026-12-01｜sql.asserts.min｜689 → 822｜調嚴：65_fee_shared.sql 15 行、95_analytics.sql 114 行、60_fees.sql 增加 4 行 assert
+- 2026-12-01｜jest.tests.min｜838 → 1058｜調嚴：地圖標記整合後量測（mapProjection 192、mapMarkers 22，含 80 筆 d3 投影驗證座標；noticeConsumer 6）並守住
+- 2026-12-01｜eslint.errors.max｜（新增）→ 0｜調嚴：Phase 0 第 7 項 ESLint 上線，eslint-config-expo 全專案 0 錯誤，之後不得出現錯誤
+- 2026-12-01｜eslint.files.min｜（新增）→ 193｜調嚴：ESLint 實際檢查的檔案數，防止把資料夾加進 ignores 讓 lint 變綠

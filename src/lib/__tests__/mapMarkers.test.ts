@@ -1,0 +1,269 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { DISTRICT_TILE_TYPES, SESSION_TYPE_ORDER, tileOfSession } from '@/constants/kinds';
+import {
+  TILE_SESSION_TYPES,
+  buildCountyMarkers,
+  clusterAccessibilityLabel,
+  clusterScreenPoints,
+  countyCountsForSession,
+  countyMarkerAccessibilityLabel,
+  groupVenuesByArea,
+  matchesTile,
+  sessionTypesOfTile,
+  sumSessionCounts,
+  svgToScreen,
+  venueMarkerAccessibilityLabel,
+  zoomBoxFor,
+  type AreaVenue,
+  type ScreenPoint,
+} from '@/lib/mapMarkers';
+import type { DistrictVenueCount } from '@/types/domain';
+
+const PILOT = '66000';
+
+describe('時段分類磚 ↔ session_type', () => {
+  it('每個 session_type 恰好屬於 tileOfSession 指的那一個分類磚（與縣市頁、區域頁同一套語意）', () => {
+    for (const t of SESSION_TYPE_ORDER) {
+      const tiles = DISTRICT_TILE_TYPES.filter((tile) => TILE_SESSION_TYPES[tile].includes(t));
+      expect(tiles).toEqual([tileOfSession(t)]);
+    }
+  });
+
+  it('sessionTypesOfTile：null＝不限；回傳新陣列（呼叫端可放心排序）', () => {
+    expect(sessionTypesOfTile(null)).toBeNull();
+    expect(sessionTypesOfTile('night_market')).toEqual(['night_market']);
+    const other = sessionTypesOfTile('other');
+    expect(other).toEqual(['weekend_fair', 'temple_fair', 'daytime_market', 'other']);
+    other?.pop();
+    expect(TILE_SESSION_TYPES.other).toHaveLength(4);
+  });
+
+  it('matchesTile：全部一律符合；同一市場有早市與黃昏市場兩種時段，兩個分類都符合', () => {
+    expect(matchesTile([], null)).toBe(true);
+    expect(matchesTile(['morning_market', 'evening_market'], 'morning_market')).toBe(true);
+    expect(matchesTile(['morning_market', 'evening_market'], 'evening_market')).toBe(true);
+    expect(matchesTile(['morning_market', 'evening_market'], 'night_market')).toBe(false);
+    expect(matchesTile(['temple_fair'], 'other')).toBe(true);
+    expect(matchesTile([], 'other')).toBe(false);
+  });
+});
+
+describe('縣市件數（全台標記）', () => {
+  const rows: DistrictVenueCount[] = [
+    { districtCode: '66000020', total: 2, bySession: { morning_market: 1, evening_market: 1, weekend_fair: 1 } },
+    { districtCode: '66000050', total: 1, bySession: { night_market: 1 } },
+    { districtCode: '66000110', total: 1, bySession: { temple_fair: 1, night_market: 0 } },
+  ];
+
+  it('sumSessionCounts：各區相加；0 與非數字略過', () => {
+    expect(sumSessionCounts(rows)).toEqual({
+      morning_market: 1,
+      evening_market: 1,
+      weekend_fair: 1,
+      night_market: 1,
+      temple_fair: 1,
+    });
+    expect(sumSessionCounts([])).toEqual({});
+    expect(
+      sumSessionCounts([{ districtCode: 'x', total: 1, bySession: { night_market: Number.NaN, other: -1 } }]),
+    ).toEqual({});
+  });
+
+  it('不分時段：直接用縣市件數，只列 ≥ 1', () => {
+    expect(countyCountsForSession({ '66000': 13, '63000': 0 }, {}, null)).toEqual({ '66000': 13 });
+  });
+
+  it('指定時段：各區加總；區件數還沒回來的縣市先不列（不顯示錯的 0）；0 件不列', () => {
+    expect(countyCountsForSession({ '66000': 13, '63000': 4 }, { '66000': rows }, 'night_market')).toEqual({ '66000': 1 });
+    expect(countyCountsForSession({ '66000': 13 }, { '66000': rows }, 'other')).toEqual({});
+    expect(countyCountsForSession({ '66000': 13 }, { '66000': undefined }, 'night_market')).toEqual({});
+  });
+
+  it('countyMarkerAccessibilityLabel：沿用 chip 規則（< 10 不唸數字、非試點不唸），插入時段名稱', () => {
+    expect(countyMarkerAccessibilityLabel('臺中市', true, 13, null)).toBe('臺中市，試點，13 個場地');
+    expect(countyMarkerAccessibilityLabel('臺中市', true, 13, '夜市')).toBe('臺中市，試點，夜市，13 個場地');
+    expect(countyMarkerAccessibilityLabel('臺中市', true, 3, '夜市')).toBe('臺中市，試點，夜市');
+    expect(countyMarkerAccessibilityLabel('臺中市', true, 9, null)).toBe('臺中市，試點');
+    expect(countyMarkerAccessibilityLabel('臺北市', false, 40, '早市')).toBe('臺北市，資料建置中，早市');
+  });
+
+  it('buildCountyMarkers：只有件數 ≥ 1 的縣市；試點 ≥ 10 才顯示數字，其餘只顯示圓點', () => {
+    const counties = [
+      { code: '63000', name: '臺北市', labelPoint: [1, 2] as [number, number] },
+      { code: PILOT, name: '臺中市', labelPoint: [3, 4] as [number, number] },
+      { code: '64000', name: '高雄市', labelPoint: [5, 6] as [number, number] },
+    ];
+    const all = buildCountyMarkers(counties, { [PILOT]: 13, '64000': 12 }, { pilotCode: PILOT });
+    expect(all.map((m) => [m.code, m.badge, m.point])).toEqual([
+      [PILOT, 13, [3, 4]],
+      ['64000', null, [5, 6]],
+    ]);
+    const night = buildCountyMarkers(counties, { [PILOT]: 3 }, { pilotCode: PILOT, sessionLabel: '夜市' });
+    expect(night).toHaveLength(1);
+    expect(night[0].badge).toBeNull();
+    expect(night[0].accessibilityLabel).toBe('臺中市，試點，夜市');
+    expect(buildCountyMarkers(counties, {}, { pilotCode: PILOT })).toEqual([]);
+    expect(buildCountyMarkers(counties, { [PILOT]: 0.5 }, { pilotCode: PILOT })).toEqual([]);
+  });
+});
+
+describe('clusterScreenPoints', () => {
+  const pt = (id: string, x: number, y: number): ScreenPoint => ({ id, x, y });
+
+  it('彼此距離 ≥ 半徑的點各自一群（位置不變）', () => {
+    const out = clusterScreenPoints([pt('a', 0, 0), pt('b', 44, 0), pt('c', 0, 50)], 44);
+    expect(out.map((c) => [c.ids, c.x, c.y])).toEqual([
+      [['a'], 0, 0],
+      [['b'], 44, 0],
+      [['c'], 0, 50],
+    ]);
+  });
+
+  it('距離 < 半徑的合併，群心取平均，key 與輸入順序無關', () => {
+    const out = clusterScreenPoints([pt('b', 10, 0), pt('a', 0, 0)], 44);
+    expect(out).toHaveLength(1);
+    expect(out[0].ids).toEqual(['b', 'a']);
+    expect(out[0].key).toBe('a|b');
+    expect(out[0].x).toBe(5);
+  });
+
+  it('合併後群心移動，碰到第三個點要再合併：最後任兩群距離都 ≥ 半徑', () => {
+    // a、b 先合併（距離 30），群心 (15,0)；c 在 (55,0)：與 b 距離 26 但與群心 40 → 再合併
+    const pts = [pt('a', 0, 0), pt('b', 30, 0), pt('c', 56, 0), pt('far', 300, 300)];
+    const out = clusterScreenPoints(pts, 44);
+    for (let i = 0; i < out.length; i += 1) {
+      for (let j = i + 1; j < out.length; j += 1) {
+        expect(Math.hypot(out[i].x - out[j].x, out[i].y - out[j].y)).toBeGreaterThanOrEqual(44);
+      }
+    }
+    expect(out.find((c) => c.ids.includes('far'))?.ids).toEqual(['far']);
+    expect(out.flatMap((c) => c.ids).sort()).toEqual(['a', 'b', 'c', 'far']);
+  });
+
+  it('隨機 150 點：所有點都被分到恰好一群、任兩群距離 ≥ 半徑（觸控目標不重疊）', () => {
+    let seed = 42;
+    const rand = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+    const pts = Array.from({ length: 150 }, (_, i) => pt(`v${i}`, rand() * 360, rand() * 180));
+    const out = clusterScreenPoints(pts, 44);
+    expect(out.flatMap((c) => c.ids).sort()).toEqual(pts.map((p) => p.id).sort());
+    for (let i = 0; i < out.length; i += 1) {
+      for (let j = i + 1; j < out.length; j += 1) {
+        expect(Math.hypot(out[i].x - out[j].x, out[i].y - out[j].y)).toBeGreaterThanOrEqual(44);
+      }
+    }
+  });
+
+  it('同一位置的兩個場地（同一棟建物）合成一群；NaN 座標略過；空輸入回傳空陣列', () => {
+    expect(clusterScreenPoints([pt('a', 10, 10), pt('b', 10, 10)], 44)[0].ids).toEqual(['a', 'b']);
+    expect(clusterScreenPoints([pt('a', Number.NaN, 0), pt('b', 1, 1)], 44).map((c) => c.ids)).toEqual([['b']]);
+    expect(clusterScreenPoints([], 44)).toEqual([]);
+  });
+});
+
+describe('zoomBoxFor／svgToScreen', () => {
+  const full = { x: 0, y: 0, width: 1000, height: 500 };
+
+  it('放大到一群點：同長寬比、包含所有點、倍率夾在上下限', () => {
+    const pts: [number, number][] = [
+      [240, 300],
+      [260, 330],
+    ];
+    const { box, zoom } = zoomBoxFor(pts, full, { maxZoom: 8, minZoom: 2 });
+    expect(zoom).toBe(8);
+    expect(box.width / box.height).toBeCloseTo(2, 9);
+    for (const [x, y] of pts) {
+      expect(x).toBeGreaterThanOrEqual(box.x);
+      expect(x).toBeLessThanOrEqual(box.x + box.width);
+      expect(y).toBeGreaterThanOrEqual(box.y);
+      expect(y).toBeLessThanOrEqual(box.y + box.height);
+    }
+  });
+
+  it('點分散時倍率小，但至少 minZoom；範圍不超出整張圖', () => {
+    const { box, zoom } = zoomBoxFor(
+      [
+        [10, 10],
+        [900, 480],
+      ],
+      full,
+      { maxZoom: 8, minZoom: 2 },
+    );
+    expect(zoom).toBe(2);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(1000);
+    expect(box.y + box.height).toBeLessThanOrEqual(500);
+  });
+
+  it('角落的點：範圍貼齊整張圖邊界，不會露出圖外的空白', () => {
+    const { box } = zoomBoxFor([[995, 495]], full, { maxZoom: 4 });
+    expect(box.x + box.width).toBeCloseTo(1000, 9);
+    expect(box.y + box.height).toBeCloseTo(500, 9);
+  });
+
+  it('沒有有效點：維持整張圖', () => {
+    expect(zoomBoxFor([], full, { maxZoom: 8 })).toEqual({ box: full, zoom: 1 });
+    expect(zoomBoxFor([[Number.NaN, 1]], full, { maxZoom: 8 })).toEqual({ box: full, zoom: 1 });
+  });
+
+  it('svgToScreen：扣掉可視範圍原點再乘縮放', () => {
+    expect(svgToScreen([150, 80], { x: 100, y: 50, width: 200, height: 100 }, 2)).toEqual({ x: 100, y: 60 });
+  });
+});
+
+describe('VoiceOver 文字', () => {
+  it('場地標記：「{場地名}，{區}，{時段}」', () => {
+    expect(venueMarkerAccessibilityLabel('【示意】東區公有零售市場', '東區', ['早市', '黃昏市場'])).toBe(
+      '【示意】東區公有零售市場，東區，早市、黃昏市場',
+    );
+    expect(venueMarkerAccessibilityLabel('甲市集', '', [])).toBe('甲市集，時段未提供');
+  });
+
+  it('群聚標記：最多唸 5 個名稱', () => {
+    expect(clusterAccessibilityLabel(['甲', '乙'])).toBe('這一帶有 2 個場地：甲、乙');
+    expect(clusterAccessibilityLabel(['1', '2', '3', '4', '5', '6'])).toBe('這一帶有 6 個場地：1、2、3、4、5等');
+  });
+});
+
+describe('groupVenuesByArea（清單模式）', () => {
+  const v = (id: string, name: string, countyCode: string, districtCode: string, districtName: string): AreaVenue => ({
+    id,
+    name,
+    countyCode,
+    countyName: countyCode === PILOT ? '臺中市' : '臺北市',
+    districtCode,
+    districtName,
+  });
+  const order = (code: string) => (code === '63000' ? 1 : code === PILOT ? 9 : 99);
+
+  it('縣市（依地圖順序）→ 區（依代碼）→ 場地（依名稱），標題列只出現一次', () => {
+    const rows = groupVenuesByArea(
+      [
+        v('3', '乙夜市', PILOT, '66000020', '東區'),
+        v('1', '甲早市', PILOT, '66000010', '中區'),
+        v('2', '丙市集', '63000', '63000010', '松山區'),
+        v('4', '甲市場', PILOT, '66000020', '東區'),
+      ],
+      order,
+    );
+    expect(rows.map((r) => (r.type === 'venue' ? r.venue.name : `${r.type}:${r.title}`))).toEqual([
+      'county:臺北市',
+      'district:松山區',
+      '丙市集',
+      'county:臺中市',
+      'district:中區',
+      '甲早市',
+      'district:東區',
+      '乙夜市',
+      '甲市場',
+    ]);
+    expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+  });
+
+  it('翻頁重疊的重複 id 只留一筆；空清單回傳空陣列', () => {
+    const a = v('1', '甲', PILOT, '66000010', '中區');
+    expect(groupVenuesByArea([a, a], order).filter((r) => r.type === 'venue')).toHaveLength(1);
+    expect(groupVenuesByArea([], order)).toEqual([]);
+  });
+});

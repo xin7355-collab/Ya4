@@ -1,7 +1,7 @@
 /* 由 scripts/map/build-map-assets.mjs 自動產生，請勿手動修改 */
 import type { CountyMapAsset, TaiwanMapAsset } from '@/types/map';
 
-/** 全台縣市圖（約 59 KB），首頁立即需要，直接載入。 */
+/** 全台縣市圖（約 60 KB），首頁立即需要，直接載入。 */
 export const taiwanMap: TaiwanMapAsset = require('./taiwan.json');
 
 /** 各縣市鄉鎮市區圖：以函式包裝 require，呼叫時才解析 JSON，避免啟動時一次載入 22 縣市。 */

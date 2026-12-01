@@ -10,6 +10,7 @@
  *   assets/maps/counties/<countyCode>.json  各縣市鄉鎮市區 SVG 路徑（22 檔，App 端延遲載入）
  *   assets/maps/index.ts                    延遲 require 對照表（Metro 只在呼叫時才解析 JSON）
  *   supabase/seed/01_admin_areas.sql        counties / districts 主檔＋簡化邊界（PostGIS 自動判定行政區用）
+ *   src/lib/__tests__/fixtures/projection_cases.json  投影驗證案例（d3 在產生當下算出的 lng/lat → SVG x/y）
  *
  * 執行：npm run map:build
  *
@@ -17,9 +18,13 @@
  *   - 只做「示意級」精度（SVG 互動選區用），不可拿來做法律/地籍用途。
  *   - 座標交換一律 WGS84 (EPSG:4326)，SVG 為 Mercator 投影後的平面座標。
  *   - 金門、連江（馬祖）離本島過遠，全台圖以插圖框 (inset) 呈現；烏坵另設小插圖框。
+ *   - schemaVersion 2：每個投影群組（全台主圖、各插圖框、各縣市圖）輸出 d3 geoMercator 的 scale／translate／bbox，
+ *     App 端（src/lib/mapProjection.ts）用同一組參數把 WGS84 座標（場地、縣市代表點）畫到同一張 SVG 上。
+ *     d3 的 geoMercator 在 center [0,0]、rotate 0 時：x = translate[0] + scale·λ、y = translate[1] − scale·ln(tan(π/4 + φ/2))（弧度），
+ *     台灣緯度遠離 ±85°，也不會被裁切；所以只要 scale 與 translate 兩個數字就能重現，不必把 d3 打包進 App。
  */
 import { createRequire } from 'node:module';
-import { mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as topoClient from 'topojson-client';
@@ -65,6 +70,8 @@ const NATIONAL_KEEP = 0.12; // 全台圖保留點比例（topojson-simplify quan
 const COUNTY_KEEP = 0.35; // 縣市圖保留點比例
 const DB_KEEP = 0.35; // 資料庫邊界保留點比例（自動判定行政區用）
 const DIGITS = 1; // SVG 座標小數位
+const SCHEMA_VERSION = 2;
+const PROJECTION_DIGITS = 6; // scale／translate 小數位（誤差遠小於 0.05 SVG 單位）
 const NATIONAL_VIEWBOX = [0, 0, 1000, 1300];
 const COUNTY_SIZE = 1000; // 縣市圖長邊
 
@@ -122,6 +129,35 @@ function projectGroup(features, extent) {
   return { projection, path };
 }
 
+/**
+ * 投影參數（App 端重現 d3 geoMercator 用）。
+ * 只輸出 scale／translate：確認 center、rotate 都是預設 0（不是 0 的話公式不成立，直接中止產生）。
+ * codes：用這一組投影畫的縣市（全台圖）或鄉鎮市區（縣市圖）代碼，App 依代碼挑群組；
+ * bbox：這一組圖形的 WGS84 範圍，沒有代碼時（例如任意座標）依範圍挑群組。
+ */
+function projectionMeta(id, projection, features, codes) {
+  const [cx, cy] = projection.center();
+  const [r0, r1, r2] = projection.rotate();
+  if (cx !== 0 || cy !== 0 || r0 !== 0 || r1 !== 0 || r2 !== 0 || projection.angle() !== 0) {
+    throw new Error(`投影群組 ${id} 的 center／rotate／angle 不是 0，App 端公式不適用`);
+  }
+  const [tx, ty] = projection.translate();
+  return {
+    id,
+    scale: round(projection.scale(), PROJECTION_DIGITS),
+    translate: [round(tx, PROJECTION_DIGITS), round(ty, PROJECTION_DIGITS)],
+    bbox: bbox4(fc(features)),
+    codes: [...codes].sort(),
+  };
+}
+
+/** 驗證案例：d3 投影（未四捨五入）在產生當下算出的 SVG 座標，給 Jest 對照 App 端的純函式 */
+const projectionCases = [];
+function addProjectionCase(asset, group, projection, label, lngLat, code = null) {
+  const [x, y] = projection(lngLat);
+  projectionCases.push({ asset, group, label, code, lng: lngLat[0], lat: lngLat[1], x: round(x, 4), y: round(y, 4) });
+}
+
 // ---------- 主流程 ----------
 const presimplified = loadTopology();
 
@@ -150,6 +186,17 @@ function buildNational() {
   ];
   const pad = 14;
   const mainGroup = projectGroup(main, [[270, 20], [W - 20, H - 20]]);
+  const projections = [projectionMeta('main', mainGroup.projection, main, main.map((f) => f.properties.COUNTYCODE))];
+  for (const f of main) {
+    // 驗證案例：每個本島／澎湖縣市的代表點（與 App 用的 centroid 相同算法）
+    addProjectionCase('taiwan', 'main', mainGroup.projection, f.properties.COUNTYCODE, lngLat(geoCentroid(f)), f.properties.COUNTYCODE);
+  }
+  // 主圖範圍的四個角（極端值也要對得上）
+  {
+    const [w, s0, e, n] = bbox4(fc(main));
+    addProjectionCase('taiwan', 'main', mainGroup.projection, 'bbox-sw', [w, s0]);
+    addProjectionCase('taiwan', 'main', mainGroup.projection, 'bbox-ne', [e, n]);
+  }
 
   const out = [];
   for (const f of main) {
@@ -160,6 +207,8 @@ function buildNational() {
   for (const inset of insets) {
     const [x, y, w, h] = inset.frame;
     const g = projectGroup(inset.features, [[x + pad, y + pad + 14], [x + w - pad, y + h - pad]]);
+    projections.push(projectionMeta(inset.id, g.projection, inset.features, [inset.countyCode]));
+    for (const f of inset.features) addProjectionCase('taiwan', inset.id, g.projection, `${inset.id}-centroid`, lngLat(geoCentroid(f)), inset.countyCode);
     const d = inset.features.map((f) => g.path(f)).join('');
     insetMeta.push({ id: inset.id, label: inset.label, frame: inset.frame, countyCode: inset.countyCode });
     const existing = out.find((o) => o.code === inset.countyCode);
@@ -182,11 +231,12 @@ function buildNational() {
   const districtCount = towns.reduce((acc, f) => ((acc[f.properties.COUNTYCODE] = (acc[f.properties.COUNTYCODE] || 0) + 1), acc), {});
 
   const result = {
-    schemaVersion: 1,
+    schemaVersion: SCHEMA_VERSION,
     source: { package: `${SOURCE_PKG}@${SOURCE_VERSION}`, attribution: SOURCE_ATTRIBUTION },
     viewBox: NATIONAL_VIEWBOX,
     outline: nationPath,
     insets: insetMeta,
+    projections,
     counties: out
       .map((o) => {
         const meta = COUNTY_META[o.code];
@@ -228,8 +278,8 @@ function buildCounties() {
       const main = cleaned.filter((f) => f.properties.TOWNCODE !== WUQIU_TOWN);
       const wq = cleaned.filter((f) => f.properties.TOWNCODE === WUQIU_TOWN);
       groups = [
-        { features: main, extent: [[20, 20], [COUNTY_SIZE - 20, COUNTY_SIZE * 0.75 - 20]] },
-        { features: wq, extent: [[COUNTY_SIZE - 200, COUNTY_SIZE * 0.75 + 20], [COUNTY_SIZE - 40, COUNTY_SIZE - 40]], inset: '烏坵鄉（插圖，比例不同）' },
+        { id: 'main', features: main, extent: [[20, 20], [COUNTY_SIZE - 20, COUNTY_SIZE * 0.75 - 20]] },
+        { id: 'wuqiu', features: wq, extent: [[COUNTY_SIZE - 200, COUNTY_SIZE * 0.75 + 20], [COUNTY_SIZE - 40, COUNTY_SIZE - 40]], inset: '烏坵鄉（插圖，比例不同）' },
       ];
     } else {
       // 依實際長寬比決定畫布
@@ -240,15 +290,20 @@ function buildCounties() {
       const ratio = wDeg / hDeg;
       const w = ratio >= 1 ? COUNTY_SIZE : Math.round(COUNTY_SIZE * ratio);
       const h = ratio >= 1 ? Math.round(COUNTY_SIZE / ratio) : COUNTY_SIZE;
-      groups = [{ features: cleaned, extent: [[20, 20], [Math.max(w, 300) - 20, Math.max(h, 300) - 20]] }];
+      groups = [{ id: 'main', features: cleaned, extent: [[20, 20], [Math.max(w, 300) - 20, Math.max(h, 300) - 20]] }];
     }
     let maxX = 0;
     let maxY = 0;
     const insets = [];
     const districts = [];
+    const projections = [];
     for (const g of groups) {
       if (!g.features.length) continue;
-      const { path } = projectGroup(g.features, g.extent);
+      const { path, projection } = projectGroup(g.features, g.extent);
+      projections.push(projectionMeta(g.id, projection, g.features, g.features.map((f) => f.properties.TOWNCODE)));
+      // 驗證案例：試點縣市（臺中）每區代表點、金門（含烏坵插圖）每鄉鎮代表點、其他縣市取第一區
+      const sampled = code === '66000' || code === '09020' ? g.features : g.features.slice(0, 1);
+      for (const f of sampled) addProjectionCase(code, g.id, projection, f.properties.TOWNCODE, lngLat(geoCentroid(f)), f.properties.TOWNCODE);
       maxX = Math.max(maxX, g.extent[1][0] + 20);
       maxY = Math.max(maxY, g.extent[1][1] + 20);
       if (g.inset) insets.push({ label: g.inset, frame: [g.extent[0][0] - 10, g.extent[0][1] - 10, g.extent[1][0] - g.extent[0][0] + 20, g.extent[1][1] - g.extent[0][1] + 20] });
@@ -268,13 +323,14 @@ function buildCounties() {
     districts.sort((a, b) => a.code.localeCompare(b.code));
     const meta = COUNTY_META[code];
     results[code] = {
-      schemaVersion: 1,
+      schemaVersion: SCHEMA_VERSION,
       source: { package: `${SOURCE_PKG}@${SOURCE_VERSION}`, attribution: SOURCE_ATTRIBUTION },
       code,
       name: meta.name,
       shortName: meta.shortName,
       viewBox: [0, 0, Math.round(maxX), Math.round(maxY)],
       insets,
+      projections,
       districts,
     };
   }
@@ -384,6 +440,23 @@ export function loadCountyMap(countyCode: string): CountyMapAsset | null {
 `;
 writeFileSync(join(mapsDir, 'index.ts'), indexTs);
 
+// 投影驗證案例（Jest：src/lib/__tests__/mapProjection.test.ts）
+const fixtureDir = join(ROOT, 'src', 'lib', '__tests__', 'fixtures');
+mkdirSync(fixtureDir, { recursive: true });
+// d3-geo 的 package.json 不在 exports 裡，不能 require；直接讀檔
+const d3Version = JSON.parse(readFileSync(join(ROOT, 'node_modules', 'd3-geo', 'package.json'), 'utf8')).version;
+// 一個案例一行：審查 diff 時看得出是哪一個點變了
+const fixtureHeader = {
+  generatedBy: 'scripts/map/build-map-assets.mjs（npm run map:build），請勿手動修改',
+  d3Geo: d3Version,
+  formula: 'x = translate[0] + scale*λ；y = translate[1] − scale*ln(tan(π/4 + φ/2))（λ、φ 為弧度）',
+  tolerance: 0.05,
+};
+writeFileSync(
+  join(fixtureDir, 'projection_cases.json'),
+  `${JSON.stringify(fixtureHeader, null, 2).slice(0, -2)},\n  "cases": [\n${projectionCases.map((c) => `    ${JSON.stringify(c)}`).join(',\n')}\n  ]\n}\n`,
+);
+
 const seedDir = join(ROOT, 'supabase', 'seed');
 mkdirSync(seedDir, { recursive: true });
 writeFileSync(join(seedDir, '01_admin_areas.sql'), seed.sql);
@@ -402,6 +475,7 @@ for (const [code, data] of Object.entries(countyMaps)) {
 }
 console.log(`counties/*.json      ${kb(total)}  (${Object.keys(countyMaps).length} 檔, ${districtTotal} 鄉鎮市區)`);
 console.log(`01_admin_areas.sql   ${kb(seed.sql.length)}  (${seed.countyCount} 縣市, ${seed.townCount} 鄉鎮市區)`);
+console.log(`projection_cases     ${projectionCases.length} 個投影驗證案例`);
 if (national.counties.length !== 22 || districtTotal !== 368) {
   console.error('行政區數量異常（預期 22 縣市 / 368 鄉鎮市區）');
   process.exit(1);

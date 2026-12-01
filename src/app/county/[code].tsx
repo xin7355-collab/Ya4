@@ -3,10 +3,14 @@
  * - 試點（臺中市）：鄉鎮市區地圖、時段分類磚（全縣市）、鄉鎮市區清單（含場地數）
  * - 非試點縣市：淡色地圖＋「{縣市}資料建置中」空狀態（說明＋「看臺中試點」），
  *   畫面上不出現任何「0」；鄉鎮市區清單預設收合
+ * - 試點縣市的地圖上有場地標記（DESIGN §地圖頁）：時段分類 chip 與下方分類磚是同一個狀態（同一套「其他」合併語意），
+ *   點標記 → 底部摘要卡（營業時間、攤位費估算、招商、合法性、可信度）→「查看詳情」進場地頁（統計來源 'map'）；
+ *   靠太近的標記合成群聚，點了放大地圖；放到最大仍分不開時，摘要卡改列這幾個場地
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SessionTypeTiles } from '@/components/cards/SessionTypeTiles';
 import { AppText } from '@/components/common/AppText';
@@ -18,14 +22,23 @@ import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
+import { ClusterListCard } from '@/components/map/ClusterListCard';
 import { CountyMap } from '@/components/map/CountyMap';
+import { MapCategoryChips } from '@/components/map/MapCategoryChips';
+import { MapMarkerStatus } from '@/components/map/MapMarkerStatus';
+import { VenueSummaryCard } from '@/components/map/VenueSummaryCard';
 import { DISTRICT_TILE_TYPES, SESSION_TYPES, tileOfSession, type DistrictTileType } from '@/constants/kinds';
 import { PILOT_COUNTY_CODE, REGION_LABEL } from '@/constants/regions';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { getCounty, getCountyMap } from '@/features/map/adminAreas';
+import { MAX_MAP_MARKERS, useMapVenues } from '@/features/map/useMapData';
 import { useDistrictCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { sessionTypesOfTile } from '@/lib/mapMarkers';
+import { noteVenueSource } from '@/services/analytics';
 import type { DistrictVenueCount, SessionType } from '@/types/domain';
+
+type MapSelection = { kind: 'venue'; id: string } | { kind: 'cluster'; ids: string[] } | null;
 
 function tileCounts(row: DistrictVenueCount | undefined): Partial<Record<DistrictTileType, number>> {
   const out: Partial<Record<DistrictTileType, number>> = {};
@@ -57,6 +70,20 @@ export default function CountyScreen() {
   const [tile, setTile] = useState<DistrictTileType | null>(
     isTile(session) ? session : session ? tileOfSession(session as SessionType) : null,
   );
+  const insets = useSafeAreaInsets();
+  const markerTypes = useMemo(() => sessionTypesOfTile(tile), [tile]);
+  const mapVenues = useMapVenues(isPilot ? code : undefined, markerTypes);
+  const [selection, setSelection] = useState<MapSelection>(null);
+  const [cardHeight, setCardHeight] = useState(0);
+  const closeCard = useCallback(() => {
+    setSelection(null);
+    setCardHeight(0);
+  }, []);
+  /** 分類 chip（地圖上方）與分類磚（下方）共用同一個狀態；換分類時關掉摘要卡（選取的場地可能已不在標記裡） */
+  const selectTile = (t: DistrictTileType | null) => {
+    closeCard();
+    setTile(t);
+  };
 
   const mapWidth = Math.min(width, MaxContentWidth) - Spacing.lg * 2;
 
@@ -162,58 +189,112 @@ export default function CountyScreen() {
     return diff !== 0 ? diff : a.code.localeCompare(b.code);
   });
 
+  const venueById = new Map(mapVenues.venues.map((v) => [v.id, v]));
+  const selectedVenue = selection?.kind === 'venue' ? venueById.get(selection.id) : undefined;
+  const clusterVenues =
+    selection?.kind === 'cluster' ? selection.ids.map((id) => venueById.get(id)).filter((v) => v !== undefined) : [];
+  const openVenue = (id: string) => {
+    noteVenueSource(id, 'map');
+    closeCard();
+    router.push({ pathname: '/venue/[id]', params: { id } });
+  };
   return (
-    <Screen>
-      <Stack.Screen options={{ title: county.name }} />
-      {header}
+    <View style={styles.root}>
+      <Screen contentStyle={cardHeight > 0 ? { paddingBottom: cardHeight + Spacing.lg } : undefined}>
+        <Stack.Screen options={{ title: county.name }} />
+        {header}
 
-      <CountyMap
-        countyCode={county.code}
-        width={mapWidth}
-        counts={totalByDistrict}
-        onSelectDistrict={openDistrict}
-      />
-
-      {counts.isError ? <ErrorState error={counts.error} onRetry={() => counts.refetch()} /> : null}
-
-      {hasData ? (
-        <View style={styles.section}>
-          <SectionHeader title="依營業時段" subtitle="點選分類，下方清單只顯示有該時段的區" />
-          <SessionTypeTiles counts={countyTiles} selected={tile} onSelect={setTile} />
-        </View>
-      ) : null}
-
-      <View style={styles.section}>
-        <SectionHeader
-          title="鄉鎮市區"
-          subtitle={tile ? `顯示有「${SESSION_TYPES[tile].label}」的場地數` : '數字為已收錄的場地數'}
+        <MapCategoryChips
+          options={DISTRICT_TILE_TYPES}
+          selected={tile}
+          onChange={selectTile}
+          accessibilityLabel="營業時段篩選"
+          hintTemplate="地圖標記與鄉鎮市區清單只顯示有{分類}的場地"
         />
-        {counts.isPending ? (
-          <ListSkeleton rows={3} />
-        ) : (
-          <View>
-            {districts.map((d) => {
-              const n = totalByDistrict[d.code] ?? 0;
-              const countText = countsKnown ? (n > 0 ? `${n} 個場地` : '尚無收錄場地') : null;
-              return (
-                <ListRow
-                  key={d.code}
-                  title={d.name}
-                  subtitle={countText}
-                  dimmed={countsKnown && n === 0}
-                  onPress={() => openDistrict(d.code)}
-                  accessibilityLabel={countText ? `${d.name}，${countText}` : d.name}
-                />
-              );
-            })}
+
+        <CountyMap
+          countyCode={county.code}
+          width={mapWidth}
+          counts={totalByDistrict}
+          onSelectDistrict={openDistrict}
+          venues={mapVenues.venues}
+          tile={tile}
+          selectedVenueId={selection?.kind === 'venue' ? selection.id : null}
+          onSelectVenue={(id) => setSelection({ kind: 'venue', id })}
+          onSelectCluster={(ids) => setSelection({ kind: 'cluster', ids })}
+        />
+        <MapMarkerStatus
+          countyName={county.name}
+          tile={tile}
+          count={mapVenues.venues.length}
+          isPending={mapVenues.isPending}
+          isError={mapVenues.isError}
+          error={mapVenues.error}
+          loadingMore={mapVenues.loadingMore}
+          truncated={mapVenues.truncated}
+          maxMarkers={MAX_MAP_MARKERS}
+          onRetry={() => void mapVenues.refetch()}
+        />
+
+        {counts.isError ? <ErrorState error={counts.error} onRetry={() => counts.refetch()} /> : null}
+
+        {hasData ? (
+          <View style={styles.section}>
+            <SectionHeader title="依營業時段" subtitle="點選分類，下方清單只顯示有該時段的區" />
+            <SessionTypeTiles counts={countyTiles} selected={tile} onSelect={selectTile} />
           </View>
-        )}
-      </View>
-    </Screen>
+        ) : null}
+
+        <View style={styles.section}>
+          <SectionHeader
+            title="鄉鎮市區"
+            subtitle={tile ? `顯示有「${SESSION_TYPES[tile].label}」的場地數` : '數字為已收錄的場地數'}
+          />
+          {counts.isPending ? (
+            <ListSkeleton rows={3} />
+          ) : (
+            <View>
+              {districts.map((d) => {
+                const n = totalByDistrict[d.code] ?? 0;
+                const countText = countsKnown ? (n > 0 ? `${n} 個場地` : '尚無收錄場地') : null;
+                return (
+                  <ListRow
+                    key={d.code}
+                    title={d.name}
+                    subtitle={countText}
+                    dimmed={countsKnown && n === 0}
+                    onPress={() => openDistrict(d.code)}
+                    accessibilityLabel={countText ? `${d.name}，${countText}` : d.name}
+                  />
+                );
+              })}
+            </View>
+          )}
+        </View>
+      </Screen>
+      {selectedVenue ? (
+        <VenueSummaryCard
+          venue={selectedVenue}
+          onOpenVenue={() => openVenue(selectedVenue.id)}
+          onClose={closeCard}
+          bottomInset={insets.bottom}
+          onHeightChange={setCardHeight}
+        />
+      ) : clusterVenues.length > 0 ? (
+        <ClusterListCard
+          venues={clusterVenues}
+          onSelectVenue={(id) => setSelection({ kind: 'venue', id })}
+          onClose={closeCard}
+          bottomInset={insets.bottom}
+          onHeightChange={setCardHeight}
+        />
+      ) : null}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   header: { gap: 2, paddingTop: Spacing.sm },
   section: { gap: Spacing.md },
   emptyCard: { alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.xl },

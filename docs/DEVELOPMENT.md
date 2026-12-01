@@ -170,7 +170,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `npm run db:gen-fee` | 把 `src/lib/__tests__/fixtures/fee_cases.json`（前後端共用的攤位費估算案例，[ADR-0010](./adr/0010-fee-estimate-rule.md)）嵌進 `supabase/tests/65_fee_shared.sql`；加 `-- --check` 只檢查是否同步 | 改了攤位費規則或那份 JSON 之後（順序：JSON → `src/lib/fee.ts` → 新 migration → 本指令；jest 會檢查有沒有忘記） |
 | `npm run map:build` | 重新產生地圖資產與 `seed/01_admin_areas.sql` | 行政區或產生器變動時（[§8](#8-地圖資產更新)） |
 | `npm run web:export` | `expo export --platform web` → `dist/` | 動到地圖或平台檔時（[§7.4](#74-web-匯出驗證)）；CI 每次都會跑一次 |
-| `npm run lint` | `expo lint` | **尚未設定 ESLint**（repo 沒有設定檔，第一次執行會詢問安裝，待確認）；目前不在 CI |
+| `npm run lint` | `expo lint .`：用 `eslint.config.js`（Expo 官方 `eslint-config-expo`）檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外；**必須 0 錯誤** | 每次完成工作前；CI 每次都跑。要修的是程式：不在設定檔關規則、不加 `eslint-disable`（[CONSTRAINTS.md](../CONSTRAINTS.md)） |
 
 ### 3.3 環境變數
 
@@ -188,6 +188,92 @@ npm run check              # 型別檢查＋單元測試一次跑完
 - 兩個 `EXPO_PUBLIC_` 值要**同時**有才會連 Supabase（`isSupabaseConfigured`），否則自動用示意資料。
 - 程式裡必須寫成 `process.env.EXPO_PUBLIC_SUPABASE_URL` 這種完整寫法，Expo 才會在打包時替換（見 [`src/services/supabase/client.ts`](../src/services/supabase/client.ts)）。
 - `GOOGLE_MAPS_ANDROID_API_KEY` 設定方式（參數以 eas-cli 版本為準，待確認）：`npx eas-cli env:create --name GOOGLE_MAPS_ANDROID_API_KEY --visibility sensitive`。未設定時 `app.config.ts` 不注入，iOS／Expo Go／Web 都不需要。
+
+### 3.4 Windows 電腦開發（選用）
+
+> 給「日後有一台 Windows 電腦」時用（創辦人規格書 V1.0 的工具清單，[對照](./SPEC_V1_RECONCILIATION.md#44-windows-開發工具)）。沒有電腦照樣能用 [§2](#2-只有-iphone-也能開發與驗收) 的流程。
+> **本節沒有在 Windows 上實測過**，標「待確認」的步驟第一次照做時請把結果告訴 Claude Code，再回來更新本節。
+
+**要裝的東西**
+
+| 工具 | 說明 | 下載 |
+|---|---|---|
+| Node.js | **22 LTS**，與 CI 相同（`.github/workflows/ci.yml` 的 `node-version: 22`）；安裝時保留「加入 PATH」 | https://nodejs.org/ |
+| Git for Windows | 內含 **Git Bash**（本專案有幾個指令要用 bash，見下方） | https://git-scm.com/download/win |
+| VS Code | 編輯器；repo 已附 `.vscode/` 設定 | https://code.visualstudio.com/ |
+| Claude Code | 在 VS Code 的終端機或擴充功能使用；安裝方式與 Windows 是否一定要 Git Bash，以 Anthropic 官方文件為準（待確認） | 見官方文件 |
+| GitHub 帳號 | 本 repo 所在處 | https://github.com/ |
+| Expo Go | 裝在 iPhone | iPhone 的 App Store 搜尋「Expo Go」 |
+| Supabase CLI | 不用先裝，需要時 `npx supabase@latest <指令>`（[§6.1](#61-工具)） | 不用另外下載 |
+
+**先做這兩件事，再 clone**（避免換行字元與路徑長度問題，理由見本節最後）
+
+```bash
+git config --global core.autocrlf input   # 簽出時不把 LF 換成 CRLF（建議值）
+git config --global core.longpaths true   # 允許超過 260 字元的路徑（待確認是否需要）
+```
+
+**第一次設定**（PowerShell 或 Git Bash 都可以）
+
+```bash
+cd C:\dev                       # PowerShell 寫法；Git Bash 寫 cd /c/dev。建議放短路徑，不要放 OneDrive 同步的「文件」「桌面」
+git clone <本 repo 網址>
+cd <repo 資料夾>
+npm ci                          # 依 package-lock.json 安裝（同 §3.1）；用 npm install 也可以，但 lock 檔若被改動不要提交
+cp .env.example .env            # PowerShell 與 Git Bash 都能用 cp；cmd 要用 copy
+npm start                       # 終端機出現 QR code
+npm run check                   # 型別檢查＋單元測試，必須全過
+```
+
+- **iPhone 連線**：iPhone 與電腦連**同一個 Wi-Fi** → iPhone 相機掃 QR code → 用 Expo Go 開啟。
+  - 第一次執行時 Windows 防火牆會問要不要讓 Node.js 使用網路：只允許「私人網路」（待確認：公司或公用 Wi-Fi 可能擋住手機連進來）。
+  - 不同網路或被擋：改用 `npx expo start --tunnel`（第一次會詢問是否安裝額外套件，待確認）。
+- Windows 不能跑 iOS 模擬器（要 Mac），`npm run ios` 用不到；真機一律用 Expo Go。
+- 完成工作前也要跑 `npm run lint`（必須 0 錯誤，[CONSTRAINTS.md](../CONSTRAINTS.md) `eslint.errors.max`）。
+
+**要 bash 的指令**
+
+npm 在 Windows 預設用 cmd 執行 `package.json` 的 scripts。下面幾個用到 bash 或 Unix 寫法，直接在 PowerShell／cmd 跑會失敗：
+
+| 指令 | 原因 | 怎麼跑 |
+|---|---|---|
+| `npm run db:test` | 執行 `bash scripts/db/test-local.sh` | 在 Git Bash 裡跑（見下方資料庫測試） |
+| `npm run e2e:build` | `EXPO_NO_DOTENV=1 … expo export` 這種「變數＝值 指令」是 bash 寫法 | 在 Git Bash 裡跑，或設定 npm 改用 Git Bash 執行 scripts（下方） |
+| `npm run quality:guardrails` | 呼叫 `python3`；Windows 常見的是 `python` 或 `py`，`python3` 可能只是 Microsoft Store 的捷徑（待確認） | 先確認 `python3 --version` 有正常版本號 |
+| `.claude/hooks/skl-session-start.sh` | Claude Code 開工 hook 是 bash 腳本 | Claude Code 在 Windows 怎麼執行 hook：待確認 |
+
+讓 npm 全部改用 Git Bash 執行 scripts（路徑依安裝位置調整，待確認）：
+
+```bash
+npm config set script-shell "C:\\Program Files\\Git\\bin\\bash.exe"
+```
+
+PowerShell 的其他差異：
+
+- 跑 `npm`／`npx` 出現「已停用指令碼執行」：`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`（只影響目前使用者，待確認是否需要）。
+- 設環境變數：Git Bash 是 `PGHOST=localhost npm run db:test`；PowerShell 是 `$env:PGHOST="localhost"` 再下指令；cmd 是 `set PGHOST=localhost`。
+- 文件裡的 `grep`、`ls`、`cp` 範例：在 Git Bash 裡照貼；PowerShell 要改寫（例：`grep -rl` → `Select-String`）。
+
+**資料庫測試（`npm run db:test`）：可以不在 Windows 跑**
+
+- 最簡單：本機不跑，push 後看 GitHub Actions 的 `database` job（CI 用 `postgis/postgis:16-3.4`，[§7.3](#73-cigithubworkflowsciyml)）。動到 `supabase/` 時，CI 這一關必須綠燈才算完成。
+- 一定要在本機跑時（兩種都待確認）：
+  - **Docker Desktop**（需要 WSL 2）：照 [§6.4](#64-本機-postgis-測試) 的 docker 指令。
+  - **PostgreSQL 16 Windows 安裝程式**：裝完用 StackBuilder 加裝 PostGIS（選對應 PostgreSQL 16 的 3.4 版）；把 `C:\Program Files\PostgreSQL\16\bin` 加進 PATH，讓 Git Bash 找得到 `psql`。
+- 在 **Git Bash** 執行，並且一定要指定連線（腳本預設的 `/var/tmp/vl-pg` 是 Linux 路徑）：
+  ```bash
+  PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=<你設的密碼> bash scripts/db/test-local.sh
+  ```
+  腳本會 DROP 並重建 `vendor_life_test`，**絕不指向正式資料庫**。
+- 沒設定上面的 `script-shell` 時，不要從 PowerShell 直接 `npm run db:test`：如果電腦裝了 WSL，`bash` 可能叫到 WSL 裡的 Linux，那邊找不到 Windows 的 `psql`（待確認）。
+
+**換行字元與路徑長度（為什麼要先做那兩行 git config）**
+
+- Git for Windows 安裝時的預設選項，會在簽出時把 LF 換成 CRLF（待確認：以安裝畫面選項為準）。`.sh` 腳本變成 CRLF 後 bash 會報 `$'\r': command not found`；`npm run db:gen-normalize -- --check`、`db:gen-fee -- --check` 逐字比對 SQL 檔，也可能因 CRLF 誤報「不同步」（待確認）。jest 的共用案例測試已把 CRLF 換掉，不受影響。
+- 建議日後在 repo 加 `.gitattributes`（`* text=auto eol=lf`），讓每台電腦簽出都是 LF；**目前還沒加**，要加時另開一個工作並確認 CI 不受影響。
+- VS Code 右下角可看目前檔案是 LF 或 CRLF；本專案一律用 LF。
+- `node_modules` 層級很深，放在很長的路徑底下可能超過 Windows 260 字元上限：repo 放 `C:\dev\` 這種短路徑，必要時開啟 Windows 長路徑支援（待確認）。
+- 不要放在 OneDrive 同步的資料夾：同步程式鎖住 `node_modules` 檔案時，安裝或打包可能失敗。
 
 ---
 
@@ -414,7 +500,8 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 
 | Job | 步驟 |
 |---|---|
-| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ `npm ci` ④ `npm run typecheck` ⑤ `npm test -- --ci` ⑥ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 |
+| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)） |
+| `e2e` | `npm ci --ignore-scripts` → 安裝 Playwright Chromium → `npm run e2e:build` → `npx playwright test`（iPhone 13 與 320px 寬兩種尺寸；失敗才上傳報告） |
 | `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查） |
 
 **金鑰外洩檢查（兩道）**
@@ -423,7 +510,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 - 文件裡要寫範例時用 `<專案 ref>`、`sb_secret_…` 之類的佔位字，**不要貼出完整長度的假金鑰**（會被第 2 道擋下）。
 - `.env` 不進 repo（`.gitignore`），兩道都掃不到本機 `.env`；提交前仍要自己看一次 diff。
 
-**目前 CI 沒做**：ESLint（repo 還沒有設定檔）。
+**ESLint**：設定檔 `eslint.config.js` 只沿用官方 `eslint-config-expo`，不在裡面關規則（floor-guard 會擋新增的 `off`／`warn`）；eslint 與 eslint-config-expo 都沒有 install 腳本，`npm ci --ignore-scripts` 後可直接跑。
 - commit 訊息含 `[skip ci]` 會跳過 CI，只用在 checkpoint，不可用在要合併的提交。
 
 ### 7.4 Web 匯出驗證

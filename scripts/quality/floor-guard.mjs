@@ -4,8 +4,9 @@
 // 依 constraint-driven-development 技能的 floor-guard 參考實作改寫：
 //   A. 絕對底線（每次都查）：跳過／聚焦的測試、SQL 測試檔、對比度測試、型別檢查設定、壓制註解數、
 //      guardrails「必修」、CONSTRAINTS.md 與 floors.json 數字一致。
-//   B. 量測底線：Jest 測試數與跳過數、tsc 錯誤數、web bundle 大小與 react-native-maps。
+//   B. 量測底線：Jest 測試數與跳過數、tsc 錯誤數、ESLint 錯誤數與檢查檔案數、web bundle 大小與 react-native-maps。
 //   C. 差異守門（與 merge base 比）：新增壓制註解、未完成的 stub、測試被跳過／刪除、斷言淨減少、
+//      eslint.config.* 新增關閉或降級規則的設定、
 //      CONSTRAINTS.md／floors.json 門檻被調低或刪除（除非同一個變更加了有日期的理由）。
 //
 // 用法：
@@ -169,7 +170,8 @@ for (const k of ['passWithNoTests', 'bail']) {
 // A5 壓制註解總數不得增加。
 const SUPPRESS = /@ts-ignore|@ts-nocheck|@ts-expect-error|eslint-disable|istanbul ignore|biome-ignore/;
 let suppressions = 0;
-for (const f of [...walk('src', CODE_EXT), ...walk('e2e', CODE_EXT), ...walk('scripts', CODE_EXT), 'app.config.ts', 'jest.setup.ts']) {
+const ROOT_CODE = ['app.config.ts', 'jest.setup.ts', 'playwright.config.ts', 'eslint.config.js'];
+for (const f of [...walk('src', CODE_EXT), ...walk('e2e', CODE_EXT), ...walk('scripts', CODE_EXT), ...ROOT_CODE]) {
   if (!existsSync(f) || f === SELF) continue;
   suppressions += lines(f).filter((t) => SUPPRESS.test(t)).length;
 }
@@ -210,6 +212,7 @@ for (const [key, val] of Object.entries(F)) {
 }
 
 // ================= B. 量測底線 =================
+let eslintCounts = null;
 function jestResults() {
   const given = opt('--jest-json');
   if (given) return readJson(given);
@@ -245,6 +248,37 @@ if (RUN_TSC && !FAST) {
   compareFloor('tsc.errors.max', errs.length, 'tsc --noEmit');
 } else {
   unchecked.push(CI ? 'tsc（CI 由前面的「npm run typecheck」步驟負責）' : 'tsc（加 --tsc 才檢查）');
+}
+
+// ESLint（eslint.config.js＝Expo 官方 eslint-config-expo）：錯誤數 ≤ eslint.errors.max，且真的有檢查到檔案
+// （eslint.files.min：防止把整個資料夾加進 ignores 來變綠）。CI 另有「npm run lint」步驟給人看，這裡負責量測與擋門。
+// 不開快取：守門寧可多花幾秒（本機約 7 秒）也不要讀到舊結果。結束碼 0＝無錯誤、1＝有錯誤，其他＝ESLint 本身壞了。
+if (FAST) {
+  unchecked.push('ESLint 錯誤數與檢查檔案數（--fast）');
+} else {
+  const r = spawnSync(join('node_modules', '.bin', 'eslint'), ['.', '--format', 'json'], { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  if (r.error) bail(`ESLint 無法執行：${r.error.message}（先跑 npm ci）`);
+  if (r.status !== 0 && r.status !== 1) bail(`ESLint 執行失敗（結束碼 ${r.status}）：${(r.stderr || r.stdout || '').slice(-300)}`);
+  let results;
+  try {
+    results = JSON.parse(r.stdout);
+  } catch {
+    bail('ESLint 輸出不是 JSON');
+  }
+  const rel = (p) => p.replaceAll('\\', '/').replace(`${top.replaceAll('\\', '/')}/`, '');
+  let errors = 0;
+  let warnings = 0;
+  for (const res of results) {
+    errors += res.errorCount; // ESLint 9 的 errorCount 已含 fatalErrorCount（解析失敗）
+    warnings += res.warningCount;
+    res.messages
+      .filter((m) => m.severity === 2)
+      .forEach((m) => violate('eslint.errors.max', `${rel(res.filePath)}:${m.line ?? 0}`, `[${m.ruleId ?? '解析失敗'}] ${m.message}`));
+  }
+  compareFloor('eslint.errors.max', errors, 'eslint .');
+  compareFloor('eslint.files.min', results.length, 'eslint .');
+  if (warnings > 0) notice('ESLint 警告（不擋，方向是不得變多）', 'eslint .', `${warnings} 個警告；用 npm run lint 查看`);
+  eslintCounts = { errors, warnings, files: results.length };
 }
 
 function webDist() {
@@ -356,6 +390,13 @@ for (const { file: f, text } of added) {
   if (SUPPRESS.test(text)) flagDiff('silenced-checker', f, text);
   if (STUB.test(text)) flagDiff('unfinished-work', f, text);
   if (isTest(f) && DIFF_SKIP.test(text)) flagDiff('test-made-easier', f, text);
+}
+// ESLint 設定裡新增「關掉或降成警告」的規則設定，等於全專案一起壓制，比單行 eslint-disable 更寬；
+// 一樣算 silenced-checker（真的要，走 CONSTRAINTS.md 的例外流程，讓它在審查時被看見）。
+const ESLINT_CONFIG = /(^|\/)eslint\.config\.[cm]?[jt]s$/;
+const RULE_OFF = /['"][\w@/-]+['"]\s*:\s*(?:\[\s*)?(?:['"](?:off|warn)['"]|[01]\b)/;
+for (const { file: f, text } of added) {
+  if (ESLINT_CONFIG.test(f) && RULE_OFF.test(text)) flagDiff('silenced-checker', f, text);
 }
 for (const f of deleted) if (isTest(f)) flagDiff('test-deleted', f, '測試檔被刪除');
 // 斷言「淨減少」才算：改寫一行 expect 會同時出現一刪一增，不該報。
@@ -487,7 +528,8 @@ for (const d of diffFindings) {
 // ================= 報告 =================
 const counts = { 跳過或聚焦: skipOnly, SQL測試檔: sqlTests.length, SQL斷言: sqlAsserts, 壓制註解: suppressions, guardrails必修: gErrors.length, guardrails建議修: gWarns.length };
 console.log(`floor-guard：基準 ${baseRef}（merge base ${mergeBase.slice(0, 10)}）`);
-console.log(`floor-guard：量測 ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join('、')}${jest ? `、Jest 測試=${jest.numTotalTests}` : ''}`);
+const eslintText = eslintCounts ? `、ESLint 錯誤=${eslintCounts.errors}／警告=${eslintCounts.warnings}／檔案=${eslintCounts.files}` : '';
+console.log(`floor-guard：量測 ${Object.entries(counts).map(([k, v]) => `${k}=${v}`).join('、')}${jest ? `、Jest 測試=${jest.numTotalTests}` : ''}${eslintText}`);
 for (const n of notices) console.log(`  提醒 [${n.rule}] ${n.where}：${n.msg}`);
 for (const u of unchecked) console.log(`  未檢查：${u}`);
 if (violations.length === 0) {

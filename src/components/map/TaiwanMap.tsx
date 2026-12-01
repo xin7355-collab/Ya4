@@ -6,6 +6,9 @@
  * - 點擊縣市：Reanimated 高亮＋放大後再導覽（尊重「減少動態效果」）
  * - 小縣市（嘉義市、新竹市、基隆市、澎湖、金門、馬祖）加透明放大點擊區；
  *   面積太小的縣市不顯示標籤（地圖下方的縣市 chip 清單是等價的無障礙路徑）
+ * - 縣市彙總標記（markers）：疊在 SVG 上的 RN 按鈕（MapMarkers.tsx），泡泡尾巴指向縣市名稱上緣，不蓋住名稱；
+ *   點標記＝開底部摘要卡（onSelectMarker），點縣市色塊＝直接進縣市頁（onSelectCounty，維持原本行為）
+ * - userPoint：「附近」定位後，目前位置投影到同一張圖上（src/lib/mapProjection.ts；只在本機畫，不送出）
  */
 import { useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -23,8 +26,13 @@ import { PILOT_COUNTY_CODE } from '@/constants/regions';
 import { Motion } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { mapLabelColors } from '@/lib/mapColors';
+import type { CountyMarker as CountyMarkerData } from '@/lib/mapMarkers';
 import { padBox, pathBBox, placeLabels, unionBoxes, type SvgBox } from '@/lib/svgPath';
+import { CREDIBILITY } from '@/constants/kinds';
 import type { RegionKey } from '@/types/domain';
+import type { SvgPoint } from '@/types/map';
+
+import { CountyMarker, MARKER_HIT } from './MapMarkers';
 
 /** 小縣市的放大點擊圓半徑（SVG 單位；鄰近縣市間距決定上限） */
 const HIT_RADIUS: Readonly<Record<string, number>> = {
@@ -57,7 +65,19 @@ interface TaiwanMapProps {
   /** 區域篩選；null = 全部 */
   region: RegionKey | null;
   onSelectCounty: (code: string) => void;
+  /** 縣市彙總標記（已依時段篩選、只含件數 ≥ 1 的縣市） */
+  markers?: readonly CountyMarkerData[];
+  /** 目前開著摘要卡的縣市 */
+  selectedMarker?: string | null;
+  onSelectMarker?: (code: string) => void;
+  /** 標記底色／字色（依時段篩選換色；文字＋數字本身就說明內容，不只靠顏色） */
+  markerTone?: { background: string; foreground: string };
+  /** 目前位置（已投影的 SVG 座標） */
+  userPoint?: SvgPoint | null;
 }
+
+/** 標記尾巴尖端與縣市標籤上緣的間距（pt） */
+const MARKER_GAP = 2;
 
 interface CountyGeom {
   code: string;
@@ -108,10 +128,21 @@ function buildGeometry(): { viewBox: SvgBox; counties: CountyGeom[] } {
   return { viewBox, counties };
 }
 
-export function TaiwanMap({ width, counts, region, onSelectCounty }: TaiwanMapProps) {
-  const { colors } = useAppTheme();
+export function TaiwanMap({
+  width,
+  counts,
+  region,
+  onSelectCounty,
+  markers = [],
+  selectedMarker = null,
+  onSelectMarker,
+  markerTone,
+  userPoint = null,
+}: TaiwanMapProps) {
+  const { colors, isDark } = useAppTheme();
   const reduceMotion = useReducedMotion();
-  const { viewBox, counties } = useMemo(buildGeometry, []);
+  // 用行內箭頭函式包起來：react-hooks/use-memo 要求 useMemo 第一個參數是行內函式（React Compiler 才看得懂相依）
+  const { viewBox, counties } = useMemo(() => buildGeometry(), []);
   const [pressed, setPressed] = useState<CountyGeom | null>(null);
   const navigating = useRef(false);
   const scale = useSharedValue(1);
@@ -160,149 +191,194 @@ export function TaiwanMap({ width, counts, region, onSelectCounty }: TaiwanMapPr
   }));
 
   const overlayBox = pressed ? padBox(pressed.box, 6) : null;
+  const toScreen = (p: SvgPoint) => ({ x: (p[0] - viewBox.x) * pxPerUnit, y: (p[1] - viewBox.y) * pxPerUnit });
+  const geomByCode = new Map(counties.map((c) => [c.code, c]));
+  const userScreen = userPoint ? toScreen(userPoint) : null;
+  const userColor = isDark ? CREDIBILITY.recent.accentDark : CREDIBILITY.recent.accent;
 
   return (
-    <View
-      style={{ width, height }}
-      accessible
-      accessibilityRole="image"
-      accessibilityLabel={MAP_A11Y_LABEL}
-      accessibilityHint={MAP_A11Y_HINT}
-      onAccessibilityTap={ignoreAccessibilityTap}>
-      <Svg
-        width={width}
-        height={height}
-        viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}>
-        {/* 插圖框 */}
-        {taiwanMap.insets.map((inset) => {
-          const [x, y, w, h] = inset.frame;
-          return (
-            <G key={inset.id}>
-              <Rect
-                x={x}
-                y={y}
-                width={w}
-                height={h}
-                rx={10}
-                fill={colors.card}
-                stroke={colors.mapInsetFrame}
-                strokeWidth={2}
-                strokeDasharray="8 6"
-              />
-              <SvgText x={x + 10} y={y + 30} fontSize={INSET_LABEL_SIZE} fill={colors.textSecondary} fontWeight="700">
-                {inset.label}
-              </SvgText>
-            </G>
-          );
-        })}
-
-        {/* 本島外框陰影（插畫風） */}
-        <Path
-          d={taiwanMap.outline}
-          fill="none"
-          stroke={colors.mapShadow}
-          strokeWidth={10}
-          strokeLinejoin="round"
-        />
-
-        {/* 縣市 */}
-        {counties.map((c) => (
-          <Path
-            key={c.code}
-            d={c.d}
-            fill={fillOf(c)}
-            fillOpacity={isDimmed(c) ? 0.3 : 1}
-            stroke={region && !isDimmed(c) ? colors.mapLabel : colors.mapStroke}
-            strokeWidth={region && !isDimmed(c) ? 3 : 2}
-            strokeLinejoin="round"
-            onPress={() => handlePress(c)}
-            accessibilityLabel={c.name}
-          />
-        ))}
-
-        {/* 標籤（小縣市不顯示） */}
-        <G pointerEvents="none">
-          {counties
-            .filter((c) => c.showLabel && !isDimmed(c))
-            .map((c) => (
-              <G key={`label-${c.code}`}>
-                <SvgText
-                  x={c.labelPoint[0]}
-                  y={c.labelPoint[1] + LABEL_SIZE * 0.35}
-                  fontSize={LABEL_SIZE}
-                  fontWeight="700"
-                  textAnchor="middle"
-                  fill={labelColorOf(c)}>
-                  {c.shortName}
+    <View style={{ width, height }} testID="taiwan-map">
+      <View
+        style={{ width, height }}
+        accessible
+        accessibilityRole="image"
+        accessibilityLabel={MAP_A11Y_LABEL}
+        accessibilityHint={MAP_A11Y_HINT}
+        onAccessibilityTap={ignoreAccessibilityTap}>
+        <Svg
+          width={width}
+          height={height}
+          viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.width} ${viewBox.height}`}>
+          {/* 插圖框 */}
+          {taiwanMap.insets.map((inset) => {
+            const [x, y, w, h] = inset.frame;
+            return (
+              <G key={inset.id}>
+                <Rect
+                  x={x}
+                  y={y}
+                  width={w}
+                  height={h}
+                  rx={10}
+                  fill={colors.card}
+                  stroke={colors.mapInsetFrame}
+                  strokeWidth={2}
+                  strokeDasharray="8 6"
+                />
+                <SvgText x={x + 10} y={y + 30} fontSize={INSET_LABEL_SIZE} fill={colors.textSecondary} fontWeight="700">
+                  {inset.label}
                 </SvgText>
               </G>
-            ))}
-        </G>
+            );
+          })}
 
-        {/* 小縣市放大點擊區（透明） */}
-        {counties
-          .filter((c) => HIT_RADIUS[c.code])
-          .map((c) => (
-            <Circle
-              key={`hit-${c.code}`}
-              cx={c.labelPoint[0]}
-              cy={c.labelPoint[1]}
-              r={HIT_RADIUS[c.code]}
-              fill="#000000"
-              fillOpacity={0.001}
+          {/* 本島外框陰影（插畫風） */}
+          <Path
+            d={taiwanMap.outline}
+            fill="none"
+            stroke={colors.mapShadow}
+            strokeWidth={10}
+            strokeLinejoin="round"
+          />
+
+          {/* 縣市 */}
+          {counties.map((c) => (
+            <Path
+              key={c.code}
+              d={c.d}
+              fill={fillOf(c)}
+              fillOpacity={isDimmed(c) ? 0.3 : 1}
+              stroke={region && !isDimmed(c) ? colors.mapLabel : colors.mapStroke}
+              strokeWidth={region && !isDimmed(c) ? 3 : 2}
+              strokeLinejoin="round"
               onPress={() => handlePress(c)}
               accessibilityLabel={c.name}
             />
           ))}
-        {insetHits.map((inset) =>
-          inset.geom ? (
-            <Rect
-              key={`hit-${inset.id}`}
-              x={inset.frame[0]}
-              y={inset.frame[1]}
-              width={inset.frame[2]}
-              height={inset.frame[3]}
-              fill="#000000"
-              fillOpacity={0.001}
-              onPress={() => handlePress(inset.geom as CountyGeom)}
-              accessibilityLabel={inset.label}
-            />
-          ) : null,
-        )}
-      </Svg>
 
-      {/* 點擊動畫：被點的縣市以獨立圖層高亮放大（View transform，原生與網頁一致） */}
-      {pressed && overlayBox ? (
-        <Animated.View
+          {/* 標籤（小縣市不顯示） */}
+          <G pointerEvents="none">
+            {counties
+              .filter((c) => c.showLabel && !isDimmed(c))
+              .map((c) => (
+                <G key={`label-${c.code}`}>
+                  <SvgText
+                    x={c.labelPoint[0]}
+                    y={c.labelPoint[1] + LABEL_SIZE * 0.35}
+                    fontSize={LABEL_SIZE}
+                    fontWeight="700"
+                    textAnchor="middle"
+                    fill={labelColorOf(c)}>
+                    {c.shortName}
+                  </SvgText>
+                </G>
+              ))}
+          </G>
+
+          {/* 小縣市放大點擊區（透明） */}
+          {counties
+            .filter((c) => HIT_RADIUS[c.code])
+            .map((c) => (
+              <Circle
+                key={`hit-${c.code}`}
+                cx={c.labelPoint[0]}
+                cy={c.labelPoint[1]}
+                r={HIT_RADIUS[c.code]}
+                fill="#000000"
+                fillOpacity={0.001}
+                onPress={() => handlePress(c)}
+                accessibilityLabel={c.name}
+              />
+            ))}
+          {insetHits.map((inset) =>
+            inset.geom ? (
+              <Rect
+                key={`hit-${inset.id}`}
+                x={inset.frame[0]}
+                y={inset.frame[1]}
+                width={inset.frame[2]}
+                height={inset.frame[3]}
+                fill="#000000"
+                fillOpacity={0.001}
+                onPress={() => handlePress(inset.geom as CountyGeom)}
+                accessibilityLabel={inset.label}
+              />
+            ) : null,
+          )}
+        </Svg>
+
+        {/* 點擊動畫：被點的縣市以獨立圖層高亮放大（View transform，原生與網頁一致） */}
+        {pressed && overlayBox ? (
+          <Animated.View
+            pointerEvents="none"
+            style={[
+              styles.overlay,
+              {
+                left: (overlayBox.x - viewBox.x) * pxPerUnit,
+                top: (overlayBox.y - viewBox.y) * pxPerUnit,
+                width: overlayBox.width * pxPerUnit,
+                height: overlayBox.height * pxPerUnit,
+              },
+              overlayStyle,
+            ]}>
+            <Svg
+              width="100%"
+              height="100%"
+              viewBox={`${overlayBox.x} ${overlayBox.y} ${overlayBox.width} ${overlayBox.height}`}>
+              <Path
+                d={pressed.d}
+                fill={colors.mapActive}
+                stroke={colors.mapHighlight}
+                strokeWidth={4}
+                strokeLinejoin="round"
+              />
+            </Svg>
+          </Animated.View>
+        ) : null}
+      </View>
+
+      {/* 目前位置（裝飾；摘要卡會唸出「附近的場地」） */}
+      {userScreen ? (
+        <View
           pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
           style={[
-            styles.overlay,
-            {
-              left: (overlayBox.x - viewBox.x) * pxPerUnit,
-              top: (overlayBox.y - viewBox.y) * pxPerUnit,
-              width: overlayBox.width * pxPerUnit,
-              height: overlayBox.height * pxPerUnit,
-            },
-            overlayStyle,
-          ]}>
-          <Svg
-            width="100%"
-            height="100%"
-            viewBox={`${overlayBox.x} ${overlayBox.y} ${overlayBox.width} ${overlayBox.height}`}>
-            <Path
-              d={pressed.d}
-              fill={colors.mapActive}
-              stroke={colors.mapHighlight}
-              strokeWidth={4}
-              strokeLinejoin="round"
-            />
-          </Svg>
-        </Animated.View>
+            styles.userDot,
+            { left: userScreen.x - USER_DOT / 2, top: userScreen.y - USER_DOT / 2, backgroundColor: userColor, borderColor: colors.mapStroke },
+          ]}
+        />
       ) : null}
+
+      {/* 縣市彙總標記：泡泡放在縣市名稱上方；名稱沒顯示的小縣市，尾巴直接指向代表點 */}
+      {markers.map((m) => {
+        const geom = geomByCode.get(m.code);
+        const p = toScreen(m.point);
+        const labelTop = geom?.showLabel ? LABEL_SIZE * 0.65 * pxPerUnit + MARKER_GAP : 0;
+        const tipX = Math.min(Math.max(p.x, MARKER_HIT / 2), width - MARKER_HIT / 2);
+        const tipY = Math.max(p.y - labelTop, MARKER_HIT);
+        return (
+          <CountyMarker
+            key={m.code}
+            tipX={tipX}
+            tipY={tipY}
+            badge={m.badge}
+            background={markerTone?.background ?? colors.primary}
+            foreground={markerTone?.foreground ?? colors.onPrimary}
+            accessibilityLabel={m.accessibilityLabel}
+            selected={selectedMarker === m.code}
+            onPress={() => onSelectMarker?.(m.code)}
+          />
+        );
+      })}
     </View>
   );
 }
 
+/** 目前位置圓點直徑（pt） */
+const USER_DOT = 14;
+
 const styles = StyleSheet.create({
   overlay: { position: 'absolute' },
+  userDot: { position: 'absolute', width: USER_DOT, height: USER_DOT, borderRadius: USER_DOT / 2, borderWidth: 2 },
 });

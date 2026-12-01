@@ -1,8 +1,10 @@
 # 攤販人生 開發路線圖（ROADMAP）
 
-> 更新：2026-12-01（埋點程式完成、攤位費保守估算）｜目前位置：**Phase 0 完成 → P1 開發中**，Phase 0.5（需求驗證）可同時開始
+> 更新：2026-12-01（對照創辦人規格書 V1.0：補 ESLint、地圖標記與底部資訊卡、攤位費水電欄位、CSV 匯出）｜目前位置：**P1 開發中**（Phase 0 已全部完成，ESLint 2026-12-01 上線），Phase 0.5（需求驗證）可同時開始
 >
 > 規格 → [APP_SPEC.md](./APP_SPEC.md)｜資料庫 → [DATABASE.md](./DATABASE.md)｜開發流程 → [DEVELOPMENT.md](./DEVELOPMENT.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)
+>
+> 創辦人規格書 V1.0（2026-11-30）的 10 階段對到本路線圖哪一段 → [SPEC_V1_RECONCILIATION.md §5](./SPEC_V1_RECONCILIATION.md#5-階段對照表)；V1.0 不採用的寫法 → 同文件 §3
 
 **怎麼用這份文件**
 - 一次只做一項。做完：跑 `npm run typecheck`、`npm test`（動到 `supabase/` 再跑 `npm run db:test`）→ 勾選本檔 → 有架構變更就新增 `docs/adr/`。
@@ -35,7 +37,7 @@ flowchart LR
 
 ## Phase 0：架構與骨架（本次）
 
-> 依 repo 實際檔案勾選（2026-11-30）。Phase 0 全部完成。
+> 依 repo 實際檔案勾選（2026-11-30）。2026-12-01 對照創辦人規格書 V1.0，補一項 ESLint，同日完成並驗證，Phase 0 全部完成。
 
 - ✅ **架構審查**：`docs/ARCHITECTURE_REVIEW.md`（6 個審查面向，事實錯誤與 Blocker 修正）
 - ✅ **Claude Code 規則**：`CLAUDE.md`
@@ -51,9 +53,11 @@ flowchart LR
 - ✅ **資料庫 SQL 測試**：`supabase/tests/00_supabase_stubs.sql`＋14 個測試檔（10、15、20、25、30、40、42、45、50、55、60、70、80、90；RLS、欄位隱私、MFA、限流、每支 RPC 成功與拒絕案例；25 是與前端共用的正規化測試字串）、`scripts/db/test-local.sh`（`npm run db:test` 全綠）
 - ✅ **搜尋正規化前後端一致（ADV-07）**：migration `20261201000001` 讓 `normalize_zh` 明確移除零寬字元（U+200B–U+200D、U+2060、U+FEFF），重算 `venues.search_norm`（不跳版本、不寫稽核）並重建同區同名唯一索引；前端 `normalizeZh` 同步；共用測試字串 `src/lib/__tests__/fixtures/normalize_cases.json` 由 jest 與 `supabase/tests/25_normalize_shared.sql` 各跑一次（[DATABASE.md](./DATABASE.md) §6.10）
 - ✅ **App 純函式＋單元測試**：`src/lib/`（normalizeZh、freshness、fee、schedule、datetime、recruitment、findVenues、requestQueue、retry、apiError、searchQuery、contrast、geo、svgPath 等）與 `src/lib/__tests__/`（13 個測試檔）；jest 全部 20 個測試檔通過
-- ✅ **CI**：`.github/workflows/ci.yml`（secret 外洩檢查＋**全部文字檔的金鑰格式掃描**、typecheck、jest、**web 匯出檢查**（`react-native-maps` 不得進 web 包）、PostGIS 上跑 migration＋SQL 測試）
+- ✅ **CI**：`.github/workflows/ci.yml`（secret 外洩檢查＋**全部文字檔的金鑰格式掃描**、ESLint、typecheck、jest、**web 匯出檢查**（`react-native-maps` 不得進 web 包）、PostGIS 上跑 migration＋SQL 測試）
 - ✅ **備份 workflow**：`.github/workflows/db-backup.yml`（每日 03:17 台灣時間，Supabase CLI 固定 3.4.0，age 加密 → 私有 R2（rclone 帶 `--s3-no-check-bucket`）；**secrets 未設定前會自動跳過**）
 - ✅ **環境設定**：`.env.example`（只放可公開值）、`.gitignore`（`.env` 不入庫）
+- ✅ **ESLint**（V1.0 Phase 0「lint／typecheck」，[對照 §1.1](./SPEC_V1_RECONCILIATION.md#11-v10-phase-01-現況2026-12-01)，2026-12-01 完成）：照 SDK 58 `expo lint` 的做法用官方 `eslint-config-expo`（eslint 9.39.5、eslint-config-expo 58.0.4，兩個都固定版本、放 devDependencies），設定檔 `eslint.config.js`（flat config，不關任何規則）；`npm run lint`＝`expo lint .` 檢查整個專案 193 個檔案（產生的地圖資產、打包產物、技能庫、`supabase/` 除外）
+  - 驗收：repo 有 ESLint 設定檔；`npm run lint` 0 錯誤（也 0 警告）；CI app job 每次都跑（`npm ci --ignore-scripts` 之後，乾淨安裝實測可跑）；上線時的 10 個錯誤全部改程式修掉，沒有新增 `eslint-disable`（壓制註解仍是 1 處）；[CONSTRAINTS.md](../CONSTRAINTS.md) 新增 `eslint.errors.max`＝0、`eslint.files.min`＝193 與 `floor.no-lint-off`，floor-guard 會自己量；[DEVELOPMENT.md §3.2、§7.3](./DEVELOPMENT.md#32-npm-scripts) 已同步
 
 ---
 
@@ -126,6 +130,9 @@ flowchart LR
   - 驗收：單元測試證明同時最多 2 個請求、kv 的 PRAGMA 與重試；「重開 App 後快取與收藏仍在」併入下方 iOS 實機驗收
 - [ ] **首頁地圖**（§4.1）
   - 驗收：冷啟動 2 秒內可點；iPhone SE 寬度可點中連江、金門、嘉義市、新竹市；件數 < 10 不顯示數字
+- [x] **地圖標記與底部資訊卡**（V1.0 DESIGN「地圖頁」，[對照 §1.1](./SPEC_V1_RECONCILIATION.md#11-v10-phase-01-現況2026-12-01)，2026-12-01 完成網頁版驗收）：首頁每個縣市一個彙總標記＋時段篩選 chip＋底部摘要卡（各時段件數、前 3 個場地、「看臺中市」帶篩選進縣市頁）、地圖／清單切換、「附近」結果放同一張底部卡；縣市頁每個場地一個標記（太近的先合成群聚、點一下放大）＋場地摘要卡（營業時間、攤位費、招商、合法性、可信度、免責、「查看詳情」）；投影改由產生器輸出參數、`src/lib/mapProjection.ts` 計算（80 筆 d3 驗證座標）；類別依營業時段 `session_type`
+  - 驗收：點標記 → 底部卡片（名稱、時段、攤費、「示意」標籤）→ 點卡片進詳情；選取中的標記不只靠顏色區分；篩選「早市」時同時有早市與黃昏市場的市場也出現；觸控目標 ≥ 44pt；手機尺寸實際瀏覽器驗證（Web）＋ iPhone Expo Go 驗證（Apple 地圖部分，併入下方 iOS 實機驗收）
+  - 驗證（2026-12-01）：Jest（`mapProjection` 192、`mapMarkers` 22）；e2e `e2e/map-markers.spec.ts` 在 390／320 兩種寬度全過（全套 84 個）；另用瀏覽器實測「早市」與「黃昏市場」篩選都列出同時有兩種時段的東區公有零售市場。**未驗**：iPhone Expo Go 實機（Apple 地圖部分），併入下方「iOS 實機驗收」
 - [ ] **縣市頁**（§4.2）：非試點「資料建置中」空狀態與「看臺中試點」已完成
   - 驗收：臺中顯示 29 區；非試點縣市畫面沒有「0」
 - [ ] **鄉鎮市區頁**（§4.3）：四個時段分類磚（依 `session_type`）＋清單＋地圖模式
@@ -155,8 +162,12 @@ flowchart LR
   - 驗收：「仍正確」只改 `verified_at` 與來源；改攤費後舊方案保留且期間不重疊；每次寫入都有 `audit_log`
 - [ ] **CSV 匯入**（§4.10 第 7 項）：iPhone「檔案」選 CSV UTF-8 → 預覽 → 每 200 列一批 `admin_import_rows` → `admin_apply_import_batch` 直到完成；附 CSV 範本與說明
   - 驗收：1,000 列分 5 批完成；錯誤列略過並列出原因；Big5 檔被擋下並說明；150 公尺內同名不自動新增
+- [ ] **CSV 匯出**（V1.0 MVP「匯入／匯出 CSV」，[對照 §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)）：管理員把場地、營業時段、攤位費匯出成 CSV UTF-8，欄位與匯入範本相同；只供內部備份與 Excel 批次修改，不給一般使用者下載
+  - 驗收：匯出後不改任何值再匯入，結果相同（round-trip 單元測試）；`= + - @` 開頭的儲存格加 `'`，匯入時還原；不含內部欄位（`created_by`、`deleted_reason`、`data_sources.note`）；示意資料預設排除；沒有 admin 角色或沒有 `aal2` 時匯不出來；分頁讀取經 `requestQueue`；檔案可從 iPhone 分享選單存到「檔案」。待確認：要用哪個 Expo Go 內建模組存檔（照 strict-api 查 `node_modules` 型別）、Windows Excel 開 UTF-8 CSV 是否需要 BOM
 
 **資料**
+- [ ] **攤位費方案補「有電／有水／限制」**（V1.0 `fee_plans` 採用，[對照 §4.1](./SPEC_V1_RECONCILIATION.md#41-攤位費方案的有沒有電有沒有水限制下一支資料庫-migration)）：新 migration 在 `stall_fee_plans` 加 `power_available`、`water_available`（null＝未知）與 `restrictions`（純文字）；**排在建 150 筆資料之前**，免得建完再回頭補
+  - 驗收：新增一支 migration（不改舊檔），`npm run db:test` 全綠；anon 讀得到三欄（欄位層級授權與 `tests/42_column_privacy.sql` 同步）；`restrictions` 超過長度上限被拒；改價（關閉舊期間＋新增一列）後舊方案的三欄保留；CSV 匯入的攤位費批次接受這三個鍵；Mock 與 Supabase 兩個 repository 都有對應（jest）；詳情頁攤費模組顯示「有電／無電／未提供資料」，null 不可顯示成「無」，用圖示＋文字（Zap、Droplets，[DESIGN §4.1](./DESIGN.md#41-對照表)）；[DATABASE.md](./DATABASE.md) §3.6 同步
 - [ ] **建資料：臺中 150 場地**：來源順序 政府開放資料（先標待驗證）→ 主辦單位公告（只存事實＋連結）→ 電話／實地確認；每筆必填 `legal_basis` 與來源；**禁止 Google Places、爬蟲**
   - 驗收：管理首頁顯示 ≥ 150 個合格場地、80% 以上三項 30 天內確認
 - [ ] **上線前清除示意資料**
@@ -197,6 +208,10 @@ flowchart LR
 10. 效能與無障礙驗收
 11. 試點發布
 12. P1b 照片 Edge Functions：核准時搬移／改名並計算 `sha256`、下架時刪除 Storage 物件、`delete-account`（順序見 [ADR-0004](./adr/0004-auth-and-roles.md) §4）
+13. ~~ESLint~~：2026-12-01 完成（V1.0 對照補項）
+14. ~~地圖標記與底部資訊卡、地圖類別篩選~~：2026-12-01 網頁版驗收完成，iPhone 實機部分併入第 9 項（V1.0 對照補項）
+15. 攤位費方案「有電／有水／限制」欄位（V1.0 採用）
+16. CSV 匯出（V1.0 採用）
 
 ---
 
@@ -207,6 +222,7 @@ flowchart LR
 - 結構化「回報更正」流程（§4.8.2）＋管理模式「審核回報」（§4.10 第 8 項）
 - 管理員上傳照片（自行拍攝或書面授權）
 - （選用）收藏雲端同步、分享連結（short_id）
+- 路由（[APP_SPEC §3.2「路由對照」](./APP_SPEC.md#路由對照創辦人規格書-v10--現行)）：`profile/settings`（帳號設定、刪除帳號、封鎖名單）、`profile/submissions`（我的回報與審核狀態）、回報表單（V1.0 `/submit/venue`、`/submit/fee`）；（選用）`venue/[id]/map` 場地位置全螢幕地圖
 
 **前置條件**
 - Apple Developer Program（Sign in with Apple 正式環境需要）
@@ -228,6 +244,7 @@ flowchart LR
 - 成本試算器（確定性計算，取代 AI）
 - 招商「即將截止」篩選（14 天內）
 - 開放第二個縣市（該縣市也要先達成 150 場地門檻）
+- 路由：`vendors`、`vendor/[id]`（商品併在攤商頁）、`venue/[id]/stall-map`；V1.0 的 `/submit/vendor` 改成攤商本人認領（[SPEC_V1_RECONCILIATION §3.11](./SPEC_V1_RECONCILIATION.md#311-vendorsphonesocial_url-直接存攤商聯絡方式)）
 
 **前置條件**
 - **律師確認**：個資法（間接蒐集、告知、當事人權利期限）、肖像權、名錄編輯著作
@@ -249,6 +266,7 @@ flowchart LR
   - P3a：本機通知，每次回前景重排最近 50 則（iOS 本機通知上限 64 則）
   - P3b：伺服器推播（需 development build、APNs、Edge Function）
 - 遶境停駐點與路線模式（動態路線只顯示起訖＋官方追蹤連結）
+- 路由：`events`、`events/calendar`、`event/[id]`（招商併在活動頁）、`notifications`、`submit/event`；宮廟不另開頁，併入 `venue/[id]`（[APP_SPEC §3.2「路由對照」](./APP_SPEC.md#路由對照創辦人規格書-v10--現行)）
 
 **前置條件**
 - 農曆對照表產生並抽查中央氣象署曆象表（閏月、小月規則有測試：2028 閏五、2031 閏三、2033 閏十一、2026 七月無三十）

@@ -1,36 +1,48 @@
 /**
- * 首頁（地圖）：標題、搜尋列、區域 chip、全台縣市地圖、附近、圖例、縣市清單。
+ * 首頁（地圖）：標題、搜尋、營業時段篩選、地圖／清單切換、全台縣市地圖（縣市彙總標記＋附近）、圖例、縣市清單。
+ *
+ * - 縣市標記：只標「有符合時段的場地」的縣市；件數 < 10 只顯示圓點（counts.ts）。點標記 → 底部摘要卡；
+ *   點縣市色塊 → 直接進縣市頁（原本的行為不變）
+ * - 「附近」：定位結果放在同一張底部卡（不再列在地圖下方），目前位置畫在地圖上（只在本機）
+ * - 清單模式：同一組條件的場地，依縣市／鄉鎮市區分組（HomeVenueList，FlashList）
+ * - 區域 chip 移到縣市清單上方（仍會淡化地圖上區域外的縣市），讓 320pt 寬時地圖不被篩選列往下擠
+ * - 從標記或摘要卡打開場地頁，統計來源記為 'map'（ADR-0008 既有的值）
  */
 import { useRouter } from 'expo-router';
-import {
-  ListFilter,
-  LocateFixed,
-  Search,
-} from '@/components/common/icons';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
-import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
-import { Card } from '@/components/common/Card';
 import { Chip } from '@/components/common/Chip';
+import { LocateFixed } from '@/components/common/icons';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
-import { ListSkeleton } from '@/components/common/Skeleton';
+import { CountySummaryCard } from '@/components/map/CountySummaryCard';
 import { MapLegend } from '@/components/map/MapLegend';
+import { NearbyCard } from '@/components/map/NearbyCard';
 import { TaiwanMap } from '@/components/map/TaiwanMap';
+import { taiwanMap } from '@/assets/maps';
 import { DISCLAIMER_SHORT } from '@/constants/attribution';
+import { SESSION_TYPES } from '@/constants/kinds';
 import { PILOT_COUNTY_CODE, REGIONS } from '@/constants/regions';
-import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
-import { countiesInRegion } from '@/features/map/adminAreas';
-import { useNearby } from '@/features/map/useNearby';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { COUNTIES, countiesInRegion, getCounty } from '@/features/map/adminAreas';
+import { HomeHeader } from '@/features/map/HomeHeader';
+import { HomeVenueList } from '@/features/map/HomeVenueList';
+import { useCountySessionRows, useCountyTopVenues } from '@/features/map/useMapData';
+import { NEARBY_RADIUS_M, useNearby } from '@/features/map/useNearby';
 import { useCountyCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
-import { formatDistance } from '@/lib/geo';
+import { buildCountyMarkers, countyCountsForSession, sumSessionCounts } from '@/lib/mapMarkers';
+import { projectToMap } from '@/lib/mapProjection';
 import { noteVenueSource } from '@/services/analytics';
-import { dataMode } from '@/services/repositories';
+import type { FindViewMode } from '@/store/find';
 import { useUiStore } from '@/store/ui';
+import type { FindVenuesFilters, SessionType } from '@/types/domain';
+
+type Selection = { kind: 'county'; code: string } | { kind: 'nearby' } | null;
 
 export default function HomeScreen() {
   const router = useRouter();
@@ -39,173 +51,218 @@ export default function HomeScreen() {
   const mapWidth = Math.min(width, MaxContentWidth) - Spacing.lg * 2;
   const region = useUiStore((s) => s.region);
   const setRegion = useUiStore((s) => s.setRegion);
+  const [mode, setMode] = useState<FindViewMode>('map');
+  const [category, setCategory] = useState<SessionType | null>(null);
+  const [selection, setSelection] = useState<Selection>(null);
+  const [cardHeight, setCardHeight] = useState(0);
   const { counts } = useCountyCounts();
   const nearby = useNearby();
 
-  const openCounty = (code: string) =>
-    router.push({ pathname: '/county/[code]', params: { code } });
+  // 分時段件數：篩選時段或打開縣市卡時才查（各區件數 view；與縣市頁共用快取）
+  const codesWithData = useMemo(() => Object.keys(counts).filter((c) => counts[c] > 0).sort(), [counts]);
+  const sessionRows = useCountySessionRows(codesWithData, category !== null || selection?.kind === 'county');
+  const markerCounts = useMemo(
+    () => countyCountsForSession(counts, sessionRows.rowsByCounty, category),
+    [counts, sessionRows.rowsByCounty, category],
+  );
+  const markers = useMemo(
+    () =>
+      buildCountyMarkers(
+        COUNTIES.filter((c) => region === null || c.region === region),
+        markerCounts,
+        { pilotCode: PILOT_COUNTY_CODE, sessionLabel: category ? SESSION_TYPES[category].label : null },
+      ),
+    [markerCounts, region, category],
+  );
+  const selectedCounty = selection?.kind === 'county' ? getCounty(selection.code) : null;
+  const top = useCountyTopVenues(selectedCounty?.code ?? null, category ? [category] : null);
+  const userPoint = nearby.coords ? projectToMap(taiwanMap, nearby.coords.lng, nearby.coords.lat) : null;
+  const listFilters: FindVenuesFilters = useMemo(
+    () => ({ sessionTypes: category ? [category] : null, includeUnknownLegal: true }),
+    [category],
+  );
+
+  const closeCard = useCallback(() => {
+    setSelection(null);
+    setCardHeight(0);
+  }, []);
+  const openCounty = (code: string, session?: SessionType | null) =>
+    router.push({ pathname: '/county/[code]', params: session ? { code, session } : { code } });
+  const openVenue = (id: string) => {
+    noteVenueSource(id, 'map');
+    router.push({ pathname: '/venue/[id]', params: { id } });
+  };
+  const changeMode = (m: FindViewMode) => {
+    closeCard();
+    setMode(m);
+  };
+  const locate = () => {
+    setSelection({ kind: 'nearby' });
+    void nearby.locate();
+  };
+
+  const sessionLabel = category ? SESSION_TYPES[category].label : null;
+  const waitingCounts = category !== null && sessionRows.isPending;
+  const modeCaption =
+    mode === 'list'
+      ? `清單：${sessionLabel ? `「${sessionLabel}」` : '全部時段'}的場地，依縣市、鄉鎮市區分組`
+      : waitingCounts
+        ? '地圖標記載入中…'
+        : markers.length > 0
+          ? `地圖標記：有收錄${sessionLabel ? `「${sessionLabel}」` : '場地'}的縣市，點標記看摘要`
+          : `目前沒有收錄${sessionLabel ? `「${sessionLabel}」` : '場地'}的縣市`;
+  const header = (
+    <HomeHeader mode={mode} onModeChange={changeMode} category={category} onCategoryChange={setCategory} modeCaption={modeCaption} />
+  );
+  const tone = category
+    ? { background: SESSION_TYPES[category].solid, foreground: '#FFFFFF' }
+    : { background: colors.primary, foreground: colors.onPrimary };
+
+  const card =
+    selection?.kind === 'county' && selectedCounty ? (
+      <CountySummaryCard
+        countyName={selectedCounty.name}
+        isPilot={selectedCounty.code === PILOT_COUNTY_CODE}
+        sessionType={category}
+        sessionCounts={
+          selectedCounty.code === PILOT_COUNTY_CODE && sessionRows.rowsByCounty[selectedCounty.code]
+            ? sumSessionCounts(sessionRows.rowsByCounty[selectedCounty.code] ?? [])
+            : undefined
+        }
+        venues={top.data}
+        venuesLoading={top.isPending}
+        venuesError={top.isError}
+        onRetry={() => void top.refetch()}
+        onOpenVenue={openVenue}
+        onOpenCounty={() => {
+          closeCard();
+          openCounty(selectedCounty.code, category);
+        }}
+        onClose={closeCard}
+        onHeightChange={setCardHeight}
+      />
+    ) : selection?.kind === 'nearby' ? (
+      <NearbyCard
+        status={nearby.status}
+        message={nearby.message}
+        venues={nearby.query.data}
+        loading={nearby.status === 'ready' && nearby.query.isPending}
+        error={nearby.query.isError}
+        radiusKm={NEARBY_RADIUS_M / 1000}
+        onRetry={() => void nearby.query.refetch()}
+        onOpenVenue={openVenue}
+        onClose={closeCard}
+        onHeightChange={setCardHeight}
+      />
+    ) : null;
+
+  if (mode === 'list') {
+    return (
+      <Screen edges={['top']} scroll={false}>
+        <HomeVenueList
+          filters={listFilters}
+          category={category}
+          header={header}
+          onOpenVenue={openVenue}
+          onShowMap={() => changeMode('map')}
+        />
+      </Screen>
+    );
+  }
 
   const regionsToList = region ? REGIONS.filter((r) => r.key === region) : REGIONS;
 
   return (
-    <Screen edges={['top']}>
-      <View style={styles.header}>
-        <View style={styles.flex}>
-          <AppText variant="display" accessibilityRole="header">
-            攤販人生
-          </AppText>
-          <AppText variant="caption" color="textSecondary">
-            Vendor Life Taiwan・找下一個擺攤的好地方
-          </AppText>
-        </View>
-        {dataMode === 'mock' ? <Badge label="示意資料" color={colors.demoBg} textColor={colors.demoText} /> : null}
-      </View>
+    <View style={styles.root}>
+      <Screen edges={['top']} contentStyle={cardHeight > 0 ? { paddingBottom: cardHeight + Spacing.lg } : undefined}>
+        {header}
 
-      <Pressable
-        accessibilityRole="search"
-        accessibilityLabel="搜尋縣市、鄉鎮市區或市場名稱"
-        accessibilityHint="開啟搜尋畫面"
-        onPress={() => router.push('/search')}
-        style={({ pressed }) => [
-          styles.search,
-          { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
-        ]}>
-        <Search size={20} color={colors.textSecondary} />
-        <AppText variant="body" color="textSecondary">
-          搜尋縣市、鄉鎮、市場名稱
-        </AppText>
-      </Pressable>
-
-      <Button
-        label="找這週可以擺的地方"
-        icon={ListFilter}
-        variant="outline"
-        onPress={() => router.push('/explore')}
-        accessibilityHint="開啟找攤位，依星期、距離、攤位費篩選"
-      />
-
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        contentContainerStyle={styles.chips}
-        accessibilityLabel="區域篩選">
-        <Chip
-          label="全部"
-          selected={region === null}
-          onPress={() => setRegion(null)}
-          accessibilityHint="地圖與縣市清單顯示全部區域"
-        />
-        {REGIONS.map((r) => (
-          <Chip
-            key={r.key}
-            label={r.label}
-            selected={region === r.key}
-            onPress={() => setRegion(r.key)}
-            accessibilityHint={`地圖與縣市清單只顯示${r.label}`}
+        <View style={styles.mapWrap}>
+          <TaiwanMap
+            width={mapWidth}
+            counts={counts}
+            region={region}
+            onSelectCounty={(code) => openCounty(code)}
+            markers={markers}
+            selectedMarker={selection?.kind === 'county' ? selection.code : null}
+            onSelectMarker={(code) => setSelection({ kind: 'county', code })}
+            markerTone={tone}
+            userPoint={userPoint}
           />
-        ))}
-      </ScrollView>
-
-      <View style={styles.mapWrap}>
-        <TaiwanMap width={mapWidth} counts={counts} region={region} onSelectCounty={openCounty} />
-        <View style={styles.nearbyFab}>
-          <Button
-            label="附近"
-            icon={LocateFixed}
-            variant="secondary"
-            loading={nearby.status === 'locating'}
-            onPress={nearby.locate}
-            accessibilityHint="使用目前位置尋找 10 公里內的場地"
-          />
+          <View style={styles.nearbyFab}>
+            <Button
+              label="附近"
+              icon={LocateFixed}
+              variant="secondary"
+              loading={nearby.status === 'locating'}
+              onPress={locate}
+              accessibilityHint="使用目前位置尋找 10 公里內的場地，結果顯示在下方資訊卡"
+            />
+          </View>
         </View>
-      </View>
-      <MapLegend />
+        <MapLegend markerColor={tone.background} />
 
-      {nearby.status !== 'idle' ? (
         <View style={styles.section}>
-          <SectionHeader title="附近的場地" subtitle="目前位置 10 公里內" />
-          {nearby.message ? (
-            <Card>
-              <AppText variant="body">{nearby.message}</AppText>
-            </Card>
-          ) : null}
-          {nearby.status === 'locating' || nearby.query.isLoading ? <ListSkeleton rows={2} /> : null}
-          {nearby.status === 'ready' && nearby.query.data?.length === 0 ? (
-            <Card>
-              <AppText variant="body">附近 10 公里內還沒有收錄的場地。可以從地圖或縣市清單找找看。</AppText>
-            </Card>
-          ) : null}
-          {nearby.query.data?.map((v) => (
-            <Card key={v.id}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityHint="查看場地資訊"
-                onPress={() => {
-                  noteVenueSource(v.id, 'map');
-                  router.push({ pathname: '/venue/[id]', params: { id: v.id } });
-                }}
-                style={styles.nearbyRow}>
-                <View style={styles.flex}>
-                  <AppText variant="bodyStrong">{v.name}</AppText>
-                  <AppText variant="caption" color="textSecondary" tabular>
-                    距離約 {formatDistance(v.distanceM)}
-                  </AppText>
-                </View>
-              </Pressable>
-            </Card>
+          <SectionHeader title="縣市清單" subtitle="依區域分組；小縣市也可以直接點這裡" />
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chips}
+            accessibilityLabel="區域篩選">
+            <Chip
+              label="全部區域"
+              selected={region === null}
+              onPress={() => setRegion(null)}
+              accessibilityHint="地圖與縣市清單顯示全部區域"
+            />
+            {REGIONS.map((r) => (
+              <Chip
+                key={r.key}
+                label={r.label}
+                selected={region === r.key}
+                onPress={() => setRegion(r.key)}
+                accessibilityHint={`地圖與縣市清單只顯示${r.label}`}
+              />
+            ))}
+          </ScrollView>
+          {regionsToList.map((r) => (
+            <View key={r.key} style={styles.regionGroup}>
+              <AppText variant="captionStrong" color="textSecondary">
+                {r.label}
+              </AppText>
+              <View style={styles.countyChips}>
+                {countiesInRegion(r.key).map((c) => (
+                  <Chip
+                    key={c.code}
+                    label={c.name}
+                    // 件數 < 10 不顯示（避免「3 筆」讓人以為資料很完整）；非試點縣市一律不顯示
+                    count={c.code === PILOT_COUNTY_CODE ? displayCount(counts[c.code]) : null}
+                    selected={c.code === PILOT_COUNTY_CODE}
+                    onPress={() => openCounty(c.code)}
+                    accessibilityLabel={countyAccessibilityLabel(c.name, c.code === PILOT_COUNTY_CODE, counts[c.code])}
+                    accessibilityHint={`查看${c.name}的鄉鎮市區`}
+                  />
+                ))}
+              </View>
+            </View>
           ))}
         </View>
-      ) : null}
 
-      <View style={styles.section}>
-        <SectionHeader title="縣市清單" subtitle="依區域分組；小縣市也可以直接點這裡" />
-        {regionsToList.map((r) => (
-          <View key={r.key} style={styles.regionGroup}>
-            <AppText variant="captionStrong" color="textSecondary">
-              {r.label}
-            </AppText>
-            <View style={styles.countyChips}>
-              {countiesInRegion(r.key).map((c) => (
-                <Chip
-                  key={c.code}
-                  label={c.name}
-                  // 件數 < 10 不顯示（避免「3 筆」讓人以為資料很完整）；非試點縣市一律不顯示
-                  count={c.code === PILOT_COUNTY_CODE ? displayCount(counts[c.code]) : null}
-                  selected={c.code === PILOT_COUNTY_CODE}
-                  onPress={() => openCounty(c.code)}
-                  accessibilityLabel={countyAccessibilityLabel(c.name, c.code === PILOT_COUNTY_CODE, counts[c.code])}
-                  accessibilityHint={`查看${c.name}的鄉鎮市區`}
-                />
-              ))}
-            </View>
-          </View>
-        ))}
-      </View>
-
-      <AppText variant="caption" color="textSecondary">
-        {DISCLAIMER_SHORT}
-      </AppText>
-    </Screen>
+        <AppText variant="caption" color="textSecondary">
+          {DISCLAIMER_SHORT}
+        </AppText>
+      </Screen>
+      {card}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, paddingTop: Spacing.sm },
-  flex: { flex: 1 },
-  search: {
-    minHeight: MIN_TOUCH + 4,
-    borderRadius: Radius.md,
-    borderWidth: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.md,
-  },
+  root: { flex: 1 },
   chips: { gap: Spacing.sm, paddingRight: Spacing.lg },
   mapWrap: { alignItems: 'center' },
   nearbyFab: { position: 'absolute', right: 0, bottom: Spacing.sm },
   section: { gap: Spacing.md },
   regionGroup: { gap: Spacing.xs },
   countyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  nearbyRow: { flexDirection: 'row', alignItems: 'center', minHeight: MIN_TOUCH },
 });

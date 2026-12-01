@@ -17,6 +17,27 @@ export interface MapSource {
   attribution: string;
 }
 
+/** d3 geoMercator 的投影參數（center [0,0]、rotate 0；公式見 src/lib/mapProjection.ts） */
+export interface MapProjectionParams {
+  /** projection.scale()：SVG 單位／弧度 */
+  scale: number;
+  /** projection.translate()：[tx, ty]（SVG 單位） */
+  translate: [number, number];
+}
+
+/**
+ * 一個投影群組：同一張 SVG 上用同一組參數畫的圖形（全台主圖、馬祖／金門／烏坵插圖框、各縣市圖、金門縣的烏坵插圖）。
+ * 插圖框是另外放大的，所以同一張圖上可能有好幾組參數；畫座標點前要先挑對群組。
+ */
+export interface MapProjectionGroup extends MapProjectionParams {
+  /** 'main' | 'matsu' | 'kinmen' | 'wuqiu' */
+  id: string;
+  /** 這一組圖形的 WGS84 範圍 */
+  bbox: LngLatBBox;
+  /** 用這一組投影畫的縣市代碼（全台圖）或鄉鎮市區代碼（縣市圖），已排序 */
+  codes: string[];
+}
+
 export interface TaiwanMapCounty {
   /** 內政部縣市代碼（5 碼，例：66000 = 臺中市） */
   code: string;
@@ -46,11 +67,13 @@ export interface TaiwanMapInset {
 }
 
 export interface TaiwanMapAsset {
-  schemaVersion: 1;
+  schemaVersion: 2;
   source: MapSource;
   viewBox: [number, number, number, number];
   outline: string;
   insets: TaiwanMapInset[];
+  /** 主圖＋各插圖框的投影參數（schemaVersion 2 起） */
+  projections: MapProjectionGroup[];
   counties: TaiwanMapCounty[];
 }
 
@@ -66,12 +89,14 @@ export interface CountyMapDistrict {
 }
 
 export interface CountyMapAsset {
-  schemaVersion: 1;
+  schemaVersion: 2;
   source: MapSource;
   code: string;
   name: string;
   shortName: string;
   viewBox: [number, number, number, number];
   insets: { label: string; frame: [number, number, number, number] }[];
+  /** 縣市圖的投影參數：一般只有 'main'；金門縣另有烏坵插圖 'wuqiu'（schemaVersion 2 起） */
+  projections: MapProjectionGroup[];
   districts: CountyMapDistrict[];
 }

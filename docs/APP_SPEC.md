@@ -142,6 +142,52 @@ P1 只服務「主要」三群人。排序、文案、指標都以「攤販要�
 | `(admin)/*` | App 內管理模式（僅管理員、僅 iOS／Android，[ADR-0003](./adr/0003-admin-in-app.md)） | P1／P1b |
 | `vendor/[id]`、`event/[id]` | 佔位頁「規劃中」 | P2／P3 |
 
+#### 路由對照（創辦人規格書 V1.0 → 現行）
+
+創辦人訊息列了 5 組路由（標題寫 30 頁，逐條數是 29 條）。下表逐條對到現行路由與階段；為什麼合併或不採用見 [SPEC_V1_RECONCILIATION.md](./SPEC_V1_RECONCILIATION.md) §3、§4。**實作時用「現行路由」欄的名稱**；「規劃」的檔案位置到該階段實作時再定（例：`submit/venue` 與分頁 `(tabs)/submit` 怎麼並存）。檔案路徑都在 `src/app/` 底下。
+
+| V1.0 路由 | 現行路由（檔案） | 階段 | 差異 |
+|---|---|---|---|
+| **A 主導覽** | | | |
+| `/map` | `/`（`(tabs)/index.tsx`） | P1，已有 | 首頁就是地圖分頁，網址是 `/` |
+| `/explore` | `/explore`（`(tabs)/explore.tsx`） | P1，已有 | 分頁標籤叫「找攤位」：篩選清單＋地圖，不是泛用探索 |
+| `/submit` | `/submit`（`(tabs)/submit.tsx`） | P1 說明頁；P1b 回報 | P1 不寫入任何伺服器資料（§4.8） |
+| `/favorites` | `/favorites`（`(tabs)/favorites.tsx`） | P1，已有 | P1 存在手機本機 |
+| `/profile` | `/profile`（`(tabs)/profile.tsx`） | P1，已有 | |
+| **B 地理** | | | |
+| `/county/[countyId]` | `/county/[code]`（`county/[code].tsx`） | P1，已有 | 參數是內政部 5 碼，例 `/county/66000` |
+| `/district/[districtId]` | `/district/[code]`（`district/[code].tsx`） | P1，已有 | 參數是 8 碼 |
+| `/district/[districtId]/venues` | 併入 `/district/[code]` | P1，已有 | 鄉鎮頁本身就是時段分類磚＋場地清單＋地圖模式，不另開頁 |
+| `/venue/[venueId]` | `/venue/[id]`（`venue/[id].tsx`） | P1，已有 | id 可為 uuid 或 8 碼 short_id |
+| `/venue/[venueId]/map` | `/venue/[id]/map`（規劃） | P1b，選用 | 場地位置全螢幕地圖；P1 先用詳情頁小地圖＋「在地圖 App 開啟」；Web 改外部地圖連結 |
+| **C 活動與宮廟** | | | |
+| `/events` | `/events`（規劃） | P3 | 只列約 15 個高商機祭典的系列 |
+| `/events/calendar` | `/events/calendar`（規劃） | P3 | `get_calendar`，一次最多 31 天 |
+| `/event/[eventId]` | `/event/[id]`（現為佔位頁 `event/[id].tsx`） | P3 | id＝活動系列 `event_series`，頁內列各年場次與日期狀態 |
+| `/event/[eventId]/recruitment` | 併入 `/event/[id]` 的招商區塊 | P3 | 招商統一用 `recruitments`，與場地詳情共用招商模組；要不要獨立成頁 P3 再定 |
+| `/temples` | 清單篩選 `venue_kind = temple`（規劃） | P3 | 宮廟是場地的一種，不另建宮廟主表 |
+| `/temple/[templeId]` | `/venue/[id]` | P3 | 同一個場地詳情頁，宮廟多一個「祭典」區塊 |
+| `/temple/[templeId]/events` | `/venue/[id]` 的祭典區塊 | P3 | 以 `event_series.host_venue_id` 查 |
+| **D 攤商** | | | |
+| `/vendors` | `/vendors`（規劃） | P2 | 只列已認領且同意公開的攤商 |
+| `/vendor/[vendorId]` | `/vendor/[id]`（現為佔位頁 `vendor/[id].tsx`） | P2 | |
+| `/product/[productId]` | 併入 `/vendor/[id]` 的商品區塊 | P2 | 商品由攤商自填，平台不主動維護價格，不另開商品頁 |
+| `/vendor-categories` | 不另開頁；`goods_categories` 當篩選條件 | P1 起（找攤位「可擺類別」已用） | V1.0 `vendor_categories`＝現行 `goods_categories` |
+| `/venue/[venueId]/stall-map` | `/venue/[id]/stall-map`（規劃） | P2 | 只做簽約授權的管理單位；平面座標（SRID 0），不存每攤 GPS |
+| **E 投稿與個人** | | | |
+| `/submit/venue` | 回報表單（規劃） | P1b | 結構化回報：新增或更正場地（§4.8.2） |
+| `/submit/fee` | 回報表單（規劃） | P1b | 更正攤位費方案（§4.8.2） |
+| `/submit/event` | 回報表單（規劃） | P3 | 活動模組上線後才開 |
+| `/submit/vendor` | **不採用**；改為攤商本人「這是我的攤位」認領 | P2 | 第三方替自然人攤商建檔有個資風險（§1.3） |
+| `/profile/submissions` | `/profile/submissions`（規劃） | P1b | 我的回報與審核狀態 |
+| `/notifications` | `/notifications`（規劃） | P3 | P3a 本機提醒清單；P3b 伺服器推播 |
+| `/profile/settings` | `/profile/settings`（規劃） | P1b | 帳號設定、刪除帳號、封鎖名單；P1 的本機設定（匿名統計開關、清除快取）留在「我的」分頁 |
+| **現行有、V1.0 沒列** | | | |
+| （沒列） | `/search`（modal，`search.tsx`） | P1，已有 | |
+| （沒列） | `/about`（`about.tsx`） | P1，已有 | |
+| （沒列） | `(admin)/*`（規劃，只在 iOS／Android） | P1／P1b | [ADR-0003](./adr/0003-admin-in-app.md) |
+| （沒列） | 找不到頁面（`+not-found.tsx`） | P1，已有 | |
+
 ### 3.3 畫面流程
 
 ```mermaid

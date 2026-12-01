@@ -1,5 +1,5 @@
 # 攤販人生 CI：每次 push / PR 自動檢查
-#  - App：金鑰掃描、防禦準則審計、相依套件漏洞、TypeScript 型別、Jest 單元測試、Web 打包、品質底線（CONSTRAINTS.md）
+#  - App：金鑰掃描、防禦準則審計、相依套件漏洞、ESLint、TypeScript 型別、Jest 單元測試、Web 打包、品質底線（CONSTRAINTS.md）
 #  - DB ：在全新的 PostGIS 資料庫套用所有 migration + seed，並執行 SQL 測試（含 RLS 檢查）
 # 不需要任何 secret；不連線正式 Supabase。
 #
@@ -79,6 +79,14 @@ jobs:
 
       - name: 相依套件漏洞（正式相依，high 以上才擋；moderate 的已知風險見 docs/audits/DEPENDENCIES.md）
         run: npm audit --omit=dev --audit-level=high
+
+      # ESLint（eslint.config.js＝Expo 官方 eslint-config-expo）：有任何錯誤就失敗；警告只顯示。
+      # `expo lint` 在沒有設定檔時會互動詢問並自動安裝；這裡設定檔與套件都在 repo 裡，CI=1 確保不會停下來等輸入。
+      # 已驗證：eslint 與 eslint-config-expo 的相依都沒有 install 腳本，`npm ci --ignore-scripts` 後可直接執行。
+      - name: ESLint（npm run lint）
+        env:
+          CI: '1'
+        run: npm run lint
 
       - run: npm run typecheck
 

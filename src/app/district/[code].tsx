@@ -24,6 +24,7 @@ import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { getDistrict } from '@/features/map/adminAreas';
 import { useDistrictCounts, useDistrictVenues, useVenuesInBBox } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { matchesTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
 import { useUiStore } from '@/store/ui';
 import type { BBox, SessionType, VenueCard, VenuePin } from '@/types/domain';
@@ -56,7 +57,8 @@ export default function DistrictScreen() {
 
   const list: VenueCard[] = useMemo(() => {
     const data = venues.data ?? [];
-    if (tile === 'other') return data.filter((v) => v.sessionTypes.some((t) => tileOfSession(t) === 'other'));
+    // 「其他」磚合併多種時段，伺服器端無法單一篩選；與地圖標記共用同一個判斷，避免兩處分類規則分歧
+    if (tile === 'other') return data.filter((v) => matchesTile(v.sessionTypes, tile));
     return data;
   }, [venues.data, tile]);
 
