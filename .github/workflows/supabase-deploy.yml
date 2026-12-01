@@ -49,6 +49,18 @@ jobs:
             echo "::notice title=尚未設定 Supabase 部署::缺少 GitHub Secrets：$missing。設定後再手動執行一次。"
             echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
           fi
+          # 手機複製貼上常把空白或換行一起貼進 Secret，導致「密碼錯誤」卻看不出原因；先擋下並說清楚
+          for v in SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+            val="${!v}"
+            if [[ "$val" =~ ^[[:space:]] || "$val" =~ [[:space:]]$ || "$val" == *$'\n'* ]]; then
+              echo "::error title=$v 前後有空白或換行::請到 GitHub Secrets 重新編輯 $v，貼上後確認開頭與結尾沒有空白或換行。"
+              exit 1
+            fi
+          done
+          # Supabase 個人存取權杖以 sbp_ 開頭；不是的話多半貼成別的金鑰（只提醒，不擋）
+          if [[ "$SUPABASE_ACCESS_TOKEN" != sbp_* ]]; then
+            echo "::warning title=存取權杖格式少見::SUPABASE_ACCESS_TOKEN 通常以 sbp_ 開頭；若部署失敗，請確認貼的是 https://supabase.com/dashboard/account/tokens 產生的權杖。"
+          fi
           # 專案代碼格式檢查（擋掉貼錯成整個網址或含空白的情況）
           if ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z]{20}$'; then
             echo "::error title=專案代碼格式不對::SUPABASE_PROJECT_REF 應該是 20 個小寫英文字母（網址 https://<代碼>.supabase.co 中間那段），不要含 https:// 或 .supabase.co"
@@ -69,7 +81,21 @@ jobs:
 
       - name: 試跑：列出會套用的 migration 與種子檔
         if: steps.gate.outputs.ready == 'true'
-        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --include-seed --dry-run
+        run: |
+          set +e
+          out=$(supabase db push --remote="$SUPABASE_PROJECT_REF" --include-seed --dry-run 2>&1)
+          code=$?
+          set -e
+          printf '%s\n' "$out"
+          if [ "$code" -ne 0 ]; then
+            # 把最常見的失敗翻成看得懂、知道下一步的訊息
+            if printf '%s' "$out" | grep -q '28P01'; then
+              echo "::error title=資料庫密碼不對::Supabase 拒絕了資料庫密碼。請到專案的 Database Settings 按 Reset database password 產生新密碼，複製後到 GitHub Secrets 更新資料庫密碼那一項（不要多貼空白），等 1～2 分鐘再重跑。"
+            elif printf '%s' "$out" | grep -qiE 'unauthorized|invalid (access )?token|401'; then
+              echo "::error title=存取權杖無效::SUPABASE_ACCESS_TOKEN 被拒絕，可能已刪除或貼錯。請到 https://supabase.com/dashboard/account/tokens 重新產生並更新 Secret。"
+            fi
+            exit "$code"
+          fi
 
       - name: 正式套用
         if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
