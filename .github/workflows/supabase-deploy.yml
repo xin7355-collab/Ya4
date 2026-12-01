@@ -79,11 +79,45 @@ jobs:
         with:
           version: 3.4.0 # 與本機演練相同版本；升級時先試跑
 
-      - name: 試跑：列出會套用的 migration 與種子檔
+      # 為什麼不直接用 --remote=<專案代碼>：新專案的資料庫直連位址只有 IPv6，GitHub 主機只有 IPv4，
+      # CLI 不一定能自動改走連線池（2026-12-01 實際遇到「IPv6 is not supported」）。
+      # 所以固定向 Management API 查出 session 模式連線池（IPv4、port 5432）再連線。
+      - name: 取得連線池位址（IPv4）
         if: steps.gate.outputs.ready == 'true'
         run: |
+          set -euo pipefail
+          resp="$RUNNER_TEMP/pooler.json"
+          # 權杖放 HTTP 標頭（不放網址）；curl --retry 未指定間隔時採指數退避，只重試暫時性錯誤（逾時、429、5xx）
+          http=$(curl -sS --retry 4 --retry-max-time 60 --max-time 30 -o "$resp" -w '%{http_code}' \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$SUPABASE_PROJECT_REF/config/database/pooler") || http=000
+          case "$http" in
+            200) ;;
+            401|403) echo "::error title=存取權杖無效::Supabase 拒絕了存取權杖。請到 https://supabase.com/dashboard/account/tokens 重新產生，並更新 GitHub Secrets 的存取權杖那一項。"; exit 1;;
+            404) echo "::error title=找不到這個專案::專案代碼對不到你帳號裡的專案。請確認 GitHub Secrets 的專案代碼是新專案網址中間那 20 個字母。"; exit 1;;
+            *) echo "::error title=暫時連不上 Supabase::查詢連線池失敗（HTTP $http），請過幾分鐘再試。"; exit 1;;
+          esac
+          pick='[.[] | select(.database_type == "PRIMARY")][0]'
+          host=$(jq -r "$pick.db_host // empty" "$resp")
+          user=$(jq -r "$pick.db_user // empty" "$resp")
+          name=$(jq -r "$pick.db_name // \"postgres\"" "$resp")
+          rm -f "$resp"
+          if [ -z "$host" ] || [ -z "$user" ]; then
+            echo "::error title=連線池還沒準備好::新建立的專案需要幾分鐘準備連線池，請 5～10 分鐘後再執行一次。"
+            exit 1
+          fi
+          # 網址不含密碼：密碼只經環境變數 PGPASSWORD 傳給 CLI（本機以 SCRAM 驗證帳號實測可行）
+          echo "POOLER_DB_URL=postgresql://${user}@${host}:5432/${name}" >> "$GITHUB_ENV"
+          echo "連線池主機：$host（session 模式，port 5432）"
+
+      - name: 試跑：列出會套用的 migration 與種子檔
+        if: steps.gate.outputs.ready == 'true'
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGSSLMODE: require # 只接受加密連線，連線池不支援 TLS 時寧可失敗也不送明文密碼
+        run: |
           set +e
-          out=$(supabase db push --remote="$SUPABASE_PROJECT_REF" --include-seed --dry-run 2>&1)
+          out=$(supabase db push --remote="$POOLER_DB_URL" --include-seed --dry-run 2>&1)
           code=$?
           set -e
           printf '%s\n' "$out"
@@ -91,16 +125,22 @@ jobs:
             # 把最常見的失敗翻成看得懂、知道下一步的訊息
             if printf '%s' "$out" | grep -q '28P01'; then
               echo "::error title=資料庫密碼不對::Supabase 拒絕了資料庫密碼。請到專案的 Database Settings 按「重設資料庫密碼」（英文介面是 Reset 開頭的按鈕）產生新密碼，複製後到 GitHub Secrets 更新資料庫密碼那一項（不要多貼空白），等 1～2 分鐘再重跑。"
-            elif printf '%s' "$out" | grep -qiE 'unauthorized|invalid (access )?token|401'; then
-              echo "::error title=存取權杖無效::SUPABASE_ACCESS_TOKEN 被拒絕，可能已刪除或貼錯。請到 https://supabase.com/dashboard/account/tokens 重新產生並更新 Secret。"
+            elif printf '%s' "$out" | grep -qiE 'tenant or user not found|XX000'; then
+              echo "::error title=連線池還認不得這個專案::新專案的連線池可能還在同步，請 5～10 分鐘後再執行一次。"
             fi
             exit "$code"
           fi
 
       - name: 正式套用
         if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
-        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --include-seed --yes
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGSSLMODE: require
+        run: supabase db push --remote="$POOLER_DB_URL" --include-seed --yes
 
       - name: 部署後檢查 migration 紀錄
         if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
-        run: supabase migration list --remote="$SUPABASE_PROJECT_REF"
+        env:
+          PGPASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+          PGSSLMODE: require
+        run: supabase migration list --remote="$POOLER_DB_URL"
