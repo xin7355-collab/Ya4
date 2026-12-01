@@ -90,7 +90,7 @@ jobs:
           if [ "$code" -ne 0 ]; then
             # 把最常見的失敗翻成看得懂、知道下一步的訊息
             if printf '%s' "$out" | grep -q '28P01'; then
-              echo "::error title=資料庫密碼不對::Supabase 拒絕了資料庫密碼。請到專案的 Database Settings 按 Reset database password 產生新密碼，複製後到 GitHub Secrets 更新資料庫密碼那一項（不要多貼空白），等 1～2 分鐘再重跑。"
+              echo "::error title=資料庫密碼不對::Supabase 拒絕了資料庫密碼。請到專案的 Database Settings 按「重設資料庫密碼」（英文介面是 Reset 開頭的按鈕）產生新密碼，複製後到 GitHub Secrets 更新資料庫密碼那一項（不要多貼空白），等 1～2 分鐘再重跑。"
             elif printf '%s' "$out" | grep -qiE 'unauthorized|invalid (access )?token|401'; then
               echo "::error title=存取權杖無效::SUPABASE_ACCESS_TOKEN 被拒絕，可能已刪除或貼錯。請到 https://supabase.com/dashboard/account/tokens 重新產生並更新 Secret。"
             fi
