@@ -137,5 +137,77 @@ cli "x" 0 "$tmp/no-such-file"
 check "沒有連線檔：結束碼 1" [ "$code" -eq 1 ]
 check "沒有連線檔：說明要先準備連線" has "::error title=沒有資料庫連線::"
 
+# ---- verify-remote.sh：用假的 supabase 指令餵各種查詢結果 ----
+mkdir -p "$tmp/vbin"
+cat >"$tmp/vbin/supabase" <<'EOF'
+#!/usr/bin/env bash
+case " $* " in
+  *" advisors "*) printf '%s\n' "$FAKE_ADV"; exit "${FAKE_ADV_CODE:-0}" ;;
+  *" -f "*) printf '%s\n' "$FAKE_ROWS"; exit "${FAKE_QUERY_CODE:-0}" ;;
+  *) printf '%s\n' "$FAKE_DEPLOYED"; exit "${FAKE_QUERY_CODE:-0}" ;;
+esac
+EOF
+chmod +x "$tmp/vbin/supabase"
+
+GOOD_ROWS='[{"counties":22,"districts":368,"taichung":29,"boundaries":390,"freshness_policies":4,"goods_categories":24,"field_whitelist":44,"demo_venues":0,"tables_without_rls":0,"anon_private":false,"authenticated_private":false}]'
+NO_ADV='{"message":"db advisors","results":[],"target":{}}'
+adv() { # adv <level> <name>…（成對）→ advisors 的 JSON
+  local items=""
+  while [ $# -gt 0 ]; do
+    items="$items${items:+,}{\"level\":\"$1\",\"name\":\"$2\",\"detail\":\"$2 detail\"}"
+    shift 2
+  done
+  printf '{"message":"db advisors","results":[%s]}' "$items"
+}
+rows_with() { # rows_with <jq 更新式> → 從 GOOD_ROWS 改一個欄位
+  printf '%s' "$GOOD_ROWS" | jq -c ".[0] |= ($1)"
+}
+verify() { # verify <rows> <advisors> [deployed] [查詢結束碼] [advisors 結束碼] [連線檔] → 結束碼存在 $code
+  PATH="$tmp/vbin:$PATH" FAKE_ROWS="$1" FAKE_ADV="$2" FAKE_DEPLOYED="[{\"deployed\":${3:-true}}]" \
+    FAKE_QUERY_CODE="${4:-0}" FAKE_ADV_CODE="${5:-0}" \
+    bash "$here/verify-remote.sh" "${6:-$tmp/conn}" >"$tmp/stdout" 2>&1
+  code=$?
+}
+expect_fail() { # expect_fail <說明> <預期錯誤標題> <verify 參數…>
+  local name="$1" title="$2"
+  shift 2
+  verify "$@"
+  check "$name：結束碼 1" [ "$code" -eq 1 ]
+  check "$name：錯誤標題「$title」" has "::error title=$title::"
+}
+
+verify "$GOOD_ROWS" "$NO_ADV"
+check "健康檢查全過：結束碼 0" [ "$code" -eq 0 ]
+check "健康檢查全過：印出行政區數量" has "✓ 行政區：縣市 22、鄉鎮市區 368（臺中市 29 區）、行政區界 390 筆"
+check "健康檢查全過：結論" has "健康檢查：全部通過"
+check "健康檢查全過：沒有錯誤也沒有提醒" lacks "::"
+
+verify "$GOOD_ROWS" "$NO_ADV" false
+check "還沒部署：結束碼 0" [ "$code" -eq 0 ]
+check "還沒部署：安靜略過" has "::notice title=還沒部署，略過健康檢查::"
+check "還沒部署：不做後續檢查" lacks "✓"
+
+verify "$(rows_with '.counties = "22" | .districts = "368" | .taichung = "29" | .boundaries = "390"')" "$NO_ADV"
+check "數字以字串回傳也能判斷" [ "$code" -eq 0 ]
+
+expect_fail "縣市少一個" "行政區數量不對" "$(rows_with '.counties = 21')" "$NO_ADV"
+expect_fail "行政區界少了" "行政區數量不對" "$(rows_with '.boundaries = 389')" "$NO_ADV"
+expect_fail "種子 02 沒載入" "參考資料是空的" "$(rows_with '.goods_categories = 0')" "$NO_ADV"
+expect_fail "混進示意資料" "正式資料庫有示意資料" "$(rows_with '.demo_venues = 3')" "$NO_ADV"
+expect_fail "有表沒開 RLS" "有資料表沒開 RLS" "$(rows_with '.tables_without_rls = 2')" "$NO_ADV"
+expect_fail "anon 能用 private" "private schema 對外開放了" "$(rows_with '.anon_private = true')" "$NO_ADV"
+expect_fail "安全檢查 ERROR" "Supabase 安全檢查有要處理的問題" "$GOOD_ROWS" "$(adv ERROR rls_disabled_in_public)"
+expect_fail "search_path 可變" "Supabase 安全檢查有要處理的問題" "$GOOD_ROWS" "$(adv WARN function_search_path_mutable)"
+expect_fail "查詢失敗" "健康檢查查詢失敗" "$GOOD_ROWS" "$NO_ADV" true 1
+expect_fail "安全檢查執行失敗" "安全檢查沒有跑完" "$GOOD_ROWS" "$NO_ADV" true 0 1
+expect_fail "沒有連線檔" "沒有資料庫連線" "$GOOD_ROWS" "$NO_ADV" true 0 0 "$tmp/no-such-file"
+
+verify "$GOOD_ROWS" "$(adv WARN extension_in_public WARN extension_in_public WARN auth_users_exposed)"
+check "其他 WARN：不擋（結束碼 0）" [ "$code" -eq 0 ]
+check "其他 WARN：黃燈列出名稱與次數" has "::warning title=Supabase 安全檢查的提醒::auth_users_exposed × 1、extension_in_public × 2"
+
+verify "$(rows_with '.demo_venues = 1 | .tables_without_rls = 1')" "$NO_ADV"
+check "多項不符：全部列出、最後統計" has "健康檢查：2 項不符"
+
 echo "部署腳本自我測試：通過 $passed、失敗 $failed"
 [ "$failed" -eq 0 ]

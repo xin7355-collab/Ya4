@@ -421,7 +421,7 @@ flowchart LR
 
 - `--include-seed` 只會執行 `supabase/config.toml` 列出的 01、02；**絕不可**把 03 示意資料加進清單（03 本身也需要 `app.allow_demo_seed=on` 才能載入）。
 - ⚠ **絕不**對正式專案執行 `supabase db reset`（會清空資料庫）。
-- 套用後：Dashboard → Advisors → Security，三項（RLS 未開、security definer view、search_path 可變）必須為 0。
+- 套用後 workflow 會自動跑唯讀健康檢查（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)），其中 Supabase 安全檢查的三項（RLS 未開、security definer view、search_path 可變）必須為 0，其他提醒只顯示黃燈。Auth 設定類的提醒（例如密碼外洩保護）只在 Dashboard → Advisors → Security 看得到，需要人工看一次。
 
 ### 6.3 新增 migration 檢查清單
 

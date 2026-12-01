@@ -86,6 +86,7 @@ supabase/
    - `SUPABASE_PROJECT_REF`（選填）：有設就核對連線字串是不是同一個專案，避免部署到舊專案。
 2. Actions → Supabase Deploy → Run workflow，先選 `dry-run`（只列出會做什麼，並印出連線池機房），確認後再選 `apply`。
 3. 一次完成：15 支 migration＋種子 01（行政區）、02（參考資料）。
+4. 兩種模式最後都會跑**健康檢查（唯讀）**（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)）：縣市 22、鄉鎮市區 368（臺中 29）、參考資料有載入、沒有示意資料、public 表全開 RLS、anon／authenticated 讀不到 `private`，加上 Supabase 安全檢查（與 Dashboard 的 Security Advisor 同一套規則）。平常想確認正式資料庫狀態，跑一次 `dry-run` 就好。
 
 **有電腦時（Supabase CLI 3.4.0，已在本機 PostGIS 演練通過）**
 ```bash

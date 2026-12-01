@@ -113,3 +113,10 @@ jobs:
       - name: 部署後檢查 migration 紀錄
         if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
         run: bash scripts/supabase/db-cli.sh "$RUNNER_TEMP/db-url" migration list
+
+      # 唯讀：行政區與參考資料數量、沒有示意資料、RLS、private schema，加上 Supabase 安全檢查
+      # （與 Dashboard 的 Security Advisor 同一套規則，不需要存取權杖）。試跑也會做；資料庫還沒部署時安靜略過，
+      # 所以平常想確認正式資料庫狀態，跑一次 dry-run 就好。
+      - name: 部署後健康檢查（唯讀）
+        if: steps.gate.outputs.ready == 'true'
+        run: bash scripts/supabase/verify-remote.sh "$RUNNER_TEMP/db-url"

@@ -23,7 +23,8 @@
    - 查詢參數一律丟掉（避免 `sslmode=disable`）；部署時 `PGSSLMODE=require`，連線池萬一不支援 TLS 就失敗，不送出密碼。
    - 編碼後的密碼和 Secret 原文不同，GitHub 不會自動遮蔽，先用 `::add-mask::` 登記；畫面只印連線池主機與機房（例：「東京」），用來確認區域。
 3. CLI 指令經 [`scripts/supabase/db-cli.sh`](../../scripts/supabase/db-cli.sh) 執行：用 `--remote=<連線字串>`（3.4.0 起 `--db-url` 已標示淘汰），失敗時把密碼錯（28P01）、連線池找不到專案、遠端多了 migration、連不上等常見錯誤翻成「下一步做什麼」。
-4. 兩支腳本有離線自我測試（[`deploy-scripts.test.sh`](../../scripts/supabase/deploy-scripts.test.sh)），CI 的 app job 每次都跑。
+4. 部署（含試跑）最後跑唯讀健康檢查 [`verify-remote.sh`](../../scripts/supabase/verify-remote.sh)：種子資料數量、沒有示意資料、RLS、`private` schema，以及 `db advisors` 的安全檢查。CLI 用資料庫連線直接以 SQL 檢查，同樣不需要存取權杖。
+5. 腳本都有離線自我測試（[`deploy-scripts.test.sh`](../../scripts/supabase/deploy-scripts.test.sh)），CI 的 app job 每次都跑。
 
 ## 放棄的方案
 
