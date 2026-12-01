@@ -1,0 +1,80 @@
+# 攤販人生：把資料庫結構（migrations）與正式種子資料（01 行政區、02 參考資料）部署到 Supabase
+#
+# 只能手動執行（Actions → Supabase Deploy → Run workflow），預設「試跑」：只列出會做什麼，不改資料庫。
+# 確認試跑內容沒問題後，再選 mode = apply 正式套用。
+#
+# 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
+#   SUPABASE_PROJECT_REF   專案代碼（專案網址 https://<代碼>.supabase.co 的 <代碼>，20 個小寫英文字母）
+#   SUPABASE_ACCESS_TOKEN  Supabase 個人存取權杖（https://supabase.com/dashboard/account/tokens 產生）
+#   SUPABASE_DB_PASSWORD   建立專案時設定的資料庫密碼
+# 任何一個沒設定 → 顯示提醒後跳過，不會失敗。
+#
+# 安全：示意資料 03_demo_taichung.sql 不在 supabase/config.toml 的種子清單內，且本身需要 app.allow_demo_seed=on 才能載入。
+name: Supabase Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: '試跑（dry-run）或正式套用（apply）'
+        type: choice
+        options: [dry-run, apply]
+        default: dry-run
+
+permissions:
+  contents: read
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      DEPLOY_MODE: ${{ inputs.mode }}
+    steps:
+      - name: 檢查 Secrets 是否齊全
+        id: gate
+        run: |
+          missing=""
+          for v in SUPABASE_PROJECT_REF SUPABASE_ACCESS_TOKEN SUPABASE_DB_PASSWORD; do
+            if [ -z "${!v}" ]; then missing="$missing $v"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::notice title=尚未設定 Supabase 部署::缺少 GitHub Secrets：$missing。設定後再手動執行一次。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # 專案代碼格式檢查（擋掉貼錯成整個網址或含空白的情況）
+          if ! printf '%s' "$SUPABASE_PROJECT_REF" | grep -Eq '^[a-z]{20}$'; then
+            echo "::error title=專案代碼格式不對::SUPABASE_PROJECT_REF 應該是 20 個小寫英文字母（網址 https://<代碼>.supabase.co 中間那段），不要含 https:// 或 .supabase.co"
+            exit 1
+          fi
+          case "$DEPLOY_MODE" in dry-run|apply) ;; *) echo "::error::未知的 mode"; exit 1;; esac
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v1
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          version: 3.4.0 # 與本機演練相同版本；升級時先試跑
+
+      - name: 試跑：列出會套用的 migration 與種子檔
+        if: steps.gate.outputs.ready == 'true'
+        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --include-seed --dry-run
+
+      - name: 正式套用
+        if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
+        run: supabase db push --remote="$SUPABASE_PROJECT_REF" --include-seed --yes
+
+      - name: 部署後檢查 migration 紀錄
+        if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
+        run: supabase migration list --remote="$SUPABASE_PROJECT_REF"

@@ -79,18 +79,20 @@ supabase/
 
 ## 2. 套用 migration（Supabase CLI）
 
+**推薦（只用手機）：GitHub Actions「Supabase Deploy」**（`.github/workflows/supabase-deploy.yml`）
+1. 在 GitHub Secrets 設好 `SUPABASE_PROJECT_REF`、`SUPABASE_ACCESS_TOKEN`、`SUPABASE_DB_PASSWORD`。
+2. Actions → Supabase Deploy → Run workflow，先選 `dry-run`（只列出會做什麼），確認後再選 `apply`。
+3. 一次完成：15 支 migration＋種子 01（行政區）、02（參考資料）。
+
+**有電腦時（Supabase CLI 3.4.0，已在本機 PostGIS 演練通過）**
 ```bash
-# 安裝 CLI（擇一）：brew install supabase/tap/supabase  或  npx supabase@latest <指令>
-supabase login                                   # 開瀏覽器授權
-# 若 repo 內還沒有 supabase/config.toml，先執行一次（只會新增 config.toml，不會動 migrations/seed/tests）：
-supabase init                                    # （是否必要待確認；link 需要 config.toml 時才執行）
-supabase link --project-ref <專案 ref>           # ref 在 Dashboard 網址 /project/<ref>；會詢問資料庫密碼
-supabase db push --dry-run                       # 先看會套用哪些 migration
-supabase db push                                 # 依檔名順序套用 supabase/migrations/*.sql
-supabase migration list                          # 確認 Local 與 Remote 一致
+export SUPABASE_ACCESS_TOKEN=...  SUPABASE_DB_PASSWORD=...     # 只放環境變數，不要寫進檔案
+npx supabase@3.4.0 db push --remote=<專案代碼> --include-seed --dry-run   # 先看會做什麼
+npx supabase@3.4.0 db push --remote=<專案代碼> --include-seed --yes       # 正式套用
+npx supabase@3.4.0 migration list --remote=<專案代碼>                     # 確認 Local 與 Remote 一致
 ```
 
-- **不要**用 `supabase db push --include-seed`：它會依 config.toml 的 seed 設定執行種子檔，可能把示意資料灌進正式環境。種子請照下一節手動載入。
+- `--include-seed` 只會執行 `supabase/config.toml` 列出的 01、02。示意資料 03 **不在清單內**，而且本身需要 `app.allow_demo_seed=on` 才能載入，正式環境不會被灌入示意資料。修改 `config.toml` 的種子清單時，絕不可加入 03。
 - migration 一經合併進主線就**不得修改**；要改 schema 一律新增 `YYYYMMDDHHMMSS_<描述>.sql`。
 - ⚠ 新增表或函式時，必須在同一個新 migration 內：
   1. `alter table ... enable row level security;` 並建立政策；

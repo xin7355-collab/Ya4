@@ -1,0 +1,9 @@
+# Supabase CLI 設定（只放部署需要的最小設定；不含任何金鑰或密碼）
+# 部署流程：.github/workflows/supabase-deploy.yml（supabase db push --remote=<專案代碼> --include-seed）
+project_id = "ya4"
+
+[db.seed]
+enabled = true
+# 只載入正式環境需要的種子資料。
+# 03_demo_taichung.sql 是示意資料，「禁止」列進來（也需要 app.allow_demo_seed=on 才能載入）。
+sql_paths = ["./seed/01_admin_areas.sql", "./seed/02_reference_data.sql"]
