@@ -116,7 +116,7 @@ flowchart LR
   - 驗收（2026-11-30）：`npm run typecheck`、`npm test`、`npm run web:export` 通過（CI 也會跑）；web 產物不含 react-native-maps、沒有 `404.html`
 - [ ] **連接 Supabase 專案**：建立專案（東京區）→ Supabase 帳號開 MFA → 套用全部 migration → 只載 seed 01、02（**03 示意資料禁止載入正式環境**）→ 填 `.env` 的 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY` → 以 SQL 授予創辦人 admin 角色
   - 驗收：App「我的」顯示「正式資料」；Security Advisor 的 RLS 未開、security definer view、search_path 可變三項皆為 0；anon 讀不到 `private` schema；counties = 22、districts = 368
-  - 進度（2026-12-01）：新專案已建立（第一個建在孟買，已改建）；部署流程改成 Session pooler 連線字串＋資料庫密碼、不放存取權杖（[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)），等 GitHub Secrets 設好 `SUPABASE_DB_URL` 後試跑、套用
+  - 進度（2026-12-01）：✅ 東京區專案已建立（第一個建在孟買，已改建）；✅ 以 GitHub Actions 套用 15 支 migration＋種子 01、02（Session pooler 連線、不放存取權杖，[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)）；✅ 正式環境唯讀健康檢查通過：縣市 22、鄉鎮市區 368（臺中 29）、行政區界 390、參考資料已載入、示意資料 0、public 表全開 RLS、anon／authenticated 讀不到 `private`、`db advisors` 安全檢查（與 Security Advisor 同一套 SQL 規則）RLS／security definer view／search_path 皆為 0。尚未完成：Supabase 帳號開 MFA、App 填入 `EXPO_PUBLIC_*` 連上正式資料、授予創辦人 admin 角色；Auth 設定類提醒只在 Dashboard 看得到，需人工看一次
 - [ ] **備份啟用**：建私有 R2 bucket＋lifecycle（daily 保留 35 天）、產生 age 金鑰（私鑰只存密碼管理器）、設定 GitHub Actions secrets（共 7 項，其中 Session pooler 連線字串與資料庫密碼和部署共用）
   - 驗收：手動觸發 `DB Backup` 成功，R2 出現加密檔；用私鑰解密可讀；Actions 頁面與 artifact 都沒有 dump
 - [ ] **保活排程**：Cloudflare Worker cron 每天 2 次呼叫唯讀 `healthcheck()`；（選用）UptimeRobot 監測同一端點當可用性告警（免費條款待確認）
@@ -197,7 +197,7 @@ flowchart LR
 - [ ] **公開上線**：達成上線門檻＋以上全部勾選
 
 ### 第一階段尚未完成的功能（截至 2026-12-01）
-1. 正式 Supabase 專案尚未建立，App 目前只有**示意資料**
+1. 正式 Supabase 專案已建立並部署好資料庫（2026-12-01），但 App 還沒連上，目前仍只顯示**示意資料**
 2. 真實場地資料：0／150
 3. 管理員登入＋TOTP 註冊畫面（App 內）
 4. App 內管理模式，以及缺少的管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_dashboard_stats`、`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
