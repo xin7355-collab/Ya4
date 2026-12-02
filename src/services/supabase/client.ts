@@ -2,7 +2,8 @@
  * Supabase client（只在設定了 EXPO_PUBLIC_SUPABASE_URL 與 EXPO_PUBLIC_SUPABASE_ANON_KEY 時建立）。
  *
  * - 兩個值都是「可公開」的（anon/publishable key 設計上就公開，資料安全靠 RLS）
- * - service_role / secret key 永遠不可出現在前端或 repo
+ * - 伺服器端金鑰（Supabase 的 Secret key、舊式管理金鑰）永遠不可出現在前端或 repo
+ *   （CI 的金鑰掃描會檢查前端程式裡有沒有這類金鑰的名稱或格式，連註解也算，所以這裡不寫原文）
  * - 必須用 `process.env.EXPO_PUBLIC_*` 直接存取，Expo 才會在建置時內嵌
  *
  * 登入（ADR-0003、ADR-0004）：

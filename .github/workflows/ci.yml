@@ -36,10 +36,11 @@ jobs:
       - name: 金鑰外洩檢查（前端與設定檔不得出現 secret / service_role key；只列檔名與行數）
         run: |
           pattern='sb_secret_|service_role|SUPABASE_SERVICE|eyJhbGciOi[A-Za-z0-9_-]{20,}'
+          # 用 git grep＋路徑排除，只略過最上層的 supabase/（資料庫 SQL 本來就會寫 service_role）與 docs/。
+          # 原本用 grep 的 --exclude-dir=supabase：它比對的是資料夾「名稱」，連前端的 src/services/supabase/
+          # （Supabase 連線程式，最可能被誤貼金鑰的地方）也一起略過了（2026-12-02 發現）。
           set +e
-          files=$(grep -RIlE "$pattern" \
-            --include='*.ts' --include='*.tsx' --include='*.js' --include='*.mjs' --include='*.json' \
-            --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=supabase --exclude-dir=docs .)
+          files=$(git grep -IlE "$pattern" -- '*.ts' '*.tsx' '*.js' '*.mjs' '*.json' ':!supabase/' ':!docs/')
           rc=$?
           set -e
           if [ "$rc" -gt 1 ]; then echo "::error::金鑰掃描本身執行失敗（grep 結束碼 $rc）"; exit 2; fi
