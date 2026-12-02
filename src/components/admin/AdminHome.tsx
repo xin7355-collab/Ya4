@@ -1,0 +1,95 @@
+/**
+ * 完成兩步驟驗證後的管理模式首頁。權限以資料庫的 my_roles() 為準（is_admin＝有 admin 角色且 aal2）；
+ * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。管理功能在下一階段（ROADMAP 第 4 項）加入。
+ */
+import { StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/components/common/AppText';
+import { Button } from '@/components/common/Button';
+import { Card } from '@/components/common/Card';
+import { CircleAlert, LogOut, RotateCcw, ShieldCheck } from '@/components/common/icons';
+import { ListRow } from '@/components/common/ListRow';
+import { SectionHeader } from '@/components/common/SectionHeader';
+import { ListSkeleton } from '@/components/common/Skeleton';
+import { Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import type { MyRoles } from '@/lib/staffAuth';
+
+/** 下一階段要做的管理功能（ADR-0003 §1），先列出讓創辦人知道會有什麼 */
+const UPCOMING = ['「仍正確」一鍵確認', '新增或修改攤位費', '上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
+
+interface Props {
+  roles: MyRoles | undefined;
+  loading: boolean;
+  error: string | null;
+  onRecheck: () => void;
+  onSignOut: () => void;
+  signingOut: boolean;
+}
+
+export function AdminHome({ roles, loading, error, onRecheck, onSignOut, signingOut }: Props) {
+  const { colors } = useAppTheme();
+  const signOut = <Button label="登出" icon={LogOut} variant="outline" loading={signingOut} onPress={onSignOut} />;
+
+  if (loading) return <ListSkeleton rows={2} />;
+  if (error || !roles) {
+    return (
+      <Card>
+        <View style={styles.box}>
+          <AppText variant="body" accessibilityRole="alert">
+            {error ?? '讀不到管理權限。'}
+          </AppText>
+          <Button label="重新檢查" icon={RotateCcw} onPress={onRecheck} />
+          {signOut}
+        </View>
+      </Card>
+    );
+  }
+
+  if (!roles.isAdmin) {
+    return (
+      <Card>
+        <View style={styles.box}>
+          <View style={styles.row}>
+            <CircleAlert size={22} color={colors.warningText} />
+            <AppText variant="heading">這個帳號還不是管理員</AppText>
+          </View>
+          <AppText variant="body" color="textSecondary">
+            已完成登入與兩步驟驗證，但資料庫裡還沒有指定管理員。請 Claude 執行「指定第一位管理員」，完成後按「重新檢查」。
+          </AppText>
+          <Button label="重新檢查" icon={RotateCcw} onPress={onRecheck} />
+          {signOut}
+        </View>
+      </Card>
+    );
+  }
+
+  return (
+    <View style={styles.box}>
+      <Card>
+        <View style={styles.row}>
+          <ShieldCheck size={22} color={colors.primary} />
+          <View style={styles.flex}>
+            <AppText variant="heading">已登入：管理員</AppText>
+            <AppText variant="caption" color="textSecondary">
+              已完成兩步驟驗證。登出前，這支手機會保持登入（加密保存）。
+            </AppText>
+          </View>
+        </View>
+      </Card>
+      <Card>
+        <SectionHeader title="管理功能（下一階段開放）" />
+        {UPCOMING.map((title) => (
+          <ListRow key={title} title={title} subtitle="即將推出" />
+        ))}
+      </Card>
+      {signOut}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { gap: Spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  flex: { flex: 1, gap: 2 },
+});

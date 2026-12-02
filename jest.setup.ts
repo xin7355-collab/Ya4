@@ -44,3 +44,19 @@ jest.mock('expo-sqlite', () => {
     openDatabaseSync: (name: string) => open(name),
   };
 });
+
+// 管理員登入 session 的加密儲存（src/services/auth/largeSecureStore.ts）用到的原生模組：jest 裡沒有實作。
+// supabase client 在 iOS 平台（jest 預設）會載入它，所以全域換成官方的 AsyncStorage 假模組與記憶體版鑰匙圈；
+// 加解密行為另由 src/services/auth/__tests__/largeSecureStore.test.ts 測試。
+jest.mock('@react-native-async-storage/async-storage', () =>
+  jest.requireActual('@react-native-async-storage/async-storage/jest/async-storage-mock'),
+);
+jest.mock('expo-secure-store', () => {
+  const store = new Map<string, string>();
+  return {
+    AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY: 4,
+    getItemAsync: async (key: string) => store.get(key) ?? null,
+    setItemAsync: async (key: string, value: string) => void store.set(key, value),
+    deleteItemAsync: async (key: string) => void store.delete(key),
+  };
+});

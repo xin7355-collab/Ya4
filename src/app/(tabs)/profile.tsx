@@ -1,6 +1,7 @@
 /**
  * 我的：資料模式、本機資料（匿名使用統計開關、重設統計 ID；ADR-0008）、關於/授權、免責聲明、版本；
- * 管理入口僅管理員可見（P1 尚未開放登入）。
+ * 最底部的小字「管理員登入」只在 iOS／Android 出現（StaffEntry，ADR-0003）；完成登入與兩步驟驗證的管理員
+ * 會在「關於」多一列「管理模式」。
  */
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
@@ -9,8 +10,9 @@ import {
   Info,
   Wrench,
 } from '@/components/common/icons';
-import { Alert, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { StaffEntry } from '@/components/admin/StaffEntry';
 import { AppText } from '@/components/common/AppText';
 import { Card } from '@/components/common/Card';
 import { ListRow } from '@/components/common/ListRow';
@@ -37,7 +39,7 @@ export default function ProfileScreen() {
         <SectionHeader title="資料模式" />
         <ListRow
           icon={Database}
-          title={dataMode === 'mock' ? '示意資料' : 'Supabase'}
+          title={dataMode === 'mock' ? '示意資料' : '正式資料'}
           subtitleLines={0}
           subtitle={
             dataMode === 'mock'
@@ -55,9 +57,9 @@ export default function ProfileScreen() {
         {role ? (
           <ListRow
             icon={Wrench}
-            title="管理後台"
-            subtitle="審核投稿、匯入資料（即將推出）"
-            onPress={() => Alert.alert('管理後台', '管理功能將在下一版開放。')}
+            title="管理模式"
+            subtitle="已登入管理員；管理功能下一階段開放"
+            onPress={() => router.push('/staff')}
           />
         ) : null}
       </Card>
@@ -72,6 +74,7 @@ export default function ProfileScreen() {
       </Card>
 
       <ListRow title="版本" subtitle={`攤販人生 ${version}（P1）`} />
+      <StaffEntry />
     </Screen>
   );
 }

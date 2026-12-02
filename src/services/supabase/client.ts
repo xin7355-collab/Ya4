@@ -5,14 +5,17 @@
  * - service_role / secret key 永遠不可出現在前端或 repo
  * - 必須用 `process.env.EXPO_PUBLIC_*` 直接存取，Expo 才會在建置時內嵌
  *
- * 登入（ADR-0004）：
+ * 登入（ADR-0003、ADR-0004）：
  * - auth.flowType = 'pkce'（OAuth／magic link 一律 PKCE，不用 implicit flow）
  * - P1 一般使用者免登入，全部以 anon 讀取；登入 session 只對管理員有意義
- * - P1b 才加 Sign in with Apple，session 改存 LargeSecureStore（expo-secure-store 加密金鑰＋
- *   加密後的 session），屆時再開 persistSession；**不可**把 session 存進快取用的 SQLite kv 或 AsyncStorage
+ * - 管理員只在 iOS／Android 登入：session 存 LargeSecureStore（鑰匙圈裡的 AES 金鑰＋加密後的 session，
+ *   src/services/auth/largeSecureStore.ts）；網頁版不提供管理員登入，也不保存任何 session（sessionStorage.ts）
+ * - **不可**把 session 明文存進快取用的 SQLite kv 或 AsyncStorage
  */
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { AppState, Platform } from 'react-native';
+
+import { STAFF_SESSION_KEY, staffSessionStorage } from '@/services/auth/sessionStorage';
 
 const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
 const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
@@ -42,8 +45,10 @@ export function getSupabase(): SupabaseClient | null {
       db: { retry: false, timeout: DB_REQUEST_TIMEOUT_MS },
       auth: {
         flowType: 'pkce',
-        // P1 沒有一般使用者登入：不持久化 session（P1b 換成 LargeSecureStore 後再開）
-        persistSession: false,
+        // 只有 iOS／Android 的管理員 session 會保存（加密）；網頁版 staffSessionStorage 是 undefined → 不保存
+        storage: staffSessionStorage,
+        storageKey: STAFF_SESSION_KEY,
+        persistSession: staffSessionStorage !== undefined,
         autoRefreshToken: true,
         detectSessionInUrl: false,
       },

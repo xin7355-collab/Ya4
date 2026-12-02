@@ -1,9 +1,7 @@
 /**
- * 使用者角色（admin / moderator）。
- * P1 尚未開放登入：一律回傳 null，管理入口不顯示。
- * P1b：登入後呼叫 RPC `my_roles()` 取得（角色表在 private schema，App 無法直接讀取）；
- * 管理員還需 MFA（aal2）才會被 `is_admin()` 承認，未完成 TOTP 驗證時應導向 MFA 畫面。
- * 絕不讀 user_metadata 判斷權限（使用者可自改）。
+ * 網頁版（與預設）：一律回傳 null，不顯示任何管理入口。
+ * 管理員只在 iOS／Android 登入（ADR-0003：GitHub Pages 無法設定 CSP，管理員 session 不放網頁）；
+ * iOS／Android 版見 useUserRole.native.ts（以 my_roles() 判斷，且必須完成兩步驟驗證）。
  */
 export type UserRole = 'admin' | 'moderator';
 
