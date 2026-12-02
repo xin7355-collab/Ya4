@@ -243,7 +243,7 @@ rollback;                                                     -- 每個測試檔
 | 檔案儲存（Storage） | 1 GB（待確認） | 照片單檔上限 2 MB；App 端上傳前壓縮到約 300 KB 寬 1600px 以內，可放 3,000 張以上。 |
 | 流量（Egress） | 每月 5 GB（待確認） | 地圖 SVG 資產打包在 App 內，不走 Supabase；查詢 RPC 只回必要欄位；照片用縮圖。 |
 | 閒置暫停 | 約 7 天沒有任何請求會自動暫停專案（待確認天數；是否以 API 請求計算 待確認） | **外部排程每天 2 次**呼叫 `healthcheck` RPC（Cloudflare Worker Cron Trigger；見下方「保活」與 ADR-0002 §8），或上線前升級 Pro。暫停後需到 Dashboard 手動恢復。 |
-| 備份 | 免費方案沒有可自行下載的每日備份 / PITR（待確認） | 每日自動備份：`.github/workflows/db-backup.yml`（`supabase db dump`，CLI 固定 3.4.0 → age 公鑰加密 → rclone 上傳私有 Cloudflare R2，帶 `--s3-no-check-bucket`；需在 GitHub 設定 6 個 secrets，缺少時自動跳過）。**絕不** commit dump 或用 upload-artifact。每季做一次還原演練（ADR-0002 §7；用 SQL 核對列數，`supabase/tests` 需要本機 stub，不能在 Supabase 跑；步驟見 docs/DEVELOPMENT.md §9.4）。 |
+| 備份 | 免費方案沒有可自行下載的每日備份 / PITR（待確認） | 每日自動備份：`.github/workflows/db-backup.yml`（`supabase db dump`，CLI 固定 3.4.0 → 用 `BACKUP_PASSPHRASE` 加密 → rclone 上傳私有 Cloudflare R2 `vendorlife-backup`，舊檔 35 天清理、至少留 7 份；需在 GitHub 設定 6 個 secrets，缺少時自動跳過）。**絕不** commit dump 或用 upload-artifact。每季自動還原演練、逐表核對列數；手動 `rehearsal` 不需要 R2（[ADR-0012](../docs/adr/0012-backup-passphrase.md)、docs/DEVELOPMENT.md §9.3、§9.4）。 |
 | 專案數 | 每個組織 2 個免費專案（待確認） | 建議：`vendor-life-dev`（可載入示意資料）＋ `vendor-life-prod`。 |
 | Auth MAU | 50,000（待確認） | P1 足夠。 |
 

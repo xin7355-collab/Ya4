@@ -71,14 +71,15 @@ db="$(docker ps --format '{{.Names}}' | grep -x 'supabase_db_vl-restore-drill' |
 psql_db() { docker exec -i -e PGPASSWORD=postgres "$db" psql -h 127.0.0.1 -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 "$@"; }
 
 echo "▶ 清空 public、private 後匯入備份資料"
-psql_db -c "do \$\$ declare r record; begin
+# client_min_messages：truncate cascade 每張表都會印 NOTICE，關小一點，真正的錯誤照樣顯示
+psql_db -c "set client_min_messages = warning; do \$\$ declare r record; begin
   for r in select schemaname, tablename from pg_catalog.pg_tables where schemaname in ('public', 'private') loop
     execute format('truncate table %I.%I cascade', r.schemaname, r.tablename);
   end loop; end \$\$;" </dev/null
 {
   echo 'SET session_replication_role = replica;'
   awk -v mode=filter -v keep=public,private -f "$here/copy-blocks.awk" "$tmp/plain/data.sql"
-} | psql_db --single-transaction
+} | psql_db --single-transaction >/dev/null # 只丟掉查詢結果（setval 等），錯誤仍會印在標準錯誤
 
 echo "▶ 逐表核對列數"
 jq -r '.tables | to_entries[] | select(.key | test("^(public|private)\\.")) | "\(.key)\t\(.value)"' "$m" >"$tmp/expected.tsv"

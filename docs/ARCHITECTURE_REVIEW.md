@@ -76,7 +76,7 @@
 
 ### B8. 免費方案沒有備份，閒置 7 天會被暫停
 - **問題**：Supabase 免費方案**沒有可下載的備份、沒有 PITR**；本產品的價值就是人工整理的攤位費與招商資料，一次誤刪或寫壞的匯入就救不回來。用 GitHub Actions 自己備份又有三個坑：dump 若放進公開 repo 或 artifact 會外洩個資；GitHub runner 只有 IPv4，連不上 Supabase 的 IPv6 直連位址；pg_dump 不含照片。另外，免費專案閒置約一週會被暫停，試點初期流量低最容易中招，暫停後 App 全部讀取失敗。
-- **修正**：`.github/workflows/db-backup.yml`（已建立）每日 dump → age 公鑰加密 → 上傳私有 Cloudflare R2；連線用 Session pooler；私鑰只在你的密碼管理器。保活用外部排程（Cloudflare Worker cron 或 UptimeRobot）每天呼叫唯讀的 `healthcheck()`，GitHub 排程只當備援（公開 repo 60 天無活動會自動停用排程）。App 端用本機快取，Supabase 暫停時仍可瀏覽已載入資料。正式上線有真實使用者後升級 Pro。
+- **修正**：`.github/workflows/db-backup.yml`（已建立）每日 dump → 加密 → 上傳私有 Cloudflare R2；連線用 Session pooler（2026-12-02 起加密改用「密碼」App 產生的備份密碼、還原演練在 GitHub 自動跑，見 [ADR-0012](./adr/0012-backup-passphrase.md)；原本的 age 私鑰需要電腦，創辦人做不到）。保活用外部排程（Cloudflare Worker cron 或 UptimeRobot）每天呼叫唯讀的 `healthcheck()`，GitHub 排程只當備援（公開 repo 60 天無活動會自動停用排程）。App 端用本機快取，Supabase 暫停時仍可瀏覽已載入資料。正式上線有真實使用者後升級 Pro。
 
 ---
 

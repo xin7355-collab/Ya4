@@ -18,6 +18,7 @@ ADR（Architecture Decision Record）記錄「為什麼這樣做」。每份只�
 | [0009](./0009-favorites-storage.md) | 收藏儲存 | 已採用 | 收藏不再與快取共用 kv 整包 JSON：獨立 favorites 表一個場地一列；讀寫失敗丟錯、讀完才可寫、只撤回失敗的那次；舊資料搬完才刪；上限 200 筆 |
 | [0010](./0010-fee-estimate-rule.md) | 攤位費估算保守規則 | 已採用 | 任一租金無法換算每營業日（按檔、一次性、按度、按燈、按營業額）就不給估算，改顯示原始租金；「有抽成」只看百分比計價的 commission；前後端共用案例防漂移 |
 | [0011](./0011-ci-deploy-without-access-token.md) | CI 部署資料庫的連線方式 | 已採用 | 部署與備份不放 Supabase 存取權杖：只用 Session pooler 連線字串＋資料庫密碼（共用腳本整理字串、強制 TLS、錯誤翻成下一步） |
+| [0012](./0012-backup-passphrase.md) | 備份加密與還原演練 | 已採用 | 創辦人只有 iPhone：備份改用「密碼」App 產生的強密碼加密（取代 0002 §7 的 age 公鑰）；R2 舊檔由 workflow 清理（35 天、至少 7 份）；還原演練在 GitHub Actions 自動跑、逐表核對列數 |
 
 ## 決策之間的關係
 

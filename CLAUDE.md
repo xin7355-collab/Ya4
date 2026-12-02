@@ -115,7 +115,7 @@ docs/               規格與決策
 ## 10. 本專案資訊
 - 用途：台灣攤販擺攤情報 App（試點臺中），詳見 `docs/APP_SPEC.md`。
 - 主要檔案：`src/app/`（畫面）、`src/services/repositories/`（資料層）、`supabase/migrations/`（資料庫）、`assets/maps/`（地圖資產，產生器 `scripts/map/`）。
-- 需要的 Secrets：資料庫部署用 GitHub Secrets `SUPABASE_DB_URL`（Session pooler 連線字串）＋`SUPABASE_DB_PASSWORD`，選填 `SUPABASE_PROJECT_REF`；**CI 不放 Supabase 存取權杖**（ADR-0011）。App 用公開值 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`；備份另需 age／R2（見 `.github/workflows/db-backup.yml`）。
+- 需要的 Secrets：資料庫部署用 GitHub Secrets `SUPABASE_DB_URL`（Session pooler 連線字串）＋`SUPABASE_DB_PASSWORD`，選填 `SUPABASE_PROJECT_REF`；**CI 不放 Supabase 存取權杖**（ADR-0011）。App 用公開值 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`；備份另需 `BACKUP_PASSPHRASE` 與 R2 三項（ADR-0012，見 `.github/workflows/db-backup.yml`）。
 - 部署在哪：Web 預覽＝GitHub Pages；iOS＝日後 EAS／TestFlight。
 - 已裝技能（skl）：`.claude/skills/`；開工 hook（`.claude/hooks/skl-session-start.sh`）會先跑離線健檢。更新：`bootstrap_app.py update --target .`。
 - 特別注意：示意資料不得進正式資料庫；`assets/maps/` 禁止手改；Expo Go 只支援最新 SDK。

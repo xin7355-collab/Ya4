@@ -65,9 +65,9 @@ PostgREST 不能做空間過濾，前端也不得撈全表再過濾。只透過�
 
 - 每日台灣時間 03:17（cron `17 19 * * *` UTC）執行 `supabase db dump` 三段（角色、結構、資料）；Supabase CLI **固定版本 3.4.0**（升級時手動改並先手動觸發一次驗證）。
 - 連線字串用 **Session pooler**（GitHub runner 只有 IPv4，直連位址是 IPv6）。
-- 先用 **age 公鑰加密**再用 rclone 上傳到**私有** Cloudflare R2（`daily/`；R2 lifecycle 保留 35 天；帶 `--s3-no-check-bucket`，讓只限單一 bucket 的 token 也能上傳）。age 私鑰只在創辦人的密碼管理器。
+- ~~先用 **age 公鑰加密**再用 rclone 上傳到**私有** Cloudflare R2（`daily/`；R2 lifecycle 保留 35 天；帶 `--s3-no-check-bucket`，讓只限單一 bucket 的 token 也能上傳）。age 私鑰只在創辦人的密碼管理器。~~ **已由 [ADR-0012](./0012-backup-passphrase.md) 取代**：創辦人只有 iPhone，改用「密碼」App 產生的備份密碼加密；舊檔由 workflow 依檔名時間清理（35 天、至少留 7 份）。
 - 絕不使用 `actions/upload-artifact`、絕不 commit dump。secrets 缺任何一個時跳過而非失敗。
-- 每季做一次**還原演練**：還原到另一個免費專案，用 SQL 核對列數（[DEVELOPMENT.md](../DEVELOPMENT.md) §9.4）。`supabase/tests` 需要本機模擬檔（`00_supabase_stubs.sql`，禁止在 Supabase 執行），不能拿來驗證還原。
+- 每季做一次**還原演練**：~~還原到另一個免費專案，用 SQL 核對列數~~ 改為在 GitHub Actions 自動還原到暫時資料庫、逐表核對列數（[ADR-0012](./0012-backup-passphrase.md)、[DEVELOPMENT.md](../DEVELOPMENT.md) §9.4）。`supabase/tests` 需要本機模擬檔（`00_supabase_stubs.sql`，禁止在 Supabase 執行），不能拿來驗證還原。
 - `pg_dump` 不含 Storage 檔案：P1 照片只有管理員上傳、量少；開始有照片後另加 R2 同步備份（待建置）。
 
 ### 8. 保活與監控
@@ -117,3 +117,4 @@ PostgREST 不能做空間過濾，前端也不得撈全表再過濾。只透過�
 ## 修訂紀錄
 
 - 2026-11-30：事實更正（不改決策）——CI 金鑰掃描範圍、備份 CLI 固定 3.4.0 與 rclone `--s3-no-check-bucket`；還原演練改用 SQL 核對列數（原寫法要跑 `supabase/tests`，在 Supabase 上做不到）。
+- 2026-12-02：§7 的加密方式與還原演練由 [ADR-0012](./0012-backup-passphrase.md) 取代（創辦人沒有電腦，age 私鑰產生不了也還原不了）。

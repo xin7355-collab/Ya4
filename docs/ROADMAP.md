@@ -117,8 +117,9 @@ flowchart LR
 - [ ] **連接 Supabase 專案**：建立專案（東京區）→ Supabase 帳號開 MFA → 套用全部 migration → 只載 seed 01、02（**03 示意資料禁止載入正式環境**）→ 填 `.env` 的 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY` → 以 SQL 授予創辦人 admin 角色
   - 驗收：App「我的」顯示「正式資料」；Security Advisor 的 RLS 未開、security definer view、search_path 可變三項皆為 0；anon 讀不到 `private` schema；counties = 22、districts = 368
   - 進度（2026-12-01）：✅ 東京區專案已建立（第一個建在孟買，已改建）；✅ 以 GitHub Actions 套用 15 支 migration＋種子 01、02（Session pooler 連線、不放存取權杖，[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)）；✅ 正式環境唯讀健康檢查通過：縣市 22、鄉鎮市區 368（臺中 29）、行政區界 390、參考資料已載入、示意資料 0、public 表全開 RLS、anon／authenticated 讀不到 `private`、`db advisors` 安全檢查（與 Security Advisor 同一套 SQL 規則）RLS／security definer view／search_path 皆為 0。尚未完成：Supabase 帳號開 MFA、App 填入 `EXPO_PUBLIC_*` 連上正式資料、授予創辦人 admin 角色；Auth 設定類提醒只在 Dashboard 看得到，需人工看一次
-- [ ] **備份啟用**：建私有 R2 bucket＋lifecycle（daily 保留 35 天）、產生 age 金鑰（私鑰只存密碼管理器）、設定 GitHub Actions secrets（共 7 項，其中 Session pooler 連線字串與資料庫密碼和部署共用）
-  - 驗收：手動觸發 `DB Backup` 成功，R2 出現加密檔；用私鑰解密可讀；Actions 頁面與 artifact 都沒有 dump
+- [ ] **備份啟用**：iPhone「密碼」App 產生備份密碼 → 建私有 R2 bucket `vendorlife-backup`＋只限該 bucket 的 R2 API 權杖 → GitHub Secrets 加 `BACKUP_PASSPHRASE`、`R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（資料庫連線兩項與部署共用；[ADR-0012](./adr/0012-backup-passphrase.md)、[DEVELOPMENT.md §9.3](./DEVELOPMENT.md#93-每日備份)）
+  - 驗收：手動觸發 `DB Backup`（`backup`）成功、R2 出現加密檔；接著 `restore-drill` 成功；Actions 頁面與 artifact 都沒有 dump
+  - 進度（2026-12-02）：備份腳本與 workflow 完成（加密改用備份密碼，取代原本要在電腦上產生的 age 私鑰）；`rehearsal` 在 GitHub 對正式資料庫實測通過（備份 63 張表 888 列，還原 `public`、`private` 28 張表 886 列逐表一致）；等創辦人設定 R2 與備份密碼
 - [ ] **保活排程**：Cloudflare Worker cron 每天 2 次呼叫唯讀 `healthcheck()`；（選用）UptimeRobot 監測同一端點當可用性告警（免費條款待確認）
   - 驗收：連續 7 天每天都有成功紀錄；專案未被暫停
 
@@ -317,7 +318,7 @@ flowchart LR
 | 每日（自動） | 03:17 加密備份到 R2；保活呼叫 2 次 | GitHub Actions／Cloudflare Worker |
 | 每週 | 處理待更新清單（攤費 30 天、招商 14 天到期）；確認最近一次備份成功 | 創辦人 |
 | 每月 | 檢查免費額度使用率；Security Advisor 三項為 0；若 repo 公開，確認排程未被 GitHub 停用（60 天無活動會停，待確認） | 創辦人＋Claude Code |
-| **每季** | **備份還原演練**：解密最新備份 → 還原到另一個免費測試專案 → 用 SQL 核對列數（[DEVELOPMENT.md §9.4](./DEVELOPMENT.md)；`supabase/tests` 需要本機 stub，不能在 Supabase 跑）→ 記錄耗時與問題 | Claude Code 協助 |
+| **每季** | **備份還原演練**：`DB Backup` 的 `restore-drill` 每季自動執行（從 R2 下載最新備份 → 解密 → 還原到暫時資料庫 → 逐表核對列數，[DEVELOPMENT.md §9.4](./DEVELOPMENT.md)）；只要確認那次執行是綠燈，紅燈就把紀錄給 Claude 看 | Claude Code 協助 |
 | **Expo SDK 發布後 2 週內** | 升級 SDK（`EXPO_OFFLINE=1 npx expo install --fix`）→ typecheck／test／web export → iPhone Expo Go 實測（App Store 版 Expo Go 只支援最新 SDK） | Claude Code |
 | **每年 11 月（P3 起）** | 產生下一年度活動預估場次；抽查中央氣象署曆象表；匯入下一年國定假日 | Claude Code＋創辦人 |
 | 每年 | Apple Developer、網域續約；檢視隱私權政策與內容政策 | 創辦人 |

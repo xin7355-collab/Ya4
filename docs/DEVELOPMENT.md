@@ -181,7 +181,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `EXPO_PUBLIC_SUPABASE_URL` | `.env`、Cloudflare Pages、EAS 環境變數 | 是 |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | 同上 | 是（anon／publishable key，安全靠 RLS） |
 | `GOOGLE_MAPS_ANDROID_API_KEY` | **只放 EAS 環境變數**（sensitive），由 [`app.config.ts`](../app.config.ts) 注入 | 會嵌在 Android App 內，但**不進 repo**；必須限制 package name＋SHA-1、只開 Maps SDK for Android（[ADR-0001](./adr/0001-map-stack.md) §4） |
-| `SUPABASE_DB_URL`、`SUPABASE_DB_PASSWORD`（部署與備份共用）、`SUPABASE_PROJECT_REF`（選填）、`AGE_RECIPIENT`、`R2_*` | GitHub Actions secrets（[supabase/README.md](../supabase/README.md) §2、[§9.3](#93-每日備份)）；**CI 不放 Supabase 存取權杖**（[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)） | 否 |
+| `SUPABASE_DB_URL`、`SUPABASE_DB_PASSWORD`（部署與備份共用）、`SUPABASE_PROJECT_REF`（選填）、`BACKUP_PASSPHRASE`、`R2_*` | GitHub Actions secrets（[supabase/README.md](../supabase/README.md) §2、[§9.3](#93-每日備份)）；**CI 不放 Supabase 存取權杖**（[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)） | 否 |
 | `SUPABASE_URL`、`SUPABASE_ANON_KEY` | Cloudflare Worker 變數（[§9.5](#95-保活cloudflare-worker)） | 是 |
 | `service_role`／`sb_secret_` key、資料庫密碼 | 只放 Supabase secrets（Edge Function）或 GitHub secrets | **絕不**進 App、`.env`、repo |
 
@@ -632,77 +632,63 @@ const { chromium, devices } = require('playwright');
 
 ### 9.3 每日備份
 
-[`.github/workflows/db-backup.yml`](../.github/workflows/db-backup.yml)：每天台灣時間 03:17，`supabase db dump` 三段（角色、結構、資料）→ **age 公鑰加密** → rclone 上傳**私有** Cloudflare R2 `daily/`。缺任何 secret 會「跳過」而不是失敗——**所以沒設好時不會有任何警告**。
-- Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；要升級時改版本號後先手動觸發一次確認成功。
-- rclone 帶 `--s3-no-check-bucket`：只限單一 bucket 的 R2 token 沒有「列出／建立 bucket」權限，不加會 403。
+[`.github/workflows/db-backup.yml`](../.github/workflows/db-backup.yml)，為什麼這樣設計見 [ADR-0012](./adr/0012-backup-passphrase.md)。三種模式：
 
-**GitHub → Settings → Secrets and variables → Actions，共 7 個（前 2 個與部署共用，設過就不用再設）：**
+| 模式 | 什麼時候 | 做什麼 |
+|---|---|---|
+| `backup` | 每天台灣時間 03:17 自動 | `supabase db dump` 三段（角色、結構、資料）＋ manifest → **用 `BACKUP_PASSPHRASE` 加密**（GnuPG AES-256）→ 試解確認 → 上傳**私有** R2 `vendorlife-backup/daily/` → 刪除 35 天前的舊檔（至少留 7 份） |
+| `rehearsal` | 手動 | 完整演練「dump → 加密 → 解密 → 還原到暫時資料庫 → 逐表核對」，**不上傳、不需要 R2**；改備份腳本或升級 CLI 後先跑這個 |
+| `restore-drill` | 每季自動（1、4、7、10 月 2 日 03:41），也可手動 | 從 R2 下載最新備份還原並逐表核對（[§9.4](#94-還原演練每季自動)） |
+
+- 缺 Secrets 時「跳過」而不是失敗——**所以沒設好時不會有紅燈**；設定後手動跑一次 `backup` 確認。
+- 明文 dump 只存在 runner 暫存目錄，腳本結束（成功或失敗）就刪除；**絕不**用 artifact、絕不 commit。紀錄只印檔名、大小、表數與列數。
+- Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；升級時改版本號後先手動跑一次 `rehearsal`。
+- dump 時 PostgreSQL 會警告 `venues`、`goods_categories` 有循環外鍵：正常。還原時以 `session_replication_role = replica` 匯入（官方步驟），已實測。
+
+**GitHub → Settings → Secrets and variables → Actions，共 6 個（前 2 個與部署共用，設過就不用再設）：**
 
 | Secret | 內容 |
 |---|---|
-| `SUPABASE_DB_URL` | Dashboard → Connect → **Session pooler** 連線字串；`[YOUR-PASSWORD]` 不用改（[`pooler-db-url.sh`](../scripts/supabase/pooler-db-url.sh) 會換成下一項）。GitHub runner 只有 IPv4，直連位址是 IPv6 連不上 |
+| `SUPABASE_DB_URL` | Dashboard → Connect → **Session pooler** 連線字串；`[YOUR-PASSWORD]` 不用改（[`pooler-db-url.sh`](../scripts/supabase/pooler-db-url.sh) 會換成下一項） |
 | `SUPABASE_DB_PASSWORD` | 資料庫密碼 |
-| `AGE_RECIPIENT` | age 公鑰（`age1` 開頭） |
-| `R2_ACCOUNT_ID` | Cloudflare 帳戶 ID |
-| `R2_ACCESS_KEY_ID` | R2 API token 的 Access Key ID |
-| `R2_SECRET_ACCESS_KEY` | R2 API token 的 Secret |
-| `R2_BUCKET` | bucket 名稱（例：`vendorlife-backup`） |
+| `BACKUP_PASSPHRASE` | 備份密碼：iPhone「密碼」App 產生的強密碼（至少 16 個字元）。**「密碼」App 裡一定要留一份**：GitHub 帳號出事時只有它能打開備份；兩份都遺失＝所有備份都打不開 |
+| `R2_ACCOUNT_ID` | Cloudflare 帳戶 ID（32 個英文數字；貼整串 R2 端點網址也可以） |
+| `R2_ACCESS_KEY_ID` | R2 API 權杖的 Access Key ID |
+| `R2_SECRET_ACCESS_KEY` | R2 API 權杖的 Secret Access Key（只顯示一次，直接貼進 GitHub Secrets） |
 
-**age 金鑰（只做一次，要在可信任的電腦上）**
-```bash
-age-keygen -o vendorlife-backup.key
-# 畫面顯示 Public key: age1…  → 貼到 AGE_RECIPIENT
-```
-- [ ] `vendorlife-backup.key` 全文存進密碼管理器（安全筆記）＋一份離線備份（例：紙本放保險箱）
-- [ ] 存好後刪除電腦上的檔案；**不放任何雲端硬碟、repo、聊天**
-- [ ] **不要請 Claude 代產生私鑰**（會留在對話紀錄與雲端容器）
-- 私鑰遺失＝所有備份都打不開。
-
-**Cloudflare R2（選單名稱待確認）**
-- [ ] 建 bucket（私有；**不要**開 Public access、`r2.dev` 網址）
-- [ ] Lifecycle rule：前綴 `daily/`，35 天後刪除
-- [ ] API token：權限 Object Read & Write，**只限這個 bucket**；Secret 只顯示一次，直接貼進 GitHub secrets
+**Cloudflare R2（一次性，手機可完成；選單名稱以實際畫面為準）**
+- [ ] 建 bucket，名稱一字不差：`vendorlife-backup`（私有；**不要**開 Public access、`r2.dev` 網址）
+- [ ] 建 R2 API 權杖：權限 **Object Read & Write**，只套用到 `vendorlife-backup`
+- [ ] 不用另設 lifecycle：35 天清理由 workflow 自己做（至少留 7 份）
+- 開通 R2 時可能被要求綁付款方式（官方寫免費額度不需信用卡，但有使用者回報會被要求）。免費額度每月 10 GB，目前每份備份約 0.4 MB。
 
 **驗收**
-- [ ] Actions → DB Backup → Run workflow，成功；R2 出現 `daily/vendorlife-…tar.gz.age`
-- [ ] 下載該檔，用私鑰解密成功（[§9.4](#94-還原演練每季) 第 1–2 步）
+- [ ] Actions → DB Backup → Run workflow 選 `backup` 成功；R2 出現 `daily/vendorlife-…tar.gz.gpg`
+- [ ] 接著選 `restore-drill` 成功（證明 R2 上的檔案解得開、還原得回來）
 - [ ] Actions 頁面、artifact 都沒有 dump
 - [ ] 每週看一次最近一次執行是否成功；公開 repo 60 天沒有活動，排程會被 GitHub 自動停用（待確認），每月檢查
 
 **限制**：`pg_dump` 不含 Storage 照片；有照片後另加 R2 同步備份（待建置，[ADR-0002](./adr/0002-backend-supabase.md) §7）。
 
-### 9.4 還原演練（每季）
+### 9.4 還原演練（每季，自動）
 
-目標：證明備份真的救得回來。**還原到 dev 專案或另建的空專案，絕不還原到正式專案**（除非真的災難復原）。
+目標：證明備份真的救得回來。由 `db-backup.yml` 的 `restore-drill` 模式每季自動執行（也可手動），全程在 GitHub runner 上完成，**不碰正式資料庫**：
 
-1. 從 R2 下載最新的 `daily/vendorlife-<時間>.tar.gz.age`。
-2. 解密解壓：
-   ```bash
-   age -d -i vendorlife-backup.key -o backup.tar.gz vendorlife-<時間>.tar.gz.age
-   mkdir restore && tar -xzf backup.tar.gz -C restore     # roles.sql、schema.sql、data.sql
-   ```
-3. 還原到**空的**目標專案（Supabase 官方 CLI 還原流程，參數待確認）：
-   ```bash
-   psql --single-transaction --variable ON_ERROR_STOP=1 \
-     --file restore/roles.sql \
-     --file restore/schema.sql \
-     --command 'SET session_replication_role = replica' \
-     --file restore/data.sql \
-     --dbname "$RESTORE_DB_URL"
-   ```
-4. 核對（與備份當時正式環境的數字比對）：
-   ```sql
-   select (select count(*) from public.counties) counties,       -- 22
-          (select count(*) from public.districts) districts,     -- 368
-          (select count(*) from public.venues) venues,
-          (select count(*) from public.stall_fee_plans) fee_plans;
-   select level, count(*) from private.admin_area_boundaries group by level;
-   select public.healthcheck();
-   ```
-   - `supabase/tests/` 是為本機模擬環境寫的（`00_supabase_stubs.sql` **禁止**在 Supabase 執行），演練時用上面的 SQL 核對。
-5. 在目標專案重做 [§9.1](#91-建立-supabase-專案一次性) 的設定項（Exposed schemas、MFA 等設定不在 dump 裡）。
-6. 記錄：日期、備份檔名、耗時、遇到的問題 → 回報並更新 [ROADMAP.md](./ROADMAP.md)。
-7. 刪除電腦上解密後的檔案（含個資）。
+1. 從 R2 下載最新的 `daily/vendorlife-<時間>.tar.gz.gpg`，用 `BACKUP_PASSPHRASE` 解密。
+2. 用 Supabase CLI 啟動暫時資料庫，只套用**備份當時已套用**的 migration（manifest 有記錄），所以之後新增 migration 也不影響舊備份的演練。
+3. 清空 `public`、`private`（migration 本身會寫入少量設定資料），以 `session_replication_role = replica` 匯入這兩個 schema 的資料。
+4. 逐表核對列數（manifest 的列數是從 dump 本身數的），全部一致才算通過；失敗時 GitHub 會寄通知信。
+
+- 只核對 `public`、`private`：`auth`、`storage` 的表由 Supabase 服務建立，演練環境的欄位版本可能和正式環境不同。
+- `supabase/tests/00_supabase_stubs.sql` 只給本機測試用，**禁止**在 Supabase 執行。
+- 2026-12-02 以 `rehearsal` 實測：備份 63 張表 888 列（PostgreSQL 17.12），還原 `public`、`private` 28 張表 886 列逐表一致。
+
+**真的出事時：還原到新專案**（Claude 協助，在雲端工作階段或有電腦時進行）
+1. 建新的 Supabase 專案（東京區），先照 [supabase/README.md](../supabase/README.md) §2 套用 migration（結構以 repo 為準）。
+2. 下載最新備份並解密：`bash scripts/backup/crypt.sh decrypt <檔案 | tar -xzf -`（需要 `BACKUP_PASSPHRASE`），得到 `roles.sql`、`schema.sql`、`data.sql`、`manifest.json`。
+3. 清空 `public`、`private` 後，以 `session_replication_role = replica` 匯入 `data.sql`。`auth`、`storage` 的欄位版本要先和新專案比對，不一致時先只匯入 `public`、`private`（`scripts/backup/copy-blocks.awk` 的 filter 模式）。
+4. 照 [§9.1](#91-建立-supabase-專案一次性) 重做 Dashboard 設定（Exposed schemas、MFA 等不在 dump 裡），再跑一次 Supabase Deploy 的 `dry-run`，看健康檢查。
+5. 刪除解密後的檔案（含個資）。
 
 ### 9.5 保活（Cloudflare Worker）
 
@@ -850,6 +836,7 @@ async function ping(env) {
 ### `npm run db:test` 連不上資料庫
 - 本機 PostGIS 沒啟動 → 用 [§6.4](#64-本機-postgis-測試) 的啟動指令；確認 `PGHOST`／`PGPORT` 指向**測試用**伺服器。
 
-### 備份上傳 R2 失敗（403／AccessDenied）
-- 確認 token 權限是該 bucket 的 Object Read & Write、6 個 secrets 名稱完全一致、`R2_BUCKET` 是正確的 bucket 名稱。
-- [`db-backup.yml`](../.github/workflows/db-backup.yml) 已帶 `--s3-no-check-bucket`（只限單一 bucket 的 token 不會因為檢查／建立 bucket 被拒）；仍 403 時多半是 token 綁錯 bucket 或已過期。
+### 備份上傳 R2 失敗
+- 紅燈標題會說是哪一種：「找不到 R2 bucket」＝bucket 名稱不是一字不差的 `vendorlife-backup`；「R2 金鑰不對」＝兩個金鑰貼錯或權杖已刪除；「R2 金鑰沒有權限」＝權杖不是 Object Read & Write，或沒有套用到 `vendorlife-backup`；「連不上 R2」＝`R2_ACCOUNT_ID` 貼錯或網路暫時不通（[`r2.sh`](../scripts/backup/r2.sh)）。
+- workflow 已設定 `no_check_bucket`（只限單一 bucket 的權杖不會因為檢查／建立 bucket 被拒）；仍 403 時多半是權杖綁錯 bucket 或已過期。
+- 「備份解不開」＝ `BACKUP_PASSPHRASE` 和建立備份時不同：對照「密碼」App 裡存的那一組。
