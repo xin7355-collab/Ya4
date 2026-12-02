@@ -1,6 +1,6 @@
 # ADR-0012：備份改用強密碼加密，還原演練在 GitHub Actions 自動跑
 
-- 狀態：已採用（R2 與備份密碼待創辦人設定；演練模式已在正式資料庫實測通過）
+- 狀態：已採用（2026-12-02 正式備份與從 R2 還原演練皆已通過）
 - 日期：2026-12-02
 - 取代：[ADR-0002](./0002-backend-supabase.md) §7 的「age 公鑰加密、私鑰只在創辦人的密碼管理器」與「每季手動還原到另一個免費專案」
 - 相關：[`.github/workflows/db-backup.yml`](../../.github/workflows/db-backup.yml)、[`scripts/backup/`](../../scripts/backup/)、[DEVELOPMENT.md](../DEVELOPMENT.md) §9.3、§9.4、[ADR-0011](./0011-ci-deploy-without-access-token.md)（資料庫連線方式）
@@ -47,7 +47,8 @@
 - 離線自我測試 [`backup-scripts.test.sh`](../../scripts/backup/backup-scripts.test.sh) 80 項（CI 每次跑），刻意改壞 5 處都會失敗。
 - 本機真資料庫完整演練：28 張表 886 列逐表一致；竄改紀錄、密碼錯都正確報錯。
 - GitHub 上 `rehearsal` 對正式資料庫：備份 63 張表 888 列（PostgreSQL 17.12，加密後 432 KB），還原 `public`、`private` 28 張表 886 列逐表一致（另外 2 列在 `storage`，不在演練範圍）。
-- 尚未驗證：R2 上傳、清理、下載（等創辦人設定 R2 與 `BACKUP_PASSPHRASE` 後跑 `backup` 與 `restore-drill`）。
+- 正式 `backup`：加密檔 442,150 位元組上傳 R2 `daily/`，上傳後確認存在且大小一致；`restore-drill`：從 R2 下載、用創辦人設定的 `BACKUP_PASSPHRASE` 解密，還原 28 張表 886 列逐表一致；兩次執行都沒有 artifact。
+- 「刪除 35 天前舊檔」只在離線測試驗證過（R2 上目前只有 1 份），第一次真的刪除會在 35 天後；屆時看一次 `backup` 的清理摘要。
 
 ## 何時重新檢討
 

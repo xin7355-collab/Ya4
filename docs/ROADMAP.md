@@ -117,9 +117,9 @@ flowchart LR
 - [ ] **連接 Supabase 專案**：建立專案（東京區）→ Supabase 帳號開 MFA → 套用全部 migration → 只載 seed 01、02（**03 示意資料禁止載入正式環境**）→ 填 `.env` 的 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY` → 以 SQL 授予創辦人 admin 角色
   - 驗收：App「我的」顯示「正式資料」；Security Advisor 的 RLS 未開、security definer view、search_path 可變三項皆為 0；anon 讀不到 `private` schema；counties = 22、districts = 368
   - 進度（2026-12-01）：✅ 東京區專案已建立（第一個建在孟買，已改建）；✅ 以 GitHub Actions 套用 15 支 migration＋種子 01、02（Session pooler 連線、不放存取權杖，[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)）；✅ 正式環境唯讀健康檢查通過：縣市 22、鄉鎮市區 368（臺中 29）、行政區界 390、參考資料已載入、示意資料 0、public 表全開 RLS、anon／authenticated 讀不到 `private`、`db advisors` 安全檢查（與 Security Advisor 同一套 SQL 規則）RLS／security definer view／search_path 皆為 0。尚未完成：Supabase 帳號開 MFA、App 填入 `EXPO_PUBLIC_*` 連上正式資料、授予創辦人 admin 角色；Auth 設定類提醒只在 Dashboard 看得到，需人工看一次
-- [ ] **備份啟用**：iPhone「密碼」App 產生備份密碼 → 建私有 R2 bucket `vendorlife-backup`＋只限該 bucket 的 R2 API 權杖 → GitHub Secrets 加 `BACKUP_PASSPHRASE`、`R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（資料庫連線兩項與部署共用；[ADR-0012](./adr/0012-backup-passphrase.md)、[DEVELOPMENT.md §9.3](./DEVELOPMENT.md#93-每日備份)）
+- [x] **備份啟用**：iPhone「密碼」App 產生備份密碼 → 建私有 R2 bucket `vendorlife-backup`＋只限該 bucket 的 R2 API 權杖 → GitHub Secrets 加 `BACKUP_PASSPHRASE`、`R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（資料庫連線兩項與部署共用；[ADR-0012](./adr/0012-backup-passphrase.md)、[DEVELOPMENT.md §9.3](./DEVELOPMENT.md#93-每日備份)）
   - 驗收：手動觸發 `DB Backup`（`backup`）成功、R2 出現加密檔；接著 `restore-drill` 成功；Actions 頁面與 artifact 都沒有 dump
-  - 進度（2026-12-02）：備份腳本與 workflow 完成（加密改用備份密碼，取代原本要在電腦上產生的 age 私鑰）；`rehearsal` 在 GitHub 對正式資料庫實測通過（備份 63 張表 888 列，還原 `public`、`private` 28 張表 886 列逐表一致）；等創辦人設定 R2 與備份密碼
+  - 驗收結果（2026-12-02）：✅ `backup` 成功——dump 63 張表 888 列（PostgreSQL 17.12）、加密後 442,150 位元組上傳 R2 `daily/`，上傳後確認存在且大小一致；✅ `restore-drill` 成功——從 R2 下載、用 `BACKUP_PASSPHRASE` 解密、還原 `public`、`private` 28 張表 886 列逐表一致；✅ 兩次執行的 artifact 數皆為 0，紀錄只有檔名、大小與筆數。過程中修正：R2 權杖原本選成唯讀（dump 前的權杖檢查已能分辨）；Ubuntu 套件庫的 rclone 1.60 與 R2 不相容，改用 runner 內建 AWS CLI（[ADR-0012](./adr/0012-backup-passphrase.md)）
 - [ ] **保活排程**：Cloudflare Worker cron 每天 2 次呼叫唯讀 `healthcheck()`；（選用）UptimeRobot 監測同一端點當可用性告警（免費條款待確認）
   - 驗收：連續 7 天每天都有成功紀錄；專案未被暫停
 
