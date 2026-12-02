@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 部署後健康檢查（唯讀）：核對正式資料庫的種子資料、權限設定，並跑 Supabase 的安全檢查。
+# 部署後健康檢查（唯讀）：核對正式資料庫的種子資料、權限設定、工作人員的兩步驟驗證，並跑 Supabase 的安全檢查。
 #
 # 為什麼：migration 是在本機 PostGIS（模擬 Supabase）測過的，正式環境的預設權限、擴充套件位置可能不同。
 # ROADMAP「連接 Supabase 專案」的驗收（縣市 22、鄉鎮市區 368、RLS、private schema、Security Advisor）
@@ -79,6 +79,28 @@ if [ "$(v anon_private)" = false ] && [ "$(v authenticated_private)" = false ]; 
   echo "✓ 匿名與一般登入者都讀不到 private schema"
 else
   bad "private schema 對外開放了" "anon 或 authenticated 對 private schema 有使用權限。$ask_claude"
+fi
+
+# 工作人員帳號（verify-remote-staff.sql，只回傳人數）：ADR-0004 規定管理員與審核員都要完成兩步驟驗證。
+# 沒完成的人沒有任何管理權限（不是安全漏洞），所以只亮黃燈、不算「不符」；讀不到時也只提醒，
+# 因為 auth schema 的權限由 Supabase 平台管理，不該讓它拖垮整個健康檢查。
+admins='' moderators='' staff='' with_totp=''
+if supabase db query --remote="$url" --read-only --agent no --output-format json -f "$here/verify-remote-staff.sql" \
+  >"$tmp/staff.json" 2>"$tmp/err"; then
+  sv() { jq -r ".[0].$1 | if type == \"string\" then tonumber else . end" "$tmp/staff.json" 2>/dev/null; }
+  admins="$(sv admins)" moderators="$(sv moderators)" staff="$(sv staff)" with_totp="$(sv staff_with_totp)"
+else
+  cat "$tmp/err"
+fi
+is_count() { [[ "$1" =~ ^[0-9]+$ ]]; }
+if ! { is_count "$admins" && is_count "$moderators" && is_count "$staff" && is_count "$with_totp"; }; then
+  echo "::warning title=沒辦法讀取工作人員帳號狀態::這一段的唯讀查詢沒有拿到預期的結果，其他檢查不受影響。$ask_claude"
+elif [ "$staff" -eq 0 ]; then
+  echo "::notice title=還沒有工作人員帳號::正式資料庫還沒有管理員，照 docs/DEVELOPMENT.md §9.2 指定第一位管理員。"
+elif [ "$with_totp" -ge "$staff" ]; then
+  echo "✓ 工作人員：管理員 $admins 位、審核員 $moderators 位，全部完成兩步驟驗證"
+else
+  echo "::warning title=有工作人員還沒完成兩步驟驗證::$((staff - with_totp)) 位（共 $staff 位）還沒完成，完成前沒有任何管理權限。請用該帳號在 iPhone 的 App 點「我的」→「管理員登入」，照畫面設定。"
 fi
 
 # Supabase 安全檢查：與 Dashboard 的 Security Advisor 同一套規則（CLI 直接用 SQL 檢查，不需要存取權杖）。

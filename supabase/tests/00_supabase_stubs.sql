@@ -5,7 +5,7 @@
 -- 模擬內容：
 --   - roles: anon / authenticated / service_role（Supabase API 以這些角色連線）
 --   - schema extensions（Supabase 將 PostGIS、pg_trgm 等擴充安裝在此）
---   - schema auth + auth.users + auth.uid() / auth.role() / auth.jwt()
+--   - schema auth + auth.users + auth.mfa_factors（簡化版）+ auth.uid() / auth.role() / auth.jwt()
 --     （以 request.jwt.claims 設定值模擬目前登入者）
 --   - schema storage + storage.buckets / storage.objects（簡化版）
 -- =====================================================================
@@ -38,6 +38,28 @@ create table if not exists auth.users (
   email_confirmed_at timestamptz,
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz not null default now()
+);
+
+-- 兩步驟驗證因子（簡化版，只有部署後健康檢查 scripts/supabase/verify-remote-staff.sql 用到的欄位）。
+-- 型別照 Supabase 用 enum：查詢若比對了不存在的值（例如寫成 'TOTP'），這裡會和正式環境一樣直接報錯。
+do $$
+begin
+  if pg_catalog.to_regtype('auth.factor_type') is null then
+    create type auth.factor_type as enum ('totp', 'webauthn', 'phone');
+  end if;
+  if pg_catalog.to_regtype('auth.factor_status') is null then
+    create type auth.factor_status as enum ('unverified', 'verified');
+  end if;
+end
+$$;
+
+create table if not exists auth.mfa_factors (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  factor_type auth.factor_type not null,
+  status auth.factor_status not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
 
 create or replace function auth.jwt() returns jsonb

@@ -143,8 +143,11 @@ check "沒有連線檔：說明要先準備連線" has "::error title=沒有資�
 mkdir -p "$tmp/vbin"
 cat >"$tmp/vbin/supabase" <<'EOF'
 #!/usr/bin/env bash
+# 健康檢查只能用唯讀查詢：任何 db query 少了 --read-only 就失敗，「全部通過」的測試就會抓到
+case " $* " in *" query "*) [[ " $* " == *" --read-only "* ]] || { echo "NOT READ-ONLY: $*"; exit 9; } ;; esac
 case " $* " in
   *" advisors "*) printf '%s\n' "$FAKE_ADV"; exit "${FAKE_ADV_CODE:-0}" ;;
+  *"verify-remote-staff.sql"*) printf '%s\n' "$FAKE_STAFF"; exit "${FAKE_STAFF_CODE:-0}" ;;
   *" -f "*) printf '%s\n' "$FAKE_ROWS"; exit "${FAKE_QUERY_CODE:-0}" ;;
   *) printf '%s\n' "$FAKE_DEPLOYED"; exit "${FAKE_QUERY_CODE:-0}" ;;
 esac
@@ -153,6 +156,8 @@ chmod +x "$tmp/vbin/supabase"
 
 GOOD_ROWS='[{"counties":22,"districts":368,"taichung":29,"boundaries":390,"freshness_policies":4,"goods_categories":24,"field_whitelist":44,"demo_venues":0,"tables_without_rls":0,"anon_private":false,"authenticated_private":false}]'
 NO_ADV='{"message":"db advisors","results":[],"target":{}}'
+GOOD_STAFF='[{"admins":1,"moderators":0,"staff":1,"staff_with_totp":1}]'
+staff_json=$GOOD_STAFF staff_code=0
 adv() { # adv <level> <name>…（成對）→ advisors 的 JSON
   local items=""
   while [ $# -gt 0 ]; do
@@ -166,9 +171,19 @@ rows_with() { # rows_with <jq 更新式> → 從 GOOD_ROWS 改一個欄位
 }
 verify() { # verify <rows> <advisors> [deployed] [查詢結束碼] [advisors 結束碼] [連線檔] → 結束碼存在 $code
   PATH="$tmp/vbin:$PATH" FAKE_ROWS="$1" FAKE_ADV="$2" FAKE_DEPLOYED="[{\"deployed\":${3:-true}}]" \
-    FAKE_QUERY_CODE="${4:-0}" FAKE_ADV_CODE="${5:-0}" \
+    FAKE_QUERY_CODE="${4:-0}" FAKE_ADV_CODE="${5:-0}" FAKE_STAFF="$staff_json" FAKE_STAFF_CODE="$staff_code" \
     bash "$here/verify-remote.sh" "${6:-$tmp/conn}" >"$tmp/stdout" 2>&1
   code=$?
+}
+verify_staff() { # verify_staff <工作人員查詢的 JSON> [查詢結束碼]：其他檢查都正常，只換工作人員那一段
+  staff_json="$1" staff_code="${2:-0}"
+  verify "$GOOD_ROWS" "$NO_ADV"
+  staff_json=$GOOD_STAFF staff_code=0
+}
+staff_warn() { # staff_warn <說明>：讀不到工作人員狀態時只亮黃燈，其他檢查照常、結束碼 0
+  check "$1：結束碼 0" [ "$code" -eq 0 ]
+  check "$1：黃燈" has "::warning title=沒辦法讀取工作人員帳號狀態::"
+  check "$1：其他檢查照常" has "健康檢查：全部通過"
 }
 expect_fail() { # expect_fail <說明> <預期錯誤標題> <verify 參數…>
   local name="$1" title="$2"
@@ -182,6 +197,7 @@ verify "$GOOD_ROWS" "$NO_ADV"
 check "健康檢查全過：結束碼 0" [ "$code" -eq 0 ]
 check "健康檢查全過：印出行政區數量" has "✓ 行政區：縣市 22、鄉鎮市區 368（臺中市 29 區）、行政區界 390 筆"
 check "健康檢查全過：結論" has "健康檢查：全部通過"
+check "健康檢查全過：工作人員全部完成兩步驟驗證" has "✓ 工作人員：管理員 1 位、審核員 0 位，全部完成兩步驟驗證"
 check "健康檢查全過：沒有錯誤也沒有提醒" lacks "::"
 
 verify "$GOOD_ROWS" "$NO_ADV" false
@@ -210,6 +226,34 @@ check "其他 WARN：黃燈列出名稱與次數" has "::warning title=Supabase 
 
 verify "$(rows_with '.demo_venues = 1 | .tables_without_rls = 1')" "$NO_ADV"
 check "多項不符：全部列出、最後統計" has "健康檢查：2 項不符"
+
+verify_staff '[{"admins":1,"moderators":0,"staff":1,"staff_with_totp":0}]'
+check "管理員還沒設兩步驟驗證：不擋（結束碼 0）" [ "$code" -eq 0 ]
+check "管理員還沒設兩步驟驗證：黃燈寫明人數" has "::warning title=有工作人員還沒完成兩步驟驗證::1 位（共 1 位）還沒完成"
+check "管理員還沒設兩步驟驗證：其他檢查照常" has "健康檢查：全部通過"
+check "管理員還沒設兩步驟驗證：不印完成" lacks "✓ 工作人員"
+
+verify_staff '[{"admins":2,"moderators":1,"staff":3,"staff_with_totp":2}]'
+check "三位工作人員一位沒設：黃燈寫明人數" has "1 位（共 3 位）還沒完成"
+
+verify_staff '[{"admins":0,"moderators":0,"staff":0,"staff_with_totp":0}]'
+check "還沒有工作人員：結束碼 0" [ "$code" -eq 0 ]
+check "還沒有工作人員：提示去指定第一位管理員" has "::notice title=還沒有工作人員帳號::"
+check "還沒有工作人員：沒有黃燈" lacks "::warning"
+
+verify_staff '[{"admins":"1","moderators":"1","staff":"1","staff_with_totp":"1"}]'
+check "工作人員人數以字串回傳也能判斷" has "✓ 工作人員：管理員 1 位、審核員 1 位，全部完成兩步驟驗證"
+
+verify_staff "$GOOD_STAFF" 1
+staff_warn "工作人員查詢失敗"
+verify_staff '[]'
+staff_warn "工作人員查詢沒有回傳任何列"
+verify_staff '[{"admins":1,"moderators":0,"staff":null,"staff_with_totp":1}]'
+staff_warn "工作人員人數是空值"
+verify_staff '[{"admins":1,"moderators":0,"staff":-1,"staff_with_totp":1}]'
+staff_warn "工作人員人數是負數"
+verify_staff 'Error: permission denied for table mfa_factors'
+staff_warn "工作人員查詢回傳看不懂的文字"
 
 # ---- grant-first-admin.sh：用假的 supabase／curl 指令餵各種結果 ----
 mkdir -p "$tmp/gbin"

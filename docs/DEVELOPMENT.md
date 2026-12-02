@@ -431,7 +431,7 @@ flowchart LR
 
 - `--include-seed` 只會執行 `supabase/config.toml` 列出的 01、02；**絕不可**把 03 示意資料加進清單（03 本身也需要 `app.allow_demo_seed=on` 才能載入）。
 - ⚠ **絕不**對正式專案執行 `supabase db reset`（會清空資料庫）。
-- 套用後 workflow 會自動跑唯讀健康檢查（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)），其中 Supabase 安全檢查的三項（RLS 未開、security definer view、search_path 可變）必須為 0，其他提醒只顯示黃燈。Auth 設定類的提醒（例如密碼外洩保護）只在 Dashboard → Advisors → Security 看得到，需要人工看一次。
+- 套用後 workflow 會自動跑唯讀健康檢查（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)），其中 Supabase 安全檢查的三項（RLS 未開、security definer view、search_path 可變）必須為 0，其他提醒只顯示黃燈；工作人員有人還沒完成兩步驟驗證時也只亮黃燈（沒完成的人沒有任何管理權限）。Auth 設定類的提醒（例如密碼外洩保護）只在 Dashboard → Advisors → Security 看得到，需要人工看一次。
 
 ### 6.3 新增 migration 檢查清單
 
@@ -643,7 +643,7 @@ const { chromium, devices } = require('playwright');
    - 只在「公開註冊已關閉、資料庫剛好一個 Email 已驗證的帳號、還沒有管理員」時寫入 `private.user_roles`（`granted_by` 為空）並留一筆 `audit_log`；條件與寫入在同一個交易，先取 advisory lock（[`grant-first-admin.sql`](../scripts/supabase/grant-first-admin.sql)，SQL 測試 85）。
    - 紀錄只印管理員人數與帳號建立時間（台灣時間），讓你核對是不是自己剛建立的那個；不印 Email 或使用者 ID（公開 repo 的紀錄人人看得到）。
    - 已經有管理員時不重複指定（綠燈）；其他情況紅燈並寫明下一步（還沒有帳號、Email 未驗證、帳號不只一個、還開著公開註冊）。
-4. App（iPhone 的 Expo Go，§2.4）→「我的」→ 底部「管理員登入」：第一次登入會帶你註冊 TOTP（加進 iPhone「密碼」App），之後每次登入輸入 6 位數驗證碼（`aal2`）。Dashboard 不能代註冊 TOTP。**admin 與 moderator 都必須註冊**，aal1 時沒有任何管理或審核權限。
+4. App（iPhone 的 Expo Go，§2.4）→「我的」→ 底部「管理員登入」：第一次登入會帶你註冊 TOTP（加進 iPhone「密碼」App），之後每次登入輸入 6 位數驗證碼（`aal2`）。Dashboard 不能代註冊 TOTP。**admin 與 moderator 都必須註冊**，aal1 時沒有任何管理或審核權限。完成後跑一次 Supabase Deploy 的 `dry-run`，健康檢查會顯示「全部完成兩步驟驗證」（只印人數）。
 5. `private.app_settings.admin_require_mfa` 保持 `true`（名稱沿用，適用全部工作人員）。
 
 之後加審核員（P1b）不用這個模式：由 Claude 協助以 SQL 指定並記錄授予者（[supabase/README.md](../supabase/README.md) §4）。角色只看 `private.user_roles`，**絕不**讀 `user_metadata`。
