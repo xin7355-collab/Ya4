@@ -87,6 +87,24 @@ case "$cmd" in
         # 再試一次並只擷取回應裡的 <Code>／<Message>（--dump 也會印請求標頭，這裡全部丟掉，不會印出金鑰）
         { printf 'ok\n' | rclone rcat "$probe" --retries 1 --low-level-retries 1 --dump responses 2>&1 || true; } |
           grep -oE '<Code>[^<]*</Code>|<Message>[^<]*</Message>' | sort -u | sed 's/^/R2 回應：/' >&2 || true
+        # 暫時診斷（找到原因後移除）：只印請求方法、路徑與狀態碼，不印標頭（不含 Host、Authorization）
+        { printf 'ok\n' | rclone rcat "$probe" --retries 1 --low-level-retries 1 -vv --dump headers 2>&1 || true; } |
+          grep -oE '(GET|PUT|HEAD|POST|DELETE) /[^ ]* HTTP/1\.1|HTTP/[0-9.]+ [0-9]{3} [A-Za-z ]+' | sed 's/^/診斷 rclone：/' >&2 || true
+        # 暫時診斷：同一把權杖改用 runner 內建的 AWS CLI 寫入（照 Cloudflare 文件關掉預設的 checksum 標頭）
+        diag_key="checks/aws-check-$(date -u +%Y%m%dT%H%M%SZ)"
+        printf 'ok\n' >"$log.body"
+        aws --version >&2 || true
+        if AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto \
+          AWS_REQUEST_CHECKSUM_CALCULATION=when_required AWS_RESPONSE_CHECKSUM_VALIDATION=when_required \
+          AWS_EC2_METADATA_DISABLED=true AWS_PAGER='' \
+          aws --endpoint-url "$endpoint" s3api put-object --bucket "$bucket" --key "$diag_key" --body "$log.body" >/dev/null 2>"$log.aws"; then
+          echo "診斷 AWS CLI：寫入成功" >&2
+          AWS_ACCESS_KEY_ID="$R2_ACCESS_KEY_ID" AWS_SECRET_ACCESS_KEY="$R2_SECRET_ACCESS_KEY" AWS_DEFAULT_REGION=auto AWS_EC2_METADATA_DISABLED=true AWS_PAGER='' \
+            aws --endpoint-url "$endpoint" s3api delete-object --bucket "$bucket" --key "$diag_key" >/dev/null 2>&1 &&
+            echo "診斷 AWS CLI：刪除成功" >&2 || echo "診斷 AWS CLI：刪除失敗" >&2
+        else
+          sed 's/^/診斷 AWS CLI：/' "$log.aws" | grep -v 'r2.cloudflarestorage.com' >&2 || true
+        fi
         explain
       else
         explain
