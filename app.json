@@ -6,6 +6,9 @@
     "runtimeVersion": {
       "policy": "appVersion"
     },
+    "updates": {
+      "url": "https://u.expo.dev/19fc2993-a31c-4888-b96f-d936b9fb1092"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "vendorlife",
@@ -64,6 +67,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "19fc2993-a31c-4888-b96f-d936b9fb1092"
+      }
     }
   }
 }

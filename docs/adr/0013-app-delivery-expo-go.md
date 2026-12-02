@@ -58,9 +58,10 @@
 - [x] 離線測試：公開金鑰閘門 28 項（[`public-env.test.sh`](../../scripts/app/public-env.test.sh)，CI 每次跑；故意改成放行 secret key 會被抓到）。
 - [x] 本機 `npx expo export --platform ios`：Hermes 打包 6.0 MB；有設定公開值時，打包裡有正式網址與公開金鑰。
 - [x] 管理員登入：Jest 單元測試（流程判斷、TOTP 驗證碼正規化、錯誤訊息、加密儲存、登出清除）、Playwright（網頁沒有入口），以及 iPhone 13／SE 寬度截圖。
-- [ ] `app-preview` 的 `init` 與 `update` 在 GitHub 上跑通，取得 Expo Go 連結。
+- [x] `app-preview` 的 `init` 在 GitHub 上跑通（2026-12-03）：建立 EAS 專案，專案 ID 寫進 `app.json`（`extra.eas.projectId`、`updates.url`；不寫 `owner`，EAS CLI 原始碼註明 SDK 53 起不需要）。
+- [ ] `app-preview` 的 `update` 在 GitHub 上跑通，取得 Expo Go 連結。
 - [ ] iPhone 的 Expo Go 打開推送的版本，「我的」顯示「正式資料」。
-- [ ] 創辦人實機完成「Email＋密碼 → 註冊 TOTP → 登入後看到管理模式」。
+- [ ] 創辦人實機完成「Email＋密碼 → 註冊 TOTP → 登入後看到管理模式」（管理員角色已於 2026-12-03 用 `grant-first-admin` 指定）。
 
 ## 何時重新檢討
 

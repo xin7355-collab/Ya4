@@ -138,10 +138,10 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 不需要電腦（[ADR-0013](./adr/0013-app-delivery-expo-go.md)）：GitHub Actions 把 App 打包後推到 EAS Update，iPhone 的 Expo Go 直接打開（Apple 地圖、定位、管理員登入、正式資料）。
 
 **一次性設定**
-- [ ] expo.dev 註冊免費帳號 → Account settings → Access tokens 建立權杖 → GitHub Secret `EXPO_TOKEN`
-- [ ] Supabase 的 Publishable key（Project Settings → API Keys，`sb_publishable_` 開頭）→ GitHub Secret `EXPO_PUBLIC_SUPABASE_ANON_KEY`；網址由 `SUPABASE_PROJECT_REF` 組出。**貼成 Secret key 會被擋下、整個打包停止**（[`public-env.sh`](../scripts/app/public-env.sh)）
-- [ ] iPhone 從 App Store 安裝 Expo Go，**登入同一個 Expo 帳號**（iOS 版 Expo Go 只能打開自己帳號的專案）
-- [ ] Claude 執行 `App Preview (Expo Go)` 的 `mode = init`，把印出的專案 ID 寫進 `app.json`（`extra.eas.projectId`、`updates.url`、`owner`）
+- [x] expo.dev 註冊免費帳號 → Account settings → Access tokens 建立權杖 → GitHub Secret `EXPO_TOKEN`（2026-12-03 完成）
+- [x] Supabase 的 Publishable key（Project Settings → API Keys，`sb_publishable_` 開頭）→ GitHub Secret `EXPO_PUBLIC_SUPABASE_ANON_KEY`（2026-12-03 完成）；網址由 `SUPABASE_PROJECT_REF` 組出。**貼成 Secret key 會被擋下、整個打包停止**（[`public-env.sh`](../scripts/app/public-env.sh)）
+- [x] iPhone 從 App Store 安裝 Expo Go，**登入同一個 Expo 帳號**（iOS 版 Expo Go 只能打開自己帳號的專案）（2026-12-03 完成）
+- [x] Claude 執行 `App Preview (Expo Go)` 的 `mode = init`，把印出的專案 ID 寫進 `app.json`（`extra.eas.projectId`、`updates.url`；SDK 53 起不需要 `owner`，所以不把 Expo 帳號名稱放進公開 repo）（2026-12-03 完成）
 
 **之後**：預設分支 push 且 CI 全部通過 → 自動推送；執行摘要裡有 Expo Go 連結（用 Safari 打開，選「用 Expo Go 開啟」）。
 
@@ -626,7 +626,7 @@ const { chromium, devices } = require('playwright');
 - [ ] 資料庫密碼用密碼管理器產生並保存（不寫進 repo、聊天、截圖）
 - [ ] Data API → Exposed schemas：只有 `public`（與預設的 `graphql_public`），**不含 `private`**
 - [ ] Authentication → MFA：TOTP 啟用
-- [ ] **P1 關閉「允許新使用者註冊」**（Authentication → Sign In / Providers →「Allow new users to sign up」）：P1 只有工作人員需要帳號（Dashboard → Add user）；指定第一位管理員時會檢查（§9.2）；P1b 開 Sign in with Apple 前再評估
+- [x] **P1 關閉「允許新使用者註冊」**（2026-12-03 完成；指定第一位管理員時已自動確認）（Authentication → Sign In / Providers →「Allow new users to sign up」）：P1 只有工作人員需要帳號（Dashboard → Add user）；指定第一位管理員時會檢查（§9.2）；P1b 開 Sign in with Apple 前再評估
 - [ ] `supabase db push` 套用全部 migration（[§6.2](#62-把-migration-套用到-supabase)）
 - [ ] **只載 seed 01 → 02**；`03_demo_taichung.sql` 只可進 dev 專案，而且要明確帶旗標：`PGOPTIONS="-c app.allow_demo_seed=on" psql "$DEV_DB_URL" -v ON_ERROR_STOP=1 -f supabase/seed/03_demo_taichung.sql`（沒帶旗標會被拒絕；正式環境永遠不要帶）
 - [ ] 驗證：counties 22、districts 368、臺中 29；`select has_schema_privilege('anon', 'private', 'usage');` 為 false；正式環境 `select count(*) from venues where is_demo;` 為 0
