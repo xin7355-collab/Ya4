@@ -1,0 +1,276 @@
+#!/usr/bin/env bash
+# 備份腳本的離線自我測試：不連網路、不需要 Supabase、Docker 或 R2。
+# 涵蓋 copy-blocks.awk（計數、過濾）、prune-plan.sh、r2-endpoint.sh、crypt.sh、compare-counts.sh、
+# make-backup.sh（用假的 supabase 指令）。restore-drill.sh 需要 Docker，由 GitHub 上的備份演練驗證。
+# 執行：bash scripts/backup/backup-scripts.test.sh（CI 的 app job 也會跑）
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+passed=0
+failed=0
+check() { # check <說明> <條件成立時為 0 的指令…>
+  local name="$1"
+  shift
+  if "$@"; then passed=$((passed + 1)); else
+    failed=$((failed + 1))
+    echo "✗ $name"
+    sed 's/^/    | /' "$tmp/out" 2>/dev/null | head -20
+  fi
+}
+has() { grep -qF -- "$1" "$tmp/out"; }
+lacks() { ! grep -qF -- "$1" "$tmp/out"; }
+same() { [ "$(cat "$tmp/out")" = "$1" ]; }
+
+# ---- copy-blocks.awk ----
+# 仿 pg_dump --data-only --use-copy --quote-all-identifier 的輸出；資料列以 tab 分欄
+cat >"$tmp/data.sql" <<'EOF'
+SET session_replication_role = replica;
+SET statement_timeout = 0;
+SELECT pg_catalog.set_config('search_path', '', false);
+
+--
+-- Data for Name: users; Type: TABLE DATA; Schema: auth; Owner: supabase_auth_admin
+--
+
+COPY "auth"."users" ("instance_id", "id", "email") FROM stdin;
+\N	11111111-1111-1111-1111-111111111111	someone@example.com
+\.
+
+COPY "public"."counties" ("code", "name") FROM stdin;
+63000	臺北市
+64000	高雄市
+66000	臺中市
+\.
+
+COPY "private"."app_settings" ("key", "value") FROM stdin;
+note	反斜線跳脫：x\\.
+empty
+\.
+
+COPY "storage"."objects" ("id", "name") FROM stdin;
+\.
+
+SELECT pg_catalog.setval('"auth"."refresh_tokens_id_seq"', 1, false);
+SELECT pg_catalog.setval('"public"."venue_seq"', 42, true);
+RESET ALL;
+EOF
+
+awk -v mode=count -f "$here/copy-blocks.awk" "$tmp/data.sql" >"$tmp/out" 2>&1
+check "計數：每張表一行、空表為 0、跳脫的反斜線不算結尾" same "$(printf 'auth.users\t1\npublic.counties\t3\nprivate.app_settings\t2\nstorage.objects\t0')"
+
+awk -v mode=filter -v keep=public,private -f "$here/copy-blocks.awk" "$tmp/data.sql" >"$tmp/out" 2>&1
+check "過濾：保留 public 的 COPY" has 'COPY "public"."counties"'
+check "過濾：保留 private 的 COPY 與資料" has '反斜線跳脫：x\\.'
+check "過濾：拿掉 auth 的 COPY" lacks '"auth"."users"'
+check "過濾：拿掉 auth 的資料列" lacks 'someone@example.com'
+check "過濾：拿掉 storage 的 COPY" lacks '"storage"."objects"'
+check "過濾：拿掉 auth 的序號" lacks 'refresh_tokens_id_seq'
+check "過濾：保留 public 的序號" has 'venue_seq'
+check "過濾：其他 SQL 原樣保留" has 'SET session_replication_role = replica;'
+check "過濾：結尾的 RESET ALL 保留" has 'RESET ALL;'
+check "過濾：區塊結尾數量正確（public、private 各一）" [ "$(grep -cx '\\\.' "$tmp/out")" -eq 2 ]
+
+head -n 16 "$tmp/data.sql" >"$tmp/cut.sql" # 停在 counties 區塊中間
+awk -v mode=count -f "$here/copy-blocks.awk" "$tmp/cut.sql" >"$tmp/out" 2>&1
+code=$?
+check "dump 被截斷：結束碼 2" [ "$code" -eq 2 ]
+check "dump 被截斷：說明哪張表不完整" has "public.counties"
+
+# ---- prune-plan.sh ----
+now="$(date -u -d '2026-12-02 03:00:00' +%s)"
+names_for() { # names_for <從幾天前> <到幾天前>：每天一份
+  local d
+  for d in $(seq "$1" "$2"); do date -u -d "@$((now - d * 86400))" +'vendorlife-%Y%m%dT%H%M%SZ.tar.gz.gpg'; done
+}
+names_for 0 49 | bash "$here/prune-plan.sh" "$now" >"$tmp/out" 2>&1
+check "保留 35 天：50 份刪 14 份（第 36～49 天）" [ "$(wc -l <"$tmp/out")" -eq 14 ]
+check "剛好 35 天的那份保留" lacks "$(names_for 35 35)"
+check "36 天的那份刪除" has "$(names_for 36 36)"
+names_for 100 104 | bash "$here/prune-plan.sh" "$now" >"$tmp/out" 2>&1
+check "全部很舊但只有 5 份：一份都不刪（至少留 7 份）" [ ! -s "$tmp/out" ]
+names_for 100 109 | bash "$here/prune-plan.sh" "$now" >"$tmp/out" 2>&1
+check "全部很舊、共 10 份：只刪最舊的 3 份" [ "$(wc -l <"$tmp/out")" -eq 3 ]
+check "全部很舊、共 10 份：最新的不刪" lacks "$(names_for 100 100)"
+{ names_for 40 60; printf '%s\n' notes.txt vendorlife-20200101T000000Z.tar.gz.age vendorlife-bad.tar.gz.gpg; } |
+  bash "$here/prune-plan.sh" "$now" >"$tmp/out" 2>&1
+check "不認得的檔名一律不碰" lacks "notes.txt"
+check "舊格式（.age）不碰" lacks ".age"
+printf '' | bash "$here/prune-plan.sh" "$now" >"$tmp/out" 2>&1
+code=$?
+check "沒有任何檔案：結束碼 0、不輸出" [ "$code" -eq 0 ] && [ ! -s "$tmp/out" ]
+bash "$here/prune-plan.sh" abc </dev/null >"$tmp/out" 2>&1
+code=$?
+check "參數不是數字：結束碼 2" [ "$code" -eq 2 ]
+
+# ---- r2-endpoint.sh ----
+ID=0123456789abcdef0123456789abcdef
+endpoint() {
+  R2_ACCOUNT_ID="$1" bash "$here/r2-endpoint.sh" >"$tmp/out" 2>&1
+  code=$?
+}
+endpoint "$ID"
+check "帳戶 ID → 端點" same "https://$ID.r2.cloudflarestorage.com"
+endpoint "${ID^^}"
+check "大寫帳戶 ID → 轉小寫" same "https://$ID.r2.cloudflarestorage.com"
+endpoint "https://$ID.r2.cloudflarestorage.com/vendorlife-backup"
+check "貼整串端點（含 bucket 路徑）→ 只取主機" same "https://$ID.r2.cloudflarestorage.com"
+endpoint "$ID.eu.r2.cloudflarestorage.com"
+check "歐盟管轄區端點保留" same "https://$ID.eu.r2.cloudflarestorage.com"
+endpoint "https://dash.cloudflare.com/$ID/r2"
+check "貼成 dashboard 網址：擋下" [ "$code" -eq 1 ]
+check "貼成 dashboard 網址：說明要貼什麼" has "::error title=R2_ACCOUNT_ID 格式不對::"
+endpoint ""
+check "空白：擋下" [ "$code" -eq 1 ]
+
+# ---- crypt.sh ----
+printf '機密內容 secret-content 123\n' >"$tmp/plain.txt"
+BACKUP_PASSPHRASE='correct horse battery staple 99' bash "$here/crypt.sh" encrypt <"$tmp/plain.txt" >"$tmp/cipher" 2>"$tmp/out"
+check "加密成功" [ -s "$tmp/cipher" ]
+check "密文裡看不到明文" bash -c "! grep -q secret-content '$tmp/cipher'"
+BACKUP_PASSPHRASE='correct horse battery staple 99' bash "$here/crypt.sh" decrypt <"$tmp/cipher" >"$tmp/back.txt" 2>"$tmp/out"
+check "同一組密碼解得回原文" cmp -s "$tmp/plain.txt" "$tmp/back.txt"
+BACKUP_PASSPHRASE='wrong passphrase 0000000' bash "$here/crypt.sh" decrypt <"$tmp/cipher" >"$tmp/back.txt" 2>"$tmp/out"
+code=$?
+check "密碼錯：結束碼 1" [ "$code" -eq 1 ]
+check "密碼錯：說明要對照密碼 App" has "::error title=備份解不開::"
+check "密碼錯：沒有吐出內容" [ ! -s "$tmp/back.txt" ]
+BACKUP_PASSPHRASE= bash "$here/crypt.sh" encrypt <"$tmp/plain.txt" >"$tmp/cipher2" 2>"$tmp/out"
+code=$?
+check "沒有密碼：結束碼 1" [ "$code" -eq 1 ]
+check "沒有密碼：說明缺少" has "::error title=缺少備份密碼::"
+
+# ---- compare-counts.sh ----
+printf 'public.a\t3\nprivate.b\t0\n' >"$tmp/want.tsv"
+printf 'private.b\t0\npublic.a\t3\n' >"$tmp/got.tsv"
+bash "$here/compare-counts.sh" "$tmp/want.tsv" "$tmp/got.tsv" >"$tmp/out" 2>&1
+code=$?
+check "列數一致：結束碼 0" [ "$code" -eq 0 ]
+check "列數一致：摘要" has "✓ 2 張表、共 3 列，和備份紀錄完全一致"
+printf 'public.a\t2\npublic.c\t1\n' >"$tmp/got.tsv"
+bash "$here/compare-counts.sh" "$tmp/want.tsv" "$tmp/got.tsv" >"$tmp/out" 2>&1
+code=$?
+check "有差異：結束碼 1" [ "$code" -eq 1 ]
+check "有差異：列數不同" has "列數不同：public.a（備份 3、還原後 2）"
+check "有差異：少了表" has "還原後少了這張表：private.b"
+check "有差異：多了表" has "還原後多了備份裡沒有的表：public.c"
+check "有差異：總數" has "共 3 項不一致"
+
+# ---- make-backup.sh（假的 supabase：dump 寫出假檔、query 回版本資訊）----
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/supabase" <<'EOF'
+#!/usr/bin/env bash
+args=" $* "
+out=""
+prev=""
+for a in "$@"; do [ "$prev" = "-f" ] && out="$a"; prev="$a"; done
+if [[ "$args" == *" db dump "* ]]; then
+  if [[ "$args" == *" --role-only "* ]]; then printf -- '-- roles\n' >"$out"
+  elif [[ "$args" == *" --data-only "* ]]; then cp "$FAKE_DATA" "$out"
+  else printf 'CREATE TABLE IF NOT EXISTS "public"."counties" ("code" text);\n' >"$out"
+  fi
+elif [[ "$args" == *" db query "* ]]; then printf '%s\n' "$FAKE_META"
+else
+  echo "假的 supabase 不認得：$*" >&2
+  exit 9
+fi
+EOF
+chmod +x "$tmp/bin/supabase"
+printf 'postgresql://postgres.abcdefghijklmnopqrst:pw@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres' >"$tmp/conn"
+META='[{"server_version":"17.4","extensions":"[{\"name\":\"postgis\",\"schema\":\"extensions\"}]","migrations":["20261130000001","20261201000003"]}]'
+backup() { # backup <資料檔> → 結束碼存在 $code
+  rm -f "$tmp/backup.gpg"
+  PATH="$tmp/bin:$PATH" FAKE_DATA="$1" FAKE_META="$META" TMPDIR="$tmp/work" BACKUP_PASSPHRASE='correct horse battery staple 99' \
+    bash "$here/make-backup.sh" "$tmp/conn" "$tmp/backup.gpg" >"$tmp/out" 2>&1
+  code=$?
+}
+mkdir -p "$tmp/work"
+backup "$tmp/data.sql"
+check "產生備份：成功" [ "$code" -eq 0 ]
+check "產生備份：摘要只有數量" has "資料表 4 張、共 6 列，migration 2 支，PostgreSQL 17.4"
+check "產生備份：畫面沒有資料內容" lacks "someone@example.com"
+check "產生備份：明文暫存檔已刪除" [ -z "$(ls -A "$tmp/work")" ]
+mkdir -p "$tmp/x"
+BACKUP_PASSPHRASE='correct horse battery staple 99' bash "$here/crypt.sh" decrypt <"$tmp/backup.gpg" | tar -C "$tmp/x" -xzf -
+check "產生備份：解得開且有四個檔" [ "$(ls "$tmp/x" | sort | paste -sd ' ' -)" = "data.sql manifest.json roles.sql schema.sql" ]
+jq -c '{v: .server_version, e: .extensions, m: .migrations, t: .tables}' "$tmp/x/manifest.json" >"$tmp/out"
+check "manifest：版本、擴充套件、migration、逐表列數" same '{"v":"17.4","e":[{"name":"postgis","schema":"extensions"}],"m":["20261130000001","20261201000003"],"t":{"auth.users":1,"public.counties":3,"private.app_settings":2,"storage.objects":0}}'
+
+grep -v '^6[346]000' "$tmp/data.sql" >"$tmp/nocounties.sql"
+backup "$tmp/nocounties.sql"
+check "縣市表是空的：擋下" [ "$code" -eq 1 ]
+check "縣市表是空的：說明內容不完整" has "::error title=備份內容不完整::"
+check "縣市表是空的：不產生備份檔" [ ! -e "$tmp/backup.gpg" ]
+check "縣市表是空的：明文暫存檔也刪除" [ -z "$(ls -A "$tmp/work")" ]
+
+# ---- r2.sh（假的 rclone：用一個檔案模擬 R2 上的 daily/ 清單）----
+mkdir -p "$tmp/rbin"
+cat >"$tmp/rbin/rclone" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$FAKE_ARGS"
+printf '%s\n' "$RCLONE_CONFIG_R2_ENDPOINT" >"$FAKE_ENDPOINT"
+if [ -n "${FAKE_ERR:-}" ]; then echo "ERROR : $FAKE_ERR" >&2; exit 1; fi
+case "$1" in
+  lsf) cat "$FAKE_STATE" ;;
+  copyto)
+    if [[ "$3" == r2:* ]]; then [ -n "${FAKE_LOSE:-}" ] || basename "$3" >>"$FAKE_STATE"
+    else echo "downloaded $(basename "$2")" >"$3"; fi ;;
+  deletefile) grep -vxF "$(basename "$2")" "$FAKE_STATE" >"$FAKE_STATE.new" || true; mv "$FAKE_STATE.new" "$FAKE_STATE" ;;
+esac
+EOF
+chmod +x "$tmp/rbin/rclone"
+R2_SECRET='super-secret-r2-key-value'
+r2() { # r2 <r2.sh 參數…> → 結束碼存在 $code；標準輸出與錯誤都收進 $tmp/out
+  PATH="$tmp/rbin:$PATH" FAKE_ARGS="$tmp/rargs" FAKE_STATE="$tmp/state" FAKE_ENDPOINT="$tmp/endpoint" \
+    R2_ACCOUNT_ID="${R2_ID_UNDER_TEST:-$ID}" R2_ACCESS_KEY_ID=key-id R2_SECRET_ACCESS_KEY="$R2_SECRET" R2_BUCKET=vendorlife-backup \
+    bash "$here/r2.sh" "$@" >"$tmp/out" 2>&1
+  code=$?
+}
+: >"$tmp/state"
+: >"$tmp/rargs"
+printf 'x' >"$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
+r2 upload "$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
+check "上傳：成功" [ "$code" -eq 0 ]
+check "上傳：確認後才回報" has "✓ 已上傳到 R2：daily/vendorlife-20261202T031700Z.tar.gz.gpg"
+check "上傳：目的地是 bucket 的 daily/" grep -qF "copyto $tmp/vendorlife-20261202T031700Z.tar.gz.gpg r2:vendorlife-backup/daily/vendorlife-20261202T031700Z.tar.gz.gpg" "$tmp/rargs"
+check "上傳：金鑰不在指令參數裡" bash -c "! grep -qF '$R2_SECRET' '$tmp/rargs'"
+check "上傳：端點由帳戶 ID 組成" [ "$(cat "$tmp/endpoint")" = "https://$ID.r2.cloudflarestorage.com" ]
+: >"$tmp/state"
+FAKE_LOSE=1 r2 upload "$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
+check "上傳後清單裡沒有：擋下" [ "$code" -eq 1 ]
+check "上傳後清單裡沒有：說明" has "::error title=上傳後找不到備份::"
+
+names_for 0 49 >"$tmp/state"
+r2 prune
+check "清理：成功" [ "$code" -eq 0 ]
+check "清理：摘要" has "✓ R2 上原有 50 份備份，刪除 14 份超過 35 天的舊檔，剩 36 份"
+check "清理：真的刪掉了" [ "$(wc -l <"$tmp/state")" -eq 36 ]
+: >"$tmp/state"
+r2 prune
+check "清理：沒有任何備份也不出錯" has "✓ R2 上原有 0 份備份，刪除 0 份超過 35 天的舊檔，剩 0 份"
+
+{ names_for 3 5; printf '%s\n' notes.txt vendorlife-29991231T000000Z.tar.gz.age; } >"$tmp/state"
+r2 latest "$tmp/latest.gpg"
+check "下載最新：成功" [ "$code" -eq 0 ]
+check "下載最新：挑的是最新一份（忽略不認得的檔名）" [ "$(cat "$tmp/latest.gpg")" = "downloaded $(names_for 3 3)" ]
+: >"$tmp/state"
+r2 latest "$tmp/latest.gpg"
+check "R2 還沒有備份：擋下" [ "$code" -eq 1 ]
+check "R2 還沒有備份：說明先跑 backup" has "::error title=R2 裡還沒有備份::"
+
+expect_r2_error() { # expect_r2_error <rclone 錯誤> <預期標題>
+  FAKE_ERR="$1" r2 prune
+  check "rclone 回「$1」：結束碼 1" [ "$code" -eq 1 ]
+  check "rclone 回「$1」：翻成「$2」" has "::error title=$2::"
+}
+expect_r2_error "NoSuchBucket: The specified bucket does not exist" "找不到 R2 bucket"
+expect_r2_error "InvalidAccessKeyId: The AWS Access Key Id you provided does not exist" "R2 金鑰不對"
+expect_r2_error "AccessDenied: Access Denied (403)" "R2 金鑰沒有權限"
+expect_r2_error "dial tcp: lookup xyz.r2.cloudflarestorage.com: no such host" "連不上 R2"
+R2_ID_UNDER_TEST="not-an-id" r2 prune
+check "帳戶 ID 格式錯：擋下" [ "$code" -eq 1 ]
+check "帳戶 ID 格式錯：說明要貼什麼" has "::error title=R2_ACCOUNT_ID 格式不對::"
+
+echo "備份腳本自我測試：通過 $passed、失敗 $failed"
+[ "$failed" -eq 0 ]

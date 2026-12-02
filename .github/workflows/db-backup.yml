@@ -1,52 +1,95 @@
-# 攤販人生：Supabase 資料庫每日備份
+# 攤販人生：Supabase 資料庫每日備份＋還原演練
 #
 # 為什麼需要：Supabase 免費方案「沒有可下載的備份、沒有 PITR」。資料（攤位費、招商、審核紀錄）是本產品的核心資產。
+# 為什麼用密碼加密、還原演練怎麼做：docs/adr/0012-backup-passphrase.md。
 #
-# 安全規則（違反任何一條都會造成個資外洩）：
-#   1. 絕不使用 actions/upload-artifact 上傳 dump；絕不 commit dump 到任何 repo。
-#   2. dump 先用 age 公鑰加密，再上傳到「私有」Cloudflare R2 bucket。age 私鑰只存在你的密碼管理器，不放任何雲端。
-#   3. SUPABASE_DB_URL 必須是 Session pooler 連線字串（GitHub runner 只有 IPv4，direct connection 是 IPv6 連不上）。
-#      與部署共用同一套整理規則（scripts/supabase/pooler-db-url.sh）：[YOUR-PASSWORD] 不用改，密碼一律用 SUPABASE_DB_PASSWORD。
+# 三種模式：
+#   backup        每天台灣時間 03:17 自動：dump → 加密 → 上傳私有 R2 的 daily/ → 刪除 35 天前的舊檔（至少留 7 份）
+#   rehearsal     手動：在 GitHub 上完整演練「dump → 加密 → 解密 → 還原到暫時資料庫 → 逐表核對」，不上傳、不需要 R2
+#   restore-drill 每季自動（1、4、7、10 月 2 日台灣時間 03:41），也可手動：從 R2 下載最新備份 → 解密 → 還原 → 逐表核對
 #
-# 啟用方式（在 GitHub repo → Settings → Secrets and variables → Actions 新增）：
-#   SUPABASE_DB_URL      Session pooler 連線字串（與 Supabase Deploy 共用；[YOUR-PASSWORD] 不用改）
-#   SUPABASE_DB_PASSWORD 資料庫密碼（與 Supabase Deploy 共用）
-#   AGE_RECIPIENT        age 公鑰（age1 開頭；私鑰自己保管）
-#   R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY / R2_BUCKET   私有 R2 bucket 與 API token（只給該 bucket 寫入權）
-# 任何一個 secret 缺少時，本 workflow 會「跳過」而不是失敗。
+# 安全規則（違反任何一條都可能造成個資外洩）：
+#   1. 絕不使用 actions/upload-artifact、絕不 commit dump；明文 dump 只在 runner 的暫存目錄，腳本結束就刪除。
+#   2. 上傳前一律用 BACKUP_PASSPHRASE 加密（AES-256）；R2 bucket 必須是私有的。
+#   3. 金鑰只經環境變數交給工具，不放在指令參數；紀錄只印檔名、大小、表數與列數，不印資料內容。
+#
+# 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
+#   SUPABASE_DB_URL、SUPABASE_DB_PASSWORD   與 Supabase Deploy 共用（SUPABASE_PROJECT_REF 選填，用來核對專案）
+#   BACKUP_PASSPHRASE    備份密碼：iPhone「密碼」App 產生的強密碼（至少 16 個字元），App 裡一定要留一份
+#   R2_ACCOUNT_ID        Cloudflare 帳戶 ID（也可以貼 R2 端點網址）
+#   R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY   R2 API token：權限 Object Read & Write，只套用到 vendorlife-backup
+# R2 bucket 名稱固定為 vendorlife-backup（不是秘密，所以寫在下面的 R2_BUCKET）。
+# 缺少 Secrets 時「跳過」而不是失敗：還沒設定＝安靜等待；真的壞掉才紅燈。
 name: DB Backup
 
 on:
   schedule:
-    - cron: '17 19 * * *' # 每日台灣時間 03:17
+    - cron: '17 19 * * *' # 每日台灣時間 03:17：備份
+    - cron: '41 19 1 1,4,7,10 *' # 每季：從 R2 還原演練
   workflow_dispatch:
+    inputs:
+      mode:
+        description: 'backup＝備份並上傳；rehearsal＝完整演練但不上傳（不需 R2）；restore-drill＝從 R2 下載最新備份做還原演練'
+        type: choice
+        options: [backup, rehearsal, restore-drill]
+        default: backup
 
 permissions:
   contents: read
 
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
 jobs:
   backup:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     env:
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '41 19 1 1,4,7,10 *' && 'restore-drill' || 'backup') }}
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
-      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }} # 選填：有設就核對連線字串是不是同一個專案
-      AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      # 真正給腳本用的 BACKUP_PASSPHRASE 由「準備備份密碼」那一步決定（演練模式沒設時用一次性密碼）
+      BACKUP_PASSPHRASE_SECRET: ${{ secrets.BACKUP_PASSPHRASE }}
       R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
       R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
       R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
-      R2_BUCKET: ${{ secrets.R2_BUCKET }}
+      R2_BUCKET: vendorlife-backup
+      # 只接受加密連線：連線池萬一不支援 TLS，寧可失敗也不送出密碼
+      PGSSLMODE: require
     steps:
-      - name: 檢查 secrets 是否齊全
+      - name: 檢查 Secrets 是否齊全
         id: gate
         run: |
-          for v in SUPABASE_DB_URL SUPABASE_DB_PASSWORD AGE_RECIPIENT R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY R2_BUCKET; do
-            if [ -z "${!v}" ]; then echo "缺少 $v，跳過備份"; echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          case "$MODE" in
+            backup) need="SUPABASE_DB_URL SUPABASE_DB_PASSWORD BACKUP_PASSPHRASE_SECRET R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY" ;;
+            rehearsal) need="SUPABASE_DB_URL SUPABASE_DB_PASSWORD" ;;
+            restore-drill) need="BACKUP_PASSPHRASE_SECRET R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY" ;;
+            *) echo "::error::未知的 mode：$MODE"; exit 1 ;;
+          esac
+          missing=""
+          for v in $need; do [ -n "${!v}" ] || missing="$missing ${v%_SECRET}"; done
+          if [ -n "$missing" ]; then
+            echo "::notice title=備份還沒設定完成（$MODE）::缺少 GitHub Secrets：$missing。設定前會自動跳過，不算失敗。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # 手機複製貼上常把空白或換行一起貼進 Secret；先擋下並說清楚
+          for v in SUPABASE_DB_URL SUPABASE_DB_PASSWORD BACKUP_PASSPHRASE_SECRET R2_ACCOUNT_ID R2_ACCESS_KEY_ID R2_SECRET_ACCESS_KEY; do
+            val="${!v}"
+            [ -z "$val" ] && continue
+            if [[ "$val" =~ ^[[:space:]] || "$val" =~ [[:space:]]$ || "$val" == *$'\n'* ]]; then
+              echo "::error title=${v%_SECRET} 前後有空白或換行::請到 GitHub Secrets 重新編輯 ${v%_SECRET}，確認開頭與結尾沒有空白或換行。"
+              exit 1
+            fi
           done
+          if [ -n "$BACKUP_PASSPHRASE_SECRET" ] && [ "${#BACKUP_PASSPHRASE_SECRET}" -lt 16 ]; then
+            echo "::error title=備份密碼太短::BACKUP_PASSPHRASE 至少要 16 個字元。請用 iPhone「密碼」App 產生的強密碼。"
+            exit 1
+          fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4 # 只為了取得 scripts/supabase 的連線整理腳本
+      - uses: actions/checkout@v4
         if: steps.gate.outputs.ready == 'true'
         with:
           persist-credentials: false
@@ -54,41 +97,54 @@ jobs:
       - uses: supabase/setup-cli@v1
         if: steps.gate.outputs.ready == 'true'
         with:
-          version: 3.4.0 # 固定版本；升級時手動調整並先手動觸發一次驗證
+          version: 3.4.0 # 與部署相同版本；升級時先手動跑一次 rehearsal
+
+      - name: 準備備份密碼
+        if: steps.gate.outputs.ready == 'true'
+        run: |
+          if [ -n "$BACKUP_PASSPHRASE_SECRET" ]; then
+            pass="$BACKUP_PASSPHRASE_SECRET"
+          else
+            # 只有 rehearsal 會走到這裡：加密檔不上傳、演練完就丟，所以用一次性的隨機密碼
+            pass="$(openssl rand -base64 33)"
+            echo "::add-mask::$pass"
+            echo "演練模式：還沒設定 BACKUP_PASSPHRASE，改用一次性密碼（不保存）"
+          fi
+          echo "BACKUP_PASSPHRASE=$pass" >> "$GITHUB_ENV"
 
       - name: 準備資料庫連線（Session pooler）
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'restore-drill'
         run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
 
-      - name: 安裝 age 與 rclone
-        if: steps.gate.outputs.ready == 'true'
-        run: sudo apt-get update && sudo apt-get install -y age rclone
-
-      - name: Dump（角色、結構、資料分三段）並加密
-        if: steps.gate.outputs.ready == 'true'
+      - name: 產生加密備份（dump → 加密 → 試解）
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'restore-drill'
         run: |
-          set -euo pipefail
-          umask 077
-          STAMP=$(date -u +%Y%m%dT%H%M%SZ)
-          mkdir -p out
-          conn="$RUNNER_TEMP/db-url"
-          bash scripts/supabase/db-cli.sh "$conn" db dump --role-only -f out/roles.sql
-          bash scripts/supabase/db-cli.sh "$conn" db dump -f out/schema.sql
-          bash scripts/supabase/db-cli.sh "$conn" db dump --data-only --use-copy -f out/data.sql
-          tar -czf - -C out . | age -r "$AGE_RECIPIENT" -o "vendorlife-$STAMP.tar.gz.age"
-          rm -rf out
-          echo "FILE=vendorlife-$STAMP.tar.gz.age" >> "$GITHUB_ENV"
+          file="$RUNNER_TEMP/vendorlife-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
+          bash scripts/backup/make-backup.sh "$RUNNER_TEMP/db-url" "$file"
+          echo "BACKUP_FILE=$file" >> "$GITHUB_ENV"
 
-      - name: 上傳到私有 R2
-        if: steps.gate.outputs.ready == 'true'
+      - name: 安裝 rclone
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'rehearsal'
         run: |
-          set -euo pipefail
-          rclone copyto "$FILE" ":s3:$R2_BUCKET/daily/$FILE" \
-            --s3-provider Cloudflare \
-            --s3-access-key-id "$R2_ACCESS_KEY_ID" \
-            --s3-secret-access-key "$R2_SECRET_ACCESS_KEY" \
-            --s3-endpoint "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
-            --s3-no-check-bucket \
-            --retries 4 --low-level-retries 10
-          rm -f "$FILE"
-          echo "備份完成：daily/$FILE（請在 R2 設定 lifecycle：daily/ 保留 35 天）"
+          for i in 1 2 3; do
+            sudo apt-get update -q && sudo apt-get install -y -q rclone && break
+            [ "$i" -eq 3 ] && { echo "::error title=安裝 rclone 失敗::套件來源暫時連不上，請稍後重跑。"; exit 1; }
+            sleep $((10 * i * i))
+          done
+          rclone version | head -1
+
+      - name: 上傳到私有 R2，清除 35 天前的舊備份
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'backup'
+        run: |
+          bash scripts/backup/r2.sh upload "$BACKUP_FILE"
+          bash scripts/backup/r2.sh prune
+
+      - name: 從 R2 下載最新備份
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'restore-drill'
+        run: |
+          bash scripts/backup/r2.sh latest "$RUNNER_TEMP/latest.tar.gz.gpg"
+          echo "BACKUP_FILE=$RUNNER_TEMP/latest.tar.gz.gpg" >> "$GITHUB_ENV"
+
+      - name: 還原演練（暫時資料庫，逐表核對列數）
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'backup'
+        run: bash scripts/backup/restore-drill.sh "$BACKUP_FILE"

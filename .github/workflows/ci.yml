@@ -1,5 +1,5 @@
 # 攤販人生 CI：每次 push / PR 自動檢查
-#  - App：金鑰掃描、防禦準則審計、部署腳本自我測試、相依套件漏洞、ESLint、TypeScript 型別、Jest 單元測試、Web 打包、品質底線（CONSTRAINTS.md）
+#  - App：金鑰掃描、防禦準則審計、部署與備份腳本自我測試、相依套件漏洞、ESLint、TypeScript 型別、Jest 單元測試、Web 打包、品質底線（CONSTRAINTS.md）
 #  - DB ：在全新的 PostGIS 資料庫套用所有 migration + seed，並執行 SQL 測試（含 RLS 檢查）
 # 不需要任何 secret；不連線正式 Supabase。
 #
@@ -74,6 +74,9 @@ jobs:
 
       - name: 部署腳本自我測試（Supabase 連線字串整理與錯誤翻譯；離線、不需 secret）
         run: bash scripts/supabase/deploy-scripts.test.sh
+
+      - name: 備份腳本自我測試（加解密、COPY 計數與過濾、R2 清理規則；離線、不需 secret）
+        run: bash scripts/backup/backup-scripts.test.sh
 
       # --ignore-scripts：不執行任何套件的 install 腳本（供應鏈攻擊最常見的入口）。
       # 已驗證：目前只有 @parcel/watcher（預設不編譯，用預先編好的平台套件）與 fsevents（macOS 專用）有 install 腳本，
