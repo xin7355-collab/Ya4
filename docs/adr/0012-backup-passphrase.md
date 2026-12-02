@@ -19,7 +19,7 @@
 1. **加密改用備份密碼 `BACKUP_PASSPHRASE`**：創辦人用 iPhone「密碼」App 產生強密碼（至少 16 個字元，workflow 會擋），存兩份：「密碼」App（iCloud 鑰匙圈）與 GitHub Secrets。
    - GnuPG 對稱式 AES-256（runner 內建），金鑰衍生 SHA-512 迭代 65011712 次（上限）；密碼經檔案描述子傳入，不出現在指令參數（[`crypt.sh`](../../scripts/backup/crypt.sh)）。
 2. **備份內容**（[`make-backup.sh`](../../scripts/backup/make-backup.sh)）：Supabase 官方格式的 `roles.sql`、`schema.sql`、`data.sql`，加上 `manifest.json`（PostgreSQL 版本、擴充套件、當時已套用的 migration、逐表列數）。列數**從 dump 本身數**，不另外查資料庫，避免時間差造成對不上。加密後立刻試解一次；明文只在 runner 暫存目錄，結束即刪。
-3. **儲存**：私有 R2 bucket `vendorlife-backup` 的 `daily/`。舊檔由 workflow 自己清：依檔名上的時間刪除超過 35 天的，但**最新 7 份無論多舊都保留**（排程停過再恢復時不會只剩一份）；不認得的檔名一律不碰（[`prune-plan.sh`](../../scripts/backup/prune-plan.sh)）。創辦人不必在手機上設 lifecycle 規則。
+3. **儲存**：私有 R2 bucket `vendorlife-backup` 的 `daily/`，用 runner 內建的 AWS CLI 存取（[`r2.sh`](../../scripts/backup/r2.sh)）。Ubuntu 套件庫的 rclone 1.60 上傳後用 `HEAD ?versionId=` 讀回資訊，R2 回 501，會把成功的上傳當成失敗（2026-12-02 實測），所以不用它。dump 之前先試讀、試寫，權杖設錯時 30 秒內就失敗。舊檔由 workflow 自己清：依檔名上的時間刪除超過 35 天的，但**最新 7 份無論多舊都保留**（排程停過再恢復時不會只剩一份）；不認得的檔名一律不碰（[`prune-plan.sh`](../../scripts/backup/prune-plan.sh)）。創辦人不必在手機上設 lifecycle 規則。
 4. **還原演練自動化**（[`restore-drill.sh`](../../scripts/backup/restore-drill.sh)）：在 runner 上用 Supabase CLI 啟動暫時資料庫 → 只套用備份當時已套用的 migration → 清空 `public`、`private`（migration 會寫入少量設定）→ 以 `session_replication_role = replica` 匯入 → 逐表核對列數。
    - 這也是真的出事時的做法：**結構以 repo 的 migration 為準，資料用備份補回**。
    - 演練只核對 `public`、`private`：`auth`、`storage` 的表由 Supabase 服務建立，演練環境的欄位版本可能和正式環境不同。

@@ -204,93 +204,112 @@ check "縣市表是空的：說明內容不完整" has "::error title=備份內�
 check "縣市表是空的：不產生備份檔" [ ! -e "$tmp/backup.gpg" ]
 check "縣市表是空的：明文暫存檔也刪除" [ -z "$(ls -A "$tmp/work")" ]
 
-# ---- r2.sh（假的 rclone：用一個檔案模擬 R2 上的 daily/ 清單）----
-mkdir -p "$tmp/rbin"
-cat >"$tmp/rbin/rclone" <<'EOF'
+# ---- r2.sh（假的 aws：用一個檔案模擬 R2 上的物件，每行「key<TAB>大小」）----
+mkdir -p "$tmp/abin"
+cat >"$tmp/abin/aws" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_ARGS"
-printf '%s\n' "$RCLONE_CONFIG_R2_ENDPOINT" >"$FAKE_ENDPOINT"
-printf '%s %s\n' "${RCLONE_CONFIG_R2_ACL:-}" "${RCLONE_CONFIG_R2_REGION:-}" >"$FAKE_ENDPOINT.acl"
-if [ -n "${FAKE_ERR:-}" ] && { [ -z "${FAKE_ERR_ON:-}" ] || [ "$1" = "$FAKE_ERR_ON" ]; }; then echo "ERROR : $FAKE_ERR" >&2; exit 1; fi
-case "$1" in
-  lsf) cat "$FAKE_STATE" ;;
-  copyto)
-    if [[ "$3" == r2:* ]]; then [ -n "${FAKE_LOSE:-}" ] || basename "$3" >>"$FAKE_STATE"
-    else echo "downloaded $(basename "$2")" >"$3"; fi ;;
-  rcat) cat >/dev/null ;;
-  deletefile) grep -vxF "$(basename "$2")" "$FAKE_STATE" >"$FAKE_STATE.new" || true; mv "$FAKE_STATE.new" "$FAKE_STATE" ;;
+[ "$1" = --endpoint-url ] && { printf '%s\n' "$2" >"$FAKE_ENDPOINT"; shift 2; }
+printf '%s %s %s\n' "$AWS_DEFAULT_REGION" "$AWS_REQUEST_CHECKSUM_CALCULATION" "$AWS_RESPONSE_CHECKSUM_VALIDATION" >"$FAKE_ENDPOINT.env"
+op="$2"
+if [ -n "${FAKE_ERR:-}" ] && { [ -z "${FAKE_ERR_ON:-}" ] || [ "$op" = "$FAKE_ERR_ON" ]; }; then
+  echo "An error occurred ($FAKE_ERR) when calling the $op operation: $FAKE_ERR" >&2
+  exit 254
+fi
+arg() { local want="$1"; shift; while [ $# -gt 0 ]; do [ "$1" = "$want" ] && { printf '%s' "$2"; return; }; shift; done; }
+key="$(arg --key "$@")"
+case "$op" in
+  list-objects-v2)
+    prefix="$(arg --prefix "$@")"
+    awk -F '\t' -v p="$prefix" 'index($1, p) == 1 { printf "%s{\"Key\":\"%s\",\"Size\":%s}", (n++ ? "," : ""), $1, $2 } END { print "" }' "$FAKE_STATE" |
+      { read -r items; if [ -n "$items" ]; then echo "{\"Contents\":[$items]}"; else echo '{"Prefix":"x"}'; fi; } ;;
+  put-object)
+    [ -n "${FAKE_LOSE:-}" ] && exit 0
+    printf '%s\t%s\n' "$key" "${FAKE_SIZE:-$(wc -c <"$(arg --body "$@")" | tr -d ' ')}" >>"$FAKE_STATE" ;;
+  delete-object) awk -F '\t' -v k="$key" '$1 != k' "$FAKE_STATE" >"$FAKE_STATE.new"; mv "$FAKE_STATE.new" "$FAKE_STATE" ;;
+  get-object) echo "downloaded $key" >"${@: -1}" ;;
 esac
 EOF
-chmod +x "$tmp/rbin/rclone"
+chmod +x "$tmp/abin/aws"
 R2_SECRET='super-secret-r2-key-value'
 r2() { # r2 <r2.sh 參數…> → 結束碼存在 $code；標準輸出與錯誤都收進 $tmp/out
-  PATH="$tmp/rbin:$PATH" FAKE_ARGS="$tmp/rargs" FAKE_STATE="$tmp/state" FAKE_ENDPOINT="$tmp/endpoint" \
+  PATH="$tmp/abin:$PATH" FAKE_ARGS="$tmp/rargs" FAKE_STATE="$tmp/state" FAKE_ENDPOINT="$tmp/endpoint" \
     R2_ACCOUNT_ID="${R2_ID_UNDER_TEST:-$ID}" R2_ACCESS_KEY_ID=key-id R2_SECRET_ACCESS_KEY="$R2_SECRET" R2_BUCKET=vendorlife-backup \
     bash "$here/r2.sh" "$@" >"$tmp/out" 2>&1
   code=$?
 }
+daily() { sed 's#^#daily/#; s#$#\t100#'; } # 檔名 → state 行
 : >"$tmp/state"
 : >"$tmp/rargs"
 printf 'x' >"$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
 r2 upload "$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
 check "上傳：成功" [ "$code" -eq 0 ]
-check "上傳：確認後才回報" has "✓ 已上傳到 R2：daily/vendorlife-20261202T031700Z.tar.gz.gpg"
-check "上傳：目的地是 bucket 的 daily/" grep -qF "copyto $tmp/vendorlife-20261202T031700Z.tar.gz.gpg r2:vendorlife-backup/daily/vendorlife-20261202T031700Z.tar.gz.gpg" "$tmp/rargs"
+check "上傳：確認存在且大小一致才回報" has "✓ 已上傳到 R2：daily/vendorlife-20261202T031700Z.tar.gz.gpg（1 位元組，大小一致）"
+check "上傳：放在 bucket 的 daily/" grep -qF "s3api put-object --bucket vendorlife-backup --key daily/vendorlife-20261202T031700Z.tar.gz.gpg" "$tmp/rargs"
 check "上傳：金鑰不在指令參數裡" bash -c "! grep -qF '$R2_SECRET' '$tmp/rargs'"
 check "上傳：端點由帳戶 ID 組成" [ "$(cat "$tmp/endpoint")" = "https://$ID.r2.cloudflarestorage.com" ]
-check "上傳：照 Cloudflare 範例設 acl=private、region=auto（R2 不接受其他 ACL 標頭）" [ "$(cat "$tmp/endpoint.acl")" = "private auto" ]
+check "上傳：region=auto、checksum 只在必要時（Cloudflare 建議）" [ "$(cat "$tmp/endpoint.env")" = "auto when_required when_required" ]
 : >"$tmp/state"
 FAKE_LOSE=1 r2 upload "$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
 check "上傳後清單裡沒有：擋下" [ "$code" -eq 1 ]
 check "上傳後清單裡沒有：說明" has "::error title=上傳後找不到備份::"
+: >"$tmp/state"
+FAKE_SIZE=99 r2 upload "$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
+check "上傳後大小不符：擋下" [ "$code" -eq 1 ]
+check "上傳後大小不符：說明" has "::error title=上傳後大小不符::"
 
 # r2.sh 用真實時間判斷，所以這裡也用真實時間產生檔名；每份再多舊半天，避開剛好卡在 35 天界線、隨執行時刻翻轉
 real_now="$(date -u +%s)"
-for d in $(seq 0 49); do date -u -d "@$((real_now - d * 86400 - 43200))" +'vendorlife-%Y%m%dT%H%M%SZ.tar.gz.gpg'; done >"$tmp/state"
+for d in $(seq 0 49); do date -u -d "@$((real_now - d * 86400 - 43200))" +'vendorlife-%Y%m%dT%H%M%SZ.tar.gz.gpg'; done | daily >"$tmp/state"
+printf 'checks/write-check-old\t3\n' >>"$tmp/state"
 r2 prune
 check "清理：成功" [ "$code" -eq 0 ]
 check "清理：摘要（35.5 天以上的 15 份刪除）" has "✓ R2 上原有 50 份備份，刪除 15 份超過 35 天的舊檔，剩 35 份"
-check "清理：真的刪掉了" [ "$(wc -l <"$tmp/state")" -eq 35 ]
+check "清理：真的刪掉了" [ "$(grep -c '^daily/' "$tmp/state")" -eq 35 ]
+check "清理：不碰 daily/ 以外的檔案" grep -q '^checks/write-check-old' "$tmp/state"
 : >"$tmp/state"
 r2 prune
 check "清理：沒有任何備份也不出錯" has "✓ R2 上原有 0 份備份，刪除 0 份超過 35 天的舊檔，剩 0 份"
 
-{ names_for 3 5; printf '%s\n' notes.txt vendorlife-29991231T000000Z.tar.gz.age; } >"$tmp/state"
+{ names_for 3 5; printf '%s\n' notes.txt vendorlife-29991231T000000Z.tar.gz.age; } | daily >"$tmp/state"
 r2 latest "$tmp/latest.gpg"
 check "下載最新：成功" [ "$code" -eq 0 ]
-check "下載最新：挑的是最新一份（忽略不認得的檔名）" [ "$(cat "$tmp/latest.gpg")" = "downloaded $(names_for 3 3)" ]
+check "下載最新：挑的是最新一份（忽略不認得的檔名）" [ "$(cat "$tmp/latest.gpg")" = "downloaded daily/$(names_for 3 3)" ]
 : >"$tmp/state"
 r2 latest "$tmp/latest.gpg"
 check "R2 還沒有備份：擋下" [ "$code" -eq 1 ]
 check "R2 還沒有備份：說明先跑 backup" has "::error title=R2 裡還沒有備份::"
 
-expect_r2_error() { # expect_r2_error <rclone 錯誤> <預期標題>
+expect_r2_error() { # expect_r2_error <AWS 錯誤代碼或訊息> <預期標題>
   FAKE_ERR="$1" r2 prune
-  check "rclone 回「$1」：結束碼 1" [ "$code" -eq 1 ]
-  check "rclone 回「$1」：翻成「$2」" has "::error title=$2::"
+  check "AWS CLI 回「$1」：結束碼 1" [ "$code" -eq 1 ]
+  check "AWS CLI 回「$1」：翻成「$2」" has "::error title=$2::"
 }
-expect_r2_error "NoSuchBucket: The specified bucket does not exist" "找不到 R2 bucket"
-expect_r2_error "InvalidAccessKeyId: The AWS Access Key Id you provided does not exist" "R2 金鑰不對"
-expect_r2_error "AccessDenied: Access Denied (403)" "R2 金鑰沒有權限"
-expect_r2_error "dial tcp: lookup xyz.r2.cloudflarestorage.com: no such host" "連不上 R2"
-expect_r2_error "NotImplemented: Not Implemented" "R2 不支援這個請求"
+expect_r2_error "NoSuchBucket" "找不到 R2 bucket"
+expect_r2_error "InvalidAccessKeyId" "R2 金鑰不對"
+expect_r2_error "AccessDenied" "R2 金鑰沒有權限"
+expect_r2_error "NotImplemented" "R2 不支援這個請求"
+expect_r2_error "EndpointConnectionError: Could not connect to the endpoint URL" "連不上 R2"
+
+printf 'checks/write-check-20261202T041048Z\t3\ndaily/vendorlife-20261201T191700Z.tar.gz.gpg\t100\n' >"$tmp/state"
 : >"$tmp/rargs"
 r2 check
 check "權限檢查：成功" [ "$code" -eq 0 ]
-check "權限檢查：讀寫刪都試過" has "✓ R2 權杖可以讀、寫、刪 vendorlife-backup"
-check "權限檢查：試寫的檔案放在 checks/，不在 daily/" grep -qE '^rcat r2:vendorlife-backup/checks/write-check-[0-9]{8}T[0-9]{6}Z ' "$tmp/rargs"
-check "權限檢查：試寫後刪掉" grep -qE '^deletefile r2:vendorlife-backup/checks/write-check-' "$tmp/rargs"
+check "權限檢查：讀寫刪都試過、清掉舊試寫檔" has "✓ R2 權杖可以讀、寫、刪 vendorlife-backup（清掉試寫檔 2 個）"
+check "權限檢查：試寫檔放在 checks/" grep -qE 'put-object --bucket vendorlife-backup --key checks/write-check-[0-9]{8}T[0-9]{6}Z ' "$tmp/rargs"
+check "權限檢查：checks/ 清空" bash -c "! grep -q '^checks/' '$tmp/state'"
+check "權限檢查：daily/ 的備份不受影響" grep -q '^daily/vendorlife-20261201T191700Z' "$tmp/state"
 : >"$tmp/rargs"
 r2 check read
 check "只讀檢查：成功" has "✓ R2 權杖讀得到 vendorlife-backup"
-check "只讀檢查：不試寫" bash -c "! grep -q '^rcat' '$tmp/rargs'"
-FAKE_ERR="AccessDenied: Access Denied" FAKE_ERR_ON=lsf r2 check
+check "只讀檢查：不試寫" bash -c "! grep -q 'put-object' '$tmp/rargs'"
+FAKE_ERR="AccessDenied" FAKE_ERR_ON=list-objects-v2 r2 check
 check "讀不到 bucket：擋下" [ "$code" -eq 1 ]
 check "讀不到 bucket：說明範圍或名稱" has "::error title=R2 權杖讀不到 vendorlife-backup::"
-FAKE_ERR="AccessDenied: Access Denied" FAKE_ERR_ON=rcat r2 check
+FAKE_ERR="AccessDenied" FAKE_ERR_ON=put-object r2 check
 check "讀得到但不能寫：擋下" [ "$code" -eq 1 ]
 check "讀得到但不能寫：說明是唯讀" has "::error title=R2 權杖沒有寫入權限::"
-FAKE_ERR="NoSuchBucket: The specified bucket does not exist" FAKE_ERR_ON=lsf r2 check
+FAKE_ERR="NoSuchBucket" FAKE_ERR_ON=list-objects-v2 r2 check
 check "檢查時找不到 bucket：一般翻譯" has "::error title=找不到 R2 bucket::"
 R2_ID_UNDER_TEST="not-an-id" r2 prune
 check "帳戶 ID 格式錯：擋下" [ "$code" -eq 1 ]

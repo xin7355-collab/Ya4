@@ -11,7 +11,7 @@
 # 安全規則（違反任何一條都可能造成個資外洩）：
 #   1. 絕不使用 actions/upload-artifact、絕不 commit dump；明文 dump 只在 runner 的暫存目錄，腳本結束就刪除。
 #   2. 上傳前一律用 BACKUP_PASSPHRASE 加密（AES-256）；R2 bucket 必須是私有的。
-#   3. 金鑰只經環境變數交給工具，不放在指令參數；紀錄只印檔名、大小、表數與列數，不印資料內容。
+#   3. 金鑰只經環境變數交給工具（R2 用 runner 內建的 AWS CLI），不放在指令參數；紀錄只印檔名、大小、表數與列數，不印資料內容。
 #
 # 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
 #   SUPABASE_DB_URL、SUPABASE_DB_PASSWORD   與 Supabase Deploy 共用（SUPABASE_PROJECT_REF 選填，用來核對專案）
@@ -111,16 +111,6 @@ jobs:
             echo "演練模式：還沒設定 BACKUP_PASSPHRASE，改用一次性密碼（不保存）"
           fi
           echo "BACKUP_PASSPHRASE=$pass" >> "$GITHUB_ENV"
-
-      - name: 安裝 rclone
-        if: steps.gate.outputs.ready == 'true' && env.MODE != 'rehearsal'
-        run: |
-          for i in 1 2 3; do
-            sudo apt-get update -q && sudo apt-get install -y -q rclone && break
-            [ "$i" -eq 3 ] && { echo "::error title=安裝 rclone 失敗::套件來源暫時連不上，請稍後重跑。"; exit 1; }
-            sleep $((10 * i * i))
-          done
-          rclone version | head -1
 
       # dump 要好幾分鐘；R2 權杖設錯時先在這裡失敗，並分清是「讀不到 bucket」還是「只有唯讀權限」
       - name: 檢查 R2 權杖

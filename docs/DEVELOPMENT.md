@@ -838,5 +838,6 @@ async function ping(env) {
 
 ### 備份上傳 R2 失敗
 - 紅燈標題會說是哪一種：「找不到 R2 bucket」＝bucket 名稱不是一字不差的 `vendorlife-backup`；「R2 金鑰不對」＝兩個金鑰貼錯或權杖已刪除；「R2 金鑰沒有權限」＝權杖不是 Object Read & Write，或沒有套用到 `vendorlife-backup`；「連不上 R2」＝`R2_ACCOUNT_ID` 貼錯或網路暫時不通（[`r2.sh`](../scripts/backup/r2.sh)）。
-- workflow 已設定 `no_check_bucket`（只限單一 bucket 的權杖不會因為檢查／建立 bucket 被拒）；仍 403 時多半是權杖綁錯 bucket 或已過期。
+- workflow 在 dump 之前會先跑「檢查 R2 權杖」：讀不到 bucket 與只有唯讀權限會分開說明；仍 403 時多半是權杖綁錯 bucket 或已過期。
+- 上傳工具是 runner 內建的 AWS CLI（checksum 設為 `when_required`，照 Cloudflare 文件）。**不要改回 Ubuntu 套件庫的 rclone 1.60**：它上傳後用 `HEAD ?versionId=` 讀回資訊，R2 回 501，會把成功的上傳當成失敗（2026-12-02 實測）。
 - 「備份解不開」＝ `BACKUP_PASSPHRASE` 和建立備份時不同：對照「密碼」App 裡存的那一組。

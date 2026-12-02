@@ -6,7 +6,7 @@
 # - 最新的 <至少保留份數> 份無論多舊都保留：排程停了一陣子再恢復時，不會一口氣只剩一份。
 # - 其餘依「檔名上的 UTC 時間」超過 <保留天數> 天才刪；不看 R2 的修改時間（重新上傳或複製會改變它）。
 #
-# 用法：rclone lsf … | bash scripts/backup/prune-plan.sh <現在的 epoch 秒> [保留天數=35] [至少保留份數=7]
+# 用法：<R2 daily/ 底下的檔名清單> | bash scripts/backup/prune-plan.sh <現在的 epoch 秒> [保留天數=35] [至少保留份數=7]
 # 自我測試：bash scripts/backup/backup-scripts.test.sh
 set -euo pipefail
 
