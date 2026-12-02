@@ -210,6 +210,7 @@ cat >"$tmp/rbin/rclone" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_ARGS"
 printf '%s\n' "$RCLONE_CONFIG_R2_ENDPOINT" >"$FAKE_ENDPOINT"
+printf '%s %s\n' "${RCLONE_CONFIG_R2_ACL:-}" "${RCLONE_CONFIG_R2_REGION:-}" >"$FAKE_ENDPOINT.acl"
 if [ -n "${FAKE_ERR:-}" ] && { [ -z "${FAKE_ERR_ON:-}" ] || [ "$1" = "$FAKE_ERR_ON" ]; }; then echo "ERROR : $FAKE_ERR" >&2; exit 1; fi
 case "$1" in
   lsf) cat "$FAKE_STATE" ;;
@@ -237,6 +238,7 @@ check "上傳：確認後才回報" has "✓ 已上傳到 R2：daily/vendorlife-
 check "上傳：目的地是 bucket 的 daily/" grep -qF "copyto $tmp/vendorlife-20261202T031700Z.tar.gz.gpg r2:vendorlife-backup/daily/vendorlife-20261202T031700Z.tar.gz.gpg" "$tmp/rargs"
 check "上傳：金鑰不在指令參數裡" bash -c "! grep -qF '$R2_SECRET' '$tmp/rargs'"
 check "上傳：端點由帳戶 ID 組成" [ "$(cat "$tmp/endpoint")" = "https://$ID.r2.cloudflarestorage.com" ]
+check "上傳：照 Cloudflare 範例設 acl=private、region=auto（R2 不接受其他 ACL 標頭）" [ "$(cat "$tmp/endpoint.acl")" = "private auto" ]
 : >"$tmp/state"
 FAKE_LOSE=1 r2 upload "$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
 check "上傳後清單裡沒有：擋下" [ "$code" -eq 1 ]
@@ -271,6 +273,7 @@ expect_r2_error "NoSuchBucket: The specified bucket does not exist" "找不到 R
 expect_r2_error "InvalidAccessKeyId: The AWS Access Key Id you provided does not exist" "R2 金鑰不對"
 expect_r2_error "AccessDenied: Access Denied (403)" "R2 金鑰沒有權限"
 expect_r2_error "dial tcp: lookup xyz.r2.cloudflarestorage.com: no such host" "連不上 R2"
+expect_r2_error "NotImplemented: Not Implemented" "R2 不支援這個請求"
 : >"$tmp/rargs"
 r2 check
 check "權限檢查：成功" [ "$code" -eq 0 ]

@@ -20,7 +20,10 @@ if ! endpoint="$(bash "$here/r2-endpoint.sh")"; then
   printf '%s\n' "$endpoint"
   exit 1
 fi
+# acl=private、region=auto 照 Cloudflare 官方的 rclone 設定範例：rclone 上傳時一定會帶 X-Amz-Acl 標頭，
+# R2 只接受 private，沒設定時 R2 回 NotImplemented（2026-12-02 第一次正式備份實際遇到）
 export RCLONE_CONFIG_R2_TYPE=s3 RCLONE_CONFIG_R2_PROVIDER=Cloudflare RCLONE_CONFIG_R2_ENV_AUTH=false \
+  RCLONE_CONFIG_R2_ACL=private RCLONE_CONFIG_R2_REGION=auto \
   RCLONE_CONFIG_R2_ACCESS_KEY_ID="${R2_ACCESS_KEY_ID:?需要 R2_ACCESS_KEY_ID}" \
   RCLONE_CONFIG_R2_SECRET_ACCESS_KEY="${R2_SECRET_ACCESS_KEY:?需要 R2_SECRET_ACCESS_KEY}" \
   RCLONE_CONFIG_R2_ENDPOINT="$endpoint" RCLONE_CONFIG_R2_NO_CHECK_BUCKET=true
@@ -40,6 +43,8 @@ explain() { # 把 $log 裡常見的 R2 錯誤翻成下一步。訊息印到標�
     echo "::error title=R2 金鑰不對::R2_ACCESS_KEY_ID 或 R2_SECRET_ACCESS_KEY 錯了。請重新建立 R2 API 權杖，把兩個值更新到 GitHub Secrets。" >&2
   elif denied; then
     echo "::error title=R2 金鑰沒有權限::這組 R2 API 權杖不能存取 $bucket。建立權杖時權限要選 Object Read & Write，並套用到 $bucket。" >&2
+  elif grep -q 'NotImplemented' "$log"; then
+    echo "::error title=R2 不支援這個請求::這是程式和 R2 的相容性問題，不是你的設定。請把這次的 Actions 紀錄給 Claude 看。" >&2
   elif grep -qiE 'no such host|i/o timeout|connection refused|dial tcp' "$log"; then
     echo "::error title=連不上 R2::R2_ACCOUNT_ID 可能貼錯（要 32 個英文數字的帳戶 ID），或網路暫時不通，請稍後再試。" >&2
   else
