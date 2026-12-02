@@ -74,7 +74,7 @@
 | **Web 預覽**（推薦先用） | 不需要 | 0 | 每次改完看畫面、給 LINE 社群少數人試用 |
 | **Expo Go** | 需要（跑 `npm start`） | 0 | 驗收 Apple 地圖、定位、手感、VoiceOver |
 | **TestFlight** | 不需要 Mac（EAS 雲端編譯），但要能跑 `eas` 指令 | US$99／年 | 給攤販安裝試用 |
-| **EAS Update**（待確認） | 同上 | 免費額度待確認 | 已裝 TestFlight 版的小改版 |
+| **EAS Update → Expo Go**（[ADR-0013](./adr/0013-app-delivery-expo-go.md)） | 不需要（GitHub Actions 推送） | 0（免費額度以 Expo 官網為準） | 創辦人在 iPhone 用正式資料、管理員登入；iOS 能否打開待實機確認 |
 
 日常只用 iPhone 的工作循環：
 
@@ -133,12 +133,22 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 - EAS 免費 build 額度有限（約每月 30 次、iOS 約 15 次，待確認）→ 只在要發給測試者時才 build。
 - Android（P1 不做）：Google Maps key 只經 EAS 環境變數注入，見 [§3.3](#33-環境變數)。
 
-### 2.4 EAS Update 預覽（待確認）
+### 2.4 EAS Update 推到 iPhone 的 Expo Go
 
-- 用途：只改 JS／畫面時，直接推更新給已安裝的 TestFlight 版，省 build 額度。
-- 需要：`npx expo install expo-updates` ＋ `eas update:configure`（會改 `app.json` 的 `updates`、`runtimeVersion`）。加入前先徵求同意，並確認不影響 Expo Go 測試。
-- 原生設定、套件、SDK 有變動（runtime 改變）時**一定要重新 build**，EAS Update 推不過去。
-- 能否用 iPhone 版 Expo Go 直接開 EAS Update 預覽（iOS 可能只能開自己帳號的專案）、免費方案每月更新的使用者人數上限：**皆待確認**。
+不需要電腦（[ADR-0013](./adr/0013-app-delivery-expo-go.md)）：GitHub Actions 把 App 打包後推到 EAS Update，iPhone 的 Expo Go 直接打開（Apple 地圖、定位、管理員登入、正式資料）。
+
+**一次性設定**
+- [ ] expo.dev 註冊免費帳號 → Account settings → Access tokens 建立權杖 → GitHub Secret `EXPO_TOKEN`
+- [ ] Supabase 的 Publishable key（Project Settings → API Keys，`sb_publishable_` 開頭）→ GitHub Secret `EXPO_PUBLIC_SUPABASE_ANON_KEY`；網址由 `SUPABASE_PROJECT_REF` 組出。**貼成 Secret key 會被擋下、整個打包停止**（[`public-env.sh`](../scripts/app/public-env.sh)）
+- [ ] iPhone 從 App Store 安裝 Expo Go，**登入同一個 Expo 帳號**（iOS 版 Expo Go 只能打開自己帳號的專案）
+- [ ] Claude 執行 `App Preview (Expo Go)` 的 `mode = init`，把印出的專案 ID 寫進 `app.json`（`extra.eas.projectId`、`updates.url`、`owner`）
+
+**之後**：預設分支 push 且 CI 全部通過 → 自動推送；執行摘要裡有 Expo Go 連結（用 Safari 打開，選「用 Expo Go 開啟」）。
+
+- `runtimeVersion` 用 `appVersion` 規則（`app.json`）。改了 `version`、SDK 或原生設定時，舊的 Expo Go 版本收不到新更新，要重新打開新連結。
+- 只推 iOS、`preview` 分支、`--environment preview`（SDK 55 起必填）；`eas-cli` 版本固定在 workflow 裡，升級時先手動跑一次。
+- 網頁預覽仍是示意資料；正式資料只在 Expo Go 版本（登入同一個 Expo 帳號的人才打得開）。
+- **待實機確認**：iOS 版 Expo Go 能否打開 EAS Update（Expo 官方文件說法不一）。不行時的退路：TestFlight（§2.3，要 Apple 年費），或另寫 ADR 評估網頁管理介面。
 
 ---
 
@@ -616,7 +626,7 @@ const { chromium, devices } = require('playwright');
 - [ ] 資料庫密碼用密碼管理器產生並保存（不寫進 repo、聊天、截圖）
 - [ ] Data API → Exposed schemas：只有 `public`（與預設的 `graphql_public`），**不含 `private`**
 - [ ] Authentication → MFA：TOTP 啟用
-- [ ] （建議）P1 關閉「允許新使用者註冊」：P1 只有管理員需要帳號（Dashboard → Add user）；P1b 開 Sign in with Apple 前再打開
+- [ ] **P1 關閉「允許新使用者註冊」**（Authentication → Sign In / Providers →「Allow new users to sign up」）：P1 只有工作人員需要帳號（Dashboard → Add user）；指定第一位管理員時會檢查（§9.2）；P1b 開 Sign in with Apple 前再評估
 - [ ] `supabase db push` 套用全部 migration（[§6.2](#62-把-migration-套用到-supabase)）
 - [ ] **只載 seed 01 → 02**；`03_demo_taichung.sql` 只可進 dev 專案，而且要明確帶旗標：`PGOPTIONS="-c app.allow_demo_seed=on" psql "$DEV_DB_URL" -v ON_ERROR_STOP=1 -f supabase/seed/03_demo_taichung.sql`（沒帶旗標會被拒絕；正式環境永遠不要帶）
 - [ ] 驗證：counties 22、districts 368、臺中 29；`select has_schema_privilege('anon', 'private', 'usage');` 為 false；正式環境 `select count(*) from venues where is_demo;` 為 0
@@ -625,10 +635,18 @@ const { chromium, devices } = require('playwright');
 
 ### 9.2 第一位管理員
 
-1. 讓創辦人帳號存在：Dashboard → Authentication → Add user。
-2. SQL Editor 執行 `insert into private.user_roles …`（[supabase/README.md](../supabase/README.md) §4，角色只看這張表，**絕不**讀 `user_metadata`）。
-3. 註冊 TOTP：只能在 App（或任何用 supabase-js 的頁面）完成，Dashboard 不能代註冊。**admin 與 moderator 都必須註冊**，aal1 時沒有任何管理或審核權限。**App 的管理員登入＋MFA 畫面尚未開發**（[ROADMAP.md](./ROADMAP.md) P1-B）；在那之前管理工作用 Dashboard（帳號已開 MFA）。
-4. `private.app_settings.admin_require_mfa` 保持 `true`（名稱沿用，適用全部工作人員）。
+整個專案只做一次，**不用手打 SQL、不用輸入 Email**：
+
+1. Supabase：Authentication → Sign In / Providers，關閉「Allow new users to sign up」並 Save（§9.1）。
+2. Authentication → Users → Add user → Create new user：Email＋密碼（密碼存進 iPhone「密碼」App），勾選「Auto Confirm User」。
+3. GitHub：Actions → Supabase Deploy → Run workflow，選 `mode = grant-first-admin`。
+   - 只在「公開註冊已關閉、資料庫剛好一個 Email 已驗證的帳號、還沒有管理員」時寫入 `private.user_roles`（`granted_by` 為空）並留一筆 `audit_log`；條件與寫入在同一個交易，先取 advisory lock（[`grant-first-admin.sql`](../scripts/supabase/grant-first-admin.sql)，SQL 測試 85）。
+   - 紀錄只印管理員人數與帳號建立時間（台灣時間），讓你核對是不是自己剛建立的那個；不印 Email 或使用者 ID（公開 repo 的紀錄人人看得到）。
+   - 已經有管理員時不重複指定（綠燈）；其他情況紅燈並寫明下一步（還沒有帳號、Email 未驗證、帳號不只一個、還開著公開註冊）。
+4. App（iPhone 的 Expo Go，§2.4）→「我的」→ 底部「管理員登入」：第一次登入會帶你註冊 TOTP（加進 iPhone「密碼」App），之後每次登入輸入 6 位數驗證碼（`aal2`）。Dashboard 不能代註冊 TOTP。**admin 與 moderator 都必須註冊**，aal1 時沒有任何管理或審核權限。
+5. `private.app_settings.admin_require_mfa` 保持 `true`（名稱沿用，適用全部工作人員）。
+
+之後加審核員（P1b）不用這個模式：由 Claude 協助以 SQL 指定並記錄授予者（[supabase/README.md](../supabase/README.md) §4）。角色只看 `private.user_roles`，**絕不**讀 `user_metadata`。
 
 ### 9.3 每日備份
 
@@ -741,7 +759,7 @@ async function ping(env) {
 4. `npm run typecheck`、`npm test`、`npm run web:export`（＋`grep -rl react-native-maps dist/` 無輸出）。
 5. [§7.5](#75-playwright-截圖驗收) 截圖，與升級前對照。
 6. iPhone Expo Go 實測主要流程：地圖 → 縣市 → 鄉鎮 → 場地詳情 → 導航；找攤位；搜尋；收藏（重開 App 仍在）。
-7. 有 TestFlight 版時重新 EAS Build（SDK 改變＝runtime 改變，EAS Update 推不過去）。
+7. 有 TestFlight 版時重新 EAS Build（SDK 改變＝runtime 改變，EAS Update 推不過去）；Expo Go 版本照常由 `app-preview.yml` 推送，iPhone 的 Expo Go 也要更新到新 SDK 版（§2.4）。
 8. 更新 [CLAUDE.md](../CLAUDE.md) §2 的版本字樣、本文件 [§1](#1-技術棧與版本)、[README.md](../README.md) 技術表。
 9. 全程不建立、不修改 `ios/`、`android/`。
 
@@ -762,7 +780,7 @@ async function ping(env) {
 | Supabase Edge Functions | 每月 50 萬次、CPU 2 秒 | 只用在需要 secret 的操作 |
 | Supabase 其他 | 閒置約 7 天暫停；**沒有可下載備份、沒有 PITR**；每組織 2 個免費專案（待確認） | 保活 Worker（[§9.5](#95-保活cloudflare-worker)）；自建備份（[§9.3](#93-每日備份)） |
 | EAS Build | 約每月 30 次、iOS 約 15 次（待確認） | 只在發給測試者時 build |
-| EAS Update | 免費方案每月更新的使用者人數上限待確認 | P1 未使用 |
+| EAS Update | 免費方案每月更新的使用者人數與頻寬上限待確認 | P1 只推給創辦人自己的 Expo Go（[§2.4](#24-eas-update-推到-iphone-的-expo-go)）；只在預設分支 CI 通過後推送 |
 | Cloudflare Pages | 免費（每月 build 次數上限待確認） | Web 預覽、隱私權政策頁 |
 | Cloudflare Workers | 免費（每日請求上限、Cron 數量待確認） | 保活每天 2 次 |
 | Cloudflare R2 | 10 GB 內免費、egress 免費（待確認；是否需綁付款方式待確認） | 備份保留 35 天 |

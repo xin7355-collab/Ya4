@@ -2,6 +2,8 @@
 #
 # 只能手動執行（Actions → Supabase Deploy → Run workflow），預設「試跑」：只列出會做什麼，不改資料庫。
 # 確認試跑內容沒問題後，再選 mode = apply 正式套用。
+# 另有 mode = grant-first-admin：把 Supabase 後台唯一的帳號設成第一位管理員（整個專案只做一次；
+# 條件與安全設計見 scripts/supabase/grant-first-admin.sh，紀錄裡不會出現 Email 或使用者 ID）。
 #
 # 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
 #   SUPABASE_DB_URL        Session pooler 連線字串。手機打開
@@ -9,6 +11,7 @@
 #                          （或專案頁上方的 Connect）→ 選 Session pooler → 複製整串。[YOUR-PASSWORD] 不用改。
 #   SUPABASE_DB_PASSWORD   資料庫密碼（建立專案時設定；忘了可在 Database Settings 重設）
 #   SUPABASE_PROJECT_REF   選填。有設就核對連線字串是不是同一個專案，避免部署到舊專案。
+#   EXPO_PUBLIC_SUPABASE_ANON_KEY  選填（與 App Preview 共用的公開金鑰）。grant-first-admin 用它確認已關閉公開註冊。
 # 必填的沒設定 → 顯示提醒後跳過，不會失敗。
 #
 # 為什麼不用 Supabase 存取權杖（supabase link）：見 docs/adr/0011-ci-deploy-without-access-token.md。
@@ -21,9 +24,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '試跑（dry-run）或正式套用（apply）'
+        description: '試跑（dry-run）、正式套用（apply），或指定第一位管理員（grant-first-admin，只做一次）'
         type: choice
-        options: [dry-run, apply]
+        options: [dry-run, apply, grant-first-admin]
         default: dry-run
 
 permissions:
@@ -42,6 +45,8 @@ jobs:
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       DEPLOY_MODE: ${{ inputs.mode }}
+      # 公開金鑰（設計上公開）：grant-first-admin 用來讀 Supabase 的登入設定，確認已關閉公開註冊
+      SUPABASE_PUBLIC_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
       # 只接受加密連線：連線池萬一不支援 TLS，寧可失敗也不送出密碼（本機演練過：沒有 TLS 時 CLI 會拒絕連線）
       PGSSLMODE: require
       # 下面兩個只在「沒收到 SUPABASE_DB_URL」時用來判斷放錯哪裡（手機上最常見的兩種）。
@@ -84,7 +89,7 @@ jobs:
             echo "::error title=專案代碼格式不對::SUPABASE_PROJECT_REF 應該是 20 個小寫英文字母（網址 https://<代碼>.supabase.co 中間那段），不要含 https:// 或 .supabase.co"
             exit 1
           fi
-          case "$DEPLOY_MODE" in dry-run|apply) ;; *) echo "::error::未知的 mode"; exit 1;; esac
+          case "$DEPLOY_MODE" in dry-run|apply|grant-first-admin) ;; *) echo "::error::未知的 mode"; exit 1;; esac
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
@@ -103,7 +108,7 @@ jobs:
         run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
 
       - name: 試跑：列出會套用的 migration 與種子檔
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE != 'grant-first-admin'
         run: bash scripts/supabase/db-cli.sh "$RUNNER_TEMP/db-url" db push --include-seed --dry-run
 
       - name: 正式套用
@@ -118,5 +123,11 @@ jobs:
       # （與 Dashboard 的 Security Advisor 同一套規則，不需要存取權杖）。試跑也會做；資料庫還沒部署時安靜略過，
       # 所以平常想確認正式資料庫狀態，跑一次 dry-run 就好。
       - name: 部署後健康檢查（唯讀）
-        if: steps.gate.outputs.ready == 'true'
+        if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE != 'grant-first-admin'
         run: bash scripts/supabase/verify-remote.sh "$RUNNER_TEMP/db-url"
+
+      # 只在「已關閉公開註冊、資料庫剛好一個 Email 已驗證的帳號、還沒有管理員」時寫入；
+      # 已經有管理員時不重複指定（綠燈）。成功只印帳號建立時間（台灣時間）供核對。
+      - name: 指定第一位管理員
+        if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'grant-first-admin'
+        run: bash scripts/supabase/grant-first-admin.sh "$RUNNER_TEMP/db-url"

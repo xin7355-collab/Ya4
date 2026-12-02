@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# 部署腳本（pooler-db-url.sh、db-cli.sh）的離線自我測試：不連網路、不需要 Supabase、不需要真的 CLI。
+# 部署腳本（pooler-db-url.sh、db-cli.sh、explain-cli-error.sh、verify-remote.sh、grant-first-admin.sh）的離線自我測試：
+# 不連網路、不需要 Supabase、不需要真的 CLI（用假的 supabase／curl 指令餵各種結果）。
 # 執行：bash scripts/supabase/deploy-scripts.test.sh（CI 的 app job 也會跑）
 set -uo pipefail
 
@@ -131,6 +132,7 @@ explain "密碼錯" 'failed to connect: FATAL: password authentication failed fo
 explain "連線池找不到專案" "FATAL: Tenant or user not found (SQLSTATE XX000)" 1 "連線字串對不到專案"
 explain "遠端多了 migration" "Remote migration versions not found in local migrations directory." 1 "遠端資料庫和 repo 對不起來"
 explain "網路逾時" "dial tcp 1.2.3.4:5432: i/o timeout" 1 "連不上資料庫"
+explain "網路不通（CLI 3.x 的 Node 錯誤代碼）" "failed to connect to postgres: dial error (connect ECONNREFUSED 1.2.3.4:5432)" 1 "連不上資料庫"
 explain "其他錯誤" "something unexpected" 3 "Supabase CLI 執行失敗"
 
 cli "x" 0 "$tmp/no-such-file"
@@ -208,6 +210,123 @@ check "其他 WARN：黃燈列出名稱與次數" has "::warning title=Supabase 
 
 verify "$(rows_with '.demo_venues = 1 | .tables_without_rls = 1')" "$NO_ADV"
 check "多項不符：全部列出、最後統計" has "健康檢查：2 項不符"
+
+# ---- grant-first-admin.sh：用假的 supabase／curl 指令餵各種結果 ----
+mkdir -p "$tmp/gbin"
+cat >"$tmp/gbin/supabase" <<'EOF'
+#!/usr/bin/env bash
+# 一次呼叫記一行（查詢文字裡的換行換成空白，才能數呼叫次數）
+printf '%s\n' "$(printf '%s' "$*" | tr '\n' ' ')" >>"$FAKE_CALLS"
+case " $* " in
+  *" --read-only "*) printf '%s\n' "$FAKE_SUMMARY"; exit "${FAKE_SUMMARY_CODE:-0}" ;;
+  *) printf '%s\n' "$FAKE_GRANT_OUT"; exit "${FAKE_GRANT_CODE:-0}" ;;
+esac
+EOF
+cat >"$tmp/gbin/curl" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >"$FAKE_CURL_ARGS"
+cat >"$FAKE_CURL_STDIN"
+printf '%s' "$FAKE_SETTINGS"
+exit "${FAKE_CURL_CODE:-0}"
+EOF
+chmod +x "$tmp/gbin/supabase" "$tmp/gbin/curl"
+
+PUBKEY='sb_publishable_TestKey_123'
+SIGNUP_OFF='{"external":{"email":true},"disable_signup":true,"mailer_autoconfirm":false}'
+ONE_ADMIN='[{"admins":1,"created_tw":"2026-12-02 14:03"}]'
+GRANT_OK=$'Target: custom Postgres (aws-1-ap-northeast-1.pooler.supabase.com:5432)\nDO'
+vl() { printf 'failed to execute query: error: %s\nTry rerunning the command with --debug to troubleshoot the error.' "$1"; }
+# grant <登入設定 JSON> <指定的輸出> <指定的結束碼> [核對結果 JSON] [公開金鑰] [curl 結束碼] [核對結束碼] → 結束碼存在 $code
+grant() {
+  rm -f "$tmp/calls" "$tmp/curl-args" "$tmp/curl-stdin"
+  PATH="$tmp/gbin:$PATH" FAKE_CALLS="$tmp/calls" FAKE_CURL_ARGS="$tmp/curl-args" FAKE_CURL_STDIN="$tmp/curl-stdin" \
+    FAKE_SETTINGS="$1" FAKE_GRANT_OUT="$2" FAKE_GRANT_CODE="$3" FAKE_SUMMARY="${4-$ONE_ADMIN}" \
+    SUPABASE_PUBLIC_KEY="${5-$PUBKEY}" FAKE_CURL_CODE="${6:-0}" FAKE_SUMMARY_CODE="${7:-0}" \
+    bash "$here/grant-first-admin.sh" "$tmp/conn" >"$tmp/stdout" 2>&1
+  code=$?
+}
+calls() { if [ -e "$tmp/calls" ]; then wc -l <"$tmp/calls"; else echo 0; fi; }
+no_secrets() { lacks "$SIMPLE" && lacks "$PUBKEY"; }
+
+grant "$SIGNUP_OFF" "$GRANT_OK" 0
+check "指定成功：結束碼 0" [ "$code" -eq 0 ]
+check "指定成功：確認公開註冊已關閉" has "✓ Supabase 已關閉公開註冊"
+check "指定成功：印出帳號建立時間供核對" has "✓ 已指定第一位管理員（帳號建立於 2026-12-02 14:03，台灣時間）"
+check "指定成功：摘要提示" has "::notice title=已指定第一位管理員::"
+check "指定成功：沒有紅燈" lacks "::error"
+check "指定成功：沒有黃燈" lacks "::warning"
+check "指定成功：寫入用 --yes 執行 grant-first-admin.sql" \
+  [ "$(sed -n 1p "$tmp/calls")" = "db query --remote=$(cat "$tmp/conn") --yes --agent no -f $here/grant-first-admin.sql" ]
+check "指定成功：核對結果用唯讀查詢" grep -q -- "--read-only" <(sed -n 2p "$tmp/calls")
+check "指定成功：只執行兩次 CLI" [ "$(calls)" -eq 2 ]
+check "指定成功：登入設定從專案網址讀" grep -qF "https://$REF.supabase.co/auth/v1/settings" "$tmp/curl-args"
+check "指定成功：公開金鑰不在 curl 參數（走標準輸入）" bash -c '! grep -qF "$0" "$1"' "$PUBKEY" "$tmp/curl-args"
+check "指定成功：公開金鑰放在 apikey 標頭" grep -qxF "header = \"apikey: $PUBKEY\"" "$tmp/curl-stdin"
+check "指定成功：輸出沒有密碼與金鑰" no_secrets
+
+grant '{"disable_signup":false}' "$GRANT_OK" 0
+check "還開著公開註冊：結束碼 1" [ "$code" -eq 1 ]
+check "還開著公開註冊：錯誤標題" has "::error title=還開著公開註冊::"
+check "還開著公開註冊：完全不碰資料庫" [ "$(calls)" -eq 0 ]
+
+grant "$SIGNUP_OFF" "$GRANT_OK" 0 "$ONE_ADMIN" ""
+check "沒設公開金鑰：照樣指定（結束碼 0）" [ "$code" -eq 0 ]
+check "沒設公開金鑰：黃燈請創辦人自己確認" has "::warning title=沒辦法自動確認公開註冊已關閉::還沒設定 GitHub Secret EXPO_PUBLIC_SUPABASE_ANON_KEY"
+check "沒設公開金鑰：不呼叫 curl" [ ! -e "$tmp/curl-args" ]
+
+grant "$SIGNUP_OFF" "$GRANT_OK" 0 "$ONE_ADMIN" 'bad"key'
+check "公開金鑰有怪字元：照樣指定" [ "$code" -eq 0 ]
+check "公開金鑰有怪字元：不呼叫 curl" [ ! -e "$tmp/curl-args" ]
+check "公開金鑰有怪字元：說明格式看不懂" has "格式看不懂"
+
+grant "" "$GRANT_OK" 0 "$ONE_ADMIN" "$PUBKEY" 22
+check "讀不到登入設定（curl 失敗）：照樣指定" [ "$code" -eq 0 ]
+check "讀不到登入設定（curl 失敗）：黃燈" has "::warning title=沒辦法自動確認公開註冊已關閉::讀不到 Supabase 的登入設定"
+grant '<html>gateway error</html>' "$GRANT_OK" 0
+check "登入設定看不懂（不是 JSON）：照樣指定" [ "$code" -eq 0 ]
+check "登入設定看不懂（不是 JSON）：黃燈" has "讀不到 Supabase 的登入設定"
+grant '{"external":{}}' "$GRANT_OK" 0
+check "登入設定沒有 disable_signup：黃燈" has "讀不到 Supabase 的登入設定"
+
+grant "$SIGNUP_OFF" "$(vl VL_ALREADY_HAS_ADMIN)" 1
+check "已經有管理員：結束碼 0（不重複指定不算失敗）" [ "$code" -eq 0 ]
+check "已經有管理員：提示人數" has "::notice title=已經有管理員了::資料庫裡已經有 1 位管理員，這次沒有改動。"
+check "已經有管理員：沒有紅燈" lacks "::error"
+
+grant_fails() { # grant_fails <說明> <VL 代碼> <預期錯誤標題>
+  grant "$SIGNUP_OFF" "$(vl "$2")" 1
+  check "$1：結束碼 1" [ "$code" -eq 1 ]
+  check "$1：錯誤標題「$3」" has "::error title=$3::"
+  check "$1：不再執行核對查詢" [ "$(calls)" -eq 1 ]
+  check "$1：輸出沒有密碼與金鑰" no_secrets
+}
+grant_fails "沒有帳號" VL_NO_USERS "還沒有任何帳號"
+grant_fails "三個帳號" VL_TOO_MANY_USERS:3 "有 3 個帳號，無法判斷要指定誰"
+grant_fails "Email 未驗證" VL_USER_NOT_CONFIRMED "帳號的 Email 還沒驗證"
+grant_fails "資料庫還沒部署" VL_NOT_DEPLOYED "資料庫還沒部署"
+
+grant "$SIGNUP_OFF" 'failed to connect to postgres: password authentication failed for user "postgres" (SQLSTATE 28P01)' 1
+check "密碼錯：結束碼 1" [ "$code" -eq 1 ]
+check "密碼錯：翻成「資料庫密碼不對」" has "::error title=資料庫密碼不對::"
+grant "$SIGNUP_OFF" "something unexpected" 4
+check "其他錯誤：結束碼照 CLI（4）" [ "$code" -eq 4 ]
+check "其他錯誤：印出 CLI 輸出給 Claude 看" has "something unexpected"
+
+grant "$SIGNUP_OFF" "$GRANT_OK" 0 "" "$PUBKEY" 0 1
+check "核對查詢失敗：指定已完成（結束碼 0）" [ "$code" -eq 0 ]
+check "核對查詢失敗：仍說已指定" has "✓ 已指定第一位管理員"
+check "核對查詢失敗：黃燈請 Claude 看" has "::warning title=沒辦法核對結果::"
+grant "$SIGNUP_OFF" "$GRANT_OK" 0 '[{"admins":"1","created_tw":"2026-12-02 14:03"}]'
+check "人數以字串回傳也能判斷" has "帳號建立於 2026-12-02 14:03"
+grant "$SIGNUP_OFF" "$GRANT_OK" 0 '[{"admins":2,"created_tw":"2026-12-02 14:03"}]'
+check "核對出兩位管理員：黃燈" has "::warning title=沒辦法核對結果::"
+
+rm -f "$tmp/calls"
+PATH="$tmp/gbin:$PATH" FAKE_CALLS="$tmp/calls" bash "$here/grant-first-admin.sh" "$tmp/no-such-file" >"$tmp/stdout" 2>&1
+code=$?
+check "沒有連線檔：結束碼 1" [ "$code" -eq 1 ]
+check "沒有連線檔：說明要先準備連線" has "::error title=沒有資料庫連線::"
+check "沒有連線檔：不碰資料庫" [ "$(calls)" -eq 0 ]
 
 echo "部署腳本自我測試：通過 $passed、失敗 $failed"
 [ "$failed" -eq 0 ]

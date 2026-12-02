@@ -151,13 +151,12 @@ psql "$SUPABASE_DB_URL" -c "select (select count(*) from counties) c, (select co
 
 角色只看 `private.user_roles`（**絕不**讀 user_metadata 判斷權限）。這張表在 `private` schema，API 完全碰不到，只能用 SQL：
 
-1. 先讓該使用者註冊/登入一次（App 內，或 Dashboard → Authentication → Add user）。
-2. 在 SQL Editor（以 postgres 身分）執行：
+1. **第一位管理員**：不用 SQL Editor。關閉公開註冊 → Dashboard → Authentication → Add user（勾 Auto Confirm）→
+   GitHub Actions「Supabase Deploy」選 `mode = grant-first-admin`（[DEVELOPMENT.md §9.2](../docs/DEVELOPMENT.md)）。
+   只在「公開註冊已關閉、剛好一個 Email 已驗證的帳號、還沒有管理員」時寫入，`granted_by` 為空並寫一筆 `audit_log`
+   （[`scripts/supabase/grant-first-admin.sql`](../scripts/supabase/grant-first-admin.sql)，測試 85）。
+2. **之後的工作人員**（P1b 審核員）：先讓對方的帳號存在（Dashboard → Add user），再以 postgres 身分執行：
    ```sql
-   insert into private.user_roles (user_id, role, granted_by)
-   select id, 'admin', id from auth.users where email = 'founder@example.com'
-   on conflict do nothing;
-
    -- 審核員（可核准/駁回投稿、處理檢舉，不能直接改事實表；也必須註冊 TOTP，aal2 才有權限）
    insert into private.user_roles (user_id, role, granted_by)
    select u.id, 'moderator', (select id from auth.users where email = 'founder@example.com')

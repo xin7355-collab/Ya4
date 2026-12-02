@@ -1,0 +1,69 @@
+# ADR-0013：App 用 EAS Update 推到 iPhone 的 Expo Go（創辦人不需要電腦）
+
+- 狀態：已核准、尚未採用（程式與 CI 已完成；差「iPhone 上的 Expo Go 實際打開推送的版本」這一步驗收）
+- 日期：2026-12-02
+- 相關：[ADR-0003](./0003-admin-in-app.md)（管理模式只在 iOS／Android）、[ADR-0004](./0004-auth-and-roles.md)（帳號與 MFA）、[DEVELOPMENT.md](../DEVELOPMENT.md) §2.4、§9.2、[`.github/workflows/app-preview.yml`](../../.github/workflows/app-preview.yml)、[`scripts/app/`](../../scripts/app/)
+
+## 背景
+
+- 管理員登入與 App 內管理模式只做在 iOS／Android（ADR-0003：網頁沒有 CSP，不放管理介面）。創辦人**只有 iPhone、沒有電腦**。
+- 原本的三條路都卡住：
+  - Expo Go 掃開發伺服器的 QR code：要有一台電腦跑 `npm start`（DEVELOPMENT.md §2.2）。
+  - TestFlight：要 Apple Developer Program（US$99／年），而且每次改版都要重新 build、送審外部測試。
+  - 網頁預覽（GitHub Pages）：看得到畫面，但依 ADR-0003 不會有管理功能。
+- 同時要讓 App 改用正式資料（Supabase）。前端只能放兩個公開值（CLAUDE.md §6）：專案網址與 Publishable key。這兩個值會被打包進 App，任何人都讀得到；最危險的錯誤是把 secret key 誤貼成公開金鑰。
+
+## 決策
+
+1. **GitHub Actions 打包 JS，推到 EAS Update；iPhone 的 Expo Go 直接打開。**
+   - 只推 JS 打包；原生模組沿用 Expo Go 內建的（本專案 P1 本來就只用 Expo Go 內建模組，CLAUDE.md §2）。
+   - `app.json` 的 `runtimeVersion` 用 `appVersion` 規則（`"policy": "appVersion"`）。EAS CLI 原始碼註明 Expo Go 從 SDK 49 起支援載入這種更新。
+   - 只推 iOS（創辦人用 iPhone），推到 `preview` 分支。SDK 55 起 `eas update` 必須指定 `--environment`，這裡用 `preview`。
+   - iPhone 的 Expo Go 要**登入擁有這個 EAS 專案的 Expo 帳號**。iOS 版 Expo Go 只能打開自己帳號（或組織）的專案。
+2. **觸發方式**（[`app-preview.yml`](../../.github/workflows/app-preview.yml)）
+   - 自動：預設分支 push、而且 CI 全部通過後才推送，推的是 CI 驗證過的那個 commit。fork 的 PR 不會觸發帶 secret 的工作。
+   - 手動：`mode = update`（重推最新版）、`mode = init`（第一次建立 EAS 專案、印出專案 ID，由 Claude 寫進 `app.json` 的 `extra.eas.projectId` 與 `updates.url`）。
+   - `EXPO_TOKEN` 沒設定時安靜跳過，不算失敗。
+3. **公開金鑰閘門**（[`public-env.sh`](../../scripts/app/public-env.sh)）：打包前檢查 GitHub Secret `EXPO_PUBLIC_SUPABASE_ANON_KEY`。
+   - 擋下：`sb_secret_` 開頭的金鑰、role 是 `service_role` 的舊式 JWT、別的專案的 JWT、格式不對或含空白。擋下時**整個打包停止**，寧可不推，也不要把管理權限放進 App。
+   - 網址由 `SUPABASE_PROJECT_REF` 組出（`https://<ref>.supabase.co`），不另外收一個網址 secret。
+   - 沒設公開金鑰時用示意資料打包，並在紀錄裡提醒。
+4. **網頁預覽維持示意資料**：GitHub Pages 是公開網址，依 ADR-0002 §9，正式資料對外公開前要先評估升級 Supabase Pro。iPhone 上的 Expo Go 版本才連正式資料，而且只有登入同一個 Expo 帳號的人打得開。
+5. **管理員登入的實作**（ADR-0003／0004 的落實）
+   - 流程：Email＋密碼 → 第一次註冊 TOTP（`otpauth://` 連結交給 iPhone「密碼」App，也可以拷貝金鑰）→ 每次登入輸入 6 位數驗證碼，達到 `aal2`。
+   - session 存放：每次寫入產生新的 AES-256 金鑰存在 iOS 鑰匙圈（`AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY`），加密後的 session 放 AsyncStorage。原因是 `expo-secure-store` 單筆有大小限制，session 放不下。
+   - 網頁版沒有入口，`/staff` 直接導回首頁。實測發現：Expo Router 的網頁打包仍會產生一個 `staff.native` 的程式碼區塊，但頁面永遠不會載入它；`aes-js`、`expo-secure-store`、AsyncStorage 都不在網頁打包裡。ADR-0003 本來就接受「管理畫面的程式碼在公開 bundle 裡、但沒有任何 secret」。
+6. **第一位管理員**由 `Supabase Deploy` 的 `grant-first-admin` 模式指定（DEVELOPMENT.md §9.2）。不輸入、也不印出 Email，以「已關閉公開註冊、資料庫剛好一個 Email 已驗證的帳號、還沒有管理員」認人。
+
+## 放棄的方案
+
+| 方案 | 為什麼不用（現在） |
+|---|---|
+| TestFlight | 要 US$99／年、每次改版都要 build、外部測試要審核；P1 試點前不值得。是本決策行不通時的第一個退路 |
+| 在網頁加管理介面（Cloudflare Pages＋CSP） | 違反 ADR-0003 的現行決策；要重新評估 XSS 與 session 風險。第二個退路，需另寫 ADR |
+| 請創辦人借電腦跑 `npm start` | 每次驗收都要電腦，不可持續 |
+| EAS Build 的 development build | 需要 Apple Developer Program，等同 TestFlight 的成本 |
+| 把 Supabase 網址與公開金鑰寫進 repo | 雖然是公開值，寫死會讓「換專案」與「示意／正式切換」都要改程式；經 Secret 注入，並由閘門檢查 |
+
+## 代價與風險
+
+- **最大的不確定**：Expo 官方文件對「iOS Expo Go 能否打開 EAS Update」的說法不一致。可行性只能靠實機確認（估計七成可行）。不行時：先上 TestFlight（費用要創辦人同意），或另寫 ADR 評估網頁管理介面。
+- Expo Go 只支援最新 SDK（DEVELOPMENT.md §2.2）：Expo 發布 SDK 59 後，SDK 58 的更新在新版 Expo Go 打不開，要照 §9.6 升級。
+- EAS Update 免費額度（每月更新的使用者數、頻寬）以 Expo 官網為準，待確認。P1 只有創辦人一個人在用，遠低於任何上限。
+- 每次預設分支通過 CI 都會推送一次。推送的 JS 打包放在 Expo 的 CDN，打包裡有 Supabase 網址與公開金鑰（設計上公開，安全靠 RLS）。
+- `EXPO_TOKEN` 能代表 Expo 帳號推送更新：只放 GitHub Secrets，只交給固定版本的 `eas-cli`（`eas-cli@27.11.0`），不印出。
+
+## 驗收
+
+- [x] 離線測試：公開金鑰閘門 28 項（[`public-env.test.sh`](../../scripts/app/public-env.test.sh)，CI 每次跑；故意改成放行 secret key 會被抓到）。
+- [x] 本機 `npx expo export --platform ios`：Hermes 打包 6.0 MB；有設定公開值時，打包裡有正式網址與公開金鑰。
+- [x] 管理員登入：Jest 單元測試（流程判斷、TOTP 驗證碼正規化、錯誤訊息、加密儲存、登出清除）、Playwright（網頁沒有入口），以及 iPhone 13／SE 寬度截圖。
+- [ ] `app-preview` 的 `init` 與 `update` 在 GitHub 上跑通，取得 Expo Go 連結。
+- [ ] iPhone 的 Expo Go 打開推送的版本，「我的」顯示「正式資料」。
+- [ ] 創辦人實機完成「Email＋密碼 → 註冊 TOTP → 登入後看到管理模式」。
+
+## 何時重新檢討
+
+- 實機驗收失敗：改走 TestFlight 或網頁管理介面（另寫 ADR）。
+- 決定上 TestFlight／App Store：改用 EAS Build＋EAS Update 推給已安裝的版本（`runtimeVersion` 規則要重新檢查）。
+- 對外公開（LINE 分享、外部測試）：網頁預覽是否改連正式資料，依 ADR-0002 §9 一併評估 Supabase Pro。

@@ -1,0 +1,109 @@
+# 攤販人生：把 App 推送到 iPhone 的 Expo Go（EAS Update），創辦人不需要電腦
+#
+# 為什麼：管理員登入只能在 iOS／Android（ADR-0003），創辦人只有 iPhone。GitHub 把 App 打包後推到 EAS Update，
+# iPhone 上的 Expo Go（登入同一個 Expo 帳號）就能打開真正的 App（Apple 地圖、定位、管理員登入）。
+# 決策、可行性與退路見 docs/adr/0013-app-delivery-expo-go.md。
+#
+# 兩種模式：
+#   update（預設）：CI 在預設分支的 push 全部通過後自動推送；也可以手動執行
+#   init：第一次使用時建立 EAS 專案並印出專案 ID（由 Claude 寫進 app.json 之後 update 才能用）
+#
+# 需要的 GitHub Secrets：
+#   EXPO_TOKEN                     Expo 帳號的 Access token（expo.dev → Account settings → Access tokens）
+#   EXPO_PUBLIC_SUPABASE_ANON_KEY  Supabase 的 Publishable key（公開金鑰，會打包進 App）；沒設就用示意資料打包
+#   SUPABASE_PROJECT_REF           與部署共用，用來組出 Supabase 網址
+# EXPO_TOKEN 沒設定時安靜跳過；公開金鑰貼成 secret key 時一律停止打包（scripts/app/public-env.sh）。
+name: App Preview (Expo Go)
+
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'update＝推送最新版到 Expo Go；init＝第一次建立 EAS 專案'
+        type: choice
+        options: [update, init]
+        default: update
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    # 自動觸發只接受「預設分支的 push、而且 CI 全部通過」：不推送沒過測試的版本，也不讓 fork 的 PR 觸發帶 secret 的工作
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_branch == github.event.repository.default_branch)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_PUBLIC_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+      EAS_CLI: eas-cli@27.11.0 # 固定版本；升級時先手動跑一次
+    steps:
+      - name: 檢查 Expo 設定
+        id: gate
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::notice title=還沒設定 Expo::缺少 GitHub Secret EXPO_TOKEN，設定前會自動跳過，不算失敗。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [[ "$EXPO_TOKEN" =~ [[:space:]] ]]; then
+            echo "::error title=EXPO_TOKEN 有空白或換行::請到 GitHub Secrets 重新編輯 EXPO_TOKEN，確認沒有多貼空白或換行。"
+            exit 1
+          fi
+          case "$MODE" in update|init) ;; *) echo "::error::未知的 mode：$MODE"; exit 1 ;; esac
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          # 自動觸發時推送「CI 剛驗證過的那一版」，不是之後才 push 的版本
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      # --ignore-scripts：不執行套件的 install 腳本（供應鏈攻擊最常見的入口，與 CI 相同）
+      - run: npm ci --ignore-scripts
+        if: steps.gate.outputs.ready == 'true'
+
+      - name: 準備公開設定（Supabase 網址與公開金鑰的安全閘門）
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'update'
+        run: bash scripts/app/public-env.sh >> "$GITHUB_ENV"
+
+      - name: 建立 EAS 專案（第一次）
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'init'
+        run: |
+          # app.config.ts 是動態設定，eas init 沒辦法自動寫入；暫時移開讓它寫進 runner 上的 app.json（不會 commit），
+          # 再把專案 ID 印出來，由 Claude 寫進 repo 的 app.json
+          mv app.config.ts "$RUNNER_TEMP/app.config.ts"
+          set +e
+          npx --yes "$EAS_CLI" init --non-interactive --force --json > "$RUNNER_TEMP/init.json" 2> "$RUNNER_TEMP/init.err"
+          code=$?
+          set -e
+          mv "$RUNNER_TEMP/app.config.ts" app.config.ts
+          if [ "$code" -ne 0 ]; then
+            tail -n 30 "$RUNNER_TEMP/init.err"
+            echo "::error title=建立 EAS 專案失敗::請確認 EXPO_TOKEN 是 expo.dev 帳號設定裡建立的存取權杖；一直失敗就把紀錄給 Claude 看。"
+            exit "$code"
+          fi
+          jq -r '"EAS 專案：\(.owner)/\(.slug)（\(.status)）\n專案 ID：\(.projectId)"' "$RUNNER_TEMP/init.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: 推送到 Expo Go（EAS Update）
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'update'
+        run: bash scripts/app/eas-update.sh

@@ -3,6 +3,9 @@
     "name": "攤販人生",
     "slug": "vendor-life",
     "version": "1.0.0",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "vendorlife",

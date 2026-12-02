@@ -15,6 +15,8 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# 給 SQL 測試讀 repo 裡的腳本用（例：85_grant_first_admin.sql 讀 scripts/supabase/grant-first-admin.sql）
+export VL_REPO_ROOT="$ROOT"
 TEST_DB="${TEST_DB:-vendor_life_test}"
 export PGHOST="${PGHOST:-/var/tmp/vl-pg}"
 export PGPORT="${PGPORT:-54329}"

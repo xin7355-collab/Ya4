@@ -34,6 +34,8 @@ grant usage on schema auth to anon, authenticated, service_role;
 create table if not exists auth.users (
   id uuid primary key default gen_random_uuid(),
   email text unique,
+  -- 與 Supabase 相同：null＝Email 還沒驗證（scripts/supabase/grant-first-admin.sql 只指定已驗證的帳號）
+  email_confirmed_at timestamptz,
   raw_user_meta_data jsonb default '{}'::jsonb,
   created_at timestamptz not null default now()
 );
