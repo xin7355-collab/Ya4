@@ -112,6 +112,22 @@ jobs:
           fi
           echo "BACKUP_PASSPHRASE=$pass" >> "$GITHUB_ENV"
 
+      - name: 安裝 rclone
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'rehearsal'
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -q && sudo apt-get install -y -q rclone && break
+            [ "$i" -eq 3 ] && { echo "::error title=安裝 rclone 失敗::套件來源暫時連不上，請稍後重跑。"; exit 1; }
+            sleep $((10 * i * i))
+          done
+          rclone version | head -1
+
+      # dump 要好幾分鐘；R2 權杖設錯時先在這裡失敗，並分清是「讀不到 bucket」還是「只有唯讀權限」
+      - name: 檢查 R2 權杖
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'rehearsal'
+        run: |
+          if [ "$MODE" = backup ]; then bash scripts/backup/r2.sh check; else bash scripts/backup/r2.sh check read; fi
+
       - name: 準備資料庫連線（Session pooler）
         if: steps.gate.outputs.ready == 'true' && env.MODE != 'restore-drill'
         run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
@@ -122,16 +138,6 @@ jobs:
           file="$RUNNER_TEMP/vendorlife-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
           bash scripts/backup/make-backup.sh "$RUNNER_TEMP/db-url" "$file"
           echo "BACKUP_FILE=$file" >> "$GITHUB_ENV"
-
-      - name: 安裝 rclone
-        if: steps.gate.outputs.ready == 'true' && env.MODE != 'rehearsal'
-        run: |
-          for i in 1 2 3; do
-            sudo apt-get update -q && sudo apt-get install -y -q rclone && break
-            [ "$i" -eq 3 ] && { echo "::error title=安裝 rclone 失敗::套件來源暫時連不上，請稍後重跑。"; exit 1; }
-            sleep $((10 * i * i))
-          done
-          rclone version | head -1
 
       - name: 上傳到私有 R2，清除 35 天前的舊備份
         if: steps.gate.outputs.ready == 'true' && env.MODE == 'backup'

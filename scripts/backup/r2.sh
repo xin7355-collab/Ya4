@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Cloudflare R2 上的備份操作（rclone）：
+#   bash scripts/backup/r2.sh check [read]          dump 之前先確認權杖讀得到（備份模式再試寫、試刪）
 #   bash scripts/backup/r2.sh upload <加密備份檔>   上傳到 daily/，再確認真的在上面
 #   bash scripts/backup/r2.sh prune                 刪除超過 35 天的舊備份（至少留 7 份，規則見 prune-plan.sh）
 #   bash scripts/backup/r2.sh latest <存到哪>       下載最新一份（還原演練用）
@@ -27,26 +28,63 @@ dir="r2:$bucket/daily"
 log="$(mktemp)"
 trap 'rm -f "$log"' EXIT
 
-rc() { # rc <rclone 參數…>：失敗時翻譯錯誤並結束。訊息印到標準錯誤：標準輸出是 lsf 的清單，混進去會被當成檔名
-  if ! rclone "$@" --retries 4 --low-level-retries 10 --retries-sleep 5s 2>"$log"; then
-    cat "$log" >&2
-    if grep -q 'NoSuchBucket' "$log"; then
-      echo "::error title=找不到 R2 bucket::R2 裡沒有名為 $bucket 的 bucket。請在 Cloudflare R2 建立這個名稱（一字不差）的 bucket。" >&2
-    elif grep -qE 'InvalidAccessKeyId|SignatureDoesNotMatch|Unauthorized' "$log"; then
-      echo "::error title=R2 金鑰不對::R2_ACCESS_KEY_ID 或 R2_SECRET_ACCESS_KEY 錯了。請重新建立 R2 API 權杖，把兩個值更新到 GitHub Secrets。" >&2
-    elif grep -qE 'AccessDenied|403' "$log"; then
-      echo "::error title=R2 金鑰沒有權限::這組 R2 API 權杖不能存取 $bucket。建立權杖時權限要選 Object Read & Write，並套用到 $bucket。" >&2
-    elif grep -qiE 'no such host|i/o timeout|connection refused|dial tcp' "$log"; then
-      echo "::error title=連不上 R2::R2_ACCOUNT_ID 可能貼錯（要 32 個英文數字的帳戶 ID），或網路暫時不通，請稍後再試。" >&2
-    else
-      echo "::error title=R2 操作失敗::請把這次的 Actions 紀錄給 Claude 看（紀錄裡不含金鑰與資料內容）。" >&2
-    fi
-    exit 1
+try_rclone() { # 執行 rclone，錯誤訊息存到 $log；回傳 rclone 的結束碼
+  rclone "$@" --retries 4 --low-level-retries 10 --retries-sleep 5s 2>"$log"
+}
+denied() { grep -qE 'AccessDenied|403' "$log"; }
+explain() { # 把 $log 裡常見的 R2 錯誤翻成下一步。訊息印到標準錯誤：標準輸出是 lsf 的清單，混進去會被當成檔名
+  cat "$log" >&2
+  if grep -q 'NoSuchBucket' "$log"; then
+    echo "::error title=找不到 R2 bucket::R2 裡沒有名為 $bucket 的 bucket。請在 Cloudflare R2 建立這個名稱（一字不差）的 bucket。" >&2
+  elif grep -qE 'InvalidAccessKeyId|SignatureDoesNotMatch|Unauthorized' "$log"; then
+    echo "::error title=R2 金鑰不對::R2_ACCESS_KEY_ID 或 R2_SECRET_ACCESS_KEY 錯了。請重新建立 R2 API 權杖，把兩個值更新到 GitHub Secrets。" >&2
+  elif denied; then
+    echo "::error title=R2 金鑰沒有權限::這組 R2 API 權杖不能存取 $bucket。建立權杖時權限要選 Object Read & Write，並套用到 $bucket。" >&2
+  elif grep -qiE 'no such host|i/o timeout|connection refused|dial tcp' "$log"; then
+    echo "::error title=連不上 R2::R2_ACCOUNT_ID 可能貼錯（要 32 個英文數字的帳戶 ID），或網路暫時不通，請稍後再試。" >&2
+  else
+    echo "::error title=R2 操作失敗::請把這次的 Actions 紀錄給 Claude 看（紀錄裡不含金鑰與資料內容）。" >&2
   fi
+}
+rc() { # rc <rclone 參數…>：失敗時翻譯錯誤並結束
+  try_rclone "$@" || {
+    explain
+    exit 1
+  }
 }
 backups() { rc lsf "$dir/" --files-only | { grep -E '^vendorlife-[0-9]{8}T[0-9]{6}Z\.tar\.gz\.gpg$' || true; } | sort; }
 
 case "$cmd" in
+  check)
+    # 在 dump 之前先試讀、（備份模式再）試寫試刪：權限不足時 30 秒內就失敗，而且分得出是哪一種設定錯，
+    # 不必等 dump 跑完才在上傳時才知道（2026-12-02 第一次正式備份就是在上傳時才被拒絕）。
+    # 用法：r2.sh check（讀＋寫＋刪，backup 模式）｜r2.sh check read（只讀，還原演練）
+    if ! try_rclone lsf "$dir/" --files-only >/dev/null; then
+      if denied; then
+        cat "$log" >&2
+        echo "::error title=R2 權杖讀不到 $bucket::權杖沒有套用到名為 $bucket 的 bucket，或 bucket 名稱不是一字不差的 $bucket。請到 Cloudflare R2 確認 bucket 名稱，再重建權杖：範圍選「僅套用至特定儲存桶」並勾選 $bucket，權限選「物件讀取和寫入」。" >&2
+      else
+        explain
+      fi
+      exit 1
+    fi
+    if [ "${2:-}" = read ]; then
+      echo "✓ R2 權杖讀得到 $bucket"
+      exit 0
+    fi
+    probe="r2:$bucket/checks/write-check-$(date -u +%Y%m%dT%H%M%SZ)"
+    if ! printf 'ok\n' | try_rclone rcat "$probe"; then
+      if denied; then
+        cat "$log" >&2
+        echo "::error title=R2 權杖沒有寫入權限::權杖讀得到 $bucket 但不能寫入，權限多半選成了「物件唯讀」。請重建權杖，權限選「物件讀取和寫入」（Object Read & Write）。" >&2
+      else
+        explain
+      fi
+      exit 1
+    fi
+    rc deletefile "$probe"
+    echo "✓ R2 權杖可以讀、寫、刪 $bucket"
+    ;;
   upload)
     file="${2:?用法：r2.sh upload <加密備份檔>}"
     name="$(basename "$file")"
@@ -80,7 +118,7 @@ case "$cmd" in
     echo "✓ 下載最新備份：daily/$name（$(du -h "$dest" | cut -f1)）"
     ;;
   *)
-    echo "用法：r2.sh upload <檔案>｜prune｜latest <存到哪>" >&2
+    echo "用法：r2.sh check [read]｜upload <檔案>｜prune｜latest <存到哪>" >&2
     exit 2
     ;;
 esac

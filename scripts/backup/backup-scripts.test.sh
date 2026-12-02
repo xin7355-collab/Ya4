@@ -210,12 +210,13 @@ cat >"$tmp/rbin/rclone" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$FAKE_ARGS"
 printf '%s\n' "$RCLONE_CONFIG_R2_ENDPOINT" >"$FAKE_ENDPOINT"
-if [ -n "${FAKE_ERR:-}" ]; then echo "ERROR : $FAKE_ERR" >&2; exit 1; fi
+if [ -n "${FAKE_ERR:-}" ] && { [ -z "${FAKE_ERR_ON:-}" ] || [ "$1" = "$FAKE_ERR_ON" ]; }; then echo "ERROR : $FAKE_ERR" >&2; exit 1; fi
 case "$1" in
   lsf) cat "$FAKE_STATE" ;;
   copyto)
     if [[ "$3" == r2:* ]]; then [ -n "${FAKE_LOSE:-}" ] || basename "$3" >>"$FAKE_STATE"
     else echo "downloaded $(basename "$2")" >"$3"; fi ;;
+  rcat) cat >/dev/null ;;
   deletefile) grep -vxF "$(basename "$2")" "$FAKE_STATE" >"$FAKE_STATE.new" || true; mv "$FAKE_STATE.new" "$FAKE_STATE" ;;
 esac
 EOF
@@ -241,11 +242,13 @@ FAKE_LOSE=1 r2 upload "$tmp/vendorlife-20261202T031700Z.tar.gz.gpg"
 check "上傳後清單裡沒有：擋下" [ "$code" -eq 1 ]
 check "上傳後清單裡沒有：說明" has "::error title=上傳後找不到備份::"
 
-names_for 0 49 >"$tmp/state"
+# r2.sh 用真實時間判斷，所以這裡也用真實時間產生檔名；每份再多舊半天，避開剛好卡在 35 天界線、隨執行時刻翻轉
+real_now="$(date -u +%s)"
+for d in $(seq 0 49); do date -u -d "@$((real_now - d * 86400 - 43200))" +'vendorlife-%Y%m%dT%H%M%SZ.tar.gz.gpg'; done >"$tmp/state"
 r2 prune
 check "清理：成功" [ "$code" -eq 0 ]
-check "清理：摘要" has "✓ R2 上原有 50 份備份，刪除 14 份超過 35 天的舊檔，剩 36 份"
-check "清理：真的刪掉了" [ "$(wc -l <"$tmp/state")" -eq 36 ]
+check "清理：摘要（35.5 天以上的 15 份刪除）" has "✓ R2 上原有 50 份備份，刪除 15 份超過 35 天的舊檔，剩 35 份"
+check "清理：真的刪掉了" [ "$(wc -l <"$tmp/state")" -eq 35 ]
 : >"$tmp/state"
 r2 prune
 check "清理：沒有任何備份也不出錯" has "✓ R2 上原有 0 份備份，刪除 0 份超過 35 天的舊檔，剩 0 份"
@@ -268,6 +271,24 @@ expect_r2_error "NoSuchBucket: The specified bucket does not exist" "找不到 R
 expect_r2_error "InvalidAccessKeyId: The AWS Access Key Id you provided does not exist" "R2 金鑰不對"
 expect_r2_error "AccessDenied: Access Denied (403)" "R2 金鑰沒有權限"
 expect_r2_error "dial tcp: lookup xyz.r2.cloudflarestorage.com: no such host" "連不上 R2"
+: >"$tmp/rargs"
+r2 check
+check "權限檢查：成功" [ "$code" -eq 0 ]
+check "權限檢查：讀寫刪都試過" has "✓ R2 權杖可以讀、寫、刪 vendorlife-backup"
+check "權限檢查：試寫的檔案放在 checks/，不在 daily/" grep -qE '^rcat r2:vendorlife-backup/checks/write-check-[0-9]{8}T[0-9]{6}Z ' "$tmp/rargs"
+check "權限檢查：試寫後刪掉" grep -qE '^deletefile r2:vendorlife-backup/checks/write-check-' "$tmp/rargs"
+: >"$tmp/rargs"
+r2 check read
+check "只讀檢查：成功" has "✓ R2 權杖讀得到 vendorlife-backup"
+check "只讀檢查：不試寫" bash -c "! grep -q '^rcat' '$tmp/rargs'"
+FAKE_ERR="AccessDenied: Access Denied" FAKE_ERR_ON=lsf r2 check
+check "讀不到 bucket：擋下" [ "$code" -eq 1 ]
+check "讀不到 bucket：說明範圍或名稱" has "::error title=R2 權杖讀不到 vendorlife-backup::"
+FAKE_ERR="AccessDenied: Access Denied" FAKE_ERR_ON=rcat r2 check
+check "讀得到但不能寫：擋下" [ "$code" -eq 1 ]
+check "讀得到但不能寫：說明是唯讀" has "::error title=R2 權杖沒有寫入權限::"
+FAKE_ERR="NoSuchBucket: The specified bucket does not exist" FAKE_ERR_ON=lsf r2 check
+check "檢查時找不到 bucket：一般翻譯" has "::error title=找不到 R2 bucket::"
 R2_ID_UNDER_TEST="not-an-id" r2 prune
 check "帳戶 ID 格式錯：擋下" [ "$code" -eq 1 ]
 check "帳戶 ID 格式錯：說明要貼什麼" has "::error title=R2_ACCOUNT_ID 格式不對::"
