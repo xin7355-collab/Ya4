@@ -82,6 +82,12 @@ case "$cmd" in
       if denied; then
         cat "$log" >&2
         echo "::error title=R2 權杖沒有寫入權限::權杖讀得到 $bucket 但不能寫入，權限多半選成了「物件唯讀」。請重建權杖，權限選「物件讀取和寫入」（Object Read & Write）。" >&2
+      elif grep -q 'NotImplemented' "$log"; then
+        # rclone 只說 Not Implemented；R2 的回應本文會寫明是哪個標頭或功能不支援。
+        # 再試一次並只擷取回應裡的 <Code>／<Message>（--dump 也會印請求標頭，這裡全部丟掉，不會印出金鑰）
+        { printf 'ok\n' | rclone rcat "$probe" --retries 1 --low-level-retries 1 --dump responses 2>&1 || true; } |
+          grep -oE '<Code>[^<]*</Code>|<Message>[^<]*</Message>' | sort -u | sed 's/^/R2 回應：/' >&2 || true
+        explain
       else
         explain
       fi
