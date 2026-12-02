@@ -1,6 +1,6 @@
 # 攤販人生 開發路線圖（ROADMAP）
 
-> 更新：2026-12-01（對照創辦人規格書 V1.0：補 ESLint、地圖標記與底部資訊卡、攤位費水電欄位、CSV 匯出）｜目前位置：**P1 開發中**（Phase 0 已全部完成，ESLint 2026-12-01 上線），Phase 0.5（需求驗證）可同時開始
+> 更新：2026-12-03（iPhone 版連上正式資料、管理員登入＋兩步驟驗證實機驗收通過；2026-12-01 對照創辦人規格書 V1.0）｜目前位置：**P1 開發中**（Phase 0 已全部完成，ESLint 2026-12-01 上線），Phase 0.5（需求驗證）可同時開始
 >
 > 規格 → [APP_SPEC.md](./APP_SPEC.md)｜資料庫 → [DATABASE.md](./DATABASE.md)｜開發流程 → [DEVELOPMENT.md](./DEVELOPMENT.md)｜為什麼 → [ARCHITECTURE_REVIEW.md](./ARCHITECTURE_REVIEW.md)
 >
@@ -114,11 +114,12 @@ flowchart LR
   - 驗收：repo 公開／私有、只做 iOS＋Web、試點發布方式、埋點存放方式都有結論並記錄
 - [x] **App 正式名稱與設定**：`app.json` 名稱「攤販人生」、slug `vendor-life`、scheme `vendorlife`；`web.output` **維持 `single`**（Cloudflare Pages 沒有 `404.html` 時把深層連結交給 `index.html`，`/venue/<id>`、`/county/66000` 才打得開，[DEVELOPMENT.md §2.1](./DEVELOPMENT.md)）；`app.config.ts` 只在有 EAS 環境變數時注入 Android Google Maps key；定位權限文字；範本遺留檔已移除
   - 驗收（2026-11-30）：`npm run typecheck`、`npm test`、`npm run web:export` 通過（CI 也會跑）；web 產物不含 react-native-maps、沒有 `404.html`
-- [ ] **連接 Supabase 專案**：建立專案（東京區）→ Supabase 帳號開 MFA → 套用全部 migration → 只載 seed 01、02（**03 示意資料禁止載入正式環境**）→ App 帶入 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`（iPhone 版經 EAS Update，[ADR-0013](./adr/0013-app-delivery-expo-go.md)）→ 授予創辦人 admin 角色（Actions `grant-first-admin`，[DEVELOPMENT.md §9.2](./DEVELOPMENT.md#92-第一位管理員)）
+- [x] **連接 Supabase 專案**：建立專案（東京區）→ Supabase 帳號開 MFA → 套用全部 migration → 只載 seed 01、02（**03 示意資料禁止載入正式環境**）→ App 帶入 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`（iPhone 版經 EAS Update，[ADR-0013](./adr/0013-app-delivery-expo-go.md)）→ 授予創辦人 admin 角色（Actions `grant-first-admin`，[DEVELOPMENT.md §9.2](./DEVELOPMENT.md#92-第一位管理員)）
   - 驗收：App「我的」顯示「正式資料」；Security Advisor 的 RLS 未開、security definer view、search_path 可變三項皆為 0；anon 讀不到 `private` schema；counties = 22、districts = 368
   - 進度（2026-12-01）：✅ 東京區專案已建立（第一個建在孟買，已改建）；✅ 以 GitHub Actions 套用 15 支 migration＋種子 01、02（Session pooler 連線、不放存取權杖，[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)）；✅ 正式環境唯讀健康檢查通過：縣市 22、鄉鎮市區 368（臺中 29）、行政區界 390、參考資料已載入、示意資料 0、public 表全開 RLS、anon／authenticated 讀不到 `private`、`db advisors` 安全檢查（與 Security Advisor 同一套 SQL 規則）RLS／security definer view／search_path 皆為 0。尚未完成：Supabase 帳號開 MFA、App 填入 `EXPO_PUBLIC_*` 連上正式資料、授予創辦人 admin 角色；Auth 設定類提醒只在 Dashboard 看得到，需人工看一次
   - 進度（2026-12-02）：✅ 創辦人回報 Supabase 帳號已開 MFA；✅ 程式就緒：iPhone 版經 GitHub Actions 推 EAS Update 到 Expo Go、打包前擋 secret key（`app-preview.yml`、公開金鑰閘門測試 31 項）；✅ `grant-first-admin` 模式（SQL 測試 85、離線測試、刻意改壞 16 處都會失敗）。待創辦人設定：關閉公開註冊、建立帳號、`EXPO_PUBLIC_SUPABASE_ANON_KEY` 與 `EXPO_TOKEN`；之後由 Claude 執行指定管理員與第一次推送
   - 進度（2026-12-03）：✅ 創辦人完成上述設定，iPhone 的 Expo Go 已登入；✅ 正式環境執行 `grant-first-admin` 成功（先自動確認公開註冊已關閉；帳號建立時間與創辦人建立的時間相符，紀錄沒有 Email 或 ID）；✅ `app-preview` 的 `init` 建立 EAS 專案，專案 ID 寫進 `app.json`（不寫 `owner`，SDK 53 起不需要）。待驗：第一次推送後 iPhone 打開，「我的」顯示「正式資料」
+  - 驗收結果（2026-12-03）：✅ CI 通過後自動推送 EAS Update（正式資料），創辦人用 iPhone 的 Expo Go 打開、照步驟完成並回報成功；✅ 唯讀健康檢查（新增工作人員一項）全過：行政區、參考資料、示意資料 0、RLS、`private`、安全檢查照舊，管理員 1 位、全部完成兩步驟驗證（只有連上正式資料庫才完成得了）。網頁預覽維持示意資料（ADR-0013 §4）
 - [x] **備份啟用**：iPhone「密碼」App 產生備份密碼 → 建私有 R2 bucket `vendorlife-backup`＋只限該 bucket 的 R2 API 權杖 → GitHub Secrets 加 `BACKUP_PASSPHRASE`、`R2_ACCOUNT_ID`、`R2_ACCESS_KEY_ID`、`R2_SECRET_ACCESS_KEY`（資料庫連線兩項與部署共用；[ADR-0012](./adr/0012-backup-passphrase.md)、[DEVELOPMENT.md §9.3](./DEVELOPMENT.md#93-每日備份)）
   - 驗收：手動觸發 `DB Backup`（`backup`）成功、R2 出現加密檔；接著 `restore-drill` 成功；Actions 頁面與 artifact 都沒有 dump
   - 驗收結果（2026-12-02）：✅ `backup` 成功——dump 63 張表 888 列（PostgreSQL 17.12）、加密後 442,150 位元組上傳 R2 `daily/`，上傳後確認存在且大小一致；✅ `restore-drill` 成功——從 R2 下載、用 `BACKUP_PASSPHRASE` 解密、還原 `public`、`private` 28 張表 886 列逐表一致；✅ 兩次執行的 artifact 數皆為 0，紀錄只有檔名、大小與筆數。過程中修正：R2 權杖原本選成唯讀（dump 前的權杖檢查已能分辨）；Ubuntu 套件庫的 rclone 1.60 與 R2 不相容，改用 runner 內建 AWS CLI（[ADR-0012](./adr/0012-backup-passphrase.md)）
@@ -160,10 +161,10 @@ flowchart LR
   - 驗收：P1 不寫入任何伺服器資料；從場地頁進來時外部連結帶入場地名與 short_id
 
 **管理（創辦人用 iPhone 維護資料）**
-- [ ] **管理員登入＋MFA**：Email＋密碼＋TOTP（`aal2`），session 用 `expo-secure-store` 加密，不提供註冊（審核員 P1b 同一套登入，也要 TOTP）
+- [x] **管理員登入＋MFA**：Email＋密碼＋TOTP（`aal2`），session 用 `expo-secure-store` 加密，不提供註冊（審核員 P1b 同一套登入，也要 TOTP）
   - 驗收：App 內可註冊 TOTP 並以 `aal2` 登入；沒有 `aal2` 時 `is_admin()`／`has_role('moderator')` 為 false、管理寫入被拒（SQL 測試 45 已涵蓋）
   - 進度（2026-12-02）：✅ 程式完成，只在 iOS／Android（「我的」底部「管理員登入」；TOTP 交給 iPhone「密碼」App；session 每次寫入用新的 AES-256 金鑰加密、金鑰放鑰匙圈）；✅ Jest、Playwright（網頁沒有入口）、iPhone 13／SE 寬度截圖。**未驗**：真機＋正式 Supabase 的登入與 TOTP 註冊（等 [ADR-0013](./adr/0013-app-delivery-expo-go.md) 的 Expo Go 推送）
-  - 進度（2026-12-03）：✅ 創辦人的帳號已設為管理員（正式環境 `grant-first-admin`）。待驗：iPhone 實機登入、註冊 TOTP、看到管理模式
+  - 驗收結果（2026-12-03）：✅ 創辦人的帳號設為管理員（正式環境 `grant-first-admin`）；✅ iPhone 的 Expo Go 實機完成 Email＋密碼 → 註冊 TOTP（存進「密碼」App）→ 管理模式；✅ 伺服器端佐證：健康檢查顯示管理員 1 位、全部完成兩步驟驗證
 - [ ] **App 內管理模式**（§4.10 第 1–6 項）：管理首頁（上線門檻進度）、待更新清單、仍正確、編輯攤費、下架、拖曳 pin、新增場地；缺的管理 RPC 先補 migration＋SQL 測試
   - 驗收：「仍正確」只改 `verified_at` 與來源；改攤費後舊方案保留且期間不重疊；每次寫入都有 `audit_log`
 - [ ] **CSV 匯入**（§4.10 第 7 項）：iPhone「檔案」選 CSV UTF-8 → 預覽 → 每 200 列一批 `admin_import_rows` → `admin_apply_import_batch` 直到完成；附 CSV 範本與說明
@@ -202,15 +203,15 @@ flowchart LR
 - [ ] **公開上線**：達成上線門檻＋以上全部勾選
 
 ### 第一階段尚未完成的功能（截至 2026-12-03）
-1. 正式 Supabase 專案已建立並部署好資料庫（2026-12-01），但 App 還沒連上，目前仍只顯示**示意資料**；iPhone 版連正式資料的推送流程已完成（2026-12-02，ADR-0013），創辦人的設定也完成了（2026-12-03），等第一次推送後在 iPhone 上確認
+1. ~~正式 Supabase 專案＋App 連上正式資料~~：2026-12-03 完成（iPhone 版經 EAS Update，ADR-0013；網頁預覽維持示意資料）
 2. 真實場地資料：0／150
-3. 管理員登入＋TOTP 註冊畫面（App 內）：程式完成（2026-12-02），差真機驗收；第一位管理員已用 Actions `grant-first-admin` 指定（2026-12-03）
+3. ~~管理員登入＋TOTP 註冊畫面（App 內）~~：2026-12-03 iPhone 實機驗收完成
 4. App 內管理模式，以及缺少的管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_dashboard_stats`、`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
 5. CSV 匯入畫面（RPC 已有）
 6. 隱私權政策、內容政策、排序與贊助政策頁與聯絡窗口
 7. 埋點與北極星量測：程式完成（ADR-0008）；差隱私權政策與 App Store 隱私標示
-8. 保活排程（Cloudflare Worker）、備份 secrets 設定與第一次還原演練
-9. iOS 實機驗收（Expo Go）
+8. 保活排程（Cloudflare Worker）；~~備份 secrets 設定與第一次還原演練~~：2026-12-02 完成
+9. iOS 實機驗收（Expo Go）：2026-12-03 起可以用 EAS Update 的連結在 iPhone 上測
 10. 效能與無障礙驗收
 11. 試點發布
 12. P1b 照片 Edge Functions：核准時搬移／改名並計算 `sha256`、下架時刪除 Storage 物件、`delete-account`（順序見 [ADR-0004](./adr/0004-auth-and-roles.md) §4）

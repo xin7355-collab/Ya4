@@ -1,6 +1,6 @@
 # ADR-0013：App 用 EAS Update 推到 iPhone 的 Expo Go（創辦人不需要電腦）
 
-- 狀態：已核准、尚未採用（程式與 CI 已完成；差「iPhone 上的 Expo Go 實際打開推送的版本」這一步驗收）
+- 狀態：已採用（2026-12-03 iPhone 實機驗收通過）
 - 日期：2026-12-02
 - 相關：[ADR-0003](./0003-admin-in-app.md)（管理模式只在 iOS／Android）、[ADR-0004](./0004-auth-and-roles.md)（帳號與 MFA）、[DEVELOPMENT.md](../DEVELOPMENT.md) §2.4、§9.2、[`.github/workflows/app-preview.yml`](../../.github/workflows/app-preview.yml)、[`scripts/app/`](../../scripts/app/)
 
@@ -47,7 +47,8 @@
 
 ## 代價與風險
 
-- **最大的不確定**：Expo 官方文件對「iOS Expo Go 能否打開 EAS Update」的說法不一致。可行性只能靠實機確認（估計七成可行）。不行時：先上 TestFlight（費用要創辦人同意），或另寫 ADR 評估網頁管理介面。
+- **原本最大的不確定**：Expo 官方文件對「iOS Expo Go 能否打開 EAS Update」的說法不一致，只能靠實機確認（當時估計七成可行）。**2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號，用 Safari 打開指定版本的連結 `exp://u.expo.dev/update/<更新 ID>`（`runtimeVersion` 為 `appVersion` 規則）。以後打不開時的退路不變：先上 TestFlight（費用要創辦人同意），或另寫 ADR 評估網頁管理介面。
+- 連結指向**某一次推送**：Expo Go 首頁「最近打開」重開的是那一版，看新版本要用新的連結（每次推送的執行摘要都有）。
 - Expo Go 只支援最新 SDK（DEVELOPMENT.md §2.2）：Expo 發布 SDK 59 後，SDK 58 的更新在新版 Expo Go 打不開，要照 §9.6 升級。
 - EAS Update 免費額度（每月更新的使用者數、頻寬）以 Expo 官網為準，待確認。P1 只有創辦人一個人在用，遠低於任何上限。
 - 每次預設分支通過 CI 都會推送一次。推送的 JS 打包放在 Expo 的 CDN，打包裡有 Supabase 網址與公開金鑰（設計上公開，安全靠 RLS）。
@@ -59,12 +60,12 @@
 - [x] 本機 `npx expo export --platform ios`：Hermes 打包 6.0 MB；有設定公開值時，打包裡有正式網址與公開金鑰。
 - [x] 管理員登入：Jest 單元測試（流程判斷、TOTP 驗證碼正規化、錯誤訊息、加密儲存、登出清除）、Playwright（網頁沒有入口），以及 iPhone 13／SE 寬度截圖。
 - [x] `app-preview` 的 `init` 在 GitHub 上跑通（2026-12-03）：建立 EAS 專案，專案 ID 寫進 `app.json`（`extra.eas.projectId`、`updates.url`；不寫 `owner`，EAS CLI 原始碼註明 SDK 53 起不需要）。
-- [ ] `app-preview` 的 `update` 在 GitHub 上跑通，取得 Expo Go 連結。
-- [ ] iPhone 的 Expo Go 打開推送的版本，「我的」顯示「正式資料」。
-- [ ] 創辦人實機完成「Email＋密碼 → 註冊 TOTP → 登入後看到管理模式」（管理員角色已於 2026-12-03 用 `grant-first-admin` 指定）。
+- [x] `app-preview` 的 `update` 在 GitHub 上跑通（2026-12-03）：CI 通過後自動推送，資料模式為正式資料，紀錄裡沒有任何金鑰；連結由 Expo 官方 QR 服務產生。
+- [x] iPhone 的 Expo Go 打開推送的版本，「我的」顯示「正式資料」（2026-12-03，創辦人實機）。
+- [x] 創辦人實機完成「Email＋密碼 → 註冊 TOTP → 登入後看到管理模式」（2026-12-03）。伺服器端佐證：唯讀健康檢查顯示管理員 1 位、全部完成兩步驟驗證（TOTP 因子要本人輸入正確驗證碼才會變成 verified，也只有連上正式資料庫才做得到）。
 
 ## 何時重新檢討
 
-- 實機驗收失敗：改走 TestFlight 或網頁管理介面（另寫 ADR）。
+- iPhone 打不開推送的版本（例如 Expo Go 改版、或 Expo 調整 iOS 版的限制）：改走 TestFlight 或網頁管理介面（另寫 ADR）。
 - 決定上 TestFlight／App Store：改用 EAS Build＋EAS Update 推給已安裝的版本（`runtimeVersion` 規則要重新檢查）。
 - 對外公開（LINE 分享、外部測試）：網頁預覽是否改連正式資料，依 ADR-0002 §9 一併評估 Supabase Pro。

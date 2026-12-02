@@ -19,7 +19,7 @@ ADR（Architecture Decision Record）記錄「為什麼這樣做」。每份只�
 | [0010](./0010-fee-estimate-rule.md) | 攤位費估算保守規則 | 已採用 | 任一租金無法換算每營業日（按檔、一次性、按度、按燈、按營業額）就不給估算，改顯示原始租金；「有抽成」只看百分比計價的 commission；前後端共用案例防漂移 |
 | [0011](./0011-ci-deploy-without-access-token.md) | CI 部署資料庫的連線方式 | 已採用 | 部署與備份不放 Supabase 存取權杖：只用 Session pooler 連線字串＋資料庫密碼（共用腳本整理字串、強制 TLS、錯誤翻成下一步） |
 | [0012](./0012-backup-passphrase.md) | 備份加密與還原演練 | 已採用 | 創辦人只有 iPhone：備份改用「密碼」App 產生的強密碼加密（取代 0002 §7 的 age 公鑰）；R2 舊檔由 workflow 清理（35 天、至少 7 份）；還原演練在 GitHub Actions 自動跑、逐表核對列數 |
-| [0013](./0013-app-delivery-expo-go.md) | App 交付到創辦人的 iPhone | 已核准、尚未採用（差 iPhone 實機打開） | CI 通過後由 GitHub Actions 推 EAS Update，iPhone 的 Expo Go（同一個 Expo 帳號）直接打開、連正式資料；打包前擋下 secret key；網頁預覽維持示意資料；退路是 TestFlight |
+| [0013](./0013-app-delivery-expo-go.md) | App 交付到創辦人的 iPhone | 已採用（2026-12-03 實機驗收） | CI 通過後由 GitHub Actions 推 EAS Update，iPhone 的 Expo Go（同一個 Expo 帳號）直接打開、連正式資料；打包前擋下 secret key；網頁預覽維持示意資料；退路是 TestFlight |
 
 ## 決策之間的關係
 
