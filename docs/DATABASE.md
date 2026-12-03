@@ -324,7 +324,7 @@ P1 建 schema、**不顯示照片**；P1b 管理員上傳；P4 使用者照片�
 | `user_roles` | `user_id`、`role`（app_role）、`granted_by`、`granted_at` | 只能 SQL 寫入（[supabase/README.md §4](../supabase/README.md)）；App 用 `my_roles()` 讀 |
 | `app_settings` | `key`（`^[a-z][a-z0-9_]*$`）、`value jsonb`、`updated_at` | 只能 SQL 改；見 §6.9 |
 | `audit_log` | `table_name`、`row_id`、`action` ∈ insert／update／delete、`diff`、`actor_id`、`submission_id`、`at` | trigger 寫入；管理員用 `admin_audit_log()` 讀 |
-| `import_batches` | `entity_type` ∈ venues／venue_sessions／stall_fee_plans、`file_name`（≤ 200 字）、`source_id`、`status`、`total_rows`／`applied_rows`／`error_rows` | 只能經 `admin_*` 匯入 RPC |
+| `import_batches` | `entity_type` ∈ venues／venue_sessions／stall_fee_plans、`file_name`（≤ 200 字）、`source_id`、`status`、`total_rows`／`applied_rows`／`error_rows`（快取：上傳與套用時更新；App 的列表即時從列算）、`owns_source`（20261203000014：`admin_start_import` 建的批次＝true，放棄時才可以連來源一起刪） | 只能經 `admin_*` 匯入 RPC |
 | `import_rows` | `row_no ≥ 1`、`raw jsonb`（物件）、`source_crs` ∈ 4326／3824／3826／3825／3828／3827（預設 4326）、`raw_x`／`raw_y`、`action`、`match_venue_id`、`error`、`applied_at`；UNIQUE `(batch_id, row_no)` | 同上 |
 | `admin_area_boundaries` | §3.1 | trigger／`point_in_taiwan` |
 
@@ -396,7 +396,8 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | `my_roles` | DEFINER | 登入者 | App 決定是否顯示管理區、提示 MFA |
 | `approve_submission`／`reject_submission` | DEFINER | 登入者（內部要求 aal2 的審核員或管理員；不能審自己的） | 審核投稿 |
 | `admin_upsert_venue`、`admin_set_venue_location` | DEFINER | 登入者（內部要求 `is_admin()`） | 場地新增修改、拖曳 pin（Dashboard 用；App 的改位置用 `admin_update_venue_location`） |
-| `admin_create_import_batch`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_resolve_import_row` | DEFINER | 同上 | CSV 匯入 |
+| `admin_create_import_batch`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_resolve_import_row` | DEFINER | 同上 | CSV 匯入（Dashboard） |
+| `admin_start_import`、`admin_list_import_batches`、`admin_cancel_import_batch` | DEFINER | 登入者（內部要求 `is_admin()`，`PT403`） | App 的 CSV 匯入（再加上 `admin_import_rows`、`admin_apply_import_batch`） |
 | `admin_audit_log` | DEFINER | 同上 | 讀稽核紀錄 |
 | `delete_my_account` | DEFINER | 登入者（本人） | 刪帳號 |
 | `track_events` | DEFINER（會取鎖計數） | anon、登入者（**刻意公開**） | 匿名使用統計的唯一寫入入口（§6.13） |
@@ -515,7 +516,7 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 
 ### 5.4 審核、管理、匯入、帳號 RPC
 
-全部 SECURITY DEFINER；`admin_*` 不是 `is_admin()`（含沒過 aal2）一律 `42501`（例外：後來新增的 `admin_analytics_*`、`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_replace_session`、`admin_add_fee_plan`、`admin_replace_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_stale_facts`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location` 用 `PT403`，照 [.claude/rules/database.md](../.claude/rules/database.md)「用戶端錯誤用 `PT4xx`」）。找不到一律 `PT404`、狀態不允許一律 `PT409`（§5.7）。
+全部 SECURITY DEFINER；`admin_*` 不是 `is_admin()`（含沒過 aal2）一律 `42501`（例外：後來新增的 `admin_analytics_*`、`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_replace_session`、`admin_add_fee_plan`、`admin_replace_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_stale_facts`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location`、`admin_start_import`、`admin_list_import_batches`、`admin_cancel_import_batch` 用 `PT403`，照 [.claude/rules/database.md](../.claude/rules/database.md)「用戶端錯誤用 `PT4xx`」）。找不到一律 `PT404`、狀態不允許一律 `PT409`（§5.7）。
 
 | 簽章 | 回傳 | 重點 |
 |---|---|---|
@@ -525,9 +526,12 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | `admin_set_venue_location(p_venue_id uuid, p_lng double precision, p_lat double precision, p_method location_method default 'pin')` | `{"id","version","district_code","district_source","needs_review","lng","lat"}` | 臺灣 1 km 外 `22023`；找不到 `PT404`；`district_source = manual` 的場地不會改區。Dashboard 用（沒有版本號、已刪除與合併的也會改）；App 的改位置用 `admin_update_venue_location` |
 | `admin_create_import_batch(p_entity_type text, p_source_id uuid default null, p_file_name text default null)` | 批次 uuid | entity_type ∈ venues／venue_sessions／stall_fee_plans（`22023`）；攤位費批次必須有來源（`22023`）；來源不存在 `PT404` |
 | `admin_import_rows(p_batch_id uuid, p_rows jsonb)` | integer（寫入列數） | 陣列 1–200 個元素（超過 `22023`）；元素格式見 §6.7；row_no 重複 `23505`；批次不存在 `PT404`；批次已 applied／failed `PT409` |
-| `admin_apply_import_batch(p_batch_id uuid, p_max_rows int default 200)` | `{"processed","applied","errors","remaining","batch_status"}` | 每次最多 200 列；單列錯誤記錄後略過；重複呼叫直到 `remaining = 0`；批次不存在 `PT404`、已完成 `PT409` |
+| `admin_apply_import_batch(p_batch_id uuid, p_max_rows int default 200)` | `{"processed","applied","errors","remaining","batch_status"}` | 每次最多 200 列；單列錯誤記錄後略過；重複呼叫直到 `remaining = 0`；批次不存在 `PT404`、已完成 `PT409`。20261203000014 換掉：場地文字欄位先檢查（中文錯誤列）、同區同名不再是英文錯誤（§6.7） |
 | `admin_get_import_batch(p_batch_id uuid, p_error_limit integer default 200)` | `{"id","entity_type","file_name","source_id","status","total_rows","applied_rows","error_rows","pending_rows","created_at","updated_at","errors":[{"row_no","action","match_venue_id","error"}]}` | errors 依列號、最多 500 筆 |
 | `admin_resolve_import_row(p_batch_id uuid, p_row_no integer, p_action import_action, p_match_venue_id uuid default null)` | `{"batch_id","row_no","action","match_venue_id","batch_status"}` | 清除該列 error；applied／failed 批次改回 applying；已處理的列 `PT409`；批次、列或場地不存在 `PT404`；`update` 只限 venues 批次且需場地 |
+| `admin_start_import(p_entity_type text, p_file_name text, p_source jsonb)` | `{"batch_id","source_id","entity_type","file_name","status":"uploaded"}` | App 開始匯入：同一交易建資料來源與批次（`owns_source = true`、上傳者＝自己）。`p_source` 只能有 kind／title／publisher／url（都要是文字或 null）：kind ∈ gov_open_data／organizer_notice／official_site／other；title 必填、≤ 200 字；publisher ≤ 100 字（gov_open_data 必填）；url 照 `is_safe_https_url`（gov_open_data、official_site 必填）；名稱、發布單位、檔名不能有換行等控制字元；檔名 ≤ 200 字；全部去頭尾空白（含全形），空的存 null。gov_open_data → `ogdl_tw_v1`＋出處文字「發布機關「資料名稱」，依政府資料開放授權條款第1版提供」＋可再散布；其他 → `fact_only`、沒有出處文字。參數錯誤 `PT400` |
+| `admin_list_import_batches(p_limit integer default 10)` | 陣列，新到舊：`{"id","entity_type","file_name","status","source_title","total_rows","applied_rows","skipped_rows","error_rows","pending_rows","created_at","updated_at"}` | App「最近的匯入」。筆數 1–50（否則 `PT400`）；列數即時從列算（不讀批次上存的統計）；不回傳上傳者 |
+| `admin_cancel_import_batch(p_batch_id uuid)` | `{"batch_id","result","skipped_rows","batch_status"}` | App「放棄這次匯入」。還沒有任何一列處理過（只處理過錯誤列也算）→ 批次與列刪掉，`owns_source` 且沒有其他批次、資料用到的來源也刪（result＝deleted、batch_status＝null）；有列處理過 → 還沒處理的列標成 skip、從列重算統計、批次結束（0 列新增又有錯 → failed，其他 → applied；result＝stopped）。缺 id `PT400`、不存在 `PT404`、已 applied／failed `PT409` |
 | `admin_audit_log(p_table_name text default null, p_row_id uuid default null, p_submission_id uuid default null, p_limit integer default 50, p_before_id bigint default null)` | table(`id bigint, table_name text, row_id uuid, action text, diff jsonb, actor_id uuid, submission_id uuid, at timestamptz`) | id 由新到舊；limit 夾在 1–200；用 `p_before_id` 往前翻頁 |
 | `delete_my_account()` | `{"deleted":true,"anonymized_submissions","anonymized_reports","anonymized_photos","deleted_photos","pseudonymized_audit_rows"}` | 本人（未登入 `42501`）。見 §6.12 |
 | `admin_analytics_weekly(p_weeks int default 12)` | table(`week_start date, metric text, dim text, value bigint, is_final boolean`) | 需 `is_admin()`（aal2），否則 `PT403`；`p_weeks` 1–104（否則 `PT400`）。已彙總的週 `is_final = true`；本週與還沒彙總的週即時計算（最多往前 11 週，原始資料只留 90 天）、`is_final = false`。指標見 §6.13 |
@@ -774,6 +778,8 @@ admin_create_import_batch → admin_import_rows（每次 ≤ 200 列，可多次
   → admin_get_import_batch（看錯誤列）→ admin_resolve_import_row → 再 apply
 ```
 
+App（20261203000014，[APP_SPEC §4.10](./APP_SPEC.md)）：`admin_start_import`（同一交易建資料來源＋批次）→ `admin_import_rows`（每批 ≤ 200 列）→ `admin_apply_import_batch`（重複到 remaining = 0）；「最近的匯入」用 `admin_list_import_batches`，「放棄這次匯入」用 `admin_cancel_import_batch`。上傳到一半中斷的批次（uploaded）只能放棄；套用到一半的（applying）可以繼續套用或停止。App 只送 insert（不提供用匯入覆蓋既有場地），疑似重複的列直接連到那個場地的管理頁。
+
 **`p_rows` 元素格式**（其他鍵 → `22023`）
 
 ```json
@@ -806,6 +812,8 @@ admin_create_import_batch → admin_import_rows（每次 ≤ 200 列，可多次
 **規則**
 
 - venues 新增：缺 name 或座標 → 錯誤列；座標不在臺灣 1 km 內 → 錯誤列（提示檢查 source_crs）；**150 公尺內同名（normalize 後）→ 不新增**，記 `match_venue_id`＋錯誤說明，由管理員改成 update 或 skip。
+- venues 文字欄位（20261203000014 `private.import_clean_venue`）：name、address、manager_org、description、contact_phone、website_url、social_url 要是文字（JSON null 當成沒給），去頭尾空白（含全形空白，同 `private.trim_ws`），去完是空的就不寫；上限：名稱 100、地址 200、管理或主辦單位 100、簡介 1000、電話 30 字；網址照 `is_safe_https_url`。aliases 是字串就用 `,` `、` `;` `；` `，` 拆開，是陣列就只能放文字；去空白、去重複（保留先後）、最多 20 個、每個 ≤ 100 字。不符合的都是中文錯誤列（例：「地址不能超過 200 字」「別名要是文字」）。
+- 疑似重複的說明（20261203000014 起）：150 公尺內同名 →「疑似重複：150 公尺內已有同名場地（代碼 X），沒有新增；…」；150 公尺外但同一區已有同名場地（唯一索引 `venues_district_name_uidx`，原本是英文的 unique_violation）→「疑似重複：同一區已有同名場地（代碼 X），沒有新增；…」。兩種都記 `match_venue_id`；同區同名找最近的同名場地，不含已刪除、已合併（唯一索引也不含）。
 - 匯入場地：`location_method = import`、`source_id` = 批次來源；沒給 status 就是 **draft**、沒給驗證等級就是 unverified（人工確認後才發佈）。
 - venue_sessions／stall_fee_plans 只支援 insert；攤位費批次必須有來源。
 - 單列錯誤記在 `error`（最多 500 字）並略過，不影響其他列。
@@ -1006,7 +1014,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 ```
 
-`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 31 個測試檔）。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
+`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 32 個測試檔）。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
 
 **各檔涵蓋**（assert／預期錯誤 數量，約略）
 
@@ -1039,6 +1047,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `94_admin_venue_takedown.sql` | `admin_set_venue_operating_status`、`admin_delete_venue`（20261203000012）：兩支都是 DEFINER＋固定 search_path，anon 不能執行；anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入；營業狀態：缺 id、版本號（null、0）、不收的狀態（draft、merged、亂寫、大寫、空字串、null）、確認方式（null、亂寫）、官方公告沒網址、網址不是 https 或有空白 → `PT400`；檢查先後（id → 狀態 → 確認方式 → 找場地）；不存在／已刪除／已合併 `PT404`（在版本號之前）；版本號不符、草稿（暫停與恢復營業都不行）、已經是那個狀態、未查證不能恢復營業 `PT409`；成功：營業中 → 暫停（電話：近期確認、來源「攤販人生（電話確認）」）→ 歇業（現場）→ 恢復營業（官方公告：官方確認、來源標題是網址主機名稱、網址去頭尾空白），每次都建來源、確認時間＝現在、版本 +1、回傳原本與現在的狀態；名稱、合法性、類型、地址、管理單位、位置、行政區、示意旗標不變；稽核只記狀態、來源、可信度、確認時間、版本號；連按兩次 `PT409`；營業中直接歇業、歇業改回暫停；未查證的公開場地可以暫停、補上合法性後才能恢復營業；有公開下層的場地可以暫停；刪除：缺 id、版本號、原因（null、空字串、只有空白與全形空白、201 字）→ `PT400`；檢查先後（版本號 → 原因 → 找場地）；不存在／已刪除／已合併 `PT404`；版本號不符、還有公開的下層、有場地合併到它 `PT409`（訊息說出名稱與代碼）；成功：原因去頭尾空白（含全形空白）、刪除時間＝現在、狀態／來源／可信度／確認時間／名稱不變、不建來源、稽核只記刪除時間、原因、版本號；連按兩次 `PT404`；刪掉的不能改營業狀態；原因 200 字剛好可以；下層改回草稿、下層已刪除都可以刪上層；已發佈的可以刪（狀態不變）、管理清單不列、管理員的 v_venue_cards 不列；同一區可以再建同名場地；anon：讀不到刪掉的場地、它的營業時段、v_venue_cards；用 id 讀得到暫停營業的場地與狀態；找攤位不列暫停營業的、列恢復營業的；管理清單照列暫停營業的場地 | 50／49 |
 | `95_analytics.sql` | 匿名使用統計（§3.14、§6.13）：anon／authenticated 對 `private.analytics_*` 讀寫都被拒、事件表欄位固定（不得新增 user_id／ip）；`track_events` 整批上限（> 50 筆、> 16 KB、平台／版本／schema_version → `PT400`）、`batch_id` 去重、未知事件或未知鍵只略過那一筆、`occurred_at` 被夾住、同一安裝第 601 筆與全站天花板 `PT429`（先取鎖）、資料量斷路器；台灣週界、示意場地不計入北極星、W4 留存、清理每次 ≤ 5,000 筆；非管理員與 aal1 管理員呼叫 `admin_analytics_*` → `PT403` | 114／31 |
 | `96_admin_venue_location.sql` | `admin_update_venue_location`、`admin_accept_venue_location`（20261203000013）：兩支都是 DEFINER＋固定 search_path，anon 不能執行；anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入；改位置：缺 id、版本號（null、0）、缺經度或緯度、座標（NaN、±無限大、181、91、1e300、臺灣海峽、境外、經緯度寫反、外海 700 公尺）、定位方式（null、import、district_centroid、大寫）、修改方式（null、亂寫、空字串）、查證後修改沒選或亂寫確認方式、官方公告沒網址或不是 https、只修正標記送了確認方式或網址 → `PT400`；檢查先後（id → 版本號 → 座標 → 定位方式 → 修改方式 → 確認方式 → 找場地）；不存在／已刪除／已合併 `PT404`（在版本號之前）；版本號不符 `PT409`；位置一樣（含四捨五入後一樣、舊位置小數超過 6 位）`PT400`，查證後修改的訊息請他用「確認資料仍正確」；搬到有同名場地的區 `PT409`（來源也不留下）；成功：只修正標記（手機定位）座標存小數 6 位、回傳原本的座標與行政區、來源／可信度／確認時間不動、不建來源、名稱等其他欄位不變、稽核只記位置、定位方式、版本號，連按兩次 `PT409`；查證後修改（現場：搬到西屯區、行政區跟著改、近期確認、確認時間＝現在、建來源；官方公告：官方確認、網址去頭尾空白、標題是主機名稱）；草稿、已歇業改位置後狀態不變；只改緯度也算改；匯入時標的位置要確認移到區界內就清掉、定位誤差清成 null；人工指定行政區的不改區；外海 200 公尺 → 最近的區（梧棲區）＋位置要確認，位置一樣不能用改位置清掉；位置沒錯：參數錯誤 `PT400`、不存在／已刪除／已合併 `PT404`、版本號不符與不是位置要確認的場地 `PT409`；成功只清旗標（版本 +1、行政區還是最近的區、不建來源、確認時間不變、稽核只記旗標與版本號），連按兩次 `PT409`；再移到區界外又標、移回東區自動判定並清掉；anon 讀得到新位置與行政區 | 51／56 |
+| `97_admin_import_app.sql` | `admin_start_import`、`admin_list_import_batches`、`admin_cancel_import_batch`（20261203000014）：三支都是 DEFINER＋固定 search_path，anon 不能執行、`private.import_clean_venue` 登入者不能執行；anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入；開始匯入的參數錯誤 `PT400`（資料類型、檔名長度與換行、來源不是物件、多的鍵、不是文字、類型、名稱缺／過長／換行、發布單位過長／tab、政府開放資料缺發布機關或網址、官方網站缺網址、網址規則），什麼都沒寫入；成功：政府開放資料的授權與出處文字、其他是 fact_only、去頭尾空白（含全形）、長度邊界 200／100／2048；列出：筆數 1–50、新到舊、只列 1 筆時是最新的、鍵（沒有上傳者）、即時列數（批次上存的統計故意改錯也照列算）；套用（換掉的版本）：場地文字欄位的中文錯誤列（名稱、地址、管理單位、簡介、電話、網址、別名個數／長度／型別）、去頭尾空白、別名拆開去重複、空的欄位不寫、別區同名可以、同區同名（150 公尺外）中文錯誤＋既有場地（不指到比較近的已合併場地）、150 公尺內疑似重複；放棄：沒處理過 → 刪掉（自己建的來源也刪，外部來源、有資料用到的來源留著）、只有錯誤列 → 刪掉、套用到一半 → 剩下的標略過並重算統計（applied）、略過＋錯誤 → failed、已結束 `PT409`、不存在／已放棄 `PT404`、放棄後不能再加列或套用；admin 也不能直接讀 import_batches | 65／48 |
 
 85、86、88、89（工作人員帳號、新增場地、場地清單、新增營業時段）的涵蓋寫在各檔開頭註解，尚未整理進本表。
 
@@ -1068,6 +1077,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 - 只改錯字（2026-12-03）：`20261203000011` 故意改壞 43 處（不檢查管理員、缺 id、版本號 0、內容格式；不擋多的欄位、缺的欄位；名稱不檢查型別、上限多一字、不去頭尾空白；地址與管理單位不檢查型別、上限各多一字、不去頭尾空白；已刪除、已合併的也找得到；不比版本號；可以新增或清空地址、管理單位；新增或清空時舊地址、舊管理單位不去空白就比；新增或清空的檢查放到內容沒改之後；內容沒改的三個比較各拿掉一個、各不去空白就比、整個拿掉；寫入時也換確認時間、也把可信度改成近期確認、也清掉來源；三欄存沒整理過的；同名不轉成 PT409；回傳不帶區名、確認時間寫成現在、來源寫成 null、可信度寫死、版本號是舊的；沒撤銷 anon；不是 SECURITY DEFINER），43／43 被 93 抓到。第一次跑 42／43：漏掉「舊資料的管理單位只有空白」（只有地址有這種測試資料），補一筆測試資料後重跑全部 43 處都抓到。`for update` 列鎖要兩個連線同時送才測得到，不在範圍內。
 - 下架（2026-12-03）：`20261203000012` 故意改壞 45 處（營業狀態：不檢查管理員、缺 id、版本號 0、狀態值、也收草稿、確認方式不先檢查；已刪除、已合併的也找得到；不比版本號；草稿也可以；同一個狀態也照寫；恢復營業不檢查合法性、暫停也要查證；不建來源；可信度寫死近期確認或官方確認；不換確認時間、來源、可信度；順便把合法性改成未查證；回傳的原本狀態是新的、版本號是舊的、來源是 null；沒撤銷 anon；不是 SECURITY DEFINER。刪除：不檢查管理員、缺 id、版本號 0；原因可以空白、上限多一字、不去頭尾空白、原因檢查放到找場地之後；已刪除、已合併的也找得到；不比版本號；不擋公開的下層與合併、草稿下層也擋、已刪除的下層也擋、合併的訊息分不出來；原因存沒整理過的；順便改回草稿；順便清掉確認時間；回傳的原因沒整理過；沒撤銷 anon；不是 SECURITY DEFINER），45／45 被 94 抓到（寫突變之前先補了兩個測試缺口：已刪除的下層、刪除已發佈場地後狀態不變）。刪除回傳的原本狀態用 `v_row` 或 `v_old` 結果一樣（刪除不改狀態），不算突變；`for update` 列鎖要兩個連線同時送才測得到，不在範圍內。
 - 改位置（2026-12-03）：`20261203000013` 故意改壞 86 處（改位置：不檢查管理員、缺 id、版本號 0；缺座標不檢查、只看經度或緯度；經緯度不四捨五入、四捨五入到 5 位或 7 位；不檢查在臺灣、緩衝改成 0 或 1000 公尺；定位方式不檢查、也收 import 或 district_centroid、不分大小寫；修改方式不檢查、null 當成只修正標記；確認方式不先檢查；只修正標記也收確認方式與網址、只擋其中一個；已刪除、已合併的也找得到；不比版本號；位置一樣也照寫、只比經度、只比緯度、舊位置不四捨五入就比、查證後修改的訊息分不出來、位置一樣的檢查放到版本號之前；不建來源；可信度寫死近期確認或官方確認；不寫或寫死定位方式；不清定位誤差、不清位置要確認；查證後修改不換來源、可信度、確認時間，只修正標記也換；同區同名不轉成 `PT409` 或錯誤碼錯；回傳的 15 個欄位各換成舊的或新的；沒撤銷 anon、不是 SECURITY DEFINER、search_path 不固定。位置沒錯：不檢查管理員、缺 id、版本號 0；已刪除、已合併的也找得到；不比版本號；不用確認的也照做、這個檢查放到版本號之前；順便寫位置（行政區 trigger 重跑又標回要確認）、順便換確認時間、順便改成人工指定行政區、沒清掉旗標；回傳的版本號、旗標、判定方式、經度、區名錯；沒撤銷 anon、不是 SECURITY DEFINER），84／86 被 96 抓到。寫突變之前先補了三個測試缺口（舊位置小數超過 6 位、只改緯度、外海 700 公尺），海邊的測試點也換成明顯離梧棲區比較近的一點（原本的點在梧棲／龍井交界，離龍井區 186 公尺、梧棲區 200 公尺）。沒抓到的 2 處是刻意留著的防呆，拿掉在測試資料庫上結果完全一樣：經緯度範圍檢查（`point_in_taiwan` 的經緯度框會用同一句訊息擋下 NaN、無限大與超出範圍的值；留著是不讓這些值進到 numeric 轉換與 PostGIS，不依賴資料庫版本與 AND 的求值順序）、行政區 trigger 的 `22023` 轉成 `PT400`（緩衝和 `point_in_taiwan` 都是 500 公尺，正常到不了；留著是因為縣市與鄉鎮市區的邊界是分開簡化的，邊上可能差幾公尺）。`for update` 列鎖要兩個連線同時送才測得到，不在範圍內。
+- CSV 匯入（2026-12-03）：`20261203000014` 故意改壞 75 處（開始匯入：不檢查管理員、資料類型；檔名 201 字、可以有換行；來源不是物件、有別的鍵、欄位不是文字、不認得的類型當成自己整理；名稱缺、201 字、可以有換行；發布單位 101 字、可以有 tab；政府開放資料不用發布機關；網址不檢查規則；政府開放資料與官網不用網址、官網不用網址；政府開放資料記成 fact_only、沒有出處文字、都不能或都可以再散布、沒有取得時間；批次不標 owns_source、沒有上傳者；名稱、檔名、發布單位、網址不去空白；回傳少了檔名。列出：不檢查管理員、筆數不設上限、0 筆也收、舊到新、取最舊的幾個、不限筆數、略過的也算新增、略過不算、還沒處理的含錯誤列、回傳上傳者、用批次上存的統計。放棄：不檢查管理員、缺 id、找不到不報錯、已結束的也能放棄、套用到一半也整個刪掉、沒套用過也只標略過、外部來源也刪、自己建的來源不刪、來源有資料用到就報錯、略過的列沒有處理時間、錯誤列也標略過、停止後一律 applied、不重算批次統計、略過列數寫 0。場地文字：五個長度上限各多一字、不檢查是文字、不去頭尾空白、空的欄位照寫、不檢查網址、別名 21 個、別名 101 字、別名字串不去重複、別名陣列不檢查是文字、別名是物件也收、別名陣列不拿掉空的。套用：場地不過文字檢查、同區同名不處理（英文錯誤）、不記既有場地、不算錯誤數、疑似重複的說明改回舊的、同區同名找到已合併的場地），75／75 被 97、70、61 抓到。第一輪漏了 4 個（取最舊的幾個、用批次上存的統計、不重算批次統計、同區同名找到已合併的場地），補了測試：只列 1 筆時要是最新的、故意把批次上存的統計改錯、加一個比既有場地近的已合併同名場地。同區同名但找不到同名場地時的 `raise;`（例：短代碼碰撞）測不到，刻意留著（交給外層記原本的錯誤）；`for update` 列鎖要兩個連線同時送才測得到，不在範圍內。
 - seed 03 的旗標防呆不在 mutation 範圍，由 `test-local.sh` 的「沒有旗標必須失敗」檢查守住。
 
 ---
@@ -1274,5 +1284,6 @@ erDiagram
 | 18 | 沒有租金項目的方案（抽成＋清潔費、只有管理費）仍照其他定期費用估算 | 估算可能偏低；卡片以「另有抽成」提醒。是否也改成不給估算，列在 [ADR-0010](./adr/0010-fee-estimate-rule.md)「待確認」 |
 | 19 | `approve_submission` 原地更新整列：只改屬性（`note`、`size_note`…）的投稿，核准後整列的可信度變 community_reported、確認時間變現在（來源不變） | 舊租金看起來像剛確認過。所以有電／有水／限制不開放投稿（§3.9）。P1b 開放投稿前，核准流程要分「屬性」與「事實」：只改屬性時不動可信度與確認時間（或改成新增一列），做完再用新 migration 把三欄加進白名單（[ROADMAP](./ROADMAP.md) P1b 前置條件） |
 | 20 | CSV 匯入不取場地的 advisory lock，方案名稱也不去空白 | 匯入可以建出「固定攤」和「固定攤　」這種看起來一樣的方案（EXCLUDE 只比原字串）；App「新增攤位費」比對時會把帶空白的舊資料當成重複（§5.4），所以不會再多一筆。CSV 匯入畫面要在 App 端先去頭尾空白、空白格不送鍵（§6.7） |
+| 21 | 匯入的「150 公尺內同名」檢查也會比到已合併的場地（舊行為，同區同名的檢查不會） | 目前沒有合併場地的功能（只能用 SQL 改），所以碰不到；碰到時 App「看現有的場地」會打開已合併的場地（管理頁顯示找不到）。做合併功能時改成指到合併後的場地 |
 
 **待確認（外部事實）**：Supabase Dashboard 選單路徑（MFA 設定、Exposed schemas、使用者 MFA factor）、免費方案是否預設開 TOTP、閒置暫停的確切天數與計算方式、SQL Editor 單次可執行大小；個資法當事人請求期限細節（律師）；免費方案能否使用 pg_cron；Supabase API gateway 保留請求 IP 的天數（隱私權政策要揭露）；匿名統計預設開啟是否需要事前同意（律師，[ADR-0008](./adr/0008-analytics.md)「待確認」）。
