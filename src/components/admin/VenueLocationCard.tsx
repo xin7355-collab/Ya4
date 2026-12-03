@@ -1,0 +1,103 @@
+/**
+ * 場地管理頁的「位置」：座標與行政區、位置在行政區界外時的說明與「位置沒錯」、「改位置」入口。
+ * 「位置沒錯」只清掉「位置要確認」（位置與行政區都不動），不跳確認對話框；按過之後按鈕收起來，換成確認好的說明
+ * （重新整理之前，畫面上的資料還是按之前的，不讓人再按一次、被版本號擋下）。
+ * LocationAcceptBlock 也給「改位置」的成功畫面用（存好之後還在區界外，不必回管理頁找按鈕）。
+ */
+import type { ReactNode } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/components/common/AppText';
+import { Button } from '@/components/common/Button';
+import { Card } from '@/components/common/Card';
+import { CircleCheck, MapPinned } from '@/components/common/icons';
+import { SectionHeader } from '@/components/common/SectionHeader';
+import { Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import { venueLocationNote } from '@/lib/adminVenueLocation';
+import { formatLatLng } from '@/lib/coordsInput';
+import type { VenueDetail } from '@/types/domain';
+
+/** 「位置沒錯」的狀態與動作，由畫面管理（送出、結果） */
+export interface LocationAcceptControl {
+  busy: boolean;
+  /** 按過「位置沒錯」之後的說明；有的話按鈕收起來 */
+  notice: string | null;
+  error: string | null;
+  errorAction?: ReactNode;
+  onAccept: () => void;
+}
+
+export function LocationAcceptBlock({ needsReview, accept }: { needsReview: boolean; accept: LocationAcceptControl }) {
+  const { colors } = useAppTheme();
+  if (accept.notice) {
+    return (
+      <View style={styles.row} accessibilityLiveRegion="polite">
+        <CircleCheck size={20} color={colors.legal} />
+        <AppText variant="body" color="legal" style={styles.flex}>
+          {accept.notice}
+        </AppText>
+      </View>
+    );
+  }
+  if (!needsReview) return null;
+  return (
+    <View style={styles.box}>
+      <Button
+        label="位置沒錯"
+        icon={CircleCheck}
+        variant="secondary"
+        loading={accept.busy}
+        disabled={accept.busy}
+        accessibilityHint="位置和行政區都確認過沒錯，首頁不再提醒這個場地；位置不會改"
+        onPress={accept.onAccept}
+      />
+      {accept.error ? (
+        <View style={styles.box}>
+          <AppText variant="body" color="danger" accessibilityRole="alert">
+            {accept.error}
+          </AppText>
+          {accept.errorAction}
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+interface Props {
+  venue: Pick<VenueDetail, 'lng' | 'lat' | 'districtName' | 'needsReview'>;
+  accept: LocationAcceptControl;
+  /** 「改位置」畫面 */
+  onEditLocation: () => void;
+}
+
+export function VenueLocationCard({ venue, accept, onEditLocation }: Props) {
+  // 按過「位置沒錯」、重新整理之前：說明換成確認好的那一句（見檔頭）
+  const note = accept.notice ? null : venueLocationNote(venue);
+  return (
+    <Card>
+      <View style={styles.box}>
+        <SectionHeader title="位置" subtitle={`${formatLatLng(venue)}（${venue.districtName}）`} />
+        {note ? (
+          <AppText variant="body" color="warningText">
+            {note.text}
+          </AppText>
+        ) : null}
+        <LocationAcceptBlock needsReview={venue.needsReview} accept={accept} />
+        <Button
+          label="改位置"
+          icon={MapPinned}
+          variant="outline"
+          accessibilityHint="在地圖上把場地的標記移到新的位置"
+          onPress={onEditLocation}
+        />
+      </View>
+    </Card>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { gap: Spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  flex: { flex: 1 },
+});

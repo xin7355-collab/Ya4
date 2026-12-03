@@ -4,7 +4,7 @@
  * 管理單位（TypoFixCard）。還沒選之前不顯示欄位與送出按鈕。
  * 欄位錯誤在第一次按「儲存修改」之後才顯示（打開時內容本來就和原本一樣，不先跳「沒有要改的地方」）；
  * 「已公開的場地不能改回未查證」與「只改錯字存不了的修改」立即提示，因為那是選了就會被擋的組合。
- * 位置與狀態不在這裡：位置要改請找 Claude，發佈／改回草稿在場地管理頁。
+ * 位置與狀態不在這裡：位置在場地管理頁的「改位置」，發佈／改回草稿也在場地管理頁。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -165,7 +165,7 @@ function VerifiedFields({ form, onChange, err, legalHint }: VerifiedFieldsProps)
             error={err('managerOrg')}
           />
           <AppText variant="caption" color="textSecondary">
-            位置還不能在 App 裡改，要改請找 Claude。
+            位置不在這裡改：回場地管理頁，在「位置」按「改位置」。
           </AppText>
         </View>
       </Card>

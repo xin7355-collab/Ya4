@@ -1,5 +1,6 @@
 /**
- * 新增場地成功：顯示伺服器判定的行政區與狀態；位置在行政區界外（needs_review）時提醒確認。
+ * 新增場地成功：顯示伺服器判定的行政區與狀態；位置在行政區界外（needs_review）時提醒確認，
+ * 並給「確認位置」直接到場地管理頁（「位置沒錯」或「改位置」在那裡）。
  * 代碼（short_id）讓創辦人回報問題時可以直接告訴 Claude 是哪一筆。
  * 建好之後最常做的下一步是補營業時段（上線門檻三項之一），所以放在第一個按鈕。
  */
@@ -8,7 +9,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CalendarClock, CircleAlert, CircleCheck, CirclePlus } from '@/components/common/icons';
+import { CalendarClock, CircleAlert, CircleCheck, CirclePlus, MapPinned } from '@/components/common/icons';
 import { CODE_TEXT, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { CreatedVenue } from '@/lib/adminVenue';
@@ -18,10 +19,12 @@ interface Props {
   onAddAnother: () => void;
   onOpenVenue: () => void;
   onAddSession: () => void;
+  /** 場地管理頁（位置要確認時的「確認位置」） */
+  onManageVenue: () => void;
   onBackHome: () => void;
 }
 
-export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onAddSession, onBackHome }: Props) {
+export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onAddSession, onManageVenue, onBackHome }: Props) {
   const { colors } = useAppTheme();
   const district = venue.districtName ?? '（沒有判定到行政區）';
   return (
@@ -44,11 +47,14 @@ export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onAddSessio
       </Card>
       {venue.needsReview ? (
         <Card style={{ backgroundColor: colors.warningBg }}>
-          <View style={styles.row}>
-            <CircleAlert size={22} color={colors.warningText} />
-            <AppText variant="body" color="warningText" style={styles.flex} accessibilityRole="alert">
-              位置在行政區界外，系統先歸到「{district}」。請確認位置；如果不對，請 Claude 協助修正（在 App 拖動修改位置的功能下一步開放）。
-            </AppText>
+          <View style={styles.box}>
+            <View style={styles.row}>
+              <CircleAlert size={22} color={colors.warningText} />
+              <AppText variant="body" color="warningText" style={styles.flex} accessibilityRole="alert">
+                位置在行政區界外，系統先歸到「{district}」。請到場地管理頁確認：位置和區都沒錯按「位置沒錯」，位置不對按「改位置」。
+              </AppText>
+            </View>
+            <Button label="確認位置" icon={MapPinned} variant="outline" onPress={onManageVenue} />
           </View>
         </Card>
       ) : null}

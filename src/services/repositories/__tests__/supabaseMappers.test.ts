@@ -163,6 +163,11 @@ describe('版本號：時段、攤位費、場地也要帶（管理員「仍正�
     expect(cols(VENUE_CARD_COLUMNS)).not.toContain('version');
   });
 
+  it('詳細頁帶 needs_review（管理頁的「位置要確認」）；卡片清單不帶', () => {
+    expect(cols(VENUE_DETAIL_COLUMNS)).toContain('needs_review');
+    expect(cols(VENUE_CARD_COLUMNS)).not.toContain('needs_review');
+  });
+
   it('mapSession、mapFeePlan 轉成數字；沒有就當 1', () => {
     const s = { id: 's', session_type: 'night_market', recurrence: { kind: 'daily' }, valid_during: '[2026-01-01,)' };
     expect(mapSession({ ...s, version: 4 }).version).toBe(4);

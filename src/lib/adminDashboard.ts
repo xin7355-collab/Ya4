@@ -206,7 +206,7 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
       key: 'unknown_legal',
       tone: 'danger',
       // 說出在哪裡處理（場地清單的「已發佈」→ 列上標「合法性未查證」→ 管理頁的兩個按鈕），不只說「要處理」；
-      // 位置、示意資料、來源 App 還改不了，下面三則才說「請 Claude 處理」，不叫創辦人去找不存在的按鈕
+      // 示意資料、來源 App 還改不了，那兩則才說「請 Claude 處理」，不叫創辦人去找不存在的按鈕
       text: `${s.publishedUnknownLegal} 個已發佈的場地還沒查證合法性，不算進上線門檻：在「場地清單」選「已發佈」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。`,
     });
   }
@@ -221,7 +221,8 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
     alerts.push({
       key: 'needs_review',
       tone: 'warning',
-      text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：請確認位置（要修改請 Claude 處理）。`,
+      // 場地清單還沒有「位置要確認」的篩選（要改伺服器）：說出列上的標示，從清單裡找
+      text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：在「場地清單」打開標「位置要確認」的場地，在「位置」按「位置沒錯」或「改位置」。`,
     });
   }
   if (missingSource > 0) {

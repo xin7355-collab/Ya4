@@ -13,6 +13,11 @@ import {
   type SetVenueStatusRequest,
   type UpdateVenueRequest,
 } from '@/lib/adminVenueEdit';
+import {
+  VenueLocationFormatError,
+  type AcceptVenueLocationRequest,
+  type UpdateVenueLocationRequest,
+} from '@/lib/adminVenueLocation';
 import { ConfirmedFactFormatError, type ConfirmFactRequest } from '@/lib/confirmFacts';
 import { StaleFactsFormatError } from '@/lib/adminStaleFacts';
 import { VenueListFormatError } from '@/lib/adminVenueList';
@@ -24,6 +29,7 @@ import { AddedSessionFormatError, type AddSessionRequest } from '@/lib/sessionIn
 import { ReplacedSessionFormatError, type ReplaceSessionRequest } from '@/lib/sessionReplace';
 import {
   TAICHUNG_COUNTY_CODE,
+  acceptVenueLocation,
   addFeePlan,
   addSession,
   confirmFact,
@@ -38,6 +44,7 @@ import {
   saveRecruitment,
   setVenueStatus,
   updateVenue,
+  updateVenueLocation,
 } from '@/services/admin/adminApi';
 
 type Res = { data: unknown; error: { message: string; code?: string } | null; status?: number };
@@ -1115,5 +1122,188 @@ describe('setVenueStatus（發佈／改回草稿）', () => {
       status: 200,
     };
     expect(await caught(setVenueStatus(PUBLISH))).toBeInstanceOf(VenueStatusFormatError);
+  });
+});
+
+const MOVE: UpdateVenueLocationRequest = {
+  venueId: '8a6e0f6c-0000-4000-8000-000000000001',
+  version: 7,
+  lng: 120.684512,
+  lat: 24.144678,
+  locationMethod: 'pin',
+  mode: 'verified',
+  method: 'onsite',
+  evidenceUrl: null,
+};
+
+const MOVED = {
+  id: MOVE.venueId,
+  short_id: 'V7K2Q9',
+  name: '臺中第五市場',
+  version: 8,
+  lng: 120.684512,
+  lat: 24.144678,
+  location_method: 'pin',
+  previous_lng: 120.6836,
+  previous_lat: 24.1441,
+  district_code: '66000010',
+  district_name: '中區',
+  previous_district_code: '66000020',
+  previous_district_name: '東區',
+  district_source: 'auto',
+  needs_review: false,
+  source_id: '8a6e0f6c-0000-4000-8000-000000000002',
+  verification_level: 'staff_verified',
+  verified_at: '2026-12-03T02:00:00+00:00',
+};
+
+describe('updateVenueLocation（改位置）', () => {
+  it('送出場地 id、版本號、座標、定位方式、修改方式、確認方式與公告網址；不帶取消訊號；回傳原本的座標與行政區', async () => {
+    mockFake.res = { data: MOVED, error: null, status: 200 };
+    const r = await updateVenueLocation(MOVE);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_update_venue_location',
+        args: {
+          p_venue_id: MOVE.venueId,
+          p_version: 7,
+          p_lng: 120.684512,
+          p_lat: 24.144678,
+          p_location_method: 'pin',
+          p_mode: 'verified',
+          p_method: 'onsite',
+          p_evidence_url: null,
+        },
+        signal: false,
+      },
+    ]);
+    expect(r).toEqual({
+      id: MOVE.venueId,
+      shortId: 'V7K2Q9',
+      name: '臺中第五市場',
+      version: 8,
+      lng: 120.684512,
+      lat: 24.144678,
+      locationMethod: 'pin',
+      previousLng: 120.6836,
+      previousLat: 24.1441,
+      districtCode: '66000010',
+      districtName: '中區',
+      previousDistrictCode: '66000020',
+      previousDistrictName: '東區',
+      districtSource: 'auto',
+      needsReview: false,
+      verificationLevel: 'staff_verified',
+      verifiedAt: '2026-12-03T02:00:00+00:00',
+    });
+  });
+
+  it('只修正標記：確認方式與公告網址明確送 null（參數組合固定，PostgREST 才找得到函式）', async () => {
+    mockFake.res = { data: { ...MOVED, verified_at: null, verification_level: 'unverified' }, error: null, status: 200 };
+    const r = await updateVenueLocation({ ...MOVE, mode: 'fix', method: null, evidenceUrl: null, locationMethod: 'gps' });
+    const args = mockFake.calls[0]?.args as Record<string, unknown>;
+    expect(Object.keys(args).sort()).toEqual(
+      ['p_evidence_url', 'p_lat', 'p_lng', 'p_location_method', 'p_method', 'p_mode', 'p_venue_id', 'p_version'].sort(),
+    );
+    expect(args).toMatchObject({ p_mode: 'fix', p_method: null, p_evidence_url: null, p_location_method: 'gps' });
+    expect(r.verifiedAt).toBeNull();
+  });
+
+  it('伺服器擋下的理由（不在臺灣、位置一樣、被改過了、同區同名、找不到）→ 保留中文說明', async () => {
+    for (const [code, status, message] of [
+      ['PT400', 400, '座標不在臺灣範圍內，請重新選擇位置'],
+      ['PT400', 400, '位置和原本一樣，沒有要改的地方'],
+      ['PT409', 409, '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改'],
+      [
+        'PT409',
+        409,
+        '新位置所在的行政區已經有同名的場地「臺中第五市場」，請確認是不是重複建立（重複的話請刪除其中一個）',
+      ],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(updateVenueLocation(MOVE)), 'update_location').message).toBe(message);
+    }
+  });
+
+  it('網路錯誤 → 說明再按一次若出現「被改過了」可能已改好；還沒部署 → 說要部署；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(updateVenueLocation(MOVE)), 'update_location').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkUpdateLocation,
+    );
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(updateVenueLocation(MOVE)), 'update_location').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(updateVenueLocation(MOVE)), 'update_location').signOut).toBe(true);
+  });
+
+  it('回傳格式不對（少了原本的座標）→ VenueLocationFormatError', async () => {
+    const { previous_lng: _omit, ...broken } = MOVED;
+    mockFake.res = { data: broken, error: null, status: 200 };
+    expect(await caught(updateVenueLocation(MOVE))).toBeInstanceOf(VenueLocationFormatError);
+  });
+});
+
+const ACCEPT: AcceptVenueLocationRequest = { venueId: MOVE.venueId, version: 8 };
+
+describe('acceptVenueLocation（位置沒錯）', () => {
+  it('只送場地 id 與版本號；不帶取消訊號；回傳新的版本號與不用再確認', async () => {
+    mockFake.res = {
+      data: {
+        id: ACCEPT.venueId,
+        short_id: 'V7K2Q9',
+        name: '臺中第五市場',
+        version: 9,
+        lng: 120.4,
+        lat: 24.28,
+        district_code: '66000140',
+        district_name: '梧棲區',
+        district_source: 'nearest',
+        needs_review: false,
+      },
+      error: null,
+      status: 200,
+    };
+    const r = await acceptVenueLocation(ACCEPT);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_accept_venue_location',
+        args: { p_venue_id: ACCEPT.venueId, p_version: 8 },
+        signal: false,
+      },
+    ]);
+    expect(r).toEqual({
+      id: ACCEPT.venueId,
+      shortId: 'V7K2Q9',
+      name: '臺中第五市場',
+      version: 9,
+      lng: 120.4,
+      lat: 24.28,
+      districtCode: '66000140',
+      districtName: '梧棲區',
+      districtSource: 'nearest',
+      needsReview: false,
+    });
+  });
+
+  it('已經確認過、被改過了（PT409）→ 保留中文說明；網路錯誤 → 說明剛才可能已確認好', async () => {
+    for (const message of [
+      '這個場地的位置不用確認了',
+      '這個場地在你打開之後被改過了（剛剛按過的話，就是已經確認好了）；請重新整理，看過最新內容再處理',
+    ]) {
+      mockFake.res = { data: null, error: { message, code: 'PT409' }, status: 409 };
+      expect(adminErrorInfo(await caught(acceptVenueLocation(ACCEPT)), 'accept_location').message).toBe(message);
+    }
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(acceptVenueLocation(ACCEPT)), 'accept_location').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkAcceptLocation,
+    );
+  });
+
+  it('回傳格式不對 → VenueLocationFormatError', async () => {
+    mockFake.res = { data: { id: ACCEPT.venueId }, error: null, status: 200 };
+    expect(await caught(acceptVenueLocation(ACCEPT))).toBeInstanceOf(VenueLocationFormatError);
   });
 });

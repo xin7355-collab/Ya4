@@ -4,16 +4,16 @@
  * 新增攤位費（admin_add_fee_plan）、修改攤位費（admin_replace_fee_plan）、
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
  * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
- * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）
- * 與刪除建錯的場地（admin_delete_venue）。
+ * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
+ * 刪除建錯的場地（admin_delete_venue）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、發佈／改回草稿
- *   與下架（含刪除）不自動重試
+ * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、發佈／改回草稿、
+ *   下架（含刪除）與改位置（含「位置沒錯」）不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
@@ -51,6 +51,14 @@ import {
   type UpdatedVenue,
   type VenueStatusResult,
 } from '@/lib/adminVenueEdit';
+import {
+  parseAcceptedLocation,
+  parseVenueLocationResult,
+  type AcceptVenueLocationRequest,
+  type AcceptedLocation,
+  type UpdateVenueLocationRequest,
+  type VenueLocationResult,
+} from '@/lib/adminVenueLocation';
 import {
   VENUE_LIST_PAGE_SIZE,
   clampVenueListQuery,
@@ -392,6 +400,46 @@ export async function deleteVenue(req: DeleteVenueRequest): Promise<DeletedVenue
     return unwrapRpc('刪除場地', res);
   });
   return parseDeletedVenue(data);
+}
+
+/**
+ * 改位置（APP_SPEC §4.10 第 6 項）。帶打開畫面時的版本號（被改過、連按兩次 → PT409）。
+ * 座標已在 App 四捨五入到小數 6 位（ADR-0014）；伺服器再檢查一次在臺灣範圍內，並依新位置重新判定行政區
+ * （人工指定的行政區不動）。p_method／p_evidence_url 一定送（只修正標記送 null），參數組合固定，PostgREST 才找得到函式。
+ * 回傳原本的座標：稽核紀錄對位置只存雜湊，改錯了要靠成功畫面顯示的原本座標改回去。
+ */
+export async function updateVenueLocation(req: UpdateVenueLocationRequest): Promise<VenueLocationResult> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_update_venue_location', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_lng: req.lng,
+      p_lat: req.lat,
+      p_location_method: req.locationMethod,
+      p_mode: req.mode,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('改位置', res);
+  });
+  return parseVenueLocationResult(data);
+}
+
+/**
+ * 「位置沒錯」：位置在行政區界外、系統歸到最近的區時，確認位置與區都沒錯（首頁不再提醒）。
+ * 帶管理頁讀到的版本號；已經確認過 → PT409「不用確認了」。
+ */
+export async function acceptVenueLocation(req: AcceptVenueLocationRequest): Promise<AcceptedLocation> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_accept_venue_location', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+    })) as RpcResponse;
+    return unwrapRpc('確認位置', res);
+  });
+  return parseAcceptedLocation(data);
 }
 
 /** 「仍正確」多筆：一筆一筆送，每筆結果都回傳（規則見 src/lib/confirmFacts.ts 的 runConfirmBatch） */

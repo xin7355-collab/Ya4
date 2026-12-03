@@ -1,13 +1,13 @@
 /**
  * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增與修改營業時段、
  * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、發佈／改回草稿、
- * 下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）。
+ * 下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）、改位置（含「位置沒錯」）。
  * 只給 iOS／Android 的管理畫面使用。
  *
  * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機，草稿也不會留在手機上），登出時連同登入狀態
  *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
  * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
- * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料）、更新招商、「仍正確」、發佈／改回草稿
+ * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料、位置）、更新招商、「仍正確」、發佈／改回草稿
  *   與下架：不重試（不是冪等操作）；
  *   成功後重新整理管理模式的資料（首頁統計、清單、
  *   待更新清單、管理頁）
@@ -29,6 +29,7 @@ import { mergeStaleFactsPages, nextStaleFactsOffset, type StaleFilter } from '@/
 import type { DeleteVenueRequest, SetOperatingStatusRequest } from '@/lib/adminTakedown';
 import type { CreateVenueRequest } from '@/lib/adminVenue';
 import type { FixVenueTypoRequest, SetVenueStatusRequest, UpdateVenueRequest } from '@/lib/adminVenueEdit';
+import type { AcceptVenueLocationRequest, UpdateVenueLocationRequest } from '@/lib/adminVenueLocation';
 import {
   mergeVenueListPages,
   nextVenueListOffset,
@@ -43,6 +44,7 @@ import type { AddSessionRequest } from '@/lib/sessionInput';
 import type { ReplaceSessionRequest } from '@/lib/sessionReplace';
 import {
   TAICHUNG_COUNTY_CODE,
+  acceptVenueLocation,
   addFeePlan,
   addSession,
   confirmFacts,
@@ -58,6 +60,7 @@ import {
   setVenueOperatingStatus,
   setVenueStatus,
   updateVenue,
+  updateVenueLocation,
 } from '@/services/admin/adminApi';
 import { getVenueRepository } from '@/services/repositories';
 import { isSupabaseConfigured } from '@/services/supabase/client';
@@ -304,6 +307,33 @@ export function useDeleteVenue() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: DeleteVenueRequest) => deleteVenue(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 改位置。不自動重試（斷線時可能其實已經改好，重送會被版本號擋下，adminErrorInfo 'update_location' 會說明）。
+ * 不管成功失敗都重新整理（同下架）：回到場地管理頁看到的是伺服器上的位置與行政區；
+ * 公開資料（地圖點位、區域頁、場地頁）也一起標成過期，搬到別區的場地才會出現在新的區。
+ */
+export function useUpdateVenueLocation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: UpdateVenueLocationRequest) => updateVenueLocation(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 「位置沒錯」（位置在區界外、系統歸到最近的區時）。不自動重試；不管成功失敗都重新整理：
+ * 其實已經確認好的話，管理頁的提醒會消失（重送會是「不用確認了」，adminErrorInfo 'accept_location' 會說明）。
+ */
+export function useAcceptVenueLocation() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: AcceptVenueLocationRequest) => acceptVenueLocation(req),
     retry: false,
     onSettled: () => invalidateAfterWrite(queryClient),
   });

@@ -1,5 +1,6 @@
 /**
- * 新增場地的「位置」：三種方式擇一，結果都顯示成同一組座標。
+ * 新增場地、改位置的「位置」：三種方式擇一，結果都顯示成同一組座標。
+ * 改位置時另給原本的位置（reference）：地圖上畫成淡灰色標記，新位置要另外點。
  * 1. 點地圖（可拖動標記微調）→ 地圖選點（pin）
  * 2. 用目前位置（人在場地現場）→ 手機定位（gps）；誤差大於 30 公尺時提醒在地圖上微調
  * 3. 貼上座標（Google 地圖、Apple 地圖複製的文字或網址）→ 地圖選點（pin）
@@ -28,9 +29,11 @@ interface Props {
   method: PickedLocationMethod;
   onChange: (value: LngLat, method: PickedLocationMethod) => void;
   error?: string | null;
+  /** 改位置：原本的位置（見 LocationPickerProps.reference） */
+  reference?: LngLat | null;
 }
 
-export function VenueLocationField({ value, method, onChange, error }: Props) {
+export function VenueLocationField({ value, method, onChange, error, reference }: Props) {
   const { colors } = useAppTheme();
   /** 要求地圖移過去的位置（每次都是新物件，見 LocationPickerProps.focus） */
   const [focus, setFocus] = useState<LngLat | null>(null);
@@ -95,12 +98,15 @@ export function VenueLocationField({ value, method, onChange, error }: Props) {
   return (
     <View style={styles.box}>
       <AppText variant="body" color="textSecondary">
-        點地圖放上標記（先放大地圖比較準），長按標記可以拖動微調。
+        {reference
+          ? '淡灰色的標記是原本的位置。點地圖放上新的位置（先放大地圖比較準），長按新的標記可以拖動微調。'
+          : '點地圖放上標記（先放大地圖比較準），長按標記可以拖動微調。'}
       </AppText>
       <LocationPicker
         value={value}
         focus={focus}
         height={280}
+        reference={reference}
         onPick={(p) => {
           onChange({ lng: roundVenueCoord(p.lng), lat: roundVenueCoord(p.lat) }, 'pin');
           setNote(null);
@@ -146,6 +152,7 @@ export function VenueLocationField({ value, method, onChange, error }: Props) {
         <View style={styles.row} accessibilityLiveRegion="polite">
           <MapPin size={18} color={colors.primary} />
           <AppText variant="body" tabular style={styles.flex}>
+            {reference ? '新的位置：' : ''}
             {formatLatLng(value)}（{method === 'gps' ? '手機定位' : '地圖選點'}）
           </AppText>
         </View>

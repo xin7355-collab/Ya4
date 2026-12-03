@@ -130,6 +130,8 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     goods,
     // 示意資料不能修改（沒有寫入），版本號固定 1
     version: 1,
+    // 示意資料的位置都在區界內
+    needsReview: false,
   };
 }
 

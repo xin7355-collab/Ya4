@@ -269,6 +269,8 @@ export class SupabaseVenueRepository implements VenueRepository {
       recruitments: recruitRows.map(mapRecruitment),
       goods,
       version: mapVersion(row.version),
+      // 管理頁的「位置要確認」提醒用；只有 true 才算（沒有這欄＝不提醒，不把讀不到當成要處理）
+      needsReview: row.needs_review === true,
     };
   }
 

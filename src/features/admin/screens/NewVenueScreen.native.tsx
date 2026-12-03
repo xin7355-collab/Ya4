@@ -65,6 +65,7 @@ function NewVenueContent() {
           venue={created}
           onAddAnother={addAnother}
           onOpenVenue={() => router.push({ pathname: '/venue/[id]', params: { id: created.id } })}
+          onManageVenue={() => router.push({ pathname: '/manage/[id]', params: { id: created.id } })}
           onAddSession={() =>
             router.push({ pathname: '/manage/[id]/new-session', params: { id: created.id } })
           }

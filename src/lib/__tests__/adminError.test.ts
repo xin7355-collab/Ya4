@@ -176,6 +176,42 @@ describe('adminErrorInfo', () => {
     }
   });
 
+  it('網路錯誤：改位置、「位置沒錯」說明再按一次會看到的伺服器訊息（字要對得上，migration 20261203000013）', () => {
+    const update = adminErrorInfo(pg(0, null), 'update_location');
+    expect(update).toEqual({ message: ADMIN_ERROR_MESSAGES.networkUpdateLocation, signOut: false });
+    expect(update.message).toContain('「儲存新位置」');
+    const accept = adminErrorInfo(pg(0, null), 'accept_location');
+    expect(accept).toEqual({ message: ADMIN_ERROR_MESSAGES.networkAcceptLocation, signOut: false });
+    expect(accept.message).toContain('「位置沒錯」');
+    // 存好之後再送一次：版本號變了（PT409）；「位置沒錯」按過之後再按：不用確認了（PT409）
+    const staleUpdate = '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改';
+    const staleAccept = '這個場地在你打開之後被改過了（剛剛按過的話，就是已經確認好了）；請重新整理，看過最新內容再處理';
+    const done = '這個場地的位置不用確認了';
+    expect(staleUpdate).toContain('被改過了');
+    expect(update.message).toContain('被改過了');
+    expect(staleAccept).toContain('被改過了');
+    expect(accept.message).toContain('被改過了');
+    expect(done).toContain('不用確認了');
+    expect(accept.message).toContain('不用確認了');
+    // 伺服器擋下的理由直接顯示（裡面有下一步、同名場地的名稱）
+    for (const [action, code, msg] of [
+      ['update_location', 'PT400', '座標不在臺灣範圍內，請重新選擇位置'],
+      ['update_location', 'PT400', '位置和原本一樣，沒有要改的地方；位置與其他資料都沒變，請用「確認資料仍正確」'],
+      ['update_location', 'PT400', '只修正標記不算重新確認，不用選確認方式；換了地方請選「查證後修改」'],
+      ['update_location', 'PT404', '找不到這個場地（可能已經刪除或合併）'],
+      ['update_location', 'PT409', staleUpdate],
+      [
+        'update_location',
+        'PT409',
+        '新位置所在的行政區已經有同名的場地「臺中第五市場」，請確認是不是重複建立（重複的話請刪除其中一個）',
+      ],
+      ['accept_location', 'PT409', staleAccept],
+      ['accept_location', 'PT409', done],
+    ] as const) {
+      expect(adminErrorInfo(pg(Number(code.slice(2)), code, msg), action)).toEqual({ message: msg, signOut: false });
+    }
+  });
+
   it('網路錯誤：「仍正確」說明剛才那一筆可能已經確認好了（看確認日期是不是今天）', () => {
     const info = adminErrorInfo(pg(0, null), 'confirm');
     expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkConfirm, signOut: false });

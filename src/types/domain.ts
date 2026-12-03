@@ -310,6 +310,11 @@ export interface VenueDetail extends VenueCard {
   goods: GoodsCategory[];
   /** 場地本身的版本號（名稱、位置等基本資料；資料庫 trigger 管）：管理員「仍正確」時送回去比對 */
   version: number;
+  /**
+   * 位置在行政區界外、系統先歸到最近的區（venues.needs_review）：管理頁提醒「位置沒錯」或改位置。
+   * 公開頁不顯示（對逛的人沒有意義）
+   */
+  needsReview: boolean;
 }
 
 /**

@@ -155,6 +155,7 @@ function venue(p: Partial<VenueDetail> = {}): VenueDetail {
     recruitments: [recruitment()],
     goods: [],
     version: 5,
+    needsReview: false,
     ...p,
   };
 }

@@ -9,6 +9,11 @@ export interface LocationPickerProps {
    */
   focus: LngLat | null;
   height: number;
+  /**
+   * 改位置時的原本位置：畫成淡灰色、不能拖的標記（「原本的位置」），還沒選新位置時地圖以它為中心。
+   * 新增場地不給
+   */
+  reference?: LngLat | null;
   /** 點地圖或拖動標記 */
   onPick: (p: LngLat) => void;
 }

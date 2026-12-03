@@ -1,12 +1,16 @@
 /**
  * 管理模式「場地管理頁」（路由 /manage/[id]；只在 iOS／Android，網頁版 VenueManageScreen.tsx 導回首頁，ADR-0003）。
- * 一個場地的「修改基本資料」、資料完整度（營業時段／攤位費／招商）與「確認資料仍正確」、營業時段、攤位費與招商清單、
+ * 一個場地的「修改基本資料」、位置（「改位置」、位置在區界外時的「位置沒錯」）、資料完整度（營業時段／攤位費／招商）
+ * 與「確認資料仍正確」、營業時段、攤位費與招商清單、
  * 「新增營業時段」「新增攤位費」「新增招商資訊」、每個時段的「修改／結束這個時段」、每個方案的「修改這個方案」、
  * 每筆招商的「更新這筆」，以及發佈／改回草稿與「下架」（暫停營業、已歇業、恢復營業、刪除建錯的場地）的入口。
  * 資料用公開場地頁同一個 getVenue（管理員透過 RLS 也讀得到草稿），快取放在管理模式的 key 底下：
  * 登出時清掉、不寫進手機的離線快取。
  * 發佈／改回草稿會改變攤販看不看得到，按下去先跳確認對話框；送出帶這一頁讀到的版本號，不管成功或失敗都重新整理
  * （useSetVenueStatus），畫面上的狀態以伺服器為準。
+ * 「位置沒錯」只清掉「位置要確認」、位置與行政區都不動，不跳確認對話框；送出帶這一頁讀到的版本號。
+ * 按過之後（伺服器回傳的版本號不比畫面上的舊）按鈕收起來、顯示確認好的說明：重新整理之前畫面上還是舊資料，
+ * 不讓人再按一次、被版本號擋下；之後位置又被改到區界外（版本號更新），按鈕會再出現。
  */
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Alert, RefreshControl } from 'react-native';
@@ -20,9 +24,10 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
-import { useAdminVenue, useSetVenueStatus } from '@/features/admin/useAdmin';
+import { useAcceptVenueLocation, useAdminVenue, useSetVenueStatus } from '@/features/admin/useAdmin';
 import { adminErrorInfo } from '@/lib/adminError';
 import { statusConfirmCopy, venueStatusDoneText, type SetVenueStatusRequest } from '@/lib/adminVenueEdit';
+import { ACCEPTED_LOCATION_NOTICE } from '@/lib/adminVenueLocation';
 
 export default function VenueManageScreen() {
   return (
@@ -36,6 +41,7 @@ function VenueManageContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const venue = useAdminVenue(id, true);
   const setStatus = useSetVenueStatus();
+  const accept = useAcceptVenueLocation();
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [pulling, setPulling] = useState(false);
   const onRefresh = () => {
@@ -43,6 +49,7 @@ function VenueManageContent() {
     void venue.refetch().finally(() => setPulling(false));
   };
   const statusError = setStatus.error ? adminErrorInfo(setStatus.error, 'set_venue_status') : null;
+  const acceptError = accept.error ? adminErrorInfo(accept.error, 'accept_location') : null;
   const changeStatus = (kind: 'publish' | 'unpublish', request: SetVenueStatusRequest, name: string) => {
     if (setStatus.isPending) return;
     const copy = statusConfirmCopy(kind, name);
@@ -87,6 +94,8 @@ function VenueManageContent() {
   }
 
   const v = venue.data;
+  // 剛按過「位置沒錯」：伺服器回傳的版本號不比畫面上的舊＝還沒有更新的修改（見檔頭）
+  const accepted = accept.data != null && accept.data.id === v.id && accept.data.version >= v.version;
   return (
     <Screen scrollProps={{ refreshControl: <RefreshControl refreshing={pulling} onRefresh={onRefresh} /> }}>
       <Stack.Screen options={{ title: v.name }} />
@@ -97,6 +106,17 @@ function VenueManageContent() {
         venue={v}
         now={new Date()}
         onEditVenue={() => router.push({ pathname: '/manage/[id]/edit-venue', params: { id: v.id } })}
+        onEditLocation={() => router.push({ pathname: '/manage/[id]/location', params: { id: v.id } })}
+        location={{
+          busy: accept.isPending,
+          notice: accepted ? ACCEPTED_LOCATION_NOTICE : null,
+          error: acceptError?.message || null,
+          errorAction: acceptError?.signOut ? <ReLoginButton /> : null,
+          onAccept: () => {
+            if (accept.isPending) return;
+            accept.mutate({ venueId: v.id, version: v.version });
+          },
+        }}
         onAddSession={() => router.push({ pathname: '/manage/[id]/new-session', params: { id: v.id } })}
         onEditSession={(sid) => router.push({ pathname: '/manage/[id]/edit-session', params: { id: v.id, sid } })}
         onAddFee={() => router.push({ pathname: '/manage/[id]/new-fee', params: { id: v.id } })}

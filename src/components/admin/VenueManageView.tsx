@@ -1,5 +1,6 @@
 /**
- * 場地管理頁的內容：基本資料（可「修改基本資料」）、上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
+ * 場地管理頁的內容：基本資料（可「修改基本資料」）、位置（「改位置」；在區界外時「位置沒錯」，VenueLocationCard）、
+ * 上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
  * 還沒開始的時段可「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
  * 每筆可「更新這筆」）、公開狀態（發佈／改回草稿與「下架」入口，VenueStatusCard）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
@@ -32,6 +33,7 @@ import { FactBadges } from './FactBadges';
 import { ManagedFeePlanList } from './ManagedFeePlanList';
 import { ManagedRecruitmentList } from './ManagedRecruitmentList';
 import { ManagedSessionList } from './ManagedSessionList';
+import { VenueLocationCard, type LocationAcceptControl } from './VenueLocationCard';
 import { VenueStatusCard } from './VenueStatusCard';
 
 /** 公開狀態卡片（發佈／改回草稿）的狀態與動作，由畫面管理（確認對話框、送出、結果） */
@@ -48,6 +50,10 @@ interface Props {
   now: Date;
   /** 「修改基本資料」（名稱、類型、合法性、地址、管理單位、網址） */
   onEditVenue: () => void;
+  /** 「改位置」畫面 */
+  onEditLocation: () => void;
+  /** 「位置沒錯」（位置在區界外時）的狀態與動作，由畫面管理 */
+  location: LocationAcceptControl;
   onAddSession: () => void;
   /** 「修改／結束這個時段」（從某天起改、更正或結束營業） */
   onEditSession: (sessionId: string) => void;
@@ -68,6 +74,8 @@ export function VenueManageView({
   venue,
   now,
   onEditVenue,
+  onEditLocation,
+  location,
   onAddSession,
   onEditSession,
   onAddFee,
@@ -129,6 +137,8 @@ export function VenueManageView({
         accessibilityHint="改名稱、類型、合法性、地址、管理單位或網址"
         onPress={onEditVenue}
       />
+
+      <VenueLocationCard venue={venue} accept={location} onEditLocation={onEditLocation} />
 
       <Card>
         <View style={styles.box}>
