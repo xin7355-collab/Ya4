@@ -273,6 +273,14 @@ describe('confirmGroupsOf：四個區段', () => {
     expect(g.hint).toContain('已結束的 1 個方案不用確認');
     expect(g.items[0].badge).toBe('2026/12/20 起');
     expect(g.items[0].lines).toContain('沒有費用項目');
+    expect(g.items[0].lines.some((l) => l.startsWith('適用期間'))).toBe(false);
+  });
+
+  it('攤位費：改價後現行方案有結束日 → 寫出適用期間（結束日不含，顯示到前一天）', () => {
+    const v = venue({ feePlans: [plan({ id: uuid(33), validFrom: '2026-06-01', validUntil: '2027-01-01' })] });
+    const [item] = groupOf(confirmGroupsOf(v, NOW), 'stall_fee').items;
+    expect(item?.badge).toBeNull();
+    expect(item?.lines).toContain('適用期間：2026/06/01 至 2026/12/31');
   });
 
   it('招商：已截止的也列（可以確認「還是截止」），但不標要更新；資料寫招商中卻已過期的要標出來', () => {

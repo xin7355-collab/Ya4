@@ -1,5 +1,6 @@
 /**
- * 場地管理頁的攤位費清單：排序（目前有效 → 未來 → 已結束）、徽章、費用摘要、有電水文字、幾天前確認。
+ * 場地管理頁的攤位費清單：排序（目前有效 → 未來 → 已結束）、徽章、適用期間、費用摘要、有電水文字、幾天前確認、
+ * 能不能在 App 修改。
  */
 import { describe, expect, it } from '@jest/globals';
 
@@ -93,8 +94,15 @@ describe('managedFeePlanRows', () => {
     expect(rows.map((r) => r.badge)).toEqual([
       null,
       null,
-      { kind: 'future', label: '2026/12/20 起' },
+      { kind: 'future', label: '還沒開始' },
       { kind: 'ended', label: '已結束' },
+    ]);
+    // 日期寫在適用期間（結束日不含，顯示到前一天）；徽章只講狀態
+    expect(rows.map((r) => r.period)).toEqual([
+      '適用期間：2026/11/01 起',
+      '適用期間：沒有限定',
+      '適用期間：2026/12/20 起',
+      '適用期間：2026/01/01 至 2026/12/02',
     ]);
   });
 
@@ -150,6 +158,25 @@ describe('managedFeePlanRows', () => {
   it('沒有確認時間＝要更新', () => {
     const [r] = managedFeePlanRows([plan({ verifiedAt: null })], NOW);
     expect(r).toMatchObject({ verified: '沒有確認時間', stale: true });
+  });
+
+  it('修改：現行與未來的可以改；已結束的不給改也不解釋；表單表達不了的寫原因', () => {
+    const pctRent = comp({ amountMin: null, amountMax: null, pctMin: 10, pctMax: 10 });
+    const rows = managedFeePlanRows(
+      [
+        plan({ id: 'cur' }),
+        plan({ id: 'future', validFrom: '2027-01-01' }),
+        plan({ id: 'odd', components: [pctRent] }),
+        plan({ id: 'ended', validUntil: '2026-11-01', components: [pctRent] }),
+      ],
+      NOW,
+    );
+    expect(rows.map((r) => [r.id, r.editable, r.editNote])).toEqual([
+      ['cur', true, null],
+      ['odd', false, '「攤位租金」按營業額比例計價，App 的表單還不能修改這種寫法；要修改請 Claude 處理。'],
+      ['future', true, null],
+      ['ended', false, null],
+    ]);
   });
 
   it('空清單', () => {

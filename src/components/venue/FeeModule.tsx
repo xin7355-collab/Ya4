@@ -1,17 +1,17 @@
 /**
- * 攤位費模組：每個方案 → 組成項目表；押金與抽成另列；
+ * 攤位費模組：只顯示目前有效與未來生效的方案（publicFeePlans；改價後留下的舊價錢不顯示，攤販才不會以為兩種價錢都有效），
+ * 未來生效的方案標「自 2027/01/01 起調整」；每個方案 → 組成項目表；押金與抽成另列；
  * 方案名稱下方是有沒有電、有沒有水與限制（FeeUtilities；不知道顯示「未提供資料」，不顯示成「無」）；
  * 每營業日估算＋假設說明（月租 ÷ 依營業時段推算的每月營業日）；
  * 租金按檔等無法換算時（保守規則，src/lib/fee.ts describeDailyEstimate），估算區顯示
  * 「無法換算每營業日」與原始租金（例：「租金：按檔 NT$9,000／檔」），不用清潔費等小項湊出估算；
  * 最後固定顯示免責（不可關閉）。金額一律等寬數字（tabular-nums）。
  */
-import {
-  Info,
-} from '@/components/common/icons';
+import { CalendarClock, Info } from '@/components/common/icons';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
+import { Badge } from '@/components/common/Badge';
 import { Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import {
@@ -19,6 +19,7 @@ import {
   GOODS_SCOPE_LABEL,
   describeDailyEstimate,
   formatComponentAmount,
+  publicFeePlans,
   summarizeFeePlan,
 } from '@/lib/fee';
 import { formatDate } from '@/lib/datetime';
@@ -62,7 +63,16 @@ function Group({ title, items }: { title: string; items: StallFeeComponent[] }) 
   );
 }
 
-export function FeePlanCard({ plan, recurrences }: { plan: StallFeePlan; recurrences: Recurrence[] }) {
+interface FeePlanCardProps {
+  plan: StallFeePlan;
+  recurrences: Recurrence[];
+  /** 未來才生效（改價預告）：標題上方標「自 2027/01/01 起調整」 */
+  upcoming: boolean;
+  /** 期間說明（publicFeePlans）；沒有期間是 null */
+  periodText: string | null;
+}
+
+export function FeePlanCard({ plan, recurrences, upcoming, periodText }: FeePlanCardProps) {
   const { colors } = useAppTheme();
   const s = summarizeFeePlan(plan, recurrences);
   const estimate = describeDailyEstimate(s);
@@ -70,11 +80,14 @@ export function FeePlanCard({ plan, recurrences }: { plan: StallFeePlan; recurre
     plan.stallWidthM && plan.stallDepthM ? `${plan.stallWidthM}×${plan.stallDepthM} 公尺` : null;
   return (
     <View style={[styles.plan, { borderColor: colors.border, backgroundColor: colors.background }]}>
+      {upcoming && periodText ? (
+        <View style={styles.badgeRow}>
+          <Badge label={periodText} icon={CalendarClock} variant="outline" color={colors.accentText} />
+        </View>
+      ) : null}
       <AppText variant="heading">{plan.planLabel}</AppText>
-      <AppText variant="caption" color="textSecondary">
-        {[GOODS_SCOPE_LABEL[plan.goodsScope], size, plan.sizeNote, plan.validFrom ? `${formatDate(plan.validFrom)} 起適用` : null]
-          .filter(Boolean)
-          .join('・')}
+      <AppText variant="caption" color="textSecondary" tabular>
+        {[GOODS_SCOPE_LABEL[plan.goodsScope], size, plan.sizeNote, upcoming ? null : periodText].filter(Boolean).join('・')}
       </AppText>
       <FeeUtilities plan={plan} />
 
@@ -115,16 +128,26 @@ export function FeePlanCard({ plan, recurrences }: { plan: StallFeePlan; recurre
   );
 }
 
-export function FeeModule({ plans, recurrences }: { plans: StallFeePlan[]; recurrences: Recurrence[] }) {
+export function FeeModule({
+  plans,
+  recurrences,
+  today,
+}: {
+  plans: StallFeePlan[];
+  recurrences: Recurrence[];
+  /** 台灣今天 'YYYY-MM-DD'（判斷已結束／未來生效） */
+  today: string;
+}) {
+  const shown = publicFeePlans(plans, today);
   return (
     <View style={styles.list}>
-      {plans.length === 0 ? (
+      {shown.length === 0 ? (
         <AppText variant="body" color="textSecondary">
           尚無攤位費資料。知道收費方式嗎？歡迎到「投稿」分頁提供。
         </AppText>
       ) : null}
-      {plans.map((p) => (
-        <FeePlanCard key={p.id} plan={p} recurrences={recurrences} />
+      {shown.map((s) => (
+        <FeePlanCard key={s.plan.id} plan={s.plan} recurrences={recurrences} upcoming={s.upcoming} periodText={s.periodText} />
       ))}
       <Disclaimer />
     </View>
@@ -134,6 +157,8 @@ export function FeeModule({ plans, recurrences }: { plans: StallFeePlan[]; recur
 const styles = StyleSheet.create({
   list: { gap: Spacing.md },
   plan: { borderWidth: 1, borderRadius: Radius.md, padding: Spacing.md, gap: Spacing.sm },
+  // 徽章不撐滿整行（左對齊、照文字寬度）
+  badgeRow: { flexDirection: 'row' },
   group: { gap: 2 },
   row: {
     flexDirection: 'row',

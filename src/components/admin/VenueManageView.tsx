@@ -1,6 +1,6 @@
 /**
- * 場地管理頁的內容：基本資料、上線門檻三項（＋「確認資料仍正確」）、營業時段與攤位費（可新增）、
- * 招商（可新增、每筆可「更新這筆」）。
+ * 場地管理頁的內容：基本資料、上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增）、
+ * 攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、每筆可「更新這筆」）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  * 「確認資料仍正確」放在資料完整度卡片：要更新的時候，下一步就在狀態旁邊（一通電話問完，一次勾選多筆）。
  */
@@ -35,6 +35,8 @@ interface Props {
   now: Date;
   onAddSession: () => void;
   onAddFee: () => void;
+  /** 「修改這個方案」（改價或更正） */
+  onEditFee: (planId: string) => void;
   onAddRecruitment: () => void;
   onUpdateRecruitment: (recruitmentId: string) => void;
   /** 「確認資料仍正確」（勾選內容沒變的資料，確認日期改成今天） */
@@ -47,6 +49,7 @@ export function VenueManageView({
   now,
   onAddSession,
   onAddFee,
+  onEditFee,
   onAddRecruitment,
   onUpdateRecruitment,
   onConfirm,
@@ -121,10 +124,10 @@ export function VenueManageView({
       <Card>
         <View style={styles.box}>
           <SectionHeader title="攤位費" subtitle={`${venue.feePlans.length} 個方案`} />
-          <ManagedFeePlanList plans={venue.feePlans} now={now} />
+          <ManagedFeePlanList plans={venue.feePlans} now={now} onEdit={onEditFee} />
           <Button label="新增攤位費" icon={CirclePlus} onPress={onAddFee} />
           <AppText variant="caption" color="textSecondary">
-            改價、修改既有方案下一步開放；現在要改請 Claude 處理。
+            價錢改了或原本填錯了，按那個方案的「修改這個方案」；另一種攤位才用「新增攤位費」。
           </AppText>
         </View>
       </Card>

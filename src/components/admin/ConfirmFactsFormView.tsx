@@ -60,7 +60,7 @@ export function ConfirmFactsFormView(p: Props) {
             打電話、到現場或看了官方公告，確認內容都沒變，就勾選那幾筆。送出後確認日期改成今天，內容不會改。
           </AppText>
           <AppText variant="caption" color="textSecondary">
-            內容有變不要勾：招商請按那一筆的「更新這筆」；營業時段、攤位費要改請找 Claude（修改功能下一步開放）。
+            內容有變不要勾：回場地管理頁，招商按那一筆的「更新這筆」、攤位費按那個方案的「修改這個方案」；營業時段要改請找 Claude（修改功能下一步開放）。
           </AppText>
           <Button
             label={allSelected ? '全部取消勾選' : `全部勾選（${p.totalCount} 筆）`}

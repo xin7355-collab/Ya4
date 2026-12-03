@@ -75,6 +75,7 @@ function VenueManageContent() {
         now={new Date()}
         onAddSession={() => router.push({ pathname: '/manage/[id]/new-session', params: { id: v.id } })}
         onAddFee={() => router.push({ pathname: '/manage/[id]/new-fee', params: { id: v.id } })}
+        onEditFee={(pid) => router.push({ pathname: '/manage/[id]/edit-fee', params: { id: v.id, pid } })}
         onAddRecruitment={() => router.push({ pathname: '/manage/[id]/recruitment', params: { id: v.id } })}
         onUpdateRecruitment={(rid) =>
           router.push({ pathname: '/manage/[id]/recruitment', params: { id: v.id, rid } })

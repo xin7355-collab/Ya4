@@ -31,6 +31,7 @@ import {
   type NeedsFilter,
 } from '@/lib/adminVenueList';
 import { parseAddedFeePlan, type AddFeePlanRequest, type AddedFeePlan } from '@/lib/feeInput';
+import { parseReplacedFeePlan, type ReplaceFeePlanRequest, type ReplacedFeePlan } from '@/lib/feeReplace';
 import { parseSavedRecruitment, type SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import { QueueAbortError, requestQueue } from '@/lib/requestQueue';
 import { parseAddedSession, type AddSessionRequest, type AddedSession } from '@/lib/sessionInput';
@@ -150,6 +151,28 @@ export async function addFeePlan(req: AddFeePlanRequest): Promise<AddedFeePlan> 
     return unwrapRpc('新增攤位費', res);
   });
   return parseAddedFeePlan(data);
+}
+
+/**
+ * 修改攤位費方案（改價／更正）：同一個交易內關閉或刪掉原本的方案、建立新方案與費用項目。
+ * 帶打開表單時讀到的版本號：別人（或剛才網路斷線前送出的同一筆）先改過就擋下（PT409），
+ * 已經更正過（原本的方案已刪掉）是 PT404；兩種都不會重複建立。
+ */
+export async function replaceFeePlan(req: ReplaceFeePlanRequest): Promise<ReplacedFeePlan> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_replace_fee_plan', {
+      p_plan_id: req.planId,
+      p_version: req.version,
+      p_mode: req.mode,
+      p_effective_from: req.effectiveFrom,
+      p_plan: req.plan,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('修改攤位費', res);
+  });
+  return parseReplacedFeePlan(data);
 }
 
 /**

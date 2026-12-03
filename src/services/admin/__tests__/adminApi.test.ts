@@ -9,6 +9,7 @@ import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVen
 import { ConfirmedFactFormatError, type ConfirmFactRequest } from '@/lib/confirmFacts';
 import { VenueListFormatError } from '@/lib/adminVenueList';
 import { AddedFeePlanFormatError, type AddFeePlanRequest } from '@/lib/feeInput';
+import { ReplacedFeePlanFormatError, type ReplaceFeePlanRequest } from '@/lib/feeReplace';
 import { SavedRecruitmentFormatError, type SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import { QueueAbortError } from '@/lib/requestQueue';
 import { AddedSessionFormatError, type AddSessionRequest } from '@/lib/sessionInput';
@@ -21,6 +22,7 @@ import {
   createVenue,
   fetchDashboardStats,
   listVenues,
+  replaceFeePlan,
   saveRecruitment,
 } from '@/services/admin/adminApi';
 
@@ -430,6 +432,89 @@ describe('addFeePlan', () => {
   it('回傳格式不對 → AddedFeePlanFormatError', async () => {
     mockFake.res = { data: { ...ADDED_FEE, power_available: 'yes' }, error: null, status: 200 };
     expect(await caught(addFeePlan(FEE_REQUEST))).toBeInstanceOf(AddedFeePlanFormatError);
+  });
+});
+
+const REPLACE_REQUEST: ReplaceFeePlanRequest = {
+  planId: '8a6e0f6c-0000-4000-8000-000000000041',
+  version: 4,
+  mode: 'change',
+  effectiveFrom: '2027-01-01',
+  plan: FEE_REQUEST.plan,
+  method: 'phone',
+  evidenceUrl: null,
+};
+
+const REPLACED_FEE = {
+  ...ADDED_FEE,
+  valid_from: '2027-01-01',
+  valid_until: null,
+  mode: 'change',
+  replaced_id: REPLACE_REQUEST.planId,
+  replaced_until: '2027-01-01',
+};
+
+describe('replaceFeePlan（修改攤位費）', () => {
+  it('送出方案 id、版本號、修改方式、生效日、新內容、確認方式；不帶取消訊號', async () => {
+    mockFake.res = { data: REPLACED_FEE, error: null, status: 200 };
+    const r = await replaceFeePlan(REPLACE_REQUEST);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_replace_fee_plan',
+        args: {
+          p_plan_id: REPLACE_REQUEST.planId,
+          p_version: 4,
+          p_mode: 'change',
+          p_effective_from: '2027-01-01',
+          p_plan: FEE_REQUEST.plan,
+          p_method: 'phone',
+          p_evidence_url: null,
+        },
+        signal: false,
+      },
+    ]);
+    expect(r).toMatchObject({
+      mode: 'change',
+      validFrom: '2027-01-01',
+      validUntil: null,
+      replacedId: REPLACE_REQUEST.planId,
+      replacedUntil: '2027-01-01',
+    });
+  });
+
+  it('更正：生效日送 null', async () => {
+    mockFake.res = { data: { ...REPLACED_FEE, mode: 'correct', replaced_until: null }, error: null, status: 200 };
+    const r = await replaceFeePlan({ ...REPLACE_REQUEST, mode: 'correct', effectiveFrom: null });
+    expect(mockFake.calls[0]?.args).toMatchObject({ p_mode: 'correct', p_effective_from: null });
+    expect(r).toMatchObject({ mode: 'correct', replacedUntil: null });
+  });
+
+  it('被改過了（PT409）、已經更正過（PT404）→ 保留伺服器的中文說明', async () => {
+    const stale =
+      '這個攤位費方案在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改';
+    mockFake.res = { data: null, error: { message: stale, code: 'PT409' }, status: 409 };
+    expect(adminErrorInfo(await caught(replaceFeePlan(REPLACE_REQUEST)), 'replace_fee').message).toBe(stale);
+    const gone = '找不到這個攤位費方案（可能已經刪除，或剛剛更正過了）';
+    mockFake.res = { data: null, error: { message: gone, code: 'PT404' }, status: 404 };
+    expect(adminErrorInfo(await caught(replaceFeePlan(REPLACE_REQUEST)), 'replace_fee').message).toBe(gone);
+  });
+
+  it('雲端資料庫還沒部署這支 RPC（PGRST202）→ 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(replaceFeePlan(REPLACE_REQUEST)), 'replace_fee').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+  });
+
+  it('網路錯誤 → 說明再按一次若出現「被改過了」可能已改好', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    const e = await caught(replaceFeePlan(REPLACE_REQUEST));
+    expect(adminErrorInfo(e, 'replace_fee').message).toBe(ADMIN_ERROR_MESSAGES.networkReplaceFee);
+  });
+
+  it('回傳格式不對 → ReplacedFeePlanFormatError', async () => {
+    mockFake.res = { data: { ...REPLACED_FEE, mode: 'update' }, error: null, status: 200 };
+    expect(await caught(replaceFeePlan(REPLACE_REQUEST))).toBeInstanceOf(ReplacedFeePlanFormatError);
   });
 });
 

@@ -31,13 +31,14 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
     await expect(page.getByRole('button', { name: '建立場地' })).toHaveCount(0);
   });
 
-  // 場地清單、場地管理頁、新增營業時段、新增攤位費、新增／更新招商、確認資料仍正確（features/admin/screens）：
+  // 場地清單、場地管理頁、新增營業時段、新增／修改攤位費、新增／更新招商、確認資料仍正確（features/admin/screens）：
   // 網頁版一律導回首頁
   for (const path of [
     '/manage',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/new-session',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/new-fee',
+    '/manage/8a6e0f6c-0000-4000-8000-000000000011/edit-fee?pid=8a6e0f6c-0000-4000-8000-000000000051',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/recruitment',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/recruitment?rid=8a6e0f6c-0000-4000-8000-000000000041',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/confirm',
@@ -53,6 +54,8 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
       await expect(page.getByText('要付哪些錢', { exact: false })).toHaveCount(0);
       await expect(page.getByRole('button', { name: '新增招商資訊' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: '儲存更新' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '儲存修改' })).toHaveCount(0);
+      await expect(page.getByText('修改方式', { exact: true })).toHaveCount(0);
       await expect(page.getByText('招商狀態', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: /仍正確/ })).toHaveCount(0);
       await expect(page.getByRole('checkbox')).toHaveCount(0);

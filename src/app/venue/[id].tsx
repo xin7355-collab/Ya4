@@ -172,7 +172,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="攤位費" subtitle="押金與抽成另列；每營業日估算僅供比較參考" />
-        <FeeModule plans={venue.feePlans} recurrences={recurrences} />
+        <FeeModule plans={venue.feePlans} recurrences={recurrences} today={today} />
       </Card>
 
       <Card>

@@ -21,6 +21,7 @@
  * - 「是否有抽成」（planHasCommission）也與 DB 相同：有 component = 'commission' 且以百分比計價的組成
  *   （百分比計價的管理費、金額計價的 commission 都不算；DB 契約是 pct_min 有值＝百分比計價）
  */
+import { formatDate, formatDateRange } from '@/lib/datetime';
 import { DAYS_PER_MONTH, WEEKS_PER_MONTH, operatingDaysPerMonth } from '@/lib/schedule';
 import type {
   FeeComponentKind,
@@ -586,4 +587,49 @@ export function planUtilities(
 export function planRestrictions(plan: Pick<StallFeePlan, 'restrictions'>): string | null {
   const t = plan.restrictions?.trim();
   return t ? t : null;
+}
+
+/** 公開場地頁的一個攤位費方案＋它的期間說明 */
+export interface PublicFeePlan<T> {
+  plan: T;
+  /** 未來才生效（改價預告） */
+  upcoming: boolean;
+  /** 「自 2027/01/01 起調整」「2026/06/01 至 2026/12/31」「2026/06/01 起適用」；沒有期間是 null */
+  periodText: string | null;
+}
+
+/** 'YYYY-MM-DD' 字串比較（字典序＝日期先後） */
+const compareDate = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * 公開場地頁要顯示的攤位費方案（APP_SPEC §攤位費模組）：只顯示目前有效與未來生效的方案。
+ * 已結束的方案（改價後留下的舊價錢）保留在資料庫看漲價用、不顯示：攤販同時看到兩種價錢，會以為兩種都還有效。
+ * - 順序：目前有效的在前（保持原本順序：repository 依確認時間新到舊），未來生效的在後、依開始日由近到遠。
+ * - 期間：未來生效「自 2027/01/01 起調整」；目前有效、有結束日「2026/06/01 至 2026/12/31」（改價預告前的最後一段，
+ *   結束日不含，顯示到前一天）；目前有效、沒有結束日「2026/06/01 起適用」；都沒有就不寫。
+ * - 「今天」用台灣日期（呼叫端傳入，見 src/lib/schedule.ts 的 toTaipeiClock）。
+ */
+export function publicFeePlans<T extends Pick<StallFeePlan, 'validFrom' | 'validUntil'>>(
+  plans: readonly T[],
+  today: string,
+): PublicFeePlan<T>[] {
+  const live = plans.filter((p) => p.validUntil === null || p.validUntil > today);
+  const current: PublicFeePlan<T>[] = [];
+  const upcoming: { from: string; item: PublicFeePlan<T> }[] = [];
+  for (const p of live) {
+    if (p.validFrom !== null && p.validFrom > today) {
+      upcoming.push({ from: p.validFrom, item: { plan: p, upcoming: true, periodText: `自 ${formatDate(p.validFrom)} 起調整` } });
+    } else {
+      const periodText =
+        p.validUntil !== null
+          ? formatDateRange(p.validFrom, p.validUntil)
+          : p.validFrom !== null
+            ? `${formatDate(p.validFrom)} 起適用`
+            : null;
+      current.push({ plan: p, upcoming: false, periodText });
+    }
+  }
+  // sort 是穩定排序：同一天開始的保持原本順序
+  upcoming.sort((a, b) => compareDate(a.from, b.from));
+  return [...current, ...upcoming.map((u) => u.item)];
 }

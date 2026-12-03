@@ -19,7 +19,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import type { MyRoles } from '@/lib/staffAuth';
 
 /** 之後要做的管理功能（ADR-0003 §1、APP_SPEC §4.10），先列出讓創辦人知道會有什麼 */
-const UPCOMING = ['待更新清單與「仍正確」一鍵確認', '攤位費改價、修改既有方案', '上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
+const UPCOMING = ['待更新清單（超過 30 天沒確認的資料）', '上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
 
 interface Props {
   roles: MyRoles | undefined;

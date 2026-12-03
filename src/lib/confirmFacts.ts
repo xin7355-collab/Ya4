@@ -143,15 +143,18 @@ function feeItems(v: VenueDetail, now: Date): { items: ConfirmItem[]; endedCount
   for (const r of managedFeePlanRows(v.feePlans, now)) {
     const plan = byId.get(r.id);
     if (!plan || r.badge?.kind === 'ended') continue;
+    // 同營業時段：未來的徽章寫「幾號起」；有結束日才寫適用期間（改價後現行的方案會到某天為止，確認時要看得到）
+    const period = plan.validUntil !== null ? formatDateRange(plan.validFrom, plan.validUntil) : null;
     items.push({
       key: confirmKey('stall_fee', plan.id),
       type: 'stall_fee',
       id: plan.id,
       version: plan.version,
       title: r.title,
-      badge: r.badge?.label ?? null,
+      badge: r.badge?.kind === 'future' ? `${formatDate(plan.validFrom)} 起` : null,
       lines: [
         r.meta || null,
+        period ? `適用期間：${period}` : null,
         ...feeLines(plan),
         r.utilities,
         r.restrictions ? `限制：${r.restrictions}` : null,

@@ -37,6 +37,7 @@ export type AdminAction =
   | 'create'
   | 'add_session'
   | 'add_fee'
+  | 'replace_fee'
   | 'add_recruitment'
   | 'update_recruitment'
   | 'confirm';
@@ -56,6 +57,8 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「新增時段」。如果出現「已經有一樣的時段」，代表剛才其實已經新增成功了。',
   networkAddFee:
     '連不上伺服器，請檢查網路後再按一次「新增攤位費」。如果出現「已經有…的現行方案」，代表剛才其實已經新增成功了。',
+  networkReplaceFee:
+    '連不上伺服器，請檢查網路後再按一次「儲存修改」。如果出現「被改過了」或「找不到這個攤位費方案」，可能是剛才其實已經改好了：請回場地管理頁看最新內容。',
   networkAddRecruitment:
     '連不上伺服器，請檢查網路後再按一次「新增招商資訊」。如果出現「已經有一筆內容完全相同的招商資訊」，代表剛才其實已經新增成功了。',
   networkUpdateRecruitment:
@@ -74,6 +77,7 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   create: ADMIN_ERROR_MESSAGES.networkCreate,
   add_session: ADMIN_ERROR_MESSAGES.networkAddSession,
   add_fee: ADMIN_ERROR_MESSAGES.networkAddFee,
+  replace_fee: ADMIN_ERROR_MESSAGES.networkReplaceFee,
   add_recruitment: ADMIN_ERROR_MESSAGES.networkAddRecruitment,
   update_recruitment: ADMIN_ERROR_MESSAGES.networkUpdateRecruitment,
   confirm: ADMIN_ERROR_MESSAGES.networkConfirm,

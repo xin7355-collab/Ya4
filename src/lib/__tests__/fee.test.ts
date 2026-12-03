@@ -15,6 +15,7 @@ import {
   planHasCommission,
   planRestrictions,
   planUtilities,
+  publicFeePlans,
   summarizeFeePlan,
   utilityDisplay,
   utilityState,
@@ -433,5 +434,48 @@ describe('有沒有電、有沒有水、限制（SPEC_V1 §4.1：不知道不能
     expect(planRestrictions({ restrictions: '' })).toBeNull();
     expect(planRestrictions({ restrictions: '   ' })).toBeNull();
     expect(planRestrictions({ restrictions: null })).toBeNull();
+  });
+});
+
+describe('publicFeePlans（公開場地頁：只顯示目前有效與未來生效的方案）', () => {
+  const TODAY = '2026-12-03';
+  const p = (id: string, validFrom: string | null, validUntil: string | null) => ({ id, validFrom, validUntil });
+
+  it('已結束的不顯示（結束日不含：到今天為止＝已結束）；現行在前、未來依開始日由近到遠', () => {
+    const rows = publicFeePlans(
+      [
+        p('old', '2026-01-01', '2026-06-01'),
+        p('far', '2027-06-01', null),
+        p('cur', '2026-06-01', '2027-01-01'),
+        p('endsToday', '2026-01-01', '2026-12-03'),
+        p('next', '2027-01-01', '2027-06-01'),
+        p('legacy', null, null),
+      ],
+      TODAY,
+    );
+    expect(rows.map((r) => [r.plan.id, r.upcoming, r.periodText])).toEqual([
+      ['cur', false, '2026/06/01 至 2026/12/31'],
+      ['legacy', false, null],
+      ['next', true, '自 2027/01/01 起調整'],
+      ['far', true, '自 2027/06/01 起調整'],
+    ]);
+  });
+
+  it('今天開始的算目前有效；今天是最後一天（明天結束）也還顯示', () => {
+    const rows = publicFeePlans([p('starts', '2026-12-03', null), p('last', null, '2026-12-04')], TODAY);
+    expect(rows.map((r) => [r.plan.id, r.upcoming, r.periodText])).toEqual([
+      ['starts', false, '2026/12/03 起適用'],
+      ['last', false, '至 2026/12/03'],
+    ]);
+  });
+
+  it('同一天開始的未來方案保持原本順序；空清單', () => {
+    const rows = publicFeePlans([p('b', '2027-01-01', null), p('a', '2027-01-01', null)], TODAY);
+    expect(rows.map((r) => r.plan.id)).toEqual(['b', 'a']);
+    expect(publicFeePlans([], TODAY)).toEqual([]);
+  });
+
+  it('全部都已結束 → 空清單（畫面顯示「尚無攤位費資料」）', () => {
+    expect(publicFeePlans([p('x', '2025-01-01', '2026-01-01')], TODAY)).toEqual([]);
   });
 });

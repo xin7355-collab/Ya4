@@ -370,7 +370,7 @@ export function validateNewFeePlan(
       (p) => p.planLabel.trim() === label && p.goodsScope === form.goodsScope && !isPeriodEnded(p, now),
     );
     if (dup) {
-      fields.planLabel = `這個場地已經有「${label}」（${GOODS_SCOPE_LABEL[form.goodsScope]}）的現行方案。另一種方案請換個名稱；要改這個方案的價格請 Claude 處理（改價功能下一步開放）。`;
+      fields.planLabel = `這個場地已經有「${label}」（${GOODS_SCOPE_LABEL[form.goodsScope]}）的現行方案。另一種方案請換個名稱；價錢改了請回場地管理頁，按那個方案的「修改這個方案」。`;
     }
   }
 

@@ -430,8 +430,10 @@ describe('validateNewFeePlan', () => {
       { planLabel: '未來方案 ', goodsScope: 'food' as const, validUntil: null },
     ];
 
-    it('同名同品項、還有效 → 擋', () => {
-      expect(errorsOf(form(), { existing, now: NOW }).fields.planLabel).toContain('已經有「一般攤位」（不限品項）');
+    it('同名同品項、還有效 → 擋，並指向那個方案的「修改這個方案」（價錢改了不是新增）', () => {
+      const msg = errorsOf(form(), { existing, now: NOW }).fields.planLabel;
+      expect(msg).toContain('已經有「一般攤位」（不限品項）');
+      expect(msg).toContain('「修改這個方案」');
     });
 
     it('名稱去頭尾空白後比對', () => {

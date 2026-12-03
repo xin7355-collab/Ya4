@@ -23,6 +23,7 @@ import {
 } from '@/lib/adminVenueList';
 import type { ConfirmFactRequest } from '@/lib/confirmFacts';
 import type { AddFeePlanRequest } from '@/lib/feeInput';
+import type { ReplaceFeePlanRequest } from '@/lib/feeReplace';
 import type { SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import type { AddSessionRequest } from '@/lib/sessionInput';
 import {
@@ -33,6 +34,7 @@ import {
   createVenue,
   fetchDashboardStats,
   listVenues,
+  replaceFeePlan,
   saveRecruitment,
 } from '@/services/admin/adminApi';
 import { getVenueRepository } from '@/services/repositories';
@@ -139,6 +141,19 @@ export function useAddFeePlan() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: AddFeePlanRequest) => addFeePlan(req),
+    retry: false,
+    onSuccess: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 修改攤位費方案（改價／更正）。不自動重試：網路斷線時伺服器可能其實已經改好了，
+ * 再送一次會被版本號擋下（PT409）或找不到原本的方案（PT404），由畫面說明（adminErrorInfo 'replace_fee'）。
+ */
+export function useReplaceFeePlan() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: ReplaceFeePlanRequest) => replaceFeePlan(req),
     retry: false,
     onSuccess: () => invalidateAfterWrite(queryClient),
   });

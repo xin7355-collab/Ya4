@@ -1,8 +1,9 @@
 /**
- * 「新增攤位費」表單（只負責顯示與輸入；檢查規則在 src/lib/feeInput.ts，送出在畫面）。
+ * 攤位費表單（「新增攤位費」與「修改這個方案」共用；只負責顯示與輸入，檢查規則在 src/lib/feeInput.ts、
+ * src/lib/feeReplace.ts，送出在畫面）。
  * 順序照打電話問管理室的順序：哪一種攤位 → 要付哪些錢 → 有沒有電、水、有什麼限制 → 怎麼確認的。
- * 欄位錯誤在第一次按「新增攤位費」之後才顯示；預覽一直顯示，而且用跟公開場地頁一樣的寫法
- * （有電／無水／未提供資料、NT$3,000／月），送出前就看得到攤販會看到的樣子。
+ * 修改時最前面多一張「怎麼改」（intro），後面的編號往後排。
+ * 欄位錯誤在第一次按送出之後才顯示；預覽（FeePlanPreviewCard）一直顯示，送出前就看得到攤販會看到的樣子。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -10,12 +11,10 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CirclePlus, Plus } from '@/components/common/icons';
+import { CirclePlus, Plus, type LucideIcon } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { TextField } from '@/components/common/TextField';
-import { FeeUtilities } from '@/components/venue/FeeUtilities';
 import { Spacing } from '@/constants/theme';
-import { useAppTheme } from '@/hooks/useAppTheme';
 import { CONFIRM_METHODS, NEW_VENUE_LIMITS, type ConfirmMethod } from '@/lib/adminVenue';
 import { GOODS_SCOPE_LABEL } from '@/lib/fee';
 import {
@@ -24,9 +23,7 @@ import {
   TRI_STATE_LABEL,
   TRI_STATE_ORDER,
   addComponentDraft,
-  feePlanDraftPreview,
   removeComponentDraft,
-  triStateToValue,
   updateComponentDraft,
   type NewFeePlanErrors,
   type NewFeePlanField,
@@ -37,6 +34,7 @@ import type { GoodsScope } from '@/types/domain';
 
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
 import { FeeComponentEditor } from './FeeComponentEditor';
+import { FeePlanPreviewCard } from './FeePlanPreviewCard';
 
 const SCOPE_OPTIONS: readonly ChoiceOption<GoodsScope>[] = GOODS_SCOPE_ORDER.map((s) => ({
   value: s,
@@ -65,6 +63,15 @@ interface Props {
   submitError: string | null;
   submitAction?: ReactNode;
   onSubmit: () => void;
+  /** 表單最前面多一張卡（修改：怎麼改）；有的話方案內容的編號從 2 開始 */
+  intro?: ReactNode;
+  /** 送出按鈕；預設「新增攤位費」 */
+  submitLabel?: string;
+  submitIcon?: LucideIcon;
+  /** 「怎麼確認的」的說明；預設是新增的說法（今天開始適用） */
+  methodSubtitle?: string;
+  /** 不屬於任何一格的錯誤（修改：內容跟原本一樣），顯示在送出按鈕上方 */
+  formError?: string | null;
 }
 
 export function NewFeePlanFormView({
@@ -78,17 +85,23 @@ export function NewFeePlanFormView({
   submitError,
   submitAction,
   onSubmit,
+  intro,
+  submitLabel = '新增攤位費',
+  submitIcon = CirclePlus,
+  methodSubtitle = '會記成這筆攤位費的資料來源，確認時間是現在、今天開始適用',
+  formError,
 }: Props) {
-  const { colors } = useAppTheme();
   const err = (f: NewFeePlanField) => (showErrors ? (errors.fields[f] ?? null) : null);
-  const preview = feePlanDraftPreview(form);
   const full = form.components.length >= FEE_PLAN_LIMITS.components;
+  // 各段的編號：修改時「怎麼改」是第 1 段
+  const n = (i: number) => `${intro ? i + 1 : i}.`;
 
   return (
     <View style={styles.box}>
+      {intro}
       <Card>
         <View style={styles.box}>
-          <SectionHeader title="1. 哪一種攤位" subtitle={`場地：${venueName}`} />
+          <SectionHeader title={`${n(1)} 哪一種攤位`} subtitle={`場地：${venueName}`} />
           <TextField
             label="方案名稱"
             placeholder="例：一般攤位、固定攤、臨時攤"
@@ -109,7 +122,7 @@ export function NewFeePlanFormView({
 
       <Card>
         <View style={styles.box}>
-          <SectionHeader title="2. 要付哪些錢" subtitle="租金、管理費、清潔費、押金、抽成…一項一項加" />
+          <SectionHeader title={`${n(2)} 要付哪些錢`} subtitle="租金、管理費、清潔費、押金、抽成…一項一項加" />
           {form.components.map((d, i) => (
             <FeeComponentEditor
               key={d.key}
@@ -139,7 +152,7 @@ export function NewFeePlanFormView({
 
       <Card>
         <View style={styles.box}>
-          <SectionHeader title="3. 攤位條件" subtitle="不知道就選「不知道」，不要猜（攤販會看到「未提供資料」）" />
+          <SectionHeader title={`${n(3)} 攤位條件`} subtitle="不知道就選「不知道」，不要猜（攤販會看到「未提供資料」）" />
           <ChoiceChips label="有沒有電" options={TRI_OPTIONS} value={form.power} onChange={(power) => onChange({ power })} />
           <ChoiceChips label="有沒有水" options={TRI_OPTIONS} value={form.water} onChange={(water) => onChange({ water })} />
           <TextField
@@ -189,7 +202,7 @@ export function NewFeePlanFormView({
       </Card>
 
       <Card>
-        <SectionHeader title="4. 備註（選填）" />
+        <SectionHeader title={`${n(4)} 備註（選填）`} />
         <TextField
           label="備註"
           placeholder="例：過年期間另計、要先排隊登記"
@@ -202,7 +215,7 @@ export function NewFeePlanFormView({
       </Card>
 
       <Card>
-        <SectionHeader title="5. 怎麼確認的" subtitle="會記成這筆攤位費的資料來源，確認時間是現在、今天開始適用" />
+        <SectionHeader title={`${n(5)} 怎麼確認的`} subtitle={methodSubtitle} />
         <View style={styles.box}>
           <ChoiceChips label="確認方式" options={METHOD_OPTIONS} value={form.method} onChange={(method) => onChange({ method })} error={err('method')} />
           {form.method === 'official_notice' ? (
@@ -221,44 +234,13 @@ export function NewFeePlanFormView({
         </View>
       </Card>
 
-      <Card>
-        <View style={styles.preview}>
-          <AppText variant="captionStrong" color="textSecondary">
-            會存成這樣（攤販看到的寫法）
-          </AppText>
-          <AppText variant="heading">{preview.title ?? '（方案名稱還沒填）'}</AppText>
-          <AppText variant="caption" color="textSecondary" tabular>
-            {preview.meta}
-          </AppText>
-          <FeeUtilities
-            plan={{
-              powerAvailable: triStateToValue(form.power),
-              waterAvailable: triStateToValue(form.water),
-              restrictions: preview.restrictions,
-            }}
-          />
-          {preview.components.map((c) => (
-            <View
-              key={c.key}
-              style={[styles.line, { borderBottomColor: colors.border }]}
-              accessible
-              accessibilityLabel={`${c.label}，${c.amount ?? '金額還沒填好'}${c.extra ? `，${c.extra}` : ''}`}>
-              <View style={styles.flex}>
-                <AppText variant="body">{c.label}</AppText>
-                {c.extra ? (
-                  <AppText variant="caption" color="textSecondary">
-                    {c.extra}
-                  </AppText>
-                ) : null}
-              </View>
-              <AppText variant="bodyStrong" color={c.amount ? 'accentText' : 'textSecondary'} tabular style={styles.amount}>
-                {c.amount ?? '（金額還沒填好）'}
-              </AppText>
-            </View>
-          ))}
-        </View>
-      </Card>
+      <FeePlanPreviewCard form={form} />
 
+      {formError ? (
+        <AppText variant="body" color="danger" accessibilityRole="alert">
+          {formError}
+        </AppText>
+      ) : null}
       {showErrors && errorCount > 0 ? (
         <AppText variant="body" color="danger" accessibilityRole="alert">
           還有 {errorCount} 個地方要修改（標紅色的欄位）。
@@ -274,7 +256,7 @@ export function NewFeePlanFormView({
           </View>
         </Card>
       ) : null}
-      <Button label="新增攤位費" icon={CirclePlus} loading={busy} disabled={busy} onPress={onSubmit} />
+      <Button label={submitLabel} icon={submitIcon} loading={busy} disabled={busy} onPress={onSubmit} />
     </View>
   );
 }
@@ -284,14 +266,4 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.md },
   // 一般 iPhone 兩格並排；最窄的 320pt（iPhone SE）或大字級時各佔一行
   cell: { flexGrow: 1, flexBasis: 140, minWidth: 140 },
-  preview: { gap: Spacing.sm },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  flex: { flex: 1, gap: 2 },
-  amount: { textAlign: 'right', flexShrink: 1, maxWidth: '60%' },
 });
