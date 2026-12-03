@@ -29,8 +29,8 @@
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 148 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
-| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 24 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
-| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1287 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 25 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1346 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
 | `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 300 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
@@ -89,6 +89,8 @@ web JS 合計 3870818 bytes（比上次 3838743 多 32075 bytes、約 0.8%；確
 
 2026-12-03 調嚴（管理畫面的平台分流移到畫面元件，ADR-0003 修訂紀錄）：Jest 1615 個測試（52 個檔案，全部通過、0 跳過；`webAdminGuard` 改成逐一檢查每個管理畫面的網頁版只導回首頁，並擋下 `src/app` 底下的平台專用路由檔）、對比度 148 個案例（不變）、ESLint 檢查 300 個檔案（多 9 個：8 個管理畫面的網頁版＋導回首頁元件）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0。
 web JS 合計 3612345 bytes（比上次 3870818 少 258473 bytes、約 6.7%；管理畫面與它們共用的管理程式不再進網頁版，網頁一打開就載入的 `__common` 少約 99 KB），用到預算約 91%；`web.jsBytes.max` 不調整（預算是留給功能成長的空間）。
+
+2026-12-03 調嚴（「修改攤位費」RPC；資料庫先行，App 部分部署後再推）：SQL 測試檔 25 個（新增 `82_admin_replace_fee_plan.sql`，加入必要 SQL 測試清單）、SQL `assert` 1346 行（測試 87 一行都沒改，抽出共用檢查後原樣通過）；Jest、ESLint 底線等 App 部分推送時再調。
 
 ## 量測但不擋（只看方向）
 

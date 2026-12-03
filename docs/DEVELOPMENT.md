@@ -465,7 +465,7 @@ docker run -d --name vl-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgis/po
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 ```
 
-[`scripts/db/test-local.sh`](../scripts/db/test-local.sh)：DROP 並重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql` → 套用全部 migration → 載入 seed 01／02／03（03 先確認「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再只對這個檔帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 24 個）。拒絕在名為 `postgres` 的資料庫上執行；**切勿把 `PGHOST` 指向正式資料庫**。
+[`scripts/db/test-local.sh`](../scripts/db/test-local.sh)：DROP 並重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql` → 套用全部 migration → 載入 seed 01／02／03（03 先確認「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再只對這個檔帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 25 個）。拒絕在名為 `postgres` 的資料庫上執行；**切勿把 `PGHOST` 指向正式資料庫**。
 
 ### 6.5 型別產生
 
