@@ -310,9 +310,9 @@ docs/             規格與決策
 
 | 層 | 職責 | 不可以 | 現有檔案（摘要） |
 |---|---|---|---|
-| `src/app/` | Expo Router 路由；組合元件與 hooks | 放商業邏輯、直接呼叫 Supabase | `_layout.tsx`、`(tabs)/`（index、explore＝找攤位、submit、favorites、profile）、`county/[code]`、`district/[code]`、`venue/[id]`、`search`、`about`、佔位 `event/[id]`、`vendor/[id]`；規劃中 `(admin)/` |
+| `src/app/` | Expo Router 路由；組合元件與 hooks | 放商業邏輯、直接呼叫 Supabase；平台專用的路由檔（`*.native.tsx`，見 §5.1） | `_layout.tsx`、`(tabs)/`（index、explore＝找攤位、submit、favorites、profile）、`county/[code]`、`district/[code]`、`venue/[id]`、`search`、`about`、佔位 `event/[id]`、`vendor/[id]`；`(admin)/`（只轉出 `features/admin/screens` 的畫面） |
 | `src/components/` | 純 UI（`common/`、`cards/`、`map/`、`venue/`、`find/`） | 抓資料；`map/` 以外 import `react-native-maps` | `map/VenueMap.native.tsx`／`.web.tsx`／`.d.ts`／`.types.ts`、`TaiwanMap.tsx`、`CountyMap.tsx` |
-| `src/features/` | 依功能分的 TanStack Query hooks 與功能元件 | 繞過 repository 直連 Supabase | `find/`（篩選、定位）、`map/`、`search/`、`venues/hooks.ts`、`account/useUserRole.ts`、`favorites/`（空） |
+| `src/features/` | 依功能分的 TanStack Query hooks 與功能元件 | 繞過 repository 直連 Supabase | `find/`（篩選、定位）、`map/`、`search/`、`venues/hooks.ts`、`account/useUserRole.ts`、`admin/`（管理模式 hooks；`screens/` 是管理畫面：`XScreen.native.tsx`＝手機、`XScreen.tsx`＝網頁導回首頁）、`favorites/`（空） |
 | `src/services/` | `supabase/client.ts`；`repositories/`（`VenueRepository` 介面＋Mock＋Supabase 兩實作＋mapper）；`query/queryClient.ts`；`storage/kv.ts`（SQLite）／`kv.web.ts`（localStorage）／`kvCore.ts`；`location/` | 放 secret；`select('*')` | 全部已存在 |
 | `src/lib/` | 純函式：`normalizeZh`、`freshness`、`fee`（含卡片攤費 `cardFeeDisplay`）、`schedule`、`datetime`、`recruitment`（招商實際狀態）、`findVenues`、`requestQueue`、`retry`、`apiError`（錯誤分類與白話訊息）、`searchQuery`（搜尋字截斷）、`geo` 等 | import React Native 或 Expo（要能在 Node 直接測） | `__tests__/` 已有 13 個測試檔 |
 | `src/constants/` | `theme.ts`、`kinds.ts`（場次／場地類型註冊表）、`regions.ts`、`attribution.ts`（固定文字） | 在畫面裡寫死文案或色碼 | 全部已存在 |
@@ -351,6 +351,7 @@ flowchart LR
 - [ ] **不可手動建立或修改 `ios/`、`android/`**（CNG 產生）；原生設定寫在 `app.json`／`app.config.ts`／config plugin。
 - [ ] **`assets/maps/` 與 `supabase/seed/01_admin_areas.sql` 不可手改**，一律 `npm run map:build`。
 - [ ] `react-native-maps` 只能出現在 `*.native.tsx`；其他地方 import `@/components/map/VenueMap`（不寫副檔名，Metro 依平台選檔）。
+- [ ] 路由檔（`src/app/`）不分平台：只在手機的畫面寫成 `src/features/<功能>/screens/XScreen.native.tsx`＋網頁版 `XScreen.tsx`，路由檔只寫 `export { default } from '@/features/<功能>/screens/XScreen';`。路由檔的 `*.native.tsx` 會被 Expo Router 網頁版的 `require.context` 一起打包，共用的程式還會被提到網頁一打開就載入的 `__common`（ADR-0003 修訂紀錄；`webAdminGuard.test.ts` 會擋）。
 - [ ] 文件、註解、UI 文案用繁體中文（台灣用語）；程式識別字用英文。
 
 ### 5.2 日期與時間（台灣固定 UTC+8）

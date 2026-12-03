@@ -1,5 +1,5 @@
 /**
- * 管理模式「新增招商資訊」與「更新這筆」（只在 iOS／Android；網頁版 recruitment.tsx 導回首頁，ADR-0003）。
+ * 管理模式「新增招商資訊」與「更新這筆」（路由 /manage/[id]/recruitment；只在 iOS／Android，網頁版 RecruitmentScreen.tsx 導回首頁，ADR-0003）。
  * 網址帶 rid（招商 id）＝更新那一筆，沒帶＝新增。
  *
  * - 表單檢查在手機上先做一次（src/lib/recruitmentInput.ts，含「和現有的某一筆一模一樣」），伺服器

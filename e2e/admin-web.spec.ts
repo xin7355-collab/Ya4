@@ -1,6 +1,7 @@
 /**
  * 管理介面不放網頁版（ADR-0003 §2）：GitHub Pages 無法設定 CSP，一個 XSS 就能偷走管理員 session。
- * 網頁版的 StaffEntry／useUserRole／staff 路由都是「不顯示／導回首頁」的版本（*.tsx，iOS／Android 用 *.native.tsx）；
+ * 網頁版的 StaffEntry／useUserRole／管理畫面都是「不顯示／導回首頁」的版本（*.tsx，iOS／Android 用 *.native.tsx；
+ * 管理畫面在 src/features/admin/screens，路由檔只轉出）；
  * 這組測試防止日後有人把網頁版也接上管理員登入。
  */
 import { expect, test } from './fixtures';
@@ -30,7 +31,7 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
     await expect(page.getByRole('button', { name: '建立場地' })).toHaveCount(0);
   });
 
-  // 場地清單、場地管理頁、新增營業時段、新增攤位費、新增／更新招商、確認資料仍正確（manage/*.native.tsx）：
+  // 場地清單、場地管理頁、新增營業時段、新增攤位費、新增／更新招商、確認資料仍正確（features/admin/screens）：
   // 網頁版一律導回首頁
   for (const path of [
     '/manage',

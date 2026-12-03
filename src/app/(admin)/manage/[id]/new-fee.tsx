@@ -1,8 +1,7 @@
 /**
- * 網頁版的 /manage/[id]/new-fee：直接導回首頁。管理介面只在 iOS／Android（new-fee.native.tsx，ADR-0003）。
+ * 路由 /manage/[id]/new-fee：管理模式「新增攤位費」。
+ * 畫面在 features/admin/screens/NewFeeScreen：iOS／Android 用 NewFeeScreen.native.tsx，網頁版 NewFeeScreen.tsx 導回首頁（ADR-0003）。
+ * 平台分流放在畫面、不放在路由檔：路由檔的 *.native.tsx 會被 Expo Router 一起打包進網頁版，連帶把管理用的程式
+ * 提到網頁一打開就載入的共用分塊（ADR-0003 補充）。
  */
-import { Redirect } from 'expo-router';
-
-export default function NewFeeScreenWeb() {
-  return <Redirect href="/" />;
-}
+export { default } from '@/features/admin/screens/NewFeeScreen';

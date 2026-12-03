@@ -1,5 +1,5 @@
 /**
- * 管理模式「新增攤位費」（只在 iOS／Android；網頁版 new-fee.tsx 導回首頁，ADR-0003）。
+ * 管理模式「新增攤位費」（路由 /manage/[id]/new-fee；只在 iOS／Android，網頁版 NewFeeScreen.tsx 導回首頁，ADR-0003）。
  * 表單檢查在手機上先做一次（src/lib/feeInput.ts，含「這個場地已經有同名方案」），伺服器 admin_add_fee_plan
  * 再檢查一次，並決定可信度、來源、確認時間與有效期間（今天開始）；同名同品項的現行方案會被伺服器擋下（PT409）。
  * 送出不自動重試（retry: false）：網路斷在半路時，伺服器可能已經存好，重送會變成「已經有…的現行方案」。

@@ -100,3 +100,4 @@ flowchart TD
 ## 修訂紀錄
 
 - 2026-11-30：事實更正（不改決策）——web 輸出現況更正為 `single`；稽核由 trigger 寫入；補上審核員也要 TOTP。
+- 2026-12-03：做法補充（不改決策）——管理畫面的平台分流從路由檔（`src/app/**/*.native.tsx`）移到畫面元件（`src/features/admin/screens/XScreen.native.tsx`＋網頁版 `XScreen.tsx` 導回首頁），路由檔只轉出。原因：Expo Router 網頁版的 `require.context` 也收路由層的 `*.native.tsx`，管理畫面被編成「不會載入」的分塊；更糟的是它們共用的管理程式（API、表單規則、hooks，用 source map 量到 23 個模組）被提到網頁一打開就載入的 `__common`。改成元件層分流後 Metro 依平台只打包一份：網頁版 JS 少 258,473 bytes（3,870,818 → 3,612,345），`__common` 不再有管理程式；iOS 打包確認 8 個管理畫面都是原生版。`webAdminGuard.test.ts` 擋下 `src/app` 底下的平台專用路由檔，並逐一確認每個管理畫面的網頁版只導回首頁。

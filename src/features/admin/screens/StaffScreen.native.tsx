@@ -1,5 +1,5 @@
 /**
- * 管理員登入與管理模式（只在 iOS／Android；網頁版的同名路由 staff.tsx 會導回首頁，ADR-0003）。
+ * 管理員登入與管理模式（路由 /staff；只在 iOS／Android，網頁版 StaffScreen.tsx 導回首頁，ADR-0003）。
  * 依登入狀態顯示：登入 → 設定兩步驟驗證 → 輸入驗證碼 → 管理模式。
  */
 import { Stack, router } from 'expo-router';

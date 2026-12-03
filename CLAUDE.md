@@ -77,6 +77,7 @@ scripts/            地圖產生器、資料庫測試腳本
 docs/               規格與決策
 ```
 不要把程式塞進單一檔案；畫面檔超過約 300 行就拆元件。
+`src/app/` 的路由檔不分平台（不得有 `*.native.tsx`，會被打包進網頁版）：只在手機的畫面寫成 `src/features/<功能>/screens/XScreen.native.tsx`＋網頁版 `XScreen.tsx`，路由檔只轉出（ADR-0003 修訂紀錄；Jest 會擋）。
 
 ## 5. 資料庫與日期（細節見 `.claude/rules/database.md`、`.claude/rules/datetime.md`，改到相關檔案時自動載入）
 - 改資料庫一律新增 migration；已合併的 migration 禁止修改；每張表立刻開 RLS；`npm run db:test` 必須全綠。

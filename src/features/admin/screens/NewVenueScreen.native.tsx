@@ -1,5 +1,5 @@
 /**
- * 管理模式「新增場地」（只在 iOS／Android；網頁版的 new-venue.tsx 導回首頁，ADR-0003）。
+ * 管理模式「新增場地」（路由 /new-venue；只在 iOS／Android，網頁版 NewVenueScreen.tsx 導回首頁，ADR-0003）。
  * 表單檢查在手機上先做一次（src/lib/adminVenue.ts），伺服器 admin_create_venue 再檢查一次並決定
  * 可信度、來源與行政區；權限以資料庫為準（管理員＋兩步驟驗證）。
  */

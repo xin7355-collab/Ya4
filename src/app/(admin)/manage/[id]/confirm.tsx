@@ -1,8 +1,7 @@
 /**
- * 網頁版的 /manage/[id]/confirm：直接導回首頁。管理介面只在 iOS／Android（confirm.native.tsx，ADR-0003）。
+ * 路由 /manage/[id]/confirm：管理模式「確認資料仍正確」。
+ * 畫面在 features/admin/screens/ConfirmScreen：iOS／Android 用 ConfirmScreen.native.tsx，網頁版 ConfirmScreen.tsx 導回首頁（ADR-0003）。
+ * 平台分流放在畫面、不放在路由檔：路由檔的 *.native.tsx 會被 Expo Router 一起打包進網頁版，連帶把管理用的程式
+ * 提到網頁一打開就載入的共用分塊（ADR-0003 補充）。
  */
-import { Redirect } from 'expo-router';
-
-export default function ConfirmScreenWeb() {
-  return <Redirect href="/" />;
-}
+export { default } from '@/features/admin/screens/ConfirmScreen';

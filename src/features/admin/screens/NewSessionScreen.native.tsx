@@ -1,5 +1,5 @@
 /**
- * 管理模式「新增營業時段」（只在 iOS／Android；網頁版 new-session.tsx 導回首頁，ADR-0003）。
+ * 管理模式「新增營業時段」（路由 /manage/[id]/new-session；只在 iOS／Android，網頁版 NewSessionScreen.tsx 導回首頁，ADR-0003）。
  * 表單檢查在手機上先做一次（src/lib/sessionInput.ts），伺服器 admin_add_session 再檢查一次，
  * 並決定可信度、來源、確認時間與跨日；同一個時段重複新增會被伺服器擋下（PT409）。
  * 送出不自動重試（retry: false）：網路斷在半路時，伺服器可能已經存好，重送會變成「已經有一樣的時段」。
