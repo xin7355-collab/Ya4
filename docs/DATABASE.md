@@ -1102,7 +1102,7 @@ create unique index favorites_user_series_uidx on public.favorites (user_id, eve
 
 ### 11.2 P1 待補的管理 RPC 與 P1b 設定（建議名稱；表中四支 RPC 都已於 2026-12-03 實作，P1b 收件軟上限**尚未實作**）
 
-> 2026-12-03 另外實作了不在原清單的 `admin_list_venues`（場地清單：每個場地三項缺什麼）、`admin_add_session`（新增營業時段）、`admin_add_fee_plan`（新增攤位費：只新增，同名同品項的現行方案回 `PT409`）與 `admin_add_recruitment`／`admin_update_recruitment`（新增招商、原地更新一筆招商：帶版本號樂觀鎖，改之前的內容留在稽核紀錄；內容不改直接送出＝招商的「仍正確」），定義見 §5.4。下表的 `admin_confirm_fact` 也已實作（多了 `p_version`；可信度依確認方式），定義見 §5.4。`admin_replace_fee_plan`（改價／更正）也已實作（多了 `p_version`、`p_mode`；來源依確認方式自動建立），定義見 §5.4。`admin_stale_facts` 仍要做：場地清單是「以場地為單位」，待更新清單是「以事實為單位、依確認時間排序」，兩者用途不同。
+> 2026-12-03 另外實作了不在原清單的 `admin_list_venues`（場地清單：每個場地三項缺什麼）、`admin_add_session`（新增營業時段）、`admin_add_fee_plan`（新增攤位費：只新增，同名同品項的現行方案回 `PT409`）與 `admin_add_recruitment`／`admin_update_recruitment`（新增招商、原地更新一筆招商：帶版本號樂觀鎖，改之前的內容留在稽核紀錄；內容不改直接送出＝招商的「仍正確」），定義見 §5.4。下表的 `admin_confirm_fact` 也已實作（多了 `p_version`；可信度依確認方式），定義見 §5.4。`admin_replace_fee_plan`（改價／更正）也已實作（多了 `p_version`、`p_mode`；來源依確認方式自動建立），定義見 §5.4。`admin_stale_facts`（待更新清單）也已實作，定義見 §5.4：場地清單是「以場地為單位」，待更新清單是「以事實為單位、依確認時間排序」，兩者用途不同。
 
 [APP_SPEC §4.10](./APP_SPEC.md) 的「仍正確」「編輯攤費」「管理首頁」「待更新清單」需要以下 RPC（名稱以此為準；每支要成功＋拒絕 SQL 測試）：
 

@@ -7,6 +7,7 @@ import { DashboardFormatError } from '@/lib/adminDashboard';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
 import { ConfirmedFactFormatError, type ConfirmFactRequest } from '@/lib/confirmFacts';
+import { StaleFactsFormatError } from '@/lib/adminStaleFacts';
 import { VenueListFormatError } from '@/lib/adminVenueList';
 import { AddedFeePlanFormatError, type AddFeePlanRequest } from '@/lib/feeInput';
 import { ReplacedFeePlanFormatError, type ReplaceFeePlanRequest } from '@/lib/feeReplace';
@@ -21,6 +22,7 @@ import {
   confirmFacts,
   createVenue,
   fetchDashboardStats,
+  listStaleFacts,
   listVenues,
   replaceFeePlan,
   saveRecruitment,
@@ -263,6 +265,68 @@ describe('listVenues', () => {
   it('還沒部署新的 migration（PGRST202）→ 說要部署', async () => {
     mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
     const e = await caught(listVenues({ status: null, needs: null, query: '', offset: 0 }));
+    expect(adminErrorInfo(e, 'load').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
+  });
+});
+
+const STALE_ITEM = {
+  fact_type: 'stall_fee',
+  id: '8a6e0f6c-0000-4000-8000-000000000031',
+  venue_id: '8a6e0f6c-0000-4000-8000-000000000011',
+  venue_short_id: 'k7m2q9xa',
+  venue_name: '臺中測試市場',
+  district_name: '北屯區',
+  verified_at: '2026-09-01T02:00:00+00:00',
+  freshness: 'stale',
+  due_days: 30,
+  why: 'overdue',
+  detail: { plan_label: '固定攤', goods_scope: 'food' },
+};
+const STALE_PAGE = {
+  county_code: '66000',
+  total: 1,
+  limit: 30,
+  offset: 0,
+  counts: { venue_core: 0, venue_session: 0, stall_fee: 1, recruitment: 0, total: 1 },
+  due_days: { venue_core: 365, venue_session: 30, stall_fee: 30, recruitment: 14 },
+  items: [STALE_ITEM],
+};
+
+describe('listStaleFacts', () => {
+  it('類別、縣市、分頁都送到伺服器；帶 signal（換類別時取消上一個請求）', async () => {
+    mockFake.res = { data: STALE_PAGE, error: null, status: 200 };
+    const page = await listStaleFacts({ factType: 'stall_fee', offset: 0 }, new AbortController().signal);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_stale_facts',
+        args: { p_fact_type: 'stall_fee', p_county_code: TAICHUNG_COUNTY_CODE, p_limit: 30, p_offset: 0 },
+        signal: true,
+      },
+    ]);
+    expect(page.items[0]).toMatchObject({ factType: 'stall_fee', venueShortId: 'k7m2q9xa', dueDays: 30, why: 'overdue' });
+    expect(page.counts).toEqual(STALE_PAGE.counts);
+
+    // 「全部」送 null（不是字串 'all'）；第二頁帶 offset
+    mockFake.calls = [];
+    await listStaleFacts({ factType: null, offset: 30 });
+    expect(mockFake.calls[0]).toMatchObject({ args: { p_fact_type: null, p_offset: 30 }, signal: false });
+  });
+
+  it('回傳格式不對 → StaleFactsFormatError（不顯示成「全部都在期限內確認過」）', async () => {
+    mockFake.res = { data: { ...STALE_PAGE, items: [{ ...STALE_ITEM, why: 'old' }] }, error: null, status: 200 };
+    expect(await caught(listStaleFacts({ factType: null, offset: 0 }))).toBeInstanceOf(StaleFactsFormatError);
+  });
+
+  it('權限錯誤（PT403，例如兩步驟驗證過期）→ 說沒有管理權限並請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    const e = await caught(listStaleFacts({ factType: null, offset: 0 }));
+    expect(e).toBeInstanceOf(AdminApiError);
+    expect(adminErrorInfo(e, 'load')).toEqual({ message: ADMIN_ERROR_MESSAGES.forbidden, signOut: true });
+  });
+
+  it('還沒部署新的 migration（PGRST202）→ 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    const e = await caught(listStaleFacts({ factType: null, offset: 0 }));
     expect(adminErrorInfo(e, 'load').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
   });
 });

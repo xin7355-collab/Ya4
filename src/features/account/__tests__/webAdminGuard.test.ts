@@ -46,10 +46,10 @@ describe('網頁版不提供管理員登入（即使已連線雲端資料庫）'
     expect(useUserRole()).toBeNull();
   });
 
-  // 登入（/staff）、新增場地、場地清單、場地管理頁、新增時段、新增攤位費、招商、確認資料仍正確：
-  // 少於 8 個＝畫面被搬走或改名，下面逐一檢查的清單就不完整了
-  it('管理畫面都找得到（至少 8 個）', () => {
-    expect(ADMIN_SCREENS.length).toBeGreaterThanOrEqual(8);
+  // 登入（/staff）、新增場地、場地清單、待更新清單、場地管理頁、新增時段、新增攤位費、修改攤位費、招商、確認資料仍正確：
+  // 少於 10 個＝畫面被搬走或改名，下面逐一檢查的清單就不完整了
+  it('管理畫面都找得到（至少 10 個）', () => {
+    expect(ADMIN_SCREENS.length).toBeGreaterThanOrEqual(10);
   });
 
   it.each(ADMIN_SCREENS)('%s 的網頁版只導回首頁', (name) => {

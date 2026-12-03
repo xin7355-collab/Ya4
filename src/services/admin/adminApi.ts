@@ -1,7 +1,8 @@
 /**
  * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）、新增場地（admin_create_venue）、
  * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、新增攤位費（admin_add_fee_plan）、
- * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）。
+ * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
+ * 待更新清單（admin_stale_facts）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
@@ -21,6 +22,12 @@ import {
   type ConfirmOutcome,
   type ConfirmedFact,
 } from '@/lib/confirmFacts';
+import {
+  STALE_FACTS_PAGE_SIZE,
+  parseStaleFactsPage,
+  type StaleFactsPage,
+  type StaleFilter,
+} from '@/lib/adminStaleFacts';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
 import {
   VENUE_LIST_PAGE_SIZE,
@@ -121,6 +128,32 @@ export async function listVenues(params: VenueListParams, signal?: AbortSignal):
     return unwrapRpc('讀取場地清單', res, s);
   }, signal);
   return parseVenueListPage(data);
+}
+
+export interface StaleFactsParams {
+  countyCode?: string;
+  factType: StaleFilter;
+  offset: number;
+  limit?: number;
+}
+
+/**
+ * 待更新清單：已發佈場地裡該重新確認的事實，最久沒確認的在前。篩選與分頁都在伺服器做
+ * （四類的數量不受篩選影響，篩選按鈕直接用）；哪些算要更新只由伺服器決定（與管理首頁的待更新數同一份）。
+ */
+export async function listStaleFacts(params: StaleFactsParams, signal?: AbortSignal): Promise<StaleFactsPage> {
+  const c = client();
+  const data = await requestQueue.run(async (s) => {
+    const q = c.rpc('admin_stale_facts', {
+      p_fact_type: params.factType,
+      p_county_code: params.countyCode ?? TAICHUNG_COUNTY_CODE,
+      p_limit: params.limit ?? STALE_FACTS_PAGE_SIZE,
+      p_offset: params.offset,
+    });
+    const res = (await (s ? q.abortSignal(s) : q)) as RpcResponse;
+    return unwrapRpc('讀取待更新清單', res, s);
+  }, signal);
+  return parseStaleFactsPage(data);
 }
 
 /** 新增營業時段：同一個交易內建立來源與時段 */
