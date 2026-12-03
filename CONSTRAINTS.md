@@ -29,8 +29,8 @@
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 148 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
-| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 22 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
-| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1175 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 23 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1247 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
 | `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 270 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
@@ -76,6 +76,8 @@ web JS 合計 3736474 bytes（比上次 3677286 多 59188 bytes、約 1.6%；同
 
 2026-12-03 調嚴（同上，App 部分在正式資料庫套用 migration 後推送）：Jest 1502 個測試（48 個檔案，全部通過、0 跳過；新增 `feeInput`、`adminFeePlans`、`halfWidth` 三個檔案）、對比度 148 個案例（不變）、ESLint 檢查 270 個檔案、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0。
 web JS 合計 3785136 bytes（比上次 3736474 多 48662 bytes、約 1.3%；新增攤位費畫面同樣被打包進網頁 chunk，網頁版執行時只掛導回首頁的 `*.tsx`），仍在預算 3983704 內，`web.jsBytes.max` 不調整。
+
+2026-12-03 調嚴（招商：新增與更新招商資訊 RPC；資料庫先行，App 部分部署後再推）：SQL 測試檔 23 個（新增 `84_admin_recruitments.sql`，加入必要 SQL 測試清單；`42_column_privacy.sql` 的 App 欄位清單同步加招商的 `version`）、SQL `assert` 1247 行；Jest、ESLint 底線等 App 部分推送時再調。
 
 ## 量測但不擋（只看方向）
 

@@ -179,7 +179,7 @@ begin
       ('recruitments',
        $s$select id, venue_id, status, apply_window, deadline_at, result_announce_at, apply_method, apply_url, selection, quota,
                  goods_restrictions, food_safety_req, required_documents, contact_note, verification_level, verified_at,
-                 deleted_at
+                 version, deleted_at
             from public.recruitments where deleted_at is null$s$),
       ('venue_goods + goods_categories',
        $s$select vg.category_code, vg.venue_id, cat.j as category
