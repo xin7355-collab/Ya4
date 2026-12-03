@@ -1,0 +1,151 @@
+/**
+ * 管理模式「場地清單」（只在 iOS／Android；網頁版 index.tsx 導回首頁，ADR-0003）。
+ * - 一次 30 筆，按「載入更多」才讀下一頁（免費方案：不一次載入全部）
+ * - 搜尋停止打字 350ms 才送出；換篩選或搜尋字時，上一個請求會被取消（listVenues 有傳 signal）
+ * - 「缺資料」篩選在伺服器做，分頁才正確（在手機上篩會漏掉後面幾頁的場地）
+ * 每列顯示營業時段／攤位費／招商是否在 30 天內確認過；點進去補資料。
+ */
+import { router } from 'expo-router';
+import { useState } from 'react';
+import { RefreshControl } from 'react-native';
+
+import { AdminVenueRow } from '@/components/admin/AdminVenueRow';
+import { ChoiceChips, type ChoiceOption } from '@/components/admin/ChoiceChips';
+import { AppText } from '@/components/common/AppText';
+import { Button } from '@/components/common/Button';
+import { CirclePlus, Search } from '@/components/common/icons';
+import { Screen } from '@/components/common/Screen';
+import { ListSkeleton } from '@/components/common/Skeleton';
+import { EmptyState } from '@/components/common/StateViews';
+import { TextField } from '@/components/common/TextField';
+import { AdminErrorCard } from '@/features/admin/AdminErrorCard';
+import { AdminGate } from '@/features/admin/AdminGate';
+import { useAdminVenueList, type VenueListFilters } from '@/features/admin/useAdmin';
+import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import {
+  NEEDS_FILTER_OPTIONS,
+  STATUS_FILTER_OPTIONS,
+  VENUE_LIST_QUERY_MAX,
+  clampVenueListQuery,
+  venueListSummary,
+  type ListStatusFilter,
+  type NeedsFilter,
+} from '@/lib/adminVenueList';
+
+// ChoiceChips 的值要是字串：「全部」（null）在畫面上用 'all' 代表
+type StatusChoice = ListStatusFilter | 'all';
+type NeedsChoice = NeedsFilter | 'all';
+const STATUS_CHOICES: readonly ChoiceOption<StatusChoice>[] = STATUS_FILTER_OPTIONS.map((o) => ({
+  value: o.value ?? 'all',
+  label: o.label,
+}));
+const NEEDS_CHOICES: readonly ChoiceOption<NeedsChoice>[] = NEEDS_FILTER_OPTIONS.map((o) => ({
+  value: o.value ?? 'all',
+  label: o.label,
+}));
+
+export default function VenueListScreen() {
+  return (
+    <AdminGate title="場地清單" needs="管理場地">
+      <VenueListContent />
+    </AdminGate>
+  );
+}
+
+function VenueListContent() {
+  const [status, setStatus] = useState<StatusChoice>('all');
+  const [needs, setNeeds] = useState<NeedsChoice>('all');
+  const [text, setText] = useState('');
+  const [pulling, setPulling] = useState(false);
+  const query = clampVenueListQuery(useDebouncedValue(text, 350));
+  const filters: VenueListFilters = {
+    status: status === 'all' ? null : status,
+    needs: needs === 'all' ? null : needs,
+    query,
+  };
+  const list = useAdminVenueList(true, filters);
+  const filtered = filters.status !== null || filters.needs !== null || query !== '';
+
+  // 下拉重新整理只在使用者拉的時候轉圈；新增時段後回來的背景重讀不轉（isRefetching 會誤觸）
+  const onRefresh = () => {
+    setPulling(true);
+    void list.refetch().finally(() => setPulling(false));
+  };
+
+  let body;
+  if (list.isPending) {
+    body = <ListSkeleton rows={4} />;
+  } else if (list.items.length === 0 && list.isError) {
+    body = <AdminErrorCard error={list.error} action="load" onRetry={() => void list.refetch()} />;
+  } else if (list.items.length === 0) {
+    body = filtered ? (
+      <EmptyState icon={Search} title="沒有符合條件的場地" message="換個篩選或搜尋字試試看。" />
+    ) : (
+      <EmptyState
+        title="還沒有場地"
+        message="示意資料不會出現在這裡。先新增第一個場地。"
+        action={<Button label="新增場地" icon={CirclePlus} onPress={() => router.push('/new-venue')} />}
+      />
+    );
+  } else {
+    body = (
+      <>
+        <AppText variant="body" color="textSecondary" accessibilityLiveRegion="polite" tabular>
+          {venueListSummary(list.total ?? list.items.length, filters)}
+        </AppText>
+        {list.isRefetchError ? (
+          <AdminErrorCard error={list.error} action="load" onRetry={() => void list.refetch()} />
+        ) : null}
+        {list.items.map((item) => (
+          <AdminVenueRow
+            key={item.id}
+            item={item}
+            onPress={() => router.push({ pathname: '/manage/[id]', params: { id: item.id } })}
+          />
+        ))}
+        {list.isFetchNextPageError ? (
+          <AdminErrorCard error={list.error} action="load" onRetry={() => void list.fetchNextPage()} />
+        ) : list.hasNextPage ? (
+          <Button
+            label={`載入更多（已顯示 ${list.items.length}／${list.total ?? '?'}）`}
+            variant="outline"
+            loading={list.isFetchingNextPage}
+            onPress={() => void list.fetchNextPage()}
+          />
+        ) : null}
+      </>
+    );
+  }
+
+  return (
+    <Screen
+      scrollProps={{
+        keyboardDismissMode: 'on-drag',
+        refreshControl: <RefreshControl refreshing={pulling} onRefresh={onRefresh} />,
+      }}>
+      <AppText variant="title" accessibilityRole="header">
+        場地清單
+      </AppText>
+      <TextField
+        label="搜尋名稱、別名、地址或代碼"
+        placeholder="例：第五市場、東區、k7m2q9xa"
+        value={text}
+        onChangeText={setText}
+        maxLength={VENUE_LIST_QUERY_MAX}
+        returnKeyType="search"
+        clearButtonMode="while-editing"
+        autoCorrect={false}
+        autoCapitalize="none"
+      />
+      <ChoiceChips label="狀態" options={STATUS_CHOICES} value={status} onChange={setStatus} />
+      <ChoiceChips
+        label="缺資料"
+        options={NEEDS_CHOICES}
+        value={needs}
+        onChange={setNeeds}
+        hint="「要補」＝還沒有資料，或超過 30 天沒確認。"
+      />
+      {body}
+    </Screen>
+  );
+}

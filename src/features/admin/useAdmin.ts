@@ -1,23 +1,69 @@
 /**
- * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地。只給 iOS／Android 的管理畫面使用。
+ * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增營業時段。
+ * 只給 iOS／Android 的管理畫面使用。
  *
- * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機），登出時連同登入狀態一起清掉
- *   （useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
- * - 首頁統計：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
- * - 新增場地：不重試（不是冪等操作）；成功後重新整理首頁統計與公開資料（地圖、清單、搜尋），
- *   新發佈的場地才看得到；登入狀態（staff 的 step／roles）不必重讀
+ * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機，草稿也不會留在手機上），登出時連同登入狀態
+ *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
+ * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
+ * - 新增（場地、時段）：不重試（不是冪等操作）；成功後重新整理管理模式的資料（首頁統計、清單、管理頁）
+ *   與公開資料（地圖、區域頁的時段分類、場地頁、搜尋），新資料才看得到；登入狀態（staff 的 step／roles）不必重讀
+ * - 場地管理頁讀場地詳細資料用公開頁同一個 repository（管理員的 RLS 看得到草稿），但 key 在 'staff' 底下
  */
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { useMemo } from 'react';
 
 import { STAFF_QUERY_KEY } from '@/features/account/useStaff';
 import type { CreateVenueRequest } from '@/lib/adminVenue';
-import { TAICHUNG_COUNTY_CODE, createVenue, fetchDashboardStats } from '@/services/admin/adminApi';
+import {
+  mergeVenueListPages,
+  nextVenueListOffset,
+  type ListStatusFilter,
+  type NeedsFilter,
+} from '@/lib/adminVenueList';
+import type { AddSessionRequest } from '@/lib/sessionInput';
+import {
+  TAICHUNG_COUNTY_CODE,
+  addSession,
+  createVenue,
+  fetchDashboardStats,
+  listVenues,
+} from '@/services/admin/adminApi';
+import { getVenueRepository } from '@/services/repositories';
 import { isSupabaseConfigured } from '@/services/supabase/client';
 
 export const ADMIN_QUERY_KEY = [...STAFF_QUERY_KEY, 'admin'] as const;
 
 export function dashboardQueryKey(countyCode: string) {
   return [...ADMIN_QUERY_KEY, 'dashboard', countyCode] as const;
+}
+
+export interface VenueListFilters {
+  status: ListStatusFilter | null;
+  needs: NeedsFilter | null;
+  /** 已 debounce 的搜尋字 */
+  query: string;
+  countyCode?: string;
+}
+
+export function venueListQueryKey(f: VenueListFilters) {
+  return [
+    ...ADMIN_QUERY_KEY,
+    'venues',
+    f.countyCode ?? TAICHUNG_COUNTY_CODE,
+    f.status ?? 'all',
+    f.needs ?? 'all',
+    f.query.trim(),
+  ] as const;
+}
+
+export function adminVenueQueryKey(id: string) {
+  return [...ADMIN_QUERY_KEY, 'venue', id] as const;
+}
+
+/** 新增成功後：管理模式的資料全部重讀，公開資料（非 staff）標成過期 */
+function invalidateAfterWrite(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEY });
+  void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== STAFF_QUERY_KEY[0] });
 }
 
 export function useDashboardStats(enabled: boolean, countyCode: string = TAICHUNG_COUNTY_CODE) {
@@ -34,9 +80,50 @@ export function useCreateVenue() {
   return useMutation({
     mutationFn: (req: CreateVenueRequest) => createVenue(req),
     retry: false,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ADMIN_QUERY_KEY });
-      void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== STAFF_QUERY_KEY[0] });
-    },
+    onSuccess: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/** 場地清單（一次 30 筆，按「載入更多」才讀下一頁） */
+export function useAdminVenueList(enabled: boolean, filters: VenueListFilters) {
+  const query = useInfiniteQuery({
+    queryKey: venueListQueryKey(filters),
+    queryFn: ({ pageParam, signal }) =>
+      listVenues(
+        {
+          countyCode: filters.countyCode,
+          status: filters.status,
+          needs: filters.needs,
+          query: filters.query,
+          offset: pageParam,
+        },
+        signal,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: nextVenueListOffset,
+    enabled: enabled && isSupabaseConfigured,
+    staleTime: 30_000,
+  });
+  const items = useMemo(() => mergeVenueListPages(query.data?.pages ?? []), [query.data]);
+  const total = query.data?.pages[0]?.total ?? null;
+  return { ...query, items, total };
+}
+
+/** 場地管理頁：場地與它的時段、攤位費、招商（含草稿；管理員才讀得到草稿） */
+export function useAdminVenue(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: adminVenueQueryKey(id ?? ''),
+    queryFn: ({ signal }) => getVenueRepository().getVenue(id ?? '', { signal }),
+    enabled: enabled && Boolean(id) && isSupabaseConfigured,
+    staleTime: 30_000,
+  });
+}
+
+export function useAddSession() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: AddSessionRequest) => addSession(req),
+    retry: false,
+    onSuccess: () => invalidateAfterWrite(queryClient),
   });
 }

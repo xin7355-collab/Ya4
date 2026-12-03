@@ -1,0 +1,128 @@
+/**
+ * 場地管理頁的內容：基本資料、上線門檻三項、營業時段（可新增）、攤位費與招商（目前只顯示狀態）。
+ * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
+ */
+import { StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/components/common/AppText';
+import { Button } from '@/components/common/Button';
+import { Card } from '@/components/common/Card';
+import { CircleAlert, CircleCheck, CirclePlus, ExternalLink } from '@/components/common/icons';
+import { SectionHeader } from '@/components/common/SectionHeader';
+import { LEGAL_BASIS } from '@/constants/kinds';
+import { CODE_TEXT, Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import {
+  FACT_KEYS,
+  FACT_LABELS,
+  FACT_WINDOW_DAYS,
+  VENUE_STATUS_LABELS,
+  factStatesOfVenue,
+  isFactComplete,
+} from '@/lib/adminVenueList';
+import type { VenueDetail } from '@/types/domain';
+
+import { FactBadges } from './FactBadges';
+import { ManagedSessionList } from './ManagedSessionList';
+
+/** 還不能在 App 改的項目：直接講現在怎麼辦，不讓創辦人以為按鈕壞了 */
+const NOT_YET = '在 App 新增或修改的功能下一步開放；現在要改請 Claude 處理。';
+
+interface Props {
+  venue: VenueDetail;
+  now: Date;
+  onAddSession: () => void;
+  onOpenPublic: () => void;
+}
+
+export function VenueManageView({ venue, now, onAddSession, onOpenPublic }: Props) {
+  const { colors } = useAppTheme();
+  const states = factStatesOfVenue(venue, now);
+  const missing = FACT_KEYS.filter((k) => states[k] !== 'ok').map((k) => FACT_LABELS[k]);
+  const meta = [venue.districtName, VENUE_STATUS_LABELS[venue.status], venue.shortId ? `代碼 ${venue.shortId}` : null]
+    .filter(Boolean)
+    .join('・');
+
+  return (
+    <View style={styles.box}>
+      <View style={styles.head}>
+        <AppText variant="title" accessibilityRole="header">
+          {venue.name}
+        </AppText>
+        <AppText variant="body" color="textSecondary" style={CODE_TEXT}>
+          {meta}
+        </AppText>
+        {venue.address ? <AppText variant="body">{venue.address}</AppText> : null}
+        {venue.managerOrg ? (
+          <AppText variant="caption" color="textSecondary">
+            管理或主辦：{venue.managerOrg}
+          </AppText>
+        ) : null}
+        {/* 未查證的標籤本身就是「合法性未查證」，不再加「合法性：」前綴 */}
+        <AppText variant="caption" color={venue.legalBasis === 'unknown' ? 'warningText' : 'textSecondary'}>
+          {venue.legalBasis === 'unknown'
+            ? `${LEGAL_BASIS.unknown.label}（查證前只能是草稿）`
+            : `合法性：${LEGAL_BASIS[venue.legalBasis].label}`}
+        </AppText>
+      </View>
+
+      <Card>
+        <View style={styles.box}>
+          <SectionHeader title="資料完整度" subtitle={`三項都在 ${FACT_WINDOW_DAYS} 天內確認過，才算進上線門檻`} />
+          <FactBadges states={states} />
+          <View style={styles.row}>
+            {isFactComplete(states) ? (
+              <CircleCheck size={20} color={colors.legal} />
+            ) : (
+              <CircleAlert size={20} color={colors.warningText} />
+            )}
+            <AppText variant="body" style={styles.flex} color={isFactComplete(states) ? 'legal' : 'warningText'}>
+              {isFactComplete(states) ? '三項都完整。' : `還要補：${missing.join('、')}`}
+            </AppText>
+          </View>
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.box}>
+          <SectionHeader title="營業時段" subtitle={`${venue.sessions.length} 個`} />
+          <ManagedSessionList sessions={venue.sessions} now={now} />
+          <Button label="新增營業時段" icon={CirclePlus} onPress={onAddSession} />
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.box}>
+          <SectionHeader title="攤位費" subtitle={venue.feePlans.length > 0 ? `${venue.feePlans.length} 個方案` : '還沒有資料'} />
+          <AppText variant="caption" color="textSecondary">
+            {NOT_YET}
+          </AppText>
+        </View>
+      </Card>
+
+      <Card>
+        <View style={styles.box}>
+          <SectionHeader title="招商" subtitle={venue.recruitments.length > 0 ? `${venue.recruitments.length} 筆` : '還沒有資料'} />
+          <AppText variant="caption" color="textSecondary">
+            {NOT_YET}
+          </AppText>
+        </View>
+      </Card>
+
+      {venue.status === 'published' ? (
+        <Button label="看公開的場地頁" icon={ExternalLink} variant="outline" onPress={onOpenPublic} />
+      ) : (
+        <AppText variant="caption" color="textSecondary">
+          這是草稿，只有管理員看得到；上架功能下一步開放。
+        </AppText>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { gap: Spacing.md },
+  head: { gap: Spacing.xs },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  flex: { flex: 1 },
+});

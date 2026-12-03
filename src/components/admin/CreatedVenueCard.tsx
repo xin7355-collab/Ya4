@@ -1,14 +1,15 @@
 /**
  * 新增場地成功：顯示伺服器判定的行政區與狀態；位置在行政區界外（needs_review）時提醒確認。
  * 代碼（short_id）讓創辦人回報問題時可以直接告訴 Claude 是哪一筆。
+ * 建好之後最常做的下一步是補營業時段（上線門檻三項之一），所以放在第一個按鈕。
  */
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, CircleCheck, CirclePlus } from '@/components/common/icons';
-import { Spacing } from '@/constants/theme';
+import { CalendarClock, CircleAlert, CircleCheck, CirclePlus } from '@/components/common/icons';
+import { CODE_TEXT, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { CreatedVenue } from '@/lib/adminVenue';
 
@@ -16,10 +17,11 @@ interface Props {
   venue: CreatedVenue;
   onAddAnother: () => void;
   onOpenVenue: () => void;
+  onAddSession: () => void;
   onBackHome: () => void;
 }
 
-export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onBackHome }: Props) {
+export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onAddSession, onBackHome }: Props) {
   const { colors } = useAppTheme();
   const district = venue.districtName ?? '（沒有判定到行政區）';
   return (
@@ -35,7 +37,7 @@ export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onBackHome 
           <AppText variant="body">
             {district}・{venue.status === 'published' ? '已發佈，所有人都看得到' : '草稿，只有管理員看得到'}
           </AppText>
-          <AppText variant="caption" color="textSecondary" tabular>
+          <AppText variant="caption" color="textSecondary" style={CODE_TEXT}>
             代碼 {venue.shortId}（回報問題時可以告訴 Claude）
           </AppText>
         </View>
@@ -50,7 +52,8 @@ export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onBackHome 
           </View>
         </Card>
       ) : null}
-      <Button label="再新增一筆" icon={CirclePlus} onPress={onAddAnother} />
+      <Button label="補營業時段" icon={CalendarClock} onPress={onAddSession} />
+      <Button label="再新增一筆" icon={CirclePlus} variant="outline" onPress={onAddAnother} />
       {venue.status === 'published' ? <Button label="看場地頁" variant="outline" onPress={onOpenVenue} /> : null}
       <Button label="回管理首頁" variant="outline" onPress={onBackHome} />
     </View>

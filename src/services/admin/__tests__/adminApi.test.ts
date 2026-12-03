@@ -6,8 +6,16 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { DashboardFormatError } from '@/lib/adminDashboard';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
+import { VenueListFormatError } from '@/lib/adminVenueList';
 import { QueueAbortError } from '@/lib/requestQueue';
-import { TAICHUNG_COUNTY_CODE, createVenue, fetchDashboardStats } from '@/services/admin/adminApi';
+import { AddedSessionFormatError, type AddSessionRequest } from '@/lib/sessionInput';
+import {
+  TAICHUNG_COUNTY_CODE,
+  addSession,
+  createVenue,
+  fetchDashboardStats,
+  listVenues,
+} from '@/services/admin/adminApi';
 
 type Res = { data: unknown; error: { message: string; code?: string } | null; status?: number };
 
@@ -185,5 +193,130 @@ describe('createVenue', () => {
   it('回傳格式不對 → CreatedVenueFormatError', async () => {
     mockFake.res = { data: { ...CREATED, id: 'x' }, error: null, status: 200 };
     expect(await caught(createVenue(REQUEST))).toBeInstanceOf(CreatedVenueFormatError);
+  });
+});
+
+const LIST_ITEM = {
+  id: '8a6e0f6c-0000-4000-8000-000000000011',
+  short_id: 'k7m2q9xa',
+  name: '臺中測試市場',
+  status: 'draft',
+  district_name: '東區',
+  legal_basis: 'unknown',
+  needs_review: false,
+  updated_at: '2026-12-03T02:00:00+00:00',
+  session: 'missing',
+  fee: 'stale',
+  recruitment: 'ok',
+};
+
+describe('listVenues', () => {
+  it('篩選、搜尋、分頁都送到伺服器；搜尋字去空白、空白送 null', async () => {
+    mockFake.res = { data: { total: 1, limit: 30, offset: 0, items: [LIST_ITEM] }, error: null, status: 200 };
+    const page = await listVenues({ status: 'draft', needs: 'fee', query: '  東區 ', offset: 0 }, new AbortController().signal);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_list_venues',
+        args: {
+          p_county_code: TAICHUNG_COUNTY_CODE,
+          p_status: 'draft',
+          p_needs: 'fee',
+          p_query: '東區',
+          p_limit: 30,
+          p_offset: 0,
+        },
+        signal: true,
+      },
+    ]);
+    expect(page.items[0]).toMatchObject({ shortId: 'k7m2q9xa', session: 'missing', fee: 'stale', recruitment: 'ok' });
+
+    mockFake.calls = [];
+    await listVenues({ status: null, needs: null, query: '   ', offset: 30 });
+    expect(mockFake.calls[0]?.args).toMatchObject({ p_status: null, p_needs: null, p_query: null, p_offset: 30 });
+  });
+
+  it('貼上超過 50 字的搜尋字 → 截到 50 字再送（伺服器超過 50 字會拒絕）', async () => {
+    mockFake.res = { data: { total: 0, limit: 30, offset: 0, items: [] }, error: null, status: 200 };
+    await listVenues({ status: null, needs: null, query: '市'.repeat(80), offset: 0 });
+    expect(mockFake.calls[0]?.args).toMatchObject({ p_query: '市'.repeat(50) });
+  });
+
+  it('回傳格式不對 → VenueListFormatError（不顯示成空清單）', async () => {
+    mockFake.res = { data: { total: 1, limit: 30, offset: 0, items: [{ ...LIST_ITEM, fee: 'unknown' }] }, error: null, status: 200 };
+    expect(await caught(listVenues({ status: null, needs: null, query: '', offset: 0 }))).toBeInstanceOf(
+      VenueListFormatError,
+    );
+  });
+
+  it('還沒部署新的 migration（PGRST202）→ 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    const e = await caught(listVenues({ status: null, needs: null, query: '', offset: 0 }));
+    expect(adminErrorInfo(e, 'load').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
+  });
+});
+
+const SESSION_REQUEST: AddSessionRequest = {
+  venueId: '8a6e0f6c-0000-4000-8000-000000000011',
+  session: {
+    session_type: 'night_market',
+    recurrence: { kind: 'weekly', byday: [6, 7] },
+    opens_at: '17:00',
+    closes_at: '01:00',
+    note: null,
+  },
+  method: 'phone',
+  evidenceUrl: null,
+};
+
+const ADDED = {
+  id: '8a6e0f6c-0000-4000-8000-000000000021',
+  venue_id: '8a6e0f6c-0000-4000-8000-000000000011',
+  version: 1,
+  session_type: 'night_market',
+  recurrence: { kind: 'weekly', byday: [6, 7] },
+  opens_at: '17:00',
+  closes_at: '01:00',
+  closes_next_day: true,
+  note: null,
+  source_id: '8a6e0f6c-0000-4000-8000-000000000022',
+  verification_level: 'staff_verified',
+  verified_at: '2026-12-03T02:00:00+00:00',
+};
+
+describe('addSession', () => {
+  it('送出場地 id、時段、確認方式；不帶取消訊號（送出後不中斷）', async () => {
+    mockFake.res = { data: ADDED, error: null, status: 200 };
+    const added = await addSession(SESSION_REQUEST);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_add_session',
+        args: {
+          p_venue_id: SESSION_REQUEST.venueId,
+          p_session: SESSION_REQUEST.session,
+          p_method: 'phone',
+          p_evidence_url: null,
+        },
+        signal: false,
+      },
+    ]);
+    expect(added).toMatchObject({ sessionType: 'night_market', closesNextDay: true, recurrence: { kind: 'weekly', byday: [6, 7] } });
+  });
+
+  it('重複（PT409）→ 保留伺服器的中文說明', async () => {
+    const msg = '這個場地已經有一樣的時段（類型、營業日、時間都相同），不用重複建立';
+    mockFake.res = { data: null, error: { message: msg, code: 'PT409' }, status: 409 };
+    const e = await caught(addSession(SESSION_REQUEST));
+    expect(adminErrorInfo(e, 'add_session').message).toBe(msg);
+  });
+
+  it('網路錯誤 → 說明再按一次若出現「一樣的時段」代表已成功', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    const e = await caught(addSession(SESSION_REQUEST));
+    expect(adminErrorInfo(e, 'add_session').message).toBe(ADMIN_ERROR_MESSAGES.networkAddSession);
+  });
+
+  it('回傳格式不對 → AddedSessionFormatError', async () => {
+    mockFake.res = { data: { ...ADDED, opens_at: '17:00:00' }, error: null, status: 200 };
+    expect(await caught(addSession(SESSION_REQUEST))).toBeInstanceOf(AddedSessionFormatError);
   });
 });

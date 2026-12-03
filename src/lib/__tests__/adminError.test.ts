@@ -42,6 +42,18 @@ describe('adminErrorInfo', () => {
     expect(adminErrorInfo(new TypeError('Network request failed'), 'load').message).toBe(ADMIN_ERROR_MESSAGES.networkLoad);
   });
 
+  it('網路錯誤：新增時段時說明再按一次若出現「一樣的時段」代表其實成功了', () => {
+    const info = adminErrorInfo(pg(0, null), 'add_session');
+    expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkAddSession, signOut: false });
+    expect(info.message).toContain('新增時段');
+    expect(info.message).toContain('已經有一樣的時段');
+    // 伺服器的重複訊息照原文顯示（PT409 是我們自己寫的中文）
+    expect(
+      adminErrorInfo(pg(409, 'PT409', '這個場地已經有一樣的時段（類型、營業日、時間都相同），不用重複建立'), 'add_session')
+        .message,
+    ).toBe('這個場地已經有一樣的時段（類型、營業日、時間都相同），不用重複建立');
+  });
+
   it('內建錯誤（英文、可能有內部細節）換成通用說明', () => {
     expect(adminErrorInfo(pg(400, '22023'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.invalid);
     expect(adminErrorInfo(pg(409, '23505'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.conflict);

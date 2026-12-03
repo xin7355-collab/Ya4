@@ -7,7 +7,7 @@
  * - 找不到 RPC（PGRST202）：App 已更新但雲端資料庫還沒部署新的 migration，明確說要部署，
  *   不讓人以為是自己操作錯。
  * - 新增場地遇到網路錯誤時，請求可能已經送到伺服器：說明再按一次若出現「已經有同名的場地」代表其實成功了
- *   （同區同名由資料庫擋下，重送不會建出兩筆）。
+ *   （同區同名由資料庫擋下，重送不會建出兩筆）。新增營業時段同理（同一場地一樣的時段由資料庫擋下）。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
 
@@ -29,7 +29,7 @@ export function isOwnClientErrorCode(code: string | null | undefined): boolean {
   return typeof code === 'string' && /^PT4\d\d$/.test(code) && code !== 'PT429';
 }
 
-export type AdminAction = 'load' | 'create';
+export type AdminAction = 'load' | 'create' | 'add_session';
 
 export interface AdminErrorInfo {
   message: string;
@@ -42,12 +42,20 @@ export const ADMIN_ERROR_MESSAGES = {
   notDeployed: '雲端資料庫還沒更新到這個功能，請 Claude 執行資料庫部署（Supabase Deploy）後再試。',
   networkCreate:
     '連不上伺服器，請檢查網路後再按一次「建立場地」。如果出現「已經有同名的場地」，代表剛才其實已經建立成功了。',
+  networkAddSession:
+    '連不上伺服器，請檢查網路後再按一次「新增時段」。如果出現「已經有一樣的時段」，代表剛才其實已經新增成功了。',
   networkLoad: '連不上伺服器，請檢查網路後再試一次。',
   invalid: '送出的資料格式不對，請檢查後再試。',
   conflict: '資料已經有變動，請重新整理後再試。',
   notFound: '找不到這筆資料，請重新整理後再試。',
   server: '伺服器暫時無法處理，請稍後再試；一直失敗就把畫面截圖給 Claude 看。',
 } as const;
+
+const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
+  load: ADMIN_ERROR_MESSAGES.networkLoad,
+  create: ADMIN_ERROR_MESSAGES.networkCreate,
+  add_session: ADMIN_ERROR_MESSAGES.networkAddSession,
+};
 
 export function adminErrorInfo(error: unknown, action: AdminAction): AdminErrorInfo {
   const kind = classifyApiError(error);
@@ -62,10 +70,7 @@ export function adminErrorInfo(error: unknown, action: AdminAction): AdminErrorI
     case 'rate_limited':
       return { message: RATE_LIMIT_MESSAGE, signOut: false };
     case 'network':
-      return {
-        message: action === 'create' ? ADMIN_ERROR_MESSAGES.networkCreate : ADMIN_ERROR_MESSAGES.networkLoad,
-        signOut: false,
-      };
+      return { message: NETWORK_MESSAGES[action], signOut: false };
     case 'invalid_input':
       return { message: ADMIN_ERROR_MESSAGES.invalid, signOut: false };
     case 'conflict':

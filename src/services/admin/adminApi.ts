@@ -1,18 +1,28 @@
 /**
- * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）與新增場地（admin_create_venue）。
+ * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）、新增場地（admin_create_venue）、
+ * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地不自動重試（不是冪等操作；重送靠資料庫的同區同名檢查擋下重複，見 adminError.ts）
+ * - 新增場地、新增時段不自動重試（不是冪等操作；重送靠資料庫的重複檢查擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
 import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
+import {
+  VENUE_LIST_PAGE_SIZE,
+  clampVenueListQuery,
+  parseVenueListPage,
+  type AdminVenueListPage,
+  type ListStatusFilter,
+  type NeedsFilter,
+} from '@/lib/adminVenueList';
 import { QueueAbortError, requestQueue } from '@/lib/requestQueue';
+import { parseAddedSession, type AddSessionRequest, type AddedSession } from '@/lib/sessionInput';
 import { getSupabase } from '@/services/supabase/client';
 
 /** P1 試點：臺中市 */
@@ -70,4 +80,47 @@ export async function createVenue(req: CreateVenueRequest): Promise<CreatedVenue
     return unwrapRpc('新增場地', res);
   });
   return parseCreatedVenue(data);
+}
+
+export interface VenueListParams {
+  countyCode?: string;
+  status: ListStatusFilter | null;
+  needs: NeedsFilter | null;
+  query: string;
+  offset: number;
+  limit?: number;
+}
+
+/** 管理員的場地清單（含草稿）：篩選、搜尋、分頁都在伺服器做 */
+export async function listVenues(params: VenueListParams, signal?: AbortSignal): Promise<AdminVenueListPage> {
+  const c = client();
+  const query = clampVenueListQuery(params.query);
+  const data = await requestQueue.run(async (s) => {
+    const q = c.rpc('admin_list_venues', {
+      p_county_code: params.countyCode ?? TAICHUNG_COUNTY_CODE,
+      p_status: params.status,
+      p_needs: params.needs,
+      p_query: query || null,
+      p_limit: params.limit ?? VENUE_LIST_PAGE_SIZE,
+      p_offset: params.offset,
+    });
+    const res = (await (s ? q.abortSignal(s) : q)) as RpcResponse;
+    return unwrapRpc('讀取場地清單', res, s);
+  }, signal);
+  return parseVenueListPage(data);
+}
+
+/** 新增營業時段：同一個交易內建立來源與時段 */
+export async function addSession(req: AddSessionRequest): Promise<AddedSession> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_add_session', {
+      p_venue_id: req.venueId,
+      p_session: req.session,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('新增營業時段', res);
+  });
+  return parseAddedSession(data);
 }

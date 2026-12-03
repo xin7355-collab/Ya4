@@ -1,7 +1,7 @@
 /**
  * 完成兩步驟驗證後的管理模式首頁。權限以資料庫的 my_roles() 為準（is_admin＝有 admin 角色且 aal2）；
  * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。
- * 管理員看到：新增場地、上線門檻進度（dashboard，由畫面傳入）、之後會開放的功能（ROADMAP 第 4 項）。
+ * 管理員看到：新增場地、場地清單（補營業時段）、上線門檻進度（dashboard，由畫面傳入）、之後會開放的功能（ROADMAP 第 4 項）。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -9,7 +9,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, CirclePlus, LogOut, RotateCcw, ShieldCheck } from '@/components/common/icons';
+import { CircleAlert, CirclePlus, List, LogOut, RotateCcw, ShieldCheck } from '@/components/common/icons';
 import { ListRow } from '@/components/common/ListRow';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton } from '@/components/common/Skeleton';
@@ -30,9 +30,20 @@ interface Props {
   /** 管理員才顯示的上線門檻進度（features/admin/AdminDashboardSection） */
   dashboard: ReactNode;
   onNewVenue: () => void;
+  onVenueList: () => void;
 }
 
-export function AdminHome({ roles, loading, error, onRecheck, onSignOut, signingOut, dashboard, onNewVenue }: Props) {
+export function AdminHome({
+  roles,
+  loading,
+  error,
+  onRecheck,
+  onSignOut,
+  signingOut,
+  dashboard,
+  onNewVenue,
+  onVenueList,
+}: Props) {
   const { colors } = useAppTheme();
   const signOut = <Button label="登出" icon={LogOut} variant="outline" loading={signingOut} onPress={onSignOut} />;
 
@@ -83,6 +94,13 @@ export function AdminHome({ roles, loading, error, onRecheck, onSignOut, signing
         </View>
       </Card>
       <Button label="新增場地" icon={CirclePlus} onPress={onNewVenue} />
+      <Button
+        label="場地清單（補營業時段）"
+        icon={List}
+        variant="outline"
+        accessibilityHint="看每個場地還缺哪些資料"
+        onPress={onVenueList}
+      />
       {dashboard}
       <Card>
         <SectionHeader title="之後會開放的管理功能" />

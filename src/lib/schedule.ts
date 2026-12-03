@@ -19,7 +19,8 @@ export const WEEKDAY_ZH: Readonly<Record<IsoWeekday, string>> = {
 };
 
 const ALL_DAYS: IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];
-const LUNAR_DAY_ZH = [
+/** 農曆日的中文（索引＝日；0 不用） */
+export const LUNAR_DAY_ZH: readonly string[] = [
   '',
   '初一', '初二', '初三', '初四', '初五', '初六', '初七', '初八', '初九', '初十',
   '十一', '十二', '十三', '十四', '十五', '十六', '十七', '十八', '十九', '二十',

@@ -168,6 +168,7 @@ flowchart LR
 - [ ] **App 內管理模式**（§4.10 第 1–6 項）：管理首頁（上線門檻進度）、待更新清單、仍正確、編輯攤費、下架、拖曳 pin、新增場地；缺的管理 RPC 先補 migration＋SQL 測試
   - 驗收：「仍正確」只改 `verified_at` 與來源；改攤費後舊方案保留且期間不重疊；每次寫入都有 `audit_log`
   - 進度（2026-12-03）：✅ **管理首頁**（上線門檻進度，`admin_dashboard_stats`）與 ✅ **新增場地**（`admin_create_venue`：確認方式必選、自動建來源、未查證只能存草稿；地圖點選／用目前位置／貼上座標）程式完成；SQL 測試 88、Jest、Playwright（網頁導回首頁）、手機寬度排版截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)）。**未驗**：iPhone 實機（地圖、定位、建立流程）。還沒做：待更新清單、仍正確、編輯攤費、下架、拖曳 pin
+  - 進度（2026-12-03 第二批）：✅ **場地清單**（`admin_list_venues`：每個場地標出營業時段／攤位費／招商缺不缺、要不要更新，可只列要補的，篩選在伺服器分頁前做）、✅ **場地管理頁**、✅ **新增營業時段**（`admin_add_session`：營業日整理成固定寫法、跨午夜由伺服器判定、重複時段擋下）程式完成；SQL 測試 89、Jest、Playwright（網頁導回首頁）、手機寬度與深色模式截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充二）。**未驗**：iPhone 實機。下一步：攤位費（先做「有電／有水／限制」migration，再做 App 新增攤費），然後招商
 - [ ] **CSV 匯入**（§4.10 第 7 項）：iPhone「檔案」選 CSV UTF-8 → 預覽 → 每 200 列一批 `admin_import_rows` → `admin_apply_import_batch` 直到完成；附 CSV 範本與說明
   - 驗收：1,000 列分 5 批完成；錯誤列略過並列出原因；Big5 檔被擋下並說明；150 公尺內同名不自動新增
 - [ ] **CSV 匯出**（V1.0 MVP「匯入／匯出 CSV」，[對照 §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)）：管理員把場地、營業時段、攤位費匯出成 CSV UTF-8，欄位與匯入範本相同；只供內部備份與 Excel 批次修改，不給一般使用者下載

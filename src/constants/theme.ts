@@ -197,6 +197,13 @@ export const MaxContentWidth = 720;
 export const TABULAR_NUMS = { fontVariant: ['tabular-nums' as const] };
 
 /**
+ * 場地代碼（short_id）這類要唸給別人聽的字串：等寬數字＋關閉字型的「上下文替代字」。
+ * 系統字型會把數字中間的 x 畫成乘號（8x7 → 8×7），代碼字元集含 x，創辦人照畫面抄就會抄錯。
+ * iOS 由 RCTFont 對應到 kContextualAlternatesOffSelector；網頁對應 CSS font-variant: no-contextual。
+ */
+export const CODE_TEXT = { fontVariant: ['tabular-nums' as const, 'no-contextual' as const] };
+
+/**
  * 陰影（DESIGN §3.4）：RN 0.88 與 react-native-web 都支援 `boxShadow`。
  * 暗色模式不用陰影（看不見），改用 1pt `border` 區分層次——請用 shadowFor(isDark, …)。
  */

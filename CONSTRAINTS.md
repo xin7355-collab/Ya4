@@ -1,6 +1,6 @@
 # 品質約束（CONSTRAINTS.md）
 
-> 最後檢視：2026-12-01（地圖標記整合後調嚴 Jest 底線、新增 ESLint 兩項底線；更早一次是整合匿名使用統計與攤位費保守估算後調嚴 Jest／SQL 底線）；建立於 2026-11-30（量測基準 commit 4ce13cc）。
+> 最後檢視：2026-12-03（場地清單、場地管理頁、新增營業時段整合後調嚴 Jest／SQL／ESLint 檔案數底線；更早一次是地圖標記整合後調嚴 Jest 底線、新增 ESLint 兩項底線）；建立於 2026-11-30（量測基準 commit 4ce13cc）。
 > 機器可讀版本：`scripts/quality/floors.json`（數字必須與本檔一致）；守門程式：`scripts/quality/floor-guard.mjs`。
 > 這是「什麼程度才算可以交付」的書面契約。任何人（含 AI 代理）**不得為了讓變更通過而放寬本檔**；
 > 遇到紅燈請修程式，真的要放寬就走下面的「門檻調整紀錄」或「例外」流程，讓它在審查時被看見。
@@ -25,15 +25,15 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 1244 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 1358 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 148 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
-| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 19 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
-| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 941 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 20 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1051 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 238 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 257 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -67,9 +67,14 @@ SQL 測試檔 19 個（新增 `85_grant_first_admin.sql`、`86_verify_remote_sta
 ESLint 檢查 238 個檔案、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變；新增場地的地圖元件原本多一處 `exhaustive-deps` 停用註解，被 floor-guard 擋下後改寫程式移除）、guardrails 必修 0／建議修 0。
 web JS 合計 3677286 bytes（比上次 3585974 多 91312 bytes、約 2.5%；管理畫面只在手機版顯示，但 Expo Router 仍會把路由打包成網頁的 chunk），仍在預算 3983704 內，`web.jsBytes.max` 不調整。
 
+2026-12-03 調嚴（場地清單、場地管理頁、新增營業時段整合後量測）：Jest 1358 個測試（45 個檔案，全部通過、0 跳過；新增 `sessionInput` 與 `adminVenueList` 兩個檔案）、對比度 148 個案例（不變）、
+SQL 測試檔 20 個（新增 `89_admin_venue_list_add_session.sql`，加入必要 SQL 測試清單）、SQL `assert` 1051 行、
+ESLint 檢查 257 個檔案、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0。
+web JS 合計 3736474 bytes（比上次 3677286 多 59188 bytes、約 1.6%；同樣是只在手機版顯示的管理畫面被 Expo Router 打包進網頁 chunk——`_ctx.web.js` 的路由比對也會收 `*.native.tsx`，網頁版執行時仍只掛導回首頁的 `*.tsx`），仍在預算 3983704 內，`web.jsBytes.max` 不調整。
+
 ## 量測但不擋（只看方向）
 
-ESLint 警告：2026-12-03 為 0（238 個檔案），方向是不得變多；floor-guard 在有警告時印提醒，不擋。
+ESLint 警告：2026-12-03 為 0（257 個檔案），方向是不得變多；floor-guard 在有警告時印提醒，不擋。
 
 guardrails「建議修」：目前 0，方向是不得變多。CI 的 guardrails 步驟只在「必修」時失敗；建議修由 floor-guard 印成提醒，審查時要看。
 
