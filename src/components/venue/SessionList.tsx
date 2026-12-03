@@ -4,6 +4,8 @@
  * 攤販同時看到新舊兩種時間會以為兩種都有。
  * - 未來才開始的（「從某天起改」的新時段）標「自 2027/01/01 起」、不判斷營業中／休息中（還沒開始就說「休息中」會誤導）。
  * - 目前有效、有結束日的（之後要改時間或不開了）寫「到 2026/12/31 為止」。
+ * - 場地暫停營業或已歇業時（showOpenStatus＝false）不標營業中／非營業時間：照時段算出「營業中」是錯的，
+ *   場地頁最上面的橫幅已經說明這些是暫停前的資料。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -18,7 +20,16 @@ import type { VenueSession } from '@/types/domain';
 
 import { CredibilityBadge } from './CredibilityBadge';
 
-export function SessionList({ sessions, now = new Date() }: { sessions: VenueSession[]; now?: Date }) {
+export function SessionList({
+  sessions,
+  now = new Date(),
+  showOpenStatus = true,
+}: {
+  sessions: VenueSession[];
+  now?: Date;
+  /** 場地暫停營業、已歇業時傳 false */
+  showOpenStatus?: boolean;
+}) {
   const { colors, isDark } = useAppTheme();
   const shown = publicSessions(sessions, toTaipeiClock(now).date);
   if (shown.length === 0) {
@@ -33,7 +44,7 @@ export function SessionList({ sessions, now = new Date() }: { sessions: VenueSes
       {shown.map(({ session: s, upcoming, periodText }) => {
         const meta = SESSION_TYPES[s.sessionType];
         const Icon = meta.icon;
-        const open = upcoming ? null : isSessionOpenAt(s, now);
+        const open = upcoming || !showOpenStatus ? null : isSessionOpenAt(s, now);
         return (
           <View key={s.id} style={[styles.item, { borderColor: colors.border }]}>
             <View style={styles.titleRow}>

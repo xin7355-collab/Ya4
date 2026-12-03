@@ -1,0 +1,70 @@
+/**
+ * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：地圖、清單、搜尋都不列，只能用 id 打開（收藏、舊連結）；
+ * 打開後最上面要講清楚，不能照營業時段標「營業中」，已歇業的招商不能還有「前往報名頁面」。
+ * 示意資料：src/data/demo/venues.ts 的烏日（暫停營業）、清水（已歇業）。
+ */
+import { expect, test } from './fixtures';
+import { FEE_DISCLAIMER } from './pages/VenuePage';
+import { QINGSHUI_CLOSED, WURI_PAUSED } from './support/demo';
+
+test.describe('暫停營業／已歇業的場地頁', () => {
+  test('暫停營業：橫幅說明＋確認日期、徽章；不標營業中；招商上面加提醒、報名按鈕保留', async ({ page, venue }) => {
+    await venue.goto(WURI_PAUSED.id);
+    await expect(venue.heading(WURI_PAUSED.name)).toBeVisible();
+
+    const banner = venue.closureBanner('暫停營業');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('地圖與搜尋暫時不會列出');
+    await expect(banner).toContainText(WURI_PAUSED.confirmedLine);
+    await expect(venue.availabilityBadge('暫停營業')).toBeVisible();
+    await expect(venue.openStatusBadges).toHaveCount(0);
+
+    await expect(page.getByText('場地暫停營業中，下面的招商可能已經不適用；報名或付款前，請先向管理單位確認。')).toBeVisible();
+    await expect(venue.applyButton).toHaveCount(1);
+    // 攤位費與招商的免責照常顯示（CLAUDE.md §8）
+    await expect(page.getByText(new RegExp(`^${FEE_DISCLAIMER}`)).first()).toBeVisible();
+  });
+
+  test('已歇業：橫幅說明「保留作歷史參考」；不標營業中；招商只剩紀錄，沒有「前往報名頁面」', async ({ page, venue }) => {
+    await venue.goto(QINGSHUI_CLOSED.id);
+    await expect(venue.heading(QINGSHUI_CLOSED.name)).toBeVisible();
+
+    const banner = venue.closureBanner('已歇業');
+    await expect(banner).toBeVisible();
+    await expect(banner).toContainText('保留作歷史參考');
+    await expect(banner).toContainText(QINGSHUI_CLOSED.confirmedLine);
+    await expect(venue.availabilityBadge('已歇業')).toBeVisible();
+    await expect(venue.openStatusBadges).toHaveCount(0);
+
+    await expect(page.getByText('場地已歇業，下面的招商只是歷史紀錄，請不要報名或付款。')).toBeVisible();
+    await expect(page.getByText('常態招商', { exact: true })).toBeVisible();
+    await expect(venue.applyButton).toHaveCount(0);
+  });
+
+  test('用代碼（short_id）的舊連結也打得開', async ({ venue }) => {
+    await venue.goto(WURI_PAUSED.shortId);
+    await expect(venue.heading(WURI_PAUSED.name)).toBeVisible();
+    await expect(venue.closureBanner('暫停營業')).toBeVisible();
+  });
+
+  test('鄉鎮市區清單與搜尋都不列（只有營業中的場地）', async ({ page, district, search }) => {
+    await district.goto(WURI_PAUSED.district.code);
+    await expect(district.heading(WURI_PAUSED.district.name)).toBeVisible();
+    await expect(page.getByText('這一區還沒有收錄場地', { exact: true })).toBeVisible();
+    await expect(district.venueCard(WURI_PAUSED.name)).toHaveCount(0);
+
+    await search.goto();
+    await search.searchFor('清水港區');
+    // 等查詢真的回來（出現「找不到結果」）再斷言，不是在送出前就判定「沒有」
+    await expect(page.getByText('找不到結果', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: new RegExp(`^${QINGSHUI_CLOSED.name}`) })).toHaveCount(0);
+  });
+
+  test('營業中的場地沒有橫幅與狀態徽章', async ({ venue }) => {
+    await venue.goto('7b1c4a10-0001-4000-8000-000000000001');
+    await expect(venue.heading('【示意】東區公有零售市場')).toBeVisible();
+    await expect(venue.closureBanner('暫停營業')).toHaveCount(0);
+    await expect(venue.closureBanner('已歇業')).toHaveCount(0);
+    await expect(venue.availabilityBadge('暫停營業')).toHaveCount(0);
+  });
+});

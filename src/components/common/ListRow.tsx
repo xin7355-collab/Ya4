@@ -25,6 +25,8 @@ interface ListRowProps {
   accessibilityHint?: string;
   /** 副標最多幾行（預設 2；說明型的靜態列傳 0 = 不截斷） */
   subtitleLines?: number;
+  /** 副標下方（例：收藏清單的「已歇業」徽章）；放在文字欄裡，窄螢幕時不跟標題搶寬度 */
+  footer?: ReactNode;
 }
 
 export function ListRow({
@@ -38,6 +40,7 @@ export function ListRow({
   accessibilityLabel,
   accessibilityHint,
   subtitleLines = 2,
+  footer,
 }: ListRowProps) {
   const { colors } = useAppTheme();
   return (
@@ -61,6 +64,7 @@ export function ListRow({
             {subtitle}
           </AppText>
         ) : null}
+        {footer}
       </View>
       {right}
       {onPress ? <ChevronRight size={20} color={colors.textSecondary} /> : null}

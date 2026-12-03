@@ -13,6 +13,8 @@
  *   靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」（更正過的原本那一筆已刪掉，則是「找不到」），
  *   回管理頁看最新內容。
  *   「仍正確」也靠版本號：剛才其實已經確認好的話，重新整理後確認日期會是今天，不用再確認。
+ *   下架（暫停營業／已歇業／恢復營業）也靠版本號：剛才其實已經改好的話，再按一次會出現「被改過了」；
+ *   刪除剛才其實已經成功的話，再按一次會出現「找不到這個場地」。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
 
@@ -45,6 +47,8 @@ export type AdminAction =
   | 'update_recruitment'
   | 'update_venue'
   | 'set_venue_status'
+  | 'set_operating_status'
+  | 'delete_venue'
   | 'confirm';
 
 export interface AdminErrorInfo {
@@ -74,6 +78,10 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「儲存修改」。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新內容。',
   networkSetVenueStatus:
     '連不上伺服器，請檢查網路後再試一次。如果出現「被改過了」，可能是剛才其實已經改好了：下拉重新整理，看最新的狀態。',
+  networkSetOperatingStatus:
+    '連不上伺服器，請檢查網路後再按一次。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新的狀態。',
+  networkDeleteVenue:
+    '連不上伺服器，請檢查網路後再按一次「刪除這個場地」。如果出現「找不到這個場地」，代表剛才其實已經刪除了。',
   networkConfirm:
     '連不上伺服器，請檢查網路後再試一次。剛才送出的那一筆可能其實已經確認好了：重新整理後確認日期是「今天」，就不用再確認。',
   networkLoad: '連不上伺服器，請檢查網路後再試一次。',
@@ -94,6 +102,8 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   update_recruitment: ADMIN_ERROR_MESSAGES.networkUpdateRecruitment,
   update_venue: ADMIN_ERROR_MESSAGES.networkUpdateVenue,
   set_venue_status: ADMIN_ERROR_MESSAGES.networkSetVenueStatus,
+  set_operating_status: ADMIN_ERROR_MESSAGES.networkSetOperatingStatus,
+  delete_venue: ADMIN_ERROR_MESSAGES.networkDeleteVenue,
   confirm: ADMIN_ERROR_MESSAGES.networkConfirm,
 };
 

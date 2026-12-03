@@ -8,8 +8,11 @@
 import {
   BadgeCheck,
   CircleHelp,
+  CirclePause,
   Clock,
+  DoorClosed,
   Landmark,
+  MapPinOff,
   Megaphone,
   MoonStar,
   Scale,
@@ -25,6 +28,7 @@ import {
   type LucideIcon,
 } from '@/components/common/icons';
 
+import type { ClosedVenueStatus } from '@/lib/venueStatus';
 import type {
   CredibilityLabel,
   LegalBasis,
@@ -244,6 +248,19 @@ export const OPEN_STATUS = {
   open: { label: '營業中', solid: RECRUITMENT_STATUS.open.solid },
   closed: { label: '非營業時間', solid: RECRUITMENT_STATUS.closed.solid },
 } as const;
+
+/**
+ * 場地營業狀態徽章（場地頁標題列、收藏清單）：實心底色＋白字＋圖示，文字本身就說明狀態（不只靠顏色）。
+ * 文字在 src/lib/venueStatus.ts（純函式，畫面與測試共用同一份）；這裡只放顏色與圖示（白字 ≥ 4.5:1，contrast.test.ts）。
+ * 暫停營業用琥珀色（之後可能恢復）；已歇業、已下架用灰色（已經不能去）。
+ */
+export const VENUE_AVAILABILITY: Readonly<
+  Record<ClosedVenueStatus | 'unlisted', { solid: string; icon: LucideIcon }>
+> = {
+  temporarily_closed: { solid: '#B45309', icon: CirclePause },
+  permanently_closed: { solid: '#475569', icon: DoorClosed },
+  unlisted: { solid: '#475569', icon: MapPinOff },
+};
 
 export interface LegalBasisMeta {
   /** 徽章文字 */

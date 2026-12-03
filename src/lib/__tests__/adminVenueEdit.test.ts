@@ -208,13 +208,13 @@ describe('validateEditVenue：擋下', () => {
     );
   });
 
-  it('暫停營業、已結束營業的場地也不行（這裡改不回草稿，請找 Claude）', () => {
+  it('暫停營業、已歇業的場地也不行（這裡改不回草稿，請找 Claude）', () => {
     const closed = venue({ status: 'temporarily_closed' });
     expect(errorsOf(closed, edited(closed, { legalBasis: 'unknown' })).legalBasis).toBe(
       '「暫停營業」的場地不能把合法性改回「未查證」（要處理請找 Claude）。',
     );
     const ended = venue({ status: 'permanently_closed' });
-    expect(errorsOf(ended, edited(ended, { legalBasis: 'unknown' })).legalBasis).toContain('「已結束營業」');
+    expect(errorsOf(ended, edited(ended, { legalBasis: 'unknown' })).legalBasis).toContain('「已歇業」');
   });
 
   it('內容和原本一樣：請改用「確認資料仍正確」', () => {
@@ -274,7 +274,7 @@ describe('legalBasisHint', () => {
       '已發佈的場地不能改回「合法性未查證」（要先改回草稿）。',
     );
     expect(legalBasisHint({ status: 'permanently_closed', legalBasis: 'vendor_zone' })).toBe(
-      '「已結束營業」的場地不能改回「合法性未查證」。',
+      '「已歇業」的場地不能改回「合法性未查證」。',
     );
   });
 });
@@ -403,12 +403,15 @@ describe('venueStatusAction', () => {
     });
   });
 
-  it('暫停營業、已結束營業、已合併：這裡不能切換', () => {
+  it('暫停營業、已歇業、已合併：這裡不能切換；暫停與歇業指到「下架」入口（不再請找 Claude）', () => {
     expect(venueStatusAction(venue({ status: 'temporarily_closed' }))).toEqual({
       kind: 'blocked',
-      reason: '這個場地目前是「暫停營業」，不能在這裡發佈或改回草稿（要恢復營業請找 Claude）。',
+      reason: '這個場地目前是「暫停營業」，不能在這裡發佈或改回草稿；要恢復營業、改營業狀態或刪除，請按最下面的按鈕。',
     });
-    expect(venueStatusAction(venue({ status: 'permanently_closed' })).kind).toBe('blocked');
+    expect(venueStatusAction(venue({ status: 'permanently_closed' }))).toEqual({
+      kind: 'blocked',
+      reason: '這個場地目前是「已歇業」，不能在這裡發佈或改回草稿；要恢復營業、改營業狀態或刪除，請按最下面的按鈕。',
+    });
     expect(venueStatusAction(venue({ status: 'merged' }))).toEqual({
       kind: 'blocked',
       reason: '這個場地已經合併到別的場地，不能發佈或改回草稿。',

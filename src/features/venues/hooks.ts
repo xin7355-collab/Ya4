@@ -5,7 +5,7 @@
  * query key 第一段決定能否持久化（ADR-0006 §2，白名單見 queryClient.ts）：
  *   持久化：'venue'、'district-venues'、'county-counts'、'find-venues'（且 meta.persist）
  *   不持久化：'venue-search'（搜尋字）、'nearby'／有座標的 'find-venues'（位置）、'bbox'、
- *            'district-counts'、'recent-fees'
+ *            'district-counts'、'recent-fees'、'venue-statuses'（收藏的狀態：每次開 App 重查，離線就不標）
  */
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
@@ -31,6 +31,8 @@ export const venueKeys = {
     ['bbox', bbox.minLng, bbox.minLat, bbox.maxLng, bbox.maxLat, (sessionTypes ?? []).join(',')] as const,
   recentFees: (limit: number) => ['recent-fees', limit] as const,
   find: (filters: NormalizedFindFilters) => ['find-venues', filters] as const,
+  /** 收藏清單批次查狀態；ids 已排序、轉小寫（venueStatusQueryIds） */
+  statuses: (ids: readonly string[]) => ['venue-statuses', ids.join(',')] as const,
 };
 
 /** 各縣市場地數 → { [countyCode]: count } */

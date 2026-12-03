@@ -312,6 +312,17 @@ export interface VenueDetail extends VenueCard {
   version: number;
 }
 
+/**
+ * 收藏清單用：依 id 批次查到的目前狀態（v_venue_cards 的 id、status）。
+ * checked＝查詢成功的 id；查詢成功卻不在 statuses 裡＝公開讀不到（刪除、改回草稿）。
+ * 查詢失敗的 id 不在 checked 裡（不能把「沒查到」當成「已下架」），failed 是失敗的筆數。
+ */
+export interface VenueStatusLookup {
+  checked: ReadonlySet<string>;
+  statuses: ReadonlyMap<string, VenueStatus>;
+  failed: number;
+}
+
 /** 地圖標記（venues_in_bbox） */
 export interface VenuePin {
   id: string;

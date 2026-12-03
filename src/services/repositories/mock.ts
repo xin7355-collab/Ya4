@@ -1,9 +1,11 @@
 /**
  * MockVenueRepository：讀 src/data/demo 的示意資料，行為模擬 Supabase RPC/視圖
- * （只回已發佈資料、搜尋用 normalizeZh、附近依距離排序、bbox 上限）。
+ * （清單、計數、搜尋、附近、地圖、找攤位只回營業中、搜尋用 normalizeZh、附近依距離排序、bbox 上限）。
  * 未設定 Supabase 環境變數時使用，Expo Go 直接可測，單元測試也用它。
  *
  * 與 DB 保持一致的規則：
+ * - 場地詳情（getVenue）與收藏的批次查狀態（venueStatuses）不篩營業狀態：暫停營業、已歇業也讀得到
+ *   （匿名者的 RLS 讀得到非草稿、未刪除的場地；v_venue_cards 不篩 status）
  * - session_types 只算尚未結束的時段（v_venue_cards／v_district_venue_counts），依 enum 順序
  * - recruitment_status 是實際狀態（open 但已過截止 → closed）
  * - countsByCounty ＝ v_county_venue_counts；countsByDistrict ＝ v_district_venue_totals＋v_district_venue_counts
@@ -20,6 +22,7 @@ import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
 import { matchRank, normalizeZh } from '@/lib/normalizeZh';
 import { venueRecruitmentStatus } from '@/lib/recruitment';
 import { clampSearchQuery } from '@/lib/searchQuery';
+import { normalizeVenueIds } from '@/lib/venueStatus';
 import type {
   BBox,
   CountyVenueCount,
@@ -36,6 +39,8 @@ import type {
   VenueCard,
   VenueDetail,
   VenuePin,
+  VenueStatus,
+  VenueStatusLookup,
 } from '@/types/domain';
 
 import {
@@ -96,7 +101,7 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     name: v.name,
     venueKind: v.venueKind,
     legalBasis: v.legalBasis,
-    status: 'published',
+    status: v.status ?? 'published',
     isDemo: true,
     countyCode,
     countyName: county?.name ?? '',
@@ -196,9 +201,15 @@ export class MockVenueRepository implements VenueRepository {
     this.records = opts.venues ?? DEMO_VENUES;
   }
 
-  private all(): VenueDetail[] {
+  /** 匿名者讀得到的全部（營業中、暫停營業、已歇業）：場地詳情與收藏查狀態用 */
+  private visible(): VenueDetail[] {
     const now = this.now();
-    return this.records.map((r) => buildDemoDetail(r, now)).filter((v) => v.status === 'published');
+    return this.records.map((r) => buildDemoDetail(r, now));
+  }
+
+  /** 只有營業中：清單、計數、搜尋、附近、地圖、找攤位用（與 RPC、視圖的 status = 'published' 相同） */
+  private all(): VenueDetail[] {
+    return this.visible().filter((v) => v.status === 'published');
   }
 
   async listByDistrict(
@@ -241,7 +252,8 @@ export class MockVenueRepository implements VenueRepository {
 
   async getVenue(id: string, opts?: RequestOptions): Promise<VenueDetail | null> {
     await sleep(this.latencyMs, opts?.signal);
-    return this.all().find((v) => v.id === id || v.shortId === id) ?? null;
+    // 不篩營業狀態：已收藏的暫停／歇業場地也要打得開，看到狀態（與 Supabase 版相同）
+    return this.visible().find((v) => v.id === id || v.shortId === id) ?? null;
   }
 
   async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {
@@ -347,5 +359,19 @@ export class MockVenueRepository implements VenueRepository {
   ): Promise<FoundVenue[]> {
     await sleep(this.latencyMs, opts?.signal);
     return findVenues(this.all(), filters, page, this.now());
+  }
+
+  /** 模擬 v_venue_cards 依 id 批次查狀態：查得到的才有狀態，其餘＝讀不到（已下架）；示意資料不會查詢失敗 */
+  async venueStatuses(ids: readonly string[], opts?: RequestOptions): Promise<VenueStatusLookup> {
+    await sleep(this.latencyMs, opts?.signal);
+    const byId = new Map(this.visible().map((v) => [v.id.toLowerCase(), v.status]));
+    const checked = new Set<string>();
+    const statuses = new Map<string, VenueStatus>();
+    for (const id of normalizeVenueIds(ids)) {
+      checked.add(id);
+      const status = byId.get(id);
+      if (status) statuses.set(id, status);
+    }
+    return { checked, statuses, failed: 0 };
   }
 }

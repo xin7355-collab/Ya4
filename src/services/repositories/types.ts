@@ -20,6 +20,7 @@ import type {
   VenueCard,
   VenueDetail,
   VenuePin,
+  VenueStatusLookup,
 } from '@/types/domain';
 
 export interface RequestOptions {
@@ -85,6 +86,14 @@ export interface VenueRepository {
    * 座標在送出前四捨五入到小數 3 位；每頁預設 20、上限 50。
    */
   findVenues(filters: FindVenuesFilters, page?: FindVenuesPage, opts?: RequestOptions): Promise<FoundVenue[]>;
+
+  /**
+   * 收藏清單用：依 id 批次查目前狀態（v_venue_cards 的 id、status；每批 50 個、一批一批送，經請求佇列）。
+   * 不是 uuid 的 id 不查、也不放進 checked。某一批失敗不丟錯：那一批的 id 不放進 checked、算進 failed
+   * （畫面說出幾個沒讀到，不會說成「已下架」）；斷線或被限流時後面幾批不再送、一起算失敗。
+   * 只有呼叫端取消才丟出（AbortError）。
+   */
+  venueStatuses(ids: readonly string[], opts?: RequestOptions): Promise<VenueStatusLookup>;
 }
 
 /** 由 AbortSignal 取消時拋出的錯誤 */

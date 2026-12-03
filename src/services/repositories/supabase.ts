@@ -8,6 +8,7 @@
  *   venues_nearby(p_lng, p_lat, p_radius_m, p_limit)
  * 視圖（security_invoker）：v_venue_cards、v_county_venue_counts、v_district_venue_totals、
  *   v_district_venue_counts、v_stall_fee_plan_summary
+ *   （v_venue_cards 也供收藏清單依 id 批次查狀態：每批 50 個、一批一批送，見 venueStatuses）
  *   （計數一律由 DB 彙總：前端不把場地列拉回來自己數，也不受 PostgREST max_rows 截斷）
  * 資料表（RLS：匿名者只看得到非草稿、未刪除）：venue_sessions、stall_fee_plans、
  *   stall_fee_components、recruitments、venue_goods、goods_categories、data_sources
@@ -24,9 +25,11 @@
  */
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { classifyApiError } from '@/lib/apiError';
 import { roundCoord } from '@/lib/geo';
 import { clampSearchQuery } from '@/lib/searchQuery';
 import { QueueAbortError, createLatestOnly, requestQueue, type RequestQueue } from '@/lib/requestQueue';
+import { isVenueStatus, venueStatusChunks } from '@/lib/venueStatus';
 import type {
   BBox,
   CountyVenueCount,
@@ -42,6 +45,8 @@ import type {
   VenueCard,
   VenueDetail,
   VenuePin,
+  VenueStatus,
+  VenueStatusLookup,
 } from '@/types/domain';
 
 import {
@@ -59,6 +64,7 @@ import {
   VENUE_CARD_COLUMNS,
   VENUE_DETAIL_COLUMNS,
   VENUE_GOODS_COLUMNS,
+  VENUE_STATUS_COLUMNS,
   buildDistrictCounts,
   mapCountyCounts,
   mapFeePlan,
@@ -342,5 +348,41 @@ export class SupabaseVenueRepository implements VenueRepository {
     const params = toFindVenuesRpcParams(filters, page);
     const rows = await this.run<Row[]>('找攤位', opts?.signal, (s) => abortable(this.sb.rpc(FIND_VENUES_RPC, params), s));
     return rows.map(mapFoundVenue);
+  }
+
+  async venueStatuses(ids: readonly string[], opts?: RequestOptions): Promise<VenueStatusLookup> {
+    const signal = opts?.signal;
+    const checked = new Set<string>();
+    const statuses = new Map<string, VenueStatus>();
+    let failed = 0;
+    // 一批一批送（不用 Promise.all）：收藏上限 200 → 最多 4 批，不一次丟出全部請求；
+    // RLS 讓匿名者只讀得到非草稿、未刪除的場地，v_venue_cards 再排除已刪除（管理員也一樣）
+    const chunks = venueStatusChunks(ids);
+    for (let i = 0; i < chunks.length; i += 1) {
+      const chunk = chunks[i];
+      try {
+        const rows = await this.run<Row[]>('讀取收藏場地狀態', signal, (s) =>
+          abortable(this.sb.from('v_venue_cards').select(VENUE_STATUS_COLUMNS).in('id', chunk), s),
+        );
+        for (const id of chunk) checked.add(id);
+        for (const row of rows) {
+          // 不認得的狀態不猜：那個 id 當成沒查到（從 checked 拿掉），不會被標成已下架
+          if (typeof row.id !== 'string') continue;
+          const id = row.id.toLowerCase();
+          if (isVenueStatus(row.status)) statuses.set(id, row.status);
+          else if (checked.delete(id)) failed += 1;
+        }
+      } catch (err) {
+        if (signal?.aborted) throw new QueueAbortError();
+        const kind = classifyApiError(err);
+        if (kind === 'network' || kind === 'rate_limited') {
+          // 斷線、被限流：後面幾批也會失敗，不再送（不要每批都等到逾時、也不加重限流），一起算沒讀到
+          failed += chunks.slice(i).reduce((n, c) => n + c.length, 0);
+          break;
+        }
+        failed += chunk.length;
+      }
+    }
+    return { checked, statuses, failed };
   }
 }

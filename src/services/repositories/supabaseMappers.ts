@@ -39,6 +39,9 @@ export const VENUE_CARD_COLUMNS =
 /** v_venue_cards：詳細頁額外欄位（視圖同時供詳細頁使用，不必再查 venues 表） */
 export const VENUE_DETAIL_COLUMNS = `${VENUE_CARD_COLUMNS}, aliases, description, manager_org, website_url, social_url, source_id, source_title, source_kind, source_url, source_license, source_attribution, version`;
 
+/** v_venue_cards：收藏清單批次查狀態（只要 id 與 status） */
+export const VENUE_STATUS_COLUMNS = 'id, status';
+
 export const DATA_SOURCE_COLUMNS =
   'id, kind, title, publisher, url, license, attribution_text, retrieved_at';
 

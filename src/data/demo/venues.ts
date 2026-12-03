@@ -4,7 +4,8 @@
  * - 名稱一律以「【示意】」開頭、isDemo = true，UI 顯示「示意」徽章
  * - 座標為各區中心附近的小位移，不代表真實地點
  * - 涵蓋：同一公有市場同時有早市與黃昏市場、跨午夜夜市、月租/日租/季租/按檔、
- *   押金、電費按燈、抽成、招商（招商中/額滿/未公告/常態）、新鮮與過時的確認日期
+ *   押金、電費按燈、抽成、招商（招商中/額滿/未公告/常態）、新鮮與過時的確認日期、
+ *   暫停營業與已歇業（地圖、搜尋、找攤位都不列，只能用 id 打開；E2E 測場地頁橫幅與收藏標示）
  */
 import type {
   DataSourceRef,
@@ -59,6 +60,11 @@ export interface DemoVenueRecord {
   feePlans: StallFeePlan[];
   recruitments: Recruitment[];
   goods: string[];
+  /**
+   * 營業狀態；沒寫＝營業中（published）。示意資料沒有草稿與已合併：匿名者讀不到草稿，
+   * Mock 只模擬匿名者看得到的資料。
+   */
+  status?: 'published' | 'temporarily_closed' | 'permanently_closed';
 }
 
 // ---------- 小工具：讓下方資料好讀 ----------
@@ -201,6 +207,8 @@ const V = {
   wufengMarket: '7b1c4a10-0011-4000-8000-000000000011',
   beitunNight: '7b1c4a10-0012-4000-8000-000000000012',
   eastFarmers: '7b1c4a10-0013-4000-8000-000000000013',
+  wuriPaused: '7b1c4a10-0014-4000-8000-000000000014',
+  qingshuiClosed: '7b1c4a10-0015-4000-8000-000000000015',
 } as const;
 
 const DEMO_MANAGER = '【示意】市場管理委員會';
@@ -747,5 +755,85 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
       }),
     ],
     goods: ['fried', 'snack', 'drink', 'games'],
+  },
+  // ---- 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：地圖、搜尋、找攤位、各區數量都不列，
+  //      只有從收藏或連結用 id 打得開。招商附報名網址：暫停營業保留「前往報名頁面」但加提醒，
+  //      已歇業不顯示（E2E：e2e/venue-closure.spec.ts） ----
+  {
+    id: V.wuriPaused,
+    shortId: 'tc-u01',
+    name: '【示意】烏日河濱假日市集',
+    aliases: [],
+    venueKind: 'fair_ground',
+    legalBasis: 'event_permit',
+    districtCode: '66000230',
+    address: '臺中市烏日區示意路河濱公園',
+    lng: 120.6235,
+    lat: 24.1047,
+    locationMethod: 'pin',
+    description: '週六、日營業的河濱市集；示意「暫停營業」的場地（例：場地整修）。',
+    managerOrg: '【示意】河濱市集籌備會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-11-28T10:00:00+08:00',
+    status: 'temporarily_closed',
+    sessions: [session('weekend_fair', weekly(6, 7), '10:00', '18:00')],
+    feePlans: [
+      plan(V.wuriPaused, '假日攤位', [money('rent', 600, 600, 'per_operating_day')], {
+        verifiedAt: '2026-10-01T10:00:00+08:00',
+      }),
+    ],
+    recruitments: [
+      recruitment(V.wuriPaused, {
+        status: 'always_open',
+        applyMethod: 'online_form',
+        applyUrl: 'https://example.com/demo-riverside',
+        selection: 'review',
+        verifiedAt: '2026-10-01T10:00:00+08:00',
+      }),
+    ],
+    goods: ['snack', 'drink', 'handmade'],
+  },
+  {
+    id: V.qingshuiClosed,
+    shortId: 'tc-q01',
+    name: '【示意】清水港區夜市',
+    aliases: [],
+    venueKind: 'night_market',
+    legalBasis: 'licensed_night_market',
+    districtCode: '66000120',
+    address: '臺中市清水區示意路港區廣場',
+    lng: 120.5689,
+    lat: 24.2654,
+    locationMethod: 'pin',
+    description: '示意「已歇業」的夜市：資料保留作歷史參考。',
+    managerOrg: '【示意】夜市自治會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'official_confirmed',
+    verifiedAt: '2026-11-25T10:00:00+08:00',
+    status: 'permanently_closed',
+    sessions: [
+      session('night_market', weekly(3, 6), '17:00', '00:00', {
+        closesNextDay: true,
+        verifiedAt: '2026-09-01T10:00:00+08:00',
+      }),
+    ],
+    feePlans: [
+      plan(V.qingshuiClosed, '一般攤位', [money('rent', 700, 900, 'per_operating_day')], {
+        verifiedAt: '2026-09-01T10:00:00+08:00',
+      }),
+    ],
+    recruitments: [
+      recruitment(V.qingshuiClosed, {
+        status: 'always_open',
+        applyMethod: 'online_form',
+        applyUrl: 'https://example.com/demo-harbor',
+        selection: 'first_come',
+        verifiedAt: '2026-09-01T10:00:00+08:00',
+      }),
+    ],
+    goods: ['fried', 'snack', 'drink'],
   },
 ];

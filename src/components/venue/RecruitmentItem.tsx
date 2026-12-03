@@ -11,6 +11,7 @@
  *
  * 「前往報名頁面」有 venueId 時記一筆 outbound_click（apply_url，北極星；ADR-0008），在開啟連結之前送；
  * 管理員預覽不傳 venueId，按了只開連結（讓人確認網址對不對），不算進統計。
+ * 場地已歇業時（hideApply）不顯示這個按鈕：招商只剩歷史紀錄，按了去報名、匯款就是被騙的開始。
  */
 import { Linking, StyleSheet, View } from 'react-native';
 
@@ -58,11 +59,14 @@ export function RecruitmentItem({
   recruitment: r,
   venueId,
   now,
+  hideApply = false,
 }: {
   recruitment: Recruitment;
   /** 這筆招商屬於哪個場地（記錄可行動點擊用）；管理員預覽不傳 */
   venueId?: string;
   now: Date;
+  /** 場地已歇業：不顯示「前往報名頁面」 */
+  hideApply?: boolean;
 }) {
   const status = effectiveRecruitmentStatus(r, now);
   const meta = RECRUITMENT_STATUS[status];
@@ -84,7 +88,7 @@ export function RecruitmentItem({
       <Line label="食安要求" value={r.foodSafetyReq} />
       <Line label="應備文件" value={r.requiredDocuments.length ? r.requiredDocuments.join('、') : null} />
       <Line label="聯絡說明" value={r.contactNote} />
-      {isHttps(r.applyUrl) ? (
+      {!hideApply && isHttps(r.applyUrl) ? (
         <Button
           label="前往報名頁面"
           icon={ExternalLink}

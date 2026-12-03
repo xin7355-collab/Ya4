@@ -1,13 +1,14 @@
 /**
  * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增與修改營業時段、
- * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、發佈／改回草稿。
+ * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、發佈／改回草稿、
+ * 下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）。
  * 只給 iOS／Android 的管理畫面使用。
  *
  * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機，草稿也不會留在手機上），登出時連同登入狀態
  *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
  * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
- * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料）、更新招商、「仍正確」與發佈／改回草稿：
- *   不重試（不是冪等操作）；
+ * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料）、更新招商、「仍正確」、發佈／改回草稿
+ *   與下架：不重試（不是冪等操作）；
  *   成功後重新整理管理模式的資料（首頁統計、清單、
  *   待更新清單、管理頁）
  *   與公開資料（地圖、區域頁的時段分類、場地頁、搜尋），新資料才看得到；登入狀態（staff 的 step／roles）不必重讀
@@ -25,6 +26,7 @@ import { useMemo } from 'react';
 
 import { STAFF_QUERY_KEY } from '@/features/account/useStaff';
 import { mergeStaleFactsPages, nextStaleFactsOffset, type StaleFilter } from '@/lib/adminStaleFacts';
+import type { DeleteVenueRequest, SetOperatingStatusRequest } from '@/lib/adminTakedown';
 import type { CreateVenueRequest } from '@/lib/adminVenue';
 import type { FixVenueTypoRequest, SetVenueStatusRequest, UpdateVenueRequest } from '@/lib/adminVenueEdit';
 import {
@@ -45,6 +47,7 @@ import {
   addSession,
   confirmFacts,
   createVenue,
+  deleteVenue,
   fetchDashboardStats,
   fixVenueTypo,
   listStaleFacts,
@@ -52,6 +55,7 @@ import {
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
+  setVenueOperatingStatus,
   setVenueStatus,
   updateVenue,
 } from '@/services/admin/adminApi';
@@ -273,6 +277,33 @@ export function useSetVenueStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: SetVenueStatusRequest) => setVenueStatus(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 下架：暫停營業／已歇業／恢復營業。不自動重試（斷線時可能其實已經改好，重送會被版本號擋下，
+ * adminErrorInfo 'set_operating_status' 會說明）。不管成功失敗都重新整理（同發佈／改回草稿）：
+ * 回到場地管理頁時看到的是伺服器上的狀態，不是按之前的。
+ */
+export function useSetVenueOperatingStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: SetOperatingStatusRequest) => setVenueOperatingStatus(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 刪除建錯的場地。不自動重試（斷線時可能其實已經刪掉，重送會是「找不到這個場地」，
+ * adminErrorInfo 'delete_venue' 會說明）。不管成功失敗都重新整理：其實已經刪掉的話，畫面會改成「找不到這個場地」。
+ */
+export function useDeleteVenue() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: DeleteVenueRequest) => deleteVenue(req),
     retry: false,
     onSettled: () => invalidateAfterWrite(queryClient),
   });

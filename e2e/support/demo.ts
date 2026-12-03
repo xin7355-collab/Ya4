@@ -41,5 +41,31 @@ export const XITUN_FAIR = {
 /** 只在週一、四營業的夜市：篩「週六」時一定不能出現 */
 export const BEITUN_WEEKDAY_NIGHT = { name: '【示意】北屯週間夜市' } as const;
 
+/**
+ * 暫停營業（APP_SPEC §4.4「狀態處理」）：地圖、清單、搜尋都不列，只能用 id 打開；
+ * 場地頁最上面橫幅、不標營業中；招商（常態、附報名網址）上面加提醒，報名按鈕保留
+ */
+export const WURI_PAUSED = {
+  id: '7b1c4a10-0014-4000-8000-000000000014',
+  shortId: 'tc-u01',
+  name: '【示意】烏日河濱假日市集',
+  district: { code: '66000230', name: '烏日區' },
+  confirmedLine: '2026-11-28 確認暫停營業',
+} as const;
+
+/** 已歇業：同上，但招商只剩歷史紀錄，「前往報名頁面」不顯示 */
+export const QINGSHUI_CLOSED = {
+  id: '7b1c4a10-0015-4000-8000-000000000015',
+  name: '【示意】清水港區夜市',
+  district: { code: '66000120', name: '清水區' },
+  confirmedLine: '2026-11-25 確認已歇業',
+} as const;
+
+/** 收藏裡有、資料庫讀不到的場地（刪除或改回草稿）：收藏清單標「已下架」 */
+export const GONE_VENUE = {
+  id: '7b1c4a10-9999-4000-8000-000000009999',
+  name: '【示意】已刪除的測試市集',
+} as const;
+
 /** 非試點縣市：屏東縣（33 個鄉鎮市），畫面上不能出現「0」 */
 export const NON_PILOT = { code: '10013', name: '屏東縣', districtCount: 33 } as const;

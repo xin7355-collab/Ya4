@@ -1,7 +1,7 @@
 /**
  * 場地管理頁的內容：基本資料（可「修改基本資料」）、上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
  * 還沒開始的時段可「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
- * 每筆可「更新這筆」）、公開狀態（發佈／改回草稿，VenueStatusCard）。
+ * 每筆可「更新這筆」）、公開狀態（發佈／改回草稿與「下架」入口，VenueStatusCard）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  * 「確認資料仍正確」放在資料完整度卡片：要更新的時候，下一步就在狀態旁邊（一通電話問完，一次勾選多筆）。
  */
@@ -59,6 +59,8 @@ interface Props {
   /** 「確認資料仍正確」（勾選內容沒變的資料，確認日期改成今天） */
   onConfirm: () => void;
   onOpenPublic: () => void;
+  /** 「下架」畫面（暫停營業、已歇業、恢復營業、刪除建錯的場地） */
+  onTakedown: () => void;
   status: VenueStatusControl;
 }
 
@@ -74,6 +76,7 @@ export function VenueManageView({
   onUpdateRecruitment,
   onConfirm,
   onOpenPublic,
+  onTakedown,
   status,
 }: Props) {
   const { colors } = useAppTheme();
@@ -197,6 +200,7 @@ export function VenueManageView({
         errorAction={status.errorAction}
         onChangeStatus={status.onChange}
         onOpenPublic={onOpenPublic}
+        onTakedown={onTakedown}
       />
     </View>
   );

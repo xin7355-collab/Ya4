@@ -3,7 +3,7 @@
  * 失敗情況（ADR-0009、APP_SPEC §4.7）：讀取失敗不可顯示成「還沒有收藏」、要能重試；寫入失敗要顯示規格原文並還原按鈕。
  */
 import { expect, test } from './fixtures';
-import { EAST_MARKET } from './support/demo';
+import { EAST_MARKET, GONE_VENUE, QINGSHUI_CLOSED, WURI_PAUSED } from './support/demo';
 import { corruptFavoritesOnLoad, failFavoriteWrites, writeFavorites } from './support/storage';
 
 const EAST_MARKET_RECORD = {
@@ -50,6 +50,48 @@ test.describe('收藏', () => {
       await expect(favorites.title).toBeVisible();
       await expect(favorites.emptyState).toBeVisible();
     });
+  });
+
+  test('最新狀態：暫停營業、已歇業、已下架各自標示（已歇業、已下架變灰），已下架的可以移除', async ({ page, favorites }) => {
+    const record = (v: { id: string; name: string }, districtName: string, addedAt: string) => ({
+      id: v.id,
+      name: v.name,
+      countyName: '臺中市',
+      districtName,
+      isDemo: true,
+      addedAt,
+    });
+    await favorites.goto();
+    await writeFavorites(page, [
+      record(GONE_VENUE, '中區', '2026-12-01T08:00:00.000Z'),
+      record(QINGSHUI_CLOSED, QINGSHUI_CLOSED.district.name, '2026-11-30T09:00:00.000Z'),
+      record(WURI_PAUSED, WURI_PAUSED.district.name, '2026-11-30T08:30:00.000Z'),
+      EAST_MARKET_RECORD,
+    ]);
+    await page.reload();
+
+    const badge = (label: string) => page.getByLabel(`營業狀態：${label}`, { exact: true });
+    await expect(favorites.item(EAST_MARKET.name)).toBeVisible();
+    await expect(badge('已下架')).toHaveCount(1);
+    await expect(badge('已歇業')).toHaveCount(1);
+    await expect(badge('暫停營業')).toHaveCount(1);
+    // 狀態念在名稱後面（VoiceOver）；營業中的不加
+    await expect(favorites.item(GONE_VENUE.name)).toHaveAccessibleName(new RegExp(`^${GONE_VENUE.name}，已下架，`));
+    await expect(favorites.item(QINGSHUI_CLOSED.name)).toHaveAccessibleName(new RegExp(`^${QINGSHUI_CLOSED.name}，已歇業，`));
+    await expect(favorites.item(WURI_PAUSED.name)).toHaveAccessibleName(new RegExp(`^${WURI_PAUSED.name}，暫停營業，`));
+    await expect(favorites.item(EAST_MARKET.name)).not.toHaveAccessibleName(/已下架|已歇業|暫停營業/);
+    // 示意資料不會查詢失敗：不顯示「沒讀到最新狀態」
+    await expect(page.getByText(/沒讀到最新狀態/)).toHaveCount(0);
+
+    await favorites.removeButton(GONE_VENUE.name).tap();
+    await expect(favorites.item(GONE_VENUE.name)).toHaveCount(0);
+    await expect(badge('已下架')).toHaveCount(0);
+    // 移除後其他標示照舊
+    await expect(badge('已歇業')).toHaveCount(1);
+    await expect(badge('暫停營業')).toHaveCount(1);
+    await page.reload();
+    await expect(favorites.item(QINGSHUI_CLOSED.name)).toBeVisible();
+    await expect(favorites.item(GONE_VENUE.name)).toHaveCount(0);
   });
 
   test('讀取失敗：收藏分頁顯示「收藏讀取失敗」與重試，不顯示「還沒有收藏」；修好後按重試就列出來', async ({ page, favorites }) => {

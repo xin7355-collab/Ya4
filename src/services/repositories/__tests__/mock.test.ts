@@ -8,6 +8,12 @@ import type { Freshness } from '@/types/domain';
 const NOW = new Date('2026-11-30T04:00:00Z');
 const repo = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
 
+/** 營業中的示意場地：清單、計數、搜尋、找攤位只會有這些（暫停營業、已歇業只能用 id 打開） */
+const PUBLISHED = DEMO_VENUES.filter((v) => (v.status ?? 'published') === 'published');
+const WURI_PAUSED = DEMO_VENUES.find((v) => v.status === 'temporarily_closed')!;
+const QINGSHUI_CLOSED = DEMO_VENUES.find((v) => v.status === 'permanently_closed')!;
+const UNKNOWN_ID = '7b1c4a10-9999-4000-8000-000000009999';
+
 describe('示意資料完整性', () => {
   it('≥ 10 個場地，全部在臺中市、名稱有【示意】前綴', () => {
     expect(DEMO_VENUES.length).toBeGreaterThanOrEqual(10);
@@ -66,7 +72,7 @@ describe('示意資料完整性', () => {
 describe('MockVenueRepository', () => {
   it('countsByCounty：只有臺中市有資料', async () => {
     const rows = await repo.countsByCounty();
-    expect(rows).toEqual([{ countyCode: '66000', venueCount: DEMO_VENUES.length }]);
+    expect(rows).toEqual([{ countyCode: '66000', venueCount: PUBLISHED.length }]);
   });
 
   it('countsByDistrict：東區公有市場同時算進早市與黃昏市場', async () => {
@@ -183,8 +189,8 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
 
   it('預設排除合法性未查證，依名稱排序', async () => {
     const rows = await repo.findVenues({});
-    const unknown = DEMO_VENUES.filter((v) => v.legalBasis === 'unknown').length;
-    expect(rows).toHaveLength(DEMO_VENUES.length - unknown);
+    const unknown = PUBLISHED.filter((v) => v.legalBasis === 'unknown').length;
+    expect(rows).toHaveLength(PUBLISHED.length - unknown);
     expect(rows.every((r) => r.legalBasis !== 'unknown')).toBe(true);
     expect(rows.map((r) => r.name)).toEqual([...rows.map((r) => r.name)].sort());
   });
@@ -232,7 +238,7 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
 
   it('包含未查證時，未查證場地照常出現', async () => {
     const rows = await repo.findVenues({ includeUnknownLegal: true });
-    expect(rows).toHaveLength(DEMO_VENUES.length);
+    expect(rows).toHaveLength(PUBLISHED.length);
   });
 
   it('距離排序（座標先四捨五入到小數 3 位）', async () => {
@@ -291,5 +297,66 @@ describe('Mock 與 DB 視圖語意一致', () => {
     expect(foundAfter.recruitmentStatus).toBe('closed');
     const recruiting = await after.findVenues({ recruitingOnly: true, includeUnknownLegal: true });
     expect(recruiting.some((v) => v.id === xitun.id)).toBe(false);
+  });
+});
+
+describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () => {
+  it('示意資料各有一筆暫停營業與已歇業，招商都附報名網址（測場地頁的提醒與按鈕）', () => {
+    expect(WURI_PAUSED).toBeDefined();
+    expect(QINGSHUI_CLOSED).toBeDefined();
+    for (const v of [WURI_PAUSED, QINGSHUI_CLOSED]) {
+      expect(v.recruitments.some((r) => r.applyUrl?.startsWith('https://'))).toBe(true);
+    }
+  });
+
+  it('getVenue：用 uuid 或 short_id 打得開，帶著狀態（收藏、舊連結要能看到「暫停營業」）', async () => {
+    expect((await repo.getVenue(WURI_PAUSED.id))?.status).toBe('temporarily_closed');
+    expect((await repo.getVenue(WURI_PAUSED.shortId))?.id).toBe(WURI_PAUSED.id);
+    expect((await repo.getVenue(QINGSHUI_CLOSED.id))?.status).toBe('permanently_closed');
+    expect((await repo.getVenue(PUBLISHED[0].id))?.status).toBe('published');
+  });
+
+  it('地圖、清單、計數、搜尋、附近、找攤位、最近攤費都不列（只算營業中）', async () => {
+    const closedIds = new Set([WURI_PAUSED.id, QINGSHUI_CLOSED.id]);
+    const none = (rows: { id: string }[]) => rows.every((r) => !closedIds.has(r.id));
+
+    expect(await repo.listByDistrict(WURI_PAUSED.districtCode)).toEqual([]);
+    expect(await repo.listByDistrict(QINGSHUI_CLOSED.districtCode)).toEqual([]);
+    const districts = await repo.countsByDistrict('66000');
+    expect(districts.map((d) => d.districtCode)).not.toContain(WURI_PAUSED.districtCode);
+    expect(districts.map((d) => d.districtCode)).not.toContain(QINGSHUI_CLOSED.districtCode);
+    expect(await repo.search('河濱假日市集')).toEqual([]);
+    expect(await repo.search('清水港區')).toEqual([]);
+    expect(none(await repo.nearby(WURI_PAUSED.lng, WURI_PAUSED.lat, 2000))).toBe(true);
+    expect(none(await repo.inBBox({ minLng: 119, minLat: 21, maxLng: 123, maxLat: 26 }))).toBe(true);
+    expect(none(await repo.findVenues({ includeUnknownLegal: true }, { limit: 50 }))).toBe(true);
+    const fees = await repo.recentFeePlans(50);
+    expect(fees.every((f) => !closedIds.has(f.venueId))).toBe(true);
+  });
+
+  it('venueStatuses：查得到的帶狀態、查不到的＝讀不到（已下架）、不是 uuid 的不查、大寫轉小寫', async () => {
+    const east = PUBLISHED[0];
+    const lookup = await repo.venueStatuses([
+      east.id,
+      WURI_PAUSED.id,
+      QINGSHUI_CLOSED.id.toUpperCase(),
+      UNKNOWN_ID,
+      'tc-e01',
+    ]);
+    expect([...lookup.checked].sort()).toEqual([east.id, WURI_PAUSED.id, QINGSHUI_CLOSED.id, UNKNOWN_ID].sort());
+    expect(lookup.statuses.get(east.id)).toBe('published');
+    expect(lookup.statuses.get(WURI_PAUSED.id)).toBe('temporarily_closed');
+    expect(lookup.statuses.get(QINGSHUI_CLOSED.id)).toBe('permanently_closed');
+    expect(lookup.statuses.has(UNKNOWN_ID)).toBe(false);
+    expect(lookup.failed).toBe(0);
+  });
+
+  it('venueStatuses：沒有收藏 → 空的結果；取消時丟出 AbortError', async () => {
+    expect(await repo.venueStatuses([])).toEqual({ checked: new Set(), statuses: new Map(), failed: 0 });
+    const slow = new MockVenueRepository({ latencyMs: 50 });
+    const ctrl = new AbortController();
+    const p = slow.venueStatuses([WURI_PAUSED.id], { signal: ctrl.signal });
+    ctrl.abort();
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

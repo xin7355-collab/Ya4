@@ -4,15 +4,16 @@
  * 新增攤位費（admin_add_fee_plan）、修改攤位費（admin_replace_fee_plan）、
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
  * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
- * 發佈／改回草稿（admin_set_venue_status）。
+ * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）
+ * 與刪除建錯的場地（admin_delete_venue）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）與發佈／改回草稿
- *   不自動重試
+ * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、發佈／改回草稿
+ *   與下架（含刪除）不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
@@ -31,6 +32,14 @@ import {
   type StaleFactsPage,
   type StaleFilter,
 } from '@/lib/adminStaleFacts';
+import {
+  parseDeletedVenue,
+  parseOperatingStatusResult,
+  type DeleteVenueRequest,
+  type DeletedVenue,
+  type OperatingStatusResult,
+  type SetOperatingStatusRequest,
+} from '@/lib/adminTakedown';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
 import {
   parseFixedVenueTypo,
@@ -345,6 +354,44 @@ export async function setVenueStatus(req: SetVenueStatusRequest): Promise<VenueS
     return unwrapRpc(req.status === 'published' ? '發佈場地' : '改回草稿', res);
   });
   return parseVenueStatusResult(data);
+}
+
+/**
+ * 下架：暫停營業／已歇業／恢復營業（APP_SPEC §4.10 第 5 項）。帶打開畫面時的版本號（被改過、連按兩次 → PT409）。
+ * 確認方式必選、官方公告附網址：伺服器依確認方式建來源、確認時間＝現在（場地頁寫得出「某天確認暫停營業」）。
+ * p_evidence_url 一定送（不是官方公告就送 null），與修改基本資料相同：參數組合固定，PostgREST 才找得到函式。
+ * 草稿、合法性未查證的恢復營業、已經是那個狀態 → 伺服器擋下（PT409，中文訊息）。
+ */
+export async function setVenueOperatingStatus(req: SetOperatingStatusRequest): Promise<OperatingStatusResult> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_set_venue_operating_status', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_status: req.status,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc(req.status === 'published' ? '恢復營業' : '下架', res);
+  });
+  return parseOperatingStatusResult(data);
+}
+
+/**
+ * 刪除建錯的場地（軟刪除＋原因；App 裡不能復原）。帶打開畫面時的版本號。
+ * 還有公開的下層場地或合併到它的場地 → 伺服器擋下（PT409，訊息有那個場地的名稱與代碼）。
+ */
+export async function deleteVenue(req: DeleteVenueRequest): Promise<DeletedVenue> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_delete_venue', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_reason: req.reason,
+    })) as RpcResponse;
+    return unwrapRpc('刪除場地', res);
+  });
+  return parseDeletedVenue(data);
 }
 
 /** 「仍正確」多筆：一筆一筆送，每筆結果都回傳（規則見 src/lib/confirmFacts.ts 的 runConfirmBatch） */

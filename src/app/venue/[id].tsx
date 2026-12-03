@@ -5,6 +5,9 @@
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
  * 導航／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
  * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url）。
+ *
+ * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：最上面橫幅＋標題列徽章、不標營業中／非營業時間、
+ * 招商最上面提醒，已歇業不顯示「前往報名頁面」（src/lib/venueStatus.ts）。
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -32,6 +35,8 @@ import { GoodsChips } from '@/components/venue/GoodsChips';
 import { LegalBadge } from '@/components/venue/LegalBadge';
 import { RecruitmentSection } from '@/components/venue/RecruitmentSection';
 import { SessionList } from '@/components/venue/SessionList';
+import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
+import { VenueClosureBanner } from '@/components/venue/VenueClosureBanner';
 import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
 import { CREDIBILITY, OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
@@ -39,6 +44,7 @@ import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { computeFreshness, credibilityLabel, formatDateTw, FRESHNESS_TEXT } from '@/lib/freshness';
 import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
+import { venueClosureNotice } from '@/lib/venueStatus';
 import { peekVenueSource, trackOutboundClick, trackReportOpened } from '@/services/analytics';
 import { useTrackVenueViewed } from '@/services/analytics/hooks';
 
@@ -105,7 +111,9 @@ export default function VenueScreen() {
   // 每營業日估算只用目前有效的時段（與 DB 估算相同）
   const today = toTaipeiClock(new Date()).date;
   const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
-  const openNow = isOpenNow(venue.sessions);
+  // 暫停營業、已歇業：照時段算出的「營業中」是錯的，不算
+  const closure = venueClosureNotice(venue.status);
+  const openNow = closure ? null : isOpenNow(venue.sessions);
 
   const reportError = () => {
     trackReportOpened(venue.id, 'venue_detail');
@@ -120,9 +128,12 @@ export default function VenueScreen() {
     <Screen>
       <Stack.Screen options={{ title: venue.name.replace('【示意】', '') }} />
 
+      {closure ? <VenueClosureBanner notice={closure} verifiedAt={venue.verifiedAt} /> : null}
+
       <View style={styles.hero}>
         <View style={styles.badges}>
           {venue.isDemo ? <DemoBadge /> : null}
+          {closure ? <VenueAvailabilityBadge availability={closure.status} /> : null}
           <Badge label={kind.label} icon={KindIcon} color={kind.solid} />
           {openNow === true ? <Badge label={OPEN_STATUS.open.label} color={OPEN_STATUS.open.solid} /> : null}
         </View>
@@ -169,7 +180,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="營業時段" />
-        <SessionList sessions={venue.sessions} />
+        <SessionList sessions={venue.sessions} showOpenStatus={!closure} />
       </Card>
 
       <Card>
@@ -179,7 +190,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="招商" />
-        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} />
+        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} closure={closure} />
       </Card>
 
       <Card>

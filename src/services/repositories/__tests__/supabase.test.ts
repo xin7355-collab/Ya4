@@ -29,7 +29,7 @@ function fakeClient(
       if (name === 'abortSignal') call.signal = args[0] as AbortSignal;
       return b;
     };
-    for (const m of ['select', 'eq', 'is', 'contains', 'order', 'not', 'limit', 'abortSignal', 'maybeSingle']) {
+    for (const m of ['select', 'eq', 'in', 'is', 'contains', 'order', 'not', 'limit', 'abortSignal', 'maybeSingle']) {
       b[m] = chain(m);
     }
     b.then = (onOk: (v: unknown) => unknown, onErr: (e: unknown) => unknown) => {
@@ -397,6 +397,119 @@ describe('SupabaseVenueRepository', () => {
     const f = fakeClient(() => Promise.resolve({ data: null, error: { message: 'permission denied' }, status: 401 }));
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
     await expect(repo.countsByCounty()).rejects.toMatchObject({ name: 'RepositoryError', status: 401 });
+  });
+});
+
+describe('SupabaseVenueRepository.venueStatuses（收藏清單批次查狀態）', () => {
+  /** n 個不同的 uuid（最後 12 碼是序號） */
+  const uuids = (n: number) =>
+    Array.from({ length: n }, (_, i) => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`);
+  /** 這一次查詢送出的 id（.in('id', [...])） */
+  const idsOf = (call: Call) => (call.chain.find(([m]) => m === 'in')?.[1][1] ?? []) as string[];
+  /** 依送出的 id 回一列一列的狀態（預設全部營業中） */
+  const echo = (status: (id: string) => string | null = () => 'published') => (call: Call) =>
+    ok(
+      idsOf(call)
+        .map((id) => ({ id, status: status(id) }))
+        .filter((r) => r.status !== null),
+    );
+  const fail = (message: string, code: string, status: number) =>
+    Promise.resolve({ data: null, error: { message, code }, status });
+
+  it('每批 50 個、一批一批送（不同時送出）、只查 v_venue_cards 的 id 與 status；不是 uuid 的不查', async () => {
+    const ids = uuids(120);
+    const { client, calls, maxInFlight } = fakeClient(echo());
+    const repo = new SupabaseVenueRepository(client, new RequestQueue(2));
+    const lookup = await repo.venueStatuses([...ids, 'tc-e01', ids[0]]);
+
+    expect(calls.map((c) => c.name)).toEqual(['v_venue_cards', 'v_venue_cards', 'v_venue_cards']);
+    expect(calls.map((c) => idsOf(c).length)).toEqual([50, 50, 20]);
+    expect(calls[0].chain[0]).toEqual(['select', ['id, status']]);
+    expect(maxInFlight()).toBe(1);
+    expect(lookup.checked.size).toBe(120);
+    expect(lookup.checked.has('tc-e01')).toBe(false);
+    expect(lookup.failed).toBe(0);
+    expect(lookup.statuses.get(ids[119])).toBe('published');
+  });
+
+  it('查到的帶狀態；同一批裡查不到的 id 仍算查過（＝公開讀不到，畫面標「已下架」）', async () => {
+    const [open, paused, closed, gone] = uuids(4);
+    const statusOf: Record<string, string> = { [open]: 'published', [paused]: 'temporarily_closed', [closed]: 'permanently_closed' };
+    const { client } = fakeClient(echo((id) => statusOf[id] ?? null));
+    const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses([open, paused, closed, gone]);
+    expect(lookup.statuses.get(open)).toBe('published');
+    expect(lookup.statuses.get(paused)).toBe('temporarily_closed');
+    expect(lookup.statuses.get(closed)).toBe('permanently_closed');
+    expect(lookup.checked.has(gone)).toBe(true);
+    expect(lookup.statuses.has(gone)).toBe(false);
+  });
+
+  it('某一批伺服器錯誤：那一批算沒讀到（不放進 checked、算進 failed），其他批照常', async () => {
+    const ids = uuids(120);
+    let n = 0;
+    const { client, calls } = fakeClient((call) => {
+      n += 1;
+      return n === 2 ? fail('boom', 'XX000', 500) : echo()(call);
+    });
+    const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses(ids);
+    expect(calls).toHaveLength(3);
+    expect(lookup.failed).toBe(50);
+    expect(lookup.checked.size).toBe(70);
+    expect(lookup.checked.has(ids[50])).toBe(false);
+    expect(lookup.checked.has(ids[100])).toBe(true);
+  });
+
+  it('斷線：後面幾批不再送（不要每批都等到逾時），全部算沒讀到', async () => {
+    const ids = uuids(120);
+    const { client, calls } = fakeClient(() => fail('TypeError: Network request failed', '', 0));
+    const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses(ids);
+    expect(calls).toHaveLength(1);
+    expect(lookup.failed).toBe(120);
+    expect(lookup.checked.size).toBe(0);
+  });
+
+  it('被限流（PT429）：後面幾批也不送（不加重限流），已讀到的保留', async () => {
+    const ids = uuids(120);
+    let n = 0;
+    const { client, calls } = fakeClient((call) => {
+      n += 1;
+      return n === 2 ? fail('too many requests', 'PT429', 429) : echo()(call);
+    });
+    const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses(ids);
+    expect(calls).toHaveLength(2);
+    expect(lookup.checked.size).toBe(50);
+    expect(lookup.failed).toBe(70);
+  });
+
+  it('不認得的狀態值不猜：那個 id 當成沒讀到；大寫 id 轉小寫對得上', async () => {
+    const [a, b] = uuids(2);
+    const { client } = fakeClient(() =>
+      ok([
+        { id: a.toUpperCase(), status: 'temporarily_closed' },
+        { id: b, status: 'closed_forever' },
+      ]),
+    );
+    const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses([a, b]);
+    expect(lookup.statuses.get(a)).toBe('temporarily_closed');
+    expect(lookup.checked.has(b)).toBe(false);
+    expect(lookup.failed).toBe(1);
+  });
+
+  it('沒有 uuid 就不送任何請求', async () => {
+    const { client, calls } = fakeClient(echo());
+    const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses(['tc-e01', '']);
+    expect(calls).toHaveLength(0);
+    expect(lookup).toEqual({ checked: new Set(), statuses: new Map(), failed: 0 });
+  });
+
+  it('呼叫端取消：丟出 AbortError（不是「沒讀到」）', async () => {
+    const ctrl = new AbortController();
+    const { client } = fakeClient(() => {
+      ctrl.abort();
+      return fail('AbortError: aborted', '', 0);
+    });
+    const p = new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses(uuids(3), { signal: ctrl.signal });
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
 

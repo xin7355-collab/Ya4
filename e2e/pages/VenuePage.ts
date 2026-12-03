@@ -16,6 +16,10 @@ export class VenuePage {
   readonly favoriteRetry: Locator;
   /** 寫入失敗的短暫訊息（role="alert"，APP_SPEC §4.7 原文） */
   readonly favoriteSaveFailed: Locator;
+  /** 營業中／非營業時間徽章（標題列與營業時段列）；暫停營業、已歇業的場地一個都不能有 */
+  readonly openStatusBadges: Locator;
+  /** 招商的「前往報名頁面」 */
+  readonly applyButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -30,6 +34,18 @@ export class VenuePage {
     this.favoriteLoadFailed = page.getByText('收藏暫時無法讀取，請稍後再試。', { exact: true });
     this.favoriteRetry = page.getByRole('button', { name: '重試讀取收藏', exact: true });
     this.favoriteSaveFailed = page.getByRole('alert').filter({ hasText: '收藏沒有存成功，請再試一次' });
+    this.openStatusBadges = page.getByText(/^(營業中|非營業時間)$/);
+    this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
+  }
+
+  /** 暫停營業／已歇業橫幅（整塊是一個無障礙元素，名稱「暫停營業：這個場地…」） */
+  closureBanner(label: '暫停營業' | '已歇業'): Locator {
+    return this.page.getByLabel(new RegExp(`^${label}：`));
+  }
+
+  /** 標題列的營業狀態徽章（無障礙名稱「營業狀態：暫停營業」） */
+  availabilityBadge(label: '暫停營業' | '已歇業'): Locator {
+    return this.page.getByLabel(`營業狀態：${label}`, { exact: true });
   }
 
   async goto(id: string) {

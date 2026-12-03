@@ -48,7 +48,8 @@ export const VENUE_STATUS_LABELS: Readonly<Record<VenueStatus, string>> = {
   draft: '草稿',
   published: '已發佈',
   temporarily_closed: '暫停營業',
-  permanently_closed: '已結束營業',
+  // 與公開場地頁、收藏清單、伺服器訊息（admin_set_venue_operating_status）同一個說法
+  permanently_closed: '已歇業',
   merged: '已合併',
 };
 

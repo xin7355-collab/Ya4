@@ -142,6 +142,40 @@ describe('adminErrorInfo', () => {
     }
   });
 
+  it('網路錯誤：下架說明再按一次會看到的伺服器訊息（字要對得上，migration 20261203000012）', () => {
+    const status = adminErrorInfo(pg(0, null), 'set_operating_status');
+    expect(status).toEqual({ message: ADMIN_ERROR_MESSAGES.networkSetOperatingStatus, signOut: false });
+    const del = adminErrorInfo(pg(0, null), 'delete_venue');
+    expect(del).toEqual({ message: ADMIN_ERROR_MESSAGES.networkDeleteVenue, signOut: false });
+    expect(del.message).toContain('「刪除這個場地」');
+    // 改好之後再送一次：版本號變了（PT409）；刪好之後再送一次：找不到（PT404）
+    const stale = '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改';
+    const gone = '找不到這個場地（可能已經刪除或合併）';
+    expect(stale).toContain('被改過了');
+    expect(status.message).toContain('被改過了');
+    expect(gone).toContain('找不到這個場地');
+    expect(del.message).toContain('找不到這個場地');
+    // 伺服器擋下的理由直接顯示（裡面有下一步、下層場地的名稱與代碼）
+    for (const [action, code, msg] of [
+      ['set_operating_status', 'PT409', stale],
+      ['set_operating_status', 'PT409', '這個場地已經是「暫停營業」了'],
+      [
+        'set_operating_status',
+        'PT409',
+        '合法性還沒查證的場地不能恢復營業（恢復後會出現在地圖與搜尋）；請先在「修改基本資料」選合法性依據',
+      ],
+      ['delete_venue', 'PT400', '請寫刪除原因（例：重複建立、資料建錯）'],
+      ['delete_venue', 'PT404', gone],
+      [
+        'delete_venue',
+        'PT409',
+        '還有公開的場地「第五市場夜市」（代碼 TC0002）屬於這個場地；請先把它改回草稿或刪除，再刪除這個場地',
+      ],
+    ] as const) {
+      expect(adminErrorInfo(pg(Number(code.slice(2)), code, msg), action)).toEqual({ message: msg, signOut: false });
+    }
+  });
+
   it('網路錯誤：「仍正確」說明剛才那一筆可能已經確認好了（看確認日期是不是今天）', () => {
     const info = adminErrorInfo(pg(0, null), 'confirm');
     expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkConfirm, signOut: false });

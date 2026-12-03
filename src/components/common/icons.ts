@@ -22,12 +22,16 @@ export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right
 export { default as CircleAlert } from 'lucide-react-native/icons/circle-exclamation-point';
 export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
 export { default as CircleHelp } from 'lucide-react-native/icons/circle-question-mark';
+// 暫停營業（場地頁橫幅、徽章、收藏清單）
+export { default as CirclePause } from 'lucide-react-native/icons/circle-pause';
 export { default as CirclePlus } from 'lucide-react-native/icons/circle-plus';
 export { default as ClipboardList } from 'lucide-react-native/icons/clipboard-list';
 export { default as Clock } from 'lucide-react-native/icons/clock';
 export { default as Compass } from 'lucide-react-native/icons/compass';
 export { default as Construction } from 'lucide-react-native/icons/construction';
 export { default as Database } from 'lucide-react-native/icons/database';
+// 已歇業（場地頁橫幅、徽章、收藏清單）
+export { default as DoorClosed } from 'lucide-react-native/icons/door-closed';
 // 水電（DESIGN §4.1）：有水 Droplets、無水 DropletOff（lucide 沒有 droplets-off，用單滴的 off 版）
 export { default as DropletOff } from 'lucide-react-native/icons/droplet-off';
 export { default as Droplets } from 'lucide-react-native/icons/droplets';
