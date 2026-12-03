@@ -177,8 +177,18 @@ export function recurrenceFromPayload(raw: unknown): Recurrence | null {
   }
 }
 
-export function validateNewSession(venueId: string, form: NewSessionForm): NewSessionValidation {
-  const errors: Partial<Record<NewSessionField, string>> = {};
+/** 時段內容的欄位（類型、營業日、時間、備註）；確認方式另外檢查（結束營業只要確認方式） */
+export type SessionContentField = 'sessionType' | 'days' | 'opensAt' | 'closesAt' | 'note';
+
+export type SessionContentCheck =
+  | { ok: true; session: AddSessionRequest['session']; closesNextDay: boolean }
+  | { ok: false; errors: Partial<Record<SessionContentField, string>> };
+
+/** 時段內容 → 送出格式（「新增營業時段」與「修改這個時段」共用，兩邊不會一邊收、一邊擋） */
+export function checkSessionContent(
+  form: Pick<NewSessionForm, 'sessionType' | 'dayMode' | 'weekdays' | 'lunarDays' | 'irregularNote' | 'opensAt' | 'closesAt' | 'note'>,
+): SessionContentCheck {
+  const errors: Partial<Record<SessionContentField, string>> = {};
 
   if (!form.sessionType) errors.sessionType = '請選時段類型。';
   const recurrence = buildRecurrence(form);
@@ -196,31 +206,51 @@ export function validateNewSession(venueId: string, form: NewSessionForm): NewSe
   const note = form.note.trim();
   if (charCount(note) > SESSION_LIMITS.note) errors.note = `備註最多 ${SESSION_LIMITS.note} 個字。`;
 
-  if (!form.method) errors.method = '請選這筆資料是怎麼確認的。';
-  else if (form.method === 'official_notice') {
-    const urlError = evidenceUrlError(form.evidenceUrl);
-    if (urlError) errors.evidenceUrl = urlError;
-  }
-
-  if (Object.keys(errors).length > 0 || !form.sessionType || !recurrence.ok || !opens.ok || !closes.ok || !form.method) {
+  if (Object.keys(errors).length > 0 || !form.sessionType || !recurrence.ok || !opens.ok || !closes.ok) {
     return { ok: false, errors };
   }
   return {
     ok: true,
     closesNextDay: closesNextDayOf(opens.value, closes.value),
-    request: {
-      venueId,
-      session: {
-        session_type: form.sessionType,
-        recurrence: recurrence.value,
-        opens_at: opens.value,
-        closes_at: closes.value,
-        note: note || null,
-      },
-      method: form.method,
-      // 只有官方公告送網址：切換確認方式後藏起來的欄位不會被偷偷送出
-      evidenceUrl: form.method === 'official_notice' ? form.evidenceUrl.trim() : null,
+    session: {
+      session_type: form.sessionType,
+      recurrence: recurrence.value,
+      opens_at: opens.value,
+      closes_at: closes.value,
+      note: note || null,
     },
+  };
+}
+
+export type ConfirmMethodCheck =
+  | { ok: true; method: ConfirmMethod; evidenceUrl: string | null }
+  | { ok: false; errors: Partial<Record<'method' | 'evidenceUrl', string>> };
+
+/** 確認方式與公告網址（新增、修改、結束營業共用） */
+export function checkConfirmMethod(form: Pick<NewSessionForm, 'method' | 'evidenceUrl'>): ConfirmMethodCheck {
+  if (!form.method) return { ok: false, errors: { method: '請選這筆資料是怎麼確認的。' } };
+  if (form.method === 'official_notice') {
+    const urlError = evidenceUrlError(form.evidenceUrl);
+    if (urlError) return { ok: false, errors: { evidenceUrl: urlError } };
+  }
+  return {
+    ok: true,
+    method: form.method,
+    // 只有官方公告送網址：切換確認方式後藏起來的欄位不會被偷偷送出
+    evidenceUrl: form.method === 'official_notice' ? form.evidenceUrl.trim() : null,
+  };
+}
+
+export function validateNewSession(venueId: string, form: NewSessionForm): NewSessionValidation {
+  const content = checkSessionContent(form);
+  const confirm = checkConfirmMethod(form);
+  if (!content.ok || !confirm.ok) {
+    return { ok: false, errors: { ...(content.ok ? {} : content.errors), ...(confirm.ok ? {} : confirm.errors) } };
+  }
+  return {
+    ok: true,
+    closesNextDay: content.closesNextDay,
+    request: { venueId, session: content.session, method: confirm.method, evidenceUrl: confirm.evidenceUrl },
   };
 }
 

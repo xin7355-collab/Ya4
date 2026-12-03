@@ -40,6 +40,17 @@ export function addDays(date: string, days: number): string {
   return `${t.getUTCFullYear()}-${String(t.getUTCMonth() + 1).padStart(2, '0')}-${String(t.getUTCDate()).padStart(2, '0')}`;
 }
 
+/** 'YYYY-MM-DD' 的下個月 1 日（12 月跨年） */
+export function firstOfNextMonth(date: string): string {
+  const { y, m } = parseDateOnly(date);
+  return m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
+}
+
+/** 'YYYY-MM-DD' 那個月的最後一天（大小月、閏年 2 月由下個月 1 日減一天算出） */
+export function lastOfMonth(date: string): string {
+  return addDays(firstOfNextMonth(date), -1);
+}
+
 /** 'YYYY-MM-DD' 的 ISO 星期（1＝週一…7＝週日） */
 export function weekdayOfDate(date: string): IsoWeekday {
   const { y, m, d } = parseDateOnly(date);
@@ -77,6 +88,19 @@ export function formatDateRange(from: string | null, untilExclusive: string | nu
   if (from) return `${formatDate(from)} 起`;
   if (last) return `至 ${formatDate(last)}`;
   return null;
+}
+
+/** 日期區間 [from, until)（與 SQL daterange 相同：until 不含）；null＝沒有開始日／沒有結束日 */
+export interface Period {
+  from: string | null;
+  until: string | null;
+}
+
+/** 兩段期間是否重疊（與 SQL 的 daterange && 相同：結束日不含，所以「接著」不算重疊） */
+export function periodsOverlap(a: Period, b: Period): boolean {
+  const aBeforeBEnds = a.from === null || b.until === null || a.from < b.until;
+  const bBeforeAEnds = b.from === null || a.until === null || b.from < a.until;
+  return aBeforeBEnds && bBeforeAEnds;
 }
 
 export interface TaipeiDateTime {

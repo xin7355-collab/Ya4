@@ -9,7 +9,8 @@
  * - 新增場地遇到網路錯誤時，請求可能已經送到伺服器：說明再按一次若出現「已經有同名的場地」代表其實成功了
  *   （同區同名由資料庫擋下，重送不會建出兩筆）。新增營業時段同理（同一場地一樣的時段由資料庫擋下），
  *   新增攤位費也是（同一場地同名、同品項範圍的現行方案由資料庫擋下）；新增招商也是（同一場地內容完全相同的
- *   招商由資料庫擋下）。更新招商靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」，回管理頁看最新內容。
+ *   招商由資料庫擋下）。更新招商、修改時段與攤位費靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」
+ *   （更正過的原本那一筆已刪掉，則是「找不到」），回管理頁看最新內容。
  *   「仍正確」也靠版本號：剛才其實已經確認好的話，重新整理後確認日期會是今天，不用再確認。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
@@ -36,6 +37,7 @@ export type AdminAction =
   | 'load'
   | 'create'
   | 'add_session'
+  | 'replace_session'
   | 'add_fee'
   | 'replace_fee'
   | 'add_recruitment'
@@ -55,6 +57,8 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「建立場地」。如果出現「已經有同名的場地」，代表剛才其實已經建立成功了。',
   networkAddSession:
     '連不上伺服器，請檢查網路後再按一次「新增時段」。如果出現「已經有一樣的時段」，代表剛才其實已經新增成功了。',
+  networkReplaceSession:
+    '連不上伺服器，請檢查網路後再按一次。如果出現「被改過了」或「找不到這個營業時段」，可能是剛才其實已經改好了：請回場地管理頁看最新內容。',
   networkAddFee:
     '連不上伺服器，請檢查網路後再按一次「新增攤位費」。如果出現「已經有…的現行方案」，代表剛才其實已經新增成功了。',
   networkReplaceFee:
@@ -76,6 +80,7 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   load: ADMIN_ERROR_MESSAGES.networkLoad,
   create: ADMIN_ERROR_MESSAGES.networkCreate,
   add_session: ADMIN_ERROR_MESSAGES.networkAddSession,
+  replace_session: ADMIN_ERROR_MESSAGES.networkReplaceSession,
   add_fee: ADMIN_ERROR_MESSAGES.networkAddFee,
   replace_fee: ADMIN_ERROR_MESSAGES.networkReplaceFee,
   add_recruitment: ADMIN_ERROR_MESSAGES.networkAddRecruitment,

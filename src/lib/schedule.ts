@@ -4,6 +4,7 @@
  * 時區：台灣（Asia/Taipei）自 1979 年起無日光節約時間，固定 UTC+8。
  * 這裡直接以 UTC+8 換算，不依賴執行環境的 Intl 時區資料（Hermes/Jest 結果一致）。
  */
+import { addDays, formatDate } from '@/lib/datetime';
 import type { IsoWeekday, Recurrence, VenueSession } from '@/types/domain';
 
 export const TAIPEI_OFFSET_MINUTES = 8 * 60;
@@ -203,6 +204,44 @@ function isWithinValidity(session: Pick<VenueSession, 'validFrom' | 'validUntil'
 function previousDate(date: string): string {
   const t = Date.parse(`${date}T00:00:00Z`) - 24 * 60 * 60 * 1000;
   return new Date(t).toISOString().slice(0, 10);
+}
+
+/** 公開頁面的一個營業時段＋它的期間說明 */
+export interface PublicSession<T> {
+  session: T;
+  /** 還沒開始（「從某天起改」的新時段）：不判斷營業中／休息中，標「自 2027/01/01 起」 */
+  upcoming: boolean;
+  /** 「自 2027/01/01 起」「到 2026/12/31 為止」；目前有效、又沒有結束日是 null */
+  periodText: string | null;
+}
+
+/**
+ * 公開頁面（場地頁、地圖摘要卡）要列的營業時段：只列目前有效與未來才開始的，與伺服器地圖、搜尋的時段分類同一條線
+ * （結束日在今天之後；結束日不含）。已結束的時段（改時間後留下的舊時段、不開了的時段）留在資料庫當紀錄、不列出：
+ * 攤販同時看到新舊兩種時間，會以為兩種都有。
+ * - 順序：目前有效的在前（保持原本順序：repository 依開始時間），未來才開始的在後、依開始日由近到遠。
+ * - 期間：未來才開始「自 2027/01/01 起」；目前有效、有結束日「到 2026/12/31 為止」（結束日不含，寫前一天）；
+ *   目前有效、沒有結束日不寫（開始日已經過了，寫出來沒有幫助）。
+ * - 「今天」用台灣日期（呼叫端傳入，toTaipeiClock）。最後一晚跨過半夜的時段，過了 0 點就不列（與伺服器同一條線）。
+ */
+export function publicSessions<T extends Pick<VenueSession, 'validFrom' | 'validUntil'>>(
+  sessions: readonly T[],
+  today: string,
+): PublicSession<T>[] {
+  const current: PublicSession<T>[] = [];
+  const upcoming: { from: string; item: PublicSession<T> }[] = [];
+  for (const s of sessions) {
+    if (s.validUntil !== null && s.validUntil <= today) continue;
+    if (s.validFrom !== null && s.validFrom > today) {
+      upcoming.push({ from: s.validFrom, item: { session: s, upcoming: true, periodText: `自 ${formatDate(s.validFrom)} 起` } });
+    } else {
+      const periodText = s.validUntil !== null ? `到 ${formatDate(addDays(s.validUntil, -1))} 為止` : null;
+      current.push({ session: s, upcoming: false, periodText });
+    }
+  }
+  // sort 是穩定排序：同一天開始的保持原本順序
+  upcoming.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
+  return [...current, ...upcoming.map((u) => u.item)];
 }
 
 /**

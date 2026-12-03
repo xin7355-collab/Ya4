@@ -18,7 +18,15 @@
 import type { ConfirmMethod } from '@/lib/adminVenue';
 import { isPeriodEnded } from '@/lib/adminVenueList';
 import { parseDateInput } from '@/lib/dateInput';
-import { addDays, formatDate, formatDateRange, taipeiToday } from '@/lib/datetime';
+import {
+  addDays,
+  firstOfNextMonth,
+  formatDate,
+  formatDateRange,
+  periodsOverlap,
+  taipeiToday,
+  type Period,
+} from '@/lib/datetime';
 import { FEE_COMPONENT_LABEL, GOODS_SCOPE_LABEL } from '@/lib/fee';
 import {
   FEE_PLAN_LIMITS,
@@ -145,19 +153,6 @@ export function feePlanToForm(plan: StallFeePlan): NewFeePlanForm {
   };
 }
 
-/** [from, until)；null＝沒有開始日／沒有結束日 */
-export interface Period {
-  from: string | null;
-  until: string | null;
-}
-
-/** 兩段期間是否重疊（與 SQL 的 daterange && 相同：結束日不含，所以「接著」不算重疊） */
-export function periodsOverlap(a: Period, b: Period): boolean {
-  const aBeforeBEnds = a.from === null || b.until === null || a.from < b.until;
-  const bBeforeAEnds = b.from === null || a.until === null || b.from < a.until;
-  return aBeforeBEnds && bBeforeAEnds;
-}
-
 /** 原本方案照表單規則整理後的內容（比較「有沒有改」用）；原本的內容在現在的規則下不合格就是 null */
 function originalPayload(original: StallFeePlan, now: Date): AddFeePlanRequest['plan'] | null {
   const r = validateNewFeePlan(original.venueId, { ...feePlanToForm(original), method: 'onsite' }, { now });
@@ -264,12 +259,9 @@ export function effectiveDateShortcuts(
   now: Date = new Date(),
 ): { label: string; value: string }[] {
   const today = taipeiToday(now);
-  const y = Number(today.slice(0, 4));
-  const m = Number(today.slice(5, 7));
-  const nextMonth = m === 12 ? `${y + 1}-01-01` : `${y}-${String(m + 1).padStart(2, '0')}-01`;
   return [
     { label: '今天', value: today },
-    { label: '下個月 1 日', value: nextMonth },
+    { label: '下個月 1 日', value: firstOfNextMonth(today) },
   ].filter(
     (s) => (plan.validFrom === null || s.value > plan.validFrom) && (plan.validUntil === null || s.value < plan.validUntil),
   );

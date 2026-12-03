@@ -1,6 +1,7 @@
 /**
  * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）、新增場地（admin_create_venue）、
- * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、新增攤位費（admin_add_fee_plan）、
+ * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、修改／結束營業時段（admin_replace_session）、
+ * 新增攤位費（admin_add_fee_plan）、修改攤位費（admin_replace_fee_plan）、
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
  * 待更新清單（admin_stale_facts）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
@@ -9,8 +10,8 @@
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費、招商、更新招商與「仍正確」不自動重試（不是冪等操作；重送靠資料庫的重複檢查與
- *   版本號擋下，見 adminError.ts）
+ * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商與「仍正確」不自動重試（不是冪等操作；重送靠資料庫的
+ *   重複檢查與版本號擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
@@ -42,6 +43,7 @@ import { parseReplacedFeePlan, type ReplaceFeePlanRequest, type ReplacedFeePlan 
 import { parseSavedRecruitment, type SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import { QueueAbortError, requestQueue } from '@/lib/requestQueue';
 import { parseAddedSession, type AddSessionRequest, type AddedSession } from '@/lib/sessionInput';
+import { parseReplacedSession, type ReplaceSessionRequest, type ReplacedSession } from '@/lib/sessionReplace';
 import { getSupabase } from '@/services/supabase/client';
 import type { Recruitment } from '@/types/domain';
 
@@ -169,6 +171,29 @@ export async function addSession(req: AddSessionRequest): Promise<AddedSession> 
     return unwrapRpc('新增營業時段', res);
   });
   return parseAddedSession(data);
+}
+
+/**
+ * 修改／結束營業時段（從某天起改、更正、結束營業）：同一個交易內關閉、刪掉或結束原本的時段，並建立新時段。
+ * 帶打開表單時讀到的版本號：別人（或剛才網路斷線前送出的同一筆）先改過就擋下（PT409），已經更正過（原本的時段已刪掉）
+ * 是 PT404；兩種都不會重複建立。結束營業一定要明確送 p_session: null（伺服器規定結束不能帶內容；
+ * 少送這個參數，PostgREST 會找不到這個函式，PGRST202）。
+ */
+export async function replaceSession(req: ReplaceSessionRequest): Promise<ReplacedSession> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_replace_session', {
+      p_session_id: req.sessionId,
+      p_version: req.version,
+      p_mode: req.mode,
+      p_effective_from: req.effectiveFrom,
+      p_session: req.session,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc(req.mode === 'end' ? '結束營業時段' : '修改營業時段', res);
+  });
+  return parseReplacedSession(data);
 }
 
 /** 新增攤位費：同一個交易內建立來源、方案與費用項目（依送出的順序） */

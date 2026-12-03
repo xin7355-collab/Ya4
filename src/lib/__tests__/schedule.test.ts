@@ -9,6 +9,7 @@ import {
   isSessionValidOn,
   normalizeTime,
   operatingDaysPerMonth,
+  publicSessions,
   toTaipeiClock,
 } from '@/lib/schedule';
 import type { VenueSession } from '@/types/domain';
@@ -147,5 +148,59 @@ describe('operatingDaysPerMonth（與 DB venue_operating_days_per_month 相同�
     expect(isSessionValidOn({ validFrom: '2026-01-01', validUntil: '2026-12-01' }, '2026-11-30')).toBe(true);
     expect(isSessionValidOn({ validFrom: '2026-01-01', validUntil: '2026-12-01' }, '2026-12-01')).toBe(false);
     expect(isSessionValidOn({ validFrom: null, validUntil: null }, '2030-01-01')).toBe(true);
+  });
+});
+
+describe('publicSessions（公開頁面只列目前有效與未來才開始的時段）', () => {
+  const TODAY = '2026-12-03';
+
+  it('已結束的不列（結束日不含：今天結束＝昨天是最後一天）', () => {
+    const list = publicSessions(
+      [
+        session({ id: 'ended', validUntil: '2026-12-03' }),
+        session({ id: 'long-ago', validFrom: '2025-01-01', validUntil: '2025-06-01' }),
+        session({ id: 'open' }),
+      ],
+      TODAY,
+    );
+    expect(list.map((x) => x.session.id)).toEqual(['open']);
+  });
+
+  it('目前有效：有結束日寫「到…為止」（寫最後一天），沒有結束日不寫', () => {
+    const list = publicSessions(
+      [
+        session({ id: 'ending', validFrom: '2026-06-01', validUntil: '2027-01-01' }),
+        session({ id: 'started', validFrom: '2026-12-03' }),
+        session({ id: 'last-day-today', validUntil: '2026-12-04' }),
+      ],
+      TODAY,
+    );
+    expect(list.map((x) => [x.session.id, x.upcoming, x.periodText])).toEqual([
+      ['ending', false, '到 2026/12/31 為止'],
+      ['started', false, null],
+      ['last-day-today', false, '到 2026/12/03 為止'],
+    ]);
+  });
+
+  it('未來才開始：排在目前有效的後面、依開始日由近到遠，寫「自…起」', () => {
+    const list = publicSessions(
+      [
+        session({ id: 'later', validFrom: '2027-03-01' }),
+        session({ id: 'now-a' }),
+        session({ id: 'sooner', validFrom: '2027-01-01', validUntil: '2027-03-01' }),
+        session({ id: 'now-b', validUntil: '2027-01-01' }),
+      ],
+      TODAY,
+    );
+    expect(list.map((x) => [x.session.id, x.upcoming, x.periodText])).toEqual([
+      ['now-a', false, null],
+      ['now-b', false, '到 2026/12/31 為止'],
+      ['sooner', true, '自 2027/01/01 起'],
+      ['later', true, '自 2027/03/01 起'],
+    ]);
+  });
+
+  it('明天才開始也算未來', () => {
+    expect(publicSessions([session({ validFrom: '2026-12-04' })], TODAY)[0]?.upcoming).toBe(true);
   });
 });

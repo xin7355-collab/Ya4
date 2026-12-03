@@ -1,7 +1,8 @@
 /**
  * 管理模式「場地管理頁」（路由 /manage/[id]；只在 iOS／Android，網頁版 VenueManageScreen.tsx 導回首頁，ADR-0003）。
  * 一個場地的資料完整度（營業時段／攤位費／招商）與「確認資料仍正確」、營業時段、攤位費與招商清單、
- * 「新增營業時段」「新增攤位費」「新增招商資訊」與每筆招商的「更新這筆」。
+ * 「新增營業時段」「新增攤位費」「新增招商資訊」、每個時段的「修改／結束這個時段」、每個方案的「修改這個方案」
+ * 與每筆招商的「更新這筆」。
  * 資料用公開場地頁同一個 getVenue（管理員透過 RLS 也讀得到草稿），快取放在管理模式的 key 底下：
  * 登出時清掉、不寫進手機的離線快取。
  */
@@ -74,6 +75,7 @@ function VenueManageContent() {
         venue={v}
         now={new Date()}
         onAddSession={() => router.push({ pathname: '/manage/[id]/new-session', params: { id: v.id } })}
+        onEditSession={(sid) => router.push({ pathname: '/manage/[id]/edit-session', params: { id: v.id, sid } })}
         onAddFee={() => router.push({ pathname: '/manage/[id]/new-fee', params: { id: v.id } })}
         onEditFee={(pid) => router.push({ pathname: '/manage/[id]/edit-fee', params: { id: v.id, pid } })}
         onAddRecruitment={() => router.push({ pathname: '/manage/[id]/recruitment', params: { id: v.id } })}

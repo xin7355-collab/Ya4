@@ -1,6 +1,6 @@
 /**
- * 場地管理頁的內容：基本資料、上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增）、
- * 攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、每筆可「更新這筆」）。
+ * 場地管理頁的內容：基本資料、上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與還沒開始的時段可
+ * 「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、每筆可「更新這筆」）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  * 「確認資料仍正確」放在資料完整度卡片：要更新的時候，下一步就在狀態旁邊（一通電話問完，一次勾選多筆）。
  */
@@ -34,6 +34,8 @@ interface Props {
   venue: VenueDetail;
   now: Date;
   onAddSession: () => void;
+  /** 「修改／結束這個時段」（從某天起改、更正或結束營業） */
+  onEditSession: (sessionId: string) => void;
   onAddFee: () => void;
   /** 「修改這個方案」（改價或更正） */
   onEditFee: (planId: string) => void;
@@ -48,6 +50,7 @@ export function VenueManageView({
   venue,
   now,
   onAddSession,
+  onEditSession,
   onAddFee,
   onEditFee,
   onAddRecruitment,
@@ -116,8 +119,11 @@ export function VenueManageView({
       <Card>
         <View style={styles.box}>
           <SectionHeader title="營業時段" subtitle={`${venue.sessions.length} 個`} />
-          <ManagedSessionList sessions={venue.sessions} now={now} />
+          <ManagedSessionList sessions={venue.sessions} now={now} onEdit={onEditSession} />
           <Button label="新增營業時段" icon={CirclePlus} onPress={onAddSession} />
+          <AppText variant="caption" color="textSecondary">
+            時間改了、填錯了或不開了，按那個時段的「修改／結束這個時段」；另一個時段（例：同一個地方傍晚也有開）才用「新增營業時段」。
+          </AppText>
         </View>
       </Card>
 

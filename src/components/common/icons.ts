@@ -14,6 +14,8 @@ export { default as BookmarkCheck } from 'lucide-react-native/icons/bookmark-che
 export { default as Building2 } from 'lucide-react-native/icons/building-complex';
 export { default as CalendarClock } from 'lucide-react-native/icons/calendar-clock';
 export { default as CalendarDays } from 'lucide-react-native/icons/calendar-days';
+// 結束營業時段（「結束這個時段」按鈕）
+export { default as CalendarX } from 'lucide-react-native/icons/calendar-x';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';

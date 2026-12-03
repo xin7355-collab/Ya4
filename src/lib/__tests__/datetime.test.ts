@@ -3,12 +3,14 @@ import { describe, expect, it } from '@jest/globals';
 import {
   addDays,
   diffDays,
+  firstOfNextMonth,
   formatDate,
   formatDateRange,
   formatDeadline,
   formatShortDate,
   formatTaipeiDateTime,
   isDateOnly,
+  lastOfMonth,
   taipeiDaysUntil,
   taipeiToday,
   toTaipei,
@@ -91,5 +93,20 @@ describe('報名截止文字', () => {
     expect(formatDeadline('2027-01-05T12:00:00+08:00', new Date('2026-12-20T04:00:00Z'))).toBe(
       '2027/01/05（二）12:00 截止，還剩 16 天',
     );
+  });
+});
+
+// periodsOverlap 的測試在 feeReplace.test.ts（最早為攤位費寫的）
+
+describe('firstOfNextMonth／lastOfMonth（字串運算）', () => {
+  it.each([
+    ['2026-12-03', '2027-01-01', '2026-12-31'],
+    ['2026-01-31', '2026-02-01', '2026-01-31'],
+    ['2026-02-10', '2026-03-01', '2026-02-28'],
+    ['2028-02-10', '2028-03-01', '2028-02-29'],
+    ['2026-04-30', '2026-05-01', '2026-04-30'],
+  ])('%s → 下個月 1 日 %s、月底 %s', (date, next, last) => {
+    expect(firstOfNextMonth(date)).toBe(next);
+    expect(lastOfMonth(date)).toBe(last);
   });
 });

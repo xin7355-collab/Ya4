@@ -22,7 +22,7 @@ import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { taipeiToday } from '@/lib/datetime';
 import { cardFeeDisplay } from '@/lib/fee';
-import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
+import { formatRecurrence, formatTimeRange, publicSessions } from '@/lib/schedule';
 import type { FoundVenue } from '@/types/domain';
 
 import { MapBottomCard } from './MapBottomCard';
@@ -37,9 +37,9 @@ interface VenueSummaryCardProps {
 
 function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<typeof useVenue> }) {
   const { isDark } = useAppTheme();
-  const today = taipeiToday();
-  // 與 v_venue_cards.session_types 相同：只列尚未結束的時段（上界不含）
-  const sessions = (detail.data?.sessions ?? []).filter((s) => !s.validUntil || s.validUntil > today);
+  // 與 v_venue_cards.session_types、場地頁相同：只列尚未結束的時段（上界不含）；未來才開始、或之後要結束的寫出期間，
+  // 改時間的前後兩段才分得出來
+  const sessions = publicSessions(detail.data?.sessions ?? [], taipeiToday());
 
   if (detail.isPending) {
     return (
@@ -79,10 +79,11 @@ function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<
   }
   return (
     <View style={styles.sessions}>
-      {sessions.map((s) => {
+      {sessions.map(({ session: s, periodText }) => {
         const meta = SESSION_TYPES[s.sessionType];
         const Icon = meta.icon;
-        const when = `${formatRecurrence(s.recurrence)}・${formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}`;
+        const time = `${formatRecurrence(s.recurrence)}・${formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}`;
+        const when = periodText ? `${time}（${periodText}）` : time;
         return (
           <View key={s.id} style={styles.sessionRow} accessible accessibilityLabel={`${meta.label}，${when}`}>
             <Icon size={18} color={isDark ? meta.accentDark : meta.accent} />

@@ -25,7 +25,7 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 1734 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 1822 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 148 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
@@ -33,7 +33,7 @@
 | `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1484 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 313 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 322 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -101,6 +101,9 @@ web JS 合計 3614088 bytes（比上次 3612345 多 1743 bytes；修改畫面不
 web JS 合計 3614699 bytes（比上次 3614088 多 611 bytes；待更新清單畫面不進網頁版，網頁版打包裡找不到 `admin_stale_facts` 與「待更新清單」），用到預算約 91%；`web.jsBytes.max` 不調整。
 
 2026-12-03 調嚴（「修改／結束營業時段」RPC；資料庫先行，App 部分部署後再推）：SQL 測試檔 27 個（新增 `91_admin_replace_session.sql`，加入必要 SQL 測試清單）、SQL `assert` 1484 行（`89` 裡 `admin_add_session` 的斷言一行都沒改、原樣通過：時段檢查抽成共用函式後行為不變）；Jest、ESLint 底線等 App 部分推送時再調。
+
+2026-12-03 調嚴（同上，App 部分在正式資料庫套用 migration 後推送）：Jest 1822 個測試（56 個檔案，全部通過、0 跳過；新增 `sessionReplace`、`adminSessions` 兩個檔案，公開頁的時段篩選 `publicSessions`、`firstOfNextMonth`／`lastOfMonth`、`adminApi`、`adminError`、`webAdminGuard` 的測試加在原檔案；`periodsOverlap` 搬到 `datetime.ts`，測試留在 `feeReplace.test.ts`——floor-guard 逐檔計算斷言，搬檔會被當成刪除，不為搬家開例外）、對比度 148 個案例（不變）、ESLint 檢查 322 個檔案（多 9 個：修改畫面與它的網頁版、路由檔、`ReplaceSessionModeCard`、`SessionContentCards`、`sessionReplace`、`adminSessions` 與兩個測試檔）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0。
+web JS 合計 3617263 bytes（比上次 3614699 多 2564 bytes；修改畫面不進網頁版，網頁版打包裡找不到 `admin_replace_session`；增加的是公開場地頁只列現行與未來時段的程式），用到預算約 91%；`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

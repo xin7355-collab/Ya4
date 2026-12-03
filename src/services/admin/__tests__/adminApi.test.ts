@@ -14,6 +14,7 @@ import { ReplacedFeePlanFormatError, type ReplaceFeePlanRequest } from '@/lib/fe
 import { SavedRecruitmentFormatError, type SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import { QueueAbortError } from '@/lib/requestQueue';
 import { AddedSessionFormatError, type AddSessionRequest } from '@/lib/sessionInput';
+import { ReplacedSessionFormatError, type ReplaceSessionRequest } from '@/lib/sessionReplace';
 import {
   TAICHUNG_COUNTY_CODE,
   addFeePlan,
@@ -25,6 +26,7 @@ import {
   listStaleFacts,
   listVenues,
   replaceFeePlan,
+  replaceSession,
   saveRecruitment,
 } from '@/services/admin/adminApi';
 
@@ -394,6 +396,107 @@ describe('addSession', () => {
   it('回傳格式不對 → AddedSessionFormatError', async () => {
     mockFake.res = { data: { ...ADDED, opens_at: '17:00:00' }, error: null, status: 200 };
     expect(await caught(addSession(SESSION_REQUEST))).toBeInstanceOf(AddedSessionFormatError);
+  });
+});
+
+const REPLACE_SESSION: ReplaceSessionRequest = {
+  sessionId: ADDED.id,
+  version: 3,
+  mode: 'change',
+  effectiveFrom: '2027-01-01',
+  session: { ...SESSION_REQUEST.session, closes_at: '00:00' },
+  method: 'phone',
+  evidenceUrl: null,
+};
+
+const REPLACED_SESSION = {
+  ...ADDED,
+  id: '8a6e0f6c-0000-4000-8000-000000000023',
+  closes_at: '00:00',
+  valid_from: '2027-01-01',
+  valid_until: null,
+  mode: 'change',
+  replaced_id: ADDED.id,
+  replaced_until: '2027-01-01',
+};
+
+describe('replaceSession（修改／結束營業時段）', () => {
+  it('從某天起改：送出時段 id、版本號、修改方式、生效日、新內容、確認方式；不帶取消訊號', async () => {
+    mockFake.res = { data: REPLACED_SESSION, error: null, status: 200 };
+    const r = await replaceSession(REPLACE_SESSION);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_replace_session',
+        args: {
+          p_session_id: ADDED.id,
+          p_version: 3,
+          p_mode: 'change',
+          p_effective_from: '2027-01-01',
+          p_session: REPLACE_SESSION.session,
+          p_method: 'phone',
+          p_evidence_url: null,
+        },
+        signal: false,
+      },
+    ]);
+    expect(r).toMatchObject({
+      mode: 'change',
+      closesAt: '00:00',
+      validFrom: '2027-01-01',
+      validUntil: null,
+      replacedId: ADDED.id,
+      replacedUntil: '2027-01-01',
+    });
+  });
+
+  it('結束：內容送 null、日期是不再營業的第一天；回傳的是同一個時段', async () => {
+    const ended = { ...ADDED, version: 4, valid_from: null, valid_until: '2027-01-01', mode: 'end', replaced_id: null, replaced_until: null };
+    mockFake.res = { data: ended, error: null, status: 200 };
+    const r = await replaceSession({ ...REPLACE_SESSION, mode: 'end', session: null, method: 'official_notice', evidenceUrl: 'https://www.taichung.gov.tw/notice' });
+    expect(mockFake.calls[0]?.args).toEqual({
+      p_session_id: ADDED.id,
+      p_version: 3,
+      p_mode: 'end',
+      p_effective_from: '2027-01-01',
+      p_session: null,
+      p_method: 'official_notice',
+      p_evidence_url: 'https://www.taichung.gov.tw/notice',
+    });
+    expect(r).toMatchObject({ id: ADDED.id, mode: 'end', validUntil: '2027-01-01', replacedId: null });
+  });
+
+  it('更正：生效日送 null', async () => {
+    mockFake.res = { data: { ...REPLACED_SESSION, valid_from: null, mode: 'correct', replaced_until: null }, error: null, status: 200 };
+    const r = await replaceSession({ ...REPLACE_SESSION, mode: 'correct', effectiveFrom: null });
+    expect(mockFake.calls[0]?.args).toMatchObject({ p_mode: 'correct', p_effective_from: null });
+    expect(r).toMatchObject({ mode: 'correct', replacedUntil: null });
+  });
+
+  it('被改過了（PT409）、已經更正過（PT404）→ 保留伺服器的中文說明', async () => {
+    const stale = '這個營業時段在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改';
+    mockFake.res = { data: null, error: { message: stale, code: 'PT409' }, status: 409 };
+    expect(adminErrorInfo(await caught(replaceSession(REPLACE_SESSION)), 'replace_session').message).toBe(stale);
+    const gone = '找不到這個營業時段（可能已經刪除，或剛剛更正過了）';
+    mockFake.res = { data: null, error: { message: gone, code: 'PT404' }, status: 404 };
+    expect(adminErrorInfo(await caught(replaceSession(REPLACE_SESSION)), 'replace_session').message).toBe(gone);
+  });
+
+  it('雲端資料庫還沒部署這支 RPC（PGRST202）→ 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(replaceSession(REPLACE_SESSION)), 'replace_session').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+  });
+
+  it('網路錯誤 → 說明再按一次若出現「被改過了」可能已改好', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    const e = await caught(replaceSession(REPLACE_SESSION));
+    expect(adminErrorInfo(e, 'replace_session').message).toBe(ADMIN_ERROR_MESSAGES.networkReplaceSession);
+  });
+
+  it('回傳格式不對 → ReplacedSessionFormatError', async () => {
+    mockFake.res = { data: { ...REPLACED_SESSION, mode: 'update' }, error: null, status: 200 };
+    expect(await caught(replaceSession(REPLACE_SESSION))).toBeInstanceOf(ReplacedSessionFormatError);
   });
 });
 

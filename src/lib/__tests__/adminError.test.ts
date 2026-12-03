@@ -79,6 +79,21 @@ describe('adminErrorInfo', () => {
     expect(adminErrorInfo(pg(404, 'PT404', gone), 'replace_fee').message).toBe(gone);
   });
 
+  it('網路錯誤：修改／結束營業時段，說明再按一次會看到的伺服器訊息（字要對得上，migration 20261203000009）', () => {
+    const info = adminErrorInfo(pg(0, null), 'replace_session');
+    expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkReplaceSession, signOut: false });
+    // 從某天起改、結束成功後再送一次：版本號已經變了（PT409）；更正成功後再送一次：原本的時段已經刪掉（PT404）
+    const stale = '這個營業時段在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改';
+    const gone = '找不到這個營業時段（可能已經刪除，或剛剛更正過了）';
+    expect(stale).toContain('被改過了');
+    expect(info.message).toContain('被改過了');
+    expect(gone).toContain('找不到這個營業時段');
+    expect(info.message).toContain('找不到這個營業時段');
+    expect(info.message).toContain('可能是剛才其實已經改好了');
+    expect(adminErrorInfo(pg(409, 'PT409', stale), 'replace_session').message).toBe(stale);
+    expect(adminErrorInfo(pg(404, 'PT404', gone), 'replace_session').message).toBe(gone);
+  });
+
   it('網路錯誤：招商的新增與更新，說明再按一次會看到的伺服器訊息（字要對得上）', () => {
     const add = adminErrorInfo(pg(0, null), 'add_recruitment');
     expect(add).toEqual({ message: ADMIN_ERROR_MESSAGES.networkAddRecruitment, signOut: false });

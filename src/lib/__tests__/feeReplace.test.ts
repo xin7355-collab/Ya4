@@ -5,6 +5,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { DATE_FORMAT_ERROR } from '@/lib/dateInput';
+import { periodsOverlap } from '@/lib/datetime';
 import { updateComponentDraft, type NewFeePlanForm } from '@/lib/feeInput';
 import {
   ReplacedFeePlanFormatError,
@@ -13,7 +14,6 @@ import {
   effectiveDateShortcuts,
   feePlanToForm,
   parseReplacedFeePlan,
-  periodsOverlap,
   replaceOutcomeLines,
   validateReplaceFeePlan,
   type ReplaceChoice,
@@ -189,6 +189,8 @@ describe('editBlockReason（不能在 App 修改的方案）', () => {
   });
 });
 
+// periodsOverlap 已搬到 datetime.ts（攤位費與營業時段共用）；測試留在最早為它寫的這個檔案，
+// 搬檔會被 floor-guard 逐檔計算成「斷言減少」（分不出搬家與刪除）。
 describe('periodsOverlap（結束日不含，與 SQL daterange && 相同）', () => {
   it.each([
     [{ from: '2026-01-01', until: '2026-06-01' }, { from: '2026-06-01', until: null }, false],
