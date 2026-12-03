@@ -52,8 +52,10 @@ supabase/
 │   ├── 20261203000005_admin_recruitments.sql   admin_add_recruitment、admin_update_recruitment
 │   │                                           （App「新增招商資訊」「更新這筆」，更新帶版本號）
 │   ├── 20261203000006_admin_confirm_fact.sql   admin_confirm_fact（App「仍正確」：內容不動，只換來源、可信度、確認時間）
-│   └── 20261203000007_admin_replace_fee_plan.sql admin_replace_fee_plan（App「修改這個方案」：改價關舊期間＋新增、
-│                                               更正軟刪除舊方案＋沿用期間）；攤費檢查抽成 private.normalize_fee_plan 共用
+│   ├── 20261203000007_admin_replace_fee_plan.sql admin_replace_fee_plan（App「修改這個方案」：改價關舊期間＋新增、
+│   │                                           更正軟刪除舊方案＋沿用期間）；攤費檢查抽成 private.normalize_fee_plan 共用
+│   └── 20261203000008_admin_stale_facts.sql    admin_stale_facts（App「待更新清單」）；首頁待更新數改數同一份
+│                                               （private.stale_facts：時段、攤費 30 天，招商 14 天，已截止的只看最近一筆）
 ├── seed/
 │   ├── 01_admin_areas.sql            縣市 22／鄉鎮市區 368＋簡化邊界（邊界寫入 private.admin_area_boundaries；
 │   │                                 由 scripts/map/build-map-assets.mjs 產生，勿手改）
@@ -68,6 +70,7 @@ supabase/
     ├── 45_admin_mfa.sql              工作人員 MFA（admin 與 moderator 都要 aal2）
     ├── 55_abuse_limits.sql           檢舉/照片/Storage 限流與大小上限
     ├── 61_fee_plan_power_water.sql   攤位費有電／有水／限制（權限、長度與空白、改價、匯入、不開放投稿）
+    ├── 81_admin_stale_facts.sql      待更新清單（權限、參數、範圍、各類的線與邊界、已截止招商、排序、分頁、首頁數量一致）
     ├── 82_admin_replace_fee_plan.sql 修改攤位費（權限、參數、生效日、找不到、已結束、版本號、重疊、改價、更正）
     ├── 83_admin_confirm_fact.sql     仍正確（權限、參數、找不到、已結束、版本號、內容不動、可信度）
     ├── 84_admin_recruitments.sql     新增與更新招商（權限、欄位規則、台灣時間、重複、版本號、原地更新）
