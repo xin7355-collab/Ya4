@@ -54,7 +54,7 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "攤販人生使用你的位置來顯示附近的市場與活動。位置只用於查詢，不會被儲存。",
+          "locationWhenInUsePermission": "攤販人生使用你的位置來顯示附近的市場與活動，查詢用的位置不會被儲存。管理員新增場地時，可以把目前位置存成場地的位置。",
           "locationAlwaysAndWhenInUsePermission": false,
           "locationAlwaysPermission": false,
           "locationFullAccuracyPermission": false,

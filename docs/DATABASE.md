@@ -399,6 +399,7 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | `delete_my_account` | DEFINER | 登入者（本人） | 刪帳號 |
 | `track_events` | DEFINER（會取鎖計數） | anon、登入者（**刻意公開**） | 匿名使用統計的唯一寫入入口（§6.13） |
 | `admin_analytics_weekly`、`admin_analytics_export` | DEFINER | 登入者（內部要求 `is_admin()`，否則 `PT403`） | 統計週報、交叉驗證用匯出（§5.4） |
+| `admin_create_venue`、`admin_dashboard_stats` | DEFINER | 登入者（內部要求 `is_admin()`，否則 `PT403`） | App「新增場地」（自動建來源）、管理首頁的上線門檻統計（§5.4、[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)） |
 | `freshness_of`、`recruitment_effective_status`、`venue_operating_days_per_month`、`stall_fee_daily_estimate`、`venue_daily_fee_range`、`taipei_today`、`normalize_zh`、`gen_short_id`、`is_valid_recurrence`、`assert_text_array_param` | 輔助（INVOKER） | anon、登入者 | 視圖、約束、RPC 內部使用；也可直接呼叫 |
 | `photo_object_is_public(name)` | DEFINER、STABLE | anon、登入者 | photos-public 的 Storage 讀取政策用（只回答「這個檔案現在是否公開」） |
 | `storage_pending_upload_ok(name)` | DEFINER（會取鎖計數） | 登入者 | photos-pending 的 Storage 上傳政策用 |
@@ -512,7 +513,7 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 
 ### 5.4 審核、管理、匯入、帳號 RPC
 
-全部 SECURITY DEFINER；`admin_*` 不是 `is_admin()`（含沒過 aal2）一律 `42501`（例外：後來新增的 `admin_analytics_*` 用 `PT403`，照 [.claude/rules/database.md](../.claude/rules/database.md)「用戶端錯誤用 `PT4xx`」）。找不到一律 `PT404`、狀態不允許一律 `PT409`（§5.7）。
+全部 SECURITY DEFINER；`admin_*` 不是 `is_admin()`（含沒過 aal2）一律 `42501`（例外：後來新增的 `admin_analytics_*`、`admin_create_venue`、`admin_dashboard_stats` 用 `PT403`，照 [.claude/rules/database.md](../.claude/rules/database.md)「用戶端錯誤用 `PT4xx`」）。找不到一律 `PT404`、狀態不允許一律 `PT409`（§5.7）。
 
 | 簽章 | 回傳 | 重點 |
 |---|---|---|
@@ -528,6 +529,8 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | `admin_audit_log(p_table_name text default null, p_row_id uuid default null, p_submission_id uuid default null, p_limit integer default 50, p_before_id bigint default null)` | table(`id bigint, table_name text, row_id uuid, action text, diff jsonb, actor_id uuid, submission_id uuid, at timestamptz`) | id 由新到舊；limit 夾在 1–200；用 `p_before_id` 往前翻頁 |
 | `delete_my_account()` | `{"deleted":true,"anonymized_submissions","anonymized_reports","anonymized_photos","deleted_photos","pseudonymized_audit_rows"}` | 本人（未登入 `42501`）。見 §6.12 |
 | `admin_analytics_weekly(p_weeks int default 12)` | table(`week_start date, metric text, dim text, value bigint, is_final boolean`) | 需 `is_admin()`（aal2），否則 `PT403`；`p_weeks` 1–104（否則 `PT400`）。已彙總的週 `is_final = true`；本週與還沒彙總的週即時計算（最多往前 11 週，原始資料只留 90 天）、`is_final = false`。指標見 §6.13 |
+| `admin_create_venue(p_venue jsonb, p_method text, p_evidence_url text default null)` | `admin_upsert_venue` 的回傳再加 `"name","source_id","district_name"` | App「新增場地」專用（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)）。需 `is_admin()`（aal2），否則 `PT403`。`p_venue` 只收 name（1–100 字）、venue_kind、legal_basis、lng、lat（JSON 數字、臺灣 500 公尺內）、location_method（pin／gps）、address（≤ 200 字）、manager_org（≤ 100 字）、status（draft／published；`legal_basis = unknown` 不能 published）。`p_method` ∈ phone／onsite／official_notice → 同一交易自動新增 `data_sources`（phone_call／field_visit／organizer_notice，授權 fact_only）；official_notice 必附 https 網址（≤ 2048 字、不含空白與帳密）。可信度：official_notice → official_confirmed，其他 → staff_verified；`verified_at = now()`；一律 `is_demo = false`。參數錯誤 `PT400`；同區同名（正規化後）`PT409`，不留下來源 |
+| `admin_dashboard_stats(p_county_code text default '66000')` | `{"county_code","as_of","targets":{"venues":150,"complete_ratio":0.8,"window_days":30},"published","published_unknown_legal","target_venues","complete_fresh","with_source","drafts","needs_review","demo_venues","to_update":{"venue_core","venue_session","stall_fee","recruitment","total"},"latest_import":{"entity_type","file_name","status","total_rows","applied_rows","error_rows","created_at"}或 null}` | 需 `is_admin()`（aal2），否則 `PT403`；縣市代碼不存在或 null → `PT404`。只算該縣市未刪除、非示意的場地：`target_venues`＝已發佈且 legal_basis 已查證（APP_SPEC §2.4 的分母）；`complete_fresh`＝其中目前有效的時段、目前有效的攤費方案、未刪除的招商三種都有，且每種最新的 `verified_at` 都在 30 天內；`with_source`＝其中有 source_id；`drafts`、`needs_review` 算該縣市所有狀態；`to_update`＝已發佈場地與其時段、攤費、招商中，新鮮度不是 fresh 的筆數；`demo_venues` 是**全資料庫**未刪除的示意場地（正式環境必須是 0）；`latest_import`＝全資料庫最近一個匯入批次 |
 | `admin_analytics_export(p_kind text, p_from date, p_to date)` | table(`user_id text, stage text, cohort_date date, activity_date date`) | 需 `is_admin()`（aal2），否則 `PT403`；`p_kind` ∈ `funnel`（`user_id, stage`；場地事件只算非示意場地）／`retention`（`user_id, cohort_date, activity_date`）；台灣日期含頭尾、區間 ≤ 120 天（否則 `PT400`）。`user_id`＝install_id 加「這次匯出專用的隨機 salt」取 md5 前 16 碼，不同次匯出無法互相對應。給 `metrics_calculator.py` 交叉驗證（`scripts/db/analytics-crosscheck.sh`） |
 
 ### 5.5 輔助函式
@@ -595,10 +598,10 @@ PostgREST v14 的 SQLSTATE→HTTP 對照中，`P0*`（P0001 除外）與 `55*` �
 | `23505` | 重複（收藏、待審投稿、縣市意願、row_no、同區同名場地、同一上傳者的重複照片） | 409 | conflict（縣市意願視為成功） |
 | `23514` | CHECK 不符（含非 https 網址、Storage 路徑格式、公開場地指向草稿） | 400 | invalid_input |
 | `23P01` | 攤位費期間重疊（EXCLUDE） | 400 | invalid_input |
-| `PT400` | 參數錯誤（後來新增的 RPC 用這個，不用 `22023`）：`track_events` 整批不合格（> 50 筆、> 16 KB、平台／版本／schema_version／id 不對）、`admin_analytics_*` 參數超出範圍 | 400 | invalid_input |
-| `PT403` | 權限不足：非管理員（或沒過 aal2）呼叫 `admin_analytics_*` | 403 | forbidden |
-| `PT404` | 找不到：投稿、場地、匯入批次／列、資料來源；**投稿目標不存在、草稿或已刪除**（三者訊息相同，不能拿來探測草稿） | 404 | not_found |
-| `PT409` | 版本衝突（樂觀鎖）、狀態不允許此操作（已審核的投稿、已完成的批次、已處理的列、目標已變草稿／刪除、尚未開始的時段／方案不能 close） | 409 | conflict |
+| `PT400` | 參數錯誤（後來新增的 RPC 用這個，不用 `22023`）：`track_events` 整批不合格（> 50 筆、> 16 KB、平台／版本／schema_version／id 不對）、`admin_analytics_*` 參數超出範圍、`admin_create_venue` 欄位不合格（訊息是給創辦人看的白話，App 直接顯示） | 400 | invalid_input |
+| `PT403` | 權限不足：非管理員（或沒過 aal2）呼叫 `admin_analytics_*`、`admin_create_venue`、`admin_dashboard_stats` | 403 | forbidden |
+| `PT404` | 找不到：投稿、場地、匯入批次／列、資料來源、縣市代碼（`admin_dashboard_stats`）；**投稿目標不存在、草稿或已刪除**（三者訊息相同，不能拿來探測草稿） | 404 | not_found |
+| `PT409` | 版本衝突（樂觀鎖）、同區同名場地（`admin_create_venue`）、狀態不允許此操作（已審核的投稿、已完成的批次、已處理的列、目標已變草稿／刪除、尚未開始的時段／方案不能 close） | 409 | conflict |
 | `PT429` | 限流：投稿（每小時、每天、每人待審 5 筆、全站待審 500 筆）、檢舉、照片、縣市意願天花板；`track_events`（同一安裝每小時 600 筆、全站每分鐘 6,000 筆、原始事件表超過 150 MB 的斷路器） | 429 | rate_limited |
 
 > **App 判斷錯誤先看回應 body 的 `code`，再看 HTTP 狀態**（`classifyApiError`）。只重試網路錯誤與 5xx（TanStack Query 最多 3 次、上限 30 秒；supabase-js 內建重試已關閉）；`PT429`、`PT404`、`PT409` 與其他 4xx 不重試。舊碼 `P0002`／`55000` 仍被歸為不重試的用戶端錯誤（相容用）。限流一律顯示「操作太頻繁，請稍後再試」（畫面可依情境改寫）。
@@ -1077,13 +1080,13 @@ create unique index favorites_user_series_uidx on public.favorites (user_id, eve
 
 加「可為 null、無預設值」的欄位在 Postgres 不重寫既有資料列；換 CHECK 只驗證一次現有資料。
 
-### 11.2 P1 待補的管理 RPC 與 P1b 設定（建議名稱，**尚未實作**）
+### 11.2 P1 待補的管理 RPC 與 P1b 設定（建議名稱；`admin_dashboard_stats` 已於 2026-12-03 實作，其餘**尚未實作**）
 
 [APP_SPEC §4.10](./APP_SPEC.md) 的「仍正確」「編輯攤費」「管理首頁」「待更新清單」需要以下 RPC（名稱以此為準；每支要成功＋拒絕 SQL 測試）：
 
 | RPC（建議） | 用途 | 重點 |
 |---|---|---|
-| `admin_dashboard_stats(p_county_code text default '66000') → jsonb` | 管理首頁 | 已發佈非示意數、`legal_basis` 已查證數、攤費＋時段＋招商三項 30 天內確認占比、待更新數、示意筆數、最近匯入 |
+| `admin_dashboard_stats(p_county_code text default '66000') → jsonb` | 管理首頁 | **已實作**（2026-12-03），定義見 §5.4 |
 | `admin_stale_facts(p_fact_type text default null, p_county_code text default '66000', p_limit int default 50, p_offset int default 0)` → table(fact_type, fact_id, venue_id, venue_short_id, venue_name, verified_at, freshness) | 待更新清單 | aging 以上，依 `verified_at` 由舊到新（null 最前） |
 | `admin_confirm_fact(p_fact_type text, p_fact_id uuid, p_method text, p_evidence_url text default null) → jsonb` | 仍正確 | `p_method` ∈ phone／onsite／official_notice → 自動建 data_sources（phone_call／field_visit／organizer_notice）；**只改 `verified_at` 與 `source_id`**（是否同時調整 verification_level：待確認） |
 | `admin_replace_fee_plan(p_plan_id uuid, p_effective_from date, p_plan jsonb, p_components jsonb, p_source_id uuid) → jsonb` | 編輯攤費 | 單一交易：舊方案上界設為生效日 → 新增方案＋組成；EXCLUDE 保證不重疊 |

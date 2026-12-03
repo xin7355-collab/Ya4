@@ -2,7 +2,7 @@
  * 管理員登入與管理模式（只在 iOS／Android；網頁版的同名路由 staff.tsx 會導回首頁，ADR-0003）。
  * 依登入狀態顯示：登入 → 設定兩步驟驗證 → 輸入驗證碼 → 管理模式。
  */
-import { Stack } from 'expo-router';
+import { Stack, router } from 'expo-router';
 import { useState } from 'react';
 import { StyleSheet } from 'react-native';
 
@@ -19,6 +19,7 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { Spacing } from '@/constants/theme';
 import { useMyRoles, useStaffActions, useStaffStep } from '@/features/account/useStaff';
+import { AdminDashboardSection } from '@/features/admin/AdminDashboardSection';
 import { StaffAuthError, type TotpEnrollment } from '@/services/auth/staffAuth';
 import { isSupabaseConfigured } from '@/services/supabase/client';
 
@@ -109,6 +110,15 @@ export default function StaffScreen() {
         onRecheck={() => void roles.refetch()}
         onSignOut={() => actions.signOut.mutate()}
         signingOut={actions.signOut.isPending}
+        dashboard={
+          roles.data?.isAdmin ? (
+            <AdminDashboardSection
+              onReLogin={() => actions.signOut.mutate()}
+              reLoggingIn={actions.signOut.isPending}
+            />
+          ) : null
+        }
+        onNewVenue={() => router.push('/new-venue')}
       />
     );
   }

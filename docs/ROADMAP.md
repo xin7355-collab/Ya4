@@ -167,6 +167,7 @@ flowchart LR
   - 驗收結果（2026-12-03）：✅ 創辦人的帳號設為管理員（正式環境 `grant-first-admin`）；✅ iPhone 的 Expo Go 實機完成 Email＋密碼 → 註冊 TOTP（存進「密碼」App）→ 管理模式；✅ 伺服器端佐證：健康檢查顯示管理員 1 位、全部完成兩步驟驗證
 - [ ] **App 內管理模式**（§4.10 第 1–6 項）：管理首頁（上線門檻進度）、待更新清單、仍正確、編輯攤費、下架、拖曳 pin、新增場地；缺的管理 RPC 先補 migration＋SQL 測試
   - 驗收：「仍正確」只改 `verified_at` 與來源；改攤費後舊方案保留且期間不重疊；每次寫入都有 `audit_log`
+  - 進度（2026-12-03）：✅ **管理首頁**（上線門檻進度，`admin_dashboard_stats`）與 ✅ **新增場地**（`admin_create_venue`：確認方式必選、自動建來源、未查證只能存草稿；地圖點選／用目前位置／貼上座標）程式完成；SQL 測試 88、Jest、Playwright（網頁導回首頁）、手機寬度排版截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)）。**未驗**：iPhone 實機（地圖、定位、建立流程）。還沒做：待更新清單、仍正確、編輯攤費、下架、拖曳 pin
 - [ ] **CSV 匯入**（§4.10 第 7 項）：iPhone「檔案」選 CSV UTF-8 → 預覽 → 每 200 列一批 `admin_import_rows` → `admin_apply_import_batch` 直到完成；附 CSV 範本與說明
   - 驗收：1,000 列分 5 批完成；錯誤列略過並列出原因；Big5 檔被擋下並說明；150 公尺內同名不自動新增
 - [ ] **CSV 匯出**（V1.0 MVP「匯入／匯出 CSV」，[對照 §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)）：管理員把場地、營業時段、攤位費匯出成 CSV UTF-8，欄位與匯入範本相同；只供內部備份與 Excel 批次修改，不給一般使用者下載
@@ -206,7 +207,7 @@ flowchart LR
 1. ~~正式 Supabase 專案＋App 連上正式資料~~：2026-12-03 完成（iPhone 版經 EAS Update，ADR-0013；網頁預覽維持示意資料）
 2. 真實場地資料：0／150
 3. ~~管理員登入＋TOTP 註冊畫面（App 內）~~：2026-12-03 iPhone 實機驗收完成
-4. App 內管理模式，以及缺少的管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_dashboard_stats`、`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
+4. App 內管理模式：管理首頁＋新增場地 2026-12-03 程式完成（等 iPhone 驗收）；還缺待更新清單、仍正確、編輯攤費、下架、拖曳 pin，以及管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
 5. CSV 匯入畫面（RPC 已有）
 6. 隱私權政策、內容政策、排序與贊助政策頁與聯絡窗口
 7. 埋點與北極星量測：程式完成（ADR-0008）；差隱私權政策與 App Store 隱私標示

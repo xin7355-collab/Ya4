@@ -20,6 +20,7 @@ ADR（Architecture Decision Record）記錄「為什麼這樣做」。每份只�
 | [0011](./0011-ci-deploy-without-access-token.md) | CI 部署資料庫的連線方式 | 已採用 | 部署與備份不放 Supabase 存取權杖：只用 Session pooler 連線字串＋資料庫密碼（共用腳本整理字串、強制 TLS、錯誤翻成下一步） |
 | [0012](./0012-backup-passphrase.md) | 備份加密與還原演練 | 已採用 | 創辦人只有 iPhone：備份改用「密碼」App 產生的強密碼加密（取代 0002 §7 的 age 公鑰）；R2 舊檔由 workflow 清理（35 天、至少 7 份）；還原演練在 GitHub Actions 自動跑、逐表核對列數 |
 | [0013](./0013-app-delivery-expo-go.md) | App 交付到創辦人的 iPhone | 已採用（2026-12-03 實機驗收） | CI 通過後由 GitHub Actions 推 EAS Update，iPhone 的 Expo Go（同一個 Expo 帳號）直接打開、連正式資料；打包前擋下 secret key；網頁預覽維持示意資料；退路是 TestFlight |
+| [0014](./0014-admin-create-venue-and-dashboard.md) | App 內新增場地與管理首頁 | 已核准、已實作，尚未採用（等 iPhone 實機驗收） | 新增場地只走 `admin_create_venue`：確認方式必選、自動建來源、未查證只能存草稿、同區同名擋下；上線門檻由 `admin_dashboard_stats` 在伺服器計算；地圖點選不自動取中心；場地座標存小數 6 位（ADR-0006 §6 的例外） |
 
 ## 決策之間的關係
 
@@ -30,6 +31,7 @@ ADR（Architecture Decision Record）記錄「為什麼這樣做」。每份只�
 - 攤位費估算（0010）補充 0005 的「無法推算時為 null」：租金本身無法換算也是 null。
 - 埋點（0008）的寫入 RPC 沿用 0004 的 private schema 與 `is_admin()`（aal2），請求經 0006 的請求佇列送出。
 - App 交付（0013）是 0003「管理模式只在 iOS／Android」在創辦人沒有電腦時的落實方式；登入與 MFA 規則照 0004。
+- 新增場地與管理首頁（0014）是 0003 管理模式的第一批功能，權限照 0004（aal2）；場地座標精度是 0006 §6 的例外。
 
 ## 狀態說明
 

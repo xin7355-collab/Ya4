@@ -1,0 +1,64 @@
+/**
+ * 新增場地成功：顯示伺服器判定的行政區與狀態；位置在行政區界外（needs_review）時提醒確認。
+ * 代碼（short_id）讓創辦人回報問題時可以直接告訴 Claude 是哪一筆。
+ */
+import { StyleSheet, View } from 'react-native';
+
+import { AppText } from '@/components/common/AppText';
+import { Button } from '@/components/common/Button';
+import { Card } from '@/components/common/Card';
+import { CircleAlert, CircleCheck, CirclePlus } from '@/components/common/icons';
+import { Spacing } from '@/constants/theme';
+import { useAppTheme } from '@/hooks/useAppTheme';
+import type { CreatedVenue } from '@/lib/adminVenue';
+
+interface Props {
+  venue: CreatedVenue;
+  onAddAnother: () => void;
+  onOpenVenue: () => void;
+  onBackHome: () => void;
+}
+
+export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onBackHome }: Props) {
+  const { colors } = useAppTheme();
+  const district = venue.districtName ?? '（沒有判定到行政區）';
+  return (
+    <View style={styles.box}>
+      <Card>
+        <View style={styles.box} accessibilityLiveRegion="polite">
+          <View style={styles.row}>
+            <CircleCheck size={24} color={colors.primary} />
+            <AppText variant="heading" style={styles.flex} accessibilityRole="header">
+              已建立「{venue.name}」
+            </AppText>
+          </View>
+          <AppText variant="body">
+            {district}・{venue.status === 'published' ? '已發佈，所有人都看得到' : '草稿，只有管理員看得到'}
+          </AppText>
+          <AppText variant="caption" color="textSecondary" tabular>
+            代碼 {venue.shortId}（回報問題時可以告訴 Claude）
+          </AppText>
+        </View>
+      </Card>
+      {venue.needsReview ? (
+        <Card style={{ backgroundColor: colors.warningBg }}>
+          <View style={styles.row}>
+            <CircleAlert size={22} color={colors.warningText} />
+            <AppText variant="body" color="warningText" style={styles.flex} accessibilityRole="alert">
+              位置在行政區界外，系統先歸到「{district}」。請確認位置；如果不對，請 Claude 協助修正（在 App 拖動修改位置的功能下一步開放）。
+            </AppText>
+          </View>
+        </Card>
+      ) : null}
+      <Button label="再新增一筆" icon={CirclePlus} onPress={onAddAnother} />
+      {venue.status === 'published' ? <Button label="看場地頁" variant="outline" onPress={onOpenVenue} /> : null}
+      <Button label="回管理首頁" variant="outline" onPress={onBackHome} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { gap: Spacing.md },
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  flex: { flex: 1 },
+});

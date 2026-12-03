@@ -1,0 +1,63 @@
+/**
+ * 管理首頁的統計區塊：讀取中、錯誤（權限錯誤給「重新登入」，其他給「再試一次」）、重新整理。
+ * 數字與文字的計算在 src/lib/adminDashboard.ts；顯示在 src/components/admin/DashboardPanel.tsx。
+ */
+import { StyleSheet, View } from 'react-native';
+
+import { DashboardPanel } from '@/components/admin/DashboardPanel';
+import { AppText } from '@/components/common/AppText';
+import { Button } from '@/components/common/Button';
+import { Card } from '@/components/common/Card';
+import { LogIn, RotateCcw } from '@/components/common/icons';
+import { ListSkeleton } from '@/components/common/Skeleton';
+import { Spacing } from '@/constants/theme';
+import { buildDashboardView } from '@/lib/adminDashboard';
+import { adminErrorInfo } from '@/lib/adminError';
+
+import { useDashboardStats } from './useAdmin';
+
+interface Props {
+  onReLogin: () => void;
+  reLoggingIn: boolean;
+}
+
+export function AdminDashboardSection({ onReLogin, reLoggingIn }: Props) {
+  const stats = useDashboardStats(true);
+
+  if (stats.isPending) return <ListSkeleton rows={3} />;
+  if (stats.isError) {
+    const info = adminErrorInfo(stats.error, 'load');
+    if (!info.message) return null; // 離開畫面時取消的請求
+    return (
+      <Card>
+        <View style={styles.box}>
+          <AppText variant="body" accessibilityRole="alert">
+            讀不到管理首頁的數字：{info.message}
+          </AppText>
+          {info.signOut ? (
+            <Button label="重新登入" icon={LogIn} loading={reLoggingIn} onPress={onReLogin} />
+          ) : (
+            <Button label="再試一次" icon={RotateCcw} loading={stats.isFetching} onPress={() => void stats.refetch()} />
+          )}
+        </View>
+      </Card>
+    );
+  }
+
+  return (
+    <View style={styles.box}>
+      <DashboardPanel view={buildDashboardView(stats.data)} />
+      <Button
+        label="重新整理數字"
+        icon={RotateCcw}
+        variant="outline"
+        loading={stats.isFetching}
+        onPress={() => void stats.refetch()}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  box: { gap: Spacing.md },
+});

@@ -21,4 +21,12 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
     await expect(page.getByRole('textbox', { name: 'Email' })).toHaveCount(0);
     await expect(page.getByLabel('密碼')).toHaveCount(0);
   });
+
+  test('直接打開 /new-venue（新增場地）會被導回首頁，不出現新增表單', async ({ page, home }) => {
+    await page.goto('/new-venue');
+    await expect(home.title).toBeVisible();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(page.getByText('場地名稱', { exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: '建立場地' })).toHaveCount(0);
+  });
 });

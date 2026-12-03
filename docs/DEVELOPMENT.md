@@ -374,6 +374,7 @@ flowchart LR
 | 公開 RPC 輸入 | 搜尋字去空白並截到 100 字（DB 超過回 `22023`）；`venues_in_bbox` 的 `p_limit` ≤ 300；`search_places` 的 `p_limit` ≤ 50 | `src/lib/searchQuery.ts`、`src/lib/geo.ts`（`clampBBoxLimit`）、`src/services/repositories/supabase.ts` |
 | 取消 | 每個查詢把 `signal` 傳給 repository；離開畫面就取消 | repository `abortable()` |
 | 使用者座標 | 送出前四捨五入到小數 3 位（約 100 公尺）；query key 用同一值 | `src/lib/geo.ts`（`roundLngLat`） |
+| 場地座標（管理員新增場地） | 場地的公開位置，存小數 6 位（約 10 公分）；「用目前位置」只在按下按鈕時取一次、不另外記錄（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)） | `src/lib/coordsInput.ts`（`roundVenueCoord`）、`src/services/location`（`getPreciseLocation`） |
 | 匯入／投稿／照片 | 一次一批（≤ 200 列）／一筆／一張，依序送出 | 管理模式（待開發） |
 | SQLite 寫入 | 3 次退避（100→200→400ms），仍失敗就放棄、App 照常運作 | `src/lib/retry.ts`、`src/services/storage/kvCore.ts` |
 | 持久化 | 只存白名單 query（`venue`、`district-venues`、`county-counts`、`find-venues` 且 `meta.persist`），保留 7 天 | `queryClient.ts` |

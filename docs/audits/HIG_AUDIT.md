@@ -66,7 +66,7 @@ python3 -I .claude/skills/apple-hig-expert/scripts/hig_checker.py batch audit-ma
 
 ## 5. Platform Features（6／10）
 
-- [x] 定位權限只在使用者按「附近」或「使用我的位置」時才詢問（`requestForegroundPermissionsAsync`），只申請前景權限；權限說明文字（`app.json`）：「攤販人生使用你的位置來顯示附近的市場與活動。位置只用於查詢，不會被儲存。」清楚說明用途。已確認帶座標的查詢不寫入離線快取（`src/features/venues/hooks.ts` 只在 `near === null` 時持久化），「不會被儲存」屬實。🟢
+- [x] 定位權限只在使用者按「附近」或「使用我的位置」時才詢問（`requestForegroundPermissionsAsync`），只申請前景權限；權限說明文字（`app.json`）：「攤販人生使用你的位置來顯示附近的市場與活動。位置只用於查詢，不會被儲存。」清楚說明用途。已確認帶座標的查詢不寫入離線快取（`src/features/venues/hooks.ts` 只在 `near === null` 時持久化），「不會被儲存」屬實。🟢（2026-12-03 補記：權限文字已依 [ADR-0014](../adr/0014-admin-create-venue-and-dashboard.md) 改寫，加上「管理員新增場地時，可以把目前位置存成場地的位置」）
 - [x] 外部地圖交給 Apple 地圖／Google 地圖（URL），iOS 直接開地圖 App；`vendorlife://` scheme 可深層連結。🟢
 - [ ] Dynamic Island、Live Activities、小工具：P1 僅限 Expo Go 內建模組，不適用。
 

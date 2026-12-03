@@ -1,13 +1,15 @@
 /**
  * 完成兩步驟驗證後的管理模式首頁。權限以資料庫的 my_roles() 為準（is_admin＝有 admin 角色且 aal2）；
- * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。管理功能在下一階段（ROADMAP 第 4 項）加入。
+ * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。
+ * 管理員看到：新增場地、上線門檻進度（dashboard，由畫面傳入）、之後會開放的功能（ROADMAP 第 4 項）。
  */
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, LogOut, RotateCcw, ShieldCheck } from '@/components/common/icons';
+import { CircleAlert, CirclePlus, LogOut, RotateCcw, ShieldCheck } from '@/components/common/icons';
 import { ListRow } from '@/components/common/ListRow';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton } from '@/components/common/Skeleton';
@@ -15,8 +17,8 @@ import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { MyRoles } from '@/lib/staffAuth';
 
-/** 下一階段要做的管理功能（ADR-0003 §1），先列出讓創辦人知道會有什麼 */
-const UPCOMING = ['「仍正確」一鍵確認', '新增或修改攤位費', '上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
+/** 之後要做的管理功能（ADR-0003 §1、APP_SPEC §4.10），先列出讓創辦人知道會有什麼 */
+const UPCOMING = ['待更新清單與「仍正確」一鍵確認', '新增或修改攤位費', '上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
 
 interface Props {
   roles: MyRoles | undefined;
@@ -25,9 +27,12 @@ interface Props {
   onRecheck: () => void;
   onSignOut: () => void;
   signingOut: boolean;
+  /** 管理員才顯示的上線門檻進度（features/admin/AdminDashboardSection） */
+  dashboard: ReactNode;
+  onNewVenue: () => void;
 }
 
-export function AdminHome({ roles, loading, error, onRecheck, onSignOut, signingOut }: Props) {
+export function AdminHome({ roles, loading, error, onRecheck, onSignOut, signingOut, dashboard, onNewVenue }: Props) {
   const { colors } = useAppTheme();
   const signOut = <Button label="登出" icon={LogOut} variant="outline" loading={signingOut} onPress={onSignOut} />;
 
@@ -77,8 +82,10 @@ export function AdminHome({ roles, loading, error, onRecheck, onSignOut, signing
           </View>
         </View>
       </Card>
+      <Button label="新增場地" icon={CirclePlus} onPress={onNewVenue} />
+      {dashboard}
       <Card>
-        <SectionHeader title="管理功能（下一階段開放）" />
+        <SectionHeader title="之後會開放的管理功能" />
         {UPCOMING.map((title) => (
           <ListRow key={title} title={title} subtitle="即將推出" />
         ))}

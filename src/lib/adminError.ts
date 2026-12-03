@@ -1,0 +1,80 @@
+/**
+ * 管理模式（admin_* RPC）的錯誤：分類沿用 src/lib/apiError.ts，訊息依情境改寫成管理員下一步能做什麼。
+ *
+ * - 我們自己在 SQL 寫的錯誤（PT400 參數錯誤、PT404 找不到、PT409 重複）訊息本來就是中文、說明了原因，
+ *   直接顯示伺服器的訊息；內建錯誤（英文、可能含內部細節）一律換成通用說明。
+ * - 權限錯誤（PT403、42501、JWT 過期）→「沒有管理權限」並登出（APP_SPEC §4.10 錯誤狀態）。
+ * - 找不到 RPC（PGRST202）：App 已更新但雲端資料庫還沒部署新的 migration，明確說要部署，
+ *   不讓人以為是自己操作錯。
+ * - 新增場地遇到網路錯誤時，請求可能已經送到伺服器：說明再按一次若出現「已經有同名的場地」代表其實成功了
+ *   （同區同名由資料庫擋下，重送不會建出兩筆）。
+ */
+import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
+
+export class AdminApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    readonly code: string | null,
+    /** 只有我們自己的 PT4xx 錯誤才保留伺服器訊息（中文、可直接顯示） */
+    readonly serverMessage: string | null,
+  ) {
+    super(message);
+    this.name = 'AdminApiError';
+  }
+}
+
+/** 只顯示我們自己寫的 PT4xx 訊息（PT429 限流另有固定說法） */
+export function isOwnClientErrorCode(code: string | null | undefined): boolean {
+  return typeof code === 'string' && /^PT4\d\d$/.test(code) && code !== 'PT429';
+}
+
+export type AdminAction = 'load' | 'create';
+
+export interface AdminErrorInfo {
+  message: string;
+  /** 權限錯誤：畫面要提供「重新登入」（登出後回到登入頁） */
+  signOut: boolean;
+}
+
+export const ADMIN_ERROR_MESSAGES = {
+  forbidden: '沒有管理權限：可能已登出、兩步驟驗證過期，或這個帳號不是管理員。請重新登入。',
+  notDeployed: '雲端資料庫還沒更新到這個功能，請 Claude 執行資料庫部署（Supabase Deploy）後再試。',
+  networkCreate:
+    '連不上伺服器，請檢查網路後再按一次「建立場地」。如果出現「已經有同名的場地」，代表剛才其實已經建立成功了。',
+  networkLoad: '連不上伺服器，請檢查網路後再試一次。',
+  invalid: '送出的資料格式不對，請檢查後再試。',
+  conflict: '資料已經有變動，請重新整理後再試。',
+  notFound: '找不到這筆資料，請重新整理後再試。',
+  server: '伺服器暫時無法處理，請稍後再試；一直失敗就把畫面截圖給 Claude 看。',
+} as const;
+
+export function adminErrorInfo(error: unknown, action: AdminAction): AdminErrorInfo {
+  const kind = classifyApiError(error);
+  const own = error instanceof AdminApiError && isOwnClientErrorCode(error.code) ? error.serverMessage : null;
+  const code = error instanceof AdminApiError ? error.code : null;
+
+  if (kind === 'forbidden') return { message: ADMIN_ERROR_MESSAGES.forbidden, signOut: true };
+  if (code === 'PGRST202') return { message: ADMIN_ERROR_MESSAGES.notDeployed, signOut: false };
+  if (own) return { message: own, signOut: false };
+
+  switch (kind) {
+    case 'rate_limited':
+      return { message: RATE_LIMIT_MESSAGE, signOut: false };
+    case 'network':
+      return {
+        message: action === 'create' ? ADMIN_ERROR_MESSAGES.networkCreate : ADMIN_ERROR_MESSAGES.networkLoad,
+        signOut: false,
+      };
+    case 'invalid_input':
+      return { message: ADMIN_ERROR_MESSAGES.invalid, signOut: false };
+    case 'conflict':
+      return { message: ADMIN_ERROR_MESSAGES.conflict, signOut: false };
+    case 'not_found':
+      return { message: ADMIN_ERROR_MESSAGES.notFound, signOut: false };
+    case 'aborted':
+      return { message: '', signOut: false };
+    default:
+      return { message: ADMIN_ERROR_MESSAGES.server, signOut: false };
+  }
+}

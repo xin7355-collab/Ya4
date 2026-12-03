@@ -1,0 +1,73 @@
+/**
+ * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）與新增場地（admin_create_venue）。
+ * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
+ *
+ * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
+ * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
+ *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
+ * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
+ * - 新增場地不自動重試（不是冪等操作；重送靠資料庫的同區同名檢查擋下重複，見 adminError.ts）
+ * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
+ */
+import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
+import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
+import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
+import { QueueAbortError, requestQueue } from '@/lib/requestQueue';
+import { getSupabase } from '@/services/supabase/client';
+
+/** P1 試點：臺中市 */
+export const TAICHUNG_COUNTY_CODE = '66000';
+
+interface RpcResponse {
+  data: unknown;
+  error: { message: string; code?: string } | null;
+  status?: number;
+}
+
+function client() {
+  const c = getSupabase();
+  if (!c) throw new AdminApiError('尚未設定雲端資料庫', null, null, null);
+  return c;
+}
+
+function unwrapRpc(what: string, res: RpcResponse, signal?: AbortSignal): unknown {
+  if (!res.error) return res.data;
+  if (signal?.aborted) throw new QueueAbortError();
+  if (res.error.message.startsWith('AbortError')) throw new AdminApiError(`${what}逾時`, 0, null, null);
+  // supabase-js 的網路錯誤 code 是空字串、status 是 0：code 正規化成 null（分類見 src/lib/apiError.ts）
+  const code = res.error.code ? res.error.code : null;
+  throw new AdminApiError(
+    `${what}失敗（${code ?? res.status ?? '無狀態碼'}）`,
+    res.status ?? null,
+    code,
+    isOwnClientErrorCode(code) ? res.error.message : null,
+  );
+}
+
+/** 管理首頁統計（只有數量，沒有任何場地內容） */
+export async function fetchDashboardStats(
+  countyCode: string = TAICHUNG_COUNTY_CODE,
+  signal?: AbortSignal,
+): Promise<DashboardStats> {
+  const c = client();
+  const data = await requestQueue.run(async (s) => {
+    const q = c.rpc('admin_dashboard_stats', { p_county_code: countyCode });
+    const res = (await (s ? q.abortSignal(s) : q)) as RpcResponse;
+    return unwrapRpc('讀取管理首頁', res, s);
+  }, signal);
+  return parseDashboardStats(data);
+}
+
+/** 新增場地：同一個交易內建立來源與場地，回傳行政區判定結果 */
+export async function createVenue(req: CreateVenueRequest): Promise<CreatedVenue> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_create_venue', {
+      p_venue: req.venue,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('新增場地', res);
+  });
+  return parseCreatedVenue(data);
+}

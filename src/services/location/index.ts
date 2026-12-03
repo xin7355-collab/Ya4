@@ -6,6 +6,7 @@
  */
 import * as Location from 'expo-location';
 
+import { roundVenueCoord } from '@/lib/coordsInput';
 import { isInTaiwanBounds, roundCoord } from '@/lib/geo';
 
 export interface Coords {
@@ -61,6 +62,52 @@ export async function getCurrentLocation(): Promise<LocationResult> {
     return { status: 'granted', coords };
   } catch (e) {
     return { status: 'error', message: e instanceof Error ? e.message : '無法取得位置' };
+  }
+}
+
+export const PRECISE_LOCATION_MESSAGES = {
+  timeout: '20 秒內沒有拿到定位（室內常收不到 GPS）。請到戶外再試，或直接在地圖上點選位置。',
+  error: '暫時無法取得位置，請直接在地圖上點選位置。',
+  denied: '沒有定位權限。可以到「設定 → 隱私權與安全性 → 定位服務」開啟，或直接在地圖上點選位置。',
+  outside: '目前位置不在臺灣範圍內，請直接在地圖上點選位置。',
+} as const;
+
+/** 場地現場定位最多等多久（室內可能一直拿不到 GPS，不讓按鈕永遠轉圈） */
+export const PRECISE_LOCATION_TIMEOUT_MS = 20_000;
+
+/**
+ * 管理員在場地現場按「用目前位置」（新增場地）：要公尺級精度，所以和上面的 getCurrentLocation 不同——
+ * - 不四捨五入到小數 3 位：那條規則保護的是「使用者自己的位置」；這裡的座標就是場地公開的位置
+ *   （存小數 6 位，見 src/lib/coordsInput.ts）。仍只申請前景權限、不在背景追蹤、不另外保存
+ * - 不用 getLastKnownPositionAsync：上一次的位置可能是幾分鐘前在別的地方
+ * - 最多等 20 秒，逾時回傳 error，畫面請管理員改用地圖選點
+ */
+export async function getPreciseLocation(timeoutMs = PRECISE_LOCATION_TIMEOUT_MS): Promise<LocationResult> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const perm = await Location.requestForegroundPermissionsAsync();
+    if (perm.status !== 'granted') {
+      return { status: 'denied', canAskAgain: perm.canAskAgain };
+    }
+    const timeout = new Promise<null>((resolve) => {
+      timer = setTimeout(() => resolve(null), timeoutMs);
+    });
+    const pos = await Promise.race([
+      Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Highest }),
+      timeout,
+    ]);
+    if (!pos) return { status: 'error', message: PRECISE_LOCATION_MESSAGES.timeout };
+    const coords: Coords = {
+      lng: roundVenueCoord(pos.coords.longitude),
+      lat: roundVenueCoord(pos.coords.latitude),
+      accuracyM: pos.coords.accuracy ?? null,
+    };
+    if (!isInTaiwanBounds(coords.lng, coords.lat)) return { status: 'outside_taiwan', coords };
+    return { status: 'granted', coords };
+  } catch {
+    return { status: 'error', message: PRECISE_LOCATION_MESSAGES.error };
+  } finally {
+    if (timer) clearTimeout(timer);
   }
 }
 

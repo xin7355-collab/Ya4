@@ -1,0 +1,78 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo, isOwnClientErrorCode } from '@/lib/adminError';
+import { RATE_LIMIT_MESSAGE } from '@/lib/apiError';
+
+const pg = (status: number | null, code: string | null, serverMessage: string | null = null) =>
+  new AdminApiError('新增場地失敗', status, code, serverMessage);
+
+describe('adminErrorInfo', () => {
+  it('我們自己的 PT400／PT409／PT404：直接顯示伺服器的中文說明', () => {
+    expect(adminErrorInfo(pg(400, 'PT400', '合法性還沒查證的場地只能先存草稿'), 'create')).toEqual({
+      message: '合法性還沒查證的場地只能先存草稿',
+      signOut: false,
+    });
+    expect(adminErrorInfo(pg(409, 'PT409', '同一區已經有同名的場地「臺中測試市場」'), 'create').message).toBe(
+      '同一區已經有同名的場地「臺中測試市場」',
+    );
+    expect(adminErrorInfo(pg(404, 'PT404', '找不到縣市代碼：X'), 'load').message).toBe('找不到縣市代碼：X');
+  });
+
+  it('權限錯誤（PT403、42501、JWT 過期、HTTP 401）→ 沒有管理權限並要求重新登入', () => {
+    for (const e of [pg(403, 'PT403', '需要管理員權限'), pg(403, '42501'), pg(401, 'PGRST301'), pg(401, null)]) {
+      expect(adminErrorInfo(e, 'load')).toEqual({ message: ADMIN_ERROR_MESSAGES.forbidden, signOut: true });
+    }
+  });
+
+  it('找不到 RPC（雲端資料庫還沒部署）→ 說要部署，不讓人以為是自己操作錯', () => {
+    expect(adminErrorInfo(pg(404, 'PGRST202'), 'create')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.notDeployed,
+      signOut: false,
+    });
+  });
+
+  it('限流用固定說法（不顯示伺服器訊息）', () => {
+    expect(adminErrorInfo(pg(429, 'PT429', '太頻繁了'), 'create').message).toBe(RATE_LIMIT_MESSAGE);
+  });
+
+  it('網路錯誤：新增時說明再按一次若出現「同名」代表其實成功了', () => {
+    const net = pg(0, null);
+    expect(adminErrorInfo(net, 'create').message).toBe(ADMIN_ERROR_MESSAGES.networkCreate);
+    expect(adminErrorInfo(net, 'load').message).toBe(ADMIN_ERROR_MESSAGES.networkLoad);
+    expect(adminErrorInfo(new TypeError('Network request failed'), 'load').message).toBe(ADMIN_ERROR_MESSAGES.networkLoad);
+  });
+
+  it('內建錯誤（英文、可能有內部細節）換成通用說明', () => {
+    expect(adminErrorInfo(pg(400, '22023'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.invalid);
+    expect(adminErrorInfo(pg(409, '23505'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.conflict);
+    expect(adminErrorInfo(pg(404, 'P0002'), 'load').message).toBe(ADMIN_ERROR_MESSAGES.notFound);
+    expect(adminErrorInfo(pg(500, null), 'load').message).toBe(ADMIN_ERROR_MESSAGES.server);
+    expect(adminErrorInfo(new Error('boom'), 'load').message).toBe(ADMIN_ERROR_MESSAGES.server);
+  });
+
+  it('不是 AdminApiError 的 PT 錯誤不顯示它的訊息', () => {
+    const foreign = Object.assign(new Error('raw english detail'), { code: 'PT400', status: 400 });
+    expect(adminErrorInfo(foreign, 'create').message).toBe(ADMIN_ERROR_MESSAGES.invalid);
+  });
+
+  it('取消的請求不顯示訊息', () => {
+    const abort = Object.assign(new Error('aborted'), { name: 'AbortError' });
+    expect(adminErrorInfo(abort, 'load')).toEqual({ message: '', signOut: false });
+  });
+});
+
+describe('isOwnClientErrorCode', () => {
+  it.each([
+    ['PT400', true],
+    ['PT404', true],
+    ['PT409', true],
+    ['PT403', true],
+    ['PT429', false],
+    ['PT500', false],
+    ['22023', false],
+    ['', false],
+    [null, false],
+  ])('%s → %s', (code, expected) => {
+    expect(isOwnClientErrorCode(code)).toBe(expected);
+  });
+});
