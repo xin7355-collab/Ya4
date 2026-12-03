@@ -92,6 +92,7 @@ function session(
     note: null,
     verificationLevel: 'staff_verified',
     verifiedAt: '2026-11-15T10:00:00+08:00',
+    version: 1,
     ...extra,
   };
 }
@@ -158,6 +159,7 @@ function plan(
     waterAvailable: null,
     restrictions: null,
     components,
+    version: 1,
     ...extra,
   };
 }

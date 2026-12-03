@@ -83,6 +83,12 @@ describe('adminErrorInfo', () => {
     expect(adminErrorInfo(pg(409, 'PT409', stale), 'update_recruitment').message).toBe(stale);
   });
 
+  it('網路錯誤：「仍正確」說明剛才那一筆可能已經確認好了（看確認日期是不是今天）', () => {
+    const info = adminErrorInfo(pg(0, null), 'confirm');
+    expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkConfirm, signOut: false });
+    expect(info.message).toContain('今天');
+  });
+
   it('內建錯誤（英文、可能有內部細節）換成通用說明', () => {
     expect(adminErrorInfo(pg(400, '22023'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.invalid);
     expect(adminErrorInfo(pg(409, '23505'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.conflict);

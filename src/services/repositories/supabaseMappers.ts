@@ -37,18 +37,18 @@ export const VENUE_CARD_COLUMNS =
   'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status, verification_level, verified_at, freshness';
 
 /** v_venue_cards：詳細頁額外欄位（視圖同時供詳細頁使用，不必再查 venues 表） */
-export const VENUE_DETAIL_COLUMNS = `${VENUE_CARD_COLUMNS}, aliases, description, manager_org, website_url, social_url, source_id, source_title, source_kind, source_url, source_license, source_attribution`;
+export const VENUE_DETAIL_COLUMNS = `${VENUE_CARD_COLUMNS}, aliases, description, manager_org, website_url, social_url, source_id, source_title, source_kind, source_url, source_license, source_attribution, version`;
 
 export const DATA_SOURCE_COLUMNS =
   'id, kind, title, publisher, url, license, attribution_text, retrieved_at';
 
 export const SESSION_COLUMNS =
-  'id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level, verified_at';
+  'id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level, verified_at, version';
 
 export const FEE_COMPONENT_COLUMNS =
   'id, component, amount_min, amount_max, pct_min, pct_max, unit, refundable, note';
 
-export const FEE_PLAN_COLUMNS = `id, venue_id, plan_label, location_tier, goods_scope, stall_width_m, stall_depth_m, size_note, valid_during, observed_at, verified_at, verification_level, note, power_available, water_available, restrictions, source:data_sources(${DATA_SOURCE_COLUMNS}), components:stall_fee_components(${FEE_COMPONENT_COLUMNS})`;
+export const FEE_PLAN_COLUMNS = `id, venue_id, plan_label, location_tier, goods_scope, stall_width_m, stall_depth_m, size_note, valid_during, observed_at, verified_at, verification_level, note, power_available, water_available, restrictions, version, source:data_sources(${DATA_SOURCE_COLUMNS}), components:stall_fee_components(${FEE_COMPONENT_COLUMNS})`;
 
 export const RECRUITMENT_COLUMNS =
   'id, venue_id, status, apply_window, deadline_at, result_announce_at, apply_method, apply_url, selection, quota, goods_restrictions, food_safety_req, required_documents, contact_note, verification_level, verified_at, version';
@@ -85,6 +85,15 @@ const bool = (v: unknown): boolean => v === true;
 /** 三態布林：true／false 照原樣，其他（null、沒給）＝不知道。不可用 bool()，否則「不知道」會變成「沒有」 */
 const optBool = (v: unknown): boolean | null => (v === true ? true : v === false ? false : null);
 const arr = <T = string>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
+
+/**
+ * 版本號（管理員「仍正確」「更新這筆」送回伺服器比對）。舊版資料庫或沒選到時當 1：
+ * 伺服器的版本不同會回 PT409，不會蓋掉資料，所以猜錯只會擋下、不會寫壞。
+ */
+export function mapVersion(v: unknown): number {
+  const n = num(v);
+  return n !== null && Number.isInteger(n) && n >= 1 ? n : 1;
+}
 
 /**
  * PostgreSQL daterange 文字（PostgREST 輸出，如 "[2026-01-01,)"、"[2026-01-01,2026-07-01)"、"empty"）
@@ -205,6 +214,7 @@ export function mapSession(r: Row): VenueSession {
     note: str(r.note),
     verificationLevel: (r.verification_level as VenueSession['verificationLevel']) ?? 'unverified',
     verifiedAt: str(r.verified_at),
+    version: mapVersion(r.version),
   };
 }
 
@@ -249,6 +259,7 @@ export function mapFeePlan(r: Row): StallFeePlan {
     waterAvailable: optBool(r.water_available),
     restrictions: str(r.restrictions),
     components: arr<Row>(r.components).map(mapFeeComponent),
+    version: mapVersion(r.version),
   };
 }
 
@@ -272,8 +283,8 @@ export function mapRecruitment(r: Row): Recruitment {
     contactNote: str(r.contact_note),
     verificationLevel: (r.verification_level as Recruitment['verificationLevel']) ?? 'unverified',
     verifiedAt: str(r.verified_at),
-    // 「更新這筆」送回伺服器比對；舊版資料庫或沒選到時當 1（伺服器版本不同會回 PT409，不會蓋掉資料）
-    version: num(r.version) ?? 1,
+    // 「更新這筆」「仍正確」送回伺服器比對（見 mapVersion）
+    version: mapVersion(r.version),
   };
 }
 

@@ -129,6 +129,8 @@ export interface VenueSession {
   note: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
+  /** 版本號（資料庫 trigger 管）：管理員「仍正確」時送回去，被別人先改過或剛剛已經確認過就擋下（PT409） */
+  version: number;
 }
 
 // ---------- 攤位費 ----------
@@ -198,6 +200,8 @@ export interface StallFeePlan {
   /** 擺攤限制（公開說明，純文字 ≤ 500 字，例：不可用明火、限非食品）；null＝沒有提供 */
   restrictions: string | null;
   components: StallFeeComponent[];
+  /** 版本號（資料庫 trigger 管）：管理員「仍正確」時送回去，被別人先改過或剛剛已經確認過就擋下（PT409） */
+  version: number;
 }
 
 /** v_stall_fee_plan_summary 的一列（「最近確認的攤位費」用；目前畫面未使用） */
@@ -304,6 +308,8 @@ export interface VenueDetail extends VenueCard {
   feePlans: StallFeePlan[];
   recruitments: Recruitment[];
   goods: GoodsCategory[];
+  /** 場地本身的版本號（名稱、位置等基本資料；資料庫 trigger 管）：管理員「仍正確」時送回去比對 */
+  version: number;
 }
 
 /** 地圖標記（venues_in_bbox） */

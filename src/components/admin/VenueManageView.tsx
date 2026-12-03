@@ -1,13 +1,15 @@
 /**
- * 場地管理頁的內容：基本資料、上線門檻三項、營業時段與攤位費（可新增）、招商（可新增、每筆可「更新這筆」）。
+ * 場地管理頁的內容：基本資料、上線門檻三項（＋「確認資料仍正確」）、營業時段與攤位費（可新增）、
+ * 招商（可新增、每筆可「更新這筆」）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
+ * 「確認資料仍正確」放在資料完整度卡片：要更新的時候，下一步就在狀態旁邊（一通電話問完，一次勾選多筆）。
  */
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, CircleCheck, CirclePlus, ExternalLink } from '@/components/common/icons';
+import { CircleAlert, CircleCheck, CirclePlus, ExternalLink, ListChecks } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { LEGAL_BASIS } from '@/constants/kinds';
 import { CODE_TEXT, Spacing } from '@/constants/theme';
@@ -35,6 +37,8 @@ interface Props {
   onAddFee: () => void;
   onAddRecruitment: () => void;
   onUpdateRecruitment: (recruitmentId: string) => void;
+  /** 「確認資料仍正確」（勾選內容沒變的資料，確認日期改成今天） */
+  onConfirm: () => void;
   onOpenPublic: () => void;
 }
 
@@ -45,6 +49,7 @@ export function VenueManageView({
   onAddFee,
   onAddRecruitment,
   onUpdateRecruitment,
+  onConfirm,
   onOpenPublic,
 }: Props) {
   const { colors } = useAppTheme();
@@ -92,6 +97,16 @@ export function VenueManageView({
               {isFactComplete(states) ? '三項都完整。' : `還要補：${missing.join('、')}`}
             </AppText>
           </View>
+          <Button
+            label="確認資料仍正確"
+            icon={ListChecks}
+            variant="secondary"
+            accessibilityHint="勾選電話、現場或公告確認過、內容沒變的資料，確認日期改成今天"
+            onPress={onConfirm}
+          />
+          <AppText variant="caption" color="textSecondary">
+            問過管理單位、內容都沒變，就用這個；內容有變請改那一筆。
+          </AppText>
         </View>
       </Card>
 

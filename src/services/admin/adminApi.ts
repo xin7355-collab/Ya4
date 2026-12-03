@@ -1,19 +1,26 @@
 /**
  * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）、新增場地（admin_create_venue）、
  * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、新增攤位費（admin_add_fee_plan）、
- * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）。
+ * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費、招商與更新招商不自動重試（不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，
- *   見 adminError.ts）
+ * - 新增場地、時段、攤位費、招商、更新招商與「仍正確」不自動重試（不是冪等操作；重送靠資料庫的重複檢查與
+ *   版本號擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
 import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
+import {
+  parseConfirmedFact,
+  runConfirmBatch,
+  type ConfirmFactRequest,
+  type ConfirmOutcome,
+  type ConfirmedFact,
+} from '@/lib/confirmFacts';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
 import {
   VENUE_LIST_PAGE_SIZE,
@@ -172,4 +179,28 @@ export async function saveRecruitment(req: SaveRecruitmentRequest): Promise<Recr
     return unwrapRpc('更新招商資訊', res);
   });
   return parseSavedRecruitment(data);
+}
+
+/**
+ * 「仍正確」一筆：帶打開畫面時的版本號；內容不動，只換來源、可信度與確認時間（伺服器決定）。
+ * 被改過、剛剛已經確認過、已經結束 → PT409（訊息是中文，畫面直接顯示）。
+ */
+export async function confirmFact(req: ConfirmFactRequest): Promise<ConfirmedFact> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_confirm_fact', {
+      p_fact_type: req.factType,
+      p_fact_id: req.id,
+      p_version: req.version,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('確認仍正確', res);
+  });
+  return parseConfirmedFact(data);
+}
+
+/** 「仍正確」多筆：一筆一筆送，每筆結果都回傳（規則見 src/lib/confirmFacts.ts 的 runConfirmBatch） */
+export function confirmFacts(requests: readonly ConfirmFactRequest[]): Promise<ConfirmOutcome[]> {
+  return runConfirmBatch(requests, confirmFact);
 }

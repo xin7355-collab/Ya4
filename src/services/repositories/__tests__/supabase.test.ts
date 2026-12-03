@@ -238,6 +238,32 @@ describe('SupabaseVenueRepository', () => {
     expect(recruitSelect).toContain('result_announce_at');
   });
 
+  it('getVenue：場地、時段、攤位費、招商都帶版本號（管理員「仍正確」送回伺服器比對）', async () => {
+    const VID = '7b1c4a10-0001-4000-8000-000000000001';
+    const f = fakeClient((call) => {
+      switch (call.name) {
+        case 'v_venue_cards':
+          return ok({ id: VID, name: 'x', legal_basis: 'public_market', version: 6 });
+        case 'venue_sessions':
+          return ok([{ id: 's1', session_type: 'night_market', recurrence: { kind: 'daily' }, version: 3 }]);
+        case 'stall_fee_plans':
+          return ok([{ id: 'p1', venue_id: VID, plan_label: '一般攤位', components: [], version: 2 }]);
+        case 'recruitments':
+          return ok([{ id: 'r1', venue_id: VID, status: 'open', version: 5 }]);
+        default:
+          return ok([]);
+      }
+    });
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const detail = await repo.getVenue(VID);
+    expect(detail?.version).toBe(6);
+    expect(detail?.sessions[0].version).toBe(3);
+    expect(detail?.feePlans[0].version).toBe(2);
+    expect(detail?.recruitments[0].version).toBe(5);
+    const venueSelect = f.calls[0].chain.find(([m]) => m === 'select')?.[1][0] as string;
+    expect(venueSelect.split(/[\s,]+/)).toContain('version');
+  });
+
   it('地圖 bbox 同時只允許 1 個：新的請求取消舊的', async () => {
     const f = fakeClient(
       (call) =>

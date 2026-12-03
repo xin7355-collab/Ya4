@@ -71,7 +71,7 @@ export function recruitmentGateHint(state: FactState): string | null {
     case 'missing':
       return '還沒有招商資料。現在沒在招商也記一筆（例：選「尚未公告」），才看得出是查過了、不是漏了。';
     case 'stale':
-      return '招商資料超過 30 天沒確認：有新的一期就新增；沒有的話，按最新那筆的「更新這筆」，內容不改直接送出就是重新確認。';
+      return '招商資料超過 30 天沒確認：有新的一期就新增；沒有的話，按上面的「確認資料仍正確」勾選最新那筆（內容有變就按那筆的「更新這筆」）。';
     default:
       return null;
   }

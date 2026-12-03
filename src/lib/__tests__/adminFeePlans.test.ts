@@ -46,6 +46,7 @@ function plan(patch: Partial<StallFeePlan> = {}): StallFeePlan {
     waterAvailable: null,
     restrictions: null,
     components: [comp()],
+    version: 1,
     ...patch,
   };
 }

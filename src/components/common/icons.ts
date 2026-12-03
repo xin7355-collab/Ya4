@@ -37,6 +37,7 @@ export { default as Info } from 'lucide-react-native/icons/info';
 export { default as KeyRound } from 'lucide-react-native/icons/key-round';
 export { default as Landmark } from 'lucide-react-native/icons/landmark';
 export { default as List } from 'lucide-react-native/icons/list';
+export { default as ListChecks } from 'lucide-react-native/icons/list-checks';
 export { default as ListFilter } from 'lucide-react-native/icons/list-filter';
 export { default as LocateFixed } from 'lucide-react-native/icons/locate-fixed';
 export { default as Lock } from 'lucide-react-native/icons/lock';
@@ -59,6 +60,9 @@ export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check';
 export { default as ShieldQuestion } from 'lucide-react-native/icons/shield-question-mark';
 export { default as ShoppingBag } from 'lucide-react-native/icons/shopping-bag';
 export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-horizontal';
+// 勾選框（管理員「確認資料仍正確」一次勾多筆）：未勾 Square、已勾 SquareCheck
+export { default as Square } from 'lucide-react-native/icons/square';
+export { default as SquareCheck } from 'lucide-react-native/icons/square-check';
 export { default as Store } from 'lucide-react-native/icons/store';
 export { default as Sun } from 'lucide-react-native/icons/sun';
 export { default as Sunrise } from 'lucide-react-native/icons/sunrise';

@@ -4,12 +4,16 @@ import { formatComponentAmount } from '@/lib/fee';
 import {
   FEE_PLAN_COLUMNS,
   RECRUITMENT_COLUMNS,
+  SESSION_COLUMNS,
+  VENUE_CARD_COLUMNS,
+  VENUE_DETAIL_COLUMNS,
   mapFeeComponent,
   mapFeePlan,
   mapRecruitment,
   mapRecurrence,
   mapSession,
   mapVenueCard,
+  mapVersion,
   parseDateRange,
 } from '@/services/repositories/supabaseMappers';
 
@@ -144,6 +148,36 @@ describe('mapRecruitment：version 是管理員「更新這筆」的樂觀鎖', 
     expect(r.applyFrom).toBe('2026-12-01');
     expect(r.applyUntil).toBe('2026-12-31');
     expect(r.requiredDocuments).toEqual(['身分證影本']);
+  });
+});
+
+describe('版本號：時段、攤位費、場地也要帶（管理員「仍正確」的樂觀鎖）', () => {
+  const cols = (s: string) => s.split(/[\s,()]+/);
+
+  it('查詢欄位有 version（與 supabase/tests/42_column_privacy.sql 的 App 欄位清單同步）', () => {
+    expect(cols(SESSION_COLUMNS)).toContain('version');
+    expect(cols(VENUE_DETAIL_COLUMNS)).toContain('version');
+    // 攤位費的 version 是方案本身的（不是巢狀的來源或費用項目）
+    expect(cols(FEE_PLAN_COLUMNS.split('source:')[0])).toContain('version');
+    // 卡片清單用不到版本號：不多拉欄位
+    expect(cols(VENUE_CARD_COLUMNS)).not.toContain('version');
+  });
+
+  it('mapSession、mapFeePlan 轉成數字；沒有就當 1', () => {
+    const s = { id: 's', session_type: 'night_market', recurrence: { kind: 'daily' }, valid_during: '[2026-01-01,)' };
+    expect(mapSession({ ...s, version: 4 }).version).toBe(4);
+    expect(mapSession(s).version).toBe(1);
+    const p = { id: 'p', venue_id: 'v', plan_label: '一般攤位', valid_during: '[2026-01-01,)', components: [] };
+    expect(mapFeePlan({ ...p, version: '9' }).version).toBe(9);
+    expect(mapFeePlan(p).version).toBe(1);
+  });
+
+  it('mapVersion：不是正整數一律當 1（猜錯只會被伺服器擋下 PT409，不會寫壞資料）', () => {
+    expect(mapVersion(5)).toBe(5);
+    expect(mapVersion('12')).toBe(12);
+    for (const bad of [null, undefined, '', 0, -1, 1.5, 'abc', Number.NaN, {}]) {
+      expect(mapVersion(bad)).toBe(1);
+    }
   });
 });
 

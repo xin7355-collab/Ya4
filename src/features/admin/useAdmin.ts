@@ -1,12 +1,12 @@
 /**
  * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增營業時段、新增攤位費、
- * 新增與更新招商資訊。
+ * 新增與更新招商資訊、「仍正確」。
  * 只給 iOS／Android 的管理畫面使用。
  *
  * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機，草稿也不會留在手機上），登出時連同登入狀態
  *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
  * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
- * - 新增（場地、時段、攤位費、招商）與更新招商：不重試（不是冪等操作）；成功後重新整理管理模式的資料（首頁統計、清單、管理頁）
+ * - 新增（場地、時段、攤位費、招商）、更新招商與「仍正確」：不重試（不是冪等操作）；成功後重新整理管理模式的資料（首頁統計、清單、管理頁）
  *   與公開資料（地圖、區域頁的時段分類、場地頁、搜尋），新資料才看得到；登入狀態（staff 的 step／roles）不必重讀
  * - 場地管理頁讀場地詳細資料用公開頁同一個 repository（管理員的 RLS 看得到草稿），但 key 在 'staff' 底下
  */
@@ -21,6 +21,7 @@ import {
   type ListStatusFilter,
   type NeedsFilter,
 } from '@/lib/adminVenueList';
+import type { ConfirmFactRequest } from '@/lib/confirmFacts';
 import type { AddFeePlanRequest } from '@/lib/feeInput';
 import type { SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import type { AddSessionRequest } from '@/lib/sessionInput';
@@ -28,6 +29,7 @@ import {
   TAICHUNG_COUNTY_CODE,
   addFeePlan,
   addSession,
+  confirmFacts,
   createVenue,
   fetchDashboardStats,
   listVenues,
@@ -149,5 +151,18 @@ export function useSaveRecruitment() {
     mutationFn: (req: SaveRecruitmentRequest) => saveRecruitment(req),
     retry: false,
     onSuccess: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 「仍正確」（一次可以多筆）：每筆結果都在回傳裡，不會因為其中一筆失敗就丟錯。
+ * 不管結果如何都重新整理（onSettled）：有確認好的要看到新的確認日期；失敗的版本號可能也變了。
+ */
+export function useConfirmFacts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (requests: readonly ConfirmFactRequest[]) => confirmFacts(requests),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
   });
 }

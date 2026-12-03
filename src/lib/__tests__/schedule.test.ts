@@ -29,6 +29,7 @@ function session(p: Partial<VenueSession>): VenueSession {
     note: null,
     verificationLevel: 'staff_verified',
     verifiedAt: null,
+    version: 1,
     ...p,
   };
 }

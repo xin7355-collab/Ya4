@@ -123,6 +123,8 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     feePlans: v.feePlans,
     recruitments: v.recruitments,
     goods,
+    // 示意資料不能修改（沒有寫入），版本號固定 1
+    version: 1,
   };
 }
 

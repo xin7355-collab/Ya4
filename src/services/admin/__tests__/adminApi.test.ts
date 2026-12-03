@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { DashboardFormatError } from '@/lib/adminDashboard';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
+import { ConfirmedFactFormatError, type ConfirmFactRequest } from '@/lib/confirmFacts';
 import { VenueListFormatError } from '@/lib/adminVenueList';
 import { AddedFeePlanFormatError, type AddFeePlanRequest } from '@/lib/feeInput';
 import { SavedRecruitmentFormatError, type SaveRecruitmentRequest } from '@/lib/recruitmentInput';
@@ -15,6 +16,8 @@ import {
   TAICHUNG_COUNTY_CODE,
   addFeePlan,
   addSession,
+  confirmFact,
+  confirmFacts,
   createVenue,
   fetchDashboardStats,
   listVenues,
@@ -26,6 +29,8 @@ type Res = { data: unknown; error: { message: string; code?: string } | null; st
 const mockFake = {
   calls: [] as { fn: string; args: unknown; signal: boolean }[],
   res: { data: null, error: null, status: 200 } as Res,
+  /** 有設定時每次呼叫各自決定回應（多筆送出的測試用） */
+  resFor: null as ((args: Record<string, unknown>) => Res) | null,
 };
 let mockConfigured = true;
 
@@ -36,7 +41,7 @@ jest.mock('@/services/supabase/client', () => ({
           rpc: (fn: string, args: unknown) => {
             const call = { fn, args, signal: false };
             mockFake.calls.push(call);
-            const run = async () => mockFake.res;
+            const run = async () => (mockFake.resFor ? mockFake.resFor(args as Record<string, unknown>) : mockFake.res);
             return {
               abortSignal: () => {
                 call.signal = true;
@@ -105,6 +110,7 @@ async function caught(p: Promise<unknown>): Promise<unknown> {
 beforeEach(() => {
   mockFake.calls = [];
   mockFake.res = { data: null, error: null, status: 200 };
+  mockFake.resFor = null;
   mockConfigured = true;
 });
 
@@ -549,5 +555,87 @@ describe('saveRecruitment', () => {
   it('回傳格式不對 → SavedRecruitmentFormatError', async () => {
     mockFake.res = { data: { ...SAVED_RECRUITMENT, version: 0 }, error: null, status: 200 };
     expect(await caught(saveRecruitment(UPDATE_RECRUITMENT))).toBeInstanceOf(SavedRecruitmentFormatError);
+  });
+});
+
+const SESSION_ID = '8a6e0f6c-0000-4000-8000-000000000021';
+const CONFIRM_REQ: ConfirmFactRequest = {
+  key: `venue_session:${SESSION_ID}`,
+  factType: 'venue_session',
+  id: SESSION_ID,
+  version: 2,
+  method: 'official_notice',
+  evidenceUrl: 'https://www.taichung.gov.tw/notice',
+};
+const confirmedRow = (args: Record<string, unknown>) => ({
+  fact_type: args.p_fact_type,
+  id: args.p_fact_id,
+  venue_id: '8a6e0f6c-0000-4000-8000-000000000011',
+  version: (args.p_version as number) + 1,
+  source_id: '8a6e0f6c-0000-4000-8000-000000000091',
+  verification_level: args.p_method === 'official_notice' ? 'official_confirmed' : 'staff_verified',
+  verified_at: '2026-12-03T04:00:00+00:00',
+});
+
+describe('confirmFact／confirmFacts（仍正確）', () => {
+  it('送出種類、id、打開時的版本號、確認方式與公告網址；不帶取消訊號；回傳新的版本號與可信度', async () => {
+    mockFake.resFor = (args) => ({ data: confirmedRow(args), error: null, status: 200 });
+    const r = await confirmFact(CONFIRM_REQ);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_confirm_fact',
+        args: {
+          p_fact_type: 'venue_session',
+          p_fact_id: SESSION_ID,
+          p_version: 2,
+          p_method: 'official_notice',
+          p_evidence_url: 'https://www.taichung.gov.tw/notice',
+        },
+        signal: false,
+      },
+    ]);
+    expect(r).toMatchObject({ id: SESSION_ID, version: 3, verificationLevel: 'official_confirmed' });
+  });
+
+  it('被改過或剛剛已經確認過（PT409）→ 保留伺服器的中文說明', async () => {
+    const msg = '這個營業時段在你打開之後被改過了（剛剛按過的話，就是已經確認好了）；請重新整理，看過最新內容再確認';
+    mockFake.res = { data: null, error: { message: msg, code: 'PT409' }, status: 409 };
+    expect(adminErrorInfo(await caught(confirmFact(CONFIRM_REQ)), 'confirm').message).toBe(msg);
+  });
+
+  it('網路錯誤 → 說明剛才那一筆可能已經確認好了；還沒部署 → 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(confirmFact(CONFIRM_REQ)), 'confirm').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkConfirm,
+    );
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(confirmFact(CONFIRM_REQ)), 'confirm').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
+  });
+
+  it('回傳格式不對 → ConfirmedFactFormatError', async () => {
+    mockFake.res = { data: { ...confirmedRow(CONFIRM_REQ as unknown as Record<string, unknown>), version: null }, error: null, status: 200 };
+    expect(await caught(confirmFact(CONFIRM_REQ))).toBeInstanceOf(ConfirmedFactFormatError);
+  });
+
+  it('多筆：一筆一筆送；被改過的那筆失敗、其他照樣確認；沒有權限就停下來，剩下的不送', async () => {
+    const ids = ['31', '32', '33', '34'].map((n) => `8a6e0f6c-0000-4000-8000-0000000000${n}`);
+    const reqs = ids.map((id, i): ConfirmFactRequest => ({
+      key: `stall_fee:${id}`,
+      factType: 'stall_fee',
+      id,
+      version: i + 1,
+      method: 'phone',
+      evidenceUrl: null,
+    }));
+    mockFake.resFor = (args) => {
+      if (args.p_fact_id === ids[1]) return { data: null, error: { message: '被改過了', code: 'PT409' }, status: 409 };
+      if (args.p_fact_id === ids[2]) return { data: null, error: { message: '需要管理員權限', code: 'PT403' }, status: 403 };
+      return { data: confirmedRow(args), error: null, status: 200 };
+    };
+    const out = await confirmFacts(reqs);
+    expect(out.map((o) => o.status)).toEqual(['confirmed', 'failed', 'failed', 'not_sent']);
+    expect(mockFake.calls.map((c) => (c.args as Record<string, unknown>).p_fact_id)).toEqual(ids.slice(0, 3));
+    const forbidden = out[2];
+    expect(forbidden.status === 'failed' ? adminErrorInfo(forbidden.error, 'confirm').signOut : false).toBe(true);
   });
 });

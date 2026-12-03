@@ -72,6 +72,7 @@ import {
   mapSearchRow,
   mapSession,
   mapVenueCard,
+  mapVersion,
   toBBoxRpcParams,
   toFindVenuesRpcParams,
 } from './supabaseMappers';
@@ -261,6 +262,7 @@ export class SupabaseVenueRepository implements VenueRepository {
       feePlans: planRows.map(mapFeePlan),
       recruitments: recruitRows.map(mapRecruitment),
       goods,
+      version: mapVersion(row.version),
     };
   }
 

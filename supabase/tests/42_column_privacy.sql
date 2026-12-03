@@ -141,7 +141,7 @@ begin
        $s$select id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code,
                  district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status,
                  verification_level, verified_at, freshness, aliases, description, manager_org, website_url, social_url,
-                 source_id, source_title, source_kind, source_url, source_license, source_attribution
+                 source_id, source_title, source_kind, source_url, source_license, source_attribution, version
             from public.v_venue_cards where status = 'published'$s$),
       ('v_venue_cards county_code / district_code',
        $s$select county_code, district_code from public.v_venue_cards where status = 'published' and county_code = '66000'$s$),
@@ -156,12 +156,12 @@ begin
        $s$select district_code, county_code, venue_count from public.v_district_venue_totals where county_code = '66000'$s$),
       ('venue_sessions',
        $s$select id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level,
-                 verified_at, venue_id, deleted_at
+                 verified_at, version, venue_id, deleted_at
             from public.venue_sessions where venue_id = 'de000001-0000-4000-a000-000000000001' and deleted_at is null$s$),
       ('stall_fee_plans + data_sources + stall_fee_components',
        $s$select p.id, p.venue_id, p.plan_label, p.location_tier, p.goods_scope, p.stall_width_m, p.stall_depth_m, p.size_note,
                  p.valid_during, p.observed_at, p.verified_at, p.verification_level, p.note, p.power_available,
-                 p.water_available, p.restrictions, p.source_id,
+                 p.water_available, p.restrictions, p.version, p.source_id,
                  src.j as source, comp.j as components
             from public.stall_fee_plans p
             left join lateral (

@@ -101,6 +101,7 @@ describe('recruitmentGateHint', () => {
   it('沒有資料、太久沒確認：說下一步；已達到門檻不說', () => {
     expect(recruitmentGateHint('missing')).toContain('尚未公告');
     expect(recruitmentGateHint('stale')).toContain('更新這筆');
+    expect(recruitmentGateHint('stale')).toContain('確認資料仍正確');
     expect(recruitmentGateHint('ok')).toBeNull();
   });
 });
