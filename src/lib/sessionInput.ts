@@ -11,6 +11,7 @@
  * - 可信度、確認時間、來源、跨日旗標不在表單裡：由伺服器決定。
  */
 import { evidenceUrlError, charCount, type ConfirmMethod } from '@/lib/adminVenue';
+import { toHalfWidth } from '@/lib/halfWidth';
 import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
 import type { IsoWeekday, Recurrence, SessionType, VerificationLevel } from '@/types/domain';
 
@@ -83,15 +84,6 @@ export interface AddSessionRequest {
 export type NewSessionValidation =
   | { ok: true; request: AddSessionRequest; closesNextDay: boolean }
   | { ok: false; errors: Partial<Record<NewSessionField, string>> };
-
-/** 全形數字、全形冒號轉半形（執行環境沒有 normalize 時也能用） */
-function toHalfWidth(s: string): string {
-  try {
-    return s.normalize('NFKC');
-  } catch {
-    return s.replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ');
-  }
-}
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 

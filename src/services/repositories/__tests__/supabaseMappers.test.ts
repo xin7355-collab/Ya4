@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { formatComponentAmount } from '@/lib/fee';
 import {
+  FEE_PLAN_COLUMNS,
   mapFeeComponent,
   mapFeePlan,
   mapRecurrence,
@@ -60,6 +61,35 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
     expect(p.stallWidthM).toBe(2.5);
     expect(p.components[0].pctMin).toBe(5);
     expect(p.source?.kind).toBe('organizer_notice');
+    // 舊資料或沒查這三欄：一律是「不知道」，不能變成 false（＝無電）
+    expect(p.powerAvailable).toBeNull();
+    expect(p.waterAvailable).toBeNull();
+    expect(p.restrictions).toBeNull();
+  });
+
+  it('stall_fee_plans 的有電／有水／限制（null＝不知道，false＝沒有）', () => {
+    const base = { id: 'p', venue_id: 'v', plan_label: '一般攤位', valid_during: '[2026-01-01,)', components: [] };
+    expect(mapFeePlan({ ...base, power_available: true, water_available: false, restrictions: '不可用明火' })).toMatchObject({
+      powerAvailable: true,
+      waterAvailable: false,
+      restrictions: '不可用明火',
+    });
+    expect(mapFeePlan({ ...base, power_available: null, water_available: null, restrictions: null })).toMatchObject({
+      powerAvailable: null,
+      waterAvailable: null,
+      restrictions: null,
+    });
+    // 型別不對的值（理論上不會出現）不猜，當成不知道
+    expect(mapFeePlan({ ...base, power_available: 'true', water_available: 0 })).toMatchObject({
+      powerAvailable: null,
+      waterAvailable: null,
+    });
+  });
+
+  it('攤位費查詢欄位有三個新欄位（與 supabase/tests/42_column_privacy.sql 同步）', () => {
+    for (const col of ['power_available', 'water_available', 'restrictions']) {
+      expect(FEE_PLAN_COLUMNS.split(/[\s,()]+/)).toContain(col);
+    }
   });
 
   it('v_venue_cards：缺 freshness 時前端計算', () => {

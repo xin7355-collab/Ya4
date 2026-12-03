@@ -48,7 +48,7 @@ export const SESSION_COLUMNS =
 export const FEE_COMPONENT_COLUMNS =
   'id, component, amount_min, amount_max, pct_min, pct_max, unit, refundable, note';
 
-export const FEE_PLAN_COLUMNS = `id, venue_id, plan_label, location_tier, goods_scope, stall_width_m, stall_depth_m, size_note, valid_during, observed_at, verified_at, verification_level, note, source:data_sources(${DATA_SOURCE_COLUMNS}), components:stall_fee_components(${FEE_COMPONENT_COLUMNS})`;
+export const FEE_PLAN_COLUMNS = `id, venue_id, plan_label, location_tier, goods_scope, stall_width_m, stall_depth_m, size_note, valid_during, observed_at, verified_at, verification_level, note, power_available, water_available, restrictions, source:data_sources(${DATA_SOURCE_COLUMNS}), components:stall_fee_components(${FEE_COMPONENT_COLUMNS})`;
 
 export const RECRUITMENT_COLUMNS =
   'id, venue_id, status, apply_window, deadline_at, result_announce_at, apply_method, apply_url, selection, quota, goods_restrictions, food_safety_req, required_documents, contact_note, verification_level, verified_at';
@@ -82,6 +82,8 @@ const num = (v: unknown): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 const bool = (v: unknown): boolean => v === true;
+/** 三態布林：true／false 照原樣，其他（null、沒給）＝不知道。不可用 bool()，否則「不知道」會變成「沒有」 */
+const optBool = (v: unknown): boolean | null => (v === true ? true : v === false ? false : null);
 const arr = <T = string>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
 
 /**
@@ -243,6 +245,9 @@ export function mapFeePlan(r: Row): StallFeePlan {
     verificationLevel: (r.verification_level as StallFeePlan['verificationLevel']) ?? 'unverified',
     source: mapDataSource(r.source),
     note: str(r.note),
+    powerAvailable: optBool(r.power_available),
+    waterAvailable: optBool(r.water_available),
+    restrictions: str(r.restrictions),
     components: arr<Row>(r.components).map(mapFeeComponent),
   };
 }

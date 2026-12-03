@@ -13,7 +13,11 @@ import {
   formatTwdRange,
   perOperatingDay,
   planHasCommission,
+  planRestrictions,
+  planUtilities,
   summarizeFeePlan,
+  utilityDisplay,
+  utilityState,
 } from '@/lib/fee';
 import { WEEKS_PER_MONTH } from '@/lib/schedule';
 import type { FeeUnit, Recurrence, StallFeeComponent } from '@/types/domain';
@@ -389,5 +393,45 @@ describe('租金無法換算每營業日的畫面文字', () => {
     ).toBeNull();
     expect(cardFeeDisplay({ rentMin: 500, rentMax: 500, rentUnit: null }).estimateNote).toBeNull();
     expect(cardFeeDisplay({}).estimateNote).toBeNull();
+  });
+});
+
+describe('有沒有電、有沒有水、限制（SPEC_V1 §4.1：不知道不能顯示成「無」）', () => {
+  it('三態：只有 true／false 算知道', () => {
+    expect(utilityState(true)).toBe('yes');
+    expect(utilityState(false)).toBe('no');
+    expect(utilityState(null)).toBe('unknown');
+    expect(utilityState(undefined)).toBe('unknown');
+  });
+
+  it('畫面文字：有電／無電／未提供資料，水同理', () => {
+    expect(utilityDisplay('power', true).label).toBe('有電');
+    expect(utilityDisplay('power', false).label).toBe('無電');
+    expect(utilityDisplay('power', null).label).toBe('電：未提供資料');
+    expect(utilityDisplay('water', true).label).toBe('有水');
+    expect(utilityDisplay('water', false).label).toBe('無水');
+    expect(utilityDisplay('water', null).label).toBe('水：未提供資料');
+  });
+
+  it('未知的文字裡沒有「無」，也不會被當成沒有', () => {
+    for (const kind of ['power', 'water'] as const) {
+      const d = utilityDisplay(kind, null);
+      expect(d.state).toBe('unknown');
+      expect(d.label).not.toMatch(/無|沒有/);
+      expect(d.label).toContain('未提供資料');
+    }
+  });
+
+  it('方案的兩項固定先電後水', () => {
+    const [power, water] = planUtilities({ powerAvailable: false, waterAvailable: null });
+    expect(power).toEqual({ kind: 'power', state: 'no', label: '無電' });
+    expect(water).toEqual({ kind: 'water', state: 'unknown', label: '水：未提供資料' });
+  });
+
+  it('限制：去前後空白，空字串或只有空白當成沒有', () => {
+    expect(planRestrictions({ restrictions: '  不可用明火 ' })).toBe('不可用明火');
+    expect(planRestrictions({ restrictions: '' })).toBeNull();
+    expect(planRestrictions({ restrictions: '   ' })).toBeNull();
+    expect(planRestrictions({ restrictions: null })).toBeNull();
   });
 });

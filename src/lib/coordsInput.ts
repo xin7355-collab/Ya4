@@ -14,6 +14,7 @@
  * 這裡是場地本身公開的位置，要公尺級精度才能在地圖上標對攤位（存到小數 6 位，約 0.1 公尺）。
  */
 import { roundCoord } from '@/lib/geo';
+import { toHalfWidth } from '@/lib/halfWidth';
 
 export interface LngLat {
   lng: number;
@@ -55,15 +56,6 @@ const PLACE_RE = /!3d(-?\d{1,3}\.\d+)!4d(-?\d{1,3}\.\d+)/;
 const DMS_RE = /(\d{1,3})\s*[°º]\s*(\d{1,2})\s*['′]\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|''|′′|”)?\s*([NSEW])/gi;
 /** 數字（整段取出，避免從「2024.12.03」這種日期中間切出看起來像座標的片段） */
 const NUMBER_RE = /-?\d+(?:\.\d+)?/g;
-
-/** NFKC；執行環境不支援 normalize 時，至少把全形英數與標點轉半形（同 normalizeZh 的退路） */
-function toHalfWidth(s: string): string {
-  try {
-    return s.normalize('NFKC');
-  } catch {
-    return s.replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0)).replace(/　/g, ' ');
-  }
-}
 
 function decimalsOf(token: string): number {
   const dot = token.indexOf('.');

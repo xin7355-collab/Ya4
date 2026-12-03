@@ -8,6 +8,7 @@
  *
  * 例：「臺中　第二市場（早市）」→「台中第二市場早市」
  */
+import { toHalfWidth } from '@/lib/halfWidth';
 
 /** 異體字對照表（左 → 右） */
 export const ZH_VARIANT_MAP: Readonly<Record<string, string>> = {
@@ -27,22 +28,11 @@ export const ZH_VARIANT_MAP: Readonly<Record<string, string>> = {
  */
 const STRIP_PATTERN = /[\s\u200B\u200C\u200D\u2060\uFEFF·・‧.,。、;:!?'"‘’“”「」『』()[\]【】〔〕<>《》〈〉\-–—_~〜/\\|]/g;
 
-/** NFKC；執行環境不支援 normalize 時，至少把全形英數/標點/空白轉半形 */
-function nfkc(s: string): string {
-  try {
-    return s.normalize('NFKC');
-  } catch {
-    return s
-      .replace(/[！-～]/g, (ch) => String.fromCharCode(ch.charCodeAt(0) - 0xfee0))
-      .replace(/　/g, ' ');
-  }
-}
-
 const VARIANT_PATTERN = new RegExp(`[${Object.keys(ZH_VARIANT_MAP).join('')}]`, 'g');
 
 export function normalizeZh(input: string | null | undefined): string {
   if (!input) return '';
-  return nfkc(input)
+  return toHalfWidth(input)
     .toLowerCase()
     .replace(VARIANT_PATTERN, (ch) => ZH_VARIANT_MAP[ch] ?? ch)
     .replace(STRIP_PATTERN, '');

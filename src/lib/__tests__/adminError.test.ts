@@ -54,6 +54,15 @@ describe('adminErrorInfo', () => {
     ).toBe('這個場地已經有一樣的時段（類型、營業日、時間都相同），不用重複建立');
   });
 
+  it('網路錯誤：新增攤位費時說明再按一次若出現「現行方案」代表其實成功了', () => {
+    const info = adminErrorInfo(pg(0, null), 'add_fee');
+    expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkAddFee, signOut: false });
+    expect(info.message).toContain('新增攤位費');
+    expect(info.message).toContain('現行方案');
+    const dup = '這個場地已經有「一般攤位」（同樣品項範圍）的現行方案，不能重複新增；如果是另一種方案，請換一個方案名稱';
+    expect(adminErrorInfo(pg(409, 'PT409', dup), 'add_fee').message).toBe(dup);
+  });
+
   it('內建錯誤（英文、可能有內部細節）換成通用說明', () => {
     expect(adminErrorInfo(pg(400, '22023'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.invalid);
     expect(adminErrorInfo(pg(409, '23505'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.conflict);

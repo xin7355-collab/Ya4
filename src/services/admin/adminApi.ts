@@ -1,13 +1,13 @@
 /**
  * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）、新增場地（admin_create_venue）、
- * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）。
+ * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、新增攤位費（admin_add_fee_plan）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、新增時段不自動重試（不是冪等操作；重送靠資料庫的重複檢查擋下，見 adminError.ts）
+ * - 新增場地、時段、攤位費不自動重試（不是冪等操作；重送靠資料庫的重複檢查擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
@@ -21,6 +21,7 @@ import {
   type ListStatusFilter,
   type NeedsFilter,
 } from '@/lib/adminVenueList';
+import { parseAddedFeePlan, type AddFeePlanRequest, type AddedFeePlan } from '@/lib/feeInput';
 import { QueueAbortError, requestQueue } from '@/lib/requestQueue';
 import { parseAddedSession, type AddSessionRequest, type AddedSession } from '@/lib/sessionInput';
 import { getSupabase } from '@/services/supabase/client';
@@ -123,4 +124,19 @@ export async function addSession(req: AddSessionRequest): Promise<AddedSession> 
     return unwrapRpc('新增營業時段', res);
   });
   return parseAddedSession(data);
+}
+
+/** 新增攤位費：同一個交易內建立來源、方案與費用項目（依送出的順序） */
+export async function addFeePlan(req: AddFeePlanRequest): Promise<AddedFeePlan> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_add_fee_plan', {
+      p_venue_id: req.venueId,
+      p_plan: req.plan,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('新增攤位費', res);
+  });
+  return parseAddedFeePlan(data);
 }

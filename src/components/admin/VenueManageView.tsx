@@ -1,5 +1,5 @@
 /**
- * 場地管理頁的內容：基本資料、上線門檻三項、營業時段（可新增）、攤位費與招商（目前只顯示狀態）。
+ * 場地管理頁的內容：基本資料、上線門檻三項、營業時段與攤位費（可新增）、招商（目前只顯示狀態）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  */
 import { StyleSheet, View } from 'react-native';
@@ -23,6 +23,7 @@ import {
 import type { VenueDetail } from '@/types/domain';
 
 import { FactBadges } from './FactBadges';
+import { ManagedFeePlanList } from './ManagedFeePlanList';
 import { ManagedSessionList } from './ManagedSessionList';
 
 /** 還不能在 App 改的項目：直接講現在怎麼辦，不讓創辦人以為按鈕壞了 */
@@ -32,10 +33,11 @@ interface Props {
   venue: VenueDetail;
   now: Date;
   onAddSession: () => void;
+  onAddFee: () => void;
   onOpenPublic: () => void;
 }
 
-export function VenueManageView({ venue, now, onAddSession, onOpenPublic }: Props) {
+export function VenueManageView({ venue, now, onAddSession, onAddFee, onOpenPublic }: Props) {
   const { colors } = useAppTheme();
   const states = factStatesOfVenue(venue, now);
   const missing = FACT_KEYS.filter((k) => states[k] !== 'ok').map((k) => FACT_LABELS[k]);
@@ -93,9 +95,11 @@ export function VenueManageView({ venue, now, onAddSession, onOpenPublic }: Prop
 
       <Card>
         <View style={styles.box}>
-          <SectionHeader title="攤位費" subtitle={venue.feePlans.length > 0 ? `${venue.feePlans.length} 個方案` : '還沒有資料'} />
+          <SectionHeader title="攤位費" subtitle={`${venue.feePlans.length} 個方案`} />
+          <ManagedFeePlanList plans={venue.feePlans} now={now} />
+          <Button label="新增攤位費" icon={CirclePlus} onPress={onAddFee} />
           <AppText variant="caption" color="textSecondary">
-            {NOT_YET}
+            改價、修改既有方案下一步開放；現在要改請 Claude 處理。
           </AppText>
         </View>
       </Card>

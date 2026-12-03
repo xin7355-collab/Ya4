@@ -242,8 +242,8 @@ export function factStatesOfVenue(
   };
 }
 
-/** 時段是否已結束（到 validUntil 前一天為止；validUntil 不含） */
-export function isSessionEnded(row: { validUntil: string | null }, now: Date = new Date()): boolean {
+/** 時段或攤位費方案是否已結束（到 validUntil 前一天為止；validUntil 不含） */
+export function isPeriodEnded(row: { validUntil: string | null }, now: Date = new Date()): boolean {
   return !isCurrentOrFuture(row, toTaipeiClock(now).date);
 }
 
@@ -253,14 +253,17 @@ export function isVerifiedStale(verifiedAt: string | null, now: Date = new Date(
   return !Number.isFinite(t) || now.getTime() - t > FACT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 }
 
-/** 「今天確認」「3 天前確認」「45 天前確認（要更新）」；沒有確認時間回傳「沒有確認時間」 */
-export function verifiedAgoText(verifiedAt: string | null, now: Date = new Date()): string {
+/**
+ * 「今天確認」「3 天前確認」「45 天前確認（要更新）」；沒有確認時間回傳「沒有確認時間」。
+ * flagStale = false：已結束的時段或方案不用再確認，不加「（要更新）」（改價後留下的舊方案一定很久沒確認）。
+ */
+export function verifiedAgoText(verifiedAt: string | null, now: Date = new Date(), flagStale = true): string {
   const t = verifiedAt ? Date.parse(verifiedAt) : NaN;
   if (!Number.isFinite(t)) return '沒有確認時間';
   // 用台灣日期算「幾天前」：昨晚 23:00 確認、今天 01:00 看，是「1 天前」不是「今天」
   const days = daysBetweenTaipei(new Date(t), now);
   const base = days <= 0 ? '今天確認' : `${days} 天前確認`;
-  return isVerifiedStale(verifiedAt, now) ? `${base}（要更新）` : base;
+  return flagStale && isVerifiedStale(verifiedAt, now) ? `${base}（要更新）` : base;
 }
 
 function daysBetweenTaipei(from: Date, to: Date): number {

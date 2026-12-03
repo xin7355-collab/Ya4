@@ -25,6 +25,7 @@ import { DAYS_PER_MONTH, WEEKS_PER_MONTH, operatingDaysPerMonth } from '@/lib/sc
 import type {
   FeeComponentKind,
   FeeUnit,
+  GoodsScope,
   Recurrence,
   StallFeeComponent,
   StallFeePlan,
@@ -41,6 +42,15 @@ export const FEE_COMPONENT_LABEL: Readonly<Record<FeeComponentKind, string>> = {
   lottery: '抽籤費',
   deposit: '押金／保證金',
   commission: '營業額抽成',
+};
+
+/** 方案的品項範圍（詳情頁攤費模組、管理模式的新增攤位費共用） */
+export const GOODS_SCOPE_LABEL: Readonly<Record<GoodsScope, string>> = {
+  any: '不限品項',
+  food: '食品攤',
+  non_food: '非食品攤',
+  drink: '飲料攤',
+  other: '其他',
 };
 
 /** 接在金額後面的單位，例：NT$800／日 */
@@ -533,4 +543,47 @@ export function cardFeeDisplay(v: CardFeeInput): CardFeeDisplay {
     commissionNote: v.hasCommission ? '另有抽成' : null,
     fallback: lines.length === 0 ? '攤位費見詳情' : null,
   };
+}
+
+// ---------- 有沒有電、有沒有水、限制（SPEC_V1_RECONCILIATION §4.1） ----------
+
+export type UtilityKind = 'power' | 'water';
+/** yes＝有、no＝沒有、unknown＝不知道（資料庫的 null） */
+export type UtilityState = 'yes' | 'no' | 'unknown';
+
+export interface UtilityDisplay {
+  kind: UtilityKind;
+  state: UtilityState;
+  /** 畫面文字。不知道一定寫「未提供資料」：沒有電費項目不代表沒電，顯示成「無電」會讓攤販誤判 */
+  label: string;
+}
+
+const UTILITY_LABEL: Readonly<Record<UtilityKind, Readonly<Record<UtilityState, string>>>> = {
+  power: { yes: '有電', no: '無電', unknown: '電：未提供資料' },
+  water: { yes: '有水', no: '無水', unknown: '水：未提供資料' },
+};
+
+/** 三態：只有明確的 true／false 才算知道；null、undefined 都是不知道 */
+export function utilityState(v: boolean | null | undefined): UtilityState {
+  if (v === true) return 'yes';
+  if (v === false) return 'no';
+  return 'unknown';
+}
+
+export function utilityDisplay(kind: UtilityKind, v: boolean | null | undefined): UtilityDisplay {
+  const state = utilityState(v);
+  return { kind, state, label: UTILITY_LABEL[kind][state] };
+}
+
+/** 方案的水電兩項，固定先電後水 */
+export function planUtilities(
+  plan: Pick<StallFeePlan, 'powerAvailable' | 'waterAvailable'>,
+): readonly [UtilityDisplay, UtilityDisplay] {
+  return [utilityDisplay('power', plan.powerAvailable), utilityDisplay('water', plan.waterAvailable)];
+}
+
+/** 限制說明：去前後空白，空的當成沒有提供 */
+export function planRestrictions(plan: Pick<StallFeePlan, 'restrictions'>): string | null {
+  const t = plan.restrictions?.trim();
+  return t ? t : null;
 }

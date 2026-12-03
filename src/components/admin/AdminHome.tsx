@@ -1,7 +1,8 @@
 /**
  * 完成兩步驟驗證後的管理模式首頁。權限以資料庫的 my_roles() 為準（is_admin＝有 admin 角色且 aal2）；
  * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。
- * 管理員看到：新增場地、場地清單（補營業時段）、上線門檻進度（dashboard，由畫面傳入）、之後會開放的功能（ROADMAP 第 4 項）。
+ * 管理員看到：新增場地、場地清單（補營業時段與攤位費，都在場地管理頁）、上線門檻進度（dashboard，由畫面傳入）、
+ * 之後會開放的功能（ROADMAP 第 4 項）。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -18,7 +19,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import type { MyRoles } from '@/lib/staffAuth';
 
 /** 之後要做的管理功能（ADR-0003 §1、APP_SPEC §4.10），先列出讓創辦人知道會有什麼 */
-const UPCOMING = ['待更新清單與「仍正確」一鍵確認', '新增或修改攤位費', '上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
+const UPCOMING = ['待更新清單與「仍正確」一鍵確認', '攤位費改價、修改既有方案', '上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
 
 interface Props {
   roles: MyRoles | undefined;
@@ -95,7 +96,7 @@ export function AdminHome({
       </Card>
       <Button label="新增場地" icon={CirclePlus} onPress={onNewVenue} />
       <Button
-        label="場地清單（補營業時段）"
+        label="場地清單（補時段、攤位費）"
         icon={List}
         variant="outline"
         accessibilityHint="看每個場地還缺哪些資料"

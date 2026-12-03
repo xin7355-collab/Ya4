@@ -169,14 +169,16 @@ flowchart LR
   - 驗收：「仍正確」只改 `verified_at` 與來源；改攤費後舊方案保留且期間不重疊；每次寫入都有 `audit_log`
   - 進度（2026-12-03）：✅ **管理首頁**（上線門檻進度，`admin_dashboard_stats`）與 ✅ **新增場地**（`admin_create_venue`：確認方式必選、自動建來源、未查證只能存草稿；地圖點選／用目前位置／貼上座標）程式完成；SQL 測試 88、Jest、Playwright（網頁導回首頁）、手機寬度排版截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)）。**未驗**：iPhone 實機（地圖、定位、建立流程）。還沒做：待更新清單、仍正確、編輯攤費、下架、拖曳 pin
   - 進度（2026-12-03 第二批）：✅ **場地清單**（`admin_list_venues`：每個場地標出營業時段／攤位費／招商缺不缺、要不要更新，可只列要補的，篩選在伺服器分頁前做）、✅ **場地管理頁**、✅ **新增營業時段**（`admin_add_session`：營業日整理成固定寫法、跨午夜由伺服器判定、重複時段擋下）程式完成；SQL 測試 89、Jest、Playwright（網頁導回首頁）、手機寬度與深色模式截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充二）。**未驗**：iPhone 實機。下一步：攤位費（先做「有電／有水／限制」migration，再做 App 新增攤費），然後招商
+  - 進度（2026-12-03 第三批）：✅ **新增攤位費**（`admin_add_fee_plan`：方案名稱＋品項範圍；費用項目一項一項加，抽成只填百分比、押金可選可不可以退；有沒有電、水三選一，預設「不知道」；限制與尺寸；同名同品項的現行方案擋下；送出前用公開場地頁的寫法預覽）與場地管理頁的攤位費清單程式完成；正式資料庫已套用 `20261203000003`～`…004`；SQL 測試 61、87、Jest、Playwright（網頁導回首頁）、手機寬度與深色模式截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充三）。**未驗**：iPhone 實機。還沒做：改價（`admin_replace_fee_plan`）、招商、待更新清單、仍正確、下架、拖曳 pin
 - [ ] **CSV 匯入**（§4.10 第 7 項）：iPhone「檔案」選 CSV UTF-8 → 預覽 → 每 200 列一批 `admin_import_rows` → `admin_apply_import_batch` 直到完成；附 CSV 範本與說明
   - 驗收：1,000 列分 5 批完成；錯誤列略過並列出原因；Big5 檔被擋下並說明；150 公尺內同名不自動新增；攤位費的方案名稱先去頭尾空白、空白格不送鍵（伺服器不會幫忙，[DATABASE.md §12](./DATABASE.md) #20、§6.7）
 - [ ] **CSV 匯出**（V1.0 MVP「匯入／匯出 CSV」，[對照 §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)）：管理員把場地、營業時段、攤位費匯出成 CSV UTF-8，欄位與匯入範本相同；只供內部備份與 Excel 批次修改，不給一般使用者下載
   - 驗收：匯出後不改任何值再匯入，結果相同（round-trip 單元測試）；`= + - @` 開頭的儲存格加 `'`，匯入時還原；不含內部欄位（`created_by`、`deleted_reason`、`data_sources.note`）；示意資料預設排除；沒有 admin 角色或沒有 `aal2` 時匯不出來；分頁讀取經 `requestQueue`；檔案可從 iPhone 分享選單存到「檔案」。待確認：要用哪個 Expo Go 內建模組存檔（照 strict-api 查 `node_modules` 型別）、Windows Excel 開 UTF-8 CSV 是否需要 BOM
 
 **資料**
-- [ ] **攤位費方案補「有電／有水／限制」**（V1.0 `fee_plans` 採用，[對照 §4.1](./SPEC_V1_RECONCILIATION.md#41-攤位費方案的有沒有電有沒有水限制下一支資料庫-migration)）：新 migration 在 `stall_fee_plans` 加 `power_available`、`water_available`（null＝未知）與 `restrictions`（純文字）；**排在建 150 筆資料之前**，免得建完再回頭補
+- [x] **攤位費方案補「有電／有水／限制」**（V1.0 `fee_plans` 採用，[對照 §4.1](./SPEC_V1_RECONCILIATION.md#41-攤位費方案的有沒有電有沒有水限制下一支資料庫-migration)）：新 migration 在 `stall_fee_plans` 加 `power_available`、`water_available`（null＝未知）與 `restrictions`（純文字）；**排在建 150 筆資料之前**，免得建完再回頭補
   - 驗收：新增一支 migration（不改舊檔），`npm run db:test` 全綠；anon 讀得到三欄（欄位層級授權與 `tests/42_column_privacy.sql` 同步）；`restrictions` 超過長度上限被拒；改價（關閉舊期間＋新增一列）後舊方案的三欄保留；CSV 匯入的攤位費批次接受這三個鍵；Mock 與 Supabase 兩個 repository 都有對應（jest）；詳情頁攤費模組顯示「有電／無電／未提供資料」，null 不可顯示成「無」，用圖示＋文字（Zap、Droplets，[DESIGN §4.1](./DESIGN.md#41-對照表)）；[DATABASE.md](./DATABASE.md) §3.6 同步
+  - 驗收結果（2026-12-03）：✅ migration `20261203000003`（不改舊檔）已套用到正式資料庫，套用後健康檢查全過；✅ `npm run db:test` 22 檔全綠（61：anon 讀得到三欄、501 字與只有空白被拒、改價後舊列三欄保留、CSV 匯入三個鍵；42 的 App 欄位清單同步）；✅ Mock 與 Supabase repository（Jest）；✅ 詳情頁攤費模組：網頁版 390／320 寬、淺色與深色看過「有電」「無電」「水：未提供資料」「限制：…」，沒有把未知顯示成「無」；✅ DATABASE.md §3.6。刻意不開放投稿（[DATABASE.md §12](./DATABASE.md) #19）。**未驗**：iPhone 實機
 - [ ] **建資料：臺中 150 場地**：來源順序 政府開放資料（先標待驗證）→ 主辦單位公告（只存事實＋連結）→ 電話／實地確認；每筆必填 `legal_basis` 與來源；**禁止 Google Places、爬蟲**
   - 驗收：管理首頁顯示 ≥ 150 個合格場地、80% 以上三項 30 天內確認
 - [ ] **上線前清除示意資料**
@@ -208,7 +210,7 @@ flowchart LR
 1. ~~正式 Supabase 專案＋App 連上正式資料~~：2026-12-03 完成（iPhone 版經 EAS Update，ADR-0013；網頁預覽維持示意資料）
 2. 真實場地資料：0／150
 3. ~~管理員登入＋TOTP 註冊畫面（App 內）~~：2026-12-03 iPhone 實機驗收完成
-4. App 內管理模式：管理首頁＋新增場地 2026-12-03 程式完成（等 iPhone 驗收）；還缺待更新清單、仍正確、編輯攤費、下架、拖曳 pin，以及管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
+4. App 內管理模式：管理首頁、新增場地、場地清單、新增營業時段、新增攤位費 2026-12-03 程式完成（等 iPhone 驗收）；還缺待更新清單、仍正確、改價（編輯攤費）、招商、下架、拖曳 pin，以及管理 RPC（[DATABASE.md §11.2](./DATABASE.md)：`admin_stale_facts`、`admin_confirm_fact`、`admin_replace_fee_plan`）
 5. CSV 匯入畫面（RPC 已有）
 6. 隱私權政策、內容政策、排序與贊助政策頁與聯絡窗口
 7. 埋點與北極星量測：程式完成（ADR-0008）；差隱私權政策與 App Store 隱私標示
@@ -219,7 +221,7 @@ flowchart LR
 12. P1b 照片 Edge Functions：核准時搬移／改名並計算 `sha256`、下架時刪除 Storage 物件、`delete-account`（順序見 [ADR-0004](./adr/0004-auth-and-roles.md) §4）
 13. ~~ESLint~~：2026-12-01 完成（V1.0 對照補項）
 14. ~~地圖標記與底部資訊卡、地圖類別篩選~~：2026-12-01 網頁版驗收完成，iPhone 實機部分併入第 9 項（V1.0 對照補項）
-15. 攤位費方案「有電／有水／限制」欄位（V1.0 採用）
+15. ~~攤位費方案「有電／有水／限制」欄位（V1.0 採用）~~：2026-12-03 完成並套用到正式資料庫（iPhone 實機併入第 9 項）
 16. CSV 匯出（V1.0 採用）
 
 ---

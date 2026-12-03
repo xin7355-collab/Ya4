@@ -7,7 +7,8 @@
  * - 找不到 RPC（PGRST202）：App 已更新但雲端資料庫還沒部署新的 migration，明確說要部署，
  *   不讓人以為是自己操作錯。
  * - 新增場地遇到網路錯誤時，請求可能已經送到伺服器：說明再按一次若出現「已經有同名的場地」代表其實成功了
- *   （同區同名由資料庫擋下，重送不會建出兩筆）。新增營業時段同理（同一場地一樣的時段由資料庫擋下）。
+ *   （同區同名由資料庫擋下，重送不會建出兩筆）。新增營業時段同理（同一場地一樣的時段由資料庫擋下），
+ *   新增攤位費也是（同一場地同名、同品項範圍的現行方案由資料庫擋下）。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
 
@@ -29,7 +30,7 @@ export function isOwnClientErrorCode(code: string | null | undefined): boolean {
   return typeof code === 'string' && /^PT4\d\d$/.test(code) && code !== 'PT429';
 }
 
-export type AdminAction = 'load' | 'create' | 'add_session';
+export type AdminAction = 'load' | 'create' | 'add_session' | 'add_fee';
 
 export interface AdminErrorInfo {
   message: string;
@@ -44,6 +45,8 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「建立場地」。如果出現「已經有同名的場地」，代表剛才其實已經建立成功了。',
   networkAddSession:
     '連不上伺服器，請檢查網路後再按一次「新增時段」。如果出現「已經有一樣的時段」，代表剛才其實已經新增成功了。',
+  networkAddFee:
+    '連不上伺服器，請檢查網路後再按一次「新增攤位費」。如果出現「已經有…的現行方案」，代表剛才其實已經新增成功了。',
   networkLoad: '連不上伺服器，請檢查網路後再試一次。',
   invalid: '送出的資料格式不對，請檢查後再試。',
   conflict: '資料已經有變動，請重新整理後再試。',
@@ -55,6 +58,7 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   load: ADMIN_ERROR_MESSAGES.networkLoad,
   create: ADMIN_ERROR_MESSAGES.networkCreate,
   add_session: ADMIN_ERROR_MESSAGES.networkAddSession,
+  add_fee: ADMIN_ERROR_MESSAGES.networkAddFee,
 };
 
 export function adminErrorInfo(error: unknown, action: AdminAction): AdminErrorInfo {

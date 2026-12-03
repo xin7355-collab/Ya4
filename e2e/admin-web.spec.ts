@@ -30,11 +30,12 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
     await expect(page.getByRole('button', { name: '建立場地' })).toHaveCount(0);
   });
 
-  // 場地清單、場地管理頁、新增營業時段（manage/*.native.tsx）：網頁版一律導回首頁
+  // 場地清單、場地管理頁、新增營業時段、新增攤位費（manage/*.native.tsx）：網頁版一律導回首頁
   for (const path of [
     '/manage',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/new-session',
+    '/manage/8a6e0f6c-0000-4000-8000-000000000011/new-fee',
   ]) {
     test(`直接打開 ${path} 會被導回首頁，不出現管理內容`, async ({ page, home }) => {
       await page.goto(path);
@@ -43,6 +44,8 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
       await expect(page.getByText('場地清單', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('button', { name: '新增時段' })).toHaveCount(0);
       await expect(page.getByRole('button', { name: '新增營業時段' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: '新增攤位費' })).toHaveCount(0);
+      await expect(page.getByText('要付哪些錢', { exact: false })).toHaveCount(0);
     });
   }
 });

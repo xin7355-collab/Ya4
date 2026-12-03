@@ -11,7 +11,7 @@ import { Badge } from '@/components/common/Badge';
 import { SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { isSessionEnded, isVerifiedStale, verifiedAgoText } from '@/lib/adminVenueList';
+import { isPeriodEnded, isVerifiedStale, verifiedAgoText } from '@/lib/adminVenueList';
 import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
 import type { VenueSession } from '@/types/domain';
 
@@ -31,15 +31,15 @@ export function ManagedSessionList({ sessions, now }: Props) {
   }
   // 目前有效的在前、已結束的在後；同一組內保持原本順序（sort 是穩定排序）
   const rows = sessions
-    .map((s) => ({ s, ended: isSessionEnded(s, now) }))
+    .map((s) => ({ s, ended: isPeriodEnded(s, now) }))
     .sort((a, b) => Number(a.ended) - Number(b.ended));
   return (
     <View style={styles.list}>
       {rows.map(({ s, ended }) => {
         const meta = SESSION_TYPES[s.sessionType];
         const Icon = meta.icon;
-        const ago = verifiedAgoText(s.verifiedAt, now);
-        // 已結束的時段不需要再確認，不用警告色
+        // 已結束的時段不需要再確認：不加「（要更新）」、也不用警告色
+        const ago = verifiedAgoText(s.verifiedAt, now, !ended);
         const warn = !ended && isVerifiedStale(s.verifiedAt, now);
         return (
           <View key={s.id} style={[styles.item, { borderColor: colors.border }]}>

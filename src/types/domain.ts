@@ -189,6 +189,14 @@ export interface StallFeePlan {
   verificationLevel: VerificationLevel;
   source: DataSourceRef | null;
   note: string | null;
+  /**
+   * 有沒有供電、供水：null＝不知道（畫面顯示「未提供資料」，不能當成「沒有」；SPEC_V1_RECONCILIATION §4.1）。
+   * 跟著方案走：改價時新方案帶過去，舊方案保留。
+   */
+  powerAvailable: boolean | null;
+  waterAvailable: boolean | null;
+  /** 擺攤限制（公開說明，純文字 ≤ 500 字，例：不可用明火、限非食品）；null＝沒有提供 */
+  restrictions: string | null;
   components: StallFeeComponent[];
 }
 

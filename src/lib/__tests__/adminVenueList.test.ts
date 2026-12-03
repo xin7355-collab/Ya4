@@ -12,7 +12,7 @@ import {
   factBadges,
   factStatesOfVenue,
   isFactComplete,
-  isSessionEnded,
+  isPeriodEnded,
   isVerifiedStale,
   mergeVenueListPages,
   nextVenueListOffset,
@@ -212,9 +212,9 @@ describe('factStatesOfVenue（與 admin_list_venues 同一套規則）', () => {
   it('「今天」用台灣日期：UTC 12/03 17:00＝台灣 12/04 01:00，到 12/04 為止的時段已結束', () => {
     const late = new Date('2026-12-03T17:00:00Z');
     expect(factStatesOfVenue(venue([{ validUntil: '2026-12-04', verifiedAt: ago(0) }]), late).session).toBe('missing');
-    expect(isSessionEnded({ validUntil: '2026-12-04' }, late)).toBe(true);
-    expect(isSessionEnded({ validUntil: '2026-12-04' }, NOW)).toBe(false);
-    expect(isSessionEnded({ validUntil: null }, NOW)).toBe(false);
+    expect(isPeriodEnded({ validUntil: '2026-12-04' }, late)).toBe(true);
+    expect(isPeriodEnded({ validUntil: '2026-12-04' }, NOW)).toBe(false);
+    expect(isPeriodEnded({ validUntil: null }, NOW)).toBe(false);
   });
 
   it('招商不看有效期間（只看是否刪除，repository 已排除刪除的）', () => {
@@ -230,6 +230,9 @@ describe('verifiedAgoText', () => {
     expect(verifiedAgoText('2026-12-02T15:00:00Z', NOW)).toBe('1 天前確認');
     expect(verifiedAgoText(ago(30 * DAY), NOW)).toBe('30 天前確認');
     expect(verifiedAgoText(ago(31 * DAY), NOW)).toBe('31 天前確認（要更新）');
+    // 已結束的時段、方案不用再確認：不加「（要更新）」
+    expect(verifiedAgoText(ago(31 * DAY), NOW, false)).toBe('31 天前確認');
+    expect(verifiedAgoText(ago(3 * DAY), NOW, false)).toBe('3 天前確認');
     expect(verifiedAgoText(null, NOW)).toBe('沒有確認時間');
     expect(verifiedAgoText('garbage', NOW)).toBe('沒有確認時間');
   });

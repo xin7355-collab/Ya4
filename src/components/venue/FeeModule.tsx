@@ -1,5 +1,6 @@
 /**
  * 攤位費模組：每個方案 → 組成項目表；押金與抽成另列；
+ * 方案名稱下方是有沒有電、有沒有水與限制（FeeUtilities；不知道顯示「未提供資料」，不顯示成「無」）；
  * 每營業日估算＋假設說明（月租 ÷ 依營業時段推算的每月營業日）；
  * 租金按檔等無法換算時（保守規則，src/lib/fee.ts describeDailyEstimate），估算區顯示
  * 「無法換算每營業日」與原始租金（例：「租金：按檔 NT$9,000／檔」），不用清潔費等小項湊出估算；
@@ -15,24 +16,18 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import {
   FEE_COMPONENT_LABEL,
+  GOODS_SCOPE_LABEL,
   describeDailyEstimate,
   formatComponentAmount,
   summarizeFeePlan,
 } from '@/lib/fee';
 import { formatDate } from '@/lib/datetime';
 import { formatDateTw } from '@/lib/freshness';
-import type { GoodsScope, Recurrence, StallFeeComponent, StallFeePlan } from '@/types/domain';
+import type { Recurrence, StallFeeComponent, StallFeePlan } from '@/types/domain';
 
 import { CredibilityBadge } from './CredibilityBadge';
 import { Disclaimer } from './Disclaimer';
-
-const GOODS_SCOPE_LABEL: Record<GoodsScope, string> = {
-  any: '不限品項',
-  food: '食品攤',
-  non_food: '非食品攤',
-  drink: '飲料攤',
-  other: '其他',
-};
+import { FeeUtilities } from './FeeUtilities';
 
 function FeeRow({ c }: { c: StallFeeComponent }) {
   const { colors } = useAppTheme();
@@ -81,6 +76,7 @@ export function FeePlanCard({ plan, recurrences }: { plan: StallFeePlan; recurre
           .filter(Boolean)
           .join('・')}
       </AppText>
+      <FeeUtilities plan={plan} />
 
       <Group title="定期費用" items={[...s.rentComponents, ...s.otherComponents]} />
       <Group title="押金／保證金（另列）" items={s.deposits} />

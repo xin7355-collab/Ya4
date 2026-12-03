@@ -153,6 +153,10 @@ function plan(
     verificationLevel: 'staff_verified',
     source: DEMO_SOURCE,
     note: null,
+    // 預設「不知道」：與正式資料庫新欄位的預設相同，示意資料要有值時在 extra 明寫
+    powerAvailable: null,
+    waterAvailable: null,
+    restrictions: null,
     components,
     ...extra,
   };
@@ -234,13 +238,20 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
           money('electricity', 30, 30, 'per_lamp', { note: '每燈每營業日' }),
           money('deposit', 10000, 10000, 'one_time', { note: '退租時無息退還' }),
         ],
-        { stallWidthM: 2, stallDepthM: 1.5, verificationLevel: 'official_confirmed' },
+        {
+          stallWidthM: 2,
+          stallDepthM: 1.5,
+          verificationLevel: 'official_confirmed',
+          powerAvailable: true,
+          waterAvailable: true,
+          restrictions: '攤位內不可使用桶裝瓦斯',
+        },
       ),
       plan(
         V.eastMarket,
         '黃昏市場臨時攤',
         [money('rent', 300, 400, 'per_operating_day'), money('cleaning', 50, 50, 'per_operating_day')],
-        { goodsScope: 'food', verificationLevel: 'official_confirmed' },
+        { goodsScope: 'food', verificationLevel: 'official_confirmed', powerAvailable: true, waterAvailable: false },
       ),
     ],
     recruitments: [
@@ -286,6 +297,8 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         stallWidthM: 2,
         stallDepthM: 2,
         sizeNote: '自備帳篷',
+        powerAvailable: false,
+        restrictions: '不可用明火；需自備發電機者請先告知主辦',
       }),
     ],
     recruitments: [

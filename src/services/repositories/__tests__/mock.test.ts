@@ -99,6 +99,18 @@ describe('MockVenueRepository', () => {
     expect(await repo.getVenue('nope')).toBeNull();
   });
 
+  it('getVenue：攤位費方案帶有電／有水／限制，三種狀態（有、沒有、不知道）都有示意', async () => {
+    const east = await repo.getVenue('7b1c4a10-0001-4000-8000-000000000001');
+    const fixed = east?.feePlans.find((p) => p.planLabel === '早市固定攤位');
+    expect(fixed).toMatchObject({ powerAvailable: true, waterAvailable: true, restrictions: '攤位內不可使用桶裝瓦斯' });
+    const farmers = await repo.getVenue('7b1c4a10-0013-4000-8000-000000000013');
+    expect(farmers?.feePlans[0]).toMatchObject({ powerAvailable: false, waterAvailable: null });
+    // 沒有寫的示意方案預設「不知道」（與正式資料庫新欄位的預設一致），不是 false
+    const all = DEMO_VENUES.flatMap((v) => v.feePlans);
+    expect(all.some((p) => p.powerAvailable === null)).toBe(true);
+    expect(all.every((p) => p.powerAvailable === null || typeof p.powerAvailable === 'boolean')).toBe(true);
+  });
+
   it('search：台/臺互通、完全/前綴/包含排序', async () => {
     const r1 = await repo.search('東區公有');
     expect(r1[0].title).toBe('【示意】東區公有零售市場');

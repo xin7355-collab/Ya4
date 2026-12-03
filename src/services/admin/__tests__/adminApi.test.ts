@@ -7,10 +7,12 @@ import { DashboardFormatError } from '@/lib/adminDashboard';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
 import { VenueListFormatError } from '@/lib/adminVenueList';
+import { AddedFeePlanFormatError, type AddFeePlanRequest } from '@/lib/feeInput';
 import { QueueAbortError } from '@/lib/requestQueue';
 import { AddedSessionFormatError, type AddSessionRequest } from '@/lib/sessionInput';
 import {
   TAICHUNG_COUNTY_CODE,
+  addFeePlan,
   addSession,
   createVenue,
   fetchDashboardStats,
@@ -318,5 +320,107 @@ describe('addSession', () => {
   it('回傳格式不對 → AddedSessionFormatError', async () => {
     mockFake.res = { data: { ...ADDED, opens_at: '17:00:00' }, error: null, status: 200 };
     expect(await caught(addSession(SESSION_REQUEST))).toBeInstanceOf(AddedSessionFormatError);
+  });
+});
+
+const FEE_REQUEST: AddFeePlanRequest = {
+  venueId: '8a6e0f6c-0000-4000-8000-000000000001',
+  plan: {
+    plan_label: '一般攤位',
+    goods_scope: 'any',
+    stall_width_m: 2.5,
+    stall_depth_m: 1.8,
+    size_note: null,
+    power_available: true,
+    water_available: null,
+    restrictions: '不可用明火',
+    note: null,
+    components: [
+      { component: 'rent', amount_min: 3000, amount_max: null, pct_min: null, pct_max: null, unit: 'per_month', refundable: false, note: null },
+    ],
+  },
+  method: 'onsite',
+  evidenceUrl: null,
+};
+
+const ADDED_FEE = {
+  id: '8a6e0f6c-0000-4000-8000-000000000031',
+  venue_id: FEE_REQUEST.venueId,
+  version: 1,
+  plan_label: '一般攤位',
+  goods_scope: 'any',
+  stall_width_m: 2.5,
+  stall_depth_m: 1.8,
+  size_note: null,
+  power_available: true,
+  water_available: null,
+  restrictions: '不可用明火',
+  note: null,
+  valid_from: '2026-12-03',
+  source_id: '8a6e0f6c-0000-4000-8000-000000000032',
+  verification_level: 'staff_verified',
+  verified_at: '2026-12-03T02:00:00+00:00',
+  components: [
+    {
+      id: '8a6e0f6c-0000-4000-8000-000000000033',
+      component: 'rent',
+      amount_min: 3000,
+      amount_max: null,
+      pct_min: null,
+      pct_max: null,
+      unit: 'per_month',
+      refundable: false,
+      note: null,
+    },
+  ],
+};
+
+describe('addFeePlan', () => {
+  it('送出場地 id、方案、確認方式；不帶取消訊號（送出後不中斷）', async () => {
+    mockFake.res = { data: ADDED_FEE, error: null, status: 200 };
+    const added = await addFeePlan(FEE_REQUEST);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_add_fee_plan',
+        args: {
+          p_venue_id: FEE_REQUEST.venueId,
+          p_plan: FEE_REQUEST.plan,
+          p_method: 'onsite',
+          p_evidence_url: null,
+        },
+        signal: false,
+      },
+    ]);
+    expect(added).toMatchObject({ planLabel: '一般攤位', powerAvailable: true, waterAvailable: null, validFrom: '2026-12-03' });
+    expect(added.components[0]).toMatchObject({ amountMin: 3000, amountMax: 3000, unit: 'per_month' });
+  });
+
+  it('重複（PT409）→ 保留伺服器的中文說明', async () => {
+    const msg = '這個場地已經有「一般攤位」（同樣品項範圍）的現行方案，不能重複新增；如果是另一種方案，請換一個方案名稱';
+    mockFake.res = { data: null, error: { message: msg, code: 'PT409' }, status: 409 };
+    const e = await caught(addFeePlan(FEE_REQUEST));
+    expect(adminErrorInfo(e, 'add_fee').message).toBe(msg);
+  });
+
+  it('參數錯誤（PT400）→ 保留伺服器指出第幾項的說明', async () => {
+    const msg = '第 2 項費用的金額要是整數（新台幣元）';
+    mockFake.res = { data: null, error: { message: msg, code: 'PT400' }, status: 400 };
+    expect(adminErrorInfo(await caught(addFeePlan(FEE_REQUEST)), 'add_fee').message).toBe(msg);
+  });
+
+  it('雲端資料庫還沒部署這支 RPC（PGRST202）→ 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(addFeePlan(FEE_REQUEST)), 'add_fee').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
+  });
+
+  it('網路錯誤 → 說明再按一次若出現「現行方案」代表已成功', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    const e = await caught(addFeePlan(FEE_REQUEST));
+    expect(adminErrorInfo(e, 'add_fee').message).toBe(ADMIN_ERROR_MESSAGES.networkAddFee);
+  });
+
+  it('回傳格式不對 → AddedFeePlanFormatError', async () => {
+    mockFake.res = { data: { ...ADDED_FEE, power_available: 'yes' }, error: null, status: 200 };
+    expect(await caught(addFeePlan(FEE_REQUEST))).toBeInstanceOf(AddedFeePlanFormatError);
   });
 });
