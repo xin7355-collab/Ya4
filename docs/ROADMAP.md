@@ -170,7 +170,7 @@ flowchart LR
   - 進度（2026-12-03）：✅ **管理首頁**（上線門檻進度，`admin_dashboard_stats`）與 ✅ **新增場地**（`admin_create_venue`：確認方式必選、自動建來源、未查證只能存草稿；地圖點選／用目前位置／貼上座標）程式完成；SQL 測試 88、Jest、Playwright（網頁導回首頁）、手機寬度排版截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)）。**未驗**：iPhone 實機（地圖、定位、建立流程）。還沒做：待更新清單、仍正確、編輯攤費、下架、拖曳 pin
   - 進度（2026-12-03 第二批）：✅ **場地清單**（`admin_list_venues`：每個場地標出營業時段／攤位費／招商缺不缺、要不要更新，可只列要補的，篩選在伺服器分頁前做）、✅ **場地管理頁**、✅ **新增營業時段**（`admin_add_session`：營業日整理成固定寫法、跨午夜由伺服器判定、重複時段擋下）程式完成；SQL 測試 89、Jest、Playwright（網頁導回首頁）、手機寬度與深色模式截圖通過（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充二）。**未驗**：iPhone 實機。下一步：攤位費（先做「有電／有水／限制」migration，再做 App 新增攤費），然後招商
 - [ ] **CSV 匯入**（§4.10 第 7 項）：iPhone「檔案」選 CSV UTF-8 → 預覽 → 每 200 列一批 `admin_import_rows` → `admin_apply_import_batch` 直到完成；附 CSV 範本與說明
-  - 驗收：1,000 列分 5 批完成；錯誤列略過並列出原因；Big5 檔被擋下並說明；150 公尺內同名不自動新增
+  - 驗收：1,000 列分 5 批完成；錯誤列略過並列出原因；Big5 檔被擋下並說明；150 公尺內同名不自動新增；攤位費的方案名稱先去頭尾空白、空白格不送鍵（伺服器不會幫忙，[DATABASE.md §12](./DATABASE.md) #20、§6.7）
 - [ ] **CSV 匯出**（V1.0 MVP「匯入／匯出 CSV」，[對照 §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)）：管理員把場地、營業時段、攤位費匯出成 CSV UTF-8，欄位與匯入範本相同；只供內部備份與 Excel 批次修改，不給一般使用者下載
   - 驗收：匯出後不改任何值再匯入，結果相同（round-trip 單元測試）；`= + - @` 開頭的儲存格加 `'`，匯入時還原；不含內部欄位（`created_by`、`deleted_reason`、`data_sources.note`）；示意資料預設排除；沒有 admin 角色或沒有 `aal2` 時匯不出來；分頁讀取經 `requestQueue`；檔案可從 iPhone 分享選單存到「檔案」。待確認：要用哪個 Expo Go 內建模組存檔（照 strict-api 查 `node_modules` 型別）、Windows Excel 開 UTF-8 CSV 是否需要 BOM
 
@@ -239,6 +239,7 @@ flowchart LR
 - Edge Function `delete-account`（secret 只放 `supabase secrets`；順序：刪 Storage 檔 → 撤銷 Apple token → 呼叫 `delete_my_account()`，它已刪除 `auth.users`，**不再** `auth.admin.deleteUser`，[ADR-0004](./adr/0004-auth-and-roles.md) §4）
 - 照片 Edge Function：核准時從 `photos-pending/<uid>/` 搬到 `photos-public/<venue_id>/` 並改名、計算 `sha256`；下架時經 Storage API 刪除公開檔（`/object/public` 網址不經 RLS，[DATABASE.md](./DATABASE.md) §3.12）
 - 封鎖功能所需 migration（例：`user_blocks`）
+- 核准流程分「屬性」與「事實」：只改屬性（備註、尺寸說明…）的投稿核准時，不可把整列的可信度改成 community_reported、確認時間改成現在（現在的 `approve_submission` 會，[DATABASE.md §12](./DATABASE.md) #19）；改好後再用新 migration 把攤位費的有電／有水／限制加進投稿白名單
 - 審核時間預算（建議每天 30 分鐘，待確認）
 
 **進入門檻**：P1 公開上線滿 4 週，資料新鮮度維持 ≥ 80%；外部管道（LINE／Email）收到的更正需求每週 ≥ 5 則（建議值，待確認）。

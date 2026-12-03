@@ -39,7 +39,16 @@ supabase/
 │   │                                           admin_create_import_batch、admin_import_rows、admin_apply_import_batch、
 │   │                                           admin_get_import_batch、admin_resolve_import_row、admin_audit_log、
 │   │                                           delete_my_account
-│   └── 20261130000012_grants.sql               明確授權（最小權限、事實表欄位層級 SELECT；private 全部收回）
+│   ├── 20261130000012_grants.sql               明確授權（最小權限、事實表欄位層級 SELECT；private 全部收回）
+│   ├── 20261201000001_normalize_zh_zero_width.sql   normalize_zh 去零寬字元（BOM）、重算 venues 搜尋欄
+│   ├── 20261201000002_fee_estimate_rule.sql    攤位費每營業日估算的保守規則（ADR-0010）
+│   ├── 20261201000003_analytics.sql            匿名使用統計：private.analytics_*、track_events、admin_analytics_*（ADR-0008）
+│   ├── 20261203000001_admin_dashboard_create_venue.sql   admin_dashboard_stats、admin_create_venue、
+│   │                                           private.create_staff_source（ADR-0014）
+│   ├── 20261203000002_admin_venue_list_add_session.sql   admin_list_venues、admin_add_session
+│   ├── 20261203000003_fee_plan_power_water_restrictions.sql   stall_fee_plans 有電／有水／限制、
+│   │                                           private.import_allowed_keys（匯入可用鍵）
+│   └── 20261203000004_admin_add_fee_plan.sql   admin_add_fee_plan（App「新增攤位費」）
 ├── seed/
 │   ├── 01_admin_areas.sql            縣市 22／鄉鎮市區 368＋簡化邊界（邊界寫入 private.admin_area_boundaries；
 │   │                                 由 scripts/map/build-map-assets.mjs 產生，勿手改）
@@ -53,7 +62,10 @@ supabase/
     ├── 42_column_privacy.sql         欄位層級隱私（內部欄位不可讀、App 欄位清單可讀、profiles、計數視圖）
     ├── 45_admin_mfa.sql              工作人員 MFA（admin 與 moderator 都要 aal2）
     ├── 55_abuse_limits.sql           檢舉/照片/Storage 限流與大小上限
-    └── 90_find_venues.sql            find_venues 各篩選與輸入上限
+    ├── 61_fee_plan_power_water.sql   攤位費有電／有水／限制（權限、長度與空白、改價、匯入、不開放投稿）
+    ├── 85 … 89                       工作人員帳號、新增攤位費、管理首頁＋新增場地、場地清單＋新增營業時段
+    ├── 90_find_venues.sql            find_venues 各篩選與輸入上限
+    └── 95_analytics.sql              匿名使用統計（權限、整批上限、限流、北極星）
 ```
 
 ---

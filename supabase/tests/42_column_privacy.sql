@@ -160,7 +160,8 @@ begin
             from public.venue_sessions where venue_id = 'de000001-0000-4000-a000-000000000001' and deleted_at is null$s$),
       ('stall_fee_plans + data_sources + stall_fee_components',
        $s$select p.id, p.venue_id, p.plan_label, p.location_tier, p.goods_scope, p.stall_width_m, p.stall_depth_m, p.size_note,
-                 p.valid_during, p.observed_at, p.verified_at, p.verification_level, p.note, p.source_id,
+                 p.valid_during, p.observed_at, p.verified_at, p.verification_level, p.note, p.power_available,
+                 p.water_available, p.restrictions, p.source_id,
                  src.j as source, comp.j as components
             from public.stall_fee_plans p
             left join lateral (

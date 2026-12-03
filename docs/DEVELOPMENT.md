@@ -450,6 +450,7 @@ flowchart LR
 - [ ] 在 `supabase/tests/` 加測試（成功＋拒絕案例）→ `npm run db:test` 全綠
 - [ ] 更新 [DATABASE.md](./DATABASE.md)、[supabase/README.md](../supabase/README.md) 目錄樹、前端 mapper／欄位常數
 - [ ] 正式環境：`db push --dry-run` → `db push` → Security Advisor 三項為 0
+- [ ] **先部署資料庫、再推 App**：預設分支每次 push 都會自動推到 iPhone 的 Expo Go（§2.4）。App 讀新欄位或呼叫新 RPC 的程式，要等 migration 套用到正式資料庫之後才 push，否則舊資料庫沒有那個欄位，場地頁會整個讀不到（PostgREST 回 400）。順序：push migration（App 不動）→ dry-run → 創辦人同意 → apply → 健康檢查 → 再 push App（2026-12-03 攤位費三欄起照做）
 
 ### 6.4 本機 PostGIS 測試
 
@@ -463,7 +464,7 @@ docker run -d --name vl-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgis/po
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 ```
 
-[`scripts/db/test-local.sh`](../scripts/db/test-local.sh)：DROP 並重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql` → 套用全部 migration → 載入 seed 01／02／03（03 先確認「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再只對這個檔帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 13 個 `tests/[1-9]*.sql`（約 5.5 秒）。拒絕在名為 `postgres` 的資料庫上執行；**切勿把 `PGHOST` 指向正式資料庫**。
+[`scripts/db/test-local.sh`](../scripts/db/test-local.sh)：DROP 並重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql` → 套用全部 migration → 載入 seed 01／02／03（03 先確認「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再只對這個檔帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 22 個）。拒絕在名為 `postgres` 的資料庫上執行；**切勿把 `PGHOST` 指向正式資料庫**。
 
 ### 6.5 型別產生
 
