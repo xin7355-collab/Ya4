@@ -32,6 +32,9 @@ export { default as Database } from 'lucide-react-native/icons/database';
 export { default as DropletOff } from 'lucide-react-native/icons/droplet-off';
 export { default as Droplets } from 'lucide-react-native/icons/droplets';
 export { default as ExternalLink } from 'lucide-react-native/icons/external-link';
+// 發佈／改回草稿（管理員）：發佈 Eye（所有人都看得到）、改回草稿 EyeOff（只有管理員看得到）
+export { default as Eye } from 'lucide-react-native/icons/eye';
+export { default as EyeOff } from 'lucide-react-native/icons/eye-off';
 export { default as Flag } from 'lucide-react-native/icons/flag';
 export { default as Globe } from 'lucide-react-native/icons/globe';
 export { default as Inbox } from 'lucide-react-native/icons/inbox';
@@ -75,6 +78,8 @@ export { default as TreePalm } from 'lucide-react-native/icons/tree-palm';
 // lucide 1.84 的正式名稱是 triangle-exclamation-point；triangle-alert 只是改名後保留的別名（STRICT_API.md 問題 2）
 export { default as TriangleAlert } from 'lucide-react-native/icons/triangle-exclamation-point';
 export { default as User } from 'lucide-react-native/icons/user';
+// 社群專頁（場地頁的按鈕；lucide 不收品牌圖示，用「社群」的意思）
+export { default as Users } from 'lucide-react-native/icons/users';
 export { default as Wallet } from 'lucide-react-native/icons/wallet';
 export { default as Wrench } from 'lucide-react-native/icons/wrench';
 export { default as X } from 'lucide-react-native/icons/x';

@@ -3,15 +3,15 @@
  * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、修改／結束營業時段（admin_replace_session）、
  * 新增攤位費（admin_add_fee_plan）、修改攤位費（admin_replace_fee_plan）、
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
- * 待更新清單（admin_stale_facts）。
+ * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue）、發佈／改回草稿（admin_set_venue_status）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商與「仍正確」不自動重試（不是冪等操作；重送靠資料庫的
- *   重複檢查與版本號擋下，見 adminError.ts）
+ * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料與發佈／改回草稿不自動重試
+ *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
@@ -30,6 +30,14 @@ import {
   type StaleFilter,
 } from '@/lib/adminStaleFacts';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
+import {
+  parseUpdatedVenue,
+  parseVenueStatusResult,
+  type SetVenueStatusRequest,
+  type UpdateVenueRequest,
+  type UpdatedVenue,
+  type VenueStatusResult,
+} from '@/lib/adminVenueEdit';
 import {
   VENUE_LIST_PAGE_SIZE,
   clampVenueListQuery,
@@ -279,6 +287,43 @@ export async function confirmFact(req: ConfirmFactRequest): Promise<ConfirmedFac
     return unwrapRpc('確認仍正確', res);
   });
   return parseConfirmedFact(data);
+}
+
+/**
+ * 修改場地基本資料：七個欄位整份送（沒有的送 null）；同一個交易內建立來源、換掉內容與確認時間。
+ * 帶打開表單時讀到的場地版本號：別人（或剛才網路斷線前送出的同一筆、或剛按過「確認資料仍正確」）先改過就擋下
+ * （PT409），不會蓋掉較新的內容。p_evidence_url 一定送（不是官方公告就送 null），參數組合固定，PostgREST 才找得到函式。
+ */
+export async function updateVenue(req: UpdateVenueRequest): Promise<UpdatedVenue> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_update_venue', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_venue: req.venue,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('修改場地基本資料', res);
+  });
+  return parseUpdatedVenue(data);
+}
+
+/**
+ * 發佈／改回草稿：只改狀態（不建立來源、不改確認時間）。帶管理頁讀到的場地版本號（被改過 → PT409）。
+ * 合法性未查證、上層場地沒公開、還有公開的下層場地 → 伺服器擋下，訊息是中文、有那個場地的名稱與代碼。
+ */
+export async function setVenueStatus(req: SetVenueStatusRequest): Promise<VenueStatusResult> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_set_venue_status', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_status: req.status,
+    })) as RpcResponse;
+    return unwrapRpc(req.status === 'published' ? '發佈場地' : '改回草稿', res);
+  });
+  return parseVenueStatusResult(data);
 }
 
 /** 「仍正確」多筆：一筆一筆送，每筆結果都回傳（規則見 src/lib/confirmFacts.ts 的 runConfirmBatch） */

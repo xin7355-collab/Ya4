@@ -12,7 +12,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { EAST_MARKET } from './support/demo';
+import { EAST_MARKET, XITUN_FAIR } from './support/demo';
 import { escapeRegExp } from './support/text';
 
 const HOOK = '__VENDORLIFE_ANALYTICS_E2E__';
@@ -224,6 +224,31 @@ test.describe('匿名使用統計', () => {
       const stored = await page.evaluate(() => localStorage.getItem('vendorlife.analytics.install.v1'));
       expect(JSON.parse(stored ?? '{}')).toEqual({ id: payloads[0].p_install_id, createdDate: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
     });
+  });
+
+  test('場地頁的官方網站、社群專頁：開啟連結「之前」就記下 outbound_click，送出的內容沒有網址', async ({ page, venue }) => {
+    await page.clock.install();
+    await installHook(page);
+    await page.goto(`/venue/${XITUN_FAIR.id}`);
+    await expect(venue.heading(XITUN_FAIR.name)).toBeVisible();
+    await expect.poll(() => accepted(page)).toBeGreaterThan(0);
+
+    const before = await accepted(page);
+    await page.getByRole('button', { name: '官方網站', exact: true }).tap();
+    await page.getByRole('button', { name: '社群專頁', exact: true }).tap();
+    const opened = await openedLinks(page);
+    expect(opened.map((o) => o.url)).toEqual([XITUN_FAIR.websiteUrl, XITUN_FAIR.socialUrl]);
+    expect(opened.map((o) => o.accepted)).toEqual([before + 1, before + 2]);
+
+    await page.clock.fastForward('00:31');
+    await expect.poll(async () => (await snapshot(page))?.queued).toBe(0);
+    const payloads = await sentPayloads(page);
+    const clicks = payloads.flatMap((p) => p.p_events).filter((e) => e.event === 'outbound_click');
+    expect(clicks.map((e) => [e.props.target_type, e.props.venue_id, e.props.surface])).toEqual([
+      ['website', XITUN_FAIR.id, 'venue_detail'],
+      ['social', XITUN_FAIR.id, 'venue_detail'],
+    ]);
+    expect(JSON.stringify(payloads)).not.toContain('example.com');
   });
 
   test('關閉「分享匿名使用統計」：清空待送、不再送出、重開後仍是關閉；打開後恢復', async ({ page, home, find }) => {

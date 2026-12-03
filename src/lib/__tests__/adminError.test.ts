@@ -114,6 +114,34 @@ describe('adminErrorInfo', () => {
     expect(adminErrorInfo(pg(409, 'PT409', stale), 'update_recruitment').message).toBe(stale);
   });
 
+  it('網路錯誤：修改基本資料、發佈／改回草稿，說明再按一次會看到的伺服器訊息（字要對得上，migration 20261203000010）', () => {
+    const update = adminErrorInfo(pg(0, null), 'update_venue');
+    expect(update).toEqual({ message: ADMIN_ERROR_MESSAGES.networkUpdateVenue, signOut: false });
+    expect(update.message).toContain('「儲存修改」');
+    const status = adminErrorInfo(pg(0, null), 'set_venue_status');
+    expect(status).toEqual({ message: ADMIN_ERROR_MESSAGES.networkSetVenueStatus, signOut: false });
+    expect(status.message).toContain('下拉重新整理');
+    // 兩個 RPC 成功後再送一次：版本號已經變了（PT409），兩個函式用同一句
+    const stale = '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改';
+    expect(stale).toContain('被改過了');
+    expect(update.message).toContain('被改過了');
+    expect(status.message).toContain('被改過了');
+    expect(adminErrorInfo(pg(409, 'PT409', stale), 'update_venue').message).toBe(stale);
+    expect(adminErrorInfo(pg(409, 'PT409', stale), 'set_venue_status').message).toBe(stale);
+    // 伺服器擋下的理由直接顯示（裡面有下一步、上下層場地的名稱與代碼）
+    for (const [code, msg] of [
+      ['PT400', '已公開的場地不能把合法性改回「未查證」；要先改回草稿，再改合法性'],
+      ['PT400', '內容和原本一樣，沒有要改的地方；資料仍正確請用「確認資料仍正確」'],
+      ['PT404', '找不到這個場地（可能已經刪除或合併）'],
+      ['PT409', '同一區已經有同名的場地「臺中第五市場」，請換一個名稱，或確認是不是同一個地方建了兩筆'],
+      ['PT409', '這個場地屬於「臺中第五市場」（代碼 TC0001），那個場地還沒公開；請先發佈它（已刪除的話請找 Claude）'],
+      ['PT409', '還有公開的場地「第五市場夜市」（代碼 TC0002）屬於這個場地；請先把它改回草稿'],
+    ] as const) {
+      const action = code === 'PT409' && msg.includes('屬於') ? 'set_venue_status' : 'update_venue';
+      expect(adminErrorInfo(pg(Number(code.slice(2)), code, msg), action)).toEqual({ message: msg, signOut: false });
+    }
+  });
+
   it('網路錯誤：「仍正確」說明剛才那一筆可能已經確認好了（看確認日期是不是今天）', () => {
     const info = adminErrorInfo(pg(0, null), 'confirm');
     expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkConfirm, signOut: false });

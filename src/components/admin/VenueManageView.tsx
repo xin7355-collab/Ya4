@@ -1,15 +1,17 @@
 /**
- * 場地管理頁的內容：基本資料、上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與還沒開始的時段可
- * 「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、每筆可「更新這筆」）。
+ * 場地管理頁的內容：基本資料（可「修改基本資料」）、上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
+ * 還沒開始的時段可「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
+ * 每筆可「更新這筆」）、公開狀態（發佈／改回草稿，VenueStatusCard）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  * 「確認資料仍正確」放在資料完整度卡片：要更新的時候，下一步就在狀態旁邊（一通電話問完，一次勾選多筆）。
  */
+import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, CircleCheck, CirclePlus, ExternalLink, ListChecks } from '@/components/common/icons';
+import { CircleAlert, CircleCheck, CirclePlus, ListChecks, Pencil } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { LEGAL_BASIS } from '@/constants/kinds';
 import { CODE_TEXT, Spacing } from '@/constants/theme';
@@ -23,16 +25,29 @@ import {
   isFactComplete,
 } from '@/lib/adminVenueList';
 import { recruitmentGateHint } from '@/lib/adminRecruitments';
+import type { SetVenueStatusRequest } from '@/lib/adminVenueEdit';
 import type { VenueDetail } from '@/types/domain';
 
 import { FactBadges } from './FactBadges';
 import { ManagedFeePlanList } from './ManagedFeePlanList';
 import { ManagedRecruitmentList } from './ManagedRecruitmentList';
 import { ManagedSessionList } from './ManagedSessionList';
+import { VenueStatusCard } from './VenueStatusCard';
+
+/** 公開狀態卡片（發佈／改回草稿）的狀態與動作，由畫面管理（確認對話框、送出、結果） */
+export interface VenueStatusControl {
+  busy: boolean;
+  notice: string | null;
+  error: string | null;
+  errorAction?: ReactNode;
+  onChange: (kind: 'publish' | 'unpublish', request: SetVenueStatusRequest) => void;
+}
 
 interface Props {
   venue: VenueDetail;
   now: Date;
+  /** 「修改基本資料」（名稱、類型、合法性、地址、管理單位、網址） */
+  onEditVenue: () => void;
   onAddSession: () => void;
   /** 「修改／結束這個時段」（從某天起改、更正或結束營業） */
   onEditSession: (sessionId: string) => void;
@@ -44,11 +59,13 @@ interface Props {
   /** 「確認資料仍正確」（勾選內容沒變的資料，確認日期改成今天） */
   onConfirm: () => void;
   onOpenPublic: () => void;
+  status: VenueStatusControl;
 }
 
 export function VenueManageView({
   venue,
   now,
+  onEditVenue,
   onAddSession,
   onEditSession,
   onAddFee,
@@ -57,6 +74,7 @@ export function VenueManageView({
   onUpdateRecruitment,
   onConfirm,
   onOpenPublic,
+  status,
 }: Props) {
   const { colors } = useAppTheme();
   const states = factStatesOfVenue(venue, now);
@@ -81,13 +99,33 @@ export function VenueManageView({
             管理或主辦：{venue.managerOrg}
           </AppText>
         ) : null}
-        {/* 未查證的標籤本身就是「合法性未查證」，不再加「合法性：」前綴 */}
+        {/* 未查證的標籤本身就是「合法性未查證」，不再加「合法性：」前綴；匯入時就公開的未查證場地不寫「不能發佈」 */}
         <AppText variant="caption" color={venue.legalBasis === 'unknown' ? 'warningText' : 'textSecondary'}>
-          {venue.legalBasis === 'unknown'
-            ? `${LEGAL_BASIS.unknown.label}（查證前只能是草稿）`
-            : `合法性：${LEGAL_BASIS[venue.legalBasis].label}`}
+          {venue.legalBasis !== 'unknown'
+            ? `合法性：${LEGAL_BASIS[venue.legalBasis].label}`
+            : venue.status === 'draft'
+              ? `${LEGAL_BASIS.unknown.label}（查證前不能發佈）`
+              : LEGAL_BASIS.unknown.label}
         </AppText>
+        {/* 網址是使用者輸入的內容：管理頁只當文字顯示（公開場地頁才做成按鈕） */}
+        {venue.websiteUrl ? (
+          <AppText variant="caption" color="textSecondary" numberOfLines={2} selectable>
+            官方網站：{venue.websiteUrl}
+          </AppText>
+        ) : null}
+        {venue.socialUrl ? (
+          <AppText variant="caption" color="textSecondary" numberOfLines={2} selectable>
+            社群專頁：{venue.socialUrl}
+          </AppText>
+        ) : null}
       </View>
+      <Button
+        label="修改基本資料"
+        icon={Pencil}
+        variant="outline"
+        accessibilityHint="改名稱、類型、合法性、地址、管理單位或網址"
+        onPress={onEditVenue}
+      />
 
       <Card>
         <View style={styles.box}>
@@ -151,13 +189,15 @@ export function VenueManageView({
         </View>
       </Card>
 
-      {venue.status === 'published' ? (
-        <Button label="看公開的場地頁" icon={ExternalLink} variant="outline" onPress={onOpenPublic} />
-      ) : (
-        <AppText variant="caption" color="textSecondary">
-          這是草稿，只有管理員看得到；上架功能下一步開放。
-        </AppText>
-      )}
+      <VenueStatusCard
+        venue={venue}
+        busy={status.busy}
+        notice={status.notice}
+        error={status.error}
+        errorAction={status.errorAction}
+        onChangeStatus={status.onChange}
+        onOpenPublic={onOpenPublic}
+      />
     </View>
   );
 }

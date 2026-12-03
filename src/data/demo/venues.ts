@@ -377,7 +377,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     description: '週末文創市集，每月報名、抽籤分配攤位。',
     managerOrg: '【示意】文創市集主辦單位',
     websiteUrl: 'https://example.com/demo-market',
-    socialUrl: null,
+    socialUrl: 'https://example.com/demo-social',
     verificationLevel: 'official_confirmed',
     verifiedAt: '2026-11-25T10:00:00+08:00',
     sessions: [

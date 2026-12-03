@@ -30,6 +30,14 @@ export const DAJIA_TEMPLE = {
   rawRent: '按檔 NT$1,500／檔',
 } as const;
 
+/** 有官方網站與社群專頁的假日市集：場地頁兩個外部按鈕都要出現、點了都要記 outbound_click */
+export const XITUN_FAIR = {
+  id: '7b1c4a10-0003-4000-8000-000000000003',
+  name: '【示意】西屯假日創意市集',
+  websiteUrl: 'https://example.com/demo-market',
+  socialUrl: 'https://example.com/demo-social',
+} as const;
+
 /** 只在週一、四營業的夜市：篩「週六」時一定不能出現 */
 export const BEITUN_WEEKDAY_NIGHT = { name: '【示意】北屯週間夜市' } as const;
 

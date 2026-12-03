@@ -3,13 +3,15 @@
  * 招商、商品分類、地址＋外部地圖、來源與確認日期、收藏、回報錯誤（P1b）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
- * 導航／官網／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
+ * 導航／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
+ * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url）。
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Flag,
   Globe,
   MapPin,
+  Users,
 } from '@/components/common/icons';
 import { useMemo } from 'react';
 import { Alert, Linking, StyleSheet, View } from 'react-native';
@@ -207,6 +209,17 @@ export default function VenueScreen() {
             onPress={() => {
               trackOutboundClick(venue.id, 'website', 'venue_detail');
               Linking.openURL(venue.websiteUrl as string).catch(() => undefined);
+            }}
+          />
+        ) : null}
+        {venue.socialUrl ? (
+          <Button
+            label="社群專頁"
+            icon={Users}
+            variant="outline"
+            onPress={() => {
+              trackOutboundClick(venue.id, 'social', 'venue_detail');
+              Linking.openURL(venue.socialUrl as string).catch(() => undefined);
             }}
           />
         ) : null}

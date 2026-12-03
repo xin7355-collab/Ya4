@@ -1,12 +1,13 @@
 /**
  * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增與修改營業時段、
- * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單。
+ * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、發佈／改回草稿。
  * 只給 iOS／Android 的管理畫面使用。
  *
  * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機，草稿也不會留在手機上），登出時連同登入狀態
  *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
  * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
- * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費）、更新招商與「仍正確」：不重試（不是冪等操作）；
+ * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料）、更新招商、「仍正確」與發佈／改回草稿：
+ *   不重試（不是冪等操作）；
  *   成功後重新整理管理模式的資料（首頁統計、清單、
  *   待更新清單、管理頁）
  *   與公開資料（地圖、區域頁的時段分類、場地頁、搜尋），新資料才看得到；登入狀態（staff 的 step／roles）不必重讀
@@ -25,6 +26,7 @@ import { useMemo } from 'react';
 import { STAFF_QUERY_KEY } from '@/features/account/useStaff';
 import { mergeStaleFactsPages, nextStaleFactsOffset, type StaleFilter } from '@/lib/adminStaleFacts';
 import type { CreateVenueRequest } from '@/lib/adminVenue';
+import type { SetVenueStatusRequest, UpdateVenueRequest } from '@/lib/adminVenueEdit';
 import {
   mergeVenueListPages,
   nextVenueListOffset,
@@ -49,6 +51,8 @@ import {
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
+  setVenueStatus,
+  updateVenue,
 } from '@/services/admin/adminApi';
 import { getVenueRepository } from '@/services/repositories';
 import { isSupabaseConfigured } from '@/services/supabase/client';
@@ -229,6 +233,32 @@ export function useConfirmFacts() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (requests: readonly ConfirmFactRequest[]) => confirmFacts(requests),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 修改場地基本資料。不自動重試：網路斷線時伺服器可能其實已經改好了，再送一次會被版本號擋下（PT409），
+ * 由畫面說明（adminErrorInfo 'update_venue'）。
+ */
+export function useUpdateVenue() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: UpdateVenueRequest) => updateVenue(req),
+    retry: false,
+    onSuccess: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 發佈／改回草稿。不自動重試（理由同上）。不管結果如何都重新整理（onSettled）：網路斷線時可能其實已經改好了、
+ * 被擋下（PT409）時版本號或狀態也可能變了，管理頁要顯示伺服器上真正的狀態，下一次按才會帶對的版本號。
+ */
+export function useSetVenueStatus() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: SetVenueStatusRequest) => setVenueStatus(req),
     retry: false,
     onSettled: () => invalidateAfterWrite(queryClient),
   });

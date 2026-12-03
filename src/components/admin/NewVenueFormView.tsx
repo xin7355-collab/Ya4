@@ -13,7 +13,6 @@ import { Card } from '@/components/common/Card';
 import { CirclePlus } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { TextField } from '@/components/common/TextField';
-import { LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import {
   CONFIRM_METHODS,
@@ -24,21 +23,10 @@ import {
   type NewVenueForm,
   type NewVenueStatus,
 } from '@/lib/adminVenue';
-import type { LegalBasis, VenueKind } from '@/types/domain';
 
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
+import { KIND_OPTIONS, LEGAL_OPTIONS } from './venueOptions';
 import { VenueLocationField } from './VenueLocationField';
-
-const KIND_OPTIONS: readonly ChoiceOption<VenueKind>[] = (Object.keys(VENUE_KINDS) as VenueKind[]).map((k) => ({
-  value: k,
-  label: VENUE_KINDS[k].label,
-  icon: VENUE_KINDS[k].icon,
-}));
-
-/** 未查證放最後：先看到可以選的依據 */
-const LEGAL_OPTIONS: readonly ChoiceOption<LegalBasis>[] = (Object.keys(LEGAL_BASIS) as LegalBasis[])
-  .sort((a, b) => Number(a === 'unknown') - Number(b === 'unknown'))
-  .map((k) => ({ value: k, label: LEGAL_BASIS[k].label, hint: LEGAL_BASIS[k].description }));
 
 const METHOD_OPTIONS: readonly ChoiceOption<ConfirmMethod>[] = CONFIRM_METHODS.map((m) => ({
   value: m.value,

@@ -6,6 +6,12 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { DashboardFormatError } from '@/lib/adminDashboard';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
+import {
+  UpdatedVenueFormatError,
+  VenueStatusFormatError,
+  type SetVenueStatusRequest,
+  type UpdateVenueRequest,
+} from '@/lib/adminVenueEdit';
 import { ConfirmedFactFormatError, type ConfirmFactRequest } from '@/lib/confirmFacts';
 import { StaleFactsFormatError } from '@/lib/adminStaleFacts';
 import { VenueListFormatError } from '@/lib/adminVenueList';
@@ -28,6 +34,8 @@ import {
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
+  setVenueStatus,
+  updateVenue,
 } from '@/services/admin/adminApi';
 
 type Res = { data: unknown; error: { message: string; code?: string } | null; status?: number };
@@ -889,5 +897,157 @@ describe('confirmFact／confirmFacts（仍正確）', () => {
     expect(mockFake.calls.map((c) => (c.args as Record<string, unknown>).p_fact_id)).toEqual(ids.slice(0, 3));
     const forbidden = out[2];
     expect(forbidden.status === 'failed' ? adminErrorInfo(forbidden.error, 'confirm').signOut : false).toBe(true);
+  });
+});
+
+const UPDATE_VENUE: UpdateVenueRequest = {
+  venueId: '8a6e0f6c-0000-4000-8000-000000000011',
+  version: 6,
+  venue: {
+    name: '臺中第五市場',
+    venue_kind: 'public_market',
+    legal_basis: 'public_market',
+    address: null,
+    manager_org: '第五市場自治會',
+    website_url: null,
+    social_url: 'https://www.facebook.com/market5',
+  },
+  method: 'official_notice',
+  evidenceUrl: 'https://www.taichung.gov.tw/notice',
+};
+
+const UPDATED_VENUE = {
+  id: UPDATE_VENUE.venueId,
+  short_id: 'V7K2Q9',
+  version: 7,
+  name: '臺中第五市場',
+  venue_kind: 'public_market',
+  legal_basis: 'public_market',
+  address: null,
+  manager_org: '第五市場自治會',
+  website_url: null,
+  social_url: 'https://www.facebook.com/market5',
+  status: 'draft',
+  district_code: '66000060',
+  district_name: '西區',
+  source_id: '8a6e0f6c-0000-4000-8000-000000000012',
+  verification_level: 'official_confirmed',
+  verified_at: '2026-12-03T04:00:00+00:00',
+};
+
+describe('updateVenue（修改基本資料）', () => {
+  it('送出場地 id、打開時的版本號、七個欄位（沒有的送 null）、確認方式與公告網址；不帶取消訊號', async () => {
+    mockFake.res = { data: UPDATED_VENUE, error: null, status: 200 };
+    const r = await updateVenue(UPDATE_VENUE);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_update_venue',
+        args: {
+          p_venue_id: UPDATE_VENUE.venueId,
+          p_version: 6,
+          p_venue: UPDATE_VENUE.venue,
+          p_method: 'official_notice',
+          p_evidence_url: 'https://www.taichung.gov.tw/notice',
+        },
+        signal: false,
+      },
+    ]);
+    expect(r).toMatchObject({ version: 7, status: 'draft', verificationLevel: 'official_confirmed', address: null });
+  });
+
+  it('不是官方公告：公告網址明確送 null（參數組合固定，PostgREST 才找得到函式）', async () => {
+    mockFake.res = { data: UPDATED_VENUE, error: null, status: 200 };
+    await updateVenue({ ...UPDATE_VENUE, method: 'phone', evidenceUrl: null });
+    const args = mockFake.calls[0]?.args as Record<string, unknown>;
+    expect(Object.prototype.hasOwnProperty.call(args, 'p_evidence_url')).toBe(true);
+    expect(args.p_evidence_url).toBeNull();
+  });
+
+  it('被改過了（PT409）、同區同名（PT409）、已刪除（PT404）→ 保留伺服器的中文說明', async () => {
+    for (const [code, status, message] of [
+      ['PT409', 409, '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改'],
+      ['PT409', 409, '同一區已經有同名的場地「臺中第五市場」，請換一個名稱，或確認是不是同一個地方建了兩筆'],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+      ['PT400', 400, '已公開的場地不能把合法性改回「未查證」；要先改回草稿，再改合法性'],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(updateVenue(UPDATE_VENUE)), 'update_venue').message).toBe(message);
+    }
+  });
+
+  it('雲端資料庫還沒部署這支 RPC（PGRST202）→ 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(updateVenue(UPDATE_VENUE)), 'update_venue').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+  });
+
+  it('網路錯誤 → 說明再按一次若出現「被改過了」可能已改好；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(updateVenue(UPDATE_VENUE)), 'update_venue').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkUpdateVenue,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(updateVenue(UPDATE_VENUE)), 'update_venue')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+  });
+
+  it('回傳格式不對 → UpdatedVenueFormatError', async () => {
+    mockFake.res = { data: { ...UPDATED_VENUE, version: null }, error: null, status: 200 };
+    expect(await caught(updateVenue(UPDATE_VENUE))).toBeInstanceOf(UpdatedVenueFormatError);
+  });
+});
+
+const PUBLISH: SetVenueStatusRequest = { venueId: UPDATE_VENUE.venueId, version: 7, status: 'published' };
+
+describe('setVenueStatus（發佈／改回草稿）', () => {
+  it('送出場地 id、版本號、狀態；不帶取消訊號；回傳新的版本號', async () => {
+    mockFake.res = {
+      data: { id: PUBLISH.venueId, short_id: 'V7K2Q9', name: '臺中第五市場', version: 8, status: 'published' },
+      error: null,
+      status: 200,
+    };
+    const r = await setVenueStatus(PUBLISH);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_set_venue_status',
+        args: { p_venue_id: PUBLISH.venueId, p_version: 7, p_status: 'published' },
+        signal: false,
+      },
+    ]);
+    expect(r).toEqual({ id: PUBLISH.venueId, shortId: 'V7K2Q9', name: '臺中第五市場', version: 8, status: 'published' });
+  });
+
+  it('伺服器擋下的理由（合法性未查證、上層沒公開、還有公開的下層）→ 保留中文說明', async () => {
+    for (const message of [
+      '合法性還沒查證的場地不能發佈；請先在「修改基本資料」選合法性依據',
+      '這個場地屬於「臺中第五市場」（代碼 V7K2Q9），那個場地還沒公開；請先發佈它（已刪除的話請找 Claude）',
+      '還有公開的場地「第五市場夜市」（代碼 V7K2R0）屬於這個場地；請先把它改回草稿',
+    ]) {
+      mockFake.res = { data: null, error: { message, code: 'PT409' }, status: 409 };
+      expect(adminErrorInfo(await caught(setVenueStatus(PUBLISH)), 'set_venue_status').message).toBe(message);
+    }
+  });
+
+  it('網路錯誤 → 說明可能已經改好、下拉重新整理；還沒部署 → 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(setVenueStatus({ ...PUBLISH, status: 'draft' })), 'set_venue_status').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkSetVenueStatus,
+    );
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(setVenueStatus(PUBLISH)), 'set_venue_status').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+  });
+
+  it('回傳格式不對（狀態不是草稿或已發佈）→ VenueStatusFormatError', async () => {
+    mockFake.res = {
+      data: { id: PUBLISH.venueId, short_id: 'V7K2Q9', name: '臺中第五市場', version: 8, status: 'merged' },
+      error: null,
+      status: 200,
+    };
+    expect(await caught(setVenueStatus(PUBLISH))).toBeInstanceOf(VenueStatusFormatError);
   });
 });

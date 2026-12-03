@@ -9,8 +9,8 @@
  * - 新增場地遇到網路錯誤時，請求可能已經送到伺服器：說明再按一次若出現「已經有同名的場地」代表其實成功了
  *   （同區同名由資料庫擋下，重送不會建出兩筆）。新增營業時段同理（同一場地一樣的時段由資料庫擋下），
  *   新增攤位費也是（同一場地同名、同品項範圍的現行方案由資料庫擋下）；新增招商也是（同一場地內容完全相同的
- *   招商由資料庫擋下）。更新招商、修改時段與攤位費靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」
- *   （更正過的原本那一筆已刪掉，則是「找不到」），回管理頁看最新內容。
+ *   招商由資料庫擋下）。更新招商、修改時段與攤位費、修改場地基本資料、發佈／改回草稿靠版本號：剛才其實已經存好的話，
+ *   再按一次會出現「被改過了」（更正過的原本那一筆已刪掉，則是「找不到」），回管理頁看最新內容。
  *   「仍正確」也靠版本號：剛才其實已經確認好的話，重新整理後確認日期會是今天，不用再確認。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
@@ -42,6 +42,8 @@ export type AdminAction =
   | 'replace_fee'
   | 'add_recruitment'
   | 'update_recruitment'
+  | 'update_venue'
+  | 'set_venue_status'
   | 'confirm';
 
 export interface AdminErrorInfo {
@@ -67,6 +69,10 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「新增招商資訊」。如果出現「已經有一筆內容完全相同的招商資訊」，代表剛才其實已經新增成功了。',
   networkUpdateRecruitment:
     '連不上伺服器，請檢查網路後再按一次「儲存更新」。如果出現「被改過了」，可能是剛才其實已經存好了：請回場地管理頁看最新內容。',
+  networkUpdateVenue:
+    '連不上伺服器，請檢查網路後再按一次「儲存修改」。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新內容。',
+  networkSetVenueStatus:
+    '連不上伺服器，請檢查網路後再試一次。如果出現「被改過了」，可能是剛才其實已經改好了：下拉重新整理，看最新的狀態。',
   networkConfirm:
     '連不上伺服器，請檢查網路後再試一次。剛才送出的那一筆可能其實已經確認好了：重新整理後確認日期是「今天」，就不用再確認。',
   networkLoad: '連不上伺服器，請檢查網路後再試一次。',
@@ -85,6 +91,8 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   replace_fee: ADMIN_ERROR_MESSAGES.networkReplaceFee,
   add_recruitment: ADMIN_ERROR_MESSAGES.networkAddRecruitment,
   update_recruitment: ADMIN_ERROR_MESSAGES.networkUpdateRecruitment,
+  update_venue: ADMIN_ERROR_MESSAGES.networkUpdateVenue,
+  set_venue_status: ADMIN_ERROR_MESSAGES.networkSetVenueStatus,
   confirm: ADMIN_ERROR_MESSAGES.networkConfirm,
 };
 
