@@ -8,7 +8,8 @@
  *   不讓人以為是自己操作錯。
  * - 新增場地遇到網路錯誤時，請求可能已經送到伺服器：說明再按一次若出現「已經有同名的場地」代表其實成功了
  *   （同區同名由資料庫擋下，重送不會建出兩筆）。新增營業時段同理（同一場地一樣的時段由資料庫擋下），
- *   新增攤位費也是（同一場地同名、同品項範圍的現行方案由資料庫擋下）。
+ *   新增攤位費也是（同一場地同名、同品項範圍的現行方案由資料庫擋下）；新增招商也是（同一場地內容完全相同的
+ *   招商由資料庫擋下）。更新招商靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」，回管理頁看最新內容。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
 
@@ -30,7 +31,7 @@ export function isOwnClientErrorCode(code: string | null | undefined): boolean {
   return typeof code === 'string' && /^PT4\d\d$/.test(code) && code !== 'PT429';
 }
 
-export type AdminAction = 'load' | 'create' | 'add_session' | 'add_fee';
+export type AdminAction = 'load' | 'create' | 'add_session' | 'add_fee' | 'add_recruitment' | 'update_recruitment';
 
 export interface AdminErrorInfo {
   message: string;
@@ -47,6 +48,10 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「新增時段」。如果出現「已經有一樣的時段」，代表剛才其實已經新增成功了。',
   networkAddFee:
     '連不上伺服器，請檢查網路後再按一次「新增攤位費」。如果出現「已經有…的現行方案」，代表剛才其實已經新增成功了。',
+  networkAddRecruitment:
+    '連不上伺服器，請檢查網路後再按一次「新增招商資訊」。如果出現「已經有一筆內容完全相同的招商資訊」，代表剛才其實已經新增成功了。',
+  networkUpdateRecruitment:
+    '連不上伺服器，請檢查網路後再按一次「儲存更新」。如果出現「被改過了」，可能是剛才其實已經存好了：請回場地管理頁看最新內容。',
   networkLoad: '連不上伺服器，請檢查網路後再試一次。',
   invalid: '送出的資料格式不對，請檢查後再試。',
   conflict: '資料已經有變動，請重新整理後再試。',
@@ -59,6 +64,8 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   create: ADMIN_ERROR_MESSAGES.networkCreate,
   add_session: ADMIN_ERROR_MESSAGES.networkAddSession,
   add_fee: ADMIN_ERROR_MESSAGES.networkAddFee,
+  add_recruitment: ADMIN_ERROR_MESSAGES.networkAddRecruitment,
+  update_recruitment: ADMIN_ERROR_MESSAGES.networkUpdateRecruitment,
 };
 
 export function adminErrorInfo(error: unknown, action: AdminAction): AdminErrorInfo {

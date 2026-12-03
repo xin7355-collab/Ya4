@@ -8,6 +8,7 @@ import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/admin
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
 import { VenueListFormatError } from '@/lib/adminVenueList';
 import { AddedFeePlanFormatError, type AddFeePlanRequest } from '@/lib/feeInput';
+import { SavedRecruitmentFormatError, type SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import { QueueAbortError } from '@/lib/requestQueue';
 import { AddedSessionFormatError, type AddSessionRequest } from '@/lib/sessionInput';
 import {
@@ -17,6 +18,7 @@ import {
   createVenue,
   fetchDashboardStats,
   listVenues,
+  saveRecruitment,
 } from '@/services/admin/adminApi';
 
 type Res = { data: unknown; error: { message: string; code?: string } | null; status?: number };
@@ -422,5 +424,130 @@ describe('addFeePlan', () => {
   it('回傳格式不對 → AddedFeePlanFormatError', async () => {
     mockFake.res = { data: { ...ADDED_FEE, power_available: 'yes' }, error: null, status: 200 };
     expect(await caught(addFeePlan(FEE_REQUEST))).toBeInstanceOf(AddedFeePlanFormatError);
+  });
+});
+
+const RECRUITMENT_PAYLOAD: SaveRecruitmentRequest['recruitment'] = {
+  status: 'open',
+  apply_start: '2026-12-10',
+  apply_end: '2026-12-31',
+  deadline_taipei: '2026-12-31 17:00',
+  result_announce_taipei: null,
+  apply_method: 'onsite',
+  apply_url: null,
+  selection: 'first_come',
+  quota: 20,
+  goods_restrictions: null,
+  food_safety_req: null,
+  required_documents: ['身分證影本'],
+  contact_note: null,
+};
+
+const ADD_RECRUITMENT: SaveRecruitmentRequest = {
+  mode: 'add',
+  venueId: '8a6e0f6c-0000-4000-8000-000000000011',
+  recruitment: RECRUITMENT_PAYLOAD,
+  method: 'official_notice',
+  evidenceUrl: 'https://www.taichung.gov.tw/notice',
+};
+
+const UPDATE_RECRUITMENT: SaveRecruitmentRequest = {
+  mode: 'update',
+  id: '8a6e0f6c-0000-4000-8000-000000000041',
+  version: 3,
+  venueId: '8a6e0f6c-0000-4000-8000-000000000011',
+  recruitment: { ...RECRUITMENT_PAYLOAD, status: 'full' },
+  method: 'phone',
+  evidenceUrl: null,
+};
+
+const SAVED_RECRUITMENT = {
+  id: '8a6e0f6c-0000-4000-8000-000000000041',
+  venue_id: '8a6e0f6c-0000-4000-8000-000000000011',
+  version: 4,
+  status: 'full',
+  apply_window: '[2026-12-10,2027-01-01)',
+  deadline_at: '2026-12-31T09:00:00+00:00',
+  result_announce_at: null,
+  apply_method: 'onsite',
+  apply_url: null,
+  selection: 'first_come',
+  quota: 20,
+  goods_restrictions: null,
+  food_safety_req: null,
+  required_documents: ['身分證影本'],
+  contact_note: null,
+  source_id: '8a6e0f6c-0000-4000-8000-000000000042',
+  verification_level: 'staff_verified',
+  verified_at: '2026-12-03T04:00:00+00:00',
+};
+
+describe('saveRecruitment', () => {
+  it('新增：送出場地 id、招商資料、確認方式與公告網址；不帶取消訊號', async () => {
+    mockFake.res = { data: { ...SAVED_RECRUITMENT, version: 1, status: 'open' }, error: null, status: 200 };
+    const saved = await saveRecruitment(ADD_RECRUITMENT);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_add_recruitment',
+        args: {
+          p_venue_id: ADD_RECRUITMENT.venueId,
+          p_recruitment: RECRUITMENT_PAYLOAD,
+          p_method: 'official_notice',
+          p_evidence_url: 'https://www.taichung.gov.tw/notice',
+        },
+        signal: false,
+      },
+    ]);
+    expect(saved).toMatchObject({ status: 'open', version: 1, applyFrom: '2026-12-10', applyUntil: '2027-01-01' });
+  });
+
+  it('更新：送出招商 id 與打開時的版本號，回傳新的版本號', async () => {
+    mockFake.res = { data: SAVED_RECRUITMENT, error: null, status: 200 };
+    const saved = await saveRecruitment(UPDATE_RECRUITMENT);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_update_recruitment',
+        args: {
+          p_id: '8a6e0f6c-0000-4000-8000-000000000041',
+          p_version: 3,
+          p_recruitment: { ...RECRUITMENT_PAYLOAD, status: 'full' },
+          p_method: 'phone',
+          p_evidence_url: null,
+        },
+        signal: false,
+      },
+    ]);
+    expect(saved).toMatchObject({ status: 'full', version: 4, deadlineAt: '2026-12-31T09:00:00+00:00' });
+  });
+
+  it('被別人先改過（PT409）→ 保留伺服器的中文說明', async () => {
+    const msg =
+      '這筆招商資訊在你打開之後被改過了（剛剛送出過的話，就是已經存好了）；請回場地管理頁重新整理，看過最新內容再改';
+    mockFake.res = { data: null, error: { message: msg, code: 'PT409' }, status: 409 };
+    const e = await caught(saveRecruitment(UPDATE_RECRUITMENT));
+    expect(e).toBeInstanceOf(AdminApiError);
+    expect(adminErrorInfo(e, 'update_recruitment').message).toBe(msg);
+  });
+
+  it('網路錯誤 → 依新增／更新說明再按一次會看到什麼', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(saveRecruitment(ADD_RECRUITMENT)), 'add_recruitment').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkAddRecruitment,
+    );
+    expect(adminErrorInfo(await caught(saveRecruitment(UPDATE_RECRUITMENT)), 'update_recruitment').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkUpdateRecruitment,
+    );
+  });
+
+  it('雲端資料庫還沒部署（PGRST202）→ 說要部署', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(saveRecruitment(ADD_RECRUITMENT)), 'add_recruitment').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+  });
+
+  it('回傳格式不對 → SavedRecruitmentFormatError', async () => {
+    mockFake.res = { data: { ...SAVED_RECRUITMENT, version: 0 }, error: null, status: 200 };
+    expect(await caught(saveRecruitment(UPDATE_RECRUITMENT))).toBeInstanceOf(SavedRecruitmentFormatError);
   });
 });

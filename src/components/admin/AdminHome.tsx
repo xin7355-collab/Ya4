@@ -1,7 +1,7 @@
 /**
  * 完成兩步驟驗證後的管理模式首頁。權限以資料庫的 my_roles() 為準（is_admin＝有 admin 角色且 aal2）；
  * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。
- * 管理員看到：新增場地、場地清單（補營業時段與攤位費，都在場地管理頁）、上線門檻進度（dashboard，由畫面傳入）、
+ * 管理員看到：新增場地、場地清單（補營業時段、攤位費、招商，都在場地管理頁）、上線門檻進度（dashboard，由畫面傳入）、
  * 之後會開放的功能（ROADMAP 第 4 項）。
  */
 import type { ReactNode } from 'react';
@@ -96,7 +96,7 @@ export function AdminHome({
       </Card>
       <Button label="新增場地" icon={CirclePlus} onPress={onNewVenue} />
       <Button
-        label="場地清單（補時段、攤位費）"
+        label="場地清單（補時段、攤位費、招商）"
         icon={List}
         variant="outline"
         accessibilityHint="看每個場地還缺哪些資料"

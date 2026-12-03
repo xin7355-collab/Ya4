@@ -1,13 +1,15 @@
 /**
  * 管理模式的 RPC：管理首頁統計（admin_dashboard_stats）、新增場地（admin_create_venue）、
- * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、新增攤位費（admin_add_fee_plan）。
+ * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、新增攤位費（admin_add_fee_plan）、
+ * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費不自動重試（不是冪等操作；重送靠資料庫的重複檢查擋下，見 adminError.ts）
+ * - 新增場地、時段、攤位費、招商與更新招商不自動重試（不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，
+ *   見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
@@ -22,9 +24,11 @@ import {
   type NeedsFilter,
 } from '@/lib/adminVenueList';
 import { parseAddedFeePlan, type AddFeePlanRequest, type AddedFeePlan } from '@/lib/feeInput';
+import { parseSavedRecruitment, type SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import { QueueAbortError, requestQueue } from '@/lib/requestQueue';
 import { parseAddedSession, type AddSessionRequest, type AddedSession } from '@/lib/sessionInput';
 import { getSupabase } from '@/services/supabase/client';
+import type { Recruitment } from '@/types/domain';
 
 /** P1 試點：臺中市 */
 export const TAICHUNG_COUNTY_CODE = '66000';
@@ -139,4 +143,33 @@ export async function addFeePlan(req: AddFeePlanRequest): Promise<AddedFeePlan> 
     return unwrapRpc('新增攤位費', res);
   });
   return parseAddedFeePlan(data);
+}
+
+/**
+ * 新增或更新招商資訊：同一個交易內建立來源與招商。更新帶版本號（打開表單時讀到的）：
+ * 別人（或剛才網路斷線前送出的同一筆）先改過就擋下（PT409），不會蓋掉較新的內容。
+ * 回傳伺服器實際存的值（含新的版本號）。
+ */
+export async function saveRecruitment(req: SaveRecruitmentRequest): Promise<Recruitment> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    if (req.mode === 'add') {
+      const res = (await c.rpc('admin_add_recruitment', {
+        p_venue_id: req.venueId,
+        p_recruitment: req.recruitment,
+        p_method: req.method,
+        p_evidence_url: req.evidenceUrl,
+      })) as RpcResponse;
+      return unwrapRpc('新增招商資訊', res);
+    }
+    const res = (await c.rpc('admin_update_recruitment', {
+      p_id: req.id,
+      p_version: req.version,
+      p_recruitment: req.recruitment,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('更新招商資訊', res);
+  });
+  return parseSavedRecruitment(data);
 }

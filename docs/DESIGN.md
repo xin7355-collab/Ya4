@@ -282,6 +282,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 | GPS／地點 | MapPin | |
 | 回到我的位置 | LocateFixed | |
 | 更新 | RefreshCw | |
+| 修改這一筆（管理員「更新這筆」） | Pencil | 只在管理模式，一定配文字；與「更新」（重新整理）區分 |
 | 照片 | Camera | P1b |
 | 官方確認 | ShieldCheck | |
 | 近期確認 | BadgeCheck | |

@@ -248,6 +248,8 @@ export interface Recruitment {
   resultAnnounceAt: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
+  /** 版本號（資料庫 trigger 管）：管理員「更新這筆」時送回去，被別人先改過就擋下（PT409） */
+  version: number;
 }
 
 // ---------- 分類 ----------

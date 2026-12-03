@@ -3,8 +3,10 @@ import { describe, expect, it } from '@jest/globals';
 import { formatComponentAmount } from '@/lib/fee';
 import {
   FEE_PLAN_COLUMNS,
+  RECRUITMENT_COLUMNS,
   mapFeeComponent,
   mapFeePlan,
+  mapRecruitment,
   mapRecurrence,
   mapSession,
   mapVenueCard,
@@ -108,6 +110,40 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
     expect(c.lng).toBe(120.68);
     expect(c.freshness).toBe('historical');
     expect(c.isDemo).toBe(false);
+  });
+});
+
+describe('mapRecruitment：version 是管理員「更新這筆」的樂觀鎖', () => {
+  const row = {
+    id: 'r1',
+    venue_id: 'v1',
+    status: 'open',
+    apply_window: '[2026-12-01,2026-12-31)',
+    deadline_at: '2026-12-30T09:00:00+00:00',
+    required_documents: ['身分證影本'],
+    verification_level: 'staff_verified',
+    verified_at: '2026-12-03T02:00:00+00:00',
+  };
+
+  it('查詢欄位有 version（與 supabase/tests/42_column_privacy.sql 的 App 欄位清單同步）', () => {
+    expect(RECRUITMENT_COLUMNS.split(/[\s,()]+/)).toContain('version');
+  });
+
+  it('version 轉成數字（PostgREST 可能回字串）', () => {
+    expect(mapRecruitment({ ...row, version: 3 }).version).toBe(3);
+    expect(mapRecruitment({ ...row, version: '7' }).version).toBe(7);
+  });
+
+  it('沒有 version（舊版資料庫）當 1：送出時伺服器版本不同會回 PT409，不會蓋掉資料', () => {
+    expect(mapRecruitment(row).version).toBe(1);
+    expect(mapRecruitment({ ...row, version: null }).version).toBe(1);
+  });
+
+  it('報名期間（上界不含）照原樣轉成 applyFrom／applyUntil', () => {
+    const r = mapRecruitment({ ...row, version: 1 });
+    expect(r.applyFrom).toBe('2026-12-01');
+    expect(r.applyUntil).toBe('2026-12-31');
+    expect(r.requiredDocuments).toEqual(['身分證影本']);
   });
 });
 

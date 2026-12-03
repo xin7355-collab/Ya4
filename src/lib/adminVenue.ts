@@ -105,11 +105,20 @@ function hasControlOrSpace(s: string): boolean {
 
 const HTTPS_URL_RE = /^https:\/\/[a-z0-9][^/?#@\s]*([/?#]|$)/i;
 
+/**
+ * 公開網址（公告、報名頁）是否安全：https://、主機名稱以英數字開頭、沒有帳號密碼、沒有空白與控制字元、
+ * 不超過 2048 字。與伺服器 private.create_staff_source、private.parse_recruitment_input 同一套規則。
+ * 傳入前先去頭尾空白。
+ */
+export function isSafeHttpsUrl(url: string): boolean {
+  return HTTPS_URL_RE.test(url) && !hasControlOrSpace(url) && charCount(url) <= NEW_VENUE_LIMITS.url;
+}
+
 /** 公告網址的錯誤訊息；沒問題回傳 null（與伺服器 private.create_staff_source 同一套規則） */
 export function evidenceUrlError(raw: string): string | null {
   const url = raw.trim();
   if (!url) return '選「官方公告」時要附上公告網址。';
-  if (!HTTPS_URL_RE.test(url) || hasControlOrSpace(url) || charCount(url) > NEW_VENUE_LIMITS.url) {
+  if (!isSafeHttpsUrl(url)) {
     return '網址要以 https:// 開頭、不能有空白或帳號密碼（例：https://www.taichung.gov.tw/…）。';
   }
   return null;

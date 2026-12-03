@@ -63,6 +63,26 @@ describe('adminErrorInfo', () => {
     expect(adminErrorInfo(pg(409, 'PT409', dup), 'add_fee').message).toBe(dup);
   });
 
+  it('網路錯誤：招商的新增與更新，說明再按一次會看到的伺服器訊息（字要對得上）', () => {
+    const add = adminErrorInfo(pg(0, null), 'add_recruitment');
+    expect(add).toEqual({ message: ADMIN_ERROR_MESSAGES.networkAddRecruitment, signOut: false });
+    expect(add.message).toContain('「新增招商資訊」');
+    const update = adminErrorInfo(pg(0, null), 'update_recruitment');
+    expect(update).toEqual({ message: ADMIN_ERROR_MESSAGES.networkUpdateRecruitment, signOut: false });
+    expect(update.message).toContain('「儲存更新」');
+    // 提示裡引用的字，要出現在伺服器真正的 PT409 訊息裡（migration 20261203000005）
+    const dup =
+      '這個場地已經有一筆內容完全相同的招商資訊（剛剛送出過的話，就是已經存好了），不用重複新增';
+    const stale =
+      '這筆招商資訊在你打開之後被改過了（剛剛送出過的話，就是已經存好了）；請回場地管理頁重新整理，看過最新內容再改';
+    expect(dup).toContain('已經有一筆內容完全相同的招商資訊');
+    expect(add.message).toContain('已經有一筆內容完全相同的招商資訊');
+    expect(stale).toContain('被改過了');
+    expect(update.message).toContain('被改過了');
+    expect(adminErrorInfo(pg(409, 'PT409', dup), 'add_recruitment').message).toBe(dup);
+    expect(adminErrorInfo(pg(409, 'PT409', stale), 'update_recruitment').message).toBe(stale);
+  });
+
   it('內建錯誤（英文、可能有內部細節）換成通用說明', () => {
     expect(adminErrorInfo(pg(400, '22023'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.invalid);
     expect(adminErrorInfo(pg(409, '23505'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.conflict);

@@ -1,5 +1,5 @@
 /**
- * 場地管理頁的內容：基本資料、上線門檻三項、營業時段與攤位費（可新增）、招商（目前只顯示狀態）。
+ * 場地管理頁的內容：基本資料、上線門檻三項、營業時段與攤位費（可新增）、招商（可新增、每筆可「更新這筆」）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  */
 import { StyleSheet, View } from 'react-native';
@@ -20,26 +20,36 @@ import {
   factStatesOfVenue,
   isFactComplete,
 } from '@/lib/adminVenueList';
+import { recruitmentGateHint } from '@/lib/adminRecruitments';
 import type { VenueDetail } from '@/types/domain';
 
 import { FactBadges } from './FactBadges';
 import { ManagedFeePlanList } from './ManagedFeePlanList';
+import { ManagedRecruitmentList } from './ManagedRecruitmentList';
 import { ManagedSessionList } from './ManagedSessionList';
-
-/** 還不能在 App 改的項目：直接講現在怎麼辦，不讓創辦人以為按鈕壞了 */
-const NOT_YET = '在 App 新增或修改的功能下一步開放；現在要改請 Claude 處理。';
 
 interface Props {
   venue: VenueDetail;
   now: Date;
   onAddSession: () => void;
   onAddFee: () => void;
+  onAddRecruitment: () => void;
+  onUpdateRecruitment: (recruitmentId: string) => void;
   onOpenPublic: () => void;
 }
 
-export function VenueManageView({ venue, now, onAddSession, onAddFee, onOpenPublic }: Props) {
+export function VenueManageView({
+  venue,
+  now,
+  onAddSession,
+  onAddFee,
+  onAddRecruitment,
+  onUpdateRecruitment,
+  onOpenPublic,
+}: Props) {
   const { colors } = useAppTheme();
   const states = factStatesOfVenue(venue, now);
+  const recruitmentHint = recruitmentGateHint(states.recruitment);
   const missing = FACT_KEYS.filter((k) => states[k] !== 'ok').map((k) => FACT_LABELS[k]);
   const meta = [venue.districtName, VENUE_STATUS_LABELS[venue.status], venue.shortId ? `代碼 ${venue.shortId}` : null]
     .filter(Boolean)
@@ -107,9 +117,13 @@ export function VenueManageView({ venue, now, onAddSession, onAddFee, onOpenPubl
       <Card>
         <View style={styles.box}>
           <SectionHeader title="招商" subtitle={venue.recruitments.length > 0 ? `${venue.recruitments.length} 筆` : '還沒有資料'} />
-          <AppText variant="caption" color="textSecondary">
-            {NOT_YET}
-          </AppText>
+          <ManagedRecruitmentList recruitments={venue.recruitments} now={now} onUpdate={onUpdateRecruitment} />
+          {recruitmentHint ? (
+            <AppText variant="caption" color="warningText">
+              {recruitmentHint}
+            </AppText>
+          ) : null}
+          <Button label="新增招商資訊" icon={CirclePlus} onPress={onAddRecruitment} />
         </View>
       </Card>
 

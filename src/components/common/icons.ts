@@ -49,6 +49,7 @@ export { default as MapPinOff } from 'lucide-react-native/icons/map-pin-off';
 export { default as Megaphone } from 'lucide-react-native/icons/megaphone';
 export { default as MoonStar } from 'lucide-react-native/icons/moon-star';
 export { default as Navigation } from 'lucide-react-native/icons/navigation';
+export { default as Pencil } from 'lucide-react-native/icons/pencil';
 export { default as Plus } from 'lucide-react-native/icons/plus';
 export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as Scale } from 'lucide-react-native/icons/scale';

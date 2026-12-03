@@ -17,7 +17,26 @@
  *   同樣不交給 Date 解析。
  */
 import { isDateOnly, taipeiToday } from '@/lib/datetime';
-import type { Recruitment, RecruitmentStatus } from '@/types/domain';
+import type { ApplyMethod, Recruitment, RecruitmentStatus, SelectionMethod } from '@/types/domain';
+
+/** 報名方式（公開場地頁、管理表單共用同一套字） */
+export const APPLY_METHOD_LABEL: Readonly<Record<ApplyMethod, string>> = {
+  online_form: '線上表單',
+  phone: '電話',
+  onsite: '現場登記',
+  email: '電子郵件',
+  line: 'LINE',
+  other: '其他',
+};
+
+/** 甄選方式（公開場地頁、管理表單共用同一套字） */
+export const SELECTION_LABEL: Readonly<Record<SelectionMethod, string>> = {
+  first_come: '先到先得',
+  lottery: '抽籤',
+  tender: '標租',
+  invitation: '邀請制',
+  review: '書面審查',
+};
 
 /** 判斷實際狀態需要的欄位（deadlineAt／applyUntil 可省略，視為沒有） */
 export type RecruitmentTiming = Pick<Recruitment, 'status'> &
@@ -63,7 +82,7 @@ export function isAutoClosed(r: RecruitmentTiming, now: Date = new Date()): bool
 }
 
 /** 場地有多筆招商時，卡片顯示哪一個狀態（與 v_venue_cards 相同的優先順序） */
-const STATUS_PRIORITY: Readonly<Record<RecruitmentStatus, number>> = {
+export const STATUS_PRIORITY: Readonly<Record<RecruitmentStatus, number>> = {
   open: 1,
   always_open: 2,
   not_announced: 3,

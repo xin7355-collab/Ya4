@@ -180,6 +180,7 @@ function recruitment(venueId: string, r: Partial<Recruitment> & Pick<Recruitment
     resultAnnounceAt: null,
     verificationLevel: 'staff_verified',
     verifiedAt: '2026-11-20T10:00:00+08:00',
+    version: 1,
     ...r,
   };
 }

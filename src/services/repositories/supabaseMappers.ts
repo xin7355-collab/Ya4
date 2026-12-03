@@ -51,7 +51,7 @@ export const FEE_COMPONENT_COLUMNS =
 export const FEE_PLAN_COLUMNS = `id, venue_id, plan_label, location_tier, goods_scope, stall_width_m, stall_depth_m, size_note, valid_during, observed_at, verified_at, verification_level, note, power_available, water_available, restrictions, source:data_sources(${DATA_SOURCE_COLUMNS}), components:stall_fee_components(${FEE_COMPONENT_COLUMNS})`;
 
 export const RECRUITMENT_COLUMNS =
-  'id, venue_id, status, apply_window, deadline_at, result_announce_at, apply_method, apply_url, selection, quota, goods_restrictions, food_safety_req, required_documents, contact_note, verification_level, verified_at';
+  'id, venue_id, status, apply_window, deadline_at, result_announce_at, apply_method, apply_url, selection, quota, goods_restrictions, food_safety_req, required_documents, contact_note, verification_level, verified_at, version';
 
 export const VENUE_GOODS_COLUMNS =
   'category_code, category:goods_categories(code, parent_code, name, icon, sort_order)';
@@ -272,6 +272,8 @@ export function mapRecruitment(r: Row): Recruitment {
     contactNote: str(r.contact_note),
     verificationLevel: (r.verification_level as Recruitment['verificationLevel']) ?? 'unverified',
     verifiedAt: str(r.verified_at),
+    // 「更新這筆」送回伺服器比對；舊版資料庫或沒選到時當 1（伺服器版本不同會回 PT409，不會蓋掉資料）
+    version: num(r.version) ?? 1,
   };
 }
 
