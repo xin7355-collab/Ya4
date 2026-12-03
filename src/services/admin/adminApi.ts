@@ -5,7 +5,9 @@
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
  * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
  * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
- * 刪除建錯的場地（admin_delete_venue）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）。
+ * 刪除建錯的場地（admin_delete_venue）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
+ * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
+ * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
@@ -13,12 +15,31 @@
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
  * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、發佈／改回草稿、
- *   下架（含刪除）與改位置（含「位置沒錯」）不自動重試
+ *   下架（含刪除）、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
 import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
+import {
+  IMPORT_APPLY_ROWS,
+  IMPORT_ERROR_LIMIT,
+  IMPORT_HISTORY_LIMIT,
+  checkImportedCount,
+  parseApplyResult,
+  parseCancelResult,
+  parseImportBatchDetail,
+  parseImportBatches,
+  parseStartedImport,
+  type ApplyResult,
+  type CancelResult,
+  type ImportBatchDetail,
+  type ImportBatchSummary,
+  type ImportEntityType,
+  type ImportRowPayload,
+  type ImportSource,
+  type StartedImport,
+} from '@/lib/adminImport';
 import {
   parseConfirmedFact,
   runConfirmBatch,
@@ -445,4 +466,89 @@ export async function acceptVenueLocation(req: AcceptVenueLocationRequest): Prom
 /** 「仍正確」多筆：一筆一筆送，每筆結果都回傳（規則見 src/lib/confirmFacts.ts 的 runConfirmBatch） */
 export function confirmFacts(requests: readonly ConfirmFactRequest[]): Promise<ConfirmOutcome[]> {
   return runConfirmBatch(requests, confirmFact);
+}
+
+// ---------------------------------------------------------------------------
+// CSV 匯入（APP_SPEC §4.10 第 7 項；斷線時怎麼接著做見 src/lib/adminImport.ts）
+// ---------------------------------------------------------------------------
+
+export interface StartImportRequest {
+  entityType: ImportEntityType;
+  fileName: string | null;
+  source: ImportSource;
+}
+
+/**
+ * 開始匯入：同一個交易建立資料來源與批次。斷線時可能已經建好一個沒有資料的批次，
+ * 會出現在「最近的匯入」，按「放棄」刪掉（adminError 的 networkStartImport 有說明）。
+ */
+export async function startImport(req: StartImportRequest): Promise<StartedImport> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_start_import', {
+      p_entity_type: req.entityType,
+      p_file_name: req.fileName,
+      p_source: req.source,
+    })) as RpcResponse;
+    return unwrapRpc('開始匯入', res);
+  });
+  return parseStartedImport(data);
+}
+
+/** 上傳一批（≤ 200 列，一批是一個交易）。重送時「列號重複」（23505）由 continueImport 當成已經上傳 */
+export async function importRows(batchId: string, rows: readonly ImportRowPayload[]): Promise<void> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_import_rows', { p_batch_id: batchId, p_rows: rows })) as RpcResponse;
+    return unwrapRpc('上傳匯入資料', res);
+  });
+  checkImportedCount(data, rows.length);
+}
+
+/** 套用：伺服器只處理還沒處理的列（每次最多 IMPORT_APPLY_ROWS 列），重送是安全的；已經結束 → PT409 */
+export async function applyImportBatch(batchId: string): Promise<ApplyResult> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_apply_import_batch', {
+      p_batch_id: batchId,
+      p_max_rows: IMPORT_APPLY_ROWS,
+    })) as RpcResponse;
+    return unwrapRpc('匯入', res);
+  });
+  return parseApplyResult(data);
+}
+
+/** 匯入結果：統計與錯誤列（依列號，最多 IMPORT_ERROR_LIMIT 筆） */
+export async function getImportBatch(batchId: string, signal?: AbortSignal): Promise<ImportBatchDetail> {
+  const c = client();
+  const data = await requestQueue.run(async (s) => {
+    const q = c.rpc('admin_get_import_batch', { p_batch_id: batchId, p_error_limit: IMPORT_ERROR_LIMIT });
+    const res = (await (s ? q.abortSignal(s) : q)) as RpcResponse;
+    return unwrapRpc('讀取匯入結果', res, s);
+  }, signal);
+  return parseImportBatchDetail(data);
+}
+
+/** 「最近的匯入」：新到舊（只有統計與檔名，沒有資料列內容） */
+export async function listImportBatches(signal?: AbortSignal): Promise<ImportBatchSummary[]> {
+  const c = client();
+  const data = await requestQueue.run(async (s) => {
+    const q = c.rpc('admin_list_import_batches', { p_limit: IMPORT_HISTORY_LIMIT });
+    const res = (await (s ? q.abortSignal(s) : q)) as RpcResponse;
+    return unwrapRpc('讀取最近的匯入', res, s);
+  }, signal);
+  return parseImportBatches(data);
+}
+
+/**
+ * 放棄匯入：還沒開始套用 → 整個刪掉；套用到一半 → 剩下的列不匯入（已新增的場地留著）。
+ * 已經結束 → PT409；已經刪掉 → PT404（adminError 的 networkCancelImport 說明這兩個代表剛才其實成功了）。
+ */
+export async function cancelImportBatch(batchId: string): Promise<CancelResult> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_cancel_import_batch', { p_batch_id: batchId })) as RpcResponse;
+    return unwrapRpc('放棄匯入', res);
+  });
+  return parseCancelResult(data);
 }

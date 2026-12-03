@@ -1,8 +1,8 @@
 /**
  * 完成兩步驟驗證後的管理模式首頁。權限以資料庫的 my_roles() 為準（is_admin＝有 admin 角色且 aal2）；
  * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。
- * 管理員看到：新增場地、場地清單（補營業時段、攤位費、招商，都在場地管理頁）、待更新清單（跨場地列出該重新確認的資料）、
- * 上線門檻進度（dashboard，由畫面傳入）、之後會開放的功能（ROADMAP 第 4 項）。
+ * 管理員看到：新增場地、CSV 匯入場地、場地清單（補營業時段、攤位費、招商，都在場地管理頁）、
+ * 待更新清單（跨場地列出該重新確認的資料）、上線門檻進度（dashboard，由畫面傳入）、之後會開放的功能（ROADMAP 第 4 項）。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -10,7 +10,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, CirclePlus, Clock, List, LogOut, RotateCcw, ShieldCheck } from '@/components/common/icons';
+import { CircleAlert, CirclePlus, Clock, Inbox, List, LogOut, RotateCcw, ShieldCheck } from '@/components/common/icons';
 import { ListRow } from '@/components/common/ListRow';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton } from '@/components/common/Skeleton';
@@ -19,7 +19,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import type { MyRoles } from '@/lib/staffAuth';
 
 /** 之後要做的管理功能（ADR-0003 §1、APP_SPEC §4.10），先列出讓創辦人知道會有什麼 */
-const UPCOMING = ['上架／下架', '在地圖上拖動定位', 'CSV 匯入'];
+const UPCOMING = ['CSV 匯出（備份、用 Excel 批次修改）'];
 
 interface Props {
   roles: MyRoles | undefined;
@@ -31,6 +31,7 @@ interface Props {
   /** 管理員才顯示的上線門檻進度（features/admin/AdminDashboardSection） */
   dashboard: ReactNode;
   onNewVenue: () => void;
+  onImport: () => void;
   onVenueList: () => void;
   onStaleList: () => void;
 }
@@ -44,6 +45,7 @@ export function AdminHome({
   signingOut,
   dashboard,
   onNewVenue,
+  onImport,
   onVenueList,
   onStaleList,
 }: Props) {
@@ -97,6 +99,13 @@ export function AdminHome({
         </View>
       </Card>
       <Button label="新增場地" icon={CirclePlus} onPress={onNewVenue} />
+      <Button
+        label="CSV 匯入場地（一次很多個）"
+        icon={Inbox}
+        variant="outline"
+        accessibilityHint="從 iPhone「檔案」選 CSV，預覽後一次新增成草稿"
+        onPress={onImport}
+      />
       <Button
         label="場地清單（補時段、攤位費、招商）"
         icon={List}

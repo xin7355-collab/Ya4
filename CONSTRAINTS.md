@@ -1,6 +1,6 @@
 # 品質約束（CONSTRAINTS.md）
 
-> 最後檢視：2026-12-03（「下架」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／對比度／ESLint 檔案數底線；同日稍早「只改錯字（不算重新確認）」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早「修改基本資料、發佈／改回草稿」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早「待更新清單」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早「修改攤位費」App 部分推送時調嚴 Jest／ESLint 檔案數底線；同日稍早管理畫面的平台分流移到畫面元件後調嚴 Jest／ESLint 檔案數底線，網頁 JS 少 6.7%；同日稍早「仍正確」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早招商、攤位費有電／有水／限制＋新增攤位費也是同樣兩段；更早場地清單、場地管理頁、新增營業時段整合後調嚴 Jest／SQL／ESLint 檔案數底線；更早一次是地圖標記整合後調嚴 Jest 底線、新增 ESLint 兩項底線）；建立於 2026-11-30（量測基準 commit 4ce13cc）。
+> 最後檢視：2026-12-03（「CSV 匯入」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早「改位置」也是同樣兩段（另調嚴對比度）；同日稍早「下架」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／對比度／ESLint 檔案數底線；同日稍早「只改錯字（不算重新確認）」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早「修改基本資料、發佈／改回草稿」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早「待更新清單」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早「修改攤位費」App 部分推送時調嚴 Jest／ESLint 檔案數底線；同日稍早管理畫面的平台分流移到畫面元件後調嚴 Jest／ESLint 檔案數底線，網頁 JS 少 6.7%；同日稍早「仍正確」：資料庫先行時調嚴 SQL 底線，App 推送時調嚴 Jest／ESLint 檔案數底線；同日稍早招商、攤位費有電／有水／限制＋新增攤位費也是同樣兩段；更早場地清單、場地管理頁、新增營業時段整合後調嚴 Jest／SQL／ESLint 檔案數底線；更早一次是地圖標記整合後調嚴 Jest 底線、新增 ESLint 兩項底線）；建立於 2026-11-30（量測基準 commit 4ce13cc）。
 > 機器可讀版本：`scripts/quality/floors.json`（數字必須與本檔一致）；守門程式：`scripts/quality/floor-guard.mjs`。
 > 這是「什麼程度才算可以交付」的書面契約。任何人（含 AI 代理）**不得為了讓變更通過而放寬本檔**；
 > 遇到紅燈請修程式，真的要放寬就走下面的「門檻調整紀錄」或「例外」流程，讓它在審查時被看見。
@@ -25,7 +25,7 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 2107 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 2295 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 151 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
@@ -33,7 +33,7 @@
 | `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1756 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 354 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 383 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -123,6 +123,8 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 2026-12-03 調嚴（同上，App 部分在正式資料庫套用 migration 後推送）：Jest 2107 個測試（60 個檔案，全部通過、0 跳過；新增 `adminVenueLocation`（74 個），`adminApi`、`adminError`、`adminDashboard`、Supabase 資料層的測試加在原檔案；`adminDashboard` 改了「位置要確認」提醒的預期文字（提醒從「請 Claude 處理」改成指到 App 裡的按鈕），其他既有測試一個都沒改）、ESLint 檢查 354 個檔案（多 8 個：改位置畫面與它的網頁版、路由檔、`LocationFormView`、`LocationDoneCard`、`VenueLocationCard`、`adminVenueLocation` 與它的測試檔）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：新的畫面沒有新的色票）。SQL 測試 `42_column_privacy.sql` 的 App 欄位清單加上 `needs_review`（只加不減）。web JS 合計 3635928 bytes（多 683 bytes：新路由 `/manage/[id]/location`（網頁版只是導回首頁）與示意資料多一個欄位；改位置畫面不進網頁版，網頁版打包裡找不到 `admin_update_venue_location`、`admin_accept_venue_location`、「儲存新位置」），`web.jsBytes.max` 不調整。
 
 2026-12-03 調嚴（App 內 CSV 匯入 RPC `admin_start_import`、`admin_list_import_batches`、`admin_cancel_import_batch`，`admin_apply_import_batch` 換成新版；資料庫先行，App 部分部署後再推）：SQL 測試檔 32 個（新增 `97_admin_import_app.sql`，加入必要 SQL 測試清單）、SQL `assert` 1756 行（既有測試一行都沒改）；Jest、ESLint 底線等 App 部分推送時再調。
+
+2026-12-03 調嚴（同上，App 部分在正式資料庫套用 migration 後推送）：Jest 2295 個測試（65 個檔案，全部通過、0 跳過；新增 `csvFile`、`csvParse`、`importVenueCsv`、`adminImport`、`csvFiles`（選檔與分享，模擬 `expo-file-system`）五個檔案，`adminApi`、`adminError`、`geo` 的測試加在原檔案；既有測試一個都沒改）、ESLint 檢查 383 個檔案（多 29 個：匯入畫面與它的網頁版、路由檔、`src/components/admin/Import*`、`src/features/admin/import/`、`useAdminImport`、`src/services/files/`、四個純函式檔與測試檔）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：新的畫面沒有新的色票）。web JS 合計 3636775 bytes（多 847 bytes：新路由 `/manage/import`（網頁版只是導回首頁）；匯入畫面不進網頁版，網頁版打包裡找不到 `expo-file-system`、`expo-keep-awake`、`pickFileAsync`），`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

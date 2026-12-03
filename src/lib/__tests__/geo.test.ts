@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
-import { haversineMeters, quantizeBBox, roundCoord, roundLngLat } from '@/lib/geo';
+import { haversineMeters, quantizeBBox, regionForPoints, roundCoord, roundLngLat } from '@/lib/geo';
 
 describe('roundCoord（定位隱私：小數 3 位）', () => {
   it('四捨五入到小數 3 位', () => {
@@ -68,5 +68,31 @@ describe('件數顯示（< 10 不顯示）', () => {
     expect(countyAccessibilityLabel('臺中市', true, 13)).toBe('臺中市，試點，13 個場地');
     expect(countyAccessibilityLabel('臺中市', true, 3)).toBe('臺中市，試點');
     expect(countyAccessibilityLabel('臺北市', false, 25)).toBe('臺北市，資料建置中');
+  });
+});
+
+describe('regionForPoints：框住一組點的地圖範圍', () => {
+  it('沒有點 → null（呼叫端用預設中心）', () => {
+    expect(regionForPoints([])).toBeNull();
+  });
+  it('一個點或點很集中 → 至少 0.01 度（約 1 公里見方）', () => {
+    expect(regionForPoints([{ lng: 120.6844, lat: 24.1477 }])).toEqual({
+      latitude: 24.1477,
+      longitude: 120.6844,
+      latitudeDelta: 0.01,
+      longitudeDelta: 0.01,
+    });
+    expect(regionForPoints([{ lng: 120.6844, lat: 24.1477 }], 0.05)?.latitudeDelta).toBe(0.05);
+  });
+  it('多個點 → 中心在中間、跨度四周各留 20%', () => {
+    const r = regionForPoints([
+      { lng: 120.6, lat: 24.1 },
+      { lng: 120.8, lat: 24.3 },
+      { lng: 120.7, lat: 24.2 },
+    ]);
+    expect(r?.latitude).toBeCloseTo(24.2);
+    expect(r?.longitude).toBeCloseTo(120.7);
+    expect(r?.latitudeDelta).toBeCloseTo(0.28);
+    expect(r?.longitudeDelta).toBeCloseTo(0.28);
   });
 });

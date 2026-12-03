@@ -119,6 +119,7 @@ export default function StaffScreen() {
           ) : null
         }
         onNewVenue={() => router.push('/new-venue')}
+        onImport={() => router.push('/manage/import')}
         onVenueList={() => router.push('/manage')}
         onStaleList={() => router.push('/manage/stale')}
       />

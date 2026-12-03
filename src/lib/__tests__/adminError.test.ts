@@ -218,6 +218,28 @@ describe('adminErrorInfo', () => {
     expect(info.message).toContain('今天');
   });
 
+  it('網路錯誤：CSV 匯入說明下一步（開始匯入可能已經建了空的匯入、匯入中斷可以繼續、放棄可能已經成功）', () => {
+    expect(adminErrorInfo(pg(0, null), 'start_import')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.networkStartImport,
+      signOut: false,
+    });
+    expect(ADMIN_ERROR_MESSAGES.networkStartImport).toContain('最近的匯入');
+    expect(adminErrorInfo(pg(0, null), 'import')).toEqual({ message: ADMIN_ERROR_MESSAGES.networkImport, signOut: false });
+    expect(ADMIN_ERROR_MESSAGES.networkImport).toContain('繼續匯入');
+    expect(adminErrorInfo(pg(0, null), 'cancel_import')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.networkCancelImport,
+      signOut: false,
+    });
+    // 伺服器擋下的理由直接顯示（訊息與 migration 20261203000014 相同）
+    for (const [code, msg] of [
+      ['PT404', '找不到這個匯入（可能已經放棄了）'],
+      ['PT409', '這個匯入已經結束了，不能放棄'],
+    ] as const) {
+      expect(adminErrorInfo(pg(Number(code.slice(2)), code, msg), 'cancel_import')).toEqual({ message: msg, signOut: false });
+      expect(ADMIN_ERROR_MESSAGES.networkCancelImport).toContain(msg.slice(0, 6));
+    }
+  });
+
   it('內建錯誤（英文、可能有內部細節）換成通用說明', () => {
     expect(adminErrorInfo(pg(400, '22023'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.invalid);
     expect(adminErrorInfo(pg(409, '23505'), 'create').message).toBe(ADMIN_ERROR_MESSAGES.conflict);

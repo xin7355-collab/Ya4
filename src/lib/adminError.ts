@@ -52,7 +52,10 @@ export type AdminAction =
   | 'delete_venue'
   | 'update_location'
   | 'accept_location'
-  | 'confirm';
+  | 'confirm'
+  | 'start_import'
+  | 'import'
+  | 'cancel_import';
 
 export interface AdminErrorInfo {
   message: string;
@@ -91,6 +94,12 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「位置沒錯」。如果出現「被改過了」或「不用確認了」，代表剛才其實已經確認好了。',
   networkConfirm:
     '連不上伺服器，請檢查網路後再試一次。剛才送出的那一筆可能其實已經確認好了：重新整理後確認日期是「今天」，就不用再確認。',
+  networkStartImport:
+    '連不上伺服器，請檢查網路後再按一次「開始匯入」。剛才可能已經建好一個還沒有資料的匯入，會出現在「最近的匯入」，按「放棄」就好。',
+  networkImport:
+    '連不上伺服器，請檢查網路後按「繼續匯入」：會從斷掉的地方接著做，已經匯入的列不會重複。',
+  networkCancelImport:
+    '連不上伺服器，請檢查網路後再試一次。如果出現「找不到這個匯入」或「這個匯入已經結束了」，代表剛才其實已經放棄（停止）了。',
   networkLoad: '連不上伺服器，請檢查網路後再試一次。',
   invalid: '送出的資料格式不對，請檢查後再試。',
   conflict: '資料已經有變動，請重新整理後再試。',
@@ -114,6 +123,9 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   update_location: ADMIN_ERROR_MESSAGES.networkUpdateLocation,
   accept_location: ADMIN_ERROR_MESSAGES.networkAcceptLocation,
   confirm: ADMIN_ERROR_MESSAGES.networkConfirm,
+  start_import: ADMIN_ERROR_MESSAGES.networkStartImport,
+  import: ADMIN_ERROR_MESSAGES.networkImport,
+  cancel_import: ADMIN_ERROR_MESSAGES.networkCancelImport,
 };
 
 export function adminErrorInfo(error: unknown, action: AdminAction): AdminErrorInfo {

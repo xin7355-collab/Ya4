@@ -778,7 +778,7 @@ admin_create_import_batch → admin_import_rows（每次 ≤ 200 列，可多次
   → admin_get_import_batch（看錯誤列）→ admin_resolve_import_row → 再 apply
 ```
 
-App（20261203000014，[APP_SPEC §4.10](./APP_SPEC.md)）：`admin_start_import`（同一交易建資料來源＋批次）→ `admin_import_rows`（每批 ≤ 200 列）→ `admin_apply_import_batch`（重複到 remaining = 0）；「最近的匯入」用 `admin_list_import_batches`，「放棄這次匯入」用 `admin_cancel_import_batch`。上傳到一半中斷的批次（uploaded）只能放棄；套用到一半的（applying）可以繼續套用或停止。App 只送 insert（不提供用匯入覆蓋既有場地），疑似重複的列直接連到那個場地的管理頁。
+App（20261203000014，[APP_SPEC §4.10](./APP_SPEC.md)）：`admin_start_import`（同一交易建資料來源＋批次）→ `admin_import_rows`（每批 ≤ 200 列）→ `admin_apply_import_batch`（重複到 remaining = 0）；「最近的匯入」用 `admin_list_import_batches`，「放棄這次匯入」用 `admin_cancel_import_batch`。上傳到一半中斷的批次（uploaded）只能放棄；套用到一半的（applying）可以繼續套用或停止。App 只送 insert（不提供用匯入覆蓋既有場地），疑似重複的列直接連到那個場地的管理頁。App 目前只匯入場地（venues 批次）；座標是經緯度就放在 `raw.lng`／`raw.lat`，是 TWD97 二度分帶就送 `source_crs = 3826`＋`raw_x`／`raw_y`（外島的 3825 和本島的數字範圍重疊分不出來，App 不送；[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充十三）。
 
 **`p_rows` 元素格式**（其他鍵 → `22023`）
 
@@ -1285,5 +1285,6 @@ erDiagram
 | 19 | `approve_submission` 原地更新整列：只改屬性（`note`、`size_note`…）的投稿，核准後整列的可信度變 community_reported、確認時間變現在（來源不變） | 舊租金看起來像剛確認過。所以有電／有水／限制不開放投稿（§3.9）。P1b 開放投稿前，核准流程要分「屬性」與「事實」：只改屬性時不動可信度與確認時間（或改成新增一列），做完再用新 migration 把三欄加進白名單（[ROADMAP](./ROADMAP.md) P1b 前置條件） |
 | 20 | CSV 匯入不取場地的 advisory lock，方案名稱也不去空白 | 匯入可以建出「固定攤」和「固定攤　」這種看起來一樣的方案（EXCLUDE 只比原字串）；App「新增攤位費」比對時會把帶空白的舊資料當成重複（§5.4），所以不會再多一筆。CSV 匯入畫面要在 App 端先去頭尾空白、空白格不送鍵（§6.7） |
 | 21 | 匯入的「150 公尺內同名」檢查也會比到已合併的場地（舊行為，同區同名的檢查不會） | 目前沒有合併場地的功能（只能用 SQL 改），所以碰不到；碰到時 App「看現有的場地」會打開已合併的場地（管理頁顯示找不到）。做合併功能時改成指到合併後的場地 |
+| 22 | 匯入的場地文字欄位（名稱、地址、管理或主辦單位、別名）伺服器不擋換行與其他控制字元（`private.import_clean_venue` 只檢查型別、長度與網址；`admin_start_import` 的檔名、資料名稱、發布單位有擋） | App 的匯入畫面會擋（`src/lib/importVenueCsv.ts`：有換行的列不上傳），只有直接呼叫 RPC（Dashboard、SQL）才進得去。要在伺服器擋，新增 migration 讓 `import_clean_venue` 檢查 `[[:cntrl:]]`、U+2028／U+2029，並補 SQL 測試 |
 
 **待確認（外部事實）**：Supabase Dashboard 選單路徑（MFA 設定、Exposed schemas、使用者 MFA factor）、免費方案是否預設開 TOTP、閒置暫停的確切天數與計算方式、SQL Editor 單次可執行大小；個資法當事人請求期限細節（律師）；免費方案能否使用 pg_cron；Supabase API gateway 保留請求 IP 的天數（隱私權政策要揭露）；匿名統計預設開啟是否需要事前同意（律師，[ADR-0008](./adr/0008-analytics.md)「待確認」）。

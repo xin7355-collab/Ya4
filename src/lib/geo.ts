@@ -87,6 +87,28 @@ export function bboxOfPoints(points: readonly { lng: number; lat: number }[]): B
   };
 }
 
+export interface MapRegion {
+  latitude: number;
+  longitude: number;
+  latitudeDelta: number;
+  longitudeDelta: number;
+}
+
+/**
+ * 框住一組點的地圖範圍：四周各留 20%（跨度 × 1.4），只有一個點或點很集中時至少 minDelta（預設 0.01 度，約 1 公里見方）。
+ * 空陣列回傳 null（由呼叫端決定預設中心）。
+ */
+export function regionForPoints(points: readonly { lng: number; lat: number }[], minDelta = 0.01): MapRegion | null {
+  const box = bboxOfPoints(points);
+  if (!box) return null;
+  return {
+    latitude: (box.minLat + box.maxLat) / 2,
+    longitude: (box.minLng + box.maxLng) / 2,
+    latitudeDelta: Math.max(minDelta, (box.maxLat - box.minLat) * 1.4),
+    longitudeDelta: Math.max(minDelta, (box.maxLng - box.minLng) * 1.4),
+  };
+}
+
 /** 是否在台灣範圍內（與 DB CHECK 相同：經度 118.0–122.5、緯度 21.5–26.5） */
 export function isInTaiwanBounds(lng: number, lat: number): boolean {
   return lng >= 118 && lng <= 122.5 && lat >= 21.5 && lat <= 26.5;

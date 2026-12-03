@@ -4,8 +4,9 @@
  * - 搜尋停止打字 350ms 才送出；換篩選或搜尋字時，上一個請求會被取消（listVenues 有傳 signal）
  * - 「缺資料」篩選在伺服器做，分頁才正確（在手機上篩會漏掉後面幾頁的場地）
  * 每列顯示營業時段／攤位費／招商是否在 30 天內確認過；點進去補資料。
+ * - 網址參數 status=draft／published：打開時先篩好（CSV 匯入結果的「看草稿」）；之後照手動選的篩選
  */
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { RefreshControl } from 'react-native';
 
@@ -52,8 +53,13 @@ export default function VenueListScreen() {
   );
 }
 
+function initialStatus(param: string | string[] | undefined): StatusChoice {
+  return param === 'draft' || param === 'published' ? param : 'all';
+}
+
 function VenueListContent() {
-  const [status, setStatus] = useState<StatusChoice>('all');
+  const params = useLocalSearchParams<{ status?: string }>();
+  const [status, setStatus] = useState<StatusChoice>(() => initialStatus(params.status));
   const [needs, setNeeds] = useState<NeedsChoice>('all');
   const [text, setText] = useState('');
   const [pulling, setPulling] = useState(false);

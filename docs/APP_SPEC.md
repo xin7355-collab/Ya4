@@ -715,18 +715,18 @@ flowchart LR
 - 點一下打開那個場地的管理頁，看過內容再「確認資料仍正確」或修改那一筆；清單上不能直接確認（確認畫面不預設勾選，避免沒看就確認）。同一個場地有好幾筆要確認時分開列，點進任何一筆都到同一個管理頁，可以一次確認。確認或修改之後清單跟著重新讀，按返回就少了那一筆，首頁的待更新數同步減少。
 - 已知限制：只列臺中市（P1 試點）。
 
-**CSV 匯入流程**
-1. 從 iPhone「檔案」App 選 CSV（**只收 CSV UTF-8**；P1 不收 .xlsx——若日後支援只能用 cdn.sheetjs.com 版本，不可用 npm `xlsx@0.18.5`）。
-2. 偵測到亂碼（Big5）→ 擋下並說明「請在 Excel 另存新檔時選『CSV UTF-8』」。
-3. 選資料類型（場地／營業時段／攤位費）與資料來源 → 預覽前 20 列＋在地圖上標點。
-4. 每 200 列一批寫入 staging（`admin_import_rows`）→ 反覆呼叫 `admin_apply_import_batch` 直到剩餘 0；顯示進度（處理／成功／錯誤）。
-5. 錯誤列略過並列出原因；150 公尺內同名（正規化後）視為「更新候選」，不自動新增；匯入資料一律先標「待驗證」，人工確認後才發佈。
-6. 座標系統可選 WGS84／TWD97 TM2（3826／外島 3825）等，伺服器端轉換。
-7. 匯出錯誤列時，以 `= + - @` 開頭的儲存格前面加 `'`（防公式注入）。
+**CSV 匯入流程**（2026-12-03 實作「場地」，路由 `/manage/import`，管理首頁「CSV 匯入場地（一次很多個）」；決策見 [ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充十三）
+1. 從 iPhone「檔案」App 選 CSV（**只收 CSV UTF-8**；P1 不收 .xlsx——若日後支援只能用 cdn.sheetjs.com 版本，不可用 npm `xlsx@0.18.5`）。選檔器接受所有檔案、看內容判斷；≤ 2 MB、≤ 1,000 列。選檔前有說明卡、「拷貝標題列」（Tab 分隔）與「分享範本檔（只有標題列）」。
+2. 偵測到亂碼（Big5）→ 擋下並說明「請在 Excel 另存新檔時選『CSV UTF-8』」。實作：不是合法 UTF-8、UTF-16、.xlsx／.xls、已經有亂碼、控制字元都擋下，說明分「用電腦」「只有手機」（Numbers 匯出 CSV，或把檔案傳給 Claude 轉）。
+3. 選資料類型（場地／營業時段／攤位費）與資料來源 → 預覽前 20 列＋在地圖上標點。實作：**目前只有場地**（營業時段、攤位費用表單新增）；預覽有一句話總結、注意事項、地圖（最多 150 點）、前 20 列、不會匯入的列（可分享成 CSV）；資料來源（類型、名稱預設取檔名、發布單位、網址）照伺服器規則先檢查；只上傳檢查通過的列，列號用試算表的列號。
+4. 每 200 列一批寫入 staging（`admin_import_rows`）→ 反覆呼叫 `admin_apply_import_batch` 直到剩餘 0；顯示進度（處理／成功／錯誤）。不自動重試；斷線按「繼續匯入」從斷掉的地方接著做；匯入中螢幕不自動鎖定、離開要先確認；App 被關掉時從「最近的匯入」繼續、停止或放棄。
+5. 錯誤列略過並列出原因；150 公尺內同名（正規化後）視為「更新候選」，不自動新增；匯入資料一律先標「待驗證」，人工確認後才發佈。實作：結果以伺服器統計為準；疑似重複（150 公尺內同名、同一區同名）可以「看現有的場地」，App 不提供「改成更新既有場地」；新增的都是草稿，「到場地清單看草稿」直接帶草稿篩選。
+6. 座標系統可選 WGS84／TWD97 TM2（3826／外島 3825）等，伺服器端轉換。實作：看數字大小自動分辨經緯度或 TWD97 3826（原樣送伺服器換算）；外島 3825 和本島的數字範圍重疊分不出來，App 先不支援。
+7. 匯出錯誤列時，以 `= + - @` 開頭的儲存格前面加 `'`（防公式注入）。實作：「分享不會匯入的列」「分享沒有匯入的列」（列號、名稱、原因）；iOS 分享成檔案（加 UTF-8 BOM），Android 分享成文字。
 
-**資料來源**：`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_add_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_replace_fee_plan`、`admin_stale_facts`、`admin_replace_session`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location`（2026-12-03 已實作；Dashboard 改位置用 `admin_set_venue_location`）、`admin_import_rows`、`admin_apply_import_batch`、`approve_submission`、`reject_submission`。還沒做的（CSV 匯入）若現有 RPC／視圖不足，**新增管理 RPC**（名稱以 [DATABASE.md](./DATABASE.md) 為準，每支 RPC 需有成功與拒絕兩種 SQL 測試）。
+**資料來源**：`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_add_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_replace_fee_plan`、`admin_stale_facts`、`admin_replace_session`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location`（2026-12-03 已實作；Dashboard 改位置用 `admin_set_venue_location`）、CSV 匯入 `admin_start_import`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_list_import_batches`、`admin_cancel_import_batch`（2026-12-03 已實作）、`approve_submission`、`reject_submission`。還沒做的（CSV 匯出）若現有 RPC／視圖不足，**新增管理 RPC**（名稱以 [DATABASE.md](./DATABASE.md) 為準，每支 RPC 需有成功與拒絕兩種 SQL 測試）。
 
-**空狀態**：待更新清單空 →「全部都在期限內確認過」（篩選某一類時「營業時段都在期限內確認過」，2026-12-03 實作）；匯入無資料列 →「檔案沒有資料」。
+**空狀態**：待更新清單空 →「全部都在期限內確認過」（篩選某一類時「營業時段都在期限內確認過」，2026-12-03 實作）；匯入無資料列 →「檔案沒有資料」；沒有可以匯入的列 →「共 N 列，沒有可以匯入的列（原因列在下面）」，不出現開始按鈕；還沒匯入過 →「還沒有匯入過。」（2026-12-03 實作）。
 
 **錯誤狀態**：未通過 MFA →「需要兩步驟驗證」；RPC 權限錯誤 →「沒有管理權限…請重新登入」＋「重新登入」按鈕（按了才登出，不因一次錯誤自動登出）；App 比雲端資料庫新（RPC 還沒部署）→「雲端資料庫還沒更新到這個功能，請 Claude 執行資料庫部署」；匯入中斷 → 可從剩餘列繼續（批次狀態保存在伺服器）。
 
@@ -735,8 +735,8 @@ flowchart LR
 - [ ] 「仍正確」只更新確認時間、來源與可信度（依確認方式），不動其他欄位（SQL 測試 83 已涵蓋，等 iPhone 驗收）；修改錯字不會更新 `verified_at`（「只改錯字」：SQL 測試 93、Jest 已涵蓋，等 iPhone 驗收）
 - [x] 編輯攤費（修改這個方案）：改價後舊方案仍在、期間結束在生效日；更正把填錯的軟刪除、新方案沿用期間；同名同品項期間不重疊（含名稱帶全形空白、位置等級不同）；已結束、版本號不符（含連按兩次）、生效日不合規則都不寫入、也不留下來源（SQL 測試 82）；表單帶入、改法與生效日、內容沒變、期間重疊、回傳解析（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗
 - [ ] 每次寫入都有 `audit_log` 紀錄（只存變更欄位）
-- [ ] 1,000 列 CSV 分 5 批匯入，錯誤列不影響其他列
-- [ ] Big5 檔案被擋下並顯示白話說明
+- [x] 1,000 列 CSV 分 5 批匯入，錯誤列不影響其他列（本機 PostGIS 實測 1,000 列 5 次套用完成，984 列新增、16 列同區同名成為錯誤列；SQL 測試 97；分批、斷線接著做用 Jest 驗）。iPhone 實機待驗
+- [x] Big5 檔案被擋下並顯示白話說明（不是合法 UTF-8 就擋下，不猜編碼；UTF-16、.xlsx／.xls、亂碼同樣擋下；Jest）。iPhone 實機待驗（選檔器）
 - [x] 拖曳 pin（改位置）後區域自動更新（區界內＝自動判定、界外 500 公尺內＝最近的區並標「位置要確認」、人工指定的不動）；超出臺灣範圍（含 NaN、無限大）被拒；版本號不符（含連按兩次）、位置沒變、只修正標記卻送確認方式、搬到有同名場地的區都不寫入、也不留下來源；「位置沒錯」只清掉 `needs_review`（SQL 測試 96）；表單、移動距離、確認對話框、回傳解析、成功畫面（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗（地圖拖動、定位）
 - [x] 新增場地：沒有 admin 角色或沒有 `aal2` 時被拒；合法性未查證不能發佈；同區同名被擋且不留下來源；自動建立來源與確認時間（SQL 測試 88）。iPhone 實機待驗
 - [x] 管理首頁門檻數字：30 天邊界、過期方案、軟刪除、示意資料都不會算錯（SQL 測試 88）。iPhone 實機待驗

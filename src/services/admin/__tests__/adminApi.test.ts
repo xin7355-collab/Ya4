@@ -5,6 +5,14 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { DashboardFormatError } from '@/lib/adminDashboard';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
+import {
+  IMPORT_APPLY_ROWS,
+  IMPORT_ERROR_LIMIT,
+  IMPORT_HISTORY_LIMIT,
+  ImportFormatError,
+  isAlreadyFinishedError,
+  isAlreadyUploadedError,
+} from '@/lib/adminImport';
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
 import {
   UpdatedVenueFormatError,
@@ -32,17 +40,23 @@ import {
   acceptVenueLocation,
   addFeePlan,
   addSession,
+  applyImportBatch,
+  cancelImportBatch,
   confirmFact,
   confirmFacts,
   createVenue,
   fetchDashboardStats,
   fixVenueTypo,
+  getImportBatch,
+  importRows,
+  listImportBatches,
   listStaleFacts,
   listVenues,
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
   setVenueStatus,
+  startImport,
   updateVenue,
   updateVenueLocation,
 } from '@/services/admin/adminApi';
@@ -1305,5 +1319,174 @@ describe('acceptVenueLocation（位置沒錯）', () => {
   it('回傳格式不對 → VenueLocationFormatError', async () => {
     mockFake.res = { data: { id: ACCEPT.venueId }, error: null, status: 200 };
     expect(await caught(acceptVenueLocation(ACCEPT))).toBeInstanceOf(VenueLocationFormatError);
+  });
+});
+
+describe('CSV 匯入', () => {
+  const BATCH_ID = '8a6e0f6c-0000-4000-8000-0000000000b1';
+  const SOURCE_ID = '8a6e0f6c-0000-4000-8000-0000000000c1';
+  const pgErr = (code: string, message: string, status = 400): Res => ({ data: null, error: { message, code }, status });
+  const netErr: Res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+  const SUMMARY = {
+    id: BATCH_ID,
+    entity_type: 'venues',
+    file_name: '公有市場.csv',
+    status: 'applying',
+    source_title: '公有零售市場一覽表',
+    total_rows: 300,
+    applied_rows: 150,
+    skipped_rows: 0,
+    error_rows: 10,
+    pending_rows: 140,
+    created_at: '2026-12-03T13:38:00+00:00',
+    updated_at: '2026-12-03T13:39:00+00:00',
+  };
+
+  it('開始匯入：送出資料種類、檔名與資料來源；不帶取消訊號；回傳批次 id', async () => {
+    mockFake.res = {
+      data: { batch_id: BATCH_ID, source_id: SOURCE_ID, file_name: '公有市場.csv', status: 'uploaded' },
+      error: null,
+      status: 200,
+    };
+    const source = { kind: 'gov_open_data' as const, title: '公有零售市場一覽表', publisher: '臺中市政府', url: 'https://data.gov.tw/dataset/1' };
+    const r = await startImport({ entityType: 'venues', fileName: '公有市場.csv', source });
+    expect(r).toEqual({ batchId: BATCH_ID, sourceId: SOURCE_ID, fileName: '公有市場.csv' });
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_start_import',
+        args: { p_entity_type: 'venues', p_file_name: '公有市場.csv', p_source: source },
+        signal: false,
+      },
+    ]);
+  });
+
+  it('開始匯入：網路錯誤 → 說明可能已經建好空的匯入、到「最近的匯入」放棄；伺服器的中文說明照原樣；還沒部署 → 說要部署', async () => {
+    const source = { kind: 'other' as const, title: '自己整理', publisher: null, url: null };
+    mockFake.res = netErr;
+    const e1 = await caught(startImport({ entityType: 'venues', fileName: null, source }));
+    expect(adminErrorInfo(e1, 'start_import').message).toBe(ADMIN_ERROR_MESSAGES.networkStartImport);
+    mockFake.res = pgErr('PT400', '政府開放資料要填發布機關');
+    const e2 = await caught(startImport({ entityType: 'venues', fileName: null, source }));
+    expect(adminErrorInfo(e2, 'start_import').message).toBe('政府開放資料要填發布機關');
+    mockFake.res = pgErr('PGRST202', 'Could not find the function', 404);
+    const e3 = await caught(startImport({ entityType: 'venues', fileName: null, source }));
+    expect(adminErrorInfo(e3, 'start_import').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
+    mockFake.res = { data: { batch_id: 'x' }, error: null, status: 200 };
+    expect(await caught(startImport({ entityType: 'venues', fileName: null, source }))).toBeInstanceOf(ImportFormatError);
+  });
+
+  it('上傳一批：送出批次 id 與資料列（照原樣）；回傳的列數要對得上', async () => {
+    const rows = [
+      { row_no: 2, raw: { name: '第二市場', lng: 120.6844, lat: 24.1477 } },
+      { row_no: 3, raw: { name: '舊市場' }, source_crs: 3826, raw_x: 217000, raw_y: 2672000 },
+    ];
+    mockFake.res = { data: 2, error: null, status: 200 };
+    await expect(importRows(BATCH_ID, rows)).resolves.toBeUndefined();
+    expect(mockFake.calls).toEqual([{ fn: 'admin_import_rows', args: { p_batch_id: BATCH_ID, p_rows: rows }, signal: false }]);
+    mockFake.res = { data: 1, error: null, status: 200 };
+    expect(await caught(importRows(BATCH_ID, rows))).toBeInstanceOf(ImportFormatError);
+  });
+
+  it('上傳一批：「列號重複」（23505）＝這一批其實已經上傳了；網路錯誤 → 按「繼續匯入」', async () => {
+    mockFake.res = pgErr('23505', '列號重複（row_no 已存在於此批次）：…', 409);
+    const e1 = await caught(importRows(BATCH_ID, [{ row_no: 2 }]));
+    expect(isAlreadyUploadedError(e1)).toBe(true);
+    mockFake.res = netErr;
+    const e2 = await caught(importRows(BATCH_ID, [{ row_no: 2 }]));
+    expect(isAlreadyUploadedError(e2)).toBe(false);
+    expect(adminErrorInfo(e2, 'import').message).toBe(ADMIN_ERROR_MESSAGES.networkImport);
+  });
+
+  it(`套用：每次最多 ${IMPORT_APPLY_ROWS} 列；不帶取消訊號；已經結束（PT409）可以辨認`, async () => {
+    mockFake.res = {
+      data: { processed: 200, applied: 195, errors: 5, remaining: 100, batch_status: 'applying' },
+      error: null,
+      status: 200,
+    };
+    expect(await applyImportBatch(BATCH_ID)).toEqual({
+      processed: 200,
+      applied: 195,
+      errors: 5,
+      remaining: 100,
+      batchStatus: 'applying',
+    });
+    expect(mockFake.calls).toEqual([
+      { fn: 'admin_apply_import_batch', args: { p_batch_id: BATCH_ID, p_max_rows: IMPORT_APPLY_ROWS }, signal: false },
+    ]);
+    mockFake.res = pgErr('PT409', '批次狀態為 applied，不能再套用', 409);
+    const e = await caught(applyImportBatch(BATCH_ID));
+    expect(isAlreadyFinishedError(e)).toBe(true);
+    expect(e).toBeInstanceOf(AdminApiError);
+    mockFake.res = { data: { processed: 1 }, error: null, status: 200 };
+    expect(await caught(applyImportBatch(BATCH_ID))).toBeInstanceOf(ImportFormatError);
+  });
+
+  it(`匯入結果：帶取消訊號；錯誤列最多 ${IMPORT_ERROR_LIMIT} 筆`, async () => {
+    mockFake.res = {
+      data: {
+        id: BATCH_ID,
+        entity_type: 'venues',
+        file_name: null,
+        source_id: SOURCE_ID,
+        status: 'applied',
+        total_rows: 3,
+        applied_rows: 2,
+        error_rows: 1,
+        pending_rows: 0,
+        created_at: '2026-12-03T13:38:00+00:00',
+        updated_at: '2026-12-03T13:39:00+00:00',
+        errors: [{ row_no: 4, action: 'insert', match_venue_id: null, error: '名稱不能空白' }],
+      },
+      error: null,
+      status: 200,
+    };
+    const r = await getImportBatch(BATCH_ID, new AbortController().signal);
+    expect(r).toMatchObject({ status: 'applied', appliedRows: 2, errors: [{ rowNo: 4, matchVenueId: null, error: '名稱不能空白' }] });
+    expect(mockFake.calls).toEqual([
+      { fn: 'admin_get_import_batch', args: { p_batch_id: BATCH_ID, p_error_limit: IMPORT_ERROR_LIMIT }, signal: true },
+    ]);
+    mockFake.res = pgErr('PT404', `找不到匯入批次 ${BATCH_ID}`, 404);
+    const e = await caught(getImportBatch(BATCH_ID));
+    expect(adminErrorInfo(e, 'load').message).toBe(`找不到匯入批次 ${BATCH_ID}`);
+  });
+
+  it(`最近的匯入：帶取消訊號；最多 ${IMPORT_HISTORY_LIMIT} 筆`, async () => {
+    mockFake.res = { data: [SUMMARY], error: null, status: 200 };
+    const r = await listImportBatches(new AbortController().signal);
+    expect(r).toHaveLength(1);
+    expect(r[0]).toMatchObject({ id: BATCH_ID, status: 'applying', pendingRows: 140, sourceTitle: '公有零售市場一覽表' });
+    expect(mockFake.calls).toEqual([
+      { fn: 'admin_list_import_batches', args: { p_limit: IMPORT_HISTORY_LIMIT }, signal: true },
+    ]);
+    mockFake.res = { data: [{ ...SUMMARY, status: 'done' }], error: null, status: 200 };
+    expect(await caught(listImportBatches())).toBeInstanceOf(ImportFormatError);
+  });
+
+  it('放棄匯入：只送批次 id；不帶取消訊號；找不到或已經結束 → 照伺服器的說明；網路錯誤 → 說明可能已經放棄了', async () => {
+    mockFake.res = {
+      data: { batch_id: BATCH_ID, result: 'stopped', skipped_rows: 140, batch_status: 'applied' },
+      error: null,
+      status: 200,
+    };
+    expect(await cancelImportBatch(BATCH_ID)).toEqual({
+      batchId: BATCH_ID,
+      result: 'stopped',
+      skippedRows: 140,
+      batchStatus: 'applied',
+    });
+    expect(mockFake.calls).toEqual([{ fn: 'admin_cancel_import_batch', args: { p_batch_id: BATCH_ID }, signal: false }]);
+    for (const [code, msg, status] of [
+      ['PT404', '找不到這個匯入（可能已經放棄了）', 404],
+      ['PT409', '這個匯入已經結束了，不能放棄', 409],
+    ] as const) {
+      mockFake.res = pgErr(code, msg, status);
+      expect(adminErrorInfo(await caught(cancelImportBatch(BATCH_ID)), 'cancel_import').message).toBe(msg);
+    }
+    mockFake.res = netErr;
+    expect(adminErrorInfo(await caught(cancelImportBatch(BATCH_ID)), 'cancel_import').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkCancelImport,
+    );
+    mockFake.res = pgErr('PT403', '需要管理員權限', 403);
+    expect(adminErrorInfo(await caught(cancelImportBatch(BATCH_ID)), 'cancel_import').signOut).toBe(true);
   });
 });
