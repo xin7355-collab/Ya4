@@ -54,8 +54,10 @@ supabase/
 │   ├── 20261203000006_admin_confirm_fact.sql   admin_confirm_fact（App「仍正確」：內容不動，只換來源、可信度、確認時間）
 │   ├── 20261203000007_admin_replace_fee_plan.sql admin_replace_fee_plan（App「修改這個方案」：改價關舊期間＋新增、
 │   │                                           更正軟刪除舊方案＋沿用期間）；攤費檢查抽成 private.normalize_fee_plan 共用
-│   └── 20261203000008_admin_stale_facts.sql    admin_stale_facts（App「待更新清單」）；首頁待更新數改數同一份
-│                                               （private.stale_facts：時段、攤費 30 天，招商 14 天，已截止的只看最近一筆）
+│   ├── 20261203000008_admin_stale_facts.sql    admin_stale_facts（App「待更新清單」）；首頁待更新數改數同一份
+│   │                                           （private.stale_facts：時段、攤費 30 天，招商 14 天，已截止的只看最近一筆）
+│   └── 20261203000009_admin_replace_session.sql admin_replace_session（App「修改／結束這個時段」：從某天起改關舊期間＋新增、
+│                                               更正軟刪除＋沿用期間、結束只關期間）；時段檢查抽成 private.normalize_session 共用
 ├── seed/
 │   ├── 01_admin_areas.sql            縣市 22／鄉鎮市區 368＋簡化邊界（邊界寫入 private.admin_area_boundaries；
 │   │                                 由 scripts/map/build-map-assets.mjs 產生，勿手改）
@@ -76,6 +78,7 @@ supabase/
     ├── 84_admin_recruitments.sql     新增與更新招商（權限、欄位規則、台灣時間、重複、版本號、原地更新）
     ├── 85 … 89                       工作人員帳號、新增攤位費、管理首頁＋新增場地、場地清單＋新增營業時段
     ├── 90_find_venues.sql            find_venues 各篩選與輸入上限
+    ├── 91_admin_replace_session.sql  修改／結束營業時段（權限、參數、日期邊界、內容沒改、重複、從某天起改、更正、結束）
     └── 95_analytics.sql              匿名使用統計（權限、整批上限、限流、北極星）
 ```
 
