@@ -20,10 +20,20 @@
  *   擋下（PT409），不會蓋掉較新的內容。
  * - 發佈／改回草稿只在這兩個狀態之間切換；發佈要合法性已查證。上層場地沒公開、還有公開的下層或合併到它的場地，
  *   由伺服器擋（App 不知道上下層關係，直接顯示伺服器寫好的中文訊息，裡面有那個場地的名稱與代碼）。
+ *
+ * 「只改錯字（不算重新確認）」（public.admin_fix_venue_typo，migration 20261203000011）：APP_SPEC §5.3
+ * 「只有『仍正確』或附來源的實質變更會更新 verified_at；改錯字不會」。修改前一定要先選怎麼改（不預選）：
+ * - 查證後修改：上面那一套（七個欄位、確認方式必選、確認時間換成現在）。
+ * - 只改錯字：只送名稱、地址、管理單位三個鍵；來源、可信度、確認時間維持原本的。地址、管理單位原本有的不能清空、
+ *   原本沒有的不能填上（多一項或少一項資料是資料有變，不是錯字）；類型、合法性、網址不能改。
+ *   切換修改方式不清掉已經打的字：在「查證後修改」改過類型、網址等，切到「只改錯字」會立即列出來（typoConflicts），
+ *   由人選擇改回原本的或改選「查證後修改」——那些格子在只改錯字看不到，不能悄悄丟掉，也不能悄悄送出。
+ * - 錯字由管理員判斷（伺服器與 App 都不用編輯距離之類的規則假裝分得出「市埸→市場」與「第五→第六」）。
  */
-import { LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
+import { CREDIBILITY, LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
 import { NEW_VENUE_LIMITS, canPublish, charCount, isSafeHttpsUrl, type ConfirmMethod } from '@/lib/adminVenue';
 import { VENUE_STATUS_LABELS } from '@/lib/adminVenueList';
+import { credibilityLabel, formatVerifiedAgo } from '@/lib/freshness';
 import { checkConfirmMethod } from '@/lib/sessionInput';
 import type { LegalBasis, VenueDetail, VenueKind, VenueStatus, VerificationLevel } from '@/types/domain';
 
@@ -53,7 +63,9 @@ export interface EditVenueForm {
   evidenceUrl: string;
 }
 
+/** mode：還沒選修改方式，或只改錯字存不了的修改（typoConflicts） */
 export type EditVenueField =
+  | 'mode'
   | 'name'
   | 'legalBasis'
   | 'address'
@@ -225,7 +237,174 @@ function payloadToBasics(p: UpdateVenuePayload): VenueBasics {
   };
 }
 
-/** admin_update_venue 的回傳（成功畫面顯示伺服器實際存下來的內容） */
+// ---------------------------------------------------------------------------
+// 怎麼改：查證後修改／只改錯字
+// ---------------------------------------------------------------------------
+
+/**
+ * 修改方式。一定要選、不預選（同修改攤位費、營業時段）：選錯了紀錄就不對——打錯字選了「查證後修改」，
+ * 沒有重新確認的資料會看起來比較新；查證後的新內容選了「只改錯字」，新內容就沒有來源。
+ */
+export type VenueEditMode = 'verified' | 'typo';
+
+export const VENUE_EDIT_MODE_OPTIONS: readonly { value: VenueEditMode; label: string; hint: string }[] = [
+  {
+    value: 'verified',
+    label: '查證後修改',
+    hint: '打電話、到現場或看了公告，內容要換（含類型、合法性、網址）：要選怎麼確認的，確認時間換成現在',
+  },
+  {
+    value: 'typo',
+    label: '只改錯字',
+    hint: '名稱、地址、管理單位打錯字：不算重新確認，來源與確認時間維持原本的',
+  },
+];
+
+/** 送給 admin_fix_venue_typo 的 p_venue：剛好三個鍵，沒有的送 null */
+export interface FixVenueTypoPayload {
+  name: string;
+  address: string | null;
+  manager_org: string | null;
+}
+
+export interface FixVenueTypoRequest {
+  venueId: string;
+  /** 打開表單時讀到的場地版本號 */
+  version: number;
+  venue: FixVenueTypoPayload;
+}
+
+export type FixVenueTypoValidation = { ok: true; request: FixVenueTypoRequest } | { ok: false; errors: EditVenueErrors };
+
+/** 只改錯字存不了、表單上卻改過的欄位（地址、管理單位只算「原本沒有、卻填上」） */
+export type TypoConflict = 'venueKind' | 'legalBasis' | 'address' | 'managerOrg' | 'websiteUrl' | 'socialUrl';
+
+const TYPO_CONFLICT_LABELS: Readonly<Record<TypoConflict, string>> = {
+  venueKind: '場地類型',
+  legalBasis: '合法性',
+  address: '新增地址',
+  managerOrg: '新增管理單位',
+  websiteUrl: '官方網站',
+  socialUrl: '社群專頁',
+};
+
+/**
+ * 只改錯字看得到哪幾格：名稱一定有；地址、管理單位原本有才顯示（只能改字，不能新增；
+ * 匯入的舊資料只有空白的算沒有，與伺服器相同）。
+ */
+export function typoEditableFields(original: Pick<VenueBasics, 'address' | 'managerOrg'>): {
+  address: boolean;
+  managerOrg: boolean;
+} {
+  return { address: clean(original.address) !== null, managerOrg: clean(original.managerOrg) !== null };
+}
+
+/** 「只改錯字」那一段底下的說明：能改什麼、其他的要選哪一個 */
+export function typoModeNote(original: Pick<VenueBasics, 'address' | 'managerOrg'>): string {
+  const shown = typoEditableFields(original);
+  const missing = [shown.address ? null : '地址', shown.managerOrg ? null : '管理單位'].filter(
+    (s): s is string => s !== null,
+  );
+  const base = '只能改字，不能新增或清空；類型、合法性、網址要改，請改選「查證後修改」。';
+  return missing.length > 0 ? `${base}原本沒有${missing.join('、')}，要補上也請改選「查證後修改」。` : base;
+}
+
+/**
+ * 只改錯字存不了、但表單上改過的欄位，依表單順序：類型、合法性、原本沒有卻填上的地址與管理單位、網址。
+ * 只會出現在「先在查證後修改改了，再切到只改錯字」：這些格子在只改錯字看不到，所以要列出來讓人決定。
+ * 原本有、被清空的地址與管理單位不算在這裡：那兩格在只改錯字也看得到，錯誤直接標在格子上。
+ */
+export function typoConflicts(original: VenueBasics, form: EditVenueForm): TypoConflict[] {
+  const out: TypoConflict[] = [];
+  if (form.venueKind !== original.venueKind) out.push('venueKind');
+  if (form.legalBasis !== original.legalBasis) out.push('legalBasis');
+  if (clean(original.address) === null && clean(form.address) !== null) out.push('address');
+  if (clean(original.managerOrg) === null && clean(form.managerOrg) !== null) out.push('managerOrg');
+  if (clean(form.websiteUrl) !== clean(original.websiteUrl)) out.push('websiteUrl');
+  if (clean(form.socialUrl) !== clean(original.socialUrl)) out.push('socialUrl');
+  return out;
+}
+
+export function typoConflictMessage(conflicts: readonly TypoConflict[]): string {
+  const list = conflicts.map((k) => TYPO_CONFLICT_LABELS[k]).join('、');
+  return `只改錯字存不了剛剛的修改：${list}。要保留就改選「查證後修改」；不要的話按「改回原本的」。`;
+}
+
+/** 「改回原本的」：只把列出來的欄位換回打開時的內容（格子上看得到的錯字修改不動） */
+export function typoRevertPatch(original: VenueBasics, conflicts: readonly TypoConflict[]): Partial<EditVenueForm> {
+  const back = venueToEditForm(original);
+  return Object.fromEntries(conflicts.map((k) => [k, back[k]])) as Partial<EditVenueForm>;
+}
+
+/**
+ * 「只改錯字」的檢查（與伺服器 admin_fix_venue_typo 相同）：名稱 1–100 字；地址 ≤ 200、管理單位 ≤ 100；
+ * 原本有的地址、管理單位不能清空（標在格子上）；類型、合法性、網址、原本沒有的地址與管理單位不能改（typoConflicts）；
+ * 三格都和原本一樣擋下（頭尾空白不算差別）。不用選確認方式：表單上的確認方式與公告網址不送。
+ */
+export function validateFixVenueTypo(original: EditableVenue, form: EditVenueForm): FixVenueTypoValidation {
+  const errors: EditVenueErrors = {};
+  const name = clean(form.name);
+  const address = clean(form.address);
+  const managerOrg = clean(form.managerOrg);
+  const shown = typoEditableFields(original);
+
+  if (!name) errors.name = '請輸入場地名稱。';
+  else if (charCount(name) > NEW_VENUE_LIMITS.name) errors.name = `名稱最多 ${NEW_VENUE_LIMITS.name} 個字。`;
+  if (shown.address) {
+    if (!address) errors.address = '只改錯字不能清空地址；要拿掉地址，請改選「查證後修改」。';
+    else if (charCount(address) > NEW_VENUE_LIMITS.address) errors.address = `地址最多 ${NEW_VENUE_LIMITS.address} 個字。`;
+  }
+  if (shown.managerOrg) {
+    if (!managerOrg) errors.managerOrg = '只改錯字不能清空管理單位；要拿掉管理單位，請改選「查證後修改」。';
+    else if (charCount(managerOrg) > NEW_VENUE_LIMITS.managerOrg) {
+      errors.managerOrg = `管理單位最多 ${NEW_VENUE_LIMITS.managerOrg} 個字。`;
+    }
+  }
+  const conflicts = typoConflicts(original, form);
+  if (conflicts.length > 0) {
+    errors.mode = typoConflictMessage(conflicts);
+  } else if (
+    name &&
+    name === clean(original.name) &&
+    address === clean(original.address) &&
+    managerOrg === clean(original.managerOrg)
+  ) {
+    errors.content = '名稱、地址、管理單位都和原本一樣，沒有要改的錯字。';
+  }
+
+  if (!name || Object.keys(errors).length > 0) return { ok: false, errors };
+  return {
+    ok: true,
+    request: {
+      venueId: original.id,
+      version: original.version,
+      venue: { name, address, manager_org: managerOrg },
+    },
+  };
+}
+
+export type VenueEditSubmit =
+  | { mode: 'verified'; request: UpdateVenueRequest }
+  | { mode: 'typo'; request: FixVenueTypoRequest };
+
+export type VenueEditValidation = { ok: true; submit: VenueEditSubmit } | { ok: false; errors: EditVenueErrors };
+
+/** 依修改方式檢查。還沒選不能送（畫面在選之前不顯示欄位與送出按鈕，這裡再擋一次） */
+export function validateVenueEdit(
+  original: EditableVenue,
+  form: EditVenueForm,
+  mode: VenueEditMode | null,
+): VenueEditValidation {
+  if (mode === null) return { ok: false, errors: { mode: '請先選怎麼改：查證後修改，還是只改錯字。' } };
+  if (mode === 'typo') {
+    const r = validateFixVenueTypo(original, form);
+    return r.ok ? { ok: true, submit: { mode, request: r.request } } : r;
+  }
+  const r = validateEditVenue(original, form);
+  return r.ok ? { ok: true, submit: { mode, request: r.request } } : r;
+}
+
+/** admin_update_venue／admin_fix_venue_typo 的回傳（成功畫面顯示伺服器實際存下來的內容） */
 export interface UpdatedVenue extends VenueBasics {
   id: string;
   shortId: string | null;
@@ -233,7 +412,8 @@ export interface UpdatedVenue extends VenueBasics {
   status: VenueStatus;
   districtName: string | null;
   verificationLevel: VerificationLevel;
-  verifiedAt: string;
+  /** 查證後修改＝現在；只改錯字＝原本的（匯入後沒確認過的舊資料是 null） */
+  verifiedAt: string | null;
 }
 
 export class UpdatedVenueFormatError extends Error {
@@ -256,7 +436,17 @@ const isKey = <T extends string>(set: Readonly<Record<T, unknown>>, v: unknown):
 const optText = (v: unknown): string | null | undefined => (v === null ? null : typeof v === 'string' ? v : undefined);
 const isVersion = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
 
+/** admin_update_venue 的回傳：確認時間一定是現在（沒有就是格式不對） */
 export function parseUpdatedVenue(raw: unknown): UpdatedVenue {
+  return parseVenueResult(raw, 'verified');
+}
+
+/** admin_fix_venue_typo 的回傳：確認時間是原本的，匯入後沒確認過的舊資料是 null */
+export function parseFixedVenueTypo(raw: unknown): UpdatedVenue {
+  return parseVenueResult(raw, 'typo');
+}
+
+function parseVenueResult(raw: unknown, mode: VenueEditMode): UpdatedVenue {
   if (!raw || typeof raw !== 'object') throw new UpdatedVenueFormatError();
   const r = raw as Record<string, unknown>;
   const shortId = optText(r.short_id);
@@ -265,6 +455,7 @@ export function parseUpdatedVenue(raw: unknown): UpdatedVenue {
   const websiteUrl = optText(r.website_url);
   const socialUrl = optText(r.social_url);
   const districtName = optText(r.district_name);
+  const verifiedAt = optText(r.verified_at);
   if (
     typeof r.id !== 'string' ||
     !UUID_RE.test(r.id) ||
@@ -281,8 +472,9 @@ export function parseUpdatedVenue(raw: unknown): UpdatedVenue {
     !isKey(VENUE_STATUS_LABELS, r.status) ||
     districtName === undefined ||
     !isKey(LEVELS, r.verification_level) ||
-    typeof r.verified_at !== 'string' ||
-    r.verified_at.length === 0
+    verifiedAt === undefined ||
+    verifiedAt === '' ||
+    (mode === 'verified' && verifiedAt === null)
   ) {
     throw new UpdatedVenueFormatError();
   }
@@ -300,8 +492,24 @@ export function parseUpdatedVenue(raw: unknown): UpdatedVenue {
     status: r.status,
     districtName,
     verificationLevel: r.verification_level,
-    verifiedAt: r.verified_at,
+    verifiedAt,
   };
+}
+
+/**
+ * 成功畫面最後一行：可信度與確認時間。查證後修改＝依確認方式、剛確認過；只改錯字＝都維持原本的，
+ * 寫出上次確認是多久以前（沒確認過的舊資料寫「尚未確認」），不讓人以為改完錯字資料就變新了。
+ */
+export function updatedVenueTrustLine(
+  v: Pick<UpdatedVenue, 'verificationLevel' | 'verifiedAt'>,
+  mode: VenueEditMode,
+  now: Date = new Date(),
+): string {
+  if (mode === 'verified') {
+    // 剛確認過＝fresh
+    return `可信度：${CREDIBILITY[credibilityLabel(v.verificationLevel, 'fresh')].label}・確認時間是現在`;
+  }
+  return `不算重新確認：來源、可信度與確認時間都維持原本的（${formatVerifiedAgo(v.verifiedAt, now)}）`;
 }
 
 /** 成功畫面的說明：改了哪些、大家看不看得到 */

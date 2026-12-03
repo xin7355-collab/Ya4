@@ -26,7 +26,7 @@ import { useMemo } from 'react';
 import { STAFF_QUERY_KEY } from '@/features/account/useStaff';
 import { mergeStaleFactsPages, nextStaleFactsOffset, type StaleFilter } from '@/lib/adminStaleFacts';
 import type { CreateVenueRequest } from '@/lib/adminVenue';
-import type { SetVenueStatusRequest, UpdateVenueRequest } from '@/lib/adminVenueEdit';
+import type { FixVenueTypoRequest, SetVenueStatusRequest, UpdateVenueRequest } from '@/lib/adminVenueEdit';
 import {
   mergeVenueListPages,
   nextVenueListOffset,
@@ -46,6 +46,7 @@ import {
   confirmFacts,
   createVenue,
   fetchDashboardStats,
+  fixVenueTypo,
   listStaleFacts,
   listVenues,
   replaceFeePlan,
@@ -246,6 +247,19 @@ export function useUpdateVenue() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: UpdateVenueRequest) => updateVenue(req),
+    retry: false,
+    onSuccess: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 只改錯字（不算重新確認）。不自動重試（理由同上：斷線時可能其實已經改好，重送會被版本號擋下，
+ * 錯誤訊息與修改基本資料相同，adminErrorInfo 'update_venue'）。
+ */
+export function useFixVenueTypo() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: FixVenueTypoRequest) => fixVenueTypo(req),
     retry: false,
     onSuccess: () => invalidateAfterWrite(queryClient),
   });

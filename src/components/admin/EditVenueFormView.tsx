@@ -1,7 +1,9 @@
 /**
  * 「修改基本資料」表單（只負責顯示與輸入；檢查規則在 src/lib/adminVenueEdit.ts，送出在畫面）。
+ * 先選怎麼改（VenueEditModeCard）：查證後修改＝基本資料、網址、怎麼確認的三段；只改錯字＝只有名稱、地址、
+ * 管理單位（TypoFixCard）。還沒選之前不顯示欄位與送出按鈕。
  * 欄位錯誤在第一次按「儲存修改」之後才顯示（打開時內容本來就和原本一樣，不先跳「沒有要改的地方」）；
- * 「已公開的場地不能改回未查證」立即提示，因為那是選了就會被擋的組合。
+ * 「已公開的場地不能改回未查證」與「只改錯字存不了的修改」立即提示，因為那是選了就會被擋的組合。
  * 位置與狀態不在這裡：位置要改請找 Claude，發佈／改回草稿在場地管理頁。
  */
 import type { ReactNode } from 'react';
@@ -15,9 +17,11 @@ import { SectionHeader } from '@/components/common/SectionHeader';
 import { TextField } from '@/components/common/TextField';
 import { Spacing } from '@/constants/theme';
 import { CONFIRM_METHODS, NEW_VENUE_LIMITS, type ConfirmMethod } from '@/lib/adminVenue';
-import type { EditVenueErrors, EditVenueField, EditVenueForm } from '@/lib/adminVenueEdit';
+import type { EditVenueErrors, EditVenueField, EditVenueForm, VenueEditMode } from '@/lib/adminVenueEdit';
 
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
+import { TypoFixCard } from './TypoFixCard';
+import { VenueEditModeCard } from './VenueEditModeCard';
 import { KIND_OPTIONS, LEGAL_OPTIONS } from './venueOptions';
 
 const METHOD_OPTIONS: readonly ChoiceOption<ConfirmMethod>[] = CONFIRM_METHODS.map((m) => ({
@@ -29,6 +33,12 @@ const METHOD_OPTIONS: readonly ChoiceOption<ConfirmMethod>[] = CONFIRM_METHODS.m
 interface Props {
   /** 打開時的場地名稱（改名稱時這裡還是原本的，才知道改的是哪一個） */
   venueName: string;
+  mode: VenueEditMode | null;
+  onModeChange: (mode: VenueEditMode) => void;
+  /** 只改錯字：看得到哪幾格、底下的說明（依打開時的場地）、把存不了的修改改回原本的 */
+  typoFields: { address: boolean; managerOrg: boolean };
+  typoNote: string;
+  onRevertTypoConflicts: () => void;
   form: EditVenueForm;
   onChange: (patch: Partial<EditVenueForm>) => void;
   /** 檢查結果；showErrors 為 false 時只顯示合法性的錯誤 */
@@ -46,6 +56,11 @@ interface Props {
 
 export function EditVenueFormView({
   venueName,
+  mode,
+  onModeChange,
+  typoFields,
+  typoNote,
+  onRevertTypoConflicts,
   form,
   onChange,
   errors,
@@ -59,11 +74,63 @@ export function EditVenueFormView({
 }: Props) {
   const err = (f: EditVenueField) => (showErrors || f === 'legalBasis' ? (errors[f] ?? null) : null);
   const contentError = showErrors ? (errors.content ?? null) : null;
+  // 只改錯字時的 mode 錯誤＝存不了的修改（typoConflicts）：切過來就看得到，不等按送出
+  const conflictMessage = mode === 'typo' ? (errors.mode ?? null) : null;
 
   return (
     <View style={styles.box}>
+      <VenueEditModeCard
+        venueName={venueName}
+        mode={mode}
+        onChange={onModeChange}
+        conflictMessage={conflictMessage}
+        onRevertConflicts={onRevertTypoConflicts}
+      />
+      {mode === 'typo' ? <TypoFixCard form={form} onChange={onChange} err={err} fields={typoFields} note={typoNote} /> : null}
+      {mode === 'verified' ? <VerifiedFields form={form} onChange={onChange} err={err} legalHint={legalHint} /> : null}
+
+      {mode !== null ? (
+        <>
+          {contentError ? (
+            <AppText variant="body" color="danger" accessibilityRole="alert">
+              {contentError}
+            </AppText>
+          ) : null}
+          {showErrors && fieldErrorCount > 0 ? (
+            <AppText variant="body" color="danger" accessibilityRole="alert">
+              還有 {fieldErrorCount} 個地方要修改（標紅色的欄位）。
+            </AppText>
+          ) : null}
+          {submitError ? (
+            <Card>
+              <View style={styles.box}>
+                <AppText variant="body" color="danger" accessibilityRole="alert">
+                  {submitError}
+                </AppText>
+                {submitAction}
+              </View>
+            </Card>
+          ) : null}
+          <Button label="儲存修改" icon={Check} loading={busy} disabled={busy} onPress={onSubmit} />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+interface VerifiedFieldsProps {
+  form: EditVenueForm;
+  onChange: (patch: Partial<EditVenueForm>) => void;
+  err: (f: EditVenueField) => string | null;
+  legalHint: string;
+}
+
+/** 查證後修改：基本資料、網址、怎麼確認的三段（七個欄位整份送，確認方式必選） */
+function VerifiedFields({ form, onChange, err, legalHint }: VerifiedFieldsProps) {
+  return (
+    <>
       <Card>
-        <SectionHeader title="1. 基本資料" subtitle={`場地：${venueName}`} />
+        <SectionHeader title="2. 基本資料" />
         <View style={styles.box}>
           <TextField
             label="場地名稱"
@@ -104,7 +171,7 @@ export function EditVenueFormView({
       </Card>
 
       <Card>
-        <SectionHeader title="2. 網址（選填）" subtitle="場地頁會顯示成按鈕，攤販點了直接開；要拿掉就清空" />
+        <SectionHeader title="3. 網址（選填）" subtitle="場地頁會顯示成按鈕，攤販點了直接開；要拿掉就清空" />
         <View style={styles.box}>
           <TextField
             label="官方網站"
@@ -133,7 +200,7 @@ export function EditVenueFormView({
       </Card>
 
       <Card>
-        <SectionHeader title="3. 怎麼確認的" subtitle="會記成這次修改的資料來源，確認時間是現在" />
+        <SectionHeader title="4. 怎麼確認的" subtitle="會記成這次修改的資料來源，確認時間是現在" />
         <View style={styles.box}>
           <ChoiceChips label="確認方式" options={METHOD_OPTIONS} value={form.method} onChange={(method) => onChange({ method })} error={err('method')} />
           {form.method === 'official_notice' ? (
@@ -151,29 +218,7 @@ export function EditVenueFormView({
           ) : null}
         </View>
       </Card>
-
-      {contentError ? (
-        <AppText variant="body" color="danger" accessibilityRole="alert">
-          {contentError}
-        </AppText>
-      ) : null}
-      {showErrors && fieldErrorCount > 0 ? (
-        <AppText variant="body" color="danger" accessibilityRole="alert">
-          還有 {fieldErrorCount} 個地方要修改（標紅色的欄位）。
-        </AppText>
-      ) : null}
-      {submitError ? (
-        <Card>
-          <View style={styles.box}>
-            <AppText variant="body" color="danger" accessibilityRole="alert">
-              {submitError}
-            </AppText>
-            {submitAction}
-          </View>
-        </Card>
-      ) : null}
-      <Button label="儲存修改" icon={Check} loading={busy} disabled={busy} onPress={onSubmit} />
-    </View>
+    </>
   );
 }
 

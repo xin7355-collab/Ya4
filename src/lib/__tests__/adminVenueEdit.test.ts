@@ -2,16 +2,26 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   UpdatedVenueFormatError,
+  VENUE_EDIT_MODE_OPTIONS,
   VenueStatusFormatError,
   changedVenueFields,
   countEditVenueFieldErrors,
   legalBasisError,
   legalBasisHint,
+  parseFixedVenueTypo,
   parseUpdatedVenue,
   parseVenueStatusResult,
   statusConfirmCopy,
+  typoConflictMessage,
+  typoConflicts,
+  typoEditableFields,
+  typoModeNote,
+  typoRevertPatch,
   updatedVenueOutcomeLines,
+  updatedVenueTrustLine,
   validateEditVenue,
+  validateFixVenueTypo,
+  validateVenueEdit,
   venueStatusAction,
   venueStatusDoneText,
   venueToEditForm,
@@ -444,5 +454,271 @@ describe('parseVenueStatusResult／venueStatusDoneText', () => {
     ['代碼是數字', { ...row, short_id: 12 }],
   ])('格式不對就丟錯：%s', (_label, raw) => {
     expect(() => parseVenueStatusResult(raw)).toThrow(VenueStatusFormatError);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 只改錯字（admin_fix_venue_typo，migration 20261203000011）
+// ---------------------------------------------------------------------------
+
+/** 原本的場地帶進表單，再改一些欄位（只改錯字不用選確認方式） */
+const typoForm = (original: EditableVenue, patch: Partial<EditVenueForm> = {}): EditVenueForm => ({
+  ...venueToEditForm(original),
+  ...patch,
+});
+
+function typoErrorsOf(original: EditableVenue, form: EditVenueForm) {
+  const r = validateFixVenueTypo(original, form);
+  if (r.ok) throw new Error('預期檢查不通過');
+  return r.errors;
+}
+
+function typoRequestOf(original: EditableVenue, form: EditVenueForm) {
+  const r = validateFixVenueTypo(original, form);
+  if (!r.ok) throw new Error(`預期檢查通過：${JSON.stringify(r.errors)}`);
+  return r.request;
+}
+
+const conflictText = (list: string) =>
+  `只改錯字存不了剛剛的修改：${list}。要保留就改選「查證後修改」；不要的話按「改回原本的」。`;
+
+describe('VENUE_EDIT_MODE_OPTIONS', () => {
+  it('兩個選項：查證後修改、只改錯字；說明寫出確認時間會不會換', () => {
+    expect(VENUE_EDIT_MODE_OPTIONS.map((o) => o.value)).toEqual(['verified', 'typo']);
+    expect(VENUE_EDIT_MODE_OPTIONS.map((o) => o.label)).toEqual(['查證後修改', '只改錯字']);
+    expect(VENUE_EDIT_MODE_OPTIONS[0]?.hint).toMatch(/確認時間換成現在/);
+    expect(VENUE_EDIT_MODE_OPTIONS[1]?.hint).toMatch(/不算重新確認.*確認時間維持原本的/);
+  });
+});
+
+describe('validateFixVenueTypo：通過', () => {
+  it('只改名稱：剛好送三個鍵（不送類型、合法性、網址）；版本號與場地 id 用打開時的', () => {
+    const req = typoRequestOf(venue(), typoForm(venue(), { name: '臺中第五市場（西區）' }));
+    expect(req).toEqual({
+      venueId: VID,
+      version: 7,
+      venue: { name: '臺中第五市場（西區）', address: '臺中市西區民權路 1 號', manager_org: '第五市場自治會' },
+    });
+    expect(Object.keys(req.venue).sort()).toEqual(['address', 'manager_org', 'name']);
+  });
+
+  it('表單上選過的確認方式與公告網址不送、也不檢查（只改錯字不算重新確認）', () => {
+    const req = typoRequestOf(
+      venue(),
+      typoForm(venue(), { name: '第五市場', method: 'official_notice', evidenceUrl: 'http://不是網址' }),
+    );
+    expect(Object.keys(req).sort()).toEqual(['venue', 'venueId', 'version']);
+  });
+
+  it('只改地址或只改管理單位也算有改；去頭尾空白（含全形空白、不換行空白）', () => {
+    const addr = typoRequestOf(venue(), typoForm(venue(), { address: ` 臺中市西區民權路 2 號${FULL_WIDTH_SPACE}` }));
+    expect(addr.venue.address).toBe('臺中市西區民權路 2 號');
+    const org = typoRequestOf(venue(), typoForm(venue(), { managerOrg: `${NBSP}第五市場自治委員會` }));
+    expect(org.venue.manager_org).toBe('第五市場自治委員會');
+  });
+
+  it('原本沒有地址、管理單位（含舊資料只有空白的）：送 null，不是空字串', () => {
+    const o = venue({ address: null, managerOrg: `${FULL_WIDTH_SPACE} ` });
+    expect(typoRequestOf(o, typoForm(o, { name: '第五市場' })).venue).toEqual({
+      name: '第五市場',
+      address: null,
+      manager_org: null,
+    });
+  });
+
+  it('合法性、狀態不在檢查裡：匯入時就未查證的公開場地、暫停營業的場地都能改錯字', () => {
+    const o = venue({ legalBasis: 'unknown', status: 'temporarily_closed' });
+    expect(typoRequestOf(o, typoForm(o, { name: '第五市場' })).venue.name).toBe('第五市場');
+  });
+
+  it('名稱剛好 100 字、地址 200 字、管理單位 100 字可以（emoji 算一個字）', () => {
+    const req = typoRequestOf(
+      venue(),
+      typoForm(venue(), { name: '😀'.repeat(100), address: '址'.repeat(200), managerOrg: '單'.repeat(100) }),
+    );
+    expect(req.venue.name).toBe('😀'.repeat(100));
+  });
+});
+
+describe('validateFixVenueTypo：擋下', () => {
+  it('名稱空白（含只有全形空白）；不另外說「內容一樣」', () => {
+    expect(typoErrorsOf(venue(), typoForm(venue(), { name: FULL_WIDTH_SPACE }))).toEqual({ name: '請輸入場地名稱。' });
+  });
+
+  it('名稱 101 字、地址 201 字、管理單位 101 字', () => {
+    expect(
+      typoErrorsOf(venue(), typoForm(venue(), { name: '名'.repeat(101), address: '址'.repeat(201), managerOrg: '單'.repeat(101) })),
+    ).toEqual({ name: '名稱最多 100 個字。', address: '地址最多 200 個字。', managerOrg: '管理單位最多 100 個字。' });
+  });
+
+  it('原本有的地址、管理單位不能清空：標在格子上，說要改選查證後修改', () => {
+    expect(typoErrorsOf(venue(), typoForm(venue(), { address: FULL_WIDTH_SPACE, managerOrg: '' }))).toEqual({
+      address: '只改錯字不能清空地址；要拿掉地址，請改選「查證後修改」。',
+      managerOrg: '只改錯字不能清空管理單位；要拿掉管理單位，請改選「查證後修改」。',
+    });
+  });
+
+  it('原本沒有的地址、管理單位（含舊資料只有空白的）不能填上；那兩格看不到，所以不另外標字數', () => {
+    const o = venue({ address: null, managerOrg: FULL_WIDTH_SPACE });
+    expect(typoErrorsOf(o, typoForm(o, { address: '址'.repeat(201), managerOrg: '自治會' }))).toEqual({
+      mode: conflictText('新增地址、新增管理單位'),
+    });
+  });
+
+  it('類型、合法性、網址改過（先在查證後修改改的）：依表單順序列出；不另外說「內容一樣」', () => {
+    const form = typoForm(venue(), {
+      venueKind: 'night_market',
+      legalBasis: 'unknown',
+      websiteUrl: '',
+      socialUrl: 'https://www.facebook.com/market5',
+    });
+    expect(typoErrorsOf(venue(), form)).toEqual({ mode: conflictText('場地類型、合法性、官方網站、社群專頁') });
+  });
+
+  it('內容和原本一樣：只差頭尾空白、舊資料本來就有頭尾空白也算一樣', () => {
+    const same = { content: '名稱、地址、管理單位都和原本一樣，沒有要改的錯字。' };
+    expect(typoErrorsOf(venue(), typoForm(venue()))).toEqual(same);
+    expect(typoErrorsOf(venue(), typoForm(venue(), { name: ` 臺中第五市場${BOM}` }))).toEqual(same);
+    const o = venue({ name: `${FULL_WIDTH_SPACE}臺中第五市場 `, address: ' 臺中市西區民權路 1 號' });
+    expect(typoErrorsOf(o, typoForm(o))).toEqual(same);
+  });
+
+  it('只差大小寫算有改（與伺服器相同，不幫忙判斷是不是錯字）', () => {
+    const o = venue({ name: 'TC Market' });
+    expect(typoRequestOf(o, typoForm(o, { name: 'TC market' })).venue.name).toBe('TC market');
+  });
+});
+
+describe('typoConflicts／typoRevertPatch／typoConflictMessage', () => {
+  it('沒改過只改錯字存不了的欄位：空的（網址只差頭尾空白、舊資料只有空白的地址留空都不算）', () => {
+    const o = venue({ address: ' ', websiteUrl: ' https://www.taichung.gov.tw/market5 ' });
+    expect(typoConflicts(o, typoForm(o, { websiteUrl: 'https://www.taichung.gov.tw/market5' }))).toEqual([]);
+  });
+
+  it('清空原本有的地址不算在這裡（那一格看得到，錯誤標在格子上）', () => {
+    expect(typoConflicts(venue(), typoForm(venue(), { address: '' }))).toEqual([]);
+  });
+
+  it('改回原本的：只換回列出來的欄位，格子上的錯字修改留著；換完就沒有存不了的修改', () => {
+    const o = venue({ address: null });
+    const form = typoForm(o, { name: '臺中第五市場（西）', venueKind: 'night_market', address: '新地址', websiteUrl: '' });
+    const conflicts = typoConflicts(o, form);
+    expect(conflicts).toEqual(['venueKind', 'address', 'websiteUrl']);
+    const patch = typoRevertPatch(o, conflicts);
+    expect(patch).toEqual({ venueKind: 'public_market', address: '', websiteUrl: 'https://www.taichung.gov.tw/market5' });
+    const after = { ...form, ...patch };
+    expect(typoConflicts(o, after)).toEqual([]);
+    expect(typoRequestOf(o, after).venue).toEqual({ name: '臺中第五市場（西）', address: null, manager_org: '第五市場自治會' });
+  });
+
+  it('沒有存不了的修改：改回原本的什麼都不換', () => {
+    expect(typoRevertPatch(venue(), [])).toEqual({});
+  });
+
+  it('訊息列出每一項', () => {
+    expect(typoConflictMessage(['legalBasis'])).toBe(conflictText('合法性'));
+  });
+});
+
+describe('typoEditableFields／typoModeNote', () => {
+  it('地址、管理單位原本有才顯示；說明寫出不能新增或清空', () => {
+    expect(typoEditableFields(venue())).toEqual({ address: true, managerOrg: true });
+    expect(typoModeNote(venue())).toBe('只能改字，不能新增或清空；類型、合法性、網址要改，請改選「查證後修改」。');
+  });
+
+  it('原本沒有（含只有空白）的不顯示；說明寫出要補上請改選查證後修改', () => {
+    const o = venue({ address: null, managerOrg: FULL_WIDTH_SPACE });
+    expect(typoEditableFields(o)).toEqual({ address: false, managerOrg: false });
+    expect(typoModeNote(o)).toBe(
+      '只能改字，不能新增或清空；類型、合法性、網址要改，請改選「查證後修改」。原本沒有地址、管理單位，要補上也請改選「查證後修改」。',
+    );
+    expect(typoModeNote(venue({ managerOrg: null }))).toMatch(/。原本沒有管理單位，要補上/);
+  });
+});
+
+describe('validateVenueEdit（依修改方式）', () => {
+  it('還沒選修改方式：不能送', () => {
+    expect(validateVenueEdit(venue(), edited(venue(), { name: '第五市場' }), null)).toEqual({
+      ok: false,
+      errors: { mode: '請先選怎麼改：查證後修改，還是只改錯字。' },
+    });
+  });
+
+  it('查證後修改：與 validateEditVenue 相同（可以改類型；確認方式必選）', () => {
+    const form = edited(venue(), { venueKind: 'night_market' });
+    expect(validateVenueEdit(venue(), form, 'verified')).toEqual({
+      ok: true,
+      submit: { mode: 'verified', request: requestOf(venue(), form) },
+    });
+    expect(validateVenueEdit(venue(), { ...form, method: null }, 'verified')).toEqual({
+      ok: false,
+      errors: errorsOf(venue(), { ...form, method: null }),
+    });
+  });
+
+  it('只改錯字：不用選確認方式；類型改過就擋', () => {
+    const form = typoForm(venue(), { name: '第五市場' });
+    expect(validateVenueEdit(venue(), form, 'typo')).toEqual({
+      ok: true,
+      submit: { mode: 'typo', request: typoRequestOf(venue(), form) },
+    });
+    expect(validateVenueEdit(venue(), { ...form, venueKind: 'night_market' }, 'typo')).toEqual({
+      ok: false,
+      errors: { mode: conflictText('場地類型') },
+    });
+  });
+
+  it('存不了的修改算一個要改的地方', () => {
+    const r = validateVenueEdit(venue(), typoForm(venue(), { name: '', venueKind: 'temple' }), 'typo');
+    expect(r.ok ? 0 : countEditVenueFieldErrors(r.errors)).toBe(2);
+  });
+});
+
+describe('parseFixedVenueTypo', () => {
+  it('有確認時間就原樣帶回（是原本的，不是現在）', () => {
+    expect(parseFixedVenueTypo(updatedRow)).toEqual(parseUpdatedVenue(updatedRow));
+  });
+
+  it('匯入後沒確認過的舊資料：來源、確認時間是 null 也可以', () => {
+    expect(
+      parseFixedVenueTypo({ ...updatedRow, source_id: null, verification_level: 'unverified', verified_at: null }),
+    ).toMatchObject({ verificationLevel: 'unverified', verifiedAt: null });
+  });
+
+  it.each([
+    ['確認時間是空字串', { ...updatedRow, verified_at: '' }],
+    ['少了確認時間這個鍵', (({ verified_at: _v, ...rest }) => rest)(updatedRow)],
+    ['確認時間是數字', { ...updatedRow, verified_at: 0 }],
+    ['名稱空字串', { ...updatedRow, name: '' }],
+    ['不認得的可信度', { ...updatedRow, verification_level: 'gold' }],
+  ])('格式不對就丟錯：%s', (_label, raw) => {
+    expect(() => parseFixedVenueTypo(raw)).toThrow(UpdatedVenueFormatError);
+  });
+
+  it('查證後修改的回傳一定要有確認時間（parseUpdatedVenue 不接受 null）', () => {
+    expect(() => parseUpdatedVenue({ ...updatedRow, verified_at: null })).toThrow(UpdatedVenueFormatError);
+  });
+});
+
+describe('updatedVenueTrustLine', () => {
+  const NOW = new Date('2026-12-03T04:00:00Z'); // 台灣 12/03 12:00
+
+  it('查證後修改：可信度依確認方式、確認時間是現在', () => {
+    const at = NOW.toISOString();
+    expect(updatedVenueTrustLine({ verificationLevel: 'official_confirmed', verifiedAt: at }, 'verified', NOW)).toBe(
+      '可信度：官方確認・確認時間是現在',
+    );
+    expect(updatedVenueTrustLine({ verificationLevel: 'staff_verified', verifiedAt: at }, 'verified', NOW)).toBe(
+      '可信度：近期確認・確認時間是現在',
+    );
+  });
+
+  it('只改錯字：都維持原本的，寫出上次確認多久以前；沒確認過寫「尚未確認」', () => {
+    expect(
+      updatedVenueTrustLine({ verificationLevel: 'official_confirmed', verifiedAt: '2026-05-17T04:00:00Z' }, 'typo', NOW),
+    ).toBe('不算重新確認：來源、可信度與確認時間都維持原本的（約 6 個月前確認）');
+    expect(updatedVenueTrustLine({ verificationLevel: 'unverified', verifiedAt: null }, 'typo', NOW)).toBe(
+      '不算重新確認：來源、可信度與確認時間都維持原本的（尚未確認）',
+    );
   });
 });

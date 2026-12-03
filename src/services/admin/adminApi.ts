@@ -3,14 +3,16 @@
  * 場地清單（admin_list_venues）、新增營業時段（admin_add_session）、修改／結束營業時段（admin_replace_session）、
  * 新增攤位費（admin_add_fee_plan）、修改攤位費（admin_replace_fee_plan）、
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
- * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue）、發佈／改回草稿（admin_set_venue_status）。
+ * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
+ * 發佈／改回草稿（admin_set_venue_status）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料與發佈／改回草稿不自動重試
+ * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）與發佈／改回草稿
+ *   不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
@@ -31,8 +33,10 @@ import {
 } from '@/lib/adminStaleFacts';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
 import {
+  parseFixedVenueTypo,
   parseUpdatedVenue,
   parseVenueStatusResult,
+  type FixVenueTypoRequest,
   type SetVenueStatusRequest,
   type UpdateVenueRequest,
   type UpdatedVenue,
@@ -307,6 +311,23 @@ export async function updateVenue(req: UpdateVenueRequest): Promise<UpdatedVenue
     return unwrapRpc('修改場地基本資料', res);
   });
   return parseUpdatedVenue(data);
+}
+
+/**
+ * 只改錯字（不算重新確認）：只送名稱、地址、管理單位三個鍵（沒有的送 null），不送確認方式——來源、可信度、
+ * 確認時間維持原本的（APP_SPEC §5.3）。帶打開表單時讀到的場地版本號：被改過（或斷線前其實已經改好）→ PT409。
+ */
+export async function fixVenueTypo(req: FixVenueTypoRequest): Promise<UpdatedVenue> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_fix_venue_typo', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_venue: req.venue,
+    })) as RpcResponse;
+    return unwrapRpc('改正場地錯字', res);
+  });
+  return parseFixedVenueTypo(data);
 }
 
 /**

@@ -9,6 +9,7 @@ import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVen
 import {
   UpdatedVenueFormatError,
   VenueStatusFormatError,
+  type FixVenueTypoRequest,
   type SetVenueStatusRequest,
   type UpdateVenueRequest,
 } from '@/lib/adminVenueEdit';
@@ -29,6 +30,7 @@ import {
   confirmFacts,
   createVenue,
   fetchDashboardStats,
+  fixVenueTypo,
   listStaleFacts,
   listVenues,
   replaceFeePlan,
@@ -997,6 +999,70 @@ describe('updateVenue（修改基本資料）', () => {
   it('回傳格式不對 → UpdatedVenueFormatError', async () => {
     mockFake.res = { data: { ...UPDATED_VENUE, version: null }, error: null, status: 200 };
     expect(await caught(updateVenue(UPDATE_VENUE))).toBeInstanceOf(UpdatedVenueFormatError);
+  });
+});
+
+const FIX_TYPO: FixVenueTypoRequest = {
+  venueId: UPDATE_VENUE.venueId,
+  version: 6,
+  venue: { name: '臺中第五市場', address: null, manager_org: '第五市場自治會' },
+};
+
+describe('fixVenueTypo（只改錯字）', () => {
+  it('只送場地 id、打開時的版本號、三個欄位；不送確認方式與公告網址；不帶取消訊號', async () => {
+    mockFake.res = { data: { ...UPDATED_VENUE, verified_at: '2026-06-01T04:00:00+00:00' }, error: null, status: 200 };
+    const r = await fixVenueTypo(FIX_TYPO);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_fix_venue_typo',
+        args: { p_venue_id: FIX_TYPO.venueId, p_version: 6, p_venue: FIX_TYPO.venue },
+        signal: false,
+      },
+    ]);
+    expect(r).toMatchObject({ version: 7, verifiedAt: '2026-06-01T04:00:00+00:00' });
+  });
+
+  it('匯入後沒確認過的舊資料：回傳的來源與確認時間是 null 也可以', async () => {
+    mockFake.res = {
+      data: { ...UPDATED_VENUE, source_id: null, verification_level: 'unverified', verified_at: null },
+      error: null,
+      status: 200,
+    };
+    expect(await fixVenueTypo(FIX_TYPO)).toMatchObject({ verificationLevel: 'unverified', verifiedAt: null });
+  });
+
+  it('伺服器的中文說明原樣顯示（存不了的欄位、新增或清空、被改過了、同區同名、找不到）', async () => {
+    for (const [code, status, message] of [
+      ['PT400', 400, '只改錯字只能改名稱、地址、管理單位（不允許的欄位：venue_kind）；類型、合法性、網址改了請選確認方式'],
+      ['PT400', 400, '只改錯字不能新增或清空地址；要補上或拿掉地址，請選確認方式（電話、現場或官方公告）'],
+      ['PT409', 409, '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改'],
+      ['PT409', 409, '同一區已經有同名的場地「臺中第五市場」，請換一個名稱，或確認是不是同一個地方建了兩筆'],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(fixVenueTypo(FIX_TYPO)), 'update_venue').message).toBe(message);
+    }
+  });
+
+  it('雲端資料庫還沒部署（PGRST202）→ 說要部署；網路錯誤 → 同修改基本資料的說明；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(fixVenueTypo(FIX_TYPO)), 'update_venue').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(fixVenueTypo(FIX_TYPO)), 'update_venue').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkUpdateVenue,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(fixVenueTypo(FIX_TYPO)), 'update_venue')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+  });
+
+  it('回傳格式不對 → UpdatedVenueFormatError', async () => {
+    mockFake.res = { data: { ...UPDATED_VENUE, verified_at: '' }, error: null, status: 200 };
+    expect(await caught(fixVenueTypo(FIX_TYPO))).toBeInstanceOf(UpdatedVenueFormatError);
   });
 });
 
