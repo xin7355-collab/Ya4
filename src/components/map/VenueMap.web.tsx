@@ -1,6 +1,7 @@
 /**
  * 網頁版「地圖模式」：不打包 react-native-maps（不支援網頁），
  * 改為清單＋外部地圖連結（Apple 地圖 / Google 地圖）。
+ * 沒有可以拖動的地圖，所以不回報範圍（onBBoxChange）、不查 bbox，也就沒有「無法更新地圖範圍」的提示。
  * 注意：禁止直接使用 tile.openstreetmap.org（違反 OSM Tile Usage Policy）。
  */
 import {
@@ -15,12 +16,13 @@ import { ExternalMapLinks } from '@/components/venue/ExternalMapLinks';
 import { SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { capMarkers } from '@/lib/bboxPins';
 
-import { MAX_MARKERS, type VenueMapProps } from './VenueMap.types';
+import type { VenueMapProps } from './VenueMap.types';
 
 export function VenueMap({ venues, center, onSelectVenue }: VenueMapProps) {
   const { colors } = useAppTheme();
-  const shown = venues.slice(0, MAX_MARKERS);
+  const { shown } = capMarkers(venues);
   return (
     <Card>
       <AppText variant="caption" color="textSecondary">

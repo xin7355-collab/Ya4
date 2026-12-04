@@ -61,11 +61,11 @@ export default function DistrictScreen() {
   const pins: VenuePin[] = useMemo(() => {
     const m = new Map<string, VenuePin>();
     for (const v of list) m.set(v.id, v);
-    for (const p of bboxPins.data ?? []) {
+    for (const p of bboxPins.pins) {
       if (!tile || p.sessionTypes.some((t) => tileOfSession(t) === tile)) m.set(p.id, p);
     }
     return Array.from(m.values());
-  }, [list, bboxPins.data, tile]);
+  }, [list, bboxPins.pins, tile]);
 
   if (!district) {
     return (
@@ -139,6 +139,8 @@ export default function DistrictScreen() {
           height={360}
           onBBoxChange={setBBox}
           onSelectVenue={openVenue}
+          updateFailed={bboxPins.updateFailed}
+          onRetryUpdate={bboxPins.retry}
         />
       ) : null}
     </View>

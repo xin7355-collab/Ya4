@@ -7,15 +7,16 @@
  *   不持久化：'venue-search'（搜尋字）、'nearby'／有座標的 'find-venues'（位置）、'bbox'、
  *            'district-counts'、'recent-fees'、'venue-statuses'（收藏的狀態：每次開 App 重查，離線就不標）
  */
-import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { useMemo, useState } from 'react';
 
+import { bboxPinsView, nextLastGoodPins } from '@/lib/bboxPins';
 import { FIND_PAGE_SIZE, normalizeFindFilters, type NormalizedFindFilters } from '@/lib/findVenues';
 import { BBOX_MAX_LIMIT, quantizeBBox, roundLngLat } from '@/lib/geo';
 import { clampSearchQuery } from '@/lib/searchQuery';
 import { persistedQueryOptions } from '@/services/query/queryClient';
 import { getVenueRepository } from '@/services/repositories';
-import type { BBox, DistrictVenueCount, FindVenuesFilters, FoundVenue, SessionType } from '@/types/domain';
+import type { BBox, DistrictVenueCount, FindVenuesFilters, FoundVenue, SessionType, VenuePin } from '@/types/domain';
 
 export const venueKeys = {
   countyCounts: () => ['county-counts'] as const,
@@ -109,18 +110,34 @@ export function useNearbyVenues(coords: { lng: number; lat: number } | null, rad
 }
 
 /**
- * 地圖範圍內的場地。bbox 由地圖 onRegionChangeComplete（已 debounce 400ms）提供，
- * 這裡再量化到小數 2 位當 query key 與查詢範圍（往外取整，涵蓋可視範圍）；
- * 同一時間只有一個 bbox 查詢（查詢鍵改變時舊請求被取消；Supabase repository 另有 latest-only 保護）。
+ * 地圖範圍查詢的設定（useVenuesInBBox 用；拆出來讓 Jest 直接用 QueryObserver 驗證「拖動地圖時同時最多 1 個請求」，
+ * src/features/venues/__tests__/bboxQuery.test.ts）。
+ * bbox 由地圖停止移動 400ms 後提供（VenueMap.native），這裡再量化到小數 2 位當查詢鍵與查詢範圍（往外取整，
+ * 涵蓋可視範圍；同一格裡小幅移動不發新請求）。signal 一定要交給 repository：查詢鍵一換，舊請求才會被取消
+ * （Supabase repository 另有 bbox 只保留最新一個的保護）。bbox＝null（不在地圖模式）時停用。
  */
-export function useVenuesInBBox(bbox: BBox | null, sessionTypes?: SessionType[]) {
+export function venuesInBBoxQueryOptions(bbox: BBox | null, sessionTypes?: SessionType[]) {
   const q = bbox ? quantizeBBox(bbox) : null;
-  return useQuery({
-    queryKey: q ? venueKeys.bbox(q, sessionTypes) : ['bbox', 'none'],
+  return queryOptions({
+    queryKey: q ? venueKeys.bbox(q, sessionTypes) : (['bbox', 'none'] as const),
     queryFn: ({ signal }) => getVenueRepository().inBBox(q as BBox, { signal, sessionTypes, limit: BBOX_MAX_LIMIT }),
     enabled: q !== null,
     placeholderData: keepPreviousData,
   });
+}
+
+/**
+ * 地圖範圍內的場地標記（鄉鎮市區頁地圖模式，APP_SPEC §4.3）。
+ * 回傳要畫的標記、要不要提示「無法更新地圖範圍」與重試；查詢失敗時保留上一次成功的標記（規則在 src/lib/bboxPins.ts）。
+ */
+export function useVenuesInBBox(bbox: BBox | null, sessionTypes?: SessionType[]) {
+  const query = useQuery(venuesInBBoxQueryOptions(bbox, sessionTypes));
+  // 上一次成功的標記：在 render 裡有條件地更新 state（React 文件「保存前一次 render 的資訊」的寫法）。
+  // 不用 effect：effect 裡同步 setState 會多畫一次，react-hooks/set-state-in-effect 也會擋
+  const [lastGood, setLastGood] = useState<readonly VenuePin[] | undefined>(undefined);
+  const nextLastGood = nextLastGoodPins(query, lastGood);
+  if (nextLastGood !== lastGood) setLastGood(nextLastGood);
+  return { ...bboxPinsView(query, nextLastGood), retry: () => void query.refetch() };
 }
 
 export function useRecentFeePlans(limit = 5) {

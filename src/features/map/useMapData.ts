@@ -17,7 +17,7 @@ import { FIND_MAX_LIMIT, normalizeFindFilters, type NormalizedFindFilters } from
 import { getVenueRepository } from '@/services/repositories';
 import type { DistrictVenueCount, FoundVenue, SessionType } from '@/types/domain';
 
-/** 縣市圖最多畫幾個場地標記（與找攤位地圖模式 VenueMap.types MAX_MARKERS 同級；超過時提示改用清單） */
+/** 縣市圖最多畫幾個場地標記（與鄉鎮市區頁、找攤位地圖模式的 MAX_MARKERS（src/lib/bboxPins.ts）同級；超過時提示改用清單） */
 export const MAX_MAP_MARKERS = 150;
 /** 首頁縣市卡片列出的場地數 */
 export const TOP_VENUES = 3;
