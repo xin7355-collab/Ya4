@@ -13,3 +13,12 @@ export const SORTING_POLICY: readonly string[] = [
   '目前沒有任何贊助或付費排序。可信度標籤只看資料怎麼確認、多久以前確認，不能付費取得。',
   '日後如果開放贊助，只會放在標明「贊助」的固定位置，不會改變上面的排序、篩選結果與可信度標籤。',
 ];
+
+/**
+ * 隱私權政策的網址（APP_SPEC §4.9「政策連結」、§6.4；App Store 5.1.1(i) 上架必備）。
+ * 頁面本身是靜態檔 `public/privacy/index.html`：expo export 會把 public/ 原樣複製到網頁打包輸出，
+ * pages.yml 隨網頁預覽一起發佈（ADR-0003：政策這類純靜態頁可以放 GitHub Pages）；/Ya4 是 pages.yml 的
+ * EXPO_BASE_URL（＝repo 名稱）。jest `src/constants/__tests__/privacyPolicy.test.ts` 檢查網址與檔案位置對得上。
+ * 換網址（例如改用自己的網域）時，這裡與 App Store Connect 的「隱私權政策網址」一起改。
+ */
+export const PRIVACY_POLICY_URL = 'https://xin7355-collab.github.io/Ya4/privacy/';

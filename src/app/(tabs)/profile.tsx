@@ -1,16 +1,17 @@
 /**
  * 我的：資料模式（含最後成功更新時間）、本機資料（匿名使用統計開關、重設統計 ID（ADR-0008）、清除快取、清除收藏）、
- * 關於/授權、免責聲明、版本；最底部的小字「管理員登入」只在 iOS／Android 出現（StaffEntry，ADR-0003）；
- * 完成登入與兩步驟驗證的管理員會在「關於」多一列「管理模式」。
+ * 關於/授權、隱私權政策（外部網頁，APP_SPEC §4.9「政策連結」）、免責聲明、版本；最底部的小字「管理員登入」只在
+ * iOS／Android 出現（StaffEntry，ADR-0003）；完成登入與兩步驟驗證的管理員會在「關於」多一列「管理模式」。
  * StaffEntry 一定是最後一個（APP_SPEC §4.9「只在頁面最底部」）：src/features/account/__tests__/staffAccess.test.ts 會擋。
  */
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import {
   Info,
+  ShieldCheck,
   Wrench,
 } from '@/components/common/icons';
-import { StyleSheet } from 'react-native';
+import { Linking, StyleSheet } from 'react-native';
 
 import { StaffEntry } from '@/components/admin/StaffEntry';
 import { AppText } from '@/components/common/AppText';
@@ -21,6 +22,7 @@ import { SectionHeader } from '@/components/common/SectionHeader';
 import { DataModeCard } from '@/components/profile/DataModeCard';
 import { LocalDataCard } from '@/components/profile/LocalDataCard';
 import { DISCLAIMER_FULL } from '@/constants/attribution';
+import { PRIVACY_POLICY_URL } from '@/constants/policies';
 import { Spacing } from '@/constants/theme';
 import { useUserRole } from '@/features/account/useUserRole';
 import { appVersionLabel } from '@/lib/appVersion';
@@ -46,6 +48,15 @@ export default function ProfileScreen() {
           title="資料來源與授權"
           subtitle="行政區界、資料來源、排序與贊助、免責聲明"
           onPress={() => router.push('/about')}
+        />
+        {/* 外部網頁（App Store 要求 App 內找得到隱私權政策）；打不開時由系統瀏覽器顯示錯誤（APP_SPEC §4.9 空狀態） */}
+        <ListRow
+          icon={ShieldCheck}
+          title="隱私權政策"
+          subtitle="收集哪些資料、存多久、怎麼關閉匿名使用統計"
+          external
+          accessibilityHint="在瀏覽器開啟隱私權政策"
+          onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => undefined)}
         />
         {/* 只給管理員：審核員（P1b）不是管理員，不出現「管理模式」（APP_SPEC §4.9「非管理員看不到任何管理畫面」） */}
         {role === 'admin' ? (

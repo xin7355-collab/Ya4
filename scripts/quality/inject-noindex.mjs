@@ -5,11 +5,14 @@
 // 只在 static 輸出時生效，所以 noindex 只能在打包後補進 dist/index.html。
 // 預覽站是試點用、資料是示意，不能被搜尋引擎收錄（公開 repo 的 Pages 網址很容易被爬到）。
 //
+// 處理輸出資料夾裡「所有」.html，含子資料夾（public/ 複製過來的靜態頁，例如隱私權政策 privacy/index.html）。
+//
 // 用法：
 //   node scripts/quality/inject-noindex.mjs <輸出資料夾> [--spa-404]
 //     --spa-404  另存一份 404.html（GitHub Pages 找不到路徑時回這個檔，讓 /Ya4/county/66000 這類深層連結也能開）
 //
-// 結束碼：0 成功；1 找不到 index.html 或 <head>（不交出一個沒有 noindex 的站）；2 參數錯誤。
+// 結束碼：0 成功；1 找不到 index.html 或任何一頁沒有 <head>（不交出一個沒有 noindex 的站）；2 參數錯誤。
+// 離線自我測試：bash scripts/quality/inject-noindex.test.sh（CI 的 app job 也會跑）。
 import { copyFileSync, existsSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -39,8 +42,22 @@ if (!existsSync(index)) {
   process.exit(1);
 }
 
-// 只處理最上層的 .html（single 輸出只有 index.html；保留彈性給之後多頁）。
-const htmlFiles = readdirSync(dir).filter((f) => f.toLowerCase().endsWith('.html'));
+/**
+ * 輸出資料夾裡所有的 .html（含子資料夾），回傳相對路徑。
+ * 為什麼要往下找：public/ 會原樣複製進輸出，像隱私權政策 privacy/index.html 這種靜態頁在子資料夾裡；
+ * 以前只看最上層，子資料夾的頁面就算漏了 noindex 也照樣發佈。
+ */
+function listHtml(rel = '') {
+  const found = [];
+  for (const e of readdirSync(join(dir, rel), { withFileTypes: true })) {
+    const p = rel ? join(rel, e.name) : e.name;
+    if (e.isDirectory()) found.push(...listHtml(p));
+    else if (e.name.toLowerCase().endsWith('.html')) found.push(p);
+  }
+  return found;
+}
+
+const htmlFiles = listHtml();
 for (const f of htmlFiles) {
   const p = join(dir, f);
   const out = injectNoindex(readFileSync(p, 'utf8'));

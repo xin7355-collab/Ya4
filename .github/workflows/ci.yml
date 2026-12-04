@@ -85,6 +85,9 @@ jobs:
       - name: 保活腳本自我測試（重試與退避、金鑰只在標頭、公開 log 不印網址；離線、假的 curl）
         run: bash scripts/ops/keepalive.test.sh
 
+      - name: 網頁 noindex 後處理自我測試（子資料夾的靜態頁也要有，例如隱私權政策；離線、不需 secret）
+        run: bash scripts/quality/inject-noindex.test.sh
+
       # --ignore-scripts：不執行任何套件的 install 腳本（供應鏈攻擊最常見的入口）。
       # 已驗證：目前只有 @parcel/watcher（預設不編譯，用預先編好的平台套件）與 fsevents（macOS 專用）有 install 腳本，
       # 略過後 typecheck／Jest／web 打包都正常。日後若有套件真的需要編譯，另加一步 `npm rebuild <套件>`。

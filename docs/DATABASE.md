@@ -338,7 +338,7 @@ P1 建 schema、**不顯示照片**；P1b 管理員上傳；P4 使用者照片�
 | `analytics_batches` | `batch_id` PK（去重）、`received_at`、`event_count` 0–50（這批實際寫入筆數，全站天花板用它計數） | 48 小時 |
 | `analytics_weekly` | `week_start`（必須是週一，台灣週界）、`metric`（`^[a-z][a-z0-9_]{0,39}$`）、`dim`（≤ 40 字；空字串＝合計，否則平台或點擊類型）、`value ≥ 0`、`computed_at`；**不含 install_id**；`metric = 'aggregated'` 是「這週已彙總」的標記 | 400 天（供去年同週比較） |
 
-- **不存**：使用者 id（不讀 `auth.uid()`／JWT）、IP、請求標頭、座標、搜尋字、自由文字、聯絡資料、網址、裝置指紋。資料庫不寫 IP，但 Supabase API 閘道的請求紀錄本身會短期保留 IP（平台行為，天數待確認，隱私權政策要揭露）。
+- **不存**：使用者 id（不讀 `auth.uid()`／JWT）、IP、請求標頭、座標、搜尋字、自由文字、聯絡資料、網址、裝置指紋。資料庫不寫 IP，但 Supabase API 閘道的請求紀錄本身會保留 IP（平台行為；免費方案保存 1 天，2026-12-04 查 Supabase 定價頁與 Logs 文件；隱私權政策草稿已揭露，升級方案時要跟著改）。
 - 計算視圖 `private.v_analytics_weekly_ns`、`v_analytics_weekly_funnel`、`v_analytics_weekly_zero_results`（`security_invoker`，不對 API 開放）都呼叫同一個 `private.analytics_compute(from, to)`，指標只定義一次。
 - 門檻在 `private.app_settings.analytics_limits`（§6.9）。
 
@@ -1331,4 +1331,4 @@ erDiagram
 | 21 | 匯入的「150 公尺內同名」檢查也會比到已合併的場地（舊行為，同區同名的檢查不會） | 目前沒有合併場地的功能（只能用 SQL 改），所以碰不到；碰到時 App「看現有的場地」會打開已合併的場地（管理頁顯示找不到）。做合併功能時改成指到合併後的場地 |
 | 22 | 匯入的場地文字欄位（名稱、地址、管理或主辦單位、別名）伺服器不擋換行與其他控制字元（`private.import_clean_venue` 只檢查型別、長度與網址；`admin_start_import` 的檔名、資料名稱、發布單位有擋） | App 的匯入畫面會擋（`src/lib/importVenueCsv.ts`：有換行的列不上傳），只有直接呼叫 RPC（Dashboard、SQL）才進得去。要在伺服器擋，新增 migration 讓 `import_clean_venue` 檢查 `[[:cntrl:]]`、U+2028／U+2029，並補 SQL 測試 |
 
-**待確認（外部事實）**：Supabase Dashboard 選單路徑（MFA 設定、Exposed schemas、使用者 MFA factor）、免費方案是否預設開 TOTP、閒置暫停的確切天數與計算方式、SQL Editor 單次可執行大小；個資法當事人請求期限細節（律師）；免費方案能否使用 pg_cron；Supabase API gateway 保留請求 IP 的天數（隱私權政策要揭露）；匿名統計預設開啟是否需要事前同意（律師，[ADR-0008](./adr/0008-analytics.md)「待確認」）。
+**待確認（外部事實）**：Supabase Dashboard 選單路徑（MFA 設定、Exposed schemas、使用者 MFA factor）、免費方案是否預設開 TOTP、閒置暫停的確切天數與計算方式、SQL Editor 單次可執行大小；個資法當事人請求期限細節（律師）；免費方案能否使用 pg_cron；~~Supabase API gateway 保留請求 IP 的天數~~（2026-12-04 查證：免費方案 1 天，見 [ADR-0008](./adr/0008-analytics.md)「待確認」）；匿名統計預設開啟是否需要事前同意（律師，[ADR-0008](./adr/0008-analytics.md)「待確認」）。

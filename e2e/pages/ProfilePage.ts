@@ -1,6 +1,6 @@
 /**
  * 「我的」分頁（APP_SPEC §4.9）：資料模式的最後成功更新時間、本機資料的清除快取、清除收藏（按列展開確認區，再按確認才清除）、
- * 「關於」的入口。
+ * 「關於」與隱私權政策的入口。
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -15,6 +15,8 @@ export class ProfilePage {
   readonly lastUpdate: Locator;
   /** 「關於」卡片的「資料來源與授權」（打開 /about） */
   readonly aboutRow: Locator;
+  /** 「關於」卡片的「隱私權政策」（外部網頁，Linking.openURL） */
+  readonly privacyRow: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -27,6 +29,7 @@ export class ProfilePage {
     this.cancelButton = page.getByRole('button', { name: '取消', exact: true });
     this.lastUpdate = page.getByText(/^最後成功更新：/).and(active);
     this.aboutRow = page.getByRole('button', { name: /^資料來源與授權/ });
+    this.privacyRow = page.getByRole('button', { name: /^隱私權政策/ });
   }
 
   async goto() {

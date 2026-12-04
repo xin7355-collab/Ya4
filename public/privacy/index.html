@@ -1,0 +1,289 @@
+<!doctype html>
+<!--
+  攤販人生 隱私權政策（靜態頁，不載入任何外部資源、沒有 JavaScript）。
+  - 發佈：expo export 會把 public/ 原樣複製到網頁打包輸出，pages.yml 隨網頁預覽發佈到
+    https://xin7355-collab.github.io/Ya4/privacy/（ADR-0003：政策這類純靜態頁可以放 GitHub Pages）。
+    App 內的連結在 src/constants/policies.ts 的 PRIVACY_POLICY_URL；換網址（例如改用自己的網域）兩邊一起改，
+    App Store Connect 的「隱私權政策網址」也要改。
+  - 這裡寫的每一件事都要和程式一致：保留天數、編號輪替、位置四捨五入、快取天數、按鈕名稱由
+    src/constants/__tests__/privacyPolicy.test.ts 對照程式與 SQL 檢查；改程式時一起改這頁（不然就是對使用者說謊）。
+  - 「待補」的兩項（營運者名稱、聯絡 Email）等創辦人決定（ROADMAP「決策待辦」第 7 項）；內容待律師確認，確認前維持「草稿」標示。
+  - 色票同 src/constants/theme.ts（淺色／深色各一組，跟系統設定）。
+-->
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <title>隱私權政策｜攤販人生</title>
+    <style>
+      :root {
+        --bg: #f5e6c8;
+        --card: #fffbf2;
+        --border: #d9c9a3;
+        --text: #153e35;
+        --muted: #475569;
+        --link: #92400e;
+        --warn-bg: #fdf0d5;
+        --warn-text: #7c2d12;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #0f1f1b;
+          --card: #173029;
+          --border: #2b4a41;
+          --text: #f5e6c8;
+          --muted: #c9bfa8;
+          --link: #fbbf24;
+          --warn-bg: #3a2a12;
+          --warn-text: #fde68a;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html {
+        -webkit-text-size-adjust: 100%;
+        text-size-adjust: 100%;
+      }
+      body {
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, 'PingFang TC', 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+        font-size: 17px;
+        line-height: 1.75;
+        overflow-wrap: anywhere;
+      }
+      main {
+        max-width: 680px;
+        margin: 0 auto;
+        padding: 16px max(16px, env(safe-area-inset-right)) 48px max(16px, env(safe-area-inset-left));
+      }
+      h1 {
+        font-size: 1.6rem;
+        line-height: 1.3;
+        margin: 8px 0 4px;
+      }
+      h2 {
+        font-size: 1.2rem;
+        line-height: 1.4;
+        margin: 0 0 8px;
+      }
+      h3 {
+        font-size: 1.05rem;
+        line-height: 1.4;
+        margin: 20px 0 4px;
+      }
+      section {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 16px;
+        margin: 16px 0;
+      }
+      p,
+      ul {
+        margin: 8px 0;
+      }
+      ul {
+        padding-left: 1.25em;
+      }
+      li {
+        margin: 6px 0;
+      }
+      a {
+        color: var(--link);
+        text-underline-offset: 2px;
+      }
+      .meta {
+        color: var(--muted);
+        margin: 0;
+      }
+      .draft {
+        background: var(--warn-bg);
+        color: var(--warn-text);
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        padding: 12px 16px;
+        margin: 16px 0;
+      }
+      .todo {
+        background: var(--warn-bg);
+        color: var(--warn-text);
+        border-radius: 4px;
+        padding: 0 4px;
+        font-weight: 600;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>攤販人生 隱私權政策</h1>
+      <p class="meta">最後更新：2026/12/04</p>
+      <p class="draft" role="note">
+        <strong>草稿</strong>：本頁內容尚未經律師確認，營運者名稱與聯絡 Email 也還沒填上；App 正式上架前會更新。
+      </p>
+
+      <section aria-labelledby="scope">
+        <h2 id="scope">一、適用範圍與我們是誰</h2>
+        <p>
+          本政策適用於「攤販人生」iPhone App 與網頁版（以下合稱「本服務」）。本服務整理臺灣市場、夜市、市集等擺攤地點的公開資訊，讓攤販查詢營業時段、攤位費與招商狀態。
+        </p>
+        <p>
+          營運者：<span class="todo">待補：營運者名稱</span>（以下稱「我們」）<br />
+          聯絡 Email：<span class="todo">待補：聯絡 Email</span>
+        </p>
+      </section>
+
+      <section aria-labelledby="summary">
+        <h2 id="summary">二、重點摘要</h2>
+        <ul>
+          <li>不用註冊、不用登入就能使用；我們不會向你要姓名、電話或 Email。</li>
+          <li>
+            只有在你按地圖頁的「附近」，或在「找攤位」使用距離篩選時，才會用到定位；位置先在手機上四捨五入到約 100 公尺才送到伺服器，伺服器用完不保存。
+          </li>
+          <li>收藏與看過的場地資料只存在你的手機（網頁版存在瀏覽器）。</li>
+          <li>
+            我們會收集匿名使用統計（例如打開了哪個場地、按了哪個按鈕），不含你的位置、搜尋的字或任何個人資料；你可以在 App 裡關掉。
+          </li>
+          <li>我們不賣資料，也不做廣告追蹤。</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="collect">
+        <h2 id="collect">三、我們蒐集的資料與用途</h2>
+
+        <h3>1. 匿名使用統計</h3>
+        <p>為了知道哪些功能對攤販真的有用、哪些場地資料需要補強，App 會送出下面這些使用紀錄：</p>
+        <ul>
+          <li>打開 App、打開了哪一個場地頁。</li>
+          <li>
+            在場地頁按了哪一種外部按鈕（導航、打電話、報名、官網、社群專頁）：只記按鈕的種類與場地，不記電話號碼或網址。
+          </li>
+          <li>「找攤位」用了哪些篩選條件（星期、距離範圍、攤費上限、商品分類等選項）與第一頁的結果筆數：不含你的位置。</li>
+          <li>搜尋的結果筆數與點了哪一類結果：不含搜尋的字。</li>
+          <li>加入收藏、打開「回報更正」或投稿說明頁。</li>
+        </ul>
+        <p>
+          每筆紀錄附上一組匿名編號（第一次打開 App 時在你的裝置上隨機產生）、平台（iOS、Android 或網頁）、App 版本與發生時間。不會送出：姓名、電話、Email、位置座標、距離、地址、搜尋的字、廣告識別碼（IDFA）、裝置型號。
+        </p>
+        <p>
+          匿名編號使用滿 90 天後會自動換新，新舊編號連不起來。統計預設開啟；你可以在「我的 → 本機資料」關閉「分享匿名使用統計」（關閉後立刻停止送出，還沒送出的紀錄也會清掉），或按「重設統計 ID」換一組新編號。
+        </p>
+
+        <h3>2. 位置</h3>
+        <ul>
+          <li>
+            只有在你按地圖頁的「附近」，或在「找攤位」使用「距離」篩選時，App 才會請求「使用 App 期間」的定位權限；不會在背景定位。
+          </li>
+          <li>
+            手機上的位置會先四捨五入到小數第 3 位（約 100 公尺）才送到伺服器，用來找出附近的場地與計算距離；伺服器用完就丟，不保存，也不會放進使用統計或存進手機的暫存資料。
+          </li>
+          <li>不給定位權限也能用：可以從地圖、縣市與鄉鎮市區瀏覽，或直接搜尋名稱。</li>
+        </ul>
+
+        <h3>3. 搜尋的字</h3>
+        <p>
+          搜尋場地時，你輸入的字會送到伺服器比對場地名稱；伺服器不保存，也不會放進使用統計或存進手機的暫存資料。縣市與鄉鎮市區名稱在手機上比對，不會送出。
+        </p>
+
+        <h3>4. 存在你裝置上的資料</h3>
+        <ul>
+          <li>
+            收藏的場地，以及看過的場地資料（最多暫存 7 天，讓沒有網路時也能查看），只存在你的手機；網頁版存在瀏覽器。
+          </li>
+          <li>為了標出收藏的場地是否暫停營業或已歇業，App 會向伺服器查詢這些場地目前的狀態（只送出場地的編號）。</li>
+          <li>
+            你可以在「我的 → 本機資料」按「清除快取」或「清除收藏」；刪除 App（或清除瀏覽器的網站資料）也會一併刪除。
+          </li>
+        </ul>
+
+        <h3>5. 連線紀錄</h3>
+        <ul>
+          <li>
+            場地資料與使用統計存放在 Supabase 的資料庫（位於日本東京）。App 每次向伺服器讀取資料時，Supabase 會依其平台機制記錄連線資訊（例如 IP 位址、時間、要求的網址），以我們目前使用的方案保存 1 天。我們不用這些紀錄做使用統計，資料庫本身也不記錄 IP 位址。
+          </li>
+          <li>網頁版放在 GitHub Pages：GitHub 會為了安全記錄造訪者的 IP 位址（依 GitHub 的隱私權聲明）。</li>
+          <li>App 的更新檔由 Expo 的更新服務（EAS Update）提供下載，下載時 Expo 會收到連線資訊（例如 IP 位址）。</li>
+          <li>iPhone 版的地圖由 Apple 地圖提供，地圖畫面由 Apple 傳送（依 Apple 的隱私權政策）。</li>
+        </ul>
+
+        <h3>6. 你主動聯絡我們時</h3>
+        <p>
+          你寫信回報資料錯誤或提出請求時，我們會收到你的 Email 地址與信件內容，只用於回覆與處理該次回報或請求（例如更正場地資料）；處理完成後保存 1 年，方便追蹤同一個問題，之後刪除。
+        </p>
+
+        <h3>7. 管理員帳號（只限工作人員）</h3>
+        <p>
+          一般使用者不需要帳號。只有本服務的管理員需要登入：Supabase 保存管理員的 Email、密碼（以雜湊方式保存）與兩步驟驗證設定；管理員每一次修改資料都會留下紀錄（誰、什麼時候、改了哪些欄位）。管理員新增或修改場地時，可以把當下的位置存成「場地」的公開位置。
+        </p>
+      </section>
+
+      <section aria-labelledby="retention">
+        <h2 id="retention">四、存放地點與保存期限</h2>
+        <ul>
+          <li>
+            匿名使用統計：存放在 Supabase（日本東京）。原始紀錄保存 90 天，超過的在例行清理時刪除；每週彙總的數字（不含匿名編號）保存 400 天，用來和去年同期比較。
+          </li>
+          <li>伺服器連線紀錄：1 天（Supabase 目前的方案）。</li>
+          <li>你裝置上的資料：直到你清除或刪除 App 為止；暫存的場地資料最多 7 天。</li>
+          <li>聯絡信件：處理完成後 1 年。</li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="share">
+        <h2 id="share">五、我們會把資料提供給誰</h2>
+        <ul>
+          <li>我們不出售、不出租你的資料，也不用於廣告或跨 App 追蹤。</li>
+          <li>
+            協助我們提供服務的業者：Supabase（資料庫與伺服器）、GitHub（網頁版主機）、Expo（App 更新）、Apple（iPhone 地圖）。它們依與我們的服務條款與各自的隱私權政策處理資料。
+          </li>
+          <li>只有在法律要求時（例如司法機關依法調取），才會提供必要的資料。</li>
+          <li>
+            你在場地頁按「導航」「打電話」「報名」「官網」或「社群專頁」時，會離開本服務，開啟 Apple 地圖、Google 地圖、電話或瀏覽器，之後的資料處理依該服務的政策。
+          </li>
+        </ul>
+      </section>
+
+      <section aria-labelledby="venue-contacts">
+        <h2 id="venue-contacts">六、場地資訊裡的聯絡方式</h2>
+        <p>
+          本服務公開的場地資訊（例如管理單位的市話、官網、官方社群）來自政府公開資料、主辦單位公告，或我們向管理單位確認的內容。我們只收錄組織的聯絡方式，不收錄個人的手機、LINE 或住址。如果你認為某筆資料含有你的個人資料，請寫信給我們，我們會先隱藏再查核。
+        </p>
+      </section>
+
+      <section aria-labelledby="rights">
+        <h2 id="rights">七、你的權利</h2>
+        <p>
+          依《個人資料保護法》第 3 條，你可以就你的個人資料向我們請求：查詢或閱覽、製給複製本、補充或更正、停止蒐集處理或利用、刪除。請寫信到
+          <span class="todo">待補：聯絡 Email</span>，我們會在法定期限內回覆。
+        </p>
+        <p>
+          匿名使用統計不含能辨識你的資料，我們沒辦法從中找出哪些紀錄是你的；你可以隨時在 App 裡關閉統計或重設編號。
+        </p>
+        <p>
+          不提供資料的影響：不給定位權限，仍可用地圖、行政區與搜尋找場地；關閉匿名使用統計，不影響任何功能。
+        </p>
+      </section>
+
+      <section aria-labelledby="security">
+        <h2 id="security">八、資料安全</h2>
+        <p>
+          App 與伺服器之間的連線一律加密（HTTPS）。資料庫以權限規則限制讀寫：一般使用者只能讀公開的場地資料，使用統計只有管理員能查看；管理員登入必須通過兩步驟驗證。
+        </p>
+      </section>
+
+      <section aria-labelledby="changes">
+        <h2 id="changes">九、政策修改</h2>
+        <p>政策修改時，我們會更新本頁上方的「最後更新」日期；影響你權益的重大修改，會在 App 或網站上另外公告。</p>
+      </section>
+
+      <section aria-labelledby="contact">
+        <h2 id="contact">十、聯絡我們</h2>
+        <p>對本政策或你的個人資料有任何問題，請寫信到 <span class="todo">待補：聯絡 Email</span>。</p>
+      </section>
+    </main>
+  </body>
+</html>

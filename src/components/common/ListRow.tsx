@@ -1,11 +1,13 @@
 /**
  * 清單列（觸控高度 ≥ 56pt）：標題、副標、右側數字或箭頭。
- * 箭頭：換頁的列用向右；在下方展開內容的列（傳 expanded）用向下／向上，不會讓人以為會換到另一頁。
+ * 箭頭：換頁的列用向右；在下方展開內容的列（傳 expanded）用向下／向上，不會讓人以為會換到另一頁；
+ * 會離開 App 開外部網頁的列（傳 external）用「外部連結」圖示，先讓人知道按了會跳到瀏覽器。
  */
 import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  ExternalLink,
   type LucideIcon,
 } from '@/components/common/icons';
 import type { ReactNode } from 'react';
@@ -34,6 +36,8 @@ interface ListRowProps {
   disabled?: boolean;
   /** 按了會在下方展開內容（例：清除前的確認區）：螢幕閱讀器念出「已展開／已收合」；箭頭改成向下／向上（不是換頁） */
   expanded?: boolean;
+  /** 按了會離開 App 開外部網頁（例：隱私權政策）：右側改成「外部連結」圖示；請一併給 accessibilityHint 說會開什麼 */
+  external?: boolean;
 }
 
 export function ListRow({
@@ -50,10 +54,11 @@ export function ListRow({
   footer,
   disabled,
   expanded,
+  external,
 }: ListRowProps) {
   const { colors } = useAppTheme();
   const inactive = Boolean(onPress && disabled);
-  const Chevron = expanded === undefined ? ChevronRight : expanded ? ChevronUp : ChevronDown;
+  const Chevron = external ? ExternalLink : expanded === undefined ? ChevronRight : expanded ? ChevronUp : ChevronDown;
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}

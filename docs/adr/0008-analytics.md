@@ -1,7 +1,7 @@
 # ADR-0008：埋點與北極星指標
 
 - 狀態：已核准、已實作，**尚未採用**（2026-11-30 創辦人同意實作；2026-12-01 程式完成，文末「驗收」5 項通過 4 項。
-  第 5 項的隱私權政策與 App 隱私標示還沒做，做完才改為「已採用」。待確認事項見文末「實作紀錄」）
+  第 5 項的隱私權政策 2026-12-04 有草稿、還沒定稿，App 隱私標示還沒做，兩者完成才改為「已採用」。待確認事項見文末「實作紀錄」）
 - 日期：2026-11-30
 - 相關：[APP_SPEC.md](../APP_SPEC.md) §2（成功指標）、§4.4（場地頁外部按鈕）、§6.4（個資）；[ROADMAP.md](../ROADMAP.md) P1「埋點與北極星」與「決策待辦 6」；[ADR-0002](./0002-backend-supabase.md)（免費方案、升級 Pro 條件）、[ADR-0004](./0004-auth-and-roles.md)（private schema、`is_admin()`、MFA）、[ADR-0006](./0006-offline-cache-and-request-control.md)（請求佇列、錯誤分類、本機儲存）；[CLAUDE.md](../../CLAUDE.md) §5、§6、§7
 
@@ -247,8 +247,9 @@ order by 1;
 - [x] 北極星 SQL 與 `metrics_calculator.py funnel` 對同一週匯出結果相同。
   （`scripts/db/analytics-crosscheck.sh`：300 個合成安裝，2026-12-01 結果北極星 82＝82、轉換率 0.5467＝0.5467）
 - [ ] 隱私權政策與 App 隱私標示已更新；「我的」有關閉統計與重設 ID 的操作。
-  （「我的 → 本機資料」的開關與重設已完成，e2e `e2e/analytics.spec.ts` 驗證；**隱私權政策頁面還不存在**（ROADMAP P1 另一項），
-  App Store 隱私標示要等上架前填寫，兩者都還沒做）
+  （「我的 → 本機資料」的開關與重設已完成，e2e `e2e/analytics.spec.ts` 驗證；隱私權政策 2026-12-04 有草稿，
+  `public/privacy/index.html`（見文末「2026-12-04 隱私權政策草稿」），營運者名稱與聯絡 Email 待補、待律師確認；
+  App Store 隱私標示要等上架前填寫）
 
 ## 何時重新評估
 
@@ -284,14 +285,24 @@ order by 1;
 
 ### 還沒做、要追蹤的
 
-- **隱私權政策與 App Store 隱私標示**（驗收第 5 項）：隱私權政策頁面還不存在；App 隱私標示在上架前填寫。
+- **隱私權政策與 App Store 隱私標示**（驗收第 5 項）：隱私權政策 2026-12-04 有草稿（文末「2026-12-04 隱私權政策草稿」）；App 隱私標示在上架前填寫。
 - ~~**電話按鈕**：事件已支援 `contact_phone`，但場地頁目前沒有「撥電話」按鈕（APP_SPEC §4.4 有規格、尚未實作），所以現在不會有這種點擊。`social` 同樣保留未用。~~ → 2026-12-03 起 `social` 用在場地頁「社群專頁」；2026-12-04 起 `contact_phone` 用在場地頁「打電話」（撥號前送出，送出的內容沒有電話號碼，e2e `e2e/analytics.spec.ts` 驗證；[ADR-0014](./0014-admin-create-venue-and-dashboard.md) 補充十六）。
 
 ### 待確認（保持可見，不要刪）
 
 - **預設開啟是否需要事前同意**（個資法）：待律師確認。目前照本 ADR 預設開啟，「我的 → 本機資料」可關閉。
 - **App Store「與身分連結」**：保守做法先申報「是」，待確認。
-- **Supabase API gateway 保留 IP 的天數**：隱私權政策要揭露，待確認。
+- ~~**Supabase API gateway 保留 IP 的天數**：隱私權政策要揭露，待確認。~~ → 2026-12-04 查證：免費方案的 API 與資料庫紀錄保存 1 天
+  （[Supabase 定價頁](https://supabase.com/pricing)、[Logs 文件](https://supabase.com/docs/guides/observability/logs)）；政策草稿照寫「以我們目前使用的方案保存 1 天」。升級方案時保存天數會變，政策要跟著改。
 - **pg_cron 在免費方案能否使用**：待確認；目前靠 `track_events` 內順手維護。
 - **各輸入指標的門檻**（轉換率 ≥ 25%、零結果率等）：仍是建議值，待創辦人確認。
 
+
+### 2026-12-04 隱私權政策草稿（驗收第 5 項的前半）
+
+- 頁面：`public/privacy/index.html`，`expo export` 原樣複製進網頁輸出，隨網頁預覽發佈到 `https://xin7355-collab.github.io/Ya4/privacy/`；App 從「我的 → 關於 → 隱私權政策」用系統瀏覽器開（`PRIVACY_POLICY_URL`，`src/constants/policies.ts`）。純 HTML、不載入任何外部資源、noindex。
+- 匿名使用統計照 §9 寫進第三段第 1 項與第四段：送哪些事件、不送座標與搜尋字、匿名編號 90 天換新、原始紀錄 90 天、每週彙總（不含編號）400 天、存放在 Supabase 日本東京、「我的 → 本機資料」可關閉與重設。
+- 頁面上的天數不是抄的：jest `src/constants/__tests__/privacyPolicy.test.ts` 讀**最新一支定義 `private.analytics_maintenance` 的 migration** 取出 90／400，和頁面、「我的」的說明文字比對；改保留天數而沒改政策，CI 會失敗。
+- 連線紀錄（政策第三段第 5 項）：Supabase 免費方案的 API 紀錄保存 1 天（上面「待確認」已查證）；GitHub Pages 會為了安全記錄造訪者 IP（[GitHub Pages 文件](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)）；App 更新檔由 Expo 的 EAS Update 提供。
+- **已知落差**：「原始紀錄 90 天」靠 `track_events` 以 1/200 機率順手清理（§7 的後備）。很久沒有人用 App 時清理不會發生，超過 90 天的紀錄要等下一次有人送統計才刪。政策寫的是「超過的在例行清理時刪除」；要讓 90 天不受流量影響，需要每天固定排程（§7：確定能用 pg_cron 就排 `private.analytics_maintenance(null)`）。
+- 還沒有：營運者名稱與聯絡 Email（ROADMAP「決策待辦」第 7 項，頁面標「待補」）、律師確認（頁首標「草稿」）、App Store 隱私標示（上架前）。
