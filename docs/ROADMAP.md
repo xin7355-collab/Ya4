@@ -125,6 +125,7 @@ flowchart LR
   - 驗收結果（2026-12-02）：✅ `backup` 成功——dump 63 張表 888 列（PostgreSQL 17.12）、加密後 442,150 位元組上傳 R2 `daily/`，上傳後確認存在且大小一致；✅ `restore-drill` 成功——從 R2 下載、用 `BACKUP_PASSPHRASE` 解密、還原 `public`、`private` 28 張表 886 列逐表一致；✅ 兩次執行的 artifact 數皆為 0，紀錄只有檔名、大小與筆數。過程中修正：R2 權杖原本選成唯讀（dump 前的權杖檢查已能分辨）；Ubuntu 套件庫的 rclone 1.60 與 R2 不相容，改用 runner 內建 AWS CLI（[ADR-0012](./adr/0012-backup-passphrase.md)）
 - [ ] **保活排程**：Cloudflare Worker cron 每天 2 次呼叫唯讀 `healthcheck()`；（選用）UptimeRobot 監測同一端點當可用性告警（免費條款待確認）
   - 驗收：連續 7 天每天都有成功紀錄；專案未被暫停
+  - 進度（2026-12-04）：✅ **GitHub Actions 的 `Keepalive`**（ADR-0002 §8 的備援，先頂著）：台灣時間每天 11:43、23:43 呼叫 `healthcheck()`，用 App 推送已經設定好的公開金鑰與專案代碼（不用新增 Secret）；連不上、金鑰被拒、縣市數不是 22 時紅燈並寫明下一步，連不上與 5xx 指數退避重試、金鑰錯不重試；紀錄不印網址與金鑰；離線自我測試 65 項（刻意改壞 14 處都抓到）＋手動觸發一次正式環境（[DEVELOPMENT.md §9.5](./DEVELOPMENT.md#95-保活)）。**待驗**：連續 7 天每天都有成功紀錄（約 2026-12-11 可勾選）。Cloudflare Worker 改為選用（不受 GitHub「公開 repo 60 天沒有 commit 會停用排程」影響，想多一層保險再設定）
 
 **App 畫面（依 [APP_SPEC §4](./APP_SPEC.md) 各頁驗收）**
 
@@ -225,7 +226,7 @@ flowchart LR
 5. ~~CSV 匯入畫面~~：2026-12-03 場地的匯入程式完成（等 iPhone 驗收）；營業時段、攤位費的匯入還沒做（先用表單新增）
 6. 隱私權政策、內容政策、排序與贊助政策頁與聯絡窗口
 7. 埋點與北極星量測：程式完成（ADR-0008）；差隱私權政策與 App Store 隱私標示
-8. 保活排程（Cloudflare Worker）；~~備份 secrets 設定與第一次還原演練~~：2026-12-02 完成
+8. 保活排程：2026-12-04 GitHub Actions 開始每天 2 次（連續 7 天成功後勾選；Cloudflare Worker 選用）；~~備份 secrets 設定與第一次還原演練~~：2026-12-02 完成
 9. iOS 實機驗收（Expo Go）：2026-12-03 起可以用 EAS Update 的連結在 iPhone 上測
 10. 效能與無障礙驗收
 11. 試點發布
@@ -336,7 +337,7 @@ flowchart LR
 
 | 頻率 | 工作 | 誰 |
 |---|---|---|
-| 每日（自動） | 03:17 加密備份到 R2；保活呼叫 2 次 | GitHub Actions／Cloudflare Worker |
+| 每日（自動） | 03:17 加密備份到 R2；11:43、23:43 保活（紅燈＝可能被暫停或金鑰失效，紀錄寫明下一步） | GitHub Actions（Cloudflare Worker 選用） |
 | 每週 | 處理待更新清單（管理首頁 →「待更新清單」：時段、攤費 30 天、招商 14 天、場地基本資料 365 天到期，最久的在前）；確認最近一次備份成功 | 創辦人 |
 | 每月 | 檢查免費額度使用率；Security Advisor 三項為 0；若 repo 公開，確認排程未被 GitHub 停用（60 天無活動會停，待確認） | 創辦人＋Claude Code |
 | **每季** | **備份還原演練**：`DB Backup` 的 `restore-drill` 每季自動執行（從 R2 下載最新備份 → 解密 → 還原到暫時資料庫 → 逐表核對列數，[DEVELOPMENT.md §9.4](./DEVELOPMENT.md)）；只要確認那次執行是綠燈，紅燈就把紀錄給 Claude 看 | Claude Code 協助 |

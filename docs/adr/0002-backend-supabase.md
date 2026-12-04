@@ -75,6 +75,7 @@ PostgREST 不能做空間過濾，前端也不得撈全表再過濾。只透過�
 - `public.healthcheck()`：`SECURITY DEFINER`、唯讀、回傳 `{now, counties}`，`grant execute to anon`。
 - **主要**：外部排程每天呼叫 `POST /rest/v1/rpc/healthcheck` 至少 2 次——Cloudflare Worker Cron Trigger（免費、不會被自動停用）；UptimeRobot 等監測服務兼作故障告警（免費條款待確認）。
 - **備援**：GitHub Actions 排程。注意公開 repo 連續 60 天沒有活動，排程會被 GitHub 自動停用。
+  - 2026-12-04 已建立 `.github/workflows/keepalive.yml`（台灣時間每天 11:43、23:43；用 App 推送已有的公開金鑰與專案代碼，不新增 Secret；紅燈兼作故障告警），先頂著：Worker 要創辦人到 Cloudflare 網頁設定，保活不能等。Worker 仍建議設定，彌補 60 天規則（[DEVELOPMENT.md](../DEVELOPMENT.md) §9.5）。
 - App 端：本機快取讓 Supabase 暫停時仍可瀏覽已載入資料，並顯示離線 banner（[DESIGN.md](../DESIGN.md) §5.10）。
 
 ### 9. 升級 Pro 的觸發條件（約 US$25／月，以官網為準）

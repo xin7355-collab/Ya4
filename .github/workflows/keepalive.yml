@@ -1,0 +1,41 @@
+# 攤販人生：Supabase 保活＋簡易監測（每天 2 次呼叫唯讀的 healthcheck()）
+#
+# 為什麼：Supabase 免費專案約 7 天沒有活動會被暫停，暫停後 App 讀不到新資料（ADR-0002 §8）。
+# 這是 §8 的「備援」：主要的 Cloudflare Worker 還沒設定前由它頂著；兩個同時跑也沒關係（都只讀、一天幾次）。
+# 順便當監測：專案被暫停、公開金鑰失效、資料庫異常時這次執行會紅燈，紀錄寫明下一步（scripts/ops/keepalive.sh）。
+# 注意：公開 repo 連續 60 天沒有任何 commit，GitHub 會自動停用排程（備份也一樣）；
+#   每月檢查時確認 Actions 頁沒有「已停用」的提示（ROADMAP「維運固定排程」）。
+#
+# 需要的 GitHub Secrets（App 推送已經設定過，不用新增）：
+#   EXPO_PUBLIC_SUPABASE_ANON_KEY  Supabase 的 Publishable key（公開金鑰）
+#   SUPABASE_PROJECT_REF           用來組出 Supabase 網址
+# 沒設定時跳過（不算失敗）。只讀，不需要資料庫密碼或任何 secret key；紀錄不印網址與金鑰。
+name: Keepalive
+
+on:
+  schedule:
+    - cron: '43 3,15 * * *' # 台灣時間每天 11:43、23:43（避開整點的排隊高峰與 03:17 的備份）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: keepalive
+  cancel-in-progress: false
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    # 最多試 4 次、間隔 30／60／120 秒，每次最多 30 秒：最久約 6 分鐘
+    timeout-minutes: 10
+    env:
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_PUBLIC_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: 呼叫 healthcheck（唯讀）
+        run: bash scripts/ops/keepalive.sh

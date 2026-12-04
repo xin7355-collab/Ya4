@@ -14,7 +14,7 @@
 - **不用電腦也能看成果**：Claude Code 推上分支 → Cloudflare Pages 自動產生預覽網址 → 用 iPhone Safari 打開驗收（[§2.1](#21-web-預覽cloudflare-pages推薦先用)）。
 - 想在 iPhone 跑「真的 App」（Apple 地圖、定位）：要一台電腦跑 `npm start`＋Expo Go；要給攤販安裝：TestFlight（US$99／年）。
 - 每次改完：`npm run typecheck`、`npm test` 全過；動到資料庫再加 `npm run db:test`。沒過就不算完成。
-- 你要親手做的維運只有四件：建立 Supabase 專案、設定備份、設定保活、每季還原演練（[§9](#9-部署與維運)）。
+- 你要親手做的維運只有三件：建立 Supabase 專案、設定備份、每季確認還原演練是綠燈（保活已由 GitHub Actions 自動執行，[§9](#9-部署與維運)）。
 - P1 可以 0 元起步；什麼時候該付錢見 [§10](#10-免費額度與成本)。
 
 ## 目錄
@@ -192,7 +192,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | 同上 | 是（anon／publishable key，安全靠 RLS） |
 | `GOOGLE_MAPS_ANDROID_API_KEY` | **只放 EAS 環境變數**（sensitive），由 [`app.config.ts`](../app.config.ts) 注入 | 會嵌在 Android App 內，但**不進 repo**；必須限制 package name＋SHA-1、只開 Maps SDK for Android（[ADR-0001](./adr/0001-map-stack.md) §4） |
 | `SUPABASE_DB_URL`、`SUPABASE_DB_PASSWORD`（部署與備份共用）、`SUPABASE_PROJECT_REF`（選填）、`BACKUP_PASSPHRASE`、`R2_*` | GitHub Actions secrets（[supabase/README.md](../supabase/README.md) §2、[§9.3](#93-每日備份)）；**CI 不放 Supabase 存取權杖**（[ADR-0011](./adr/0011-ci-deploy-without-access-token.md)） | 否 |
-| `SUPABASE_URL`、`SUPABASE_ANON_KEY` | Cloudflare Worker 變數（[§9.5](#95-保活cloudflare-worker)） | 是 |
+| `SUPABASE_URL`、`SUPABASE_ANON_KEY` | Cloudflare Worker 變數（選用的保活，[§9.5](#95-保活)；GitHub Actions 的保活直接用 App 推送的兩個 Secrets） | 是 |
 | `service_role`／`sb_secret_` key、資料庫密碼 | 只放 Supabase secrets（Edge Function）或 GitHub secrets | **絕不**進 App、`.env`、repo |
 
 - 兩個 `EXPO_PUBLIC_` 值要**同時**有才會連 Supabase（`isSupabaseConfigured`），否則自動用示意資料。
@@ -711,15 +711,24 @@ const { chromium, devices } = require('playwright');
 4. 照 [§9.1](#91-建立-supabase-專案一次性) 重做 Dashboard 設定（Exposed schemas、MFA 等不在 dump 裡），再跑一次 Supabase Deploy 的 `dry-run`，看健康檢查。
 5. 刪除解密後的檔案（含個資）。
 
-### 9.5 保活（Cloudflare Worker）
+### 9.5 保活
 
-免費專案約 7 天沒有活動會被暫停（天數與「活動」的定義待確認）。主要保活用 **Cloudflare Worker Cron**（免費、不會像 GitHub 排程被自動停用），每天 2 次呼叫唯讀的 `healthcheck()`（[ADR-0002](./adr/0002-backend-supabase.md) §8）。
+免費專案約 7 天沒有活動會被暫停（天數與「活動」的定義待確認），暫停後 App 讀不到新資料。保活就是每天呼叫幾次唯讀的 `healthcheck()`（回傳資料庫時間與縣市數，不寫任何資料，[ADR-0002](./adr/0002-backend-supabase.md) §8）。
 
-**設定（可全程用 iPhone Safari 在 Cloudflare 網頁完成，選單名稱待確認）**
+**已在跑：GitHub Actions 的 `Keepalive`（2026-12-04 建立，不用設定）**
+- 台灣時間每天 11:43、23:43 執行 [`.github/workflows/keepalive.yml`](../.github/workflows/keepalive.yml) → [`scripts/ops/keepalive.sh`](../scripts/ops/keepalive.sh)。用 App 推送已經設定好的 `EXPO_PUBLIC_SUPABASE_ANON_KEY`（公開金鑰，經 HTTP 標頭傳）與 `SUPABASE_PROJECT_REF`；兩個缺一個就自動跳過，不算失敗。
+- 順便當監測：連不上（可能已被暫停）、公開金鑰被拒、縣市數不是 22 時這次執行紅燈，紀錄寫明下一步。連不上、逾時、5xx、429 先重試（間隔 30、60、120 秒）；金鑰錯等其他 4xx 不重試。
+- 紀錄不印網址、金鑰與 curl 的原始錯誤訊息（repo 公開，Actions 紀錄人人看得到）。離線自我測試：`bash scripts/ops/keepalive.test.sh`（CI 也會跑）。
+- 想馬上檢查：GitHub → Actions → Keepalive → Run workflow；綠燈、摘要寫「保活成功：資料庫時間 …、縣市 22」就是好的。
+- 弱點：公開 repo 連續 60 天沒有 commit，GitHub 會自動停用排程（備份也一樣）。每月檢查 Actions 頁有沒有「已停用」的提示，有就按 Enable workflow。
+
+**選用：Cloudflare Worker Cron（不受 GitHub 60 天規則影響；想多一層保險再設定，兩個同時跑沒關係）**
+
+設定（可全程用 iPhone Safari 在 Cloudflare 網頁完成，選單名稱待確認）：
 - [ ] Workers & Pages → 建立 Worker（名稱例：`vendorlife-keepalive`）→ 編輯程式碼，貼上下方程式
 - [ ] Settings → Variables：`SUPABASE_URL`＝`https://<專案 ref>.supabase.co`、`SUPABASE_ANON_KEY`＝anon（publishable）key。anon key 本來就公開，放 Worker 環境變數即可（不要寫進 repo）
 - [ ] Triggers → Cron Triggers：`17 1,13 * * *`（UTC，＝台灣 09:17、21:17，避開 03:17 備份）
-- [ ] 隔天看 Worker 的 Logs／Cron 事件有成功紀錄；連續 7 天都成功才勾選 ROADMAP
+- [ ] 隔天看 Worker 的 Logs／Cron 事件有成功紀錄（ROADMAP 的保活驗收以 GitHub Actions 的紀錄為準，不用等 Worker）
 
 ```js
 // Cloudflare Worker：每天 2 次呼叫 Supabase healthcheck（唯讀）
@@ -745,7 +754,7 @@ async function ping(env) {
 
 - 不寫 `fetch` handler：Worker 網址被打開時不會觸發任何東西，避免被拿來亂打。
 - `counties` 不是 22 → seed 01 沒載入或資料庫異常。
-- 失敗告警（建議）：UptimeRobot 等監測服務（免費條款、能否帶 header 待確認）；GitHub Actions 排程只當備援。
+- 失敗告警：GitHub Actions 的 Keepalive 紅燈就是告警（GitHub 通常會寄信給排程的擁有者，通知設定在 GitHub → Settings → Notifications → Actions，寄給誰待確認）；UptimeRobot 等監測服務選用（免費條款、能否帶 header 待確認）。
 
 ### 9.6 Expo SDK 升級步驟
 
@@ -781,11 +790,11 @@ async function ping(env) {
 | Supabase 流量 | 每月 5 GB（另 5 GB cached，待確認） | 本機快取＋查詢上限＋節流 |
 | Supabase Auth | 50,000 MAU（待確認） | P1 足夠 |
 | Supabase Edge Functions | 每月 50 萬次、CPU 2 秒 | 只用在需要 secret 的操作 |
-| Supabase 其他 | 閒置約 7 天暫停；**沒有可下載備份、沒有 PITR**；每組織 2 個免費專案（待確認） | 保活 Worker（[§9.5](#95-保活cloudflare-worker)）；自建備份（[§9.3](#93-每日備份)） |
+| Supabase 其他 | 閒置約 7 天暫停；**沒有可下載備份、沒有 PITR**；每組織 2 個免費專案（待確認） | 保活排程（GitHub Actions；Worker 選用，[§9.5](#95-保活)）；自建備份（[§9.3](#93-每日備份)） |
 | EAS Build | 約每月 30 次、iOS 約 15 次（待確認） | 只在發給測試者時 build |
 | EAS Update | 免費方案每月更新的使用者人數與頻寬上限待確認 | P1 只推給創辦人自己的 Expo Go（[§2.4](#24-eas-update-推到-iphone-的-expo-go)）；只在預設分支 CI 通過後推送 |
 | Cloudflare Pages | 免費（每月 build 次數上限待確認） | Web 預覽、隱私權政策頁 |
-| Cloudflare Workers | 免費（每日請求上限、Cron 數量待確認） | 保活每天 2 次 |
+| Cloudflare Workers | 免費（每日請求上限、Cron 數量待確認） | 保活（選用）每天 2 次 |
 | Cloudflare R2 | 10 GB 內免費、egress 免費（待確認；是否需綁付款方式待確認） | 備份保留 35 天 |
 | GitHub Actions | 公開 repo 免費；**私有 repo 每月 2,000 分鐘**（待確認） | 改私有 repo 後注意 CI 分鐘數 |
 
@@ -848,7 +857,7 @@ async function ping(env) {
 
 ### Supabase 專案被暫停
 - **症狀**：App 出現「資料暫時無法更新，顯示上次儲存的資料」橫幅；所有請求失敗。
-- **處理**：Dashboard → 專案 → Restore（暫停後可還原的期限以官方為準）；檢查 Worker Cron 紀錄為什麼沒保活；連續發生就依 [§10.3](#103-升級觸發條件) 評估升級 Pro。
+- **處理**：Dashboard → 專案 → Restore（暫停後可還原的期限以官方為準）；看 GitHub Actions 的 Keepalive 紀錄（排程是不是被停用、最近幾次是不是紅燈）與 Worker Cron 紀錄（有設定的話）為什麼沒保活；連續發生就依 [§10.3](#103-升級觸發條件) 評估升級 Pro。
 - 首頁與縣市 SVG 地圖是打包資產，暫停期間照常顯示。
 
 ### 改了 `.env` 但 App 還是示意資料
