@@ -12,6 +12,7 @@ import { DistrictPage } from './pages/DistrictPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { FindPage } from './pages/FindPage';
 import { HomePage } from './pages/HomePage';
+import { ProfilePage } from './pages/ProfilePage';
 import { SearchPage } from './pages/SearchPage';
 import { VenuePage } from './pages/VenuePage';
 
@@ -24,6 +25,7 @@ interface Fixtures {
   find: FindPage;
   search: SearchPage;
   favorites: FavoritesPage;
+  profile: ProfilePage;
 }
 
 function describeConsole(msg: ConsoleMessage, page: Page): string {
@@ -64,6 +66,7 @@ export const test = base.extend<Fixtures>({
   find: async ({ page }, provide) => provide(new FindPage(page)),
   search: async ({ page }, provide) => provide(new SearchPage(page)),
   favorites: async ({ page }, provide) => provide(new FavoritesPage(page)),
+  profile: async ({ page }, provide) => provide(new ProfilePage(page)),
 });
 
 export { expect };

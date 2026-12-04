@@ -43,7 +43,11 @@ export interface FavoritesState {
   /** 加入或移除；回傳操作後是否為收藏（未就緒、已達上限時不動作，回傳目前狀態） */
   toggle: (venue: Omit<FavoriteVenue, 'addedAt'>) => boolean;
   remove: (id: string) => void;
-  clear: () => void;
+  /**
+   * 全部清除（「我的 → 清除收藏」）；等這次寫入結束後回傳是否成功。
+   * 未就緒或寫入失敗回傳 false，原因照舊放在 notice（呼叫的畫面自己顯示原因時要 dismissNotice）。
+   */
+  clear: () => Promise<boolean>;
   dismissNotice: () => void;
   /** 等待已排隊的寫入全部完成（測試、或需要確定已存檔時） */
   flush: () => Promise<void>;
@@ -176,12 +180,14 @@ export function createFavoritesStore(storage: FavoritesStorage, opts: FavoritesS
       },
 
       clear: () => {
-        if (!ensureReady()) return;
+        if (!ensureReady()) return Promise.resolve(false);
         const previous = get().items;
         set({ items: [] });
+        let ok = false;
         enqueue(async () => {
           try {
             await storage.clear();
+            ok = true;
           } catch {
             // 還原沒被清掉的：資料庫是一次 DELETE，失敗就是全部都還在
             const current = get().items;
@@ -192,6 +198,9 @@ export function createFavoritesStore(storage: FavoritesStorage, opts: FavoritesS
             set({ items: merged, notice: notice('save_failed') });
           }
         });
+        // 等的是「排到這次清除為止」的佇列（不會 reject）：之後才排進來的寫入不必等，也不會卡住畫面
+        const done = writes;
+        return done.then(() => ok);
       },
 
       dismissNotice: () => set({ notice: null }),

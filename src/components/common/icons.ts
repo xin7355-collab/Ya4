@@ -19,6 +19,8 @@ export { default as CalendarX } from 'lucide-react-native/icons/calendar-x';
 export { default as Check } from 'lucide-react-native/icons/check';
 export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
+// 展開／收起的列（「我的 → 清除快取」的確認區）
+export { default as ChevronUp } from 'lucide-react-native/icons/chevron-up';
 export { default as CircleAlert } from 'lucide-react-native/icons/circle-exclamation-point';
 export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
 export { default as CircleHelp } from 'lucide-react-native/icons/circle-question-mark';
@@ -63,6 +65,8 @@ export { default as MoonStar } from 'lucide-react-native/icons/moon-star';
 export { default as Navigation } from 'lucide-react-native/icons/navigation';
 export { default as Pencil } from 'lucide-react-native/icons/pencil';
 export { default as Plus } from 'lucide-react-native/icons/plus';
+// 「我的 → 清除快取」（清掉後重新從網路讀）
+export { default as RefreshCw } from 'lucide-react-native/icons/refresh-cw';
 export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as Scale } from 'lucide-react-native/icons/scale';
 export { default as Search } from 'lucide-react-native/icons/search';

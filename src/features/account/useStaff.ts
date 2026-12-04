@@ -19,9 +19,11 @@ import {
   startTotpEnrollment,
   verifyTotp,
 } from '@/services/auth/staffAuth';
+import { STAFF_QUERY_ROOT } from '@/services/query/queryClient';
 import { getSupabase, isSupabaseConfigured } from '@/services/supabase/client';
 
-export const STAFF_QUERY_KEY = ['staff'] as const;
+/** 管理員查詢的 queryKey 開頭；第一段放在 queryClient（「清除快取」不動這些查詢，公開頁面不必匯入這個檔案） */
+export const STAFF_QUERY_KEY = [STAFF_QUERY_ROOT] as const;
 const STEP_KEY = [...STAFF_QUERY_KEY, 'step'] as const;
 const ROLES_KEY = [...STAFF_QUERY_KEY, 'roles'] as const;
 

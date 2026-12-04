@@ -59,13 +59,13 @@ afterEach(() => {
 });
 
 describe('未就緒時不寫入', () => {
-  it('hydrate 前 toggle／remove／clear 都不動作，並回報「讀取中」', () => {
+  it('hydrate 前 toggle／remove／clear 都不動作，並回報「讀取中」；clear 回傳 false', async () => {
     const f = fakeStorage();
     const store = createFavoritesStore(f.storage);
     expect(store.getState().status).toBe('loading');
     expect(store.getState().toggle(venue('a'))).toBe(false);
     store.getState().remove('a');
-    store.getState().clear();
+    await expect(store.getState().clear()).resolves.toBe(false);
     expect(f.log).toEqual([]);
     expect(store.getState().notice?.message).toBe(FAVORITES_MESSAGES.not_ready);
   });
@@ -157,13 +157,48 @@ describe('寫入順序與還原', () => {
     ];
     const { f, store } = await ready(init);
     f.ctl.failNext = 1;
-    store.getState().clear();
-    await store.getState().flush();
+    await expect(store.getState().clear()).resolves.toBe(false);
     expect(ids(store)).toEqual(['b', 'a']);
-    store.getState().clear();
-    await store.getState().flush();
+    expect(store.getState().notice).toMatchObject({ kind: 'save_failed' });
+    expect(store.getState().notice?.venueId).toBeUndefined();
+    store.getState().dismissNotice();
+    await expect(store.getState().clear()).resolves.toBe(true);
     expect(ids(store)).toEqual([]);
     expect(f.rows.size).toBe(0);
+    expect(store.getState().notice).toBeNull();
+  });
+
+  it('clear 回傳時這次清除已經寫完；之後才排進來的寫入不必等（「我的 → 清除收藏」不會被卡住）', async () => {
+    const { f, store } = await ready([{ ...venue('a'), addedAt: '2026-11-01T00:00:00.000Z' }]);
+    // 下一次 put 卡住，直到測試放行
+    let releasePut: () => void = () => undefined;
+    const originalPut = f.storage.put.bind(f.storage);
+    f.storage.put = (item) =>
+      new Promise<void>((resolve, reject) => {
+        releasePut = () => {
+          originalPut(item).then(resolve, reject);
+        };
+      });
+
+    const cleared = store.getState().clear();
+    store.getState().toggle(venue('z'));
+    await expect(cleared).resolves.toBe(true);
+    expect(f.rows.has('a')).toBe(false);
+    expect(ids(store)).toEqual(['z']);
+
+    releasePut();
+    await store.getState().flush();
+    expect([...f.rows.keys()]).toEqual(['z']);
+  });
+
+  it('清除失敗時，清除之後才加入的收藏不會被還原蓋掉', async () => {
+    const { f, store } = await ready([{ ...venue('a'), addedAt: '2026-11-01T00:00:00.000Z' }]);
+    f.ctl.failNext = 1;
+    const cleared = store.getState().clear();
+    store.getState().toggle(venue('b'));
+    await expect(cleared).resolves.toBe(false);
+    await store.getState().flush();
+    expect(ids(store)).toEqual(['b', 'a']);
   });
 
   it('同一毫秒連續加入：加入時間仍嚴格遞增（重開後順序正確）', async () => {

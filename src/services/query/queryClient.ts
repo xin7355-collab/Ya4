@@ -14,7 +14,7 @@
  * - 逾時：supabase client 的 db.timeout（15 秒）逾時會被視為網路錯誤並重試（ADV-02，見 repositories/supabase.ts unwrap）
  */
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import { QueryClient, defaultShouldDehydrateQuery, type Query } from '@tanstack/react-query';
+import { QueryClient, defaultShouldDehydrateQuery, type Query, type QueryKey } from '@tanstack/react-query';
 import Constants from 'expo-constants';
 
 import { MAX_QUERY_RETRIES, MAX_RETRY_DELAY_MS, isRetryableError, retryDelayMs } from '@/lib/apiError';
@@ -35,6 +35,12 @@ export const PERSISTED_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'county-counts',
   'find-venues',
 ]);
+
+/**
+ * 管理員查詢的 queryKey 第一段（src/features/account/useStaff.ts 的 STAFF_QUERY_KEY 由它組成）。
+ * 放在這裡而不是 useStaff：公開的「我的」頁面要用，從 useStaff 匯入會把管理員登入程式打包進網頁版。
+ */
+export const STAFF_QUERY_ROOT = 'staff';
 
 /** 要持久化的查詢加上這組選項（gcTime ≥ maxAge，否則還沒存就被回收） */
 export const persistedQueryOptions = {
@@ -122,6 +128,30 @@ export function bindCacheToAuth(
     current = null;
     signedInUserId = null;
   };
+}
+
+/** 「清除快取」不動的查詢：管理員查詢（本來就不存進手機；重設會打斷正在進行的管理流程，例如匯入進度） */
+export function isKeptOnClearCache(queryKey: QueryKey): boolean {
+  return queryKey[0] === STAFF_QUERY_ROOT;
+}
+
+/**
+ * 「我的 → 清除快取」（APP_SPEC §4.9）：清掉這支手機上的場地資料副本，正在顯示的畫面重新從網路讀。
+ * - 一定要連記憶體一起清：persister 在每次快取變動時把「整個記憶體快取」寫回手機（節流 1 秒，寫的是最後一份快照），
+ *   只刪手機上的那份，下一次變動就把舊資料原樣寫回去（測試的對照組）。
+ * - 先重設記憶體、再刪手機上的那份：重設是同步的，從這一刻起產生的快照（包括已經在排隊的那一份）都不含舊資料；
+ *   重設也會取消還在讀的舊請求，舊結果不會晚一步放回來。
+ * - 不等重新讀取完成：沒有網路時會一直等（網頁版會暫停到連上網路），讀不到不算清除失敗，由各畫面顯示讀取失敗。
+ * - 收藏存在另一張表（favoritesStorage），不受影響（APP_SPEC §4.9 驗收：清除快取不會清掉收藏）。
+ * - 呼叫前要確定已經從手機讀出持久化快取（useIsRestoring() 為 false）：還在讀的時候清，讀完會把舊資料放回記憶體。
+ */
+export async function clearQueryCache(
+  client: Pick<QueryClient, 'resetQueries'>,
+  persister: { removeClient: () => unknown },
+  keep: (queryKey: QueryKey) => boolean = isKeptOnClearCache,
+): Promise<void> {
+  void client.resetQueries({ predicate: (q) => !keep(q.queryKey) }).catch(() => undefined);
+  await persister.removeClient();
 }
 
 export interface CreateQueryClientOptions {

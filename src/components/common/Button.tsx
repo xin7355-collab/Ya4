@@ -6,7 +6,8 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 
 import { AppText } from './AppText';
 
-type Variant = 'primary' | 'secondary' | 'outline';
+/** danger：不能復原的動作（例：清除收藏的確認）。紅字紅框、透明底，danger 對卡片底的對比在 contrast 測試裡 */
+type Variant = 'primary' | 'secondary' | 'outline' | 'danger';
 
 interface ButtonProps {
   label: string;
@@ -33,7 +34,13 @@ export function Button({
   const bg =
     variant === 'primary' ? colors.primary : variant === 'secondary' ? colors.secondary : 'transparent';
   const fg =
-    variant === 'primary' ? colors.onPrimary : variant === 'secondary' ? colors.onSecondary : colors.text;
+    variant === 'primary'
+      ? colors.onPrimary
+      : variant === 'secondary'
+        ? colors.onSecondary
+        : variant === 'danger'
+          ? colors.danger
+          : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -45,7 +52,7 @@ export function Button({
         styles.button,
         {
           backgroundColor: bg,
-          borderColor: variant === 'outline' ? colors.border : bg,
+          borderColor: variant === 'outline' ? colors.border : variant === 'danger' ? colors.danger : bg,
           opacity: disabled ? 0.5 : pressed ? 0.8 : 1,
         },
         style,

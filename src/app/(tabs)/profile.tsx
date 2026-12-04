@@ -1,5 +1,5 @@
 /**
- * 我的：資料模式、本機資料（匿名使用統計開關、重設統計 ID；ADR-0008）、關於/授權、免責聲明、版本；
+ * 我的：資料模式、本機資料（匿名使用統計開關、重設統計 ID（ADR-0008）、清除快取、清除收藏）、關於/授權、免責聲明、版本；
  * 最底部的小字「管理員登入」只在 iOS／Android 出現（StaffEntry，ADR-0003）；完成登入與兩步驟驗證的管理員
  * 會在「關於」多一列「管理模式」。
  */
@@ -18,7 +18,7 @@ import { Card } from '@/components/common/Card';
 import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
-import { AnalyticsSettingsCard } from '@/components/profile/AnalyticsSettingsCard';
+import { LocalDataCard } from '@/components/profile/LocalDataCard';
 import { DISCLAIMER_FULL } from '@/constants/attribution';
 import { Spacing } from '@/constants/theme';
 import { useUserRole } from '@/features/account/useUserRole';
@@ -49,7 +49,7 @@ export default function ProfileScreen() {
         />
       </Card>
 
-      <AnalyticsSettingsCard />
+      <LocalDataCard />
 
       <Card>
         <SectionHeader title="關於" />

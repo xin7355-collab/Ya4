@@ -1,8 +1,11 @@
 /**
  * 清單列（觸控高度 ≥ 56pt）：標題、副標、右側數字或箭頭。
+ * 箭頭：換頁的列用向右；在下方展開內容的列（傳 expanded）用向下／向上，不會讓人以為會換到另一頁。
  */
 import {
+  ChevronDown,
   ChevronRight,
+  ChevronUp,
   type LucideIcon,
 } from '@/components/common/icons';
 import type { ReactNode } from 'react';
@@ -27,6 +30,10 @@ interface ListRowProps {
   subtitleLines?: number;
   /** 副標下方（例：收藏清單的「已歇業」徽章）；放在文字欄裡，窄螢幕時不跟標題搶寬度 */
   footer?: ReactNode;
+  /** 暫時不能按（例：沒有收藏可以清除）：仍念成按鈕並說「已停用」，標題與圖示變灰、不顯示箭頭 */
+  disabled?: boolean;
+  /** 按了會在下方展開內容（例：清除前的確認區）：螢幕閱讀器念出「已展開／已收合」；箭頭改成向下／向上（不是換頁） */
+  expanded?: boolean;
 }
 
 export function ListRow({
@@ -41,22 +48,29 @@ export function ListRow({
   accessibilityHint,
   subtitleLines = 2,
   footer,
+  disabled,
+  expanded,
 }: ListRowProps) {
   const { colors } = useAppTheme();
+  const inactive = Boolean(onPress && disabled);
+  const Chevron = expanded === undefined ? ChevronRight : expanded ? ChevronUp : ChevronDown;
   return (
     <Pressable
       accessibilityRole={onPress ? 'button' : undefined}
+      // 用 aria-expanded 而不是 accessibilityState：react-native-web 0.21 只認 aria-*（網頁才會有 aria-expanded），
+      // iOS／Android 的 Pressable 也會把它併進 accessibilityState。「已停用」由下面的 disabled 帶出（兩邊都會念）
+      aria-expanded={onPress ? expanded : undefined}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       onPress={onPress}
-      disabled={!onPress}
+      disabled={!onPress || inactive}
       style={({ pressed }) => [
         styles.row,
         { borderBottomColor: colors.border, backgroundColor: pressed ? colors.surfaceMuted : 'transparent' },
       ]}>
-      {Icon ? <Icon size={22} color={iconColor ?? colors.text} /> : null}
+      {Icon ? <Icon size={22} color={inactive ? colors.textSecondary : (iconColor ?? colors.text)} /> : null}
       <View style={styles.texts}>
-        <AppText variant="bodyStrong" color={dimmed ? 'textSecondary' : 'text'} numberOfLines={2}>
+        <AppText variant="bodyStrong" color={dimmed || inactive ? 'textSecondary' : 'text'} numberOfLines={2}>
           {title}
         </AppText>
         {subtitle ? (
@@ -67,7 +81,7 @@ export function ListRow({
         {footer}
       </View>
       {right}
-      {onPress ? <ChevronRight size={20} color={colors.textSecondary} /> : null}
+      {onPress && !inactive ? <Chevron size={20} color={colors.textSecondary} /> : null}
     </Pressable>
   );
 }

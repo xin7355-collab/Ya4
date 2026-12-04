@@ -1,10 +1,33 @@
 /**
  * 網頁版收藏的 localStorage 操作（ADR-0009；與 src/services/storage/favoritesCore.ts 的 WEB_FAVORITES_KEY 相同）。
- * 用來模擬「讀取失敗」（內容損毀）與「寫入失敗」（setItem 丟錯，例如容量已滿）。
+ * 用來模擬「讀取失敗」（內容損毀）與「寫入失敗」（setItem 丟錯，例如容量已滿）；也可以讀出查詢快取（清除快取的測試）。
  */
 import type { Page } from '@playwright/test';
 
 export const WEB_FAVORITES_KEY = 'vendorlife.favorites.v2';
+/** 持久化的查詢快取（src/services/query/queryClient.ts 的 queryPersister key；網頁版存在 localStorage） */
+export const WEB_QUERY_CACHE_KEY = 'vendorlife.query-cache.v2';
+
+/** 讀出手機（網頁版：localStorage）上的查詢快取原文；沒有就回傳空字串 */
+export async function readQueryCache(page: Page): Promise<string> {
+  return page.evaluate((key) => window.localStorage.getItem(key) ?? '', WEB_QUERY_CACHE_KEY);
+}
+
+/**
+ * 手機上那份查詢快取是什麼時候拍的（persister 每份快照的 timestamp，瀏覽器時間）；沒有或讀不懂回傳 0。
+ * 用來確定「某個動作之後，快取真的又寫過一次」，不必猜要等幾秒。
+ */
+export async function queryCacheTimestamp(page: Page): Promise<number> {
+  return page.evaluate((key) => {
+    try {
+      const raw = window.localStorage.getItem(key);
+      const ts = raw ? (JSON.parse(raw) as { timestamp?: unknown }).timestamp : 0;
+      return typeof ts === 'number' ? ts : 0;
+    } catch {
+      return 0;
+    }
+  }, WEB_QUERY_CACHE_KEY);
+}
 
 /** 每次載入頁面前把收藏內容弄壞（JSON 解析失敗 → store 的 status 變成 error） */
 export async function corruptFavoritesOnLoad(page: Page) {

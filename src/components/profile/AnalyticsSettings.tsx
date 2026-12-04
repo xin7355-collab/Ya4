@@ -1,5 +1,5 @@
 /**
- * 「我的 → 本機資料」（ADR-0008 §4）：
+ * 「我的 → 本機資料」的匿名使用統計（ADR-0008 §4；卡片與清除快取、清除收藏在 LocalDataCard）：
  * - 「分享匿名使用統計」開關：預設開；關閉後立刻停止送出並清空待送資料（記在這支手機）。
  * - 「重設統計 ID」：換一個新的匿名編號，之後的統計和之前的連不起來。網頁版 Alert 不會顯示（react-native-web
  *   的 Alert 是空的），所以不跳確認視窗；重設不會刪掉任何使用者資料，按了直接生效並在下方說明結果。
@@ -9,16 +9,14 @@ import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
-import { Card } from '@/components/common/Card';
 import { RotateCcw } from '@/components/common/icons';
 import { ListRow } from '@/components/common/ListRow';
-import { SectionHeader } from '@/components/common/SectionHeader';
 import { MIN_TOUCH, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useAnalyticsSettings } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
 
-export function AnalyticsSettingsCard() {
+export function AnalyticsSettings() {
   const { colors } = useAppTheme();
   const { enabled, sending, setEnabled, resetId } = useAnalyticsSettings();
   const [status, setStatus] = useState<string | null>(null);
@@ -42,8 +40,7 @@ export function AnalyticsSettingsCard() {
       : '開發版不會送出統計。';
 
   return (
-    <Card>
-      <SectionHeader title="本機資料" />
+    <>
       <View style={styles.row}>
         <View style={styles.flex}>
           <AppText variant="bodyStrong">分享匿名使用統計</AppText>
@@ -77,7 +74,7 @@ export function AnalyticsSettingsCard() {
           {status}
         </AppText>
       ) : null}
-    </Card>
+    </>
   );
 }
 
