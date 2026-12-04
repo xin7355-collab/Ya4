@@ -790,6 +790,9 @@ begin
   v := vltest.a46_step('只改錯字', format($q$select public.admin_fix_venue_typo(%L, %s, %L)$q$,
     v2, (select version from public.venues where id = v2),
     '{"name":"稽核測試市場二","address":"臺中市東區稽核路2號","manager_org":"稽核測試管理委員會（改）"}'));
+  -- 別名與簡介（不算重新確認）
+  v := vltest.a46_step('別名與簡介', format($q$select public.admin_update_venue_about(%L, %s, %L, %L)$q$,
+    v2, (select version from public.venues where id = v2), '{稽核別名甲,稽核別名乙}', '稽核測試簡介'));
 
   -- 改回草稿／發佈、暫停營業／恢復營業
   v := vltest.a46_step('改回草稿', format($q$select public.admin_set_venue_status(%L, %s, 'draft')$q$,
