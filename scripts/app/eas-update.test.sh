@@ -2,6 +2,8 @@
 # eas-update.sh 的離線自我測試：推送分支（正式版 preview／示意資料版 preview-demo）與
 # 「示意資料版一定不能帶 Supabase 公開值」的閘門（ADR-0013 補充）。
 # 用假的 npx（代替 eas-cli）與 curl（代替 Expo 的 QR 服務）放在 PATH 最前面：不連網、不需要 EXPO_TOKEN。
+# 在暫存的 git 倉庫裡跑（app.json 從 repo 複製）：腳本拿最新 commit 的標題當版本說明，直接在 repo 跑的話，
+# 結果會跟著當下的 commit 標題變——2026-12-04 標題含「示意資料版」就讓正式版的檢查誤判失敗。
 # 執行：bash scripts/app/eas-update.test.sh（CI 也會跑）
 set -uo pipefail
 
@@ -24,6 +26,14 @@ printf '%s' 'exp://u.expo.dev/update/11111111-2222-3333-4444-555555555555'
 FAKE
 chmod +x "$tmp/bin/npx" "$tmp/bin/curl"
 
+# 固定的 commit 標題：故意含「示意資料版」，證明正式版的檢查看的是示意資料版專屬的說明句，不會被標題騙
+SUBJECT='測試提交：示意資料版的說明文字'
+mkdir -p "$tmp/work"
+cp "$root/app.json" "$tmp/work/app.json"
+git -C "$tmp/work" -c init.defaultBranch=main init -q
+git -C "$tmp/work" -c user.name=test -c user.email=test@example.invalid -c commit.gpgsign=false \
+  commit -q --allow-empty -m "$SUBJECT"
+
 passed=0
 failed=0
 check() {
@@ -38,18 +48,17 @@ check() {
   fi
 }
 
-run() { # run [NAME=value …] → 結束碼存在 $code；呼叫端給的環境變數之外，Supabase 與分支一律先清掉
+run() { # run [NAME=value …] → 結束碼存在 $code；呼叫端給的環境變數之外，Supabase 與分支一律先清掉；在暫存倉庫裡跑
   : >"$tmp/args"
   : >"$tmp/summary"
-  (cd "$root" && env -u EXPO_PUBLIC_SUPABASE_URL -u EXPO_PUBLIC_SUPABASE_ANON_KEY -u EAS_BRANCH \
+  (cd "$tmp/work" && env -u EXPO_PUBLIC_SUPABASE_URL -u EXPO_PUBLIC_SUPABASE_ANON_KEY -u EAS_BRANCH \
     PATH="$tmp/bin:$PATH" FAKE_ARGS="$tmp/args" GITHUB_STEP_SUMMARY="$tmp/summary" "$@" \
     bash "$here/eas-update.sh") >"$tmp/out" 2>"$tmp/err"
   code=$?
 }
 arg_after() { awk -v k="$1" 'prev == k { print; found = 1; exit } { prev = $0 } END { if (!found) exit 1 }' "$tmp/args"; }
 branch_is() { [ "$(arg_after --branch)" = "$1" ]; }
-message_starts() { arg_after --message | grep -q "^$1"; }
-message_not_starts() { ! arg_after --message | grep -q "^$1"; }
+message_is() { [ "$(arg_after --message)" = "$1" ]; }
 summary_has() { grep -qF -- "$1" "$tmp/summary"; }
 summary_line() { grep -qxF -- "$1" "$tmp/summary"; }
 summary_lacks() { ! grep -qF -- "$1" "$tmp/summary"; }
@@ -62,10 +71,11 @@ KEY='EXPO_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_AbCdEf123_xyz'
 run "$URL" "$KEY"
 check "正式版（沒指定分支）：成功" [ "$code" -eq 0 ]
 check "正式版：推到 preview 分支" branch_is preview
-check "正式版：版本說明不加【示意資料】" message_not_starts '【示意資料】'
+check "正式版：版本說明就是 commit 標題（不加【示意資料】）" message_is "$SUBJECT"
 check "正式版：摘要寫正式資料" summary_line '- 資料：正式資料（連線雲端資料庫）'
 check "正式版：摘要寫推送分支 preview" summary_line '- 推送分支：preview'
-check "正式版：摘要不出現示意資料版的說明" summary_lacks '示意資料版'
+check "正式版：摘要寫版本說明" summary_line "- 版本說明：$SUBJECT"
+check "正式版：摘要不出現示意資料版的說明（commit 標題含「示意資料版」也一樣）" summary_lacks '這是**示意資料版**'
 check "正式版：摘要有 Expo Go 連結" summary_has 'exp://u.expo.dev/update/11111111-2222-3333-4444-555555555555'
 
 run EAS_BRANCH=preview "$URL" "$KEY"
@@ -74,7 +84,7 @@ check "明確指定 preview：一樣推到 preview" branch_is preview
 run EAS_BRANCH=preview-demo
 check "示意資料版：成功" [ "$code" -eq 0 ]
 check "示意資料版：推到 preview-demo 分支（不蓋掉正式版）" branch_is preview-demo
-check "示意資料版：版本說明開頭是【示意資料】" message_starts '【示意資料】'
+check "示意資料版：版本說明是【示意資料】＋commit 標題" message_is "【示意資料】$SUBJECT"
 check "示意資料版：摘要寫資料是示意資料" summary_line '- 資料：示意資料'
 check "示意資料版：摘要寫推送分支 preview-demo" summary_line '- 推送分支：preview-demo'
 check "示意資料版：摘要說明這是驗收用的假資料版" summary_has '這是**示意資料版**'

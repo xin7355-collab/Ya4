@@ -69,7 +69,7 @@
 - **為什麼**：iPhone 版連正式資料，但正式資料還沒有場地（ROADMAP「真實場地資料 0／150」），場地頁、攤位費、收藏、大字體、VoiceOver 這些實機驗收項目在 iPhone 上沒東西可驗。網頁預覽雖然有示意資料，但不是原生 App：拿不到系統字級、沒有 VoiceOver 的原生念法、Apple 地圖、觸覺回饋、手機裡的 SQLite。
 - **做法**：`App Preview (Expo Go)` 手動執行時多一個「資料」選項。選「示意資料」就不帶 Supabase 公開值（App 自動用內建的示意場地：每一頁上方有「目前顯示示意資料」、「我的 → 資料模式」寫示意資料、沒有「管理員登入」），推到 EAS 的 `preview-demo` 分支、版本說明開頭加【示意資料】，得到另一個 Expo Go 連結。CI 通過後的自動推送永遠是正式資料。
 - **兩個版本不混在一起**：同一個 Expo Go 專案在手機上共用儲存空間，所以本機資料庫依資料模式分兩個檔（正式版維持原本的 `vendorlife-kv.db`，示意資料版 `vendorlife-kv-demo.db`；`src/services/storage/kvCore.ts` 的 `kvDatabaseName`，Jest 檢查正式版檔名沒變——改名等於把收藏丟掉）。示意場地的收藏不會跑進正式版（正式資料查不到會全部標「已下架」），示意資料的快取也不會在正式版離線時被當成真的場地。示意資料版沒有資料庫可送，不送使用統計。
-- **閘門**：[`eas-update.sh`](../../scripts/app/eas-update.sh) 推 `preview-demo` 時只要帶了 Supabase 網址或公開金鑰就停止推送；離線自我測試 [`eas-update.test.sh`](../../scripts/app/eas-update.test.sh)（24 項，CI 每次跑；刻意改壞 6 種全部抓到）。正式版與示意資料版分開排隊：推示意資料版不會把正在推送的正式版取消掉。
+- **閘門**：[`eas-update.sh`](../../scripts/app/eas-update.sh) 推 `preview-demo` 時只要帶了 Supabase 網址或公開金鑰就停止推送；離線自我測試 [`eas-update.test.sh`](../../scripts/app/eas-update.test.sh)（25 項，CI 每次跑；刻意改壞 8 種全部抓到；在暫存的 git 倉庫裡用固定的 commit 標題跑，結果不會跟著當下的 commit 標題變——第一版直接在 repo 跑，commit 標題含「示意資料版」時正式版的檢查誤判失敗，2026-12-04 修正）。正式版與示意資料版分開排隊：推示意資料版不會把正在推送的正式版取消掉。
 - **限制**：EAS 網站上若設了 `EXPO_PUBLIC_SUPABASE_*` 環境變數，`--environment preview` 會把它們帶進示意資料版的打包，腳本看不到。本專案的公開值只放 GitHub Secrets，EAS 網站上不要設；打開示意資料版時先看每一頁上方有沒有「目前顯示示意資料」。
 - 驗收：
   - [ ] GitHub 上跑一次「示意資料」推送：紀錄裡沒有金鑰，摘要寫「資料：示意資料」「推送分支：preview-demo」。
