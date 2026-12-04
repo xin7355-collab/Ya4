@@ -791,6 +791,12 @@ begin
   v := vltest.a46_step('刪除建錯的招商', format($q$select public.admin_delete_fact('recruitment', %L, %s, '建到別的場地')$q$,
     rc, (select version from public.recruitments where id = rc)));
 
+  -- 休市：新增（官方公告，建來源）、取消（整列刪除；稽核要記下整列舊內容才還原得出來）
+  v := vltest.a46_step('新增休市', format(
+    $q$select public.admin_add_closure(%L, %L, 'official_notice', 'https://www.taichung.gov.tw/notice/46h')$q$,
+    v2, jsonb_build_object('first_day', t + 30, 'last_day', t + 32, 'reason', 'lunar_new_year', 'note', '除夕到初二休市')));
+  v := vltest.a46_step('取消休市', format($q$select public.admin_delete_closure(%L)$q$, (v ->> 'id')::uuid));
+
   -- 修改基本資料（查證後修改）、只改錯字
   v := vltest.a46_step('修改基本資料', format($q$select public.admin_update_venue(%L, %s, %L, 'phone')$q$,
     v2, (select version from public.venues where id = v2),
