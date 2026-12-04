@@ -122,6 +122,7 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     managerOrg: v.managerOrg,
     websiteUrl: v.websiteUrl,
     socialUrl: v.socialUrl,
+    contactPhone: v.contactPhone ?? null,
     locationMethod: v.locationMethod,
     source: DEMO_SOURCE,
     sessions: v.sessions,

@@ -934,6 +934,7 @@ const UPDATE_VENUE: UpdateVenueRequest = {
     legal_basis: 'public_market',
     address: null,
     manager_org: '第五市場自治會',
+    contact_phone: '04-2222-3333 轉 123',
     website_url: null,
     social_url: 'https://www.facebook.com/market5',
   },
@@ -950,6 +951,7 @@ const UPDATED_VENUE = {
   legal_basis: 'public_market',
   address: null,
   manager_org: '第五市場自治會',
+  contact_phone: '04-2222-3333 轉 123',
   website_url: null,
   social_url: 'https://www.facebook.com/market5',
   status: 'draft',
@@ -961,7 +963,7 @@ const UPDATED_VENUE = {
 };
 
 describe('updateVenue（修改基本資料）', () => {
-  it('送出場地 id、打開時的版本號、七個欄位（沒有的送 null）、確認方式與公告網址；不帶取消訊號', async () => {
+  it('送出場地 id、打開時的版本號、八個欄位（沒有的送 null）、確認方式與公告網址；不帶取消訊號', async () => {
     mockFake.res = { data: UPDATED_VENUE, error: null, status: 200 };
     const r = await updateVenue(UPDATE_VENUE);
     expect(mockFake.calls).toEqual([
@@ -977,7 +979,13 @@ describe('updateVenue（修改基本資料）', () => {
         signal: false,
       },
     ]);
-    expect(r).toMatchObject({ version: 7, status: 'draft', verificationLevel: 'official_confirmed', address: null });
+    expect(r).toMatchObject({
+      version: 7,
+      status: 'draft',
+      verificationLevel: 'official_confirmed',
+      address: null,
+      contactPhone: '04-2222-3333 轉 123',
+    });
   });
 
   it('不是官方公告：公告網址明確送 null（參數組合固定，PostgREST 才找得到函式）', async () => {
@@ -1021,6 +1029,13 @@ describe('updateVenue（修改基本資料）', () => {
 
   it('回傳格式不對 → UpdatedVenueFormatError', async () => {
     mockFake.res = { data: { ...UPDATED_VENUE, version: null }, error: null, status: 200 };
+    expect(await caught(updateVenue(UPDATE_VENUE))).toBeInstanceOf(UpdatedVenueFormatError);
+  });
+
+  it('回傳沒有 contact_phone（還沒套用 20261204000003 的資料庫）→ UpdatedVenueFormatError，不假裝沒有電話', async () => {
+    const old: Record<string, unknown> = { ...UPDATED_VENUE };
+    delete old.contact_phone;
+    mockFake.res = { data: old, error: null, status: 200 };
     expect(await caught(updateVenue(UPDATE_VENUE))).toBeInstanceOf(UpdatedVenueFormatError);
   });
 });
@@ -1511,6 +1526,7 @@ describe('CSV 匯出（fetchExportPage）', () => {
     legal_basis: 'public_market',
     address: null,
     manager_org: null,
+    contact_phone: null,
     lng: 120.69786,
     lat: 24.13716,
     aliases: [],

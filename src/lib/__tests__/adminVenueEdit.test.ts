@@ -30,6 +30,7 @@ import {
   type EditableVenue,
   type UpdatedVenue,
 } from '@/lib/adminVenueEdit';
+import { CONTACT_PHONE_MESSAGES } from '@/lib/contactPhone';
 
 // 用 fromCodePoint 寫：原始碼裡不放看不見的字元（隱形字元檢查會擋）
 const FULL_WIDTH_SPACE = String.fromCodePoint(0x3000);
@@ -47,6 +48,7 @@ const venue = (patch: Partial<EditableVenue> = {}): EditableVenue => ({
   legalBasis: 'public_market',
   address: '臺中市西區民權路 1 號',
   managerOrg: '第五市場自治會',
+  contactPhone: null,
   websiteUrl: 'https://www.taichung.gov.tw/market5',
   socialUrl: null,
   ...patch,
@@ -72,13 +74,14 @@ function requestOf(original: EditableVenue, form: EditVenueForm) {
 }
 
 describe('venueToEditForm', () => {
-  it('帶入七個欄位（沒有的是空字串）；確認方式每次重選、不沿用', () => {
+  it('帶入八個欄位（沒有的是空字串）；確認方式每次重選、不沿用', () => {
     expect(venueToEditForm(venue())).toEqual({
       name: '臺中第五市場',
       venueKind: 'public_market',
       legalBasis: 'public_market',
       address: '臺中市西區民權路 1 號',
       managerOrg: '第五市場自治會',
+      contactPhone: '',
       websiteUrl: 'https://www.taichung.gov.tw/market5',
       socialUrl: '',
       method: null,
@@ -98,7 +101,7 @@ describe('venueToEditForm', () => {
 });
 
 describe('validateEditVenue：通過', () => {
-  it('只改名稱：七個欄位整份送，沒有的送 null；版本號與場地 id 用打開時的；不是官方公告不送網址', () => {
+  it('只改名稱：八個欄位整份送，沒有的送 null；版本號與場地 id 用打開時的；不是官方公告不送網址', () => {
     expect(requestOf(venue(), edited(venue(), { name: '  第五市場（西區）  ' }))).toEqual({
       venueId: VID,
       version: 7,
@@ -108,6 +111,7 @@ describe('validateEditVenue：通過', () => {
         legal_basis: 'public_market',
         address: '臺中市西區民權路 1 號',
         manager_org: '第五市場自治會',
+        contact_phone: null,
         website_url: 'https://www.taichung.gov.tw/market5',
         social_url: null,
       },
@@ -121,7 +125,7 @@ describe('validateEditVenue：通過', () => {
     expect(req.venue.address).toBeNull();
     expect(req.venue.website_url).toBeNull();
     expect(Object.keys(req.venue).sort()).toEqual(
-      ['address', 'legal_basis', 'manager_org', 'name', 'social_url', 'venue_kind', 'website_url'],
+      ['address', 'contact_phone', 'legal_basis', 'manager_org', 'name', 'social_url', 'venue_kind', 'website_url'],
     );
   });
 
@@ -305,6 +309,7 @@ const updatedRow = {
   legal_basis: 'public_market',
   address: '臺中市西區民權路 1 號',
   manager_org: null,
+  contact_phone: null,
   website_url: 'https://www.taichung.gov.tw/market5',
   social_url: null,
   status: 'published',
@@ -326,6 +331,7 @@ describe('parseUpdatedVenue', () => {
       legalBasis: 'public_market',
       address: '臺中市西區民權路 1 號',
       managerOrg: null,
+      contactPhone: null,
       websiteUrl: 'https://www.taichung.gov.tw/market5',
       socialUrl: null,
       status: 'published',
@@ -345,6 +351,8 @@ describe('parseUpdatedVenue', () => {
     ['不認得的合法性', { ...updatedRow, legal_basis: 'maybe' }],
     ['少了地址這個鍵', (({ address: _a, ...rest }) => rest)(updatedRow)],
     ['社群專頁是數字', { ...updatedRow, social_url: 3 }],
+    ['少了電話這個鍵（還沒套用 20261204000003 的資料庫）', (({ contact_phone: _p, ...rest }) => rest)(updatedRow)],
+    ['電話是數字', { ...updatedRow, contact_phone: 422223333 }],
     ['不認得的狀態', { ...updatedRow, status: 'hidden' }],
     ['不認得的可信度', { ...updatedRow, verification_level: 'gold' }],
     ['沒有確認時間', { ...updatedRow, verified_at: '' }],
@@ -626,14 +634,14 @@ describe('typoConflicts／typoRevertPatch／typoConflictMessage', () => {
 describe('typoEditableFields／typoModeNote', () => {
   it('地址、管理單位原本有才顯示；說明寫出不能新增或清空', () => {
     expect(typoEditableFields(venue())).toEqual({ address: true, managerOrg: true });
-    expect(typoModeNote(venue())).toBe('只能改字，不能新增或清空；類型、合法性、網址要改，請改選「查證後修改」。');
+    expect(typoModeNote(venue())).toBe('只能改字，不能新增或清空；類型、合法性、電話、網址要改，請改選「查證後修改」。');
   });
 
   it('原本沒有（含只有空白）的不顯示；說明寫出要補上請改選查證後修改', () => {
     const o = venue({ address: null, managerOrg: FULL_WIDTH_SPACE });
     expect(typoEditableFields(o)).toEqual({ address: false, managerOrg: false });
     expect(typoModeNote(o)).toBe(
-      '只能改字，不能新增或清空；類型、合法性、網址要改，請改選「查證後修改」。原本沒有地址、管理單位，要補上也請改選「查證後修改」。',
+      '只能改字，不能新增或清空；類型、合法性、電話、網址要改，請改選「查證後修改」。原本沒有地址、管理單位，要補上也請改選「查證後修改」。',
     );
     expect(typoModeNote(venue({ managerOrg: null }))).toMatch(/。原本沒有管理單位，要補上/);
   });
@@ -723,5 +731,100 @@ describe('updatedVenueTrustLine', () => {
     expect(updatedVenueTrustLine({ verificationLevel: 'unverified', verifiedAt: null }, 'typo', NOW)).toBe(
       '不算重新確認：來源、可信度與確認時間都維持原本的（尚未確認）',
     );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 電話（migration 20261204000003；ADR-0014 補充十六）
+// ---------------------------------------------------------------------------
+
+describe('電話：查證後修改', () => {
+  const withPhone = venue({ contactPhone: '04-2222-3333' });
+
+  it('帶進表單的是存著的電話；打開就送出原本的統一寫法（伺服器比對後不算改）', () => {
+    expect(venueToEditForm(withPhone).contactPhone).toBe('04-2222-3333');
+    const req = requestOf(withPhone, edited(withPhone, { name: '第五市場（西區）' }));
+    expect(req.venue.contact_phone).toBe('04-2222-3333');
+  });
+
+  it('新填的電話送統一寫法：# 分機、全形數字、括號都整理好', () => {
+    const req = requestOf(venue(), edited(venue(), { contactPhone: '（０４）2222-3333#123' }));
+    expect(req.venue.contact_phone).toBe('04-2222-3333 轉 123');
+  });
+
+  it('只改電話也算有改；清空電話送 null', () => {
+    expect(requestOf(withPhone, edited(withPhone, { contactPhone: '04-2222-4444' })).venue.contact_phone).toBe(
+      '04-2222-4444',
+    );
+    expect(requestOf(withPhone, edited(withPhone, { contactPhone: '  ' })).venue.contact_phone).toBeNull();
+  });
+
+  it('同一支電話只換寫法不算改：其他都沒動 → 內容和原本一樣', () => {
+    expect(errorsOf(withPhone, edited(withPhone, { contactPhone: '0422223333' }))).toEqual({
+      content: '內容和原本一樣，沒有要改的地方。資料都還正確的話，請回場地管理頁按「確認資料仍正確」。',
+    });
+  });
+
+  it('看不懂的電話標在電話格子上（訊息與伺服器相同）；原本沒有電話時不另外說「內容一樣」', () => {
+    expect(errorsOf(venue(), edited(venue(), { contactPhone: '04-2222-3333（管理室）' }))).toEqual({
+      contactPhone: CONTACT_PHONE_MESSAGES.format,
+    });
+    expect(errorsOf(venue(), edited(venue(), { contactPhone: '04-2222-3333、04-2222-4444' }))).toEqual({
+      contactPhone: CONTACT_PHONE_MESSAGES.multiple,
+    });
+  });
+
+  it('看不懂的舊電話（20261204000003 之前存的）：改別的欄位也要先把電話改好或清空（伺服器會擋）', () => {
+    const legacy = venue({ contactPhone: '請洽管理室' });
+    expect(venueToEditForm(legacy).contactPhone).toBe('請洽管理室');
+    expect(errorsOf(legacy, edited(legacy, { name: '第五市場（西區）' })).contactPhone).toBe(CONTACT_PHONE_MESSAGES.format);
+    const cleared = requestOf(legacy, edited(legacy, { contactPhone: '' }));
+    expect(cleared.venue.contact_phone).toBeNull();
+  });
+
+  it('手機號碼可以存（不擋；表單上另外提醒要是單位公開的電話）', () => {
+    expect(requestOf(venue(), edited(venue(), { contactPhone: '0912345678' })).venue.contact_phone).toBe('0912-345-678');
+  });
+});
+
+describe('電話：改了哪些、只改錯字', () => {
+  it('changedVenueFields：電話比是不是同一支（寫法不同不算改），依表單順序排在管理單位之後', () => {
+    const before = venue({ contactPhone: '04-2222-3333' });
+    expect(changedVenueFields(before, { ...before, contactPhone: '(04)22223333' })).toEqual([]);
+    expect(changedVenueFields(before, { ...before, contactPhone: null, managerOrg: '自治會', socialUrl: 'https://x.tw' })).toEqual(
+      ['managerOrg', 'contactPhone', 'socialUrl'],
+    );
+    expect(changedVenueFields(venue({ contactPhone: ' 請洽管理室 ' }), venue({ contactPhone: '請洽管理室' }))).toEqual([]);
+  });
+
+  it('成功畫面列出「改了：電話」', () => {
+    const after = { ...parseUpdatedVenue(updatedRow), managerOrg: '第五市場自治會', name: '臺中第五市場', contactPhone: '04-2222-3333' };
+    expect(updatedVenueOutcomeLines(venue(), after)[0]).toBe('改了：電話。');
+  });
+
+  it('只改錯字不能改電話：改過就列出來；只換寫法不算；改回原本的會換回原本的電話', () => {
+    const o = venue({ contactPhone: '04-2222-3333' });
+    expect(typoConflicts(o, typoForm(o, { contactPhone: '0422223333' }))).toEqual([]);
+    const form = typoForm(o, { name: '臺中第五市場（西）', contactPhone: '04-2222-4444', websiteUrl: '' });
+    expect(typoConflicts(o, form)).toEqual(['contactPhone', 'websiteUrl']);
+    expect(typoErrorsOf(o, form)).toEqual({ mode: conflictText('電話、官方網站') });
+    const patch = typoRevertPatch(o, typoConflicts(o, form));
+    expect(patch).toEqual({ contactPhone: '04-2222-3333', websiteUrl: 'https://www.taichung.gov.tw/market5' });
+    expect(typoRequestOf(o, { ...form, ...patch }).venue).toEqual({
+      name: '臺中第五市場（西）',
+      address: '臺中市西區民權路 1 號',
+      manager_org: '第五市場自治會',
+    });
+  });
+
+  it('看不懂的舊電話沒動過：只改錯字照樣可以存（不送電話，伺服器也不改）', () => {
+    const legacy = venue({ contactPhone: '請洽管理室' });
+    expect(typoConflicts(legacy, typoForm(legacy, { name: '臺中第五市場（西）' }))).toEqual([]);
+    expect(typoRequestOf(legacy, typoForm(legacy, { name: '臺中第五市場（西）' })).venue).not.toHaveProperty('contact_phone');
+  });
+
+  it('只改錯字的回傳也要有電話（App 用同一個解析讀兩支 RPC 的結果）', () => {
+    expect(parseFixedVenueTypo({ ...updatedRow, contact_phone: '04-2222-3333 轉 123' }).contactPhone).toBe('04-2222-3333 轉 123');
+    expect(() => parseFixedVenueTypo((({ contact_phone: _p, ...rest }) => rest)(updatedRow))).toThrow(UpdatedVenueFormatError);
   });
 });

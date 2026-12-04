@@ -5,11 +5,14 @@
  * 讓創辦人當場看到哪一欄要改；伺服器仍會再檢查一次（App 的檢查只是方便，不是安全邊界）。
  * - 名稱 1–100 字、地址 ≤ 200 字、管理單位 ≤ 100 字：字數用 Unicode 字元算（與 Postgres char_length 相同；
  *   JS 的 length 會把 emoji 算成 2）
+ * - 電話選填：管理或主辦單位的一支電話，規則與伺服器 private.parse_contact_phone 相同（src/lib/contactPhone.ts；
+ *   migration 20261204000003），送出統一寫法
  * - 位置必填，且在臺灣範圍內；定位方式只有地圖選點（pin）與手機定位（gps）
  * - 確認方式必選（電話／現場／官方公告），官方公告要附 https:// 網址（不收帳號密碼、空白、控制字元）
  * - 合法性「未查證」只能存草稿（CLAUDE.md §8：只收錄有管理或主辦單位的地點，發佈前要查證）
  * - 可信度、驗證時間、來源、示意旗標不在表單裡：由伺服器依確認方式決定
  */
+import { parseContactPhone } from '@/lib/contactPhone';
 import { isInTaiwanBounds } from '@/lib/geo';
 import { roundVenueCoord, type LngLat } from '@/lib/coordsInput';
 import type { LegalBasis, VenueKind } from '@/types/domain';
@@ -24,6 +27,7 @@ export interface NewVenueForm {
   legalBasis: LegalBasis;
   address: string;
   managerOrg: string;
+  contactPhone: string;
   location: LngLat | null;
   locationMethod: PickedLocationMethod;
   method: ConfirmMethod | null;
@@ -47,6 +51,7 @@ export function emptyNewVenueForm(): NewVenueForm {
     legalBasis: 'unknown',
     address: '',
     managerOrg: '',
+    contactPhone: '',
     location: null,
     locationMethod: 'pin',
     method: null,
@@ -61,6 +66,7 @@ export type NewVenueField =
   | 'location'
   | 'address'
   | 'managerOrg'
+  | 'contactPhone'
   | 'method'
   | 'evidenceUrl'
   | 'status';
@@ -76,6 +82,8 @@ export interface CreateVenueRequest {
     status: NewVenueStatus;
     address?: string;
     manager_org?: string;
+    /** 統一寫法（04-2222-3333 轉 123）；沒填就不送 */
+    contact_phone?: string;
   };
   method: ConfirmMethod;
   evidenceUrl: string | null;
@@ -137,6 +145,8 @@ export function validateNewVenue(form: NewVenueForm): NewVenueValidation {
   if (charCount(managerOrg) > NEW_VENUE_LIMITS.managerOrg) {
     errors.managerOrg = `管理單位最多 ${NEW_VENUE_LIMITS.managerOrg} 個字。`;
   }
+  const phone = parseContactPhone(form.contactPhone);
+  if (phone.kind === 'invalid') errors.contactPhone = phone.message;
 
   const loc = form.location;
   if (!loc) errors.location = '請在地圖上點選位置，或按「用目前位置」「貼上座標」。';
@@ -166,6 +176,7 @@ export function validateNewVenue(form: NewVenueForm): NewVenueValidation {
   };
   if (address) venue.address = address;
   if (managerOrg) venue.manager_org = managerOrg;
+  if (phone.kind === 'ok') venue.contact_phone = phone.phone.text;
   return {
     ok: true,
     request: {

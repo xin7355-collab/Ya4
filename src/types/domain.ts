@@ -302,6 +302,11 @@ export interface VenueDetail extends VenueCard {
   managerOrg: string | null;
   websiteUrl: string | null;
   socialUrl: string | null;
+  /**
+   * 管理或主辦單位的電話（統一寫法，例：04-2222-3333 轉 123；src/lib/contactPhone.ts）。
+   * 20261204000003 之前存進去的舊值可能看不懂：場地頁用 dialablePhone 判斷，看不懂就不顯示「打電話」。
+   */
+  contactPhone: string | null;
   locationMethod: LocationMethod;
   source: DataSourceRef | null;
   sessions: VenueSession[];

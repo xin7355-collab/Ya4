@@ -3,7 +3,7 @@
  * 改了哪些、大家看不看得到（outcome，src/lib/adminVenueEdit.ts 的 updatedVenueOutcomeLines）；
  * 最後一行（updatedVenueTrustLine）：查證後修改＝可信度依確認方式（官方公告＝官方確認，電話、現場＝近期確認，
  * 與場地頁的徽章同一套規則）、確認時間是現在；只改錯字＝來源、可信度、確認時間都維持原本的，寫出上次確認多久以前。
- * 網址是使用者輸入的內容：只當文字顯示（可以選取複製），不在這裡開啟。
+ * 網址、電話是使用者輸入的內容：只當文字顯示（可以選取複製），不在這裡開啟或撥號。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -32,6 +32,7 @@ export function UpdatedVenueCard({ venue, mode, outcome, onBackToVenue }: Props)
     `${VENUE_KINDS[venue.venueKind].label}・${legal}`,
     venue.districtName && venue.address ? `${venue.districtName}・${venue.address}` : (venue.address ?? venue.districtName),
     venue.managerOrg ? `管理或主辦：${venue.managerOrg}` : null,
+    venue.contactPhone ? `電話：${venue.contactPhone}` : null,
     venue.websiteUrl ? `官方網站：${venue.websiteUrl}` : null,
     venue.socialUrl ? `社群專頁：${venue.socialUrl}` : null,
   ].filter((s): s is string => Boolean(s));

@@ -41,6 +41,7 @@ const VENUE = {
   legal_basis: 'public_market',
   address: '臺中市東區測試路 1 號',
   manager_org: '臺中市政府經濟發展局',
+  contact_phone: '04-2222-3333 轉 123',
   lng: 120.697035,
   lat: 24.137335,
   aliases: ['東區市場', '測試市場'],
@@ -64,6 +65,7 @@ const VENUE_MINIMAL = {
   legal_basis: 'unknown',
   address: null,
   manager_org: null,
+  contact_phone: null,
   lng: 120.5,
   lat: 24.1,
   aliases: [],
@@ -182,9 +184,9 @@ const NETWORK = () => new AdminApiError('匯出場地失敗（無狀態碼）', 
 const noSleep = async () => {};
 
 describe('標題列', () => {
-  it('場地的前 10 欄就是匯入範本，後面附代碼、行政區、狀態、可信度與來源', () => {
-    expect(EXPORT_HEADERS.venues.slice(0, 10)).toEqual(VENUE_IMPORT_COLUMNS.map((c) => c.label));
-    expect(EXPORT_HEADERS.venues.slice(10)).toEqual([
+  it('場地的前 11 欄就是匯入範本，後面附代碼、行政區、狀態、可信度與來源', () => {
+    expect(EXPORT_HEADERS.venues.slice(0, 11)).toEqual(VENUE_IMPORT_COLUMNS.map((c) => c.label));
+    expect(EXPORT_HEADERS.venues.slice(11)).toEqual([
       '代碼',
       '縣市',
       '行政區',
@@ -296,6 +298,7 @@ describe('場地的格子', () => {
       '公有市場',
       '臺中市東區測試路 1 號',
       '臺中市政府經濟發展局',
+      '04-2222-3333 轉 123',
       '120.697035',
       '24.137335',
       '東區市場、測試市場',
@@ -321,6 +324,7 @@ describe('場地的格子', () => {
       '未查證',
       '',
       '',
+      '',
       '120.500000',
       '24.100000',
       '',
@@ -342,7 +346,7 @@ describe('場地的格子', () => {
     const cells = pageRecords(
       page('venues', levels.map((l) => ({ ...VENUE, verification_level: l }))),
       TODAY,
-    ).map((r) => r[14]);
+    ).map((r) => r[15]);
     expect(cells).toEqual(['官方確認', '本站確認', '使用者回報', '待驗證']);
   });
 });
@@ -464,6 +468,7 @@ describe('場地：匯出後不改任何值再匯入，結果相同（round trip
     const raw: Record<string, unknown> = { name: v.name, venue_kind: v.venue_kind, legal_basis: v.legal_basis };
     if (v.address) raw.address = v.address;
     if (v.manager_org) raw.manager_org = v.manager_org;
+    if (v.contact_phone) raw.contact_phone = v.contact_phone;
     if (v.aliases.length > 0) raw.aliases = v.aliases;
     if (v.website_url) raw.website_url = v.website_url;
     if (v.social_url) raw.social_url = v.social_url;
@@ -486,7 +491,7 @@ describe('場地：匯出後不改任何值再匯入，結果相同（round trip
     expect(planned.plan.rows.map((r) => r.raw)).toEqual(rows.map(expectedImportRaw));
     expect(planned.plan.rows.map((r) => r.row_no)).toEqual([2, 3, 4, 5]);
     expect(planned.plan.coarseRows).toBe(0);
-    expect(planned.plan.ignoredColumns).toEqual(EXPORT_HEADERS.venues.slice(10));
+    expect(planned.plan.ignoredColumns).toEqual(EXPORT_HEADERS.venues.slice(11));
   });
 
   it("會被當成公式的格子前面有 '（用 Excel 打開不會執行），匯入時拿掉", async () => {
@@ -495,7 +500,7 @@ describe('場地：匯出後不改任何值再匯入，結果相同（round trip
     const [, tricky, quoteFirst] = state.content.split('\r\n');
     expect(csvCell('=HYPERLINK("https://x.example","點我")')).toBe('"\'=HYPERLINK(""https://x.example"",""點我"")"');
     expect(tricky?.startsWith('"\'=HYPERLINK(""https://x.example"",""點我"")",夜市,合法夜市,')).toBe(true);
-    expect(tricky).toContain(',"\'+886 臺中市, ""北區""",\'@夜市自治會,120.697035,24.137335,');
+    expect(tricky).toContain(',"\'+886 臺中市, ""北區""",\'@夜市自治會,04-2222-3333 轉 123,120.697035,24.137335,');
     expect(tricky).toContain(",'-夜市、=1、'+2,");
     // 本來就以 ' 開頭、後面接著公式字元：多加一個 '，還原後仍是原本的 '=…
     expect(quoteFirst?.startsWith("''=不是公式,")).toBe(true);

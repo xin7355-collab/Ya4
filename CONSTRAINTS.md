@@ -25,15 +25,15 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 2637 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 2768 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 151 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
-| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 34 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
-| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 1979 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 35 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2028 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 408 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 415 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -134,6 +134,10 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 
 2026-12-04 調嚴（同上，App 部分在正式資料庫套用 migration 後推送）：Jest 2612 個測試（70 個檔案，全部通過、0 跳過；新增 `recurrenceText`、`importSessionCsv`、`importFeeCsv`、`importKinds` 四個檔案，`adminImport`（三種資料的說法、攤位費每次 50 個方案、列號補回、停止按鈕的單位）、`adminApi`（套用列數夾在 1–200）的測試加在原檔案；既有測試的斷言沒有拿掉或放寬：`adminImport` 因為 `newImportRun`、`cancelResultText` 多了資料類型參數、`IMPORT_APPLY_ROWS` 換成 `IMPORT_BATCH_ROWS.venues`，同樣的預期值照原樣改寫，`importVenueCsv` 只改匯入來源（共用常數搬到 `importCsvShared`），`adminExport` 只改一個測試名稱）、ESLint 檢查 400 個檔案（多 9 個：`recurrenceText`、`importSessionCsv`、`importFeeCsv`、`importCsvShared`、`importKinds` 與四個測試檔）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0；web bundle JS 3,638,945 bytes（預算不變）。
 2026-12-04 調嚴（「我的 → 本機資料」清除快取、清除收藏）：Jest 2637 個測試（72 個檔案，全部通過、0 跳過；新增 `localData`、`clearCache` 兩個檔案，收藏 store 的 `clear()` 回傳值測試加在 `favorites.store.test.ts`（原本的「清空失敗 → 全部放回」改成同時檢查回傳 false／true，斷言只有變多）、`icons` 多一個 `chevron-up`）、ESLint 檢查 408 個檔案（多 8 個：`localData`、`useClearLocalData`、`ConfirmActionRow`、`LocalDataCard`、兩個測試檔、`e2e/local-data.spec.ts`、`e2e/pages/ProfilePage.ts`；`AnalyticsSettingsCard.tsx` 改名為 `AnalyticsSettings.tsx` 不影響數量）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0；web bundle JS 3,648,914 bytes（預算不變）。
+
+2026-12-04 調嚴（場地電話：`private.parse_contact_phone`、trigger `t15_contact_phone`，`admin_create_venue`／`admin_update_venue`／`admin_fix_venue_typo`／`private.import_clean_venue`／`admin_export_venues` 換成新版；資料庫先行的 commit 漏了把新測試列入清單，App 部分一起補上）：SQL 測試檔 35 個（新增 `66_contact_phone.sql`，加入必要 SQL 測試清單）、SQL `assert` 2028 行（多的 49 行都在 66；42／93／97／98 只改預期的回傳欄位與訊息，assert 行數不變）。
+
+2026-12-04 調嚴（同上，App 部分在正式資料庫套用 migration 後推送）：Jest 2768 個測試（74 個檔案，全部通過、0 跳過；新增 `contactPhone`（資料庫先行時加入，98 個，讀前後端共用的 83 組案例）與 `contactPhoneAdmin`（管理畫面用的提示、比較用的寫法、管理頁那一行，7 個）兩個檔案，`adminVenue`、`adminVenueEdit`、`importVenueCsv`、`adminExport`、`confirmFacts`、`adminApi`、Mock 與 Supabase 資料層的測試加在原檔案；既有測試的斷言沒有拿掉或放寬：場地 CSV 多一欄「電話」，匯入匯出的欄位位置與範本的預期照新的欄位改寫）、ESLint 檢查 415 個檔案（多 7 個：`contactPhone`、`contactPhoneAdmin` 與兩個測試檔、`scripts/db/gen-phone-cases.mjs`、`ContactPhoneButton`、`ContactPhoneField`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：沒有新的色票）；e2e 142 個（多 2 個：打電話，兩種寬度）。web JS 合計 3,655,344 bytes（多 6,418 bytes：場地頁的「打電話」按鈕、電話解析與錯誤訊息、示意場地的電話；管理表單的電話欄與管理畫面用的提示文字（`contactPhoneAdmin`，拆出來之前會跟著場地頁多帶 1,325 bytes）不進網頁版，網頁版打包裡找不到「會存成」「管理或主辦單位的電話（選填）」），`web.jsBytes.max` 不調整。更正上一筆：推送前最後一次量測是 3,648,926 bytes（寫成的 3,648,914 是較早一次的量測）。
 
 ## 量測但不擋（只看方向）
 

@@ -4,7 +4,8 @@
  * 這裡檢查回傳格式、把每一筆變成 CSV 的格子、跑「讀一頁、寫一頁」的迴圈（純函式；讀取與寫檔由呼叫端注入）。
  *
  * 欄位：
- * - 場地：前 10 欄就是匯入範本（同樣的欄名與寫法：類型、合法性寫中文，座標到小數 6 位，別名用頓號分開），
+ * - 場地：前 11 欄就是匯入範本（同樣的欄名與寫法：類型、合法性寫中文，座標到小數 6 位，別名用頓號分開，
+ *   電話是統一寫法），
  *   整個檔案可以直接拿去「CSV 匯入」；後面附代碼、縣市、行政區、狀態、可信度、最後確認、資料來源、來源網址
  *   （匯入時這幾欄不會匯入，預覽會列出來）。合法性未查證寫「未查證」（匯入認得），不留空白，免得看起來像漏填。
  * - 營業時段、攤位費：前 8 欄／前 18 欄就是匯入範本，整個檔案也可以直接拿去「CSV 匯入」（適用起日、迄日、狀態
@@ -86,7 +87,7 @@ export const LEGAL_UNKNOWN_TEXT = '未查證';
 
 const TAIL_COLUMNS = ['可信度', '最後確認', '資料來源', '來源網址'] as const;
 
-/** 三種檔案的標題列（場地的前 10 欄＝匯入範本） */
+/** 三種檔案的標題列（場地的前 11 欄＝匯入範本） */
 export const EXPORT_HEADERS: Readonly<Record<ExportKind, readonly string[]>> = {
   venues: [...VENUE_IMPORT_COLUMNS.map((c) => c.label), '代碼', '縣市', '行政區', '狀態', ...TAIL_COLUMNS],
   sessions: [
@@ -145,6 +146,7 @@ export interface ExportVenue extends ExportProvenance {
   legalBasis: LegalBasis;
   address: string | null;
   managerOrg: string | null;
+  contactPhone: string | null;
   lng: number;
   lat: number;
   aliases: string[];
@@ -285,6 +287,7 @@ function parseVenue(raw: unknown): ExportVenue {
     !isKey(LEGAL_BASIS, r.legal_basis) ||
     !isOptStr(r.address) ||
     !isOptStr(r.manager_org) ||
+    !isOptStr(r.contact_phone) ||
     !isNum(r.lng) ||
     !isNum(r.lat) ||
     !Array.isArray(aliases) ||
@@ -305,6 +308,7 @@ function parseVenue(raw: unknown): ExportVenue {
     legalBasis: r.legal_basis,
     address: r.address,
     managerOrg: r.manager_org,
+    contactPhone: r.contact_phone,
     lng: r.lng,
     lat: r.lat,
     aliases,
@@ -482,6 +486,7 @@ export function venueCells(v: ExportVenue): string[] {
     v.legalBasis === 'unknown' ? LEGAL_UNKNOWN_TEXT : LEGAL_BASIS[v.legalBasis].label,
     text(v.address),
     text(v.managerOrg),
+    text(v.contactPhone),
     v.lng.toFixed(6),
     v.lat.toFixed(6),
     v.aliases.join('、'),

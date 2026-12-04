@@ -8,6 +8,8 @@
  *
  * 全程只用 App 內的導覽（點按、瀏覽器上一頁），不重新載入頁面：佇列只在記憶體，重新載入就是「重開 App」。
  * 外部地圖連結的 window.open 換成記錄器，不真的開新分頁。
+ * 打電話在網頁版是把網址換成 tel:（react-native-web 的 Linking），蓋不掉；無頭 Chromium 只發出一個 tel: 請求、
+ * 不會離開頁面，所以用 page.on('request') 記下撥號網址。
  */
 import type { Page } from '@playwright/test';
 
@@ -249,6 +251,55 @@ test.describe('匿名使用統計', () => {
       ['social', XITUN_FAIR.id, 'venue_detail'],
     ]);
     expect(JSON.stringify(payloads)).not.toContain('example.com');
+  });
+
+  test('場地頁的打電話：撥號網址不含分機、記下 outbound_click、送出的內容沒有電話；沒有電話的場地沒有按鈕', async ({ page, venue }) => {
+    await page.clock.install();
+    await installHook(page);
+    const dialed: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().startsWith('tel:')) dialed.push(r.url());
+    });
+
+    await test.step('沒有電話的場地：不顯示「打電話」', async () => {
+      await page.goto(`/venue/${EAST_MARKET.id}`);
+      await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
+      // 「打電話」和地圖按鈕在同一區、同一次畫出來：地圖按鈕出現了，打電話就該出現（如果有的話）
+      await expect(page.getByRole('button', { name: 'Apple 地圖', exact: true })).toBeVisible();
+      await expect(venue.callButton).toHaveCount(0);
+    });
+
+    await test.step('有電話（含分機）的場地：按鈕只有號碼，分機寫在下方', async () => {
+      await page.goto(`/venue/${XITUN_FAIR.id}`);
+      await expect(venue.heading(XITUN_FAIR.name)).toBeVisible();
+      await expect.poll(() => accepted(page)).toBeGreaterThan(0);
+      await expect(venue.callButton).toHaveAccessibleName(`打電話 ${XITUN_FAIR.phone.number}`);
+      await expect(page.getByText(`接通後請轉分機 ${XITUN_FAIR.phone.ext}`, { exact: true })).toBeVisible();
+    });
+
+    await test.step('點了：撥 tel:（不含分機）、先記一筆統計、留在場地頁、沒有「不能撥號」的錯誤', async () => {
+      const before = await accepted(page);
+      await venue.callButton.tap();
+      await expect.poll(() => dialed).toEqual([XITUN_FAIR.phone.telUrl]);
+      await expect.poll(() => accepted(page)).toBe(before + 1);
+      expect(new URL(page.url()).pathname).toBe(`/venue/${XITUN_FAIR.id}`);
+      await expect(venue.heading(XITUN_FAIR.name)).toBeVisible();
+      await expect(page.getByText(/不能直接撥號/)).toHaveCount(0);
+    });
+
+    await test.step('送出的是 contact_phone，內容沒有電話號碼', async () => {
+      await page.clock.fastForward('00:31');
+      await expect.poll(async () => (await snapshot(page))?.queued).toBe(0);
+      const payloads = await sentPayloads(page);
+      const clicks = payloads.flatMap((p) => p.p_events).filter((e) => e.event === 'outbound_click');
+      expect(clicks.map((e) => [e.props.target_type, e.props.venue_id, e.props.surface])).toEqual([
+        ['contact_phone', XITUN_FAIR.id, 'venue_detail'],
+      ]);
+      const json = JSON.stringify(payloads);
+      for (const s of ['tel:', XITUN_FAIR.phone.number, XITUN_FAIR.phone.telUrl.slice('tel:'.length)]) {
+        expect(json, `送出的內容不應出現「${s}」`).not.toContain(s);
+      }
+    });
   });
 
   test('關閉「分享匿名使用統計」：清空待送、不再送出、重開後仍是關閉；打開後恢復', async ({ page, home, find }) => {

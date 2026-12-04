@@ -1,7 +1,7 @@
 /**
  * 「修改基本資料」表單（只負責顯示與輸入；檢查規則在 src/lib/adminVenueEdit.ts，送出在畫面）。
- * 先選怎麼改（VenueEditModeCard）：查證後修改＝基本資料、網址、怎麼確認的三段；只改錯字＝只有名稱、地址、
- * 管理單位（TypoFixCard）。還沒選之前不顯示欄位與送出按鈕。
+ * 先選怎麼改（VenueEditModeCard）：查證後修改＝基本資料、聯絡方式（電話、網址）、怎麼確認的三段；只改錯字＝只有
+ * 名稱、地址、管理單位（TypoFixCard）。還沒選之前不顯示欄位與送出按鈕。
  * 欄位錯誤在第一次按「儲存修改」之後才顯示（打開時內容本來就和原本一樣，不先跳「沒有要改的地方」）；
  * 「已公開的場地不能改回未查證」與「只改錯字存不了的修改」立即提示，因為那是選了就會被擋的組合。
  * 位置與狀態不在這裡：位置在場地管理頁的「改位置」，發佈／改回草稿也在場地管理頁。
@@ -20,6 +20,7 @@ import { CONFIRM_METHODS, NEW_VENUE_LIMITS, type ConfirmMethod } from '@/lib/adm
 import type { EditVenueErrors, EditVenueField, EditVenueForm, VenueEditMode } from '@/lib/adminVenueEdit';
 
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
+import { ContactPhoneField } from './ContactPhoneField';
 import { TypoFixCard } from './TypoFixCard';
 import { VenueEditModeCard } from './VenueEditModeCard';
 import { KIND_OPTIONS, LEGAL_OPTIONS } from './venueOptions';
@@ -125,7 +126,7 @@ interface VerifiedFieldsProps {
   legalHint: string;
 }
 
-/** 查證後修改：基本資料、網址、怎麼確認的三段（七個欄位整份送，確認方式必選） */
+/** 查證後修改：基本資料、聯絡方式、怎麼確認的三段（八個欄位整份送，確認方式必選） */
 function VerifiedFields({ form, onChange, err, legalHint }: VerifiedFieldsProps) {
   return (
     <>
@@ -171,8 +172,16 @@ function VerifiedFields({ form, onChange, err, legalHint }: VerifiedFieldsProps)
       </Card>
 
       <Card>
-        <SectionHeader title="3. 網址（選填）" subtitle="場地頁會顯示成按鈕，攤販點了直接開；要拿掉就清空" />
+        <SectionHeader
+          title="3. 聯絡方式（選填）"
+          subtitle="場地頁會顯示成按鈕，攤販點了直接打電話或開網頁；要拿掉就清空"
+        />
         <View style={styles.box}>
+          <ContactPhoneField
+            value={form.contactPhone}
+            onChange={(contactPhone) => onChange({ contactPhone })}
+            error={err('contactPhone')}
+          />
           <TextField
             label="官方網站"
             placeholder="https://"

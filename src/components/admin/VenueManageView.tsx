@@ -26,6 +26,7 @@ import {
   isFactComplete,
 } from '@/lib/adminVenueList';
 import { recruitmentGateHint } from '@/lib/adminRecruitments';
+import { contactPhoneManageLine } from '@/lib/contactPhoneAdmin';
 import type { SetVenueStatusRequest } from '@/lib/adminVenueEdit';
 import type { VenueDetail } from '@/types/domain';
 
@@ -48,7 +49,7 @@ export interface VenueStatusControl {
 interface Props {
   venue: VenueDetail;
   now: Date;
-  /** 「修改基本資料」（名稱、類型、合法性、地址、管理單位、網址） */
+  /** 「修改基本資料」（名稱、類型、合法性、地址、管理單位、電話、網址） */
   onEditVenue: () => void;
   /** 「改位置」畫面 */
   onEditLocation: () => void;
@@ -91,6 +92,7 @@ export function VenueManageView({
   const states = factStatesOfVenue(venue, now);
   const recruitmentHint = recruitmentGateHint(states.recruitment);
   const missing = FACT_KEYS.filter((k) => states[k] !== 'ok').map((k) => FACT_LABELS[k]);
+  const phone = contactPhoneManageLine(venue.contactPhone);
   const meta = [venue.districtName, VENUE_STATUS_LABELS[venue.status], venue.shortId ? `代碼 ${venue.shortId}` : null]
     .filter(Boolean)
     .join('・');
@@ -108,6 +110,11 @@ export function VenueManageView({
         {venue.managerOrg ? (
           <AppText variant="caption" color="textSecondary">
             管理或主辦：{venue.managerOrg}
+          </AppText>
+        ) : null}
+        {phone ? (
+          <AppText variant="caption" color={phone.warn ? 'warningText' : 'textSecondary'} selectable>
+            {phone.text}
           </AppText>
         ) : null}
         {/* 未查證的標籤本身就是「合法性未查證」，不再加「合法性：」前綴；匯入時就公開的未查證場地不寫「不能發佈」 */}
@@ -134,7 +141,7 @@ export function VenueManageView({
         label="修改基本資料"
         icon={Pencil}
         variant="outline"
-        accessibilityHint="改名稱、類型、合法性、地址、管理單位或網址"
+        accessibilityHint="改名稱、類型、合法性、地址、管理單位、電話或網址"
         onPress={onEditVenue}
       />
 

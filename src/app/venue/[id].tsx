@@ -3,8 +3,9 @@
  * 招商、商品分類、地址＋外部地圖、來源與確認日期、收藏、回報錯誤（P1b）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
- * 導航／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
+ * 導航／打電話／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
  * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url）。
+ * 「打電話」只撥管理或主辦單位的電話（ContactPhoneButton；看不懂的舊值不顯示）。
  *
  * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：最上面橫幅＋標題列徽章、不標營業中／非營業時間、
  * 招商最上面提醒，已歇業不顯示「前往報名頁面」（src/lib/venueStatus.ts）。
@@ -28,6 +29,7 @@ import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton, SkeletonBlock } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { CredibilityBadge } from '@/components/venue/CredibilityBadge';
+import { ContactPhoneButton } from '@/components/venue/ContactPhoneButton';
 import { ExternalMapLinks } from '@/components/venue/ExternalMapLinks';
 import { FavoriteButton } from '@/components/venue/FavoriteButton';
 import { FeeModule } from '@/components/venue/FeeModule';
@@ -199,7 +201,7 @@ export default function VenueScreen() {
       </Card>
 
       <Card>
-        <SectionHeader title="地點" />
+        <SectionHeader title="地點與聯絡" />
         <View style={styles.addressRow}>
           <MapPin size={18} color={isDark ? colors.text : colors.secondary} />
           <AppText variant="body" style={styles.flex} selectable>
@@ -212,6 +214,7 @@ export default function VenueScreen() {
           </AppText>
         ) : null}
         <ExternalMapLinks lat={venue.lat} lng={venue.lng} label={venue.name} venueId={venue.id} surface="venue_detail" />
+        <ContactPhoneButton venueId={venue.id} phone={venue.contactPhone} />
         {venue.websiteUrl ? (
           <Button
             label="官方網站"

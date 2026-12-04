@@ -13,11 +13,15 @@
  *   澎湖、金門、馬祖用的是另一個分帶（3825），數字範圍和本島重疊分不出來：P1 試點只有臺中，先不支援。
  * - 匯入的場地一律是草稿、待驗證（伺服器決定）；類型空白＝其他、合法性空白＝未查證（資料表預設值）。
  * - 名稱、地址、管理單位、別名不能有換行（伺服器沒有擋，這裡多擋：一格裡有換行多半是複製貼上的意外）。
+ * - 電話：管理或主辦單位的一支電話，規則與「新增場地」相同（src/lib/contactPhone.ts；伺服器
+ *   private.import_clean_venue 用同一套 private.parse_contact_phone，migration 20261204000003），送統一寫法。
+ *   2026-12-04 加的欄位；欄位用名稱對應，之前做的檔案沒有這一欄照樣可以匯入。
  */
 import { LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
 import { NEW_VENUE_LIMITS, charCount, isSafeHttpsUrl } from '@/lib/adminVenue';
 import { roundVenueCoord, type LngLat } from '@/lib/coordsInput';
 import { csvParseProblemMessage, parseCsv, toCsvText, type CsvRecord } from '@/lib/csvParse';
+import { parseContactPhone } from '@/lib/contactPhone';
 import { isInTaiwanBounds } from '@/lib/geo';
 import { toHalfWidth } from '@/lib/halfWidth';
 import {
@@ -52,6 +56,7 @@ export type VenueImportField =
   | 'legalBasis'
   | 'address'
   | 'managerOrg'
+  | 'contactPhone'
   | 'lng'
   | 'lat'
   | 'aliases'
@@ -88,6 +93,13 @@ export const VENUE_IMPORT_COLUMNS: readonly VenueImportColumn[] = [
     required: false,
     aliases: ['管理單位', '主辦單位', '管理機關', 'manager_org'],
     hint: '最多 100 字',
+  },
+  {
+    field: 'contactPhone',
+    label: '電話',
+    required: false,
+    aliases: ['聯絡電話', '電話號碼', '管理單位電話', '主辦單位電話', 'phone', 'tel', 'contact_phone'],
+    hint: '管理或主辦單位的一支電話，例：04-2222-3333 轉 123',
   },
   {
     field: 'lng',
@@ -154,6 +166,8 @@ export interface VenueImportRow {
     legal_basis?: LegalBasis;
     address?: string;
     manager_org?: string;
+    /** 統一寫法（04-2222-3333 轉 123） */
+    contact_phone?: string;
     aliases?: string[];
     website_url?: string;
     social_url?: string;
@@ -178,6 +192,8 @@ export type VenueRowCheck =
       point: LngLat | null;
       /** 經緯度小數不到 4 位（誤差可能超過 10 公尺）：可以匯入，提醒之後確認位置 */
       coarse: boolean;
+      /** 電話是手機號碼：可以匯入，提醒要是管理或主辦單位公開的電話（同管理表單） */
+      mobilePhone: boolean;
       payload: VenueImportRow;
     }
   | { ok: false; rowNo: number; name: string; errors: string[] };
@@ -322,12 +338,19 @@ export function checkVenueRow(record: CsvRecord, map: VenueHeaderMap): VenueRowC
     else errors.push(`${label}要以 https:// 開頭、不能有空白或帳號密碼`);
   }
 
+  // 一格裡的換行、多餘空白由 parseContactPhone 整理（換行隔開的兩支電話會被認成「只能一支」）；
+  // 訊息與伺服器相同，去掉句號才好和這一列其他問題用「；」接在一起
+  const phone = parseContactPhone(cell('contactPhone'));
+  if (phone.kind === 'ok') raw.contact_phone = phone.phone.text;
+  else if (phone.kind === 'invalid') errors.push(phone.message.replace(/。$/, ''));
+
   const coords = checkCoords(cellOf(record, map, 'lng'), cellOf(record, map, 'lat'));
   if (!coords.ok) errors.push(coords.error);
 
   if (errors.length > 0 || !coords.ok) return { ok: false, rowNo: record.rowNo, name, errors };
 
   const payload: VenueImportRow = { row_no: record.rowNo, raw };
+  const mobilePhone = phone.kind === 'ok' && phone.phone.mobile;
   if (coords.kind === 'wgs84') {
     raw.lng = coords.lng;
     raw.lat = coords.lat;
@@ -338,13 +361,14 @@ export function checkVenueRow(record: CsvRecord, map: VenueHeaderMap): VenueRowC
       coordKind: 'wgs84',
       point: { lng: coords.lng, lat: coords.lat },
       coarse: coords.coarse,
+      mobilePhone,
       payload,
     };
   }
   payload.source_crs = 3826;
   payload.raw_x = coords.x;
   payload.raw_y = coords.y;
-  return { ok: true, rowNo: record.rowNo, name, coordKind: 'twd97', point: null, coarse: false, payload };
+  return { ok: true, rowNo: record.rowNo, name, coordKind: 'twd97', point: null, coarse: false, mobilePhone, payload };
 }
 
 export interface VenuePreviewRow extends ImportPreviewRow {
@@ -361,6 +385,8 @@ export interface VenueImportPlan {
   issues: ImportIssue[];
   /** 座標小數不到 4 位的列數（會匯入，提醒之後確認位置） */
   coarseRows: number;
+  /** 電話是手機號碼的列數（會匯入，提醒要是單位公開的電話） */
+  mobileRows: number;
   wgs84Rows: number;
   twd97Rows: number;
   /** 不會匯入的欄位 */
@@ -387,6 +413,7 @@ export function planVenueImport(header: readonly string[], records: readonly Csv
     rows: [],
     issues: [],
     coarseRows: 0,
+    mobileRows: 0,
     wgs84Rows: 0,
     twd97Rows: 0,
     ignoredColumns: mapped.map.ignored,
@@ -397,6 +424,7 @@ export function planVenueImport(header: readonly string[], records: readonly Csv
     if (check.ok) {
       plan.rows.push(check.payload);
       if (check.coarse) plan.coarseRows += 1;
+      if (check.mobilePhone) plan.mobileRows += 1;
       if (check.coordKind === 'wgs84') plan.wgs84Rows += 1;
       else plan.twd97Rows += 1;
     } else {
@@ -434,6 +462,11 @@ export function venuePlanSummary(plan: VenueImportPlan, mapPointCount: number): 
   }
   if (plan.twd97Rows > 0) {
     notes.push(`${fmtCount(plan.twd97Rows)} 列是 TWD97 座標，匯入時才換算成經緯度，地圖上先畫不出來。`);
+  }
+  if (plan.mobileRows > 0) {
+    notes.push(
+      `${fmtCount(plan.mobileRows)} 列的電話是手機號碼：請確認是管理或主辦單位公開的電話（不能放個人攤商的電話）。`,
+    );
   }
   if (plan.ignoredColumns.length > 0) notes.push(`這些欄位不會匯入：${plan.ignoredColumns.join('、')}。`);
   if (mapPointCount < plan.wgs84Rows) notes.push(`地圖只畫前 ${fmtCount(mapPointCount)} 個場地。`);

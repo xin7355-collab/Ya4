@@ -261,6 +261,7 @@ export class SupabaseVenueRepository implements VenueRepository {
       managerOrg: (row.manager_org as string | null) ?? null,
       websiteUrl: (row.website_url as string | null) ?? null,
       socialUrl: (row.social_url as string | null) ?? null,
+      contactPhone: (row.contact_phone as string | null) ?? null,
       // v_venue_cards 不含 location_method；P1 介面用不到，固定視為人工定位
       locationMethod: 'pin',
       source: mapFlatSource(row),

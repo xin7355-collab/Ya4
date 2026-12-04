@@ -10,6 +10,7 @@ import {
   validateNewVenue,
   type NewVenueForm,
 } from '@/lib/adminVenue';
+import { CONTACT_PHONE_MESSAGES } from '@/lib/contactPhone';
 
 const filled = (patch: Partial<NewVenueForm> = {}): NewVenueForm => ({
   ...emptyNewVenueForm(),
@@ -40,6 +41,7 @@ describe('emptyNewVenueForm', () => {
       legalBasis: 'unknown',
       address: '',
       managerOrg: '',
+      contactPhone: '',
       location: null,
       locationMethod: 'pin',
       method: null,
@@ -50,7 +52,7 @@ describe('emptyNewVenueForm', () => {
 });
 
 describe('validateNewVenue：通過', () => {
-  it('最少欄位：沒填的地址、管理單位不送；不是官方公告不送網址', () => {
+  it('最少欄位：沒填的地址、管理單位、電話不送；不是官方公告不送網址', () => {
     expect(requestOf(filled())).toEqual({
       venue: {
         name: '臺中測試市場',
@@ -138,6 +140,21 @@ describe('validateNewVenue：擋下', () => {
   });
   it('一次列出所有要改的欄位', () => {
     expect(Object.keys(errorsOf(emptyNewVenueForm())).sort()).toEqual(['location', 'method', 'name', 'venueKind']);
+  });
+});
+
+describe('validateNewVenue：電話（migration 20261204000003）', () => {
+  it('選填：送統一寫法（分機、全形、括號都整理好）；只有空白當沒填', () => {
+    expect(requestOf(filled({ contactPhone: ' (04)2222-3333 分機 12 ' })).venue.contact_phone).toBe('04-2222-3333 轉 12');
+    expect(requestOf(filled({ contactPhone: '０９１２３４５６７８' })).venue.contact_phone).toBe('0912-345-678');
+    expect(requestOf(filled({ contactPhone: '   ' })).venue).not.toHaveProperty('contact_phone');
+  });
+
+  it('看不懂就擋在電話格子上（訊息與伺服器 private.contact_phone_message 相同）', () => {
+    expect(errorsOf(filled({ contactPhone: '請洽管理室' })).contactPhone).toBe(CONTACT_PHONE_MESSAGES.format);
+    expect(errorsOf(filled({ contactPhone: '+886-4-2222-3333' })).contactPhone).toBe(CONTACT_PHONE_MESSAGES.international);
+    expect(errorsOf(filled({ contactPhone: '2222-3333' })).contactPhone).toBe(CONTACT_PHONE_MESSAGES.area_code);
+    expect(errors(filled({ contactPhone: '04-2222-3333#1234567' }))).toEqual(['contactPhone']);
   });
 });
 

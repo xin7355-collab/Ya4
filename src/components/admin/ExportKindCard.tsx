@@ -24,10 +24,14 @@ import {
   type ExportProgress,
   type ExportResult,
 } from '@/lib/adminExport';
+import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
 
-/** 每種資料的檔案內容（一列是什麼、有哪些欄） */
+/**
+ * 每種資料的檔案內容（一列是什麼、有哪些欄）。
+ * 場地的欄數從匯入範本算（2026-12-04 加「電話」時寫死的「前 10 欄」沒跟著改，說明和檔案對不上）
+ */
 const DESCRIPTIONS: Readonly<Record<ExportKind, string>> = {
-  venues: '一個場地一列。前 10 欄和匯入範本一樣，後面附代碼、行政區、狀態、可信度與資料來源。',
+  venues: `一個場地一列。前 ${VENUE_IMPORT_COLUMNS.length} 欄和匯入範本一樣，後面附代碼、行政區、狀態、可信度與資料來源。`,
   sessions: '一個營業時段一列：營業日、開始與結束時間、適用期間、狀態（現行／已結束／還沒開始）。',
   fees: '一個費用項目一列：方案、金額與單位、攤位尺寸、有電／有水、適用期間、狀態。',
 };

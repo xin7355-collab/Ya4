@@ -3,13 +3,17 @@
  *
  * 規則與伺服器 public.admin_update_venue、public.admin_set_venue_status（migration 20261203000010）相同：
  * 先在手機上擋，讓創辦人當場看到哪一欄要改；伺服器仍會再檢查一次（App 的檢查只是方便，不是安全邊界）。
- * - 七個欄位整份送（名稱、類型、合法性、地址、管理單位、官方網站、社群專頁），空白的送 null（＝清空）：
- *   伺服器分得出「沒送」與「清空」，少送一個鍵會被擋（PT400），不會悄悄保留舊值。
+ * - 八個欄位整份送（名稱、類型、合法性、地址、管理單位、電話、官方網站、社群專頁），空白的送 null（＝清空）：
+ *   伺服器分得出「沒送」與「清空」，少送七個必填鍵中的一個會被擋（PT400），不會悄悄保留舊值。
+ *   電話是 20261204000003 才加的選填鍵（舊版 App 沒送＝不改電話）；新版 App 一律送。
  *   位置、行政區、狀態不在表單裡：位置在「改位置」（src/lib/adminVenueLocation.ts）；發佈／改回草稿在場地管理頁。
  * - 名稱 1–100 字、地址 ≤ 200、管理單位 ≤ 100（與新增場地相同，字數用 Unicode 字元算）；
  *   文字去頭尾空白（JS 的 trim 與伺服器 private.trim_ws 是同一組字元，含全形空白）。
  * - 官方網站、社群專頁：isSafeHttpsUrl（https://、主機名稱英數字開頭、沒有帳號密碼、沒有空白與控制字元、
  *   ≤ 2048 字），與伺服器 private.is_safe_https_url 同一套；場地頁會直接開這個網址，所以比資料表的 CHECK 嚴格。
+ * - 電話：管理或主辦單位的一支電話（src/lib/contactPhone.ts，與伺服器 private.parse_contact_phone 同一套），
+ *   送統一寫法。比較「有沒有改」用 contactPhoneKey：0422223333 與 04-2222-3333 是同一支。
+ *   20261204000003 之前存的看不懂的舊值：帶進表單會在按送出時標紅，要改成看得懂的或清空才能存。
  * - 已公開（已發佈、暫停營業、已歇業）的場地不能把合法性從已查證改回未查證：「找攤位」預設排除未查證的
  *   場地，公開中的場地不能用這個方法悄悄消失；已發佈的要先改回草稿。匯入時本來就未查證的公開場地維持未查證
  *   可以存（不會因此連地址都改不了）。
@@ -26,25 +30,29 @@
  * 「只有『仍正確』或附來源的實質變更會更新 verified_at；改錯字不會」。修改前一定要先選怎麼改（不預選）：
  * - 查證後修改：上面那一套（七個欄位、確認方式必選、確認時間換成現在）。
  * - 只改錯字：只送名稱、地址、管理單位三個鍵；來源、可信度、確認時間維持原本的。地址、管理單位原本有的不能清空、
- *   原本沒有的不能填上（多一項或少一項資料是資料有變，不是錯字）；類型、合法性、網址不能改。
+ *   原本沒有的不能填上（多一項或少一項資料是資料有變，不是錯字）；類型、合法性、電話、網址不能改
+ *   （電話打錯一碼就是撥到別人，要查證過才改）。
  *   切換修改方式不清掉已經打的字：在「查證後修改」改過類型、網址等，切到「只改錯字」會立即列出來（typoConflicts），
  *   由人選擇改回原本的或改選「查證後修改」——那些格子在只改錯字看不到，不能悄悄丟掉，也不能悄悄送出。
  * - 錯字由管理員判斷（伺服器與 App 都不用編輯距離之類的規則假裝分得出「市埸→市場」與「第五→第六」）。
  */
 import { CREDIBILITY, LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
 import { NEW_VENUE_LIMITS, canPublish, charCount, isSafeHttpsUrl, type ConfirmMethod } from '@/lib/adminVenue';
+import { parseContactPhone } from '@/lib/contactPhone';
+import { contactPhoneKey } from '@/lib/contactPhoneAdmin';
 import { VENUE_STATUS_LABELS } from '@/lib/adminVenueList';
 import { credibilityLabel, formatVerifiedAgo } from '@/lib/freshness';
 import { checkConfirmMethod } from '@/lib/sessionInput';
 import type { LegalBasis, VenueDetail, VenueKind, VenueStatus, VerificationLevel } from '@/types/domain';
 
-/** 「修改基本資料」的七個欄位（場地詳細資料與 admin_update_venue 的回傳都有） */
+/** 「修改基本資料」的八個欄位（場地詳細資料與 admin_update_venue 的回傳都有） */
 export interface VenueBasics {
   name: string;
   venueKind: VenueKind;
   legalBasis: LegalBasis;
   address: string | null;
   managerOrg: string | null;
+  contactPhone: string | null;
   websiteUrl: string | null;
   socialUrl: string | null;
 }
@@ -58,6 +66,7 @@ export interface EditVenueForm {
   legalBasis: LegalBasis;
   address: string;
   managerOrg: string;
+  contactPhone: string;
   websiteUrl: string;
   socialUrl: string;
   method: ConfirmMethod | null;
@@ -71,6 +80,7 @@ export type EditVenueField =
   | 'legalBasis'
   | 'address'
   | 'managerOrg'
+  | 'contactPhone'
   | 'websiteUrl'
   | 'socialUrl'
   | 'method'
@@ -78,13 +88,15 @@ export type EditVenueField =
   | 'content';
 export type EditVenueErrors = Partial<Record<EditVenueField, string>>;
 
-/** 送給 admin_update_venue 的 p_venue：七個鍵都要有，沒有的送 null */
+/** 送給 admin_update_venue 的 p_venue：八個鍵都送，沒有的送 null（contact_phone 伺服器是選填，新版 App 一律送） */
 export interface UpdateVenuePayload {
   name: string;
   venue_kind: VenueKind;
   legal_basis: LegalBasis;
   address: string | null;
   manager_org: string | null;
+  /** 統一寫法（04-2222-3333 轉 123）；null＝沒有電話（清空） */
+  contact_phone: string | null;
   website_url: string | null;
   social_url: string | null;
 }
@@ -107,6 +119,7 @@ export const VENUE_BASICS_LABELS: Readonly<Record<keyof VenueBasics, string>> = 
   legalBasis: '合法性',
   address: '地址',
   managerOrg: '管理單位',
+  contactPhone: '電話',
   websiteUrl: '官方網站',
   socialUrl: '社群專頁',
 };
@@ -126,6 +139,7 @@ export function venueToEditForm(v: VenueBasics): EditVenueForm {
     legalBasis: v.legalBasis,
     address: clean(v.address) ?? '',
     managerOrg: clean(v.managerOrg) ?? '',
+    contactPhone: clean(v.contactPhone) ?? '',
     websiteUrl: clean(v.websiteUrl) ?? '',
     socialUrl: clean(v.socialUrl) ?? '',
     method: null,
@@ -133,9 +147,16 @@ export function venueToEditForm(v: VenueBasics): EditVenueForm {
   };
 }
 
-/** 兩份基本資料哪些欄位不同（去頭尾空白後比；空字串與 null 一樣），依表單順序 */
+/**
+ * 兩份基本資料哪些欄位不同（去頭尾空白後比；空字串與 null 一樣），依表單順序。
+ * 電話比是不是同一支（contactPhoneKey：寫法不同的同一支不算改），與伺服器相同。
+ */
 export function changedVenueFields(before: VenueBasics, after: VenueBasics): (keyof VenueBasics)[] {
-  return BASICS_KEYS.filter((k) => clean(before[k]) !== clean(after[k]));
+  return BASICS_KEYS.filter((k) =>
+    k === 'contactPhone'
+      ? contactPhoneKey(before.contactPhone) !== contactPhoneKey(after.contactPhone)
+      : clean(before[k]) !== clean(after[k]),
+  );
 }
 
 const URL_EXAMPLE: Readonly<Record<'websiteUrl' | 'socialUrl', string>> = {
@@ -183,12 +204,14 @@ export function countEditVenueFieldErrors(errors: EditVenueErrors): number {
 export function validateEditVenue(original: EditableVenue, form: EditVenueForm): EditVenueValidation {
   const errors: EditVenueErrors = {};
   const name = clean(form.name);
+  const phone = parseContactPhone(form.contactPhone);
   const payload: UpdateVenuePayload = {
     name: name ?? '',
     venue_kind: form.venueKind,
     legal_basis: form.legalBasis,
     address: clean(form.address),
     manager_org: clean(form.managerOrg),
+    contact_phone: phone.kind === 'ok' ? phone.phone.text : null,
     website_url: clean(form.websiteUrl),
     social_url: clean(form.socialUrl),
   };
@@ -203,11 +226,13 @@ export function validateEditVenue(original: EditableVenue, form: EditVenueForm):
   if (payload.manager_org && charCount(payload.manager_org) > NEW_VENUE_LIMITS.managerOrg) {
     errors.managerOrg = `管理單位最多 ${NEW_VENUE_LIMITS.managerOrg} 個字。`;
   }
+  if (phone.kind === 'invalid') errors.contactPhone = phone.message;
   const web = venueUrlError('websiteUrl', form.websiteUrl);
   if (web) errors.websiteUrl = web;
   const social = venueUrlError('socialUrl', form.socialUrl);
   if (social) errors.socialUrl = social;
-  if (name && changedVenueFields(original, payloadToBasics(payload)).length === 0) {
+  // 電話看不懂時 payload 的電話是 null，不能拿來判斷「內容一樣」（會把「改成看不懂的」當成「清空」）
+  if (name && phone.kind !== 'invalid' && changedVenueFields(original, payloadToBasics(payload)).length === 0) {
     errors.content = '內容和原本一樣，沒有要改的地方。資料都還正確的話，請回場地管理頁按「確認資料仍正確」。';
   }
   const confirm = checkConfirmMethod(form);
@@ -233,6 +258,7 @@ function payloadToBasics(p: UpdateVenuePayload): VenueBasics {
     legalBasis: p.legal_basis,
     address: p.address,
     managerOrg: p.manager_org,
+    contactPhone: p.contact_phone,
     websiteUrl: p.website_url,
     socialUrl: p.social_url,
   };
@@ -252,7 +278,7 @@ export const VENUE_EDIT_MODE_OPTIONS: readonly { value: VenueEditMode; label: st
   {
     value: 'verified',
     label: '查證後修改',
-    hint: '打電話、到現場或看了公告，內容要換（含類型、合法性、網址）：要選怎麼確認的，確認時間換成現在',
+    hint: '打電話、到現場或看了公告，內容要換（含類型、合法性、電話、網址）：要選怎麼確認的，確認時間換成現在',
   },
   {
     value: 'typo',
@@ -278,13 +304,21 @@ export interface FixVenueTypoRequest {
 export type FixVenueTypoValidation = { ok: true; request: FixVenueTypoRequest } | { ok: false; errors: EditVenueErrors };
 
 /** 只改錯字存不了、表單上卻改過的欄位（地址、管理單位只算「原本沒有、卻填上」） */
-export type TypoConflict = 'venueKind' | 'legalBasis' | 'address' | 'managerOrg' | 'websiteUrl' | 'socialUrl';
+export type TypoConflict =
+  | 'venueKind'
+  | 'legalBasis'
+  | 'address'
+  | 'managerOrg'
+  | 'contactPhone'
+  | 'websiteUrl'
+  | 'socialUrl';
 
 const TYPO_CONFLICT_LABELS: Readonly<Record<TypoConflict, string>> = {
   venueKind: '場地類型',
   legalBasis: '合法性',
   address: '新增地址',
   managerOrg: '新增管理單位',
+  contactPhone: '電話',
   websiteUrl: '官方網站',
   socialUrl: '社群專頁',
 };
@@ -306,12 +340,13 @@ export function typoModeNote(original: Pick<VenueBasics, 'address' | 'managerOrg
   const missing = [shown.address ? null : '地址', shown.managerOrg ? null : '管理單位'].filter(
     (s): s is string => s !== null,
   );
-  const base = '只能改字，不能新增或清空；類型、合法性、網址要改，請改選「查證後修改」。';
+  const base = '只能改字，不能新增或清空；類型、合法性、電話、網址要改，請改選「查證後修改」。';
   return missing.length > 0 ? `${base}原本沒有${missing.join('、')}，要補上也請改選「查證後修改」。` : base;
 }
 
 /**
- * 只改錯字存不了、但表單上改過的欄位，依表單順序：類型、合法性、原本沒有卻填上的地址與管理單位、網址。
+ * 只改錯字存不了、但表單上改過的欄位，依表單順序：類型、合法性、原本沒有卻填上的地址與管理單位、電話、網址。
+ * 電話比是不是同一支（只換寫法不算改）。
  * 只會出現在「先在查證後修改改了，再切到只改錯字」：這些格子在只改錯字看不到，所以要列出來讓人決定。
  * 原本有、被清空的地址與管理單位不算在這裡：那兩格在只改錯字也看得到，錯誤直接標在格子上。
  */
@@ -321,6 +356,7 @@ export function typoConflicts(original: VenueBasics, form: EditVenueForm): TypoC
   if (form.legalBasis !== original.legalBasis) out.push('legalBasis');
   if (clean(original.address) === null && clean(form.address) !== null) out.push('address');
   if (clean(original.managerOrg) === null && clean(form.managerOrg) !== null) out.push('managerOrg');
+  if (contactPhoneKey(form.contactPhone) !== contactPhoneKey(original.contactPhone)) out.push('contactPhone');
   if (clean(form.websiteUrl) !== clean(original.websiteUrl)) out.push('websiteUrl');
   if (clean(form.socialUrl) !== clean(original.socialUrl)) out.push('socialUrl');
   return out;
@@ -339,7 +375,7 @@ export function typoRevertPatch(original: VenueBasics, conflicts: readonly TypoC
 
 /**
  * 「只改錯字」的檢查（與伺服器 admin_fix_venue_typo 相同）：名稱 1–100 字；地址 ≤ 200、管理單位 ≤ 100；
- * 原本有的地址、管理單位不能清空（標在格子上）；類型、合法性、網址、原本沒有的地址與管理單位不能改（typoConflicts）；
+ * 原本有的地址、管理單位不能清空（標在格子上）；類型、合法性、電話、網址、原本沒有的地址與管理單位不能改（typoConflicts）；
  * 三格都和原本一樣擋下（頭尾空白不算差別）。不用選確認方式：表單上的確認方式與公告網址不送。
  */
 export function validateFixVenueTypo(original: EditableVenue, form: EditVenueForm): FixVenueTypoValidation {
@@ -453,6 +489,7 @@ function parseVenueResult(raw: unknown, mode: VenueEditMode): UpdatedVenue {
   const shortId = optText(r.short_id);
   const address = optText(r.address);
   const managerOrg = optText(r.manager_org);
+  const contactPhone = optText(r.contact_phone);
   const websiteUrl = optText(r.website_url);
   const socialUrl = optText(r.social_url);
   const districtName = optText(r.district_name);
@@ -468,6 +505,7 @@ function parseVenueResult(raw: unknown, mode: VenueEditMode): UpdatedVenue {
     !isKey(LEGAL_BASIS, r.legal_basis) ||
     address === undefined ||
     managerOrg === undefined ||
+    contactPhone === undefined ||
     websiteUrl === undefined ||
     socialUrl === undefined ||
     !isKey(VENUE_STATUS_LABELS, r.status) ||
@@ -488,6 +526,7 @@ function parseVenueResult(raw: unknown, mode: VenueEditMode): UpdatedVenue {
     legalBasis: r.legal_basis,
     address,
     managerOrg,
+    contactPhone,
     websiteUrl,
     socialUrl,
     status: r.status,

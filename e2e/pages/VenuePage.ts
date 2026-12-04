@@ -20,6 +20,8 @@ export class VenuePage {
   readonly openStatusBadges: Locator;
   /** 招商的「前往報名頁面」 */
   readonly applyButton: Locator;
+  /** 管理或主辦單位的「打電話 04-…」（沒有電話或電話看不懂的場地不顯示） */
+  readonly callButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -36,6 +38,7 @@ export class VenuePage {
     this.favoriteSaveFailed = page.getByRole('alert').filter({ hasText: '收藏沒有存成功，請再試一次' });
     this.openStatusBadges = page.getByText(/^(營業中|非營業時間)$/);
     this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
+    this.callButton = page.getByRole('button', { name: /^打電話 / });
   }
 
   /** 暫停營業／已歇業橫幅（整塊是一個無障礙元素，名稱「暫停營業：這個場地…」） */

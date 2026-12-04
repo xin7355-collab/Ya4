@@ -79,6 +79,7 @@ function venueCoreItem(v: VenueDetail, now: Date): ConfirmItem {
     `${VENUE_KINDS[v.venueKind].label}・${legal}`,
     v.districtName ? `${v.districtName}${v.address ? `・${v.address}` : ''}` : v.address,
     v.managerOrg ? `管理或主辦：${v.managerOrg}` : null,
+    v.contactPhone ? `電話：${v.contactPhone}` : null,
     v.websiteUrl ? `網站：${v.websiteUrl}` : null,
     v.socialUrl ? `社群：${v.socialUrl}` : null,
   ].filter((s): s is string => Boolean(s));
@@ -200,7 +201,7 @@ export function confirmGroupsOf(venue: VenueDetail, now: Date = new Date()): Con
     {
       type: 'venue_core',
       label: '場地基本資料',
-      hint: '名稱、類型、合法性、地址、管理單位、地圖上的位置都沒變才勾。',
+      hint: '名稱、類型、合法性、地址、管理單位、電話、地圖上的位置都沒變才勾。',
       items: [venueCoreItem(venue, now)],
       endedCount: 0,
       emptyText: '',

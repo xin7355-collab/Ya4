@@ -37,7 +37,7 @@ export const VENUE_CARD_COLUMNS =
   'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status, verification_level, verified_at, freshness';
 
 /** v_venue_cards：詳細頁額外欄位（視圖同時供詳細頁使用，不必再查 venues 表） */
-export const VENUE_DETAIL_COLUMNS = `${VENUE_CARD_COLUMNS}, aliases, description, manager_org, website_url, social_url, source_id, source_title, source_kind, source_url, source_license, source_attribution, version, needs_review`;
+export const VENUE_DETAIL_COLUMNS = `${VENUE_CARD_COLUMNS}, aliases, description, manager_org, website_url, social_url, contact_phone, source_id, source_title, source_kind, source_url, source_license, source_attribution, version, needs_review`;
 
 /** v_venue_cards：收藏清單批次查狀態（只要 id 與 status） */
 export const VENUE_STATUS_COLUMNS = 'id, status';

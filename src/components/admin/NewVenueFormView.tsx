@@ -25,6 +25,7 @@ import {
 } from '@/lib/adminVenue';
 
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
+import { ContactPhoneField } from './ContactPhoneField';
 import { KIND_OPTIONS, LEGAL_OPTIONS } from './venueOptions';
 import { VenueLocationField } from './VenueLocationField';
 
@@ -101,6 +102,11 @@ export function NewVenueFormView({ form, onChange, errors, showErrors, busy, sub
             onChangeText={(managerOrg) => onChange({ managerOrg })}
             maxLength={NEW_VENUE_LIMITS.managerOrg + 20}
             error={err('managerOrg')}
+          />
+          <ContactPhoneField
+            value={form.contactPhone}
+            onChange={(contactPhone) => onChange({ contactPhone })}
+            error={err('contactPhone')}
           />
         </View>
       </Card>

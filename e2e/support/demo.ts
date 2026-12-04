@@ -30,12 +30,16 @@ export const DAJIA_TEMPLE = {
   rawRent: '按檔 NT$1,500／檔',
 } as const;
 
-/** 有官方網站與社群專頁的假日市集：場地頁兩個外部按鈕都要出現、點了都要記 outbound_click */
+/**
+ * 有官方網站、社群專頁與主辦單位電話（示意號碼，含分機）的假日市集：場地頁三個外部按鈕都要出現、
+ * 點了都要記 outbound_click；撥號網址只有號碼（分機不能放進 tel:，改在按鈕下方提示）
+ */
 export const XITUN_FAIR = {
   id: '7b1c4a10-0003-4000-8000-000000000003',
   name: '【示意】西屯假日創意市集',
   websiteUrl: 'https://example.com/demo-market',
   socialUrl: 'https://example.com/demo-social',
+  phone: { number: '04-0000-0000', ext: '123', telUrl: 'tel:0400000000' },
 } as const;
 
 /** 只在週一、四營業的夜市：篩「週六」時一定不能出現 */

@@ -64,6 +64,8 @@ export { default as Megaphone } from 'lucide-react-native/icons/megaphone';
 export { default as MoonStar } from 'lucide-react-native/icons/moon-star';
 export { default as Navigation } from 'lucide-react-native/icons/navigation';
 export { default as Pencil } from 'lucide-react-native/icons/pencil';
+// 場地頁「打電話」（管理或主辦單位的電話；DESIGN §5.12）
+export { default as Phone } from 'lucide-react-native/icons/phone';
 export { default as Plus } from 'lucide-react-native/icons/plus';
 // 「我的 → 清除快取」（清掉後重新從網路讀）
 export { default as RefreshCw } from 'lucide-react-native/icons/refresh-cw';

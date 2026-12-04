@@ -148,6 +148,7 @@ function venue(p: Partial<VenueDetail> = {}): VenueDetail {
     managerOrg: '市場自治會',
     websiteUrl: null,
     socialUrl: null,
+    contactPhone: null,
     locationMethod: 'pin',
     source: null,
     sessions: [session()],
@@ -192,6 +193,23 @@ describe('confirmGroupsOf：四個區段', () => {
     expect(item.stale).toBe(true);
     expect(item.verified).toBe('400 天前確認（要更新）');
     expect(item.lines).toEqual(['公有市場・合法性未查證', '中區']);
+  });
+
+  it('基本資料：有電話、網址時也列出來（管理單位之後，順序同修改表單）', () => {
+    const v = venue({
+      contactPhone: '04-2222-3333 轉 123',
+      websiteUrl: 'https://example.com/m',
+      socialUrl: 'https://example.com/s',
+    });
+    const item = groupOf(confirmGroupsOf(v, NOW), 'venue_core').items[0];
+    expect(item.lines).toEqual([
+      '公有市場・合法性：公有市場',
+      '中區・測試路 1 號',
+      '管理或主辦：市場自治會',
+      '電話：04-2222-3333 轉 123',
+      '網站：https://example.com/m',
+      '社群：https://example.com/s',
+    ]);
   });
 
   it('營業時段：已結束的不列（寫出幾個沒列）、未來才開始的標「起」、有結束日的寫適用期間、超過 30 天要更新', () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { CONTACT_PHONE_MESSAGES } from '@/lib/contactPhone';
+import { CONTACT_PHONE_MOBILE_WARNING } from '@/lib/contactPhoneAdmin';
 import { parseCsv, type CsvRecord } from '@/lib/csvParse';
 import { IMPORT_MAX_ROWS, IMPORT_PREVIEW_ROWS, chunkRows, headerKey } from '@/lib/importCsvShared';
 import {
@@ -59,7 +61,7 @@ const headerMessage = (header: string[]) => {
 
 describe('範本與欄位名稱', () => {
   it('範本的標題列', () => {
-    expect(VENUE_IMPORT_TEMPLATE_HEADER).toBe('名稱,類型,合法性,地址,管理或主辦單位,經度,緯度,別名,官方網站,社群專頁');
+    expect(VENUE_IMPORT_TEMPLATE_HEADER).toBe('名稱,類型,合法性,地址,管理或主辦單位,電話,經度,緯度,別名,官方網站,社群專頁');
   });
   it('分享的範本檔只有標題列，讀回來對得上每一欄；複製用的標題列用 Tab 分開（貼到試算表會自動分欄）', () => {
     expect(VENUE_IMPORT_TEMPLATE_CSV).toBe(`${VENUE_IMPORT_TEMPLATE_HEADER}\r\n`);
@@ -103,27 +105,37 @@ describe('範本與欄位名稱', () => {
 });
 
 describe('mapVenueHeader', () => {
-  it('範本：10 欄都對到，沒有不匯入的欄位', () => {
+  it('範本：11 欄都對到，沒有不匯入的欄位', () => {
     const map = templateMap();
     expect(map.index).toEqual(Object.fromEntries(FIELDS.map((f, i) => [f, i])));
     expect(map.ignored).toEqual([]);
-    expect(map.width).toBe(10);
+    expect(map.width).toBe(11);
   });
-  it('政府開放資料常見的欄位名稱（TWD97 的 X、Y 坐標）', () => {
+  it('政府開放資料常見的欄位名稱（TWD97 的 X、Y 坐標；電話也會匯入）', () => {
     expect(mapVenueHeader(['市場名稱', '地址', 'X坐標(TWD97)', 'Y坐標(TWD97)', '管理單位', '電話', '攤位數'])).toEqual({
       ok: true,
       map: {
-        index: { name: 0, address: 1, lng: 2, lat: 3, managerOrg: 4 },
-        ignored: ['電話', '攤位數'],
+        index: { name: 0, address: 1, lng: 2, lat: 3, managerOrg: 4, contactPhone: 5 },
+        ignored: ['攤位數'],
         width: 7,
       },
     });
   });
   it('不認得的、重複的欄位不匯入（照檔案的寫法列一次）；空白的欄位名稱不列', () => {
-    expect(mapVenueHeader(['名稱', '經度', '緯度', '電話', '場地名稱', '', ' ', '電話'])).toEqual({
+    expect(mapVenueHeader(['名稱', '經度', '緯度', '攤位數', '場地名稱', '', ' ', '攤位數', '電話', '聯絡電話'])).toEqual({
       ok: true,
-      map: { index: { name: 0, lng: 1, lat: 2 }, ignored: ['電話', '場地名稱'], width: 8 },
+      map: {
+        index: { name: 0, lng: 1, lat: 2, contactPhone: 8 },
+        ignored: ['攤位數', '場地名稱', '聯絡電話'],
+        width: 10,
+      },
     });
+  });
+  it('2026-12-04 之前的範本（沒有電話欄）照樣認得', () => {
+    const old = ['名稱', '類型', '合法性', '地址', '管理或主辦單位', '經度', '緯度', '別名', '官方網站', '社群專頁'];
+    const r = mapVenueHeader(old);
+    expect(r.ok && r.map.ignored).toEqual([]);
+    expect(r.ok && r.map.index.contactPhone).toBeUndefined();
   });
   it('缺名稱、缺座標 → 說要補哪一欄', () => {
     const noName = headerMessage(['地址', '經度', '緯度']);
@@ -147,6 +159,7 @@ describe('checkVenueRow：可以匯入的列', () => {
       coordKind: 'wgs84',
       point: { lng: 120.6844, lat: 24.1477 },
       coarse: false,
+      mobilePhone: false,
       payload: { row_no: 2, raw: { name: '臺中市第二市場', lng: 120.6844, lat: 24.1477 } },
     });
   });
@@ -158,6 +171,7 @@ describe('checkVenueRow：可以匯入的列', () => {
         legalBasis: '公有市場 ',
         address: ' 臺中市中區三民路二段87號 ',
         managerOrg: ' 臺中市政府經濟發展局',
+        contactPhone: ' (04)2222-3333#123 ',
         aliases: '第二市場、二市',
         websiteUrl: ' https://www.example.gov.tw/market ',
         socialUrl: 'https://www.facebook.com/example',
@@ -174,6 +188,7 @@ describe('checkVenueRow：可以匯入的列', () => {
         legal_basis: 'public_market',
         address: '臺中市中區三民路二段87號',
         manager_org: '臺中市政府經濟發展局',
+        contact_phone: '04-2222-3333 轉 123',
         aliases: ['第二市場', '二市'],
         website_url: 'https://www.example.gov.tw/market',
         social_url: 'https://www.facebook.com/example',
@@ -183,7 +198,7 @@ describe('checkVenueRow：可以匯入的列', () => {
     });
   });
   it('格子比標題少（試算表沒存到後面的空白格）也可以', () => {
-    const r = checkVenueRow({ rowNo: 3, cells: ['第二市場', '', '', '', '', '120.6844', '24.1477'] }, templateMap());
+    const r = checkVenueRow({ rowNo: 3, cells: ['第二市場', '', '', '', '', '', '120.6844', '24.1477'] }, templateMap());
     expect(r.ok).toBe(true);
   });
 });
@@ -293,6 +308,31 @@ describe('checkVenueRow：網址', () => {
   });
 });
 
+describe('checkVenueRow：電話（規則同新增場地、伺服器 private.parse_contact_phone）', () => {
+  it('存統一寫法：括號、分機、全形都整理好；空白不送', () => {
+    expect(rawOf({ ...BASE, contactPhone: '(04)2222-3333 分機 12' }).contact_phone).toBe('04-2222-3333 轉 12');
+    expect(rawOf({ ...BASE, contactPhone: '０４－２２２２－３３３３' }).contact_phone).toBe('04-2222-3333');
+    expect(rawOf({ ...BASE, contactPhone: '  ' })).not.toHaveProperty('contact_phone');
+  });
+
+  it('看不懂就擋下這一列，訊息與伺服器相同（去掉句號，和其他問題用「；」接）', () => {
+    const strip = (m: string) => m.replace(/。$/, '');
+    expect(errorsOf({ ...BASE, contactPhone: '04-2222-3333、04-2222-4444' })).toEqual([strip(CONTACT_PHONE_MESSAGES.multiple)]);
+    // 一格裡用換行放兩支電話（試算表常見）也是兩支
+    expect(errorsOf({ ...BASE, contactPhone: '04-2222-3333\n04-2222-4444' })).toEqual([strip(CONTACT_PHONE_MESSAGES.multiple)]);
+    expect(errorsOf({ ...BASE, contactPhone: '請洽管理室' })).toEqual([strip(CONTACT_PHONE_MESSAGES.format)]);
+    expect(errorsOf({ ...BASE, contactPhone: '2222-3333' })).toEqual([strip(CONTACT_PHONE_MESSAGES.area_code)]);
+  });
+
+  it('手機號碼可以匯入，標出來（預覽提醒要是單位公開的電話）', () => {
+    const r = check({ ...BASE, contactPhone: '0912-345-678' });
+    expect(r.ok && r.mobilePhone).toBe(true);
+    expect(r.ok && r.payload.raw.contact_phone).toBe('0912-345-678');
+    const city = check({ ...BASE, contactPhone: '04-2222-3333' });
+    expect(city.ok && city.mobilePhone).toBe(false);
+  });
+});
+
 describe('checkVenueRow：座標', () => {
   const coords = (lng: string, lat: string) => check({ name: '第二市場', lng, lat });
   const coordError = (lng: string, lat: string) => {
@@ -354,6 +394,7 @@ describe('checkVenueRow：座標', () => {
       coordKind: 'twd97',
       point: null,
       coarse: false,
+      mobilePhone: false,
       payload: { row_no: 2, raw: { name: '第二市場' }, source_crs: 3826, raw_x: 217000.55, raw_y: 2672000.25 },
     });
   });
@@ -541,12 +582,27 @@ describe('venuePlanSummary：預覽的摘要', () => {
     });
   });
   it('不會匯入的欄位；一列都不能匯入', () => {
-    const p = plan([...TEMPLATE, '電話', '備註'], [{ ...BASE, name: '' }]);
+    const p = plan([...TEMPLATE, '攤位數', '備註'], [{ ...BASE, name: '' }]);
     expect(venuePlanSummary(p, 0)).toEqual({
       headline: '共 1 列，沒有可以匯入的列（原因列在下面）',
-      notes: ['這些欄位不會匯入：電話、備註。'],
+      notes: ['這些欄位不會匯入：攤位數、備註。'],
       canImport: false,
     });
+  });
+  it('電話是手機號碼的列數：提醒要是單位公開的電話（不擋）', () => {
+    const p = plan(TEMPLATE, [
+      { ...BASE, contactPhone: '0912345678' },
+      { ...BASE, name: '忠孝夜市', contactPhone: '0987-654-321' },
+      { ...BASE, name: '第三市場', contactPhone: '04-2222-3333' },
+    ]);
+    expect(p.mobileRows).toBe(2);
+    expect(venuePlanSummary(p, 3)).toEqual({
+      headline: '共 3 列：可以匯入 3 列',
+      notes: ['2 列的電話是手機號碼：請確認是管理或主辦單位公開的電話（不能放個人攤商的電話）。'],
+      canImport: true,
+    });
+    // 與管理表單的提醒說的是同一件事
+    expect(CONTACT_PHONE_MOBILE_WARNING).toContain('不能放個人攤商的電話');
   });
 });
 

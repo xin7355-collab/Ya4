@@ -54,6 +54,11 @@ export interface DemoVenueRecord {
   managerOrg: string | null;
   websiteUrl: string | null;
   socialUrl: string | null;
+  /**
+   * 管理或主辦單位的電話（統一寫法）；沒寫＝沒有電話。示意資料只用不存在的號碼：
+   * 臺灣市話區碼後面的用戶號碼不會以 0 開頭（04-0000-0000 撥不通，不會打到真的人）。
+   */
+  contactPhone?: string;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
   sessions: VenueSession[];
@@ -386,6 +391,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     managerOrg: '【示意】文創市集主辦單位',
     websiteUrl: 'https://example.com/demo-market',
     socialUrl: 'https://example.com/demo-social',
+    contactPhone: '04-0000-0000 轉 123',
     verificationLevel: 'official_confirmed',
     verifiedAt: '2026-11-25T10:00:00+08:00',
     sessions: [

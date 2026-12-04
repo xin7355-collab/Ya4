@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { DEMO_VENUES } from '@/data/demo/venues';
 import { MockVenueRepository } from '@/services/repositories/mock';
+import { parseContactPhone } from '@/lib/contactPhone';
 import { summarizeFeePlan } from '@/lib/fee';
 import type { Freshness } from '@/types/domain';
 
@@ -57,6 +58,27 @@ describe('示意資料完整性', () => {
     expect(fresh).toHaveLength(DEMO_VENUES.length);
     expect(fresh).toContain('fresh');
     expect(fresh.some((f) => f === 'stale' || f === 'historical' || f === 'aging')).toBe(true);
+  });
+
+  it('電話：至少一個場地有（測場地頁的「打電話」），都是統一寫法、撥不通的示意號碼', async () => {
+    const withPhone = DEMO_VENUES.filter((v) => v.contactPhone !== undefined);
+    expect(withPhone.length).toBeGreaterThan(0);
+    for (const v of withPhone) {
+      const r = parseContactPhone(v.contactPhone);
+      if (r.kind !== 'ok') throw new Error(`${v.name} 的電話看不懂`);
+      expect(r.phone.text).toBe(v.contactPhone);
+      // 區碼後面的用戶號碼以 0 開頭的號碼不存在：網頁預覽有人按下去也不會打到真的人
+      expect(r.phone.number.split('-')[1]?.startsWith('0')).toBe(true);
+      expect(r.phone.mobile).toBe(false);
+    }
+    // 至少一個有分機（場地頁要顯示「接通後請轉分機」）
+    expect(withPhone.some((v) => parseContactPhone(v.contactPhone).kind === 'ok' && v.contactPhone?.includes('轉'))).toBe(
+      true,
+    );
+    const detail = await repo.getVenue(withPhone[0].id);
+    expect(detail?.contactPhone).toBe(withPhone[0].contactPhone);
+    const noPhone = DEMO_VENUES.find((v) => v.contactPhone === undefined)!;
+    expect((await repo.getVenue(noPhone.id))?.contactPhone).toBeNull();
   });
 
   it('每個攤位費方案都能產生摘要', () => {
