@@ -1,6 +1,6 @@
 /**
  * 「改行政區」純函式：伺服器回傳的解析（格式不對就丟錯）、可以選的區（目前的區、跨縣市擋下）、
- * 改回依位置自動判定、送出內容與確認對話框、成功畫面。
+ * 改回依位置自動判定、送出內容與確認對話框、成功畫面、讀選項時畫面該顯示什麼（只用這一輪讀到的）。
  * 伺服器訊息與規則在 supabase/tests/75_admin_venue_district.sql 驗證；這裡驗證 App 端的對應。
  */
 import { describe, expect, it } from '@jest/globals';
@@ -14,12 +14,14 @@ import {
   acceptedDistrictDone,
   districtChoices,
   districtDone,
+  districtLoadView,
   districtSubmit,
   districtSubmitLabel,
   parseVenueDistrictOptions,
   parseVenueDistrictResult,
   type VenueDistrictOptions,
 } from '@/lib/adminVenueDistrict';
+import { AdminApiError } from '@/lib/adminError';
 import { locationOutsideNote } from '@/lib/adminVenueLocation';
 import { TAICHUNG_COUNTY_CODE } from '@/services/admin/adminApi';
 
@@ -541,5 +543,63 @@ describe('districtDone（成功畫面）', () => {
       note: { text: '行政區：中區（位置在區界外，已確認沒錯）', tone: 'info' },
       needsReview: false,
     });
+  });
+});
+
+describe('districtLoadView：只用這一輪讀到的選項', () => {
+  /** 這一輪開始時，快取裡有上次打開時讀到的選項（1000），正在重讀 */
+  const base = { since: 1000, updatedAt: 1000, hasData: true, fetching: true, error: null };
+  const notFound = new AdminApiError('找不到這個場地', 404, 'PT404', '找不到這個場地。');
+  const notDeployed = new AdminApiError('找不到函式', 404, 'PGRST202', null);
+  const denied = new AdminApiError('權限不足', 403, '42501', null);
+
+  it('快取裡的是上次打開時的（還沒比這一輪開始時新）：不給選，先顯示載入中', () => {
+    expect(districtLoadView(base)).toBe('loading');
+  });
+
+  it('這一輪讀到了（比開始時新）：給選', () => {
+    expect(districtLoadView({ ...base, updatedAt: 1001, fetching: false })).toBe('editor');
+  });
+
+  it('第一次打開（沒有快取）：讀到之前載入中，讀到之後給選', () => {
+    const first = { since: 0, updatedAt: 0, hasData: false, fetching: true, error: null };
+    expect(districtLoadView(first)).toBe('loading');
+    expect(districtLoadView({ ...first, updatedAt: 1500, hasData: true, fetching: false })).toBe('editor');
+  });
+
+  it('這一輪還沒讀到就失敗：給錯誤，不退回快取裡上次的選項', () => {
+    expect(districtLoadView({ ...base, fetching: false, error: denied })).toBe('error');
+    expect(districtLoadView({ ...base, fetching: false, error: new Error('Network request failed') })).toBe('error');
+  });
+
+  it('這一輪還沒讀到就收到 PT404：找不到這個場地；RPC 還沒部署（PGRST202，也是 404）不算', () => {
+    expect(districtLoadView({ ...base, fetching: false, error: notFound })).toBe('not_found');
+    expect(districtLoadView({ ...base, hasData: false, updatedAt: 0, since: 0, fetching: false, error: notFound })).toBe(
+      'not_found',
+    );
+    expect(districtLoadView({ ...base, fetching: false, error: notDeployed })).toBe('error');
+  });
+
+  it('按「重新載入」重讀中：載入中（錯誤還留在查詢上，但正在重讀）', () => {
+    expect(districtLoadView({ ...base, fetching: true, error: denied })).toBe('loading');
+    expect(districtLoadView({ ...base, fetching: true, error: notFound })).toBe('loading');
+  });
+
+  it('這一輪讀到之後，背景重新整理失敗：留在清單（已經選的區不會不見）', () => {
+    expect(districtLoadView({ ...base, updatedAt: 1001, fetching: false, error: denied })).toBe('editor');
+    expect(districtLoadView({ ...base, updatedAt: 1001, fetching: false, error: notFound })).toBe('editor');
+    expect(districtLoadView({ ...base, updatedAt: 1001, fetching: true, error: null })).toBe('editor');
+  });
+
+  it('沒有資料就不給選（時間比較新也一樣）；還沒開始讀、也沒有錯誤：載入中', () => {
+    expect(districtLoadView({ since: 0, updatedAt: 5, hasData: false, fetching: false, error: null })).toBe('loading');
+    expect(districtLoadView({ since: 0, updatedAt: 0, hasData: false, fetching: false, error: null })).toBe('loading');
+  });
+
+  it('成功畫面按「改行政區」（新的一輪從按的時候開始）：改好之後讀過的那一筆也要再讀一次才給選', () => {
+    // 改好之後背景重新整理讀到 2000；按「改行政區」時 since 換成 2000
+    expect(districtLoadView({ since: 2000, updatedAt: 2000, hasData: true, fetching: true, error: null })).toBe('loading');
+    expect(districtLoadView({ since: 2000, updatedAt: 2000, hasData: true, fetching: false, error: denied })).toBe('error');
+    expect(districtLoadView({ since: 2000, updatedAt: 2600, hasData: true, fetching: false, error: null })).toBe('editor');
   });
 });

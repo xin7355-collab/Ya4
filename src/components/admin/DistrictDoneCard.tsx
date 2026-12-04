@@ -3,6 +3,7 @@
  * - 改回依位置自動判定、位置在區界外（needsReview）：說明之外直接給「位置沒錯」（同改位置的成功畫面），
  *   按了之後換成確認好的說明。
  * - 選錯了：「改行政區」回到選區的畫面（重新讀最新的選項，版本號跟著改好之後的）。
+ *   「位置沒錯」還在送的時候不能按：可能先讀到確認之前的版本號，送出被擋下。
  * - 回場地管理頁（要改位置在那裡），或直接看公開的場地頁。
  */
 import { StyleSheet, View } from 'react-native';
@@ -56,6 +57,7 @@ export function DistrictDoneCard({ done, accept, onEditAgain, onBackToVenue, onO
         label="改行政區"
         icon={LandPlot}
         variant="outline"
+        disabled={accept.busy}
         accessibilityHint="選錯了的話，回到選區的畫面再選一次"
         onPress={onEditAgain}
       />

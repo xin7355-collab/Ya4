@@ -411,6 +411,18 @@ export function acceptedLocationDone(done: LocationDone, r: AcceptedLocation): L
 
 export const ACCEPTED_LOCATION_NOTICE = '已確認位置沒錯：首頁不會再提醒這個場地。';
 
+/**
+ * 改位置的成功畫面之後，場地又被改過（例：從成功畫面按「改行政區」改好，再滑回這一頁）：成功畫面寫的是改位置當時的結果，
+ * 「位置沒錯」要送的版本號也是那時候的（按了一定被擋下、說被別人改過）。
+ * @param latestVersion 重新讀到的場地版本號（場地管理頁的資料，任何管理寫入之後都會重讀）；還沒讀到＝null
+ */
+export function isLocationDoneSuperseded(done: Pick<LocationDone, 'version'>, latestVersion: number | null): boolean {
+  return latestVersion !== null && latestVersion > done.version;
+}
+
+export const LOCATION_DONE_SUPERSEDED_NOTICE =
+  '這個場地在這之後又改過了（例如改了行政區），上面是改位置當時的結果。最新的狀態請按「回到場地」看。';
+
 /** 場地管理頁的「位置」：座標與要不要確認（伺服器的 needs_review） */
 export function venueLocationNote(v: { districtName: string; needsReview: boolean }): LocationNote | null {
   return v.needsReview ? { text: locationOutsideNote(v.districtName), tone: 'warning' } : null;

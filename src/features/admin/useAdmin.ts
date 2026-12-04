@@ -18,6 +18,7 @@
  */
 import {
   keepPreviousData,
+  queryOptions,
   useInfiniteQuery,
   useMutation,
   useQuery,
@@ -411,15 +412,23 @@ export function useAcceptVenueLocation() {
 
 /**
  * 「改行政區」的選項：目前的區、場地位置附近可以指定的區、改回依位置自動判定會是哪一區。
- * 放在 ADMIN_QUERY_KEY 底下：任何管理寫入（含改位置、改行政區）之後都會重讀，版本號與候選區跟著最新的位置。
+ * 放在 ADMIN_QUERY_KEY 底下：畫面開著的時候，任何管理寫入（含改位置、改行政區）之後都會重讀。
+ * - refetchOnMount: 'always'：只有改行政區的畫面在看這個查詢。畫面關掉之後的管理寫入（改位置、「位置沒錯」）
+ *   只會把它標成過期、不會重讀，快取裡的版本號與附近的區還是上次打開時的；30 秒內再打開也一樣要重讀。
+ *   畫面只用這一輪讀到的（src/lib/adminVenueDistrict.ts 的 districtLoadView）。
  */
-export function useVenueDistrictOptions(id: string | undefined, enabled: boolean) {
-  return useQuery({
+export function venueDistrictQueryOptions(id: string | undefined, enabled: boolean) {
+  return queryOptions({
     queryKey: venueDistrictQueryKey(id ?? ''),
     queryFn: ({ signal }) => getVenueDistrictOptions(id ?? '', signal),
     enabled: enabled && Boolean(id) && isSupabaseConfigured,
     staleTime: 30_000,
+    refetchOnMount: 'always',
   });
+}
+
+export function useVenueDistrictOptions(id: string | undefined, enabled: boolean) {
+  return useQuery(venueDistrictQueryOptions(id, enabled));
 }
 
 /**

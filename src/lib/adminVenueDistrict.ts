@@ -15,7 +15,10 @@
  *   位置在區界外超過 500 公尺時判定不出來，要先改位置。
  * - 人工指定＝管理員看過了：「位置要確認」一起清掉；之後改位置也不會自動換區。
  * - 不建來源、不改確認時間與可信度，位置與狀態都不動（確認的是場地歸哪一區，不是場地資料）。
+ * - 打開畫面（或在成功畫面再按「改行政區」）一定重新讀選項，只用這一輪讀到的（districtLoadView）：
+ *   快取裡的是上次打開時的，版本號與附近的區可能已經過時。
  */
+import { AdminApiError } from '@/lib/adminError';
 import {
   formatMoveDistance,
   locationDistrictNote,
@@ -479,4 +482,42 @@ export function districtDone(r: VenueDistrictResult): DistrictDone {
 /** 在成功畫面按了「位置沒錯」：版本號與說明換成伺服器回傳的 */
 export function acceptedDistrictDone(done: DistrictDone, r: AcceptedLocation): DistrictDone {
   return { ...done, version: r.version, note: locationDistrictNote(r), needsReview: r.needsReview };
+}
+
+// ---------------------------------------------------------------------------
+// 載入：只用這一輪讀到的選項
+// ---------------------------------------------------------------------------
+
+/**
+ * 改行政區畫面讀選項的狀態（畫面從 TanStack Query 的結果取出來）。
+ * 「這一輪」＝打開畫面，或在成功畫面按「改行政區」回到選區。
+ */
+export interface DistrictLoadState {
+  /** 這一輪開始時，快取裡的選項是什麼時候讀到的（dataUpdatedAt；沒有快取＝0） */
+  since: number;
+  /** 現在的選項是什麼時候讀到的（dataUpdatedAt） */
+  updatedAt: number;
+  hasData: boolean;
+  /** 正在讀（含背景重新整理） */
+  fetching: boolean;
+  /** 最近一次讀取的錯誤；沒有＝null */
+  error: unknown;
+}
+
+export type DistrictLoadView = 'editor' | 'loading' | 'not_found' | 'error';
+
+/**
+ * 改行政區畫面要顯示什麼。
+ * - editor：這一輪讀到選項了。快取裡的是上次打開時的：之後改過位置、行政區或按過「位置沒錯」的話，版本號是舊的
+ *   （送出一定被擋下、說被別人改過），附近的區也是照舊的位置列的，所以不能拿來選。
+ *   這一輪讀到之後，背景重新整理失敗也留在 editor：已經選的區不會不見，送出時伺服器還會用版本號檢查。
+ * - loading：還在讀（或還沒開始讀）。
+ * - not_found：這一輪還沒讀到就收到 PT404（場地被刪除或合併）。RPC 還沒部署（PGRST202）也是 HTTP 404，
+ *   所以看錯誤代碼，不看 HTTP 狀態。
+ * - error：這一輪還沒讀到就失敗：給「重新載入」，不退回快取裡上次的選項。
+ */
+export function districtLoadView(s: DistrictLoadState): DistrictLoadView {
+  if (s.hasData && s.updatedAt > s.since) return 'editor';
+  if (s.fetching || s.error == null) return 'loading';
+  return s.error instanceof AdminApiError && s.error.code === 'PT404' ? 'not_found' : 'error';
 }

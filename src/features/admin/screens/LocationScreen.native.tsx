@@ -9,7 +9,10 @@
  *   對話框還開著時再按送出不會再跳一個（asking）：連按兩下不會變成送兩次、第二次被版本號擋下的錯誤。
  * - 成功畫面放在外層（done）：存好之後管理頁資料會重新整理，成功畫面不能跟著重畫。
  *   成功畫面的「位置沒錯」送的是存好之後的版本號（done.version），按了之後換成伺服器回傳的結果；
- *   「改行政區」接著開改行政區的畫面（那邊重新讀場地的版本號與附近的區）。
+ *   「改行政區」接著開改行政區的畫面（那邊重新讀場地的版本號與附近的區）。「位置沒錯」還在送的時候不能按
+ *   「改行政區」（LocationDoneCard）：不然那邊可能先讀到確認之前的版本號。
+ * - 從改行政區滑回這一頁時，場地已經又改過了（superseded：重新讀到的版本號比 done.version 新）：成功畫面寫的是
+ *   改位置當時的結果，改成說明「之後又改過了」並收起「位置沒錯」（用舊的版本號送一定被擋下）。
  * - 送出不自動重試（retry: false）；網路斷在半路時的錯誤訊息會說明「可能已經改好了」。
  */
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -31,6 +34,7 @@ import {
   ACCEPTED_LOCATION_NOTICE,
   acceptedLocationDone,
   emptyLocationForm,
+  isLocationDoneSuperseded,
   locationConfirmCopy,
   locationDone,
   validateLocationEdit,
@@ -56,7 +60,10 @@ function LocationContent() {
   const venue = useAdminVenue(id, true);
   const [done, setDone] = useState<LocationDone | null>(null);
 
-  if (done) return <LocationDoneView done={done} onAccepted={setDone} />;
+  if (done) {
+    const superseded = isLocationDoneSuperseded(done, venue.data?.version ?? null);
+    return <LocationDoneView done={done} superseded={superseded} onAccepted={setDone} />;
+  }
   if (venue.isPending) {
     return (
       <Screen>
@@ -88,7 +95,15 @@ function LocationContent() {
 }
 
 /** 成功畫面＋「位置沒錯」（存好之後還在區界外時） */
-function LocationDoneView({ done, onAccepted }: { done: LocationDone; onAccepted: (done: LocationDone) => void }) {
+function LocationDoneView({
+  done,
+  superseded,
+  onAccepted,
+}: {
+  done: LocationDone;
+  superseded: boolean;
+  onAccepted: (done: LocationDone) => void;
+}) {
   const accept = useAcceptVenueLocation();
   const [notice, setNotice] = useState<string | null>(null);
   const acceptError = accept.error ? adminErrorInfo(accept.error, 'accept_location') : null;
@@ -96,6 +111,7 @@ function LocationDoneView({ done, onAccepted }: { done: LocationDone; onAccepted
     <Screen>
       <LocationDoneCard
         done={done}
+        superseded={superseded}
         accept={{
           busy: accept.isPending,
           notice,

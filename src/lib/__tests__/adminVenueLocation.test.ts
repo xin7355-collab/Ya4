@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   ACCEPTED_LOCATION_NOTICE,
   FAR_MOVE_M,
+  LOCATION_DONE_SUPERSEDED_NOTICE,
   LOCATION_EDIT_MODE_OPTIONS,
   LOCATION_MESSAGES,
   PICKED_METHOD_LABELS,
@@ -10,6 +11,7 @@ import {
   acceptedLocationDone,
   emptyLocationForm,
   formatMoveDistance,
+  isLocationDoneSuperseded,
   locationConfirmCopy,
   locationDistrictNote,
   locationDone,
@@ -468,6 +470,27 @@ describe('成功畫面', () => {
       district: { text: '行政區：梧棲區（位置在區界外，已確認沒錯）', tone: 'info' },
     });
     expect(ACCEPTED_LOCATION_NOTICE).toContain('首頁不會再提醒');
+  });
+
+  it('之後又改過了（從改行政區滑回來）：重新讀到的版本號比成功畫面的新才算；還沒讀到、一樣或比較舊都不算', () => {
+    const d = locationDone(parseVenueLocationResult(RAW), 'verified', now);
+    expect(d.version).toBe(5);
+    expect(isLocationDoneSuperseded(d, 6)).toBe(true);
+    // 改位置自己的重新整理：版本號一樣（成功畫面就是最新的）
+    expect(isLocationDoneSuperseded(d, 5)).toBe(false);
+    // 重新整理還沒回來，快取裡是改之前的
+    expect(isLocationDoneSuperseded(d, 4)).toBe(false);
+    expect(isLocationDoneSuperseded(d, null)).toBe(false);
+    // 在成功畫面按了「位置沒錯」：版本號跟著換成伺服器回傳的，重新整理讀到同一個版本號也不算
+    const after = acceptedLocationDone(d, parseAcceptedLocation(RAW_ACCEPT));
+    expect(isLocationDoneSuperseded(after, 9)).toBe(false);
+    expect(isLocationDoneSuperseded(after, 10)).toBe(true);
+  });
+
+  it('之後又改過了的說明：說出上面是改位置當時的結果、最新的狀態去哪裡看', () => {
+    expect(LOCATION_DONE_SUPERSEDED_NOTICE).toContain('之後又改過了');
+    expect(LOCATION_DONE_SUPERSEDED_NOTICE).toContain('改位置當時的結果');
+    expect(LOCATION_DONE_SUPERSEDED_NOTICE).toContain('「回到場地」');
   });
 });
 

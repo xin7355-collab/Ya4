@@ -4,6 +4,8 @@
  * 「位置沒錯」只清掉「位置要確認」（位置與行政區都不動），不跳確認對話框；按過之後按鈕收起來，換成確認好的說明
  * （重新整理之前，畫面上的資料還是按之前的，不讓人再按一次、被版本號擋下）。
  * LocationAcceptBlock 也給「改位置」的成功畫面用（存好之後還在區界外，不必回管理頁找按鈕）。
+ * 「位置沒錯」還在送的時候不能按「改位置」「改行政區」：那兩個畫面記下打開時的版本號，可能記到確認之前的，
+ * 送出被擋下（說被別人改過）。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -91,6 +93,7 @@ export function VenueLocationCard({ venue, accept, onEditLocation, onEditDistric
           label="改位置"
           icon={MapPinned}
           variant="outline"
+          disabled={accept.busy}
           accessibilityHint="在地圖上把場地的標記移到新的位置"
           onPress={onEditLocation}
         />
@@ -98,6 +101,7 @@ export function VenueLocationCard({ venue, accept, onEditLocation, onEditDistric
           label="改行政區"
           icon={LandPlot}
           variant="outline"
+          disabled={accept.busy}
           accessibilityHint="位置沒錯、但場地屬於隔壁的區時，指定場地歸哪一區"
           onPress={onEditDistrict}
         />

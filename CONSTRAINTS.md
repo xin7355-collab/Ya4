@@ -25,7 +25,7 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 3735 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 3753 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 158 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
@@ -33,7 +33,7 @@
 | `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2391 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 557 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 558 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -206,6 +206,7 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 
 2026-12-04 調嚴（改行政區：APP_SPEC §4.10「改位置」原本的已知限制「行政區本身不對（要人工指定）App 不能改」——位置沒錯、但場地實際屬於隔壁的區（夜市或市集跨兩區、港區、河邊）時，只能請 Claude 直接改資料庫，攤販在那一區就找不到這個場地。資料庫 `20261204000011` 新增 `admin_venue_district_options`（場地位置 2 公里內的鄉鎮市區、各自離區界幾公尺、依位置自動判定會是哪一區）與 `admin_set_venue_district`（人工指定 2 公里內的一區，或人工指定的場地改回依位置自動判定；版本號必填、清掉「位置要確認」、同區同名轉成說得出是哪一區的 PT409；伺服器自己重算候選區，不信任 App 送來的清單）；自動判定的規則和既有的 `t10_assign_district` 相同（75 比對改回之後 trigger 真的判定的區，含兩個區都在 500 公尺內的交界點）；不改資料表；App 部分部署後再推）：SQL 測試檔 44 個（新增 `75_admin_venue_district.sql`，加入必要 SQL 測試清單）、SQL `assert` 2391 行（75 的 76 行；46 的稽核情境多兩步「改行政區（人工指定）」「改行政區（改回自動判定）」、多 2 行，既有斷言一行都沒改）；突變測試故意改壞 50 處（讀寫兩支不檢查管理員、範圍改 1／3 公里、粗框太小、自動判定的 500 公尺與排序、區名少了縣市、已刪除／已合併也找得到、參數檢查的先後、距離四捨五入與在區裡寫 0、候選的排序與筆數、回傳欄位、代碼格式的錨點、不查有沒有這個區、不比版本號、一樣的區照寫、位置要確認的訊息、不檢查 2 公里、判定方式寫錯、不清位置要確認、同區同名的錯誤、回傳舊值、SECURITY DEFINER、volatile、anon 與 authenticated 權限），49／50 被 75（與 46）抓到；剩下的一處把代碼格式的 `[0-9]` 換成 `\d`，在這個資料庫的字元設定下 `\d` 一樣不收全形數字（實測 `'６６０００２７０' ~ '^\d{8}$'` 是 false），行為完全相同，是等價突變、不算漏抓。Jest、ESLint 底線等 App 部分推送時再調。
 2026-12-04 調嚴（同上，App 部分在正式資料庫套用 `20261204000011` 後推送：場地管理頁「位置」卡片與改位置的成功畫面多一顆「改行政區」，打開「改行政區」畫面（只列位置 2 公里內的區、目前的區與別的縣市灰掉並寫原因、人工指定的場地可以改回依位置自動判定）；截圖同時發現成功畫面上的場地代碼被系統字型把 x 畫成乘號（k7p2x9qa → k7p2×9qa），改位置、下架、改行政區的成功畫面一起改用 `CODE_TEXT`，並新增掃原始碼的 Jest 防回歸）：Jest 3735 個測試（113 個檔案，全部通過、0 跳過；新增 102 個：`adminVenueDistrict` 82、`adminApi` 9、`codeText` 6、`icons` 自動多檢查三個新圖示 3、`webAdminGuard` 自動多檢查新畫面的網頁版只導回首頁 1、`adminError` 1；`adminVenueDistrict` 故意改壞 48 處，48／48 被抓到；`codeText` 拿掉任何一處的 `CODE_TEXT` 都會失敗；iPhone 驗收清單多一項 C20、後面三項順延，清單測試的引號對照多 7 筆、測試數不變），對比度 158 個案例（不變）；ESLint 檢查 557 個檔案（多 9 個：純函式、兩個測試、三個元件、畫面兩版、路由）、0 錯誤、0 警告；tsc 0 錯誤；壓制註解 1 處（不變）；SQL 底線不變（資料庫部分已在上一行調過）。web JS 合計 3,732,003 bytes（網頁版只有導回首頁的路由，網頁打包裡找不到兩支 RPC 的名稱），`web.jsBytes.max` 不調整。
+2026-12-04 調嚴（改行政區上線後審查修正：重新打開「改行政區」會用到快取裡上次的選項（改位置之後送出一定被版本號擋下）、成功畫面再按「改行政區」重讀失敗時悄悄用改之前的版本號、「位置沒錯」送出中還能按「改位置」「改行政區」、從改行政區滑回改位置的成功畫面內容過時；ADR-0014 補充二十一的上線後審查修正）：Jest 3753 個測試（114 個檔案，全部通過、0 跳過；新增 18 個：`districtQuery` 7（新檔，用 App 的 QueryClient 與畫面同一組查詢選項跑 QueryObserver）、`adminVenueDistrict` 的 `districtLoadView` 9、`adminVenueLocation` 的 `isLocationDoneSuperseded` 與說明 2；故意改壞 7 處，7／7 被抓到；iPhone 驗收清單 C20 多兩步，清單測試通過、測試數不變），ESLint 檢查 558 個檔案（多 1 個：新的測試檔）、0 錯誤、0 警告；tsc 0 錯誤；壓制註解 1 處（不變）；SQL 底線不變（沒有動資料庫）。web JS 合計 3,732,003 bytes（不變：改的都是只在手機的管理畫面），`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

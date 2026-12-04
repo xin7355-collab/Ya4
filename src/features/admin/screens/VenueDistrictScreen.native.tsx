@@ -8,8 +8,12 @@
  * - 管理清單的縣市（試點臺中市，TAICHUNG_COUNTY_CODE）以外的區不能選：改過去在 App 裡就找不到了（見 lib 檔頭）。
  * - 二次確認（APP_SPEC §4.10）：先跳確認對話框（districtSubmit 寫出攤販在哪一區找得到），按了才送出；
  *   對話框還開著時再按送出不會再跳一個（asking）。
- * - 成功畫面放在外層（done）：存好之後選項會重新整理，成功畫面不能跟著重畫。成功畫面按「改行政區」時，
- *   先重新讀選項（reloading）再顯示清單：版本號跟著改好之後的，不會拿舊的版本號送出被擋下。
+ * - 只用「這一輪」讀到的選項（since＋districtLoadView）：打開畫面一定重讀（refetchOnMount: 'always'），
+ *   讀到之前不顯示清單。快取裡的是上次打開時的：之後改過位置或按過「位置沒錯」，版本號是舊的（送出一定被擋下），
+ *   附近的區也是照舊的位置列的。這一輪還沒讀到就失敗時給錯誤與「重新載入」，不退回快取裡上次的選項。
+ * - 成功畫面放在外層（done）：存好之後選項會重新整理，成功畫面不能跟著重畫。成功畫面按「改行政區」＝新的一輪：
+ *   since 換成按的時候，重新讀到改好之後的選項才顯示清單；讀不到給錯誤，不會拿改之前的版本號送出被擋下。
+ *   「位置沒錯」還在送的時候不能按「改行政區」（DistrictDoneCard）：不然可能先讀到確認之前的版本號。
  * - 送出不自動重試（retry: false）；網路斷在半路時的錯誤訊息會說明「可能已經改好了」。
  */
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -26,11 +30,12 @@ import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useAcceptVenueLocation, useSetVenueDistrict, useVenueDistrictOptions } from '@/features/admin/useAdmin';
-import { AdminApiError, adminErrorInfo } from '@/lib/adminError';
+import { adminErrorInfo } from '@/lib/adminError';
 import {
   acceptedDistrictDone,
   districtChoices,
   districtDone,
+  districtLoadView,
   districtSubmit,
   type DistrictDone,
   type DistrictPick,
@@ -51,7 +56,8 @@ function DistrictContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const options = useVenueDistrictOptions(id, true);
   const [done, setDone] = useState<DistrictDone | null>(null);
-  const [reloading, setReloading] = useState(false);
+  // 這一輪開始時快取裡的選項是什麼時候讀到的：比它新的才能拿來選（見檔頭）
+  const [since, setSince] = useState(options.dataUpdatedAt);
 
   if (done) {
     return (
@@ -59,30 +65,26 @@ function DistrictContent() {
         done={done}
         onAccepted={setDone}
         onEditAgain={() => {
-          setReloading(true);
+          setSince(options.dataUpdatedAt);
           setDone(null);
-          void options.refetch().finally(() => setReloading(false));
+          // 改好之後已經在重讀的話沿用那一個（它是改好之後才送出的），不另外再送一次
+          void options.refetch({ cancelRefetch: false });
         }}
       />
     );
   }
-  if (options.isPending || reloading) {
-    return (
-      <Screen>
-        <ListSkeleton rows={4} />
-      </Screen>
-    );
+  const view = districtLoadView({
+    since,
+    updatedAt: options.dataUpdatedAt,
+    hasData: options.data !== undefined,
+    fetching: options.isFetching,
+    error: options.error,
+  });
+  if (view === 'editor' && options.data) {
+    // key：換一個場地才重新開始；同一個場地背景重新整理（版本號變了）不洗掉已經選的區
+    return <DistrictEditor key={options.data.id} original={options.data} onDone={setDone} />;
   }
-  // 讀不到（場地被刪除或合併）：伺服器回 PT404；PGRST202（還沒部署）也是 404，要分開，不能當成找不到場地
-  const notFound = options.error instanceof AdminApiError && options.error.code === 'PT404';
-  if (notFound || !options.data) {
-    if (options.isError && !notFound) {
-      return (
-        <Screen>
-          <AdminErrorCard error={options.error} action="load" onRetry={() => void options.refetch()} />
-        </Screen>
-      );
-    }
+  if (view === 'not_found') {
     return (
       <Screen>
         <EmptyState
@@ -94,8 +96,18 @@ function DistrictContent() {
       </Screen>
     );
   }
-  // key：換一個場地才重新開始；同一個場地背景重新整理（版本號變了）不洗掉已經選的區
-  return <DistrictEditor key={options.data.id} original={options.data} onDone={setDone} />;
+  if (view === 'error') {
+    return (
+      <Screen>
+        <AdminErrorCard error={options.error} action="load" onRetry={() => void options.refetch()} />
+      </Screen>
+    );
+  }
+  return (
+    <Screen>
+      <ListSkeleton rows={4} />
+    </Screen>
+  );
 }
 
 /** 成功畫面＋「位置沒錯」（改回自動判定後還在區界外時） */
