@@ -55,8 +55,8 @@ test.describe('暫停營業／已歇業的場地頁', () => {
 
     await search.goto();
     await search.searchFor('清水港區');
-    // 等查詢真的回來（出現「找不到結果」）再斷言，不是在送出前就判定「沒有」
-    await expect(page.getByText('找不到結果', { exact: true })).toBeVisible();
+    // 等查詢真的回來（出現「找不到「清水港區」」）再斷言，不是在送出前就判定「沒有」
+    await expect(page.getByText('找不到「清水港區」', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: new RegExp(`^${QINGSHUI_CLOSED.name}`) })).toHaveCount(0);
   });
 

@@ -152,13 +152,31 @@ test.describe('離線時的畫面', () => {
     const offlineNote = page.getByText('目前離線，場地要連上網路才能搜尋', { exact: true });
     await expect(offlineNote).toBeVisible();
     // 不知道有沒有場地時不說「找不到」
-    await expect(page.getByText('找不到結果', { exact: true })).toHaveCount(0);
+    await expect(page.getByText(/^找不到「/)).toHaveCount(0);
     await expect(page.getByText('沒有符合的場地。', { exact: true })).toHaveCount(0);
 
     await context.setOffline(false);
     await expect(page.getByRole('button', { name: new RegExp(`^${escapeRegExp(EAST_MARKET.name)}`) })).toBeVisible();
     await expect(offlineNote).toHaveCount(0);
     await expect(network.root).toHaveCount(0);
+  });
+
+  test('搜尋：離線時本機也找不到的字，不說「找不到」（不知道有沒有場地）；連上網路查過才說', async ({
+    context,
+    search,
+    network,
+  }) => {
+    await search.goto();
+    await context.setOffline(true);
+    await expect(network.root).toContainText('目前離線，連上網路後會自動更新');
+
+    await search.searchFor('沒有這個地方');
+    await expect(search.page.getByText('目前離線，場地要連上網路才能搜尋', { exact: true })).toBeVisible();
+    await expect(search.emptyTitle('沒有這個地方')).toHaveCount(0);
+
+    await context.setOffline(false);
+    await expect(search.emptyTitle('沒有這個地方')).toBeVisible();
+    await expect(search.emptyHint).toBeVisible();
   });
 
   test('找攤位（自己放橫幅的分頁）：橫幅在標題上方、結果照常顯示；「我的」這種不用網路的頁只說目前離線', async ({

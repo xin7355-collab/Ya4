@@ -202,6 +202,14 @@ describe('MockVenueRepository', () => {
     expect(await bulk.inBBox(box, { limit: 120 })).toHaveLength(120);
   });
 
+  it('search：預設最多 20 筆（與 Supabase 版 search_venues 相同）', async () => {
+    const base = DEMO_VENUES[0];
+    const many = Array.from({ length: 45 }, (_, i) => ({ ...base, id: `bulk-${i}`, shortId: `bulk-${i}`, name: `大量場地${i}` }));
+    const bulk = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues: many });
+    expect(await bulk.search('大量場地')).toHaveLength(20);
+    expect(await bulk.search('大量場地', { limit: 40 })).toHaveLength(40);
+  });
+
   it('search：超過 100 字只用前 100 字比對，不丟錯', async () => {
     const q = `東區公有${'x'.repeat(200)}`;
     await expect(repo.search(q)).resolves.toEqual([]);

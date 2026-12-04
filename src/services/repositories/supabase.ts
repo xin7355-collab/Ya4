@@ -3,7 +3,7 @@
  *
  * RPC（SECURITY INVOKER，anon 可執行）：
  *   find_venues(13 個參數，見 toFindVenuesRpcParams)
- *   search_places(q, p_county_code, p_limit)
+ *   search_venues(q, p_county_code, p_limit)（只搜場地）
  *   venues_in_bbox(min_lng, min_lat, max_lng, max_lat, p_session_types, p_limit)
  *   venues_nearby(p_lng, p_lat, p_radius_m, p_limit)
  * 視圖（security_invoker）：v_venue_cards、v_county_venue_counts、v_district_venue_totals、
@@ -19,7 +19,7 @@
  * - 每個網路呼叫都經過全域 requestQueue（同時最多 2 個，可取消）
  * - venues_in_bbox 同時只允許 1 個：新的進來就取消舊的
  * - 使用者座標送出前四捨五入到小數 3 位
- * - venues_in_bbox 的 p_limit 一律 ≤ 300；search_places 的 q 先去空白並截到 100 字（超過 DB 回 22023）
+ * - venues_in_bbox 的 p_limit 一律 ≤ 300；search_venues 的 q 先去空白並截到 100 字（超過 DB 回 22023）、p_limit ≤ 50
  *
  * 空間查詢只走 RPC（PostgREST 不能做空間過濾）。
  */
@@ -75,7 +75,7 @@ import {
   mapNearby,
   mapPin,
   mapRecruitment,
-  mapSearchRow,
+  mapVenueSearchRow,
   mapSession,
   mapVenueCard,
   mapVersion,
@@ -111,7 +111,7 @@ function abortable<Q extends { abortSignal(signal: AbortSignal): unknown }>(q: Q
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** search_places 的 p_limit 上限（DB 夾在 1–50） */
+/** search_venues 的 p_limit 上限（DB 夾在 1–50） */
 const SEARCH_RPC_MAX_LIMIT = 50;
 
 /**
@@ -279,22 +279,20 @@ export class SupabaseVenueRepository implements VenueRepository {
     // 去空白並截到 100 字（DB 對更長的 q 回 22023）；空字串不送
     const term = clampSearchQuery(q);
     if (!term) return [];
-    const limit = Math.max(1, Math.floor(opts?.limit ?? 20));
-    // RPC 也會回縣市/鄉鎮市區（前端已在本機搜尋），多要一些再只取場地；DB p_limit 上限 50
+    const limit = Math.min(SEARCH_RPC_MAX_LIMIT, Math.max(1, Math.floor(opts?.limit ?? 20)));
+    // 只搜場地（縣市與鄉鎮市區在手機上搜）。以前用 search_places：縣市與區名排在場地前面、最多 50 筆，
+    // 搜「市」「區」時 50 筆全是縣市與區名，丟掉之後一個場地都不剩（migration 20261204000005）
     const rows = await this.run<Row[]>('搜尋', opts?.signal, (s) =>
       abortable(
-        this.sb.rpc('search_places', {
+        this.sb.rpc('search_venues', {
           q: term,
           p_county_code: opts?.countyCode ?? null,
-          p_limit: Math.min(SEARCH_RPC_MAX_LIMIT, limit + 30),
+          p_limit: limit,
         }),
         s,
       ),
     );
-    return rows
-      .map(mapSearchRow)
-      .filter((r) => r.kind === 'venue')
-      .slice(0, limit);
+    return rows.map(mapVenueSearchRow).slice(0, limit);
   }
 
   async nearby(lng: number, lat: number, radiusM: number, opts?: NearbyOptions): Promise<NearbyVenue[]> {

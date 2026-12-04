@@ -361,21 +361,44 @@ describe('SupabaseVenueRepository', () => {
     });
   });
 
-  it('search：q 去空白並截到 100 字；空字串不送；p_limit ≤ 50', async () => {
+  it('search：呼叫只搜場地的 search_venues；q 去空白並截到 100 字；空字串不送', async () => {
     const f = fakeClient(() =>
       ok([
-        { kind: 'district', id_or_code: '66000020', title: '東區', rank: 1 },
-        { kind: 'venue', id_or_code: 'v1', title: '東區市場', rank: 2, legal_basis: 'public_market' },
+        { id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 3, is_demo: false },
+        { id: 'v2', title: '【示意】東區夜市', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 1, is_demo: true },
       ]),
     );
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
-    const rows = await repo.search(`  ${'東'.repeat(150)}  `, { limit: 40 });
-    expect(rows.map((r) => r.id)).toEqual(['v1']);
-    expect(f.calls[0].name).toBe('search_places');
+    const rows = await repo.search(`  ${'東'.repeat(150)}  `);
+    // 以前用 search_places：縣市與區名排在場地前面、最多 50 筆，搜「市」「區」時一個場地都拿不到
+    expect(f.calls[0].name).toBe('search_venues');
     expect(Array.from(f.calls[0].params?.q as string)).toHaveLength(100);
-    expect(f.calls[0].params?.p_limit).toBe(50);
+    expect(f.calls[0].params).toMatchObject({ p_county_code: null, p_limit: 20 });
+    expect(rows).toEqual([
+      { kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, isDemo: false },
+      { kind: 'venue', id: 'v2', title: '【示意】東區夜市', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 0, isDemo: true },
+    ]);
     expect(await repo.search('    ')).toEqual([]);
     expect(f.calls).toHaveLength(1);
+  });
+
+  it('search：預設 20 筆；limit 直接給 DB（不再多要），夾在 1–50；縣市篩選照傳', async () => {
+    const f = fakeClient(() => ok([]));
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    await repo.search('夜市', { limit: 40 });
+    await repo.search('夜市', { limit: 1000 });
+    await repo.search('夜市', { limit: 0 });
+    await repo.search('夜市', { limit: 7.9, countyCode: '66000' });
+    expect(f.calls.map((c) => c.params?.p_limit)).toEqual([40, 50, 1, 7]);
+    expect(f.calls[3].params?.p_county_code).toBe('66000');
+  });
+
+  it('search：DB 回多了也只留 limit 筆', async () => {
+    const many = Array.from({ length: 30 }, (_, i) => ({ id: `v${i}`, title: `場地${i}`, subtitle: '臺中市東區', rank: 3 }));
+    const f = fakeClient(() => ok(many));
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    expect(await repo.search('場地')).toHaveLength(20);
+    expect(await repo.search('場地', { limit: 5 })).toHaveLength(5);
   });
 
   it('search 遇 22023（DB 拒絕）→ RepositoryError，code 保留給畫面顯示白話訊息', async () => {

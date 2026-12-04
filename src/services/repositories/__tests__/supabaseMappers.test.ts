@@ -13,6 +13,7 @@ import {
   mapRecurrence,
   mapSession,
   mapVenueCard,
+  mapVenueSearchRow,
   mapVersion,
   parseDateRange,
 } from '@/services/repositories/supabaseMappers';
@@ -219,3 +220,33 @@ describe('mapFeeComponent：amount_max／pct_max 為 null 表示固定值（ADV-
     expect(mapFeeComponent({ ...management, amount_max: 900 })).toMatchObject({ amountMin: 600, amountMax: 900 });
   });
 });
+
+describe('mapVenueSearchRow（search_venues 的列；只回場地）', () => {
+  it('欄位對應；DB rank 1／2／3 → 前端 0／1／2', () => {
+    expect(
+      mapVenueSearchRow({ id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, is_demo: true }),
+    ).toEqual({ kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 1, isDemo: true });
+    expect(mapVenueSearchRow({ id: 'v', rank: 1 }).rank).toBe(0);
+    expect(mapVenueSearchRow({ id: 'v', rank: 3 }).rank).toBe(2);
+  });
+
+  it('缺欄位不出錯：rank 缺漏或超出範圍當成最後一級、座標與副標為 null、名稱空字串', () => {
+    expect(mapVenueSearchRow({ id: 'v' })).toEqual({
+      kind: 'venue',
+      id: 'v',
+      title: '',
+      subtitle: null,
+      lng: null,
+      lat: null,
+      rank: 2,
+      isDemo: false,
+    });
+    expect(mapVenueSearchRow({ id: 'v', rank: 9 }).rank).toBe(2);
+    expect(mapVenueSearchRow({ id: 'v', rank: -4 }).rank).toBe(0);
+  });
+
+  it('is_demo 只有 true 才算示意（字串、1、null 都不算）', () => {
+    for (const v of ['true', 1, null, undefined, false]) expect(mapVenueSearchRow({ id: 'v', is_demo: v }).isDemo).toBe(false);
+  });
+});
+

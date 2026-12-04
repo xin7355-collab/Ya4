@@ -325,16 +325,21 @@ export function mapNearby(r: Row): NearbyVenue {
   return { ...mapPin(r), distanceM: num(r.distance_m) ?? 0 };
 }
 
-/** search_places 的 rank 為 1 完全符合／2 前綴／3 包含；前端 SearchResult.rank 為 0／1／2 */
-export function mapSearchRow(r: Row): SearchResult {
+/**
+ * search_venues 的列 → 場地搜尋結果（migration 20261204000005；只回場地，所以 kind 固定 venue）。
+ * DB 的 rank 為 1 完全符合／2 名稱開頭／3 包含；前端 SearchResult.rank 為 0／1／2（缺漏當成最後一級）。
+ * isDemo 只有 true 才算（沒有這欄＝不是示意，不把讀不到當成示意）。
+ */
+export function mapVenueSearchRow(r: Row): SearchResult {
   return {
-    kind: (r.kind as SearchResult['kind']) ?? 'venue',
-    id: String(r.id_or_code),
+    kind: 'venue',
+    id: String(r.id),
     title: str(r.title) ?? '',
     subtitle: str(r.subtitle),
     lng: num(r.lng),
     lat: num(r.lat),
-    rank: Math.max(0, (num(r.rank) ?? 3) - 1),
+    rank: Math.min(2, Math.max(0, (num(r.rank) ?? 3) - 1)),
+    isDemo: r.is_demo === true,
   };
 }
 

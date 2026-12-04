@@ -1,7 +1,8 @@
 /**
- * 搜尋（modal）：debounce 350ms（ADR-0006 §5）；結果分組為 縣市／鄉鎮市區／場地。
- * 縣市與鄉鎮市區在本機搜尋地圖資產；場地走 repository（search_places RPC）。
+ * 搜尋（modal）：debounce 350ms（ADR-0006 §5）；結果分組為 縣市／鄉鎮市區／場地，每組先顯示 5 筆＋「顯示全部」。
+ * 縣市與鄉鎮市區在本機搜尋地圖資產；場地走 repository（search_venues RPC：只搜場地，不會被縣市與區名擠掉）。
  * 台/臺互通：「台中」找得到「臺中市」。
+ * 找不到時（APP_SPEC §4.6）：「找不到「關鍵字」」＋建議＋「去找攤位篩選」「沒收錄？看投稿說明」。
  * 關鍵字先去空白並截到 100 字（DB 對更長的字回 22023）；查詢失敗顯示白話訊息（src/lib/apiError.ts）。
  * 匿名使用統計（ADR-0008）：一次搜尋結束（點了結果或離開畫面）送一筆 search_performed，
  * 只有結果數、選了哪一類、是否被截斷；**不送搜尋字與字數**。
@@ -9,26 +10,19 @@
  * 連上網路後失敗過的查詢會自動重抓。
  */
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
-import {
-  Building2,
-  MapPinned,
-  Search,
-  Store,
-  X,
-} from '@/components/common/icons';
+import { Search, X } from '@/components/common/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
-import { DemoBadge } from '@/components/common/Badge';
-import { Button } from '@/components/common/Button';
-import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
-import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FontFamily, MIN_TOUCH, Radius, Spacing, Typography } from '@/constants/theme';
 import { searchLocalPlaces } from '@/features/search/localPlaces';
+import { COLLAPSED_GROUPS, type SearchGroupKey } from '@/features/search/resultGroups';
+import { SearchNotFound, type SearchNotFoundTarget } from '@/features/search/SearchNotFound';
+import { SearchResultGroup } from '@/features/search/SearchResultGroup';
 import { useVenueSearch } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
@@ -42,8 +36,13 @@ import type { SearchResult } from '@/types/domain';
 
 /** 搜尋 debounce（ADR-0006 §5：停止輸入 350ms 後才查；空字串不送） */
 const SEARCH_DEBOUNCE_MS = 350;
-/** 鄉鎮市區先顯示幾筆（「台中」會命中 29 區，避免把場地結果擠到很下面） */
-const DISTRICT_PREVIEW = 6;
+
+/**
+ * 縣市與鄉鎮市區全部列出（本機資料，最多 22 個縣市＋368 個鄉鎮市區，不經網路）：
+ * 「顯示全部 N 個」的 N 才是真的總數。以前截到 40／80 筆，搜「區」有 170 個區卻寫成 80 個。
+ * 收合時只畫前 5 筆，按了「顯示全部」才畫全部。
+ */
+const LOCAL_RESULTS_ALL = Number.POSITIVE_INFINITY;
 
 /** 搜尋頁的錯誤訊息：參數錯誤（22023，多半是關鍵字太長或含無法辨識的字元）改成搜尋情境的說法 */
 const SEARCH_ERROR_OVERRIDES = {
@@ -66,15 +65,16 @@ export default function SearchScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const [text, setText] = useState(typeof params.q === 'string' ? params.q : '');
-  const [showAllDistricts, setShowAllDistricts] = useState(false);
+  // 每組是否已按「顯示全部」；換關鍵字時三組都收回去
+  const [expanded, setExpanded] = useState<Record<SearchGroupKey, boolean>>(COLLAPSED_GROUPS);
+  const expand = (group: SearchGroupKey) => setExpanded((prev) => ({ ...prev, [group]: true }));
   const [focused, setFocused] = useState(false);
   const debounced = useDebouncedValue(text, SEARCH_DEBOUNCE_MS);
   // 去空白並截到 100 字：本機搜尋、場地搜尋都用同一個字串
   const q = useMemo(() => clampSearchQuery(debounced), [debounced]);
   const tooLong = isSearchQueryTooLong(text);
 
-  const local = useMemo(() => searchLocalPlaces(q, 40), [q]);
-  const districtsShown = showAllDistricts ? local.districts : local.districts.slice(0, DISTRICT_PREVIEW);
+  const local = useMemo(() => searchLocalPlaces(q, LOCAL_RESULTS_ALL), [q]);
   const venues = useVenueSearch(q);
   const online = useIsOnline();
   // 離線、這個關鍵字還沒有結果：不轉圈、不說「載入失敗」，直接說明場地要連上網路才能搜尋。
@@ -83,7 +83,13 @@ export default function SearchScreen() {
   // 畫面與統計用的場地結果（離線時上一個關鍵字的暫時結果不算）
   const venueResults = venuesOffline ? undefined : venues.data;
   const hasQuery = q.length > 0;
+  // 這個關鍵字的場地還在查。換關鍵字時（keepPreviousData）畫面先留著上一個關鍵字的結果不閃，
+  // 但那不是這個關鍵字的答案：上一個是「沒有」時，不能先說這一個也沒有（慢網路時會錯好幾秒）
+  const venuesLoading = !venuesOffline && (venues.isPending || venues.isPlaceholderData);
   const total = local.counties.length + local.districts.length + (venueResults?.length ?? 0);
+  // 三組都確定沒有結果才說「找不到」：離線（不知道有沒有場地）、還在查、查詢失敗都不說（APP_SPEC §4.6 錯誤狀態）。
+  // 這時只留大的空狀態，不再另外列一個空的「場地」組＋「沒有符合的場地。」（同一件事講兩次）
+  const nothingFound = hasQuery && !venuesOffline && !venuesLoading && !venues.isError && total === 0;
 
   // 這次搜尋的摘要（每次 render 後更新）：結束時只送結果數與選擇，不送字
   const summary = useRef({ hasQuery: false, placeResults: 0, venueResults: 0, rawText: '', done: false });
@@ -116,6 +122,8 @@ export default function SearchScreen() {
   };
   // HIG：modal 一定要有看得到的關閉鍵（不能只靠下滑手勢）；深層連結直接開到搜尋時回首頁
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // 找不到時的兩個去處：關掉搜尋、切到那個分頁（dismissTo：回到底下的分頁並切換，不再疊一層分頁）
+  const goTab = (href: SearchNotFoundTarget) => router.dismissTo(href);
 
   return (
     <Screen networkQueries={[venues]}>
@@ -141,7 +149,7 @@ export default function SearchScreen() {
           value={text}
           onChangeText={(t) => {
             setText(t);
-            setShowAllDistricts(false);
+            setExpanded(COLLAPSED_GROUPS);
           }}
           autoFocus
           onFocus={() => setFocused(true)}
@@ -194,67 +202,54 @@ export default function SearchScreen() {
       ) : null}
 
       {hasQuery && local.counties.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title="縣市" />
-          {local.counties.map((r) => (
-            <ListRow key={r.id} icon={Building2} title={r.title} subtitle={r.subtitle} onPress={() => go(r)} />
-          ))}
-        </View>
+        <SearchResultGroup
+          group="county"
+          rows={local.counties}
+          expanded={expanded.county}
+          onExpand={() => expand('county')}
+          onSelect={go}
+        />
       ) : null}
 
       {hasQuery && local.districts.length > 0 ? (
-        <View style={styles.group}>
-          <SectionHeader title="鄉鎮市區" />
-          {districtsShown.map((r) => (
-            <ListRow key={r.id} icon={MapPinned} title={r.title} subtitle={r.subtitle} onPress={() => go(r)} />
-          ))}
-          {local.districts.length > districtsShown.length ? (
-            <Button
-              label={`顯示全部 ${local.districts.length} 個鄉鎮市區`}
-              variant="outline"
-              onPress={() => setShowAllDistricts(true)}
-            />
-          ) : null}
-        </View>
+        <SearchResultGroup
+          group="district"
+          rows={local.districts}
+          expanded={expanded.district}
+          onExpand={() => expand('district')}
+          onSelect={go}
+        />
       ) : null}
 
-      {hasQuery ? (
-        <View style={styles.group}>
-          <SectionHeader title="場地" />
+      {hasQuery && !nothingFound ? (
+        <SearchResultGroup
+          group="venue"
+          rows={venueResults ?? []}
+          expanded={expanded.venue}
+          onExpand={() => expand('venue')}
+          onSelect={go}>
           {venuesOffline ? (
             <AppText variant="body" color="textSecondary" accessibilityLiveRegion="polite">
               {SEARCH_OFFLINE_TEXT}
             </AppText>
           ) : null}
-          {venues.isPending && !venuesOffline ? <ListSkeleton rows={2} /> : null}
+          {/* 查詢中而且沒有東西可先顯示時才放骨架（上一個關鍵字有結果就先留著） */}
+          {venuesLoading && !venueResults?.length ? <ListSkeleton rows={2} /> : null}
           {venues.isError && !venuesOffline && venues.data === undefined ? (
             <ErrorState
               message={userErrorMessage(venues.error, SEARCH_ERROR_OVERRIDES)}
               onRetry={() => venues.refetch()}
             />
           ) : null}
-          {venueResults?.map((r) => (
-            <ListRow
-              key={r.id}
-              icon={Store}
-              title={r.title}
-              subtitle={r.subtitle}
-              right={r.isDemo ? <DemoBadge /> : undefined}
-              onPress={() => go(r)}
-            />
-          ))}
-          {!venues.isPending && !venues.isError && venueResults?.length === 0 ? (
+          {!venuesLoading && !venues.isError && venueResults?.length === 0 ? (
             <AppText variant="caption" color="textSecondary">
               沒有符合的場地。
             </AppText>
           ) : null}
-        </View>
+        </SearchResultGroup>
       ) : null}
 
-      {/* 離線時不知道有沒有場地，不說「找不到結果」 */}
-      {hasQuery && !venuesOffline && !venues.isPending && !venues.isError && total === 0 ? (
-        <EmptyState title="找不到結果" message="換個關鍵字試試，例如只輸入區名或市場名稱的一部分。" />
-      ) : null}
+      {nothingFound ? <SearchNotFound query={q} onGo={goTab} /> : null}
     </Screen>
   );
 }
@@ -296,5 +291,4 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   headerButton: { minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
-  group: { gap: Spacing.xs },
 });
