@@ -783,6 +783,14 @@ begin
     $q$select public.admin_replace_session(%L, %s, 'end', %L, null, 'phone', null)$q$,
     s3, (select version from public.venue_sessions where id = s3), t + 20));
 
+  -- 刪除（建錯了）：營業時段、攤位費方案、招商（軟刪除＋原因，不建來源）
+  v := vltest.a46_step('刪除建錯的時段', format($q$select public.admin_delete_fact('venue_session', %L, %s, '建到別的場地')$q$,
+    s3, (select version from public.venue_sessions where id = s3)));
+  v := vltest.a46_step('刪除建錯的攤位費', format($q$select public.admin_delete_fact('stall_fee', %L, %s, '重複建立')$q$,
+    p1, (select version from public.stall_fee_plans where id = p1)));
+  v := vltest.a46_step('刪除建錯的招商', format($q$select public.admin_delete_fact('recruitment', %L, %s, '建到別的場地')$q$,
+    rc, (select version from public.recruitments where id = rc)));
+
   -- 修改基本資料（查證後修改）、只改錯字
   v := vltest.a46_step('修改基本資料', format($q$select public.admin_update_venue(%L, %s, %L, 'phone')$q$,
     v2, (select version from public.venues where id = v2),
