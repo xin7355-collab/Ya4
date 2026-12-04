@@ -831,8 +831,8 @@ App（20261203000014，[APP_SPEC §4.10](./APP_SPEC.md)）：`admin_start_import
 - 單列錯誤記在 `error`（最多 500 字）並略過，不影響其他列。
 - CSV 的空白格由 App 端略過（不送那個鍵）：送空字串不會變成「未知」——power_available／water_available 不是 JSON 布林是錯誤列；restrictions、size_note、note 送空字串（去空白後是空的）存成 null（`private.normalize_fee_plan`；restrictions 在 tests/61 有測）。
 - 批次狀態：還有未處理列 → applying；全部處理完且 0 列成功、有錯誤 → failed；其他 → applied。
-- App 端負責：只收 CSV UTF-8、擋 Big5、預覽、匯出錯誤列時對 `= + - @` 開頭加 `'`（[APP_SPEC §4.10](./APP_SPEC.md)）。
-- 匯出（20261204000001，App「CSV 匯出」）不經過匯入批次：`admin_export_venues`／`admin_export_sessions`／`admin_export_fee_plans` 分頁讀取（簽章見上面的 RPC 表），App 組 CSV（場地的前 10 欄與匯入範本相同）、對 `= + - @` 開頭的格子加 `'`，App 匯入時把這個 `'` 拿掉（還原）。營業時段、攤位費的 App 匯入：伺服器端 20261204000002 已改成表單同一套規則（上面），App 端還在做；這兩種匯出檔的欄位見 [APP_SPEC §4.10](./APP_SPEC.md)。
+- App 端負責：只收 CSV UTF-8、擋 Big5、預覽、營業日文字解析、攤位費的列合成方案、匯出錯誤列時對 `= + - @` 開頭加 `'`（[APP_SPEC §4.10](./APP_SPEC.md)）。
+- 匯出（20261204000001，App「CSV 匯出」）不經過匯入批次：`admin_export_venues`／`admin_export_sessions`／`admin_export_fee_plans` 分頁讀取（簽章見上面的 RPC 表），App 組 CSV（場地的前 10 欄與匯入範本相同）、對 `= + - @` 開頭的格子加 `'`，App 匯入時把這個 `'` 拿掉（還原）。營業時段、攤位費的 App 匯入（2026-12-04）：讀這兩種匯出檔的前 8／18 欄（整個匯出檔也可以：「適用起日」「適用迄日」「狀態」只用來擋掉已結束、還沒開始、有結束日的列，不送伺服器），營業日文字在 App 解析成 `recurrence`；攤位費在 App 把同一個場地＋方案名稱（＋品項）的列合成方案，`admin_import_rows` 的一個元素＝一個方案（`row_no` 是方案的第一列，結果再由 App 補回整個方案的列號），每次套用 50 個方案。兩種檔案的欄位見 [APP_SPEC §4.10](./APP_SPEC.md)。
 
 ### 6.8 稽核（`private.audit_log`）
 
