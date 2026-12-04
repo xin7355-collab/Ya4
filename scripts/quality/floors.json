@@ -7,8 +7,8 @@
     "jest.skipped.max": 0,
     "tests.skipOrOnly.max": 0,
     "contrast.tests.min": 151,
-    "sql.testFiles.min": 32,
-    "sql.asserts.min": 1756,
+    "sql.testFiles.min": 33,
+    "sql.asserts.min": 1857,
     "tsc.errors.max": 0,
     "eslint.errors.max": 0,
     "eslint.files.min": 383,
@@ -51,7 +51,8 @@
     "94_admin_venue_takedown.sql",
     "95_analytics.sql",
     "96_admin_venue_location.sql",
-    "97_admin_import_app.sql"
+    "97_admin_import_app.sql",
+    "98_admin_export.sql"
   ],
   "jestIgnoreAllowlist": ["/node_modules/", "/supabase/", "<rootDir>/e2e/", "<rootDir>/dist"]
 }
