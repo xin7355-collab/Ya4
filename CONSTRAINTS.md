@@ -25,7 +25,7 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 3330 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 3334 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 154 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
@@ -33,7 +33,7 @@
 | `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2155 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 506 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 510 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -178,6 +178,8 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 2026-12-04 調嚴（可信度徽章：APP_SPEC §5.4、DESIGN.md §5.6——徽章旁以前寫「9 天前確認」，VoiceOver 念「官方確認，9 天前確認」後又把旁邊的字重念一次，場地頁的徽章也點不開說明。改成寫確認日期「11/25 確認」（不是今年的寫年份「2025/12/01 確認」）、VoiceOver 只念一次「可信度：官方確認，2026 年 11 月 25 日確認」；場地頁標頭與營業時段、攤位費方案、招商的徽章點得開說明（等級意義、誰確認的、確認日期、這段資料的來源、多久算過時），清單卡片與地圖摘要卡只顯示。規則抽成 `src/lib/credibilityInfo.ts`，畫面 `CredibilityBadge`、`CredibilityInfoSheet`；不改資料庫）：Jest 3268 個測試（102 個檔案，全部通過、0 跳過；新增 `credibilityInfo` 19 個、`datetime` 的 `formatSpokenDate` 1 個、`freshness` 的 `verifiedAgo` 1 個；既有測試的斷言沒有拿掉或放寬）、ESLint 檢查 502 個檔案（多 4 個：`credibilityInfo` 與其測試、`CredibilityInfoSheet`、`e2e/credibility-badge.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：沿用既有色票）；SQL 測試檔 39 個、`assert` 2155 行（不變）。e2e 新增 `credibility-badge.spec.ts` 5 項 × 390／320 兩種寬度，`map-markers.spec.ts` 的卡片名稱改成比對完整日期；刻意改壞 e2e 6 種（徽章旁寫回相對時間、VoiceOver 不念日期、說明拿不到來源、徽章點不開、卡片不念日期、去年的日期不寫年份）全部抓到；全套 e2e 330 項通過。web JS 合計 3,714,724 bytes（比「資料來源區」那次量測多 7,316 bytes、約 0.2%：說明 sheet、文字規則與日期寫法統一），`web.jsBytes.max` 不調整。
 
 2026-12-04 調嚴（場地頁近期休市：APP_SPEC §4.4 營業時段模組「未來 60 天內的休市：1/25–2/2 春節休市」以前沒做——資料庫有 `venue_closures`，App 一直沒讀，春節休市期間場地頁照樣標「營業中」。`getVenue` 多查 `venue_closures`（只選有開放的欄位、嵌入來源、依期間由新到舊最多 20 筆）；規則抽成 `src/lib/closures.ts`（期間解析、60 天、日期與 VoiceOver 文字），營業狀態 `schedule.ts` 新增 `sessionOpenStatus`／`venueOpenStatus`（休市當天標「今天休市」、跨午夜看開市那天），畫面 `ClosureNotice`；休市的來源列在資料來源區「用於：休市」；不改資料庫）：Jest 3330 個測試（103 個檔案，全部通過、0 跳過；新增 `closures` 27 個、`schedule` 9 個、`datetime` 11 個（`formatNearDate`、`isDateInPeriods`）、`venueSources` 4 個、`supabaseMappers` 5 個、`supabase` 1 個、`mock` 1 個、對比度 3 個；`supabase` 既有兩個測試的查詢順序因多一個查詢而改了索引，斷言沒有拿掉或放寬）、ESLint 檢查 506 個檔案（多 4 個：`closures` 與其測試、`ClosureNotice`、`e2e/venue-closures.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 154 個案例（多 3 個：營業時段徽章「營業中／非營業時間／今天休市」的實心底色）；SQL 測試檔 39 個、`assert` 2155 行（不變；`42_column_privacy` 檢查 App 欄位清單的那一項改成和 App 讀休市同一個查詢：嵌入來源、依期間排序、最多 20 筆）。e2e 新增 `venue-closures.spec.ts` 7 項 × 390／320 兩種寬度；刻意改壞 e2e 8 種（時段列不看休市、標題列不看休市、改列 90 天、不是今年也不寫年份、有時段時不列休市、資料來源區不算休市、舊快取沒退回空陣列、VoiceOver 念畫面文字）全部抓到。web JS 合計 3,722,054 bytes（比「可信度徽章」那次量測多 7,330 bytes、約 0.2%：休市規則、畫面與營業狀態），`web.jsBytes.max` 不調整。
+
+2026-12-04 調嚴（場地頁手機版小地圖：APP_SPEC §4.4 位置「iOS／Android：小地圖（不可拖動、單一標記），點擊 → 地圖 App」以前沒做，只有地址與「Apple 地圖」「Google 地圖」按鈕。新增 `VenueMiniMap`（`.native.tsx` 用 react-native-maps；`.web.tsx` 不畫，網頁照規格只有地址與按鈕）與純函式 `venueMiniMapRegion`；地圖不接手勢、整塊點了開地圖 App，記 `outbound_click` 與導航按鈕同一種；不改資料庫）：Jest 3334 個測試（103 個檔案，全部通過、0 跳過；新增 `geo` 的 `venueMiniMapRegion` 4 個；既有測試的斷言沒有拿掉或放寬）、ESLint 檢查 510 個檔案（多 4 個：`VenueMiniMap` 的 `.native.tsx`、`.web.tsx`、`.types.ts`、`.d.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 154 個案例（不變）；SQL 測試檔 39 個、`assert` 2155 行（不變）。網頁 e2e 測不到原生地圖：場地頁相關的 e2e 9 個檔 114 項照常通過（網頁版沒有變），web 打包不含 react-native-maps；iOS 打包通過。web JS 合計 3,722,709 bytes（比「近期休市」那次多 655 bytes：網頁版只多一個回傳空白的元件與範圍函式），`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

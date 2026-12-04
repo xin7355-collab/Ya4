@@ -549,7 +549,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 
 ### 6.2 Apple 地圖（L4 場地點位）
 
-- 只透過 `VenueMap.native.tsx` 使用 react-native-maps；iOS 不指定 provider（＝Apple 地圖）。web 版 `VenueMap.web.tsx` 是清單＋外部地圖連結。
+- react-native-maps 只出現在 `*.native.tsx`：鄉鎮市區地圖模式 `VenueMap`、場地頁小地圖 `VenueMiniMap`、管理用的選點 `LocationPicker` 與匯入預覽 `ImportPreviewMap`；iOS 不指定 provider（＝Apple 地圖）。web 版 `VenueMap.web.tsx` 是清單＋外部地圖連結，`VenueMiniMap.web.tsx` 不畫。
 - `userInterfaceStyle` 跟隨主題；關閉地圖 POI 與傾斜（減少干擾）。
 - **標記**：
   - 靜態圖片標記（`Marker` 的 `image`），一律 `tracksViewChanges={false}`。
@@ -560,6 +560,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 - 「回到我的位置」：右下、LocateFixed、44pt；取得前景定位權限後才 `showsUserLocation`。
 - 點標記 → 底部滑出精簡版場地卡片。用 `mapPadding`／`legalLabelInsets` 讓出卡片高度，**不得遮住 Apple 地圖的「法律聲明」與標誌**。
 - 出處：Apple 地圖自帶標示，不需另加；若在 Apple 地圖上疊加內政部行政區界線，需加 §6.1 的出處標示。
+- **場地頁小地圖**（`VenueMiniMap`，APP_SPEC §4.4 位置，2026-12-04）：「地點與聯絡」卡片最上面，高 160pt、圓角 `Radius.lg`、細框（`border`）；以場地為中心約 600 公尺見方、一個標記（`primary`）。不接手勢（不能拖、縮放、旋轉、傾斜），整塊是按鈕，按下時透明度 0.8，點了開地圖 App；VoiceOver 不讀（同一件事有「Apple 地圖」「Google 地圖」按鈕）。不顯示 POI；法律聲明與標誌照常顯示、不遮住（這裡點不到，開到 Apple 地圖 App 看得到）。
 
 ---
 

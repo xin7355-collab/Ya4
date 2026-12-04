@@ -1,7 +1,15 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
-import { haversineMeters, quantizeBBox, regionForPoints, roundCoord, roundLngLat } from '@/lib/geo';
+import {
+  VENUE_MINI_MAP_DELTA,
+  haversineMeters,
+  quantizeBBox,
+  regionForPoints,
+  roundCoord,
+  roundLngLat,
+  venueMiniMapRegion,
+} from '@/lib/geo';
 
 describe('roundCoord（定位隱私：小數 3 位）', () => {
   it('四捨五入到小數 3 位', () => {
@@ -94,5 +102,39 @@ describe('regionForPoints：框住一組點的地圖範圍', () => {
     expect(r?.longitude).toBeCloseTo(120.7);
     expect(r?.latitudeDelta).toBeCloseTo(0.28);
     expect(r?.longitudeDelta).toBeCloseTo(0.28);
+  });
+});
+
+describe('venueMiniMapRegion：場地頁小地圖（APP_SPEC §4.4 位置）', () => {
+  it('以場地為中心、約 600 公尺見方', () => {
+    expect(venueMiniMapRegion(24.1477, 120.6844)).toEqual({
+      latitude: 24.1477,
+      longitude: 120.6844,
+      latitudeDelta: 0.006,
+      longitudeDelta: 0.006,
+    });
+    expect(VENUE_MINI_MAP_DELTA).toBe(0.006);
+    // 0.006 度緯度約 667 公尺：看得到周邊路口，又不是整個區
+    expect(haversineMeters(120.6844, 24.1477, 120.6844, 24.1477 + VENUE_MINI_MAP_DELTA)).toBeGreaterThan(500);
+    expect(haversineMeters(120.6844, 24.1477, 120.6844, 24.1477 + VENUE_MINI_MAP_DELTA)).toBeLessThan(800);
+  });
+
+  it('臺灣範圍的邊界（與資料庫 CHECK 相同）算在裡面', () => {
+    expect(venueMiniMapRegion(21.5, 118)).not.toBeNull();
+    expect(venueMiniMapRegion(26.5, 122.5)).not.toBeNull();
+  });
+
+  it('不在臺灣範圍 → null（不畫地圖）：0,0、剛好超出邊界、經緯度寫反', () => {
+    expect(venueMiniMapRegion(0, 0)).toBeNull();
+    expect(venueMiniMapRegion(21.49, 120)).toBeNull();
+    expect(venueMiniMapRegion(24, 122.51)).toBeNull();
+    expect(venueMiniMapRegion(120.6844, 24.1477)).toBeNull();
+  });
+
+  it('不是數字 → null（NaN、Infinity）', () => {
+    expect(venueMiniMapRegion(Number.NaN, 120.6844)).toBeNull();
+    expect(venueMiniMapRegion(24.1477, Number.NaN)).toBeNull();
+    expect(venueMiniMapRegion(Number.POSITIVE_INFINITY, 120.6844)).toBeNull();
+    expect(venueMiniMapRegion(24.1477, Number.NEGATIVE_INFINITY)).toBeNull();
   });
 });

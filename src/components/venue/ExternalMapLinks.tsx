@@ -25,7 +25,8 @@ interface Props {
   surface?: OutboundSurface;
 }
 
-async function open(url: string) {
+/** 開地圖 App（或瀏覽器）；打不開時說明原因（場地頁小地圖 VenueMiniMap 也用這個，失敗時說法一致） */
+export async function openExternalMap(url: string) {
   try {
     await Linking.openURL(url);
   } catch {
@@ -37,7 +38,7 @@ export function ExternalMapLinks({ lat, lng, label, venueId, surface = 'venue_de
   const urls = externalMapUrls(lat, lng, label);
   const go = (url: string, target: OutboundTarget) => {
     if (venueId) trackOutboundClick(venueId, target, surface);
-    void open(url);
+    void openExternalMap(url);
   };
   return (
     <View style={styles.row}>

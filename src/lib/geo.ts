@@ -114,6 +114,20 @@ export function isInTaiwanBounds(lng: number, lat: number): boolean {
   return lng >= 118 && lng <= 122.5 && lat >= 21.5 && lat <= 26.5;
 }
 
+/** 場地頁小地圖的跨度（度）：約 600 公尺見方，看得到周邊街道與路口，又不會小到只剩一條路 */
+export const VENUE_MINI_MAP_DELTA = 0.006;
+
+/**
+ * 場地頁小地圖（APP_SPEC §4.4 位置）的範圍：以場地為中心。
+ * 座標不在臺灣範圍（含 NaN、經緯度寫反）回 null，畫面就不畫地圖：資料庫的 CHECK 已經擋過，
+ * 這裡是畫面上的最後一道——寧可不畫，也不要畫出一片海或非洲外海（0, 0）讓攤販以為場地在那裡。
+ */
+export function venueMiniMapRegion(lat: number, lng: number): MapRegion | null {
+  // NaN、Infinity 跟任何數字比都是 false，isInTaiwanBounds 一併擋掉
+  if (!isInTaiwanBounds(lng, lat)) return null;
+  return { latitude: lat, longitude: lng, latitudeDelta: VENUE_MINI_MAP_DELTA, longitudeDelta: VENUE_MINI_MAP_DELTA };
+}
+
 /** 外部地圖連結：Apple 地圖（iOS 原生開啟）與 Google 地圖（通用網址） */
 export function externalMapUrls(lat: number, lng: number, label: string) {
   const q = encodeURIComponent(label);

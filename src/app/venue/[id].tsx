@@ -43,6 +43,7 @@ import { SessionList } from '@/components/venue/SessionList';
 import { VenueActionBar } from '@/components/venue/VenueActionBar';
 import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
 import { VenueClosureBanner } from '@/components/venue/VenueClosureBanner';
+import { VenueMiniMap } from '@/components/venue/VenueMiniMap';
 import { VenueSources } from '@/components/venue/VenueSources';
 import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
 import { OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
@@ -188,6 +189,8 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="地點與聯絡" />
+        {/* 手機版小地圖（點了開地圖 App）；網頁版不畫，只有地址與下面的地圖按鈕（APP_SPEC §4.4 位置） */}
+        <VenueMiniMap venueId={venue.id} name={venue.name} lat={venue.lat} lng={venue.lng} />
         <View style={styles.addressRow}>
           <MapPin size={18} color={isDark ? colors.text : colors.secondary} />
           <AppText variant="body" style={styles.flex} selectable>

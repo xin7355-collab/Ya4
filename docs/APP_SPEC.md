@@ -396,6 +396,7 @@ flowchart TD
 
 **位置**
 - iOS／Android：小地圖（不可拖動、單一標記），點擊 → 地圖 App。Web：只顯示地址＋外部連結。
+  - 2026-12-04 實作（`VenueMiniMap`）：「地點與聯絡」卡片最上面，高 160pt、以場地為中心約 600 公尺見方（`venueMiniMapRegion`）、一個標記。地圖本身不接手勢（夾在可以上下捲動的頁面裡，能拖能縮放會跟捲動搶手勢），整塊點了開地圖 App：iOS 開 Apple 地圖、其他開 Google 地圖，與行動列「導航」同一個網址；開之前記 `outbound_click`（`navigate_apple`／`navigate_google`，與導航按鈕同一種，打不開也算）。VoiceOver 不讀這塊（同一件事下面就有「Apple 地圖」「Google 地圖」兩個按鈕）。不顯示 POI、深色模式跟 App 主題、Apple 地圖的法律聲明照常顯示（DESIGN.md §6.2）；座標不在臺灣範圍就整塊不畫。網頁版沒有這塊（`VenueMiniMap.web.tsx`，不打包 react-native-maps）。iPhone 實機待驗。
 - `location_method='district_centroid'` 時註明「位置為行政區中心，非實際位置」。
 
 **導航連結**：開 Apple 地圖公開網址（Android／Web 可改開 Google 地圖公開網址），不需 API key；目的地是**場地座標**，不送使用者位置。
