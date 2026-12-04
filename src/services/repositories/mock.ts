@@ -8,7 +8,7 @@
  *   （匿名者的 RLS 讀得到非草稿、未刪除的場地；v_venue_cards 不篩 status）
  * - session_types 只算尚未結束的時段（v_venue_cards／v_district_venue_counts），依 enum 順序
  * - recruitment_status 是實際狀態（open 但已過截止 → closed）
- * - countsByCounty ＝ v_county_venue_counts；countsByDistrict ＝ v_district_venue_totals＋v_district_venue_counts
+ * - countsByCounty ＝ v_county_venue_counts；countsByDistrict ＝ v_district_venue_totals（含「其他」磚的不重複數）＋v_district_venue_counts
  * - inBBox 的 limit 夾在 1–300；search 的 q 去空白並截到 100 字
  * - 離線（isOnline 回 false）：等完延遲後回「連不上伺服器」（status 0），和 Supabase 版離線時一樣（ADR-0016 §4）
  */
@@ -20,6 +20,7 @@ import { planHasCommission, summarizeFeePlan } from '@/lib/fee';
 import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
+import { matchesTile } from '@/lib/mapMarkers';
 import { matchRank, normalizeZh } from '@/lib/normalizeZh';
 import { venueRecruitmentStatus } from '@/lib/recruitment';
 import { clampSearchQuery } from '@/lib/searchQuery';
@@ -261,9 +262,11 @@ export class MockVenueRepository implements VenueRepository {
     const map = new Map<string, DistrictVenueCount>();
     for (const v of this.all()) {
       if (v.countyCode !== countyCode) continue;
-      const row = map.get(v.districtCode) ?? { districtCode: v.districtCode, total: 0, bySession: {} };
+      const row = map.get(v.districtCode) ?? { districtCode: v.districtCode, total: 0, bySession: {}, otherVenueCount: 0 };
       row.total += 1;
       for (const t of v.sessionTypes) row.bySession[t] = (row.bySession[t] ?? 0) + 1;
+      // 「其他」磚：一個場地只算一次（v_district_venue_totals.other_venue_count）；用清單篩選同一個判斷，磚數＝清單筆數
+      if (matchesTile(v.sessionTypes, 'other')) row.otherVenueCount += 1;
       map.set(v.districtCode, row);
     }
     return Array.from(map.values());

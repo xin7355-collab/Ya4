@@ -362,11 +362,16 @@ export interface CountyVenueCount {
   venueCount: number;
 }
 
-/** 每個鄉鎮市區的場地數：total 為不重複場地數；bySession 為各時段類型的場地數 */
+/**
+ * 每個鄉鎮市區的場地數：total 為不重複場地數；bySession 為各時段類型的場地數（同一場地有兩種時段會各算一次）；
+ * otherVenueCount 為「其他」分類磚的不重複場地數（有任一假日市集／廟會／日間市場／其他時段，一個場地只算一次）。
+ * 「其他」不能用 bySession 相加：同時有假日市集與廟會的場地會被算兩次，磚的數字就和清單筆數對不起來。
+ */
 export interface DistrictVenueCount {
   districtCode: string;
   total: number;
   bySession: Partial<Record<SessionType, number>>;
+  otherVenueCount: number;
 }
 
 export type SearchResultKind = 'county' | 'district' | 'venue';

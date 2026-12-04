@@ -106,6 +106,8 @@ describe('MockVenueRepository', () => {
     expect(east?.bySession.morning_market).toBe(1);
     expect(east?.bySession.evening_market).toBe(1);
     expect(east?.bySession.weekend_fair).toBe(1);
+    // 「其他」磚：東區假日農夫市集（假日市集）＝1；與 listByDistrict 篩「其他」的筆數一致
+    expect(east?.otherVenueCount).toBe(1);
     expect(await repo.countsByDistrict('63000')).toEqual([]);
   });
 

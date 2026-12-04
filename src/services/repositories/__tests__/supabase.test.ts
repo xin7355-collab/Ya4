@@ -312,8 +312,8 @@ describe('SupabaseVenueRepository', () => {
       ok(
         call.name === 'v_district_venue_totals'
           ? [
-              { district_code: '66000020', venue_count: 2 },
-              { district_code: '66000050', venue_count: 1 },
+              { district_code: '66000020', venue_count: 2, other_venue_count: 1 },
+              { district_code: '66000050', venue_count: 1, other_venue_count: 0 },
             ]
           : [
               { district_code: '66000020', session_type: 'morning_market', venue_count: 1 },
@@ -330,15 +330,16 @@ describe('SupabaseVenueRepository', () => {
         districtCode: '66000020',
         total: 2,
         bySession: { morning_market: 1, evening_market: 1, weekend_fair: 1 },
+        otherVenueCount: 1,
       },
-      { districtCode: '66000050', total: 1, bySession: { night_market: 1 } },
+      { districtCode: '66000050', total: 1, bySession: { night_market: 1 }, otherVenueCount: 0 },
     ]);
     expect(f.calls.map((c) => c.name).sort()).toEqual(['v_district_venue_counts', 'v_district_venue_totals']);
     for (const c of f.calls) {
       expect(c.chain).toContainEqual(['eq', ['county_code', '66000']]);
     }
     const totalsSelect = f.calls.find((c) => c.name === 'v_district_venue_totals')?.chain.find(([m]) => m === 'select');
-    expect(totalsSelect?.[1][0]).toBe('district_code, venue_count');
+    expect(totalsSelect?.[1][0]).toBe('district_code, venue_count, other_venue_count');
     expect(f.calls.some((c) => c.name === 'v_venue_cards')).toBe(false);
   });
 
@@ -533,7 +534,7 @@ describe('計數視圖 mappers', () => {
         ],
         [],
       ),
-    ).toEqual([{ districtCode: 'B', total: 2, bySession: {} }]);
+    ).toEqual([{ districtCode: 'B', total: 2, bySession: {}, otherVenueCount: 0 }]);
   });
 
   it('buildDistrictCounts：總數以 totals 為準；只出現在時段計數的區，總數至少取最大時段數', () => {
@@ -547,8 +548,45 @@ describe('計數視圖 mappers', () => {
       ],
     );
     expect(rows).toEqual([
-      { districtCode: 'A', total: 3, bySession: { morning_market: 2, evening_market: 2 } },
-      { districtCode: 'B', total: 2, bySession: { night_market: 2, temple_fair: 1 } },
+      { districtCode: 'A', total: 3, bySession: { morning_market: 2, evening_market: 2 }, otherVenueCount: 0 },
+      // 只出現在時段計數：「其他」至少是其他類時段裡最大的件數（廟會 1）
+      { districtCode: 'B', total: 2, bySession: { night_market: 2, temple_fair: 1 }, otherVenueCount: 1 },
+    ]);
+  });
+
+  it('buildDistrictCounts：「其他」用 other_venue_count（一個場地只算一次），不把其他類時段相加', () => {
+    // 同一個場地同時有假日市集與廟會：各時段各 1，不重複的「其他」是 1
+    const rows = buildDistrictCounts(
+      [{ district_code: 'A', venue_count: 1, other_venue_count: 1 }],
+      [
+        { district_code: 'A', session_type: 'weekend_fair', venue_count: 1 },
+        { district_code: 'A', session_type: 'temple_fair', venue_count: 1 },
+      ],
+    );
+    expect(rows).toEqual([
+      { districtCode: 'A', total: 1, bySession: { weekend_fair: 1, temple_fair: 1 }, otherVenueCount: 1 },
+    ]);
+  });
+
+  it('buildDistrictCounts：other_venue_count 缺、負數、字串都能處理；比最大的其他類時段小就補上、不超過總數', () => {
+    expect(
+      buildDistrictCounts(
+        [
+          { district_code: 'A', venue_count: 2 },
+          { district_code: 'B', venue_count: 3, other_venue_count: -4 },
+          { district_code: 'C', venue_count: '4', other_venue_count: '2' },
+          { district_code: 'D', venue_count: 1, other_venue_count: 9 },
+        ],
+        [
+          { district_code: 'A', session_type: 'daytime_market', venue_count: 2 },
+          { district_code: 'B', session_type: 'other', venue_count: 1 },
+        ],
+      ).map((r) => [r.districtCode, r.otherVenueCount]),
+    ).toEqual([
+      ['A', 2],
+      ['B', 1],
+      ['C', 2],
+      ['D', 1],
     ]);
   });
 

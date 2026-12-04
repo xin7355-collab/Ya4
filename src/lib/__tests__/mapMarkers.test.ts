@@ -8,6 +8,8 @@ import {
   clusterScreenPoints,
   countyCountsForSession,
   countyMarkerAccessibilityLabel,
+  countyTileCounts,
+  districtTileCounts,
   groupVenuesByArea,
   matchesTile,
   sessionTypesOfTile,
@@ -49,11 +51,60 @@ describe('時段分類磚 ↔ session_type', () => {
   });
 });
 
+describe('分類磚的數字（APP_SPEC §4.3：磚數字＝點磚後的清單筆數）', () => {
+  // 同一區：A＝假日市集＋廟會（兩種「其他類」）、B＝早市＋日間市場、C＝夜市
+  // v_district_venue_counts 是「區 × 時段」的不重複數，所以 weekend_fair 1、temple_fair 1、daytime_market 1；
+  // v_district_venue_totals.other_venue_count＝2（A、B 各算一次）
+  const row: DistrictVenueCount = {
+    districtCode: '66000010',
+    total: 3,
+    bySession: { weekend_fair: 1, temple_fair: 1, morning_market: 1, daytime_market: 1, night_market: 1 },
+    otherVenueCount: 2,
+  };
+
+  it('districtTileCounts：「其他」用不重複場地數，不把四種其他類時段相加（相加會把 A 算兩次＝3）', () => {
+    expect(districtTileCounts(row)).toEqual({ morning_market: 1, night_market: 1, other: 2 });
+    // 對照：舊算法（各時段件數依分類磚相加）在同一份資料上會得到 3
+    const summed = Object.entries(row.bySession)
+      .filter(([t]) => tileOfSession(t as keyof typeof row.bySession) === 'other')
+      .reduce((a, [, n]) => a + (n ?? 0), 0);
+    expect(summed).toBe(3);
+  });
+
+  it('districtTileCounts：沒有資料、0、非數字都不列（SessionTypeTiles 當 0）', () => {
+    expect(districtTileCounts(undefined)).toEqual({});
+    expect(
+      districtTileCounts({
+        districtCode: 'x',
+        total: 1,
+        bySession: { morning_market: 0, evening_market: Number.NaN, night_market: -2 },
+        otherVenueCount: Number.NaN,
+      }),
+    ).toEqual({});
+  });
+
+  it('countyTileCounts：各區相加（一個場地只屬於一個區，相加不重複）；沒有區＝空', () => {
+    const other: DistrictVenueCount = {
+      districtCode: '66000020',
+      total: 2,
+      bySession: { morning_market: 1, evening_market: 1, weekend_fair: 1 },
+      otherVenueCount: 1,
+    };
+    expect(countyTileCounts([row, other])).toEqual({ morning_market: 2, evening_market: 1, night_market: 1, other: 3 });
+    expect(countyTileCounts([])).toEqual({});
+  });
+});
+
 describe('縣市件數（全台標記）', () => {
   const rows: DistrictVenueCount[] = [
-    { districtCode: '66000020', total: 2, bySession: { morning_market: 1, evening_market: 1, weekend_fair: 1 } },
-    { districtCode: '66000050', total: 1, bySession: { night_market: 1 } },
-    { districtCode: '66000110', total: 1, bySession: { temple_fair: 1, night_market: 0 } },
+    {
+      districtCode: '66000020',
+      total: 2,
+      bySession: { morning_market: 1, evening_market: 1, weekend_fair: 1 },
+      otherVenueCount: 1,
+    },
+    { districtCode: '66000050', total: 1, bySession: { night_market: 1 }, otherVenueCount: 0 },
+    { districtCode: '66000110', total: 1, bySession: { temple_fair: 1, night_market: 0 }, otherVenueCount: 1 },
   ];
 
   it('sumSessionCounts：各區相加；0 與非數字略過', () => {
@@ -66,7 +117,9 @@ describe('縣市件數（全台標記）', () => {
     });
     expect(sumSessionCounts([])).toEqual({});
     expect(
-      sumSessionCounts([{ districtCode: 'x', total: 1, bySession: { night_market: Number.NaN, other: -1 } }]),
+      sumSessionCounts([
+        { districtCode: 'x', total: 1, bySession: { night_market: Number.NaN, other: -1 }, otherVenueCount: 0 },
+      ]),
     ).toEqual({});
   });
 

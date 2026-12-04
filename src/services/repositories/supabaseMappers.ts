@@ -1,6 +1,7 @@
 /**
  * DB（snake_case）→ 領域型別（camelCase）轉換。欄位名稱即 DB 契約，變更時兩邊同步。
  */
+import { tileOfSession } from '@/constants/kinds';
 import { normalizeFindFilters, normalizePage } from '@/lib/findVenues';
 import { clampBBoxLimit } from '@/lib/geo';
 import { computeFreshness } from '@/lib/freshness';
@@ -66,9 +67,12 @@ export const FEE_SUMMARY_COLUMNS =
 export const COUNTY_COUNTS_VIEW = 'v_county_venue_counts';
 export const COUNTY_COUNT_COLUMNS = 'county_code, venue_count';
 
-/** v_district_venue_totals：各鄉鎮市區 published 場地總數（一個場地只算一次） */
+/**
+ * v_district_venue_totals：各鄉鎮市區 published 場地總數（一個場地只算一次）＋「其他」分類磚的不重複場地數
+ * （other_venue_count，migration 20261204000004；舊版資料庫沒有這欄會整個查詢失敗：先部署資料庫再推 App）
+ */
 export const DISTRICT_TOTALS_VIEW = 'v_district_venue_totals';
-export const DISTRICT_TOTAL_COLUMNS = 'district_code, venue_count';
+export const DISTRICT_TOTAL_COLUMNS = 'district_code, venue_count, other_venue_count';
 
 /** v_district_venue_counts：各鄉鎮市區 × 時段類型的場地數（同一場地多種時段會分別計入） */
 export const DISTRICT_SESSION_COUNTS_VIEW = 'v_district_venue_counts';
@@ -349,16 +353,17 @@ export function mapCountyCounts(rows: readonly Row[]): CountyVenueCount[] {
 }
 
 /**
- * v_district_venue_totals（總數）＋ v_district_venue_counts（各時段）→ DistrictVenueCount[]。
+ * v_district_venue_totals（總數、「其他」磚的不重複數）＋ v_district_venue_counts（各時段）→ DistrictVenueCount[]。
  * 總數以 totals 為準（一個場地只算一次）；萬一某區只出現在時段計數（兩個視圖讀取時間差），
  * 總數至少取該區最大的時段計數，避免顯示 0 個場地卻有分類磚。
+ * 「其他」同理：至少取「其他類」時段裡最大的件數，最多不超過總數（同一個場地只算一次，不能把各時段相加）。
  */
 export function buildDistrictCounts(totals: readonly Row[], bySession: readonly Row[]): DistrictVenueCount[] {
   const map = new Map<string, DistrictVenueCount>();
   const ensure = (code: string) => {
     let row = map.get(code);
     if (!row) {
-      row = { districtCode: code, total: 0, bySession: {} };
+      row = { districtCode: code, total: 0, bySession: {}, otherVenueCount: 0 };
       map.set(code, row);
     }
     return row;
@@ -367,7 +372,9 @@ export function buildDistrictCounts(totals: readonly Row[], bySession: readonly 
     const code = str(r.district_code);
     const n = num(r.venue_count) ?? 0;
     if (!code || n <= 0) continue;
-    ensure(code).total += n;
+    const row = ensure(code);
+    row.total += n;
+    row.otherVenueCount += Math.max(num(r.other_venue_count) ?? 0, 0);
   }
   for (const r of bySession) {
     const code = str(r.district_code);
@@ -377,7 +384,9 @@ export function buildDistrictCounts(totals: readonly Row[], bySession: readonly 
     const row = ensure(code);
     row.bySession[t] = (row.bySession[t] ?? 0) + n;
     if (row.total < row.bySession[t]) row.total = row.bySession[t];
+    if (tileOfSession(t) === 'other' && row.otherVenueCount < row.bySession[t]) row.otherVenueCount = row.bySession[t];
   }
+  for (const row of map.values()) row.otherVenueCount = Math.min(row.otherVenueCount, row.total);
   return Array.from(map.values());
 }
 

@@ -24,7 +24,7 @@ import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { getDistrict } from '@/features/map/adminAreas';
 import { useDistrictCounts, useDistrictVenues, useVenuesInBBox } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { matchesTile } from '@/lib/mapMarkers';
+import { districtTileCounts, matchesTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
 import { useUiStore } from '@/store/ui';
 import type { BBox, SessionType, VenueCard, VenuePin } from '@/types/domain';
@@ -45,15 +45,11 @@ export default function DistrictScreen() {
   const venues = useDistrictVenues(district?.code, serverFilter);
   const bboxPins = useVenuesInBBox(mode === 'map' ? bbox : null);
 
-  const tileCounts = useMemo(() => {
-    const row = district ? counts.byDistrict[district.code] : undefined;
-    const out: Partial<Record<DistrictTileType, number>> = {};
-    for (const [t, n] of Object.entries(row?.bySession ?? {}) as [SessionType, number][]) {
-      const k = tileOfSession(t);
-      out[k] = (out[k] ?? 0) + n;
-    }
-    return out;
-  }, [counts.byDistrict, district]);
+  // 「其他」磚用不重複場地數：同一場地有兩種「其他類」時段（假日市集＋廟會）只算一次，磚數＝點磚後的清單筆數
+  const tileCounts = useMemo(
+    () => districtTileCounts(district ? counts.byDistrict[district.code] : undefined),
+    [counts.byDistrict, district],
+  );
 
   const list: VenueCard[] = useMemo(() => {
     const data = venues.data ?? [];

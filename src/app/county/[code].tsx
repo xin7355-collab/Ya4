@@ -34,21 +34,11 @@ import { getCounty, getCountyMap } from '@/features/map/adminAreas';
 import { MAX_MAP_MARKERS, useMapVenues } from '@/features/map/useMapData';
 import { useDistrictCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { sessionTypesOfTile } from '@/lib/mapMarkers';
+import { countyTileCounts, districtTileCounts, sessionTypesOfTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
-import type { DistrictVenueCount, SessionType } from '@/types/domain';
+import type { SessionType } from '@/types/domain';
 
 type MapSelection = { kind: 'venue'; id: string } | { kind: 'cluster'; ids: string[] } | null;
-
-function tileCounts(row: DistrictVenueCount | undefined): Partial<Record<DistrictTileType, number>> {
-  const out: Partial<Record<DistrictTileType, number>> = {};
-  if (!row) return out;
-  for (const [t, n] of Object.entries(row.bySession) as [SessionType, number][]) {
-    const tile = tileOfSession(t);
-    out[tile] = (out[tile] ?? 0) + n;
-  }
-  return out;
-}
 
 function isTile(v: unknown): v is DistrictTileType {
   return typeof v === 'string' && (DISTRICT_TILE_TYPES as readonly string[]).includes(v);
@@ -87,20 +77,13 @@ export default function CountyScreen() {
 
   const mapWidth = Math.min(width, MaxContentWidth) - Spacing.lg * 2;
 
-  const countyTiles = useMemo(() => {
-    const out: Partial<Record<DistrictTileType, number>> = {};
-    for (const row of counts.data ?? []) {
-      for (const [t, n] of Object.entries(tileCounts(row)) as [DistrictTileType, number][]) {
-        out[t] = (out[t] ?? 0) + n;
-      }
-    }
-    return out;
-  }, [counts.data]);
+  // 「其他」磚用不重複場地數（districtTileCounts）：同一場地有兩種「其他類」時段不重複計算，磚數＝清單筆數
+  const countyTiles = useMemo(() => countyTileCounts(counts.data ?? []), [counts.data]);
 
   const totalByDistrict = useMemo(() => {
     const m: Record<string, number> = {};
     for (const row of counts.data ?? []) {
-      m[row.districtCode] = tile ? (tileCounts(row)[tile] ?? 0) : row.total;
+      m[row.districtCode] = tile ? (districtTileCounts(row)[tile] ?? 0) : row.total;
     }
     return m;
   }, [counts.data, tile]);

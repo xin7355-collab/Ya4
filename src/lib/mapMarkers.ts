@@ -37,6 +37,38 @@ export function matchesTile(sessionTypes: readonly SessionType[], tile: District
   return sessionTypes.some((t) => wanted.includes(t));
 }
 
+const positive = (n: number | undefined): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
+
+/**
+ * 一個區的四個分類磚數字（APP_SPEC §4.3「磚數字＝點磚後的清單筆數」）：
+ * - 早市／黃昏市場／夜市：各自只對應一種時段，直接用該時段的件數（v_district_venue_counts）
+ * - 其他：用不重複場地數 otherVenueCount（v_district_venue_totals.other_venue_count）。
+ *   不能把假日市集、廟會、日間市場、其他四種時段的件數相加：同一個場地有兩種會被算兩次，
+ *   磚上寫 2、點下去的清單只有 1 筆（supabase/tests/67_district_tile_counts.sql 逐區比對磚與清單）
+ * 0 與無效值不列（SessionTypeTiles 把沒列的當 0）。
+ */
+export function districtTileCounts(row: DistrictVenueCount | undefined): Partial<Record<DistrictTileType, number>> {
+  const out: Partial<Record<DistrictTileType, number>> = {};
+  if (!row) return out;
+  for (const tile of ['morning_market', 'evening_market', 'night_market'] as const) {
+    const n = row.bySession[tile];
+    if (positive(n)) out[tile] = n;
+  }
+  if (positive(row.otherVenueCount)) out.other = row.otherVenueCount;
+  return out;
+}
+
+/** 縣市頁的分類磚：各區相加（一個場地只屬於一個區，相加不會重複計算） */
+export function countyTileCounts(rows: readonly DistrictVenueCount[]): Partial<Record<DistrictTileType, number>> {
+  const out: Partial<Record<DistrictTileType, number>> = {};
+  for (const row of rows) {
+    for (const [tile, n] of Object.entries(districtTileCounts(row)) as [DistrictTileType, number][]) {
+      out[tile] = (out[tile] ?? 0) + n;
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------- 全台縣市標記
 
 /** 某縣市各區的時段件數加總成縣市（一個場地只屬於一個區，所以各區相加不會重複計算） */

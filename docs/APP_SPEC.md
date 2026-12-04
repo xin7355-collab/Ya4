@@ -286,7 +286,7 @@ flowchart TD
 
 **資料來源**
 - 地圖：`loadCountyMap(code)`；縣市名稱、區數來自地圖資產。
-- 件數：`countsByDistrict(countyCode)` ← 區內總數 `v_district_venue_totals`＋各時段數 `v_district_venue_counts`（皆 DB 端彙總）。
+- 件數：`countsByDistrict(countyCode)` ← 區內總數與「其他」磚的不重複場地數 `v_district_venue_totals`（`venue_count`、`other_venue_count`）＋各時段數 `v_district_venue_counts`（皆 DB 端彙總）。
 
 **空狀態（非試點縣市）**（文案見 [DESIGN.md §5.9](./DESIGN.md)）
 - 標題「{縣市}資料建置中」＋說明「目前只有臺中市有資料，歡迎投稿。」
@@ -315,7 +315,7 @@ flowchart TD
 - Web：`VenueMap.web.tsx` 改為清單＋「在地圖 App 開啟」外部連結。
 
 **資料來源**
-- 磚數字：`countsByDistrict()` ← `v_district_venue_counts`（各時段）＋`v_district_venue_totals`（總數）。
+- 磚數字：`countsByDistrict()` ← 早市／黃昏市場／夜市用 `v_district_venue_counts`（各時段）；「其他」用 `v_district_venue_totals.other_venue_count`（有任一「其他類」時段的場地，一個場地只算一次。不能把四種其他類時段的數字相加：同一場地有假日市集＋廟會會算兩次）；總數用 `v_district_venue_totals.venue_count`。共用 `districtTileCounts()`／`countyTileCounts()`（`src/lib/mapMarkers.ts`），SQL 測試 67 驗證每一區每一磚的數字＝點磚後的清單筆數。
 - 清單：`listByDistrict(districtCode, sessionType)` ← `v_venue_cards`（`district_code`＋`status = 'published'`，依名稱；含 `legal_basis = 'unknown'`，與磚數字一致）。卡片攤費顯示原始租金（§4.0）。
 - 地圖模式：`venues_in_bbox`。
 
