@@ -22,8 +22,7 @@ import {
   publicFeePlans,
   summarizeFeePlan,
 } from '@/lib/fee';
-import { formatDate } from '@/lib/datetime';
-import { formatDateTw } from '@/lib/freshness';
+import { formatDate, formatTaipeiDate } from '@/lib/datetime';
 import type { Recurrence, StallFeeComponent, StallFeePlan } from '@/types/domain';
 
 import { CredibilityBadge } from './CredibilityBadge';
@@ -121,7 +120,8 @@ export function FeePlanCard({ plan, recurrences, upcoming, periodText }: FeePlan
       <CredibilityBadge level={plan.verificationLevel} verifiedAt={plan.verifiedAt} factType="stall_fee" />
       <AppText variant="caption" color="textSecondary" tabular>
         來源：{plan.source?.title ?? '未提供'}
-        {plan.verifiedAt ? `・確認日期 ${formatDateTw(plan.verifiedAt)}` : ''}
+        {/* 確認日期與觀察日期同一種寫法（2026/11/18，DESIGN.md）：以前一個是 2026-11-18、一個是 2026/11/18 */}
+        {plan.verifiedAt ? `・確認日期 ${formatTaipeiDate(plan.verifiedAt)}` : ''}
         {plan.observedAt ? `・觀察日期 ${formatDate(plan.observedAt)}` : ''}
       </AppText>
     </View>

@@ -73,6 +73,8 @@ export const DALI_NIGHT = {
   name: '【示意】大里週三週六夜市',
   scheduleText: '每週三、六\u300017:30–翌日00:30',
   estimate: '約 NT$700–900／營業日',
+  /** 攤位費方案最下面那一行：方案自己的來源（招商公告）＋確認日期（DESIGN.md「2026/11/02」寫法） */
+  feeCaption: '來源：【示意】大里夜市 2026 年下半年招商公告・確認日期 2026/11/18',
 } as const;
 
 /** 沒有招商資料的早市：招商區塊寫「尚無招商資訊。」，免責文字照樣要有 */
@@ -100,6 +102,16 @@ export const NORTH_NIGHT = {
 export const BEITUN_WEEKDAY_NIGHT = { name: '【示意】北屯週間夜市' } as const;
 
 /**
+ * 社區回報、一年沒再確認的黃昏市場：攤位費方案同時有確認日期（timestamptz，台灣 2025/12/01）
+ * 與觀察日期（全天性日期 2025-11-28），兩個日期同一種寫法（DESIGN.md「2026/11/02」）
+ */
+export const NANTUN_EVENING = {
+  id: '7b1c4a10-0004-4000-8000-000000000004',
+  name: '【示意】南屯黃昏市場',
+  feeCaption: '來源：示意資料（非真實）・確認日期 2025/12/01・觀察日期 2025/11/28',
+} as const;
+
+/**
  * 暫停營業（APP_SPEC §4.4「狀態處理」）：地圖、清單、搜尋都不列，只能用 id 打開；
  * 場地頁最上面橫幅、不標營業中；招商（常態、附報名網址）上面加提醒，報名按鈕保留
  */
@@ -108,7 +120,7 @@ export const WURI_PAUSED = {
   shortId: 'tc-u01',
   name: '【示意】烏日河濱假日市集',
   district: { code: '66000230', name: '烏日區' },
-  confirmedLine: '2026-11-28 確認暫停營業',
+  confirmedLine: '2026/11/28 確認暫停營業',
 } as const;
 
 /** 已歇業：同上，但招商只剩歷史紀錄，「前往報名頁面」不顯示 */
@@ -116,7 +128,7 @@ export const QINGSHUI_CLOSED = {
   id: '7b1c4a10-0015-4000-8000-000000000015',
   name: '【示意】清水港區夜市',
   district: { code: '66000120', name: '清水區' },
-  confirmedLine: '2026-11-25 確認已歇業',
+  confirmedLine: '2026/11/25 確認已歇業',
 } as const;
 
 /** 收藏裡有、資料庫讀不到的場地（刪除或改回草稿）：收藏清單標「已下架」 */

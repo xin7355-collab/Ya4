@@ -56,13 +56,14 @@ describe('closureConfirmedLine：橫幅最後一行', () => {
   const paused = venueClosureNotice('temporarily_closed')!;
   const closed = venueClosureNotice('permanently_closed')!;
 
-  it('用台灣日期寫「哪天確認了什麼」', () => {
-    expect(closureConfirmedLine(paused, '2026-11-28T10:00:00+08:00')).toBe('2026-11-28 確認暫停營業');
-    expect(closureConfirmedLine(closed, '2026-11-25T02:00:00Z')).toBe('2026-11-25 確認已歇業');
+  it('用台灣日期寫「哪天確認了什麼」；日期寫法與頁面其他地方相同（2026/11/28，DESIGN.md）', () => {
+    expect(closureConfirmedLine(paused, '2026-11-28T10:00:00+08:00')).toBe('2026/11/28 確認暫停營業');
+    expect(closureConfirmedLine(closed, '2026-11-25T02:00:00Z')).toBe('2026/11/25 確認已歇業');
   });
 
   it('UTC 晚上＝台灣隔天（不用 UTC 日期）', () => {
-    expect(closureConfirmedLine(paused, '2026-11-27T16:30:00Z')).toBe('2026-11-28 確認暫停營業');
+    expect(closureConfirmedLine(paused, '2026-11-27T16:30:00Z')).toBe('2026/11/28 確認暫停營業');
+    expect(closureConfirmedLine(paused, '2026-11-27T15:59:59Z')).toBe('2026/11/27 確認暫停營業');
   });
 
   it('沒有確認時間就不寫', () => {

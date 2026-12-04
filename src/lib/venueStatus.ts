@@ -10,7 +10,7 @@
  */
 import type { VenueStatus, VenueStatusLookup } from '@/types/domain';
 
-import { formatDateTw } from './freshness';
+import { formatTaipeiDate } from './datetime';
 
 export type ClosedVenueStatus = 'temporarily_closed' | 'permanently_closed';
 
@@ -65,12 +65,12 @@ export function venueClosureNotice(status: VenueStatus): VenueClosureNotice | nu
 }
 
 /**
- * 橫幅最後一行：「2026-11-28 確認暫停營業」。下架一定附確認方式、確認時間就是那一天
+ * 橫幅最後一行：「2026/11/28 確認暫停營業」（台灣日期，DESIGN.md 的日期寫法）。下架一定附確認方式、確認時間就是那一天
  * （admin_set_venue_operating_status）；之後「仍正確」也會更新確認時間，意思是「那天確認還是暫停」。
  * 沒有確認時間不寫（不寫「— 確認」這種看不懂的字）。
  */
 export function closureConfirmedLine(notice: VenueClosureNotice, verifiedAt: string | null): string | null {
-  return verifiedAt ? `${formatDateTw(verifiedAt)} 確認${notice.label}` : null;
+  return verifiedAt ? `${formatTaipeiDate(verifiedAt)} 確認${notice.label}` : null;
 }
 
 /** 收藏的場地現在怎麼了；unknown＝沒查到（查詢失敗或還沒查），不標 */
