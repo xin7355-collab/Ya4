@@ -264,6 +264,97 @@ describe('SupabaseVenueRepository', () => {
     expect(venueSelect.split(/[\s,]+/)).toContain('version');
   });
 
+  it('getVenue：場地本身的來源另外向 data_sources 讀（視圖沒有發布單位、擷取日期）；時段與招商的來源嵌在各自的查詢', async () => {
+    const VID = '7b1c4a10-0001-4000-8000-000000000001';
+    const SRC = '00000000-0000-4000-8000-0000000000aa';
+    const notice = {
+      id: 'src-notice',
+      kind: 'organizer_notice',
+      title: '招商公告',
+      publisher: '主辦單位',
+      url: 'https://example.com/n',
+      license: 'fact_only',
+      attribution_text: null,
+      retrieved_at: '2026-11-18T01:30:00+00:00',
+    };
+    const f = fakeClient(
+      (call) =>
+        new Promise((resolve) =>
+          setTimeout(() => {
+            const data = (() => {
+              switch (call.name) {
+                case 'v_venue_cards':
+                  return { id: VID, name: 'x', legal_basis: 'public_market', source_id: SRC };
+                case 'data_sources':
+                  return {
+                    id: SRC,
+                    kind: 'gov_open_data',
+                    title: '公有零售市場一覽表',
+                    publisher: '市場處',
+                    url: 'https://example.com/open',
+                    license: 'ogdl_tw_v1',
+                    attribution_text: '資料來源：市場處',
+                    retrieved_at: '2026-11-02T00:00:00+00:00',
+                  };
+                case 'venue_sessions':
+                  return [{ id: 's1', session_type: 'night_market', recurrence: { kind: 'daily' }, source: notice }];
+                case 'recruitments':
+                  return [{ id: 'r1', venue_id: VID, status: 'open', source: null }];
+                default:
+                  return [];
+              }
+            })();
+            resolve({ data, error: null, status: 200 });
+          }, 5),
+        ),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    // 呼叫端給了取消訊號（離開畫面時取消）：來源的查詢也要帶上
+    const detail = await repo.getVenue(VID, { signal: new AbortController().signal });
+    expect(f.calls.map((c) => c.name)).toEqual([
+      'v_venue_cards',
+      'venue_sessions',
+      'stall_fee_plans',
+      'recruitments',
+      'venue_goods',
+      'data_sources',
+    ]);
+    // 多了一個查詢也一樣經過佇列：同時最多 2 個
+    expect(f.maxInFlight()).toBe(2);
+    const sourceCall = f.calls[5];
+    expect(sourceCall.chain).toContainEqual(['eq', ['id', SRC]]);
+    expect(sourceCall.chain).toContainEqual(['maybeSingle', []]);
+    expect(sourceCall.signal).toBeDefined();
+    expect(detail?.source).toEqual({
+      id: SRC,
+      kind: 'gov_open_data',
+      title: '公有零售市場一覽表',
+      publisher: '市場處',
+      url: 'https://example.com/open',
+      license: 'ogdl_tw_v1',
+      attributionText: '資料來源：市場處',
+      retrievedAt: '2026-11-02T00:00:00+00:00',
+    });
+    expect(detail?.sessions[0].source).toMatchObject({ id: 'src-notice', publisher: '主辦單位', retrievedAt: notice.retrieved_at });
+    // 沒有記錄來源：null（不是 undefined：這次有讀，只是沒有）
+    expect(detail?.recruitments[0].source).toBeNull();
+    for (const i of [1, 3]) {
+      const select = f.calls[i].chain.find(([m]) => m === 'select')?.[1][0] as string;
+      expect(select).toContain('source:data_sources(');
+    }
+  });
+
+  it('getVenue：場地沒有記錄來源就不查 data_sources，來源是 null', async () => {
+    const VID = '7b1c4a10-0001-4000-8000-000000000001';
+    const f = fakeClient((call) =>
+      ok(call.name === 'v_venue_cards' ? { id: VID, name: 'x', legal_basis: 'public_market', source_id: null } : []),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const detail = await repo.getVenue(VID);
+    expect(f.calls.map((c) => c.name)).not.toContain('data_sources');
+    expect(detail?.source).toBeNull();
+  });
+
   it('地圖 bbox 同時只允許 1 個：新的請求取消舊的', async () => {
     const f = fakeClient(
       (call) =>

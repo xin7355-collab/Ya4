@@ -141,6 +141,18 @@ export function formatTaipeiDateTime(iso: string | null | undefined, opts: { sho
   return `${day}（${WEEKDAY_SHORT[p.weekday]}）${p.time}`;
 }
 
+/**
+ * timestamptz → 「2026/12/10」（台灣日期；DESIGN.md 的日期格式）。畫面上的「確認日期」用這個：
+ * 直接顯示 formatDateTw 的 'YYYY-MM-DD'，會和同一張卡片的「擷取日期 2026/11/18」寫成兩種樣子。
+ * 全天性日期字串只換格式（不當時刻解析）；沒有是「—」；看不懂原樣回傳（與 formatTaipeiDateTime 相同）。
+ */
+export function formatTaipeiDate(iso: string | null | undefined): string {
+  if (!iso) return '—';
+  if (isDateOnly(iso)) return formatDate(iso);
+  const p = toTaipei(iso);
+  return p ? formatDate(p.date) : iso;
+}
+
 /** 距離某時刻還有幾個「台灣日曆天」（今天＝0、明天＝1、已過去為負） */
 export function taipeiDaysUntil(iso: string, now: Date): number | null {
   const target = toTaipei(iso);

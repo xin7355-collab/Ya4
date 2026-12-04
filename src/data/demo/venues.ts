@@ -36,6 +36,44 @@ export const DEMO_SOURCE: DataSourceRef = {
   retrievedAt: '2026-11-01T00:00:00+08:00',
 };
 
+/*
+ * 其他示意來源（虛構，網址都在保留給文件用的 example.com）：讓場地頁「資料來源」區有多筆可以測（APP_SPEC §4.4）。
+ * - 大里夜市：營業時段是電話確認（沒有網址）；攤位費與招商抄自同一份公告（只列一次，寫「用於：攤位費、招商」）。
+ * - 東區市場：攤位費來自開放資料，網址是 http://（照樣列出標題與發布單位，但不給點；CLAUDE.md §6）。
+ */
+const DEMO_DALI_NOTICE: DataSourceRef = {
+  id: '00000000-0000-4000-8000-000000000002',
+  kind: 'organizer_notice',
+  title: '【示意】大里夜市 2026 年下半年招商公告',
+  publisher: '【示意】夜市主辦單位',
+  url: 'https://example.com/demo-dali-notice',
+  license: 'fact_only',
+  attributionText: null,
+  retrievedAt: '2026-11-18T09:30:00+08:00',
+};
+
+const DEMO_DALI_PHONE: DataSourceRef = {
+  id: '00000000-0000-4000-8000-000000000003',
+  kind: 'phone_call',
+  title: '【示意】電話詢問主辦單位營業時間',
+  publisher: '【示意】夜市主辦單位',
+  url: null,
+  license: 'fact_only',
+  attributionText: null,
+  retrievedAt: '2026-11-18T10:00:00+08:00',
+};
+
+const DEMO_EAST_FEE_TABLE: DataSourceRef = {
+  id: '00000000-0000-4000-8000-000000000004',
+  kind: 'gov_open_data',
+  title: '【示意】公有零售市場攤位使用費一覽表',
+  publisher: '【示意】市場管理機關',
+  url: 'http://example.com/demo-fee-table',
+  license: 'ogdl_tw_v1',
+  attributionText: '【示意】資料來源：市場管理機關（政府資料開放授權條款第1版）',
+  retrievedAt: '2026-11-02T08:00:00+08:00',
+};
+
 /** 示意場地的原始紀錄（縣市/區名稱由 Mock repository 依代碼從地圖資產補上） */
 export interface DemoVenueRecord {
   id: string;
@@ -103,6 +141,7 @@ function session(
     note: null,
     verificationLevel: 'staff_verified',
     verifiedAt: '2026-11-15T10:00:00+08:00',
+    source: DEMO_SOURCE,
     version: 1,
     ...extra,
   };
@@ -193,6 +232,7 @@ function recruitment(venueId: string, r: Partial<Recruitment> & Pick<Recruitment
     resultAnnounceAt: null,
     verificationLevel: 'staff_verified',
     verifiedAt: '2026-11-20T10:00:00+08:00',
+    source: DEMO_SOURCE,
     version: 1,
     ...r,
   };
@@ -258,6 +298,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
           stallWidthM: 2,
           stallDepthM: 1.5,
           verificationLevel: 'official_confirmed',
+          source: DEMO_EAST_FEE_TABLE,
           powerAvailable: true,
           waterAvailable: true,
           restrictions: '攤位內不可使用桶裝瓦斯',
@@ -267,7 +308,13 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         V.eastMarket,
         '黃昏市場臨時攤',
         [money('rent', 300, 400, 'per_operating_day'), money('cleaning', 50, 50, 'per_operating_day')],
-        { goodsScope: 'food', verificationLevel: 'official_confirmed', powerAvailable: true, waterAvailable: false },
+        {
+          goodsScope: 'food',
+          verificationLevel: 'official_confirmed',
+          source: DEMO_EAST_FEE_TABLE,
+          powerAvailable: true,
+          waterAvailable: false,
+        },
       ),
     ],
     recruitments: [
@@ -596,6 +643,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
       session('night_market', weekly(3, 6), '17:30', '00:30', {
         closesNextDay: true,
         verifiedAt: '2026-11-18T10:00:00+08:00',
+        source: DEMO_DALI_PHONE,
       }),
     ],
     feePlans: [
@@ -603,7 +651,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         V.daliNight,
         '一般攤位',
         [money('rent', 700, 900, 'per_operating_day'), money('deposit', 5000, 5000, 'one_time')],
-        { verifiedAt: '2026-11-18T10:00:00+08:00' },
+        { verifiedAt: '2026-11-18T10:00:00+08:00', source: DEMO_DALI_NOTICE },
       ),
     ],
     recruitments: [
@@ -614,6 +662,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         quota: 10,
         contactNote: '電話洽主辦單位',
         verifiedAt: '2026-11-18T10:00:00+08:00',
+        source: DEMO_DALI_NOTICE,
       }),
     ],
     goods: ['food_fried', 'food_grill', 'games', 'apparel_clothing'],

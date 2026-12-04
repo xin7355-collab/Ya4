@@ -41,6 +41,8 @@ export class VenuePage {
   readonly legalBadge: Locator;
   /** 合法性說明（底部 sheet；網頁版是 role="dialog"，名稱＝標題「合法性：活動許可」／「合法性未查證」） */
   readonly legalSheet: Locator;
+  /** 「資料來源」區的來源清單（每筆來源一個 listitem；APP_SPEC §4.4） */
+  readonly sourceList: Locator;
   /** 標題下方的場地可信度徽章（頁面上第一個可信度徽章；各模組另有自己的） */
   readonly venueCredibility: Locator;
   /** 「地點與聯絡」卡片的官方網站、社群專頁 */
@@ -73,6 +75,7 @@ export class VenuePage {
     this.legalButton = page.getByRole('button', { name: /^合法性(：|未查證。)/ });
     this.legalBadge = this.legalButton.getByLabel(/^合法性(：|未查證。)/);
     this.legalSheet = page.getByRole('dialog', { name: /^合法性/ });
+    this.sourceList = page.getByRole('list', { name: '資料來源', exact: true });
     this.venueCredibility = page.getByLabel(/^(官方確認|近期確認|待驗證|資料可能過時)，/).first();
     this.websiteButton = page.getByRole('button', { name: '官方網站', exact: true });
     this.socialButton = page.getByRole('button', { name: '社群專頁', exact: true });
@@ -86,6 +89,16 @@ export class VenuePage {
   /** 攤位費方案卡裡的一組費用（「定期費用」「押金／保證金（另列）」「抽成（另列）」「一次性費用」）：組標題的上一層就是那一組 */
   feeGroup(title: string): Locator {
     return this.feeSection.getByText(title, { exact: true }).locator('xpath=..');
+  }
+
+  /** 資料來源清單的每一筆（依畫面順序） */
+  sourceItems(): Locator {
+    return this.sourceList.getByRole('listitem');
+  }
+
+  /** 某筆來源的「開啟來源網頁」（無障礙名稱帶來源標題，好幾筆時才分得出來） */
+  sourceLink(title: string): Locator {
+    return this.page.getByRole('button', { name: `開啟來源網頁：${title}`, exact: true });
   }
 
   /** 招商狀態徽章（無障礙名稱「招商狀態：已截止」） */

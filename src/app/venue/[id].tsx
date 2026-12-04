@@ -1,6 +1,6 @@
 /**
  * 場地頁：名稱、類型、區、示意徽章、合法性徽章（點了看說明）、可信度＋時效、營業時段、攤位費模組、
- * 招商、商品分類、地址＋外部地圖、來源與確認日期、回報錯誤（P1b），底部固定行動列（APP_SPEC §4.4 版面順序）。
+ * 招商、商品分類、地址＋外部地圖、資料來源（每段資料各自的來源）與確認日期、回報錯誤（P1b），底部固定行動列（APP_SPEC §4.4 版面順序）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
  * 底部行動列（VenueActionBar）：導航｜電話｜報名／官網／社群｜收藏，捲到哪裡都按得到；收藏只在行動列。
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
@@ -41,32 +41,22 @@ import { SessionList } from '@/components/venue/SessionList';
 import { VenueActionBar } from '@/components/venue/VenueActionBar';
 import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
 import { VenueClosureBanner } from '@/components/venue/VenueClosureBanner';
+import { VenueSources } from '@/components/venue/VenueSources';
 import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
 import { CREDIBILITY, OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
-import { computeFreshness, credibilityLabel, formatDateTw, FRESHNESS_TEXT } from '@/lib/freshness';
+import { formatTaipeiDate } from '@/lib/datetime';
+import { computeFreshness, credibilityLabel, FRESHNESS_TEXT } from '@/lib/freshness';
 import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
 import { isHttpsLink } from '@/lib/venueActions';
+import { venueSourceEntries } from '@/lib/venueSources';
 import { venueClosureNotice } from '@/lib/venueStatus';
 import { peekVenueSource, trackOutboundClick } from '@/services/analytics';
 import { useTrackVenueViewed } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
-
-const SOURCE_KIND_LABEL: Record<string, string> = {
-  gov_open_data: '政府開放資料',
-  official_site: '官方網站',
-  official_social: '官方社群',
-  organizer_notice: '主辦單位公告',
-  news: '新聞報導',
-  field_visit: '實地訪查',
-  phone_call: '電話確認',
-  user_submission: '使用者投稿',
-  partner: '合作夥伴',
-  other: '其他',
-};
 
 export default function VenueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -123,6 +113,8 @@ export default function VenueScreen() {
   // 每營業日估算只用目前有效的時段（與 DB 估算相同）
   const today = toTaipeiClock(now).date;
   const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
+  // 資料來源區：頁面上列出來的每一段資料各自的來源（去重、照頁面順序；src/lib/venueSources.ts）
+  const sources = venueSourceEntries(venue, today);
   // 暫停營業、已歇業：照時段算出的「營業中」是錯的，不算
   const closure = venueClosureNotice(venue.status);
   const openNow = closure ? null : isOpenNow(venue.sessions, now);
@@ -229,16 +221,9 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="資料來源" />
-        <AppText variant="body">
-          {venue.source ? `${venue.source.title}（${SOURCE_KIND_LABEL[venue.source.kind] ?? '其他'}）` : '未提供'}
-        </AppText>
-        {venue.source?.attributionText ? (
-          <AppText variant="caption" color="textSecondary">
-            {venue.source.attributionText}
-          </AppText>
-        ) : null}
+        <VenueSources entries={sources} />
         <AppText variant="caption" color="textSecondary" tabular>
-          確認日期：{formatDateTw(venue.verifiedAt)}
+          場地基本資料確認日期：{formatTaipeiDate(venue.verifiedAt)}
         </AppText>
         <AppText variant="caption" color="textSecondary">
           {DISCLAIMER_SHORT}

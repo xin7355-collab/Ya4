@@ -1,0 +1,215 @@
+/**
+ * 場地頁「資料來源」區要列哪些來源（src/lib/venueSources.ts，APP_SPEC §4.4「列出每筆來源：類型、發布單位、
+ * 標題、擷取日期、連結、授權標示」）。畫面上真的列得出來、連結開得對：e2e `venue-sources.spec.ts`。
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from '@jest/globals';
+
+import { SOURCE_KIND_LABEL, SOURCE_USE_LABEL, venueSourceEntries, type VenueSourcesInput } from '@/lib/venueSources';
+import type { DataSourceRef } from '@/types/domain';
+
+const TODAY = '2026-12-04';
+
+function src(id: string, extra: Partial<DataSourceRef> = {}): DataSourceRef {
+  return {
+    id,
+    kind: 'organizer_notice',
+    title: `來源 ${id}`,
+    publisher: null,
+    url: null,
+    license: 'fact_only',
+    attributionText: null,
+    retrievedAt: null,
+    ...extra,
+  };
+}
+
+/** 目前有效（沒有期間限制）的時段或方案 */
+const live = (source: DataSourceRef | null | undefined) => ({ validFrom: null, validUntil: null, source });
+
+function venue(over: Partial<VenueSourcesInput> = {}): VenueSourcesInput {
+  return { source: null, sessions: [], feePlans: [], recruitments: [], ...over };
+}
+
+const ids = (input: VenueSourcesInput) => venueSourceEntries(input, TODAY).map((e) => e.id);
+
+describe('venueSourceEntries：列哪些來源、什麼順序', () => {
+  it('只有場地本身的來源：一筆，寫「用於：場地基本資料」', () => {
+    const entries = venueSourceEntries(venue({ source: src('a') }), TODAY);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].usedFor).toBe('用於：場地基本資料');
+  });
+
+  it('同一個來源用在四段：只列一次，四段都寫出來（照頁面順序）', () => {
+    const a = src('a');
+    const entries = venueSourceEntries(
+      venue({ source: a, sessions: [live(a)], feePlans: [live(a)], recruitments: [{ source: a }] }),
+      TODAY,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0].usedFor).toBe('用於：場地基本資料、營業時段、攤位費、招商');
+  });
+
+  it('不同來源照頁面由上到下第一次用到的先後：場地 → 營業時段 → 攤位費 → 招商', () => {
+    expect(
+      ids(
+        venue({
+          recruitments: [{ source: src('rec') }],
+          feePlans: [live(src('fee'))],
+          sessions: [live(src('ses'))],
+          source: src('core'),
+        }),
+      ),
+    ).toEqual(['core', 'ses', 'fee', 'rec']);
+  });
+
+  it('攤位費與招商用同一份公告：只列一次、位置在攤位費（第一次用到），寫「用於：攤位費、招商」', () => {
+    const notice = src('notice');
+    const entries = venueSourceEntries(
+      venue({
+        source: src('core'),
+        sessions: [live(src('phone'))],
+        feePlans: [live(notice)],
+        recruitments: [{ source: notice }],
+      }),
+      TODAY,
+    );
+    expect(entries.map((e) => e.id)).toEqual(['core', 'phone', 'notice']);
+    expect(entries.map((e) => e.usedFor)).toEqual(['用於：場地基本資料', '用於：營業時段', '用於：攤位費、招商']);
+  });
+
+  it('同一段有好幾筆用同一個來源：那一段只寫一次', () => {
+    const a = src('a');
+    const entries = venueSourceEntries(venue({ feePlans: [live(a), live(a)], recruitments: [{ source: a }, { source: a }] }), TODAY);
+    expect(entries).toHaveLength(1);
+    expect(entries[0].usedFor).toBe('用於：攤位費、招商');
+  });
+
+  it('已結束的時段與方案不顯示，它們的來源也不列；還沒開始的會顯示，來源也列', () => {
+    const entries = ids(
+      venue({
+        sessions: [
+          { validFrom: '2026-01-01', validUntil: '2026-12-04', source: src('ses-ended') }, // 結束日不含：今天已不適用
+          { validFrom: '2027-01-01', validUntil: null, source: src('ses-upcoming') },
+        ],
+        feePlans: [
+          { validFrom: '2026-01-01', validUntil: '2026-06-01', source: src('fee-ended') },
+          { validFrom: '2026-06-01', validUntil: '2026-12-05', source: src('fee-last-day') }, // 今天是最後一天
+          { validFrom: '2027-01-01', validUntil: null, source: src('fee-upcoming') },
+        ],
+      }),
+    );
+    expect(entries).toEqual(['ses-upcoming', 'fee-last-day', 'fee-upcoming']);
+  });
+
+  it('只在已結束的方案用過、但場地本身也用的來源：照樣列，只寫場地基本資料', () => {
+    const a = src('a');
+    const entries = venueSourceEntries(
+      venue({ source: a, feePlans: [{ validFrom: '2025-01-01', validUntil: '2026-01-01', source: a }] }),
+      TODAY,
+    );
+    expect(entries.map((e) => e.usedFor)).toEqual(['用於：場地基本資料']);
+  });
+
+  it('沒有記錄來源（null）或這次沒讀來源（undefined，例如舊版快取）都略過；全部沒有就是空的', () => {
+    expect(ids(venue())).toEqual([]);
+    expect(
+      ids(
+        venue({
+          source: null,
+          sessions: [live(null), live(undefined)],
+          feePlans: [live(null)],
+          recruitments: [{ source: null }, {}],
+        }),
+      ),
+    ).toEqual([]);
+    expect(ids(venue({ sessions: [live(undefined)], recruitments: [{}, { source: src('rec') }] }))).toEqual(['rec']);
+  });
+
+  it('招商全部都算（招商區塊不篩已截止、已額滿）', () => {
+    expect(ids(venue({ recruitments: [{ source: src('closed') }, { source: src('open') }] }))).toEqual(['closed', 'open']);
+  });
+});
+
+describe('venueSourceEntries：每一筆顯示什麼', () => {
+  const one = (s: DataSourceRef) => venueSourceEntries(venue({ source: s }), TODAY)[0];
+
+  it('類型＋發布單位；沒有發布單位（或只有空白）只寫類型', () => {
+    expect(one(src('a', { kind: 'organizer_notice', publisher: '【示意】夜市主辦單位' })).kindLine).toBe(
+      '主辦單位公告・【示意】夜市主辦單位',
+    );
+    expect(one(src('a', { kind: 'phone_call', publisher: null })).kindLine).toBe('電話確認');
+    expect(one(src('a', { kind: 'gov_open_data', publisher: '   ' })).kindLine).toBe('政府開放資料');
+    expect(one(src('a', { publisher: '  市場處  ' })).kindLine).toBe('主辦單位公告・市場處');
+  });
+
+  it('認不得的類型（資料庫新增了 App 還不認得的值）寫「其他」，不顯示 undefined', () => {
+    expect(one(src('a', { kind: 'brand_new_kind' as DataSourceRef['kind'] })).kindLine).toBe('其他');
+  });
+
+  it('標題原樣顯示（去頭尾空白）；空的寫「未命名的來源」', () => {
+    expect(one(src('a', { title: '  2026 年下半年招商公告 ' })).title).toBe('2026 年下半年招商公告');
+    expect(one(src('a', { title: '' })).title).toBe('未命名的來源');
+    expect(one(src('a', { title: '   ' })).title).toBe('未命名的來源');
+  });
+
+  it('擷取日期用台灣日期：台灣 11/18 00:30（UTC 還是 11/17）算 11/18；日期格式 2026/11/18', () => {
+    expect(one(src('a', { retrievedAt: '2026-11-18T09:30:00+08:00' })).retrievedLine).toBe('擷取日期：2026/11/18');
+    expect(one(src('a', { retrievedAt: '2026-11-17T16:30:00Z' })).retrievedLine).toBe('擷取日期：2026/11/18');
+    expect(one(src('a', { retrievedAt: '2026-11-17T15:59:59Z' })).retrievedLine).toBe('擷取日期：2026/11/17');
+    expect(one(src('a', { retrievedAt: '2026-11-18' })).retrievedLine).toBe('擷取日期：2026/11/18');
+  });
+
+  it('沒有擷取日期或看不懂：不寫這一行（不顯示「—」或亂碼）', () => {
+    expect(one(src('a', { retrievedAt: null })).retrievedLine).toBeNull();
+    expect(one(src('a', { retrievedAt: '' })).retrievedLine).toBeNull();
+    expect(one(src('a', { retrievedAt: '上個月' })).retrievedLine).toBeNull();
+  });
+
+  it('連結只給 https://；http://、javascript:、其他字都不給點', () => {
+    expect(one(src('a', { url: 'https://example.com/notice' })).url).toBe('https://example.com/notice');
+    expect(one(src('a', { url: 'HTTPS://example.com/A' })).url).toBe('HTTPS://example.com/A');
+    expect(one(src('a', { url: 'http://example.com/notice' })).url).toBeNull();
+    expect(one(src('a', { url: 'javascript:alert(1)' })).url).toBeNull();
+    expect(one(src('a', { url: 'example.com' })).url).toBeNull();
+    expect(one(src('a', { url: null })).url).toBeNull();
+  });
+
+  it('授權標示原樣顯示（去頭尾空白）；沒有或只有空白是 null', () => {
+    expect(one(src('a', { attributionText: ' 資料來源：臺中市政府（政府資料開放授權條款第1版） ' })).attribution).toBe(
+      '資料來源：臺中市政府（政府資料開放授權條款第1版）',
+    );
+    expect(one(src('a', { attributionText: null })).attribution).toBeNull();
+    expect(one(src('a', { attributionText: '  ' })).attribution).toBeNull();
+  });
+});
+
+describe('顯示文字表', () => {
+  it('資料庫 source_kind 的每個值都有中文，沒有多出資料庫沒有的值', () => {
+    const sql = readFileSync(
+      join(__dirname, '../../../supabase/migrations/20261130000004_sources_taxonomy.sql'),
+      'utf8',
+    );
+    const enumBody = /create type public\.source_kind as enum \(([^)]*)\)/.exec(sql)?.[1] ?? '';
+    const dbKinds = [...enumBody.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
+    expect(dbKinds).toHaveLength(10);
+    expect(Object.keys(SOURCE_KIND_LABEL).sort()).toEqual(dbKinds);
+    // 之後的 migration 若加了新類型（alter type … add value），這裡會失敗，提醒一起加中文
+    const dir = join(__dirname, '../../../supabase/migrations');
+    const all = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .join('\n');
+    expect(all).not.toMatch(/alter type public\.source_kind/);
+  });
+
+  it('文字互不重複，也不是空的', () => {
+    for (const table of [SOURCE_KIND_LABEL, SOURCE_USE_LABEL]) {
+      const values = Object.values(table);
+      expect(new Set(values).size).toBe(values.length);
+      for (const v of values) expect(v.trim().length).toBeGreaterThan(0);
+    }
+  });
+});

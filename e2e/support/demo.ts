@@ -127,3 +127,37 @@ export const GONE_VENUE = {
 
 /** 非試點縣市：屏東縣（33 個鄉鎮市），畫面上不能出現「0」 */
 export const NON_PILOT = { code: '10013', name: '屏東縣', districtCount: 33 } as const;
+
+/**
+ * 場地頁「資料來源」區的示意來源（src/data/demo/venues.ts；虛構，網址都在 example.com）。
+ * kindLine＝類型・發布單位；retrieved＝擷取日期（台灣日期、2026/11/18 格式）；url 只有 https:// 才有按鈕。
+ */
+export const DEMO_SOURCES = {
+  /** 每個示意場地的「場地基本資料」來源（大多數場地的時段、攤位費、招商也是這一筆） */
+  demo: {
+    title: '示意資料（非真實）',
+    kindLine: '其他・攤販人生',
+    retrieved: '擷取日期：2026/11/01',
+    attribution: '示意資料，僅供介面展示',
+  },
+  /** 大里夜市的營業時段：電話確認，沒有網址 */
+  daliPhone: {
+    title: '【示意】電話詢問主辦單位營業時間',
+    kindLine: '電話確認・【示意】夜市主辦單位',
+    retrieved: '擷取日期：2026/11/18',
+  },
+  /** 大里夜市的攤位費與招商：同一份公告（只列一次），https:// 網址 */
+  daliNotice: {
+    title: '【示意】大里夜市 2026 年下半年招商公告',
+    kindLine: '主辦單位公告・【示意】夜市主辦單位',
+    retrieved: '擷取日期：2026/11/18',
+    url: 'https://example.com/demo-dali-notice',
+  },
+  /** 東區市場的攤位費：開放資料，網址是 http://（列出來但不給點） */
+  eastFeeTable: {
+    title: '【示意】公有零售市場攤位使用費一覽表',
+    kindLine: '政府開放資料・【示意】市場管理機關',
+    retrieved: '擷取日期：2026/11/02',
+    attribution: '【示意】資料來源：市場管理機關（政府資料開放授權條款第1版）',
+  },
+} as const;

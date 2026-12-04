@@ -129,6 +129,11 @@ export interface VenueSession {
   note: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
+  /**
+   * 這筆時段的資料來源（場地頁「資料來源」區與可信度說明用；venue_sessions.source_id 嵌入 data_sources）。
+   * null＝沒有記錄來源；undefined＝這次的查詢沒有讀來源（管理畫面的時段清單，或這版之前存在手機裡的快取）。
+   */
+  source?: DataSourceRef | null;
   /** 版本號（資料庫 trigger 管）：管理員「仍正確」時送回去，被別人先改過或剛剛已經確認過就擋下（PT409） */
   version: number;
 }
@@ -252,6 +257,11 @@ export interface Recruitment {
   resultAnnounceAt: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
+  /**
+   * 這筆招商的資料來源（場地頁「資料來源」區與可信度說明用；recruitments.source_id 嵌入 data_sources）。
+   * null＝沒有記錄來源；undefined＝這次的查詢沒有讀來源（管理畫面，或這版之前存在手機裡的快取）。
+   */
+  source?: DataSourceRef | null;
   /** 版本號（資料庫 trigger 管）：管理員「更新這筆」時送回去，被別人先改過就擋下（PT409） */
   version: number;
 }

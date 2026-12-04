@@ -8,6 +8,7 @@ import {
   formatDateRange,
   formatDeadline,
   formatShortDate,
+  formatTaipeiDate,
   formatTaipeiDateTime,
   isDateOnly,
   lastOfMonth,
@@ -68,6 +69,22 @@ describe('時刻（timestamptz）以台灣時間顯示', () => {
   it('全天性日期字串不當時刻解析', () => {
     expect(toTaipei('2026-12-10')).toBeNull();
     expect(formatTaipeiDateTime('2026-12-10')).toBe('2026-12-10');
+  });
+
+  it('formatTaipeiDate：timestamptz → 台灣日期「2026/11/18」（DESIGN.md 日期格式）', () => {
+    expect(formatTaipeiDate('2026-11-18T10:00:00+08:00')).toBe('2026/11/18');
+    // 台灣 11/18 00:30（UTC 還是 11/17）算 11/18；台灣 11/17 23:59:59 還是 11/17
+    expect(formatTaipeiDate('2026-11-17T16:30:00Z')).toBe('2026/11/18');
+    expect(formatTaipeiDate('2026-11-17T15:59:59Z')).toBe('2026/11/17');
+    // 全天性日期只換格式，不當 UTC 午夜解析（海外時區也不會差一天）
+    expect(formatTaipeiDate('2026-11-18')).toBe('2026/11/18');
+  });
+
+  it('formatTaipeiDate：沒有是「—」；看不懂原樣回傳（不顯示 NaN/NaN/NaN）', () => {
+    expect(formatTaipeiDate(null)).toBe('—');
+    expect(formatTaipeiDate(undefined)).toBe('—');
+    expect(formatTaipeiDate('')).toBe('—');
+    expect(formatTaipeiDate('上個月')).toBe('上個月');
   });
 
   it('taipeiToday 在台灣 00:00 換日', () => {

@@ -157,6 +157,40 @@ describe('MockVenueRepository', () => {
     expect(all.every((p) => p.powerAvailable === null || typeof p.powerAvailable === 'boolean')).toBe(true);
   });
 
+  it('getVenue：每段資料都有來源；同一個來源 id 內容一致（場地頁資料來源區依 id 去重，內容不同會藏掉一筆）', async () => {
+    const seen = new Map<string, string>();
+    let distinct = 0;
+    for (const v of DEMO_VENUES) {
+      const detail = await repo.getVenue(v.id);
+      const sources = [
+        detail?.source,
+        ...(detail?.sessions ?? []).map((x) => x.source),
+        ...(detail?.feePlans ?? []).map((x) => x.source),
+        ...(detail?.recruitments ?? []).map((x) => x.source),
+      ];
+      for (const src of sources) {
+        expect(src).toBeTruthy();
+        if (!src) continue;
+        const json = JSON.stringify(src);
+        const prev = seen.get(src.id);
+        if (prev === undefined) {
+          seen.set(src.id, json);
+          distinct += 1;
+        } else {
+          expect(json).toBe(prev);
+        }
+      }
+    }
+    // 示意資料至少要有：沒有網址、https://、http:// 三種來源，畫面上的三種狀況 e2e 才測得到
+    expect(distinct).toBeGreaterThanOrEqual(4);
+    const all = [...seen.values()].map((j) => JSON.parse(j) as { url: string | null; title: string });
+    expect(all.some((x) => x.url === null)).toBe(true);
+    expect(all.some((x) => x.url?.startsWith('https://'))).toBe(true);
+    expect(all.some((x) => x.url?.startsWith('http://'))).toBe(true);
+    // 示意來源也要標【示意】或寫明示意（不能看起來像真的公告）
+    for (const x of all) expect(x.title).toMatch(/示意/);
+  });
+
   it('search：台/臺互通、完全/前綴/包含排序', async () => {
     const r1 = await repo.search('東區公有');
     expect(r1[0].title).toBe('【示意】東區公有零售市場');

@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import { formatComponentAmount } from '@/lib/fee';
 import {
+  DATA_SOURCE_COLUMNS,
   FEE_PLAN_COLUMNS,
   RECRUITMENT_COLUMNS,
   SESSION_COLUMNS,
@@ -49,6 +50,46 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
       verified_at: '2026-11-18T02:00:00+00:00',
     });
     expect(s).toMatchObject({ opensAt: '17:30', closesAt: '00:30', closesNextDay: true, validFrom: '2026-01-01', validUntil: null });
+  });
+
+  it('營業時段、招商連同來源一起讀（場地頁資料來源區，APP_SPEC §4.4）：來源的每個欄位都要', () => {
+    const fields = DATA_SOURCE_COLUMNS.split(/[\s,]+/).filter(Boolean);
+    expect(fields).toEqual(['id', 'kind', 'title', 'publisher', 'url', 'license', 'attribution_text', 'retrieved_at']);
+    for (const cols of [SESSION_COLUMNS, RECRUITMENT_COLUMNS, FEE_PLAN_COLUMNS]) {
+      expect(cols).toContain(`source:data_sources(${DATA_SOURCE_COLUMNS})`);
+    }
+    // 場地本身只讀 source_id，完整來源另外向 data_sources 讀（視圖的 source_title 等扁平欄位沒有發布單位與擷取日期）
+    const detail = VENUE_DETAIL_COLUMNS.split(/[\s,]+/);
+    expect(detail).toContain('source_id');
+    expect(detail.filter((c) => c.startsWith('source_') && c !== 'source_id')).toEqual([]);
+  });
+
+  it('嵌入的來源轉成 DataSourceRef；沒有記錄來源（PostgREST 給 null）是 null', () => {
+    const embedded = {
+      id: 'src1',
+      kind: 'phone_call',
+      title: '電話詢問',
+      publisher: '自治會',
+      url: null,
+      license: 'fact_only',
+      attribution_text: null,
+      retrieved_at: '2026-11-18T02:00:00+00:00',
+    };
+    const base = { id: 'x', session_type: 'night_market', recurrence: { kind: 'daily' } };
+    expect(mapSession({ ...base, source: embedded }).source).toEqual({
+      id: 'src1',
+      kind: 'phone_call',
+      title: '電話詢問',
+      publisher: '自治會',
+      url: null,
+      license: 'fact_only',
+      attributionText: null,
+      retrievedAt: '2026-11-18T02:00:00+00:00',
+    });
+    expect(mapSession({ ...base, source: null }).source).toBeNull();
+    const rec = { id: 'r', venue_id: 'v', status: 'open' };
+    expect(mapRecruitment({ ...rec, source: embedded }).source?.publisher).toBe('自治會');
+    expect(mapRecruitment({ ...rec, source: null }).source).toBeNull();
   });
 
   it('stall_fee_plans＋巢狀 components（numeric 可能是字串）', () => {

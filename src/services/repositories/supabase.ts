@@ -56,6 +56,7 @@ import {
   DISTRICT_SESSION_COUNT_COLUMNS,
   DISTRICT_TOTALS_VIEW,
   DISTRICT_TOTAL_COLUMNS,
+  DATA_SOURCE_COLUMNS,
   FEE_PLAN_COLUMNS,
   FEE_SUMMARY_COLUMNS,
   FIND_VENUES_RPC,
@@ -67,9 +68,9 @@ import {
   VENUE_STATUS_COLUMNS,
   buildDistrictCounts,
   mapCountyCounts,
+  mapDataSource,
   mapFeePlan,
   mapFeeSummary,
-  mapFlatSource,
   mapFoundVenue,
   mapGoods,
   mapNearby,
@@ -213,9 +214,11 @@ export class SupabaseVenueRepository implements VenueRepository {
     const card = mapVenueCard(row);
     const venueId = card.id;
     const signal = opts?.signal;
+    // 場地本身的來源：視圖只有 source_id，發布單位與擷取日期要讀 data_sources（APP_SPEC §4.4 資料來源區）
+    const sourceId = typeof row.source_id === 'string' && row.source_id ? row.source_id : null;
 
-    // 四個查詢各自排隊（併發上限 2）
-    const [sessionRows, planRows, recruitRows, goodsRows] = await Promise.all([
+    // 各查詢各自排隊（併發上限 2）；營業時段、攤位費、招商的來源嵌在各自的查詢裡
+    const [sessionRows, planRows, recruitRows, goodsRows, sourceRow] = await Promise.all([
       this.run<Row[]>('讀取營業時段', signal, (s) =>
         abortable(
           this.sb
@@ -247,6 +250,11 @@ export class SupabaseVenueRepository implements VenueRepository {
       this.run<Row[]>('讀取商品分類', signal, (s) =>
         abortable(this.sb.from('venue_goods').select(VENUE_GOODS_COLUMNS).eq('venue_id', venueId), s),
       ),
+      sourceId
+        ? this.run<Row | null>('讀取資料來源', signal, (s) =>
+            abortable(this.sb.from('data_sources').select(DATA_SOURCE_COLUMNS).eq('id', sourceId), s).maybeSingle(),
+          )
+        : Promise.resolve(null),
     ]);
 
     const goods = goodsRows
@@ -264,7 +272,7 @@ export class SupabaseVenueRepository implements VenueRepository {
       contactPhone: (row.contact_phone as string | null) ?? null,
       // v_venue_cards 不含 location_method；P1 介面用不到，固定視為人工定位
       locationMethod: 'pin',
-      source: mapFlatSource(row),
+      source: mapDataSource(sourceRow),
       sessions: sessionRows.map(mapSession),
       feePlans: planRows.map(mapFeePlan),
       recruitments: recruitRows.map(mapRecruitment),

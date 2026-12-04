@@ -17,6 +17,11 @@ interface ButtonProps {
   loading?: boolean;
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /**
+   * 畫面上有好幾顆同樣文字的按鈕時（例：每筆資料來源各一顆「開啟來源網頁」），給 VoiceOver 分得出來的名稱。
+   * 必須以畫面上的字開頭（WCAG 2.5.3：語音控制說「點 開啟來源網頁」才點得到）。
+   */
+  accessibilityLabel?: string;
   accessibilityHint?: string;
 }
 
@@ -28,6 +33,7 @@ export function Button({
   loading,
   disabled,
   style,
+  accessibilityLabel,
   accessibilityHint,
 }: ButtonProps) {
   const { colors } = useAppTheme();
@@ -45,6 +51,7 @@ export function Button({
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: Boolean(disabled || loading), busy: Boolean(loading) }}
+      accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       disabled={disabled || loading}
       onPress={onPress}
