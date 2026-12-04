@@ -194,7 +194,7 @@ erDiagram
 |---|---|---|---|---|
 | venues | 讀 `deleted_at is null and status <> 'draft'`（含暫停、歇業、合併）；不含 `created_by`、`deleted_reason` 欄 | 同 anon | 讀全部列（含草稿、已刪） | 讀寫全部 |
 
-> 公開查詢 RPC（`find_venues`、`search_places`、`venues_in_bbox`、`venues_nearby`）與三個計數視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`）只算 `status = 'published'`；`v_venue_cards` 會回非草稿的所有狀態，App 自行以 `status` 過濾。
+> 公開查詢 RPC（`find_venues`、`search_venues`、`search_places`、`venues_in_bbox`、`venues_nearby`）與三個計數視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`）只算 `status = 'published'`；`v_venue_cards` 會回非草稿的所有狀態，App 自行以 `status` 過濾。
 
 ### 3.5 營業時段與休市（[005](../supabase/migrations/20261130000005_venues.sql)）
 
@@ -388,7 +388,8 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | 名稱 | 型態 | 誰能呼叫 | 用途 |
 |---|---|---|---|
 | `find_venues` | INVOKER | anon、登入者 | 「找攤位」主力查詢 |
-| `search_places` | INVOKER | anon、登入者 | 縣市／鄉鎮／場地搜尋 |
+| `search_venues` | INVOKER | anon、登入者 | 只搜場地（App 搜尋頁的「場地」組；縣市與鄉鎮在手機上搜，2026-12-04） |
+| `search_places` | INVOKER | anon、登入者 | 縣市／鄉鎮／場地一起搜（舊版 App；新版只用 `search_venues`） |
 | `venues_in_bbox` | INVOKER | anon、登入者 | 地圖可視範圍標記 |
 | `venues_nearby` | INVOKER | anon、登入者 | 附近場地（KNN） |
 | `healthcheck` | DEFINER、唯讀 | anon、登入者、service_role | 外部保活排程 |
@@ -472,6 +473,20 @@ returns table (kind text, id_or_code text, title text, subtitle text,
 - `rank`：1 完全符合、2 開頭符合、3 包含。排序：rank → 縣市 > 鄉鎮 > 場地 → 縣市 sort_order → 標題長度。
 - `id_or_code`：縣市／鄉鎮為代碼、場地為 uuid；`legal_basis` 只有場地列有值（其他為 null，最後一欄）。
 - `p_limit` 夾在 1–50。
+- **App 不再用它搜場地**（2026-12-04 起改用下面的 `search_venues`）：縣市、鄉鎮排在場地前面，常見字（「市」「區」）的前 50 筆全是縣市與區名，App 只取場地時一個都拿不到。保留給舊版 App。
+
+#### `search_venues`
+
+```sql
+public.search_venues(q text, p_county_code text default null, p_limit int default 20)
+returns table (id uuid, title text, subtitle text,
+               lng double precision, lat double precision, rank int, is_demo boolean)
+```
+
+- 只搜場地（migration `20261204000005`）。App 的「縣市」「鄉鎮市區」兩組在手機上用地圖資料搜尋（離線也能搜），只向伺服器要場地。
+- 條件與排序和 `search_places` 的場地部分**完全相同**（測試 21 逐一比對）：`normalize_zh`；published 且未刪除；`search_norm`（名稱｜別名｜地址）包含關鍵字；`rank` 1＝名稱或別名完全符合、2＝名稱開頭、3＝其他包含；同 rank 依縣市 sort_order、名稱長度、名稱、id。
+- `subtitle`＝縣市名＋區名（例：臺中市東區），同名的區分得出縣市；`is_demo` 給畫面標「示意」。
+- 上限同 `search_places`：`q` ≤ 100 字（正規化前，`22023`）、`p_county_code` 5 碼（`22023`）、`p_limit` 夾在 1–50（預設 20）。
 
 #### `venues_in_bbox`
 
@@ -640,7 +655,7 @@ PostgREST v14 的 SQLSTATE→HTTP 對照中，`P0*`（P0001 除外）與 `55*` �
 - [ ] 投稿／版本衝突：update／close 一定帶 `base_version`＝讀到的 `version`。
 - [ ] 錯誤看 `code`（`src/lib/apiError.ts`）：`PT429` 顯示「操作太頻繁，請稍後再試」、不要自動重送；`PT409` 提示重新載入；`PT404` 顯示「找不到（可能已下架）」。
 - [ ] 計數讀 `v_county_venue_counts`／`v_district_venue_totals`／`v_district_venue_counts`，不拉場地列回前端數。
-- [ ] 公開 RPC 輸入先在前端夾住：`search_places` 的 `q` 去空白並截到 100 字、`venues_in_bbox` 的 `p_limit` ≤ 300、陣列 ≤ 50 個值。
+- [ ] 公開 RPC 輸入先在前端夾住：`search_venues`／`search_places` 的 `q` 去空白並截到 100 字、`venues_in_bbox` 的 `p_limit` ≤ 300、陣列 ≤ 50 個值。
 - [ ] 不用 `select('*')`、不用不帶欄位的 `.insert().select()`／`upsert`（欄位層級授權會回 401／403）。
 - [ ] 匿名使用統計只經 `src/services/analytics`（記憶體批次、經 `requestQueue`）呼叫 `track_events`；畫面不要自己呼叫。`PT400` 丟棄、`PT429` 丟棄並暫停 10 分鐘、5xx／網路錯誤用同一個 `batch_id` 重送（[ADR-0008](./adr/0008-analytics.md)）。
 
@@ -1047,6 +1062,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `10_helpers_schema.sql` | `vltest` 輔助函式（最先跑，含 `holds_advisory_lock`）；22／368／29、離島 19；**沒有未開 RLS 的表、每張表都有 policy、視圖皆 security_invoker、函式皆固定 search_path**；RPC 存在與 execute 權限；private 表不在 public | 96／1 |
 | `15_private_schema.sql` | anon／authenticated 對 private 每張表、序列、函式都沒權限；public 沒有 boundary；`healthcheck` anon 可呼叫；app_settings；county_interest（只寫不讀、重複、格式、縣市鎖、10,000 天花板、假 hash 灌不掉真實登記） | 46／13 |
 | `20_functions_search.sql` | `normalize_zh`（含 10,000 字上限）、`is_valid_recurrence`、`gen_short_id`、`freshness_of`；`search_places`（q ≤ 100 字、代碼格式）、`venues_in_bbox`（p_limit ≤ 300、陣列上限）、`venues_nearby`（anon） | 84／6 |
+| `21_search_venues.sql` | `search_venues`：常見字（市、區、中、台中）拿得到全部符合的場地；沒被擠掉時與 `search_places` 的場地部分逐筆相同；rank（別名／名稱完全符合、開頭、包含、地址）與排序；草稿、暫停、已刪除不出現（anon 與 bypassrls 的 service_role 都驗）；縣市篩選、`is_demo`、空白／null／`%`／`\`、q ≤ 100 字、3 MB 立即拒絕、預設 20／上限 50／下限 1、INVOKER 與 search_path、anon 可執行 | 34／3 |
 | `25_normalize_shared.sql` | 與前端共用的正規化測試字串（JSON 由 `npm run db:gen-normalize` 嵌入，anon 身分逐組比對）、BOM／零寬字元搜尋（`search_places`）、零寬字元與 10,000 字上限；`normalize_zh` 重建後屬性不變（immutable、strict、parallel safe、search_path、execute 權限）；trigger 與同區同名唯一索引都用新規則；`private.refresh_venues_search_norm()` 只改需要的列、不跳版本、不改 `updated_at`、不寫稽核、trigger 恢復啟用、可重跑 | 33／2 |
 | `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |

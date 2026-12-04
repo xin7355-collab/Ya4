@@ -374,7 +374,7 @@ flowchart LR
 | 搜尋 | 停止輸入 350ms 後才查；空字串不送 | `src/hooks/useDebouncedValue.ts`、`src/app/search.tsx` |
 | 重試 | 最多 3 次、1s→2s→4s…上限 30 秒；**只重試網路錯誤與 5xx**；`PT429`／429、`PT404`、`PT409` 與其他 4xx、取消的請求都不重試；supabase-js 內建重試已關閉（`db: { retry: false }`） | `src/lib/apiError.ts`（`isRetryableError`、`retryDelayMs`）、`src/services/query/queryClient.ts`、`src/services/supabase/client.ts` |
 | 離線（[ADR-0016](./adr/0016-offline-banner.md)） | expo-network 接 TanStack 的 `onlineManager`（App 啟動時開始）；查詢與寫入都是 `networkMode: 'always'`：離線時照送一次、立刻失敗，不暫停、不排隊；**離線不重試**；恢復連線時失敗過的查詢一律重抓；無限捲動的下一頁失敗時不自動再抓 | `src/services/network/`、`src/lib/connectivity.ts`、`queryClient.ts`（`retryQuery`、`refetchOnReconnect`）、`src/features/map/useMapData.ts` |
-| 公開 RPC 輸入 | 搜尋字去空白並截到 100 字（DB 超過回 `22023`）；`venues_in_bbox` 的 `p_limit` ≤ 300；`search_places` 的 `p_limit` ≤ 50 | `src/lib/searchQuery.ts`、`src/lib/geo.ts`（`clampBBoxLimit`）、`src/services/repositories/supabase.ts` |
+| 公開 RPC 輸入 | 搜尋字去空白並截到 100 字（DB 超過回 `22023`）；`venues_in_bbox` 的 `p_limit` ≤ 300；`search_venues`／`search_places` 的 `p_limit` ≤ 50 | `src/lib/searchQuery.ts`、`src/lib/geo.ts`（`clampBBoxLimit`）、`src/services/repositories/supabase.ts` |
 | 取消 | 每個查詢把 `signal` 傳給 repository；離開畫面就取消 | repository `abortable()` |
 | 使用者座標 | 送出前四捨五入到小數 3 位（約 100 公尺）；query key 用同一值 | `src/lib/geo.ts`（`roundLngLat`） |
 | 場地座標（管理員新增場地） | 場地的公開位置，存小數 6 位（約 10 公分）；「用目前位置」只在按下按鈕時取一次、不另外記錄（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)） | `src/lib/coordsInput.ts`（`roundVenueCoord`）、`src/services/location`（`getPreciseLocation`） |
@@ -385,7 +385,7 @@ flowchart LR
 ### 5.4 資料存取
 
 - [ ] **查詢必須明列欄位，禁止 `select('*')`**：欄位寫成常數（例：`supabase.ts` 的 `VENUE_CARD_COLUMNS`），與 mapper 同步修改。
-- [ ] 空間查詢只走 RPC（`find_venues`、`venues_in_bbox`、`venues_nearby`、`search_places`）；禁止撈全表在前端過濾。
+- [ ] 空間查詢只走 RPC（`find_venues`、`venues_in_bbox`、`venues_nearby`、`search_venues`／`search_places`）；禁止撈全表在前端過濾。
 - [ ] 權限只用 `rpc('my_roles')` 決定**要不要顯示** UI；真正的擋在 RLS／RPC。
 - [ ] 錯誤看 `code`，一律經 `src/lib/apiError.ts`（`classifyApiError`、`userErrorMessage`）：`PT429` 顯示「操作太頻繁，請稍後再試」、不自動重送；`PT404` 顯示找不到；`PT409` 提示重新載入；畫面用 `<ErrorState error={…} />` 自動帶白話訊息（[DATABASE.md](./DATABASE.md) §5.7–5.8）。
 - [ ] 計數讀 DB 視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`），不要把場地列拉回前端數（PostgREST `max_rows` 會截斷）。

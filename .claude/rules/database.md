@@ -17,7 +17,7 @@ paths:
 7. 攤位費 = 方案（`stall_fee_plans`）＋組成（`stall_fee_components`）；金額用整數新台幣；改價＝關閉舊期間＋新增一列，不直接覆蓋。
 8. 每筆易變事實都要有來源（`source_id`）、驗證等級、驗證時間；新鮮度由 view 計算，不寫死在欄位。
 9. 座標一律 WGS84（EPSG:4326）；匯入其他座標系統（TWD97 TM2 3826/3825）時在伺服器端 `ST_Transform`。
-10. 空間查詢只透過 RPC（`venues_in_bbox`、`venues_nearby`、`search_places`、`find_venues`），統計用 view（`v_county_venue_counts` 等），禁止前端撈全表再過濾或自行加總；查詢必須明列欄位，禁止 `select('*')`（敏感欄位以欄位層級權限封鎖，`select *` 會失敗）。
+10. 空間查詢只透過 RPC（`venues_in_bbox`、`venues_nearby`、`search_venues`／`search_places`、`find_venues`），統計用 view（`v_county_venue_counts` 等），禁止前端撈全表再過濾或自行加總；查詢必須明列欄位，禁止 `select('*')`（敏感欄位以欄位層級權限封鎖，`select *` 會失敗）。
 11. **安全審查學到的規則**（違反即退件）：
     - 內部欄位（`created_by`、`deleted_reason`、內部備註、審核者 id、上傳者 id、sha256）不得對 anon／authenticated 開放；新增欄位時一併檢查欄位層級 grant。
     - 計數型限流與上限檢查前先取 `pg_advisory_xact_lock`，否則併發可超量。
