@@ -32,8 +32,15 @@ export class VenuePage {
   readonly disclaimers: Locator;
   /** 招商「招商中」但報名期限已過時，狀態下面的說明 */
   readonly autoClosedNote: Locator;
-  /** 標題下方的合法性徽章（已查證「合法性：活動許可」；未查證「合法性未查證。…」） */
+  /**
+   * 標題下方的合法性按鈕（「合法性」小標＋徽章＋問號，點了打開說明；APP_SPEC §4.4）。
+   * 名稱＝徽章念的：已查證「合法性：活動許可」；未查證「合法性未查證。此地點的合法性尚未查證…」
+   */
+  readonly legalButton: Locator;
+  /** 按鈕裡的徽章本身（pill：圖示＋文字＋外框色） */
   readonly legalBadge: Locator;
+  /** 合法性說明（底部 sheet；網頁版是 role="dialog"，名稱＝標題「合法性：活動許可」／「合法性未查證」） */
+  readonly legalSheet: Locator;
   /** 標題下方的場地可信度徽章（頁面上第一個可信度徽章；各模組另有自己的） */
   readonly venueCredibility: Locator;
   /** 「地點與聯絡」卡片的官方網站、社群專頁 */
@@ -63,7 +70,9 @@ export class VenuePage {
       '報名期限已過（台灣時間），視為已截止；如主辦單位延長報名，請以最新公告為準。',
       { exact: true },
     );
-    this.legalBadge = page.getByLabel(/^合法性(：|未查證。)/);
+    this.legalButton = page.getByRole('button', { name: /^合法性(：|未查證。)/ });
+    this.legalBadge = this.legalButton.getByLabel(/^合法性(：|未查證。)/);
+    this.legalSheet = page.getByRole('dialog', { name: /^合法性/ });
     this.venueCredibility = page.getByLabel(/^(官方確認|近期確認|待驗證|資料可能過時)，/).first();
     this.websiteButton = page.getByRole('button', { name: '官方網站', exact: true });
     this.socialButton = page.getByRole('button', { name: '社群專頁', exact: true });

@@ -1,5 +1,5 @@
 /**
- * 場地頁：名稱、類型、區、示意徽章、合法性徽章、可信度＋時效、營業時段、攤位費模組、
+ * 場地頁：名稱、類型、區、示意徽章、合法性徽章（點了看說明）、可信度＋時效、營業時段、攤位費模組、
  * 招商、商品分類、地址＋外部地圖、來源與確認日期、回報錯誤（P1b），底部固定行動列（APP_SPEC §4.4 版面順序）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
  * 底部行動列（VenueActionBar）：導航｜電話｜報名／官網／社群｜收藏，捲到哪裡都按得到；收藏只在行動列。
@@ -34,7 +34,7 @@ import { ContactPhoneButton } from '@/components/venue/ContactPhoneButton';
 import { ExternalMapLinks } from '@/components/venue/ExternalMapLinks';
 import { FeeModule } from '@/components/venue/FeeModule';
 import { GoodsChips } from '@/components/venue/GoodsChips';
-import { LegalBadge } from '@/components/venue/LegalBadge';
+import { LegalBadgeButton } from '@/components/venue/LegalBadgeButton';
 import { RecruitmentSection } from '@/components/venue/RecruitmentSection';
 import { ReportErrorButton } from '@/components/venue/ReportErrorButton';
 import { SessionList } from '@/components/venue/SessionList';
@@ -150,7 +150,7 @@ export default function VenueScreen() {
           {venue.countyName}・{venue.districtName}
           {venue.managerOrg ? `・${venue.managerOrg}` : ''}
         </AppText>
-        <LegalBadge basis={venue.legalBasis} withNotice withLabel />
+        <LegalBadgeButton basis={venue.legalBasis} />
         <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" now={now} />
         <AppText variant="caption" color="textSecondary">
           {cred.description}（{FRESHNESS_TEXT[freshness]}）
