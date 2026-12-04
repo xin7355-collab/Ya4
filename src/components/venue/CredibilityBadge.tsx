@@ -8,6 +8,7 @@ import { AppText } from '@/components/common/AppText';
 import { Badge } from '@/components/common/Badge';
 import { CREDIBILITY } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
+import { useClock } from '@/hooks/useClock';
 import { computeFreshness, credibilityLabel, formatVerifiedAgo } from '@/lib/freshness';
 import type { FreshnessFactType, VerificationLevel } from '@/types/domain';
 
@@ -17,13 +18,16 @@ interface Props {
   factType: FreshnessFactType;
   /** 顯示「N 天前確認」 */
   showAgo?: boolean;
+  /** 同一頁有其他依時間的判斷時傳入同一個「現在」（場地頁），兩邊才不會一個換了一個沒換；沒傳就用換日更新的共用時鐘 */
   now?: Date;
 }
 
 export function CredibilityBadge({ level, verifiedAt, factType, showAgo = true, now }: Props) {
-  const freshness = computeFreshness(verifiedAt, factType, now);
+  const today = useClock('day');
+  const at = now ?? today;
+  const freshness = computeFreshness(verifiedAt, factType, at);
   const meta = CREDIBILITY[credibilityLabel(level, freshness)];
-  const ago = formatVerifiedAgo(verifiedAt, now);
+  const ago = formatVerifiedAgo(verifiedAt, at);
   return (
     <View style={styles.row}>
       <Badge

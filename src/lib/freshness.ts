@@ -32,7 +32,7 @@ export const FRESHNESS_POLICIES: Readonly<Record<FreshnessFactType, FreshnessPol
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** 兩個時間點相差的天數（無條件捨去；未來日期視為 0 天） */
-export function daysSince(verifiedAt: string | Date, now: Date = new Date()): number {
+export function daysSince(verifiedAt: string | Date, now: Date): number {
   const t = typeof verifiedAt === 'string' ? Date.parse(verifiedAt) : verifiedAt.getTime();
   if (Number.isNaN(t)) return Number.POSITIVE_INFINITY;
   return Math.max(0, Math.floor((now.getTime() - t) / DAY_MS));
@@ -41,7 +41,7 @@ export function daysSince(verifiedAt: string | Date, now: Date = new Date()): nu
 export function computeFreshness(
   verifiedAt: string | Date | null | undefined,
   policy: FreshnessPolicy | FreshnessFactType,
-  now: Date = new Date(),
+  now: Date,
 ): Freshness {
   const p = typeof policy === 'string' ? FRESHNESS_POLICIES[policy] : policy;
   if (verifiedAt == null) return 'historical';
@@ -92,7 +92,7 @@ export const FRESHNESS_TEXT: Readonly<Record<Freshness, string>> = {
  */
 export function formatVerifiedAgo(
   verifiedAt: string | null | undefined,
-  now: Date = new Date(),
+  now: Date,
 ): string {
   if (!verifiedAt) return '尚未確認';
   const verifiedDate = formatDateTw(verifiedAt);

@@ -95,7 +95,7 @@ export function countReplaceSessionErrors(e: ReplaceSessionErrors): number {
 }
 
 /** 可以「修改／結束這個時段」：現行與未來才開始的時段（已結束的是歷史紀錄，不開放修改） */
-export function canEditSession(session: Pick<VenueSession, 'validUntil'>, now: Date = new Date()): boolean {
+export function canEditSession(session: Pick<VenueSession, 'validUntil'>, now: Date): boolean {
   return !isPeriodEnded(session, now);
 }
 
@@ -161,7 +161,8 @@ export interface ValidateReplaceSessionOptions {
     VenueSession,
     'id' | 'sessionType' | 'recurrence' | 'opensAt' | 'closesAt' | 'validFrom' | 'validUntil'
   >[];
-  now?: Date;
+  /** 判斷「今天」用的時間：畫面傳共用時鐘（useClock），送出時傳 new Date()；不在這裡預設，見 src/lib/clock.ts */
+  now: Date;
 }
 
 /** 從某天起改的生效日 → 'YYYY-MM-DD'，或錯誤訊息（順序與伺服器相同） */
@@ -209,9 +210,9 @@ export function validateReplaceSession(
   original: VenueSession,
   form: NewSessionForm,
   choice: SessionReplaceChoice,
-  opts: ValidateReplaceSessionOptions = {},
+  opts: ValidateReplaceSessionOptions,
 ): ReplaceSessionValidation {
-  const now = opts.now ?? new Date();
+  const now = opts.now;
   const today = taipeiToday(now);
   const errors: ReplaceSessionErrors = {};
 
@@ -315,7 +316,7 @@ export interface DateShortcut {
 export function replaceDateShortcuts(
   mode: 'change' | 'end',
   session: Pick<VenueSession, 'validFrom' | 'validUntil'>,
-  now: Date = new Date(),
+  now: Date,
 ): DateShortcut[] {
   const today = taipeiToday(now);
   if (mode === 'change') {
@@ -402,7 +403,7 @@ export function parseReplacedSession(raw: unknown): ReplacedSession {
 }
 
 /** 成功畫面的說明：原本的時段怎麼了、新內容適用到哪天、攤販會看到什麼 */
-export function replaceSessionOutcomeLines(r: ReplacedSession, now: Date = new Date()): string[] {
+export function replaceSessionOutcomeLines(r: ReplacedSession, now: Date): string[] {
   const today = taipeiToday(now);
   if (r.mode === 'end' && r.validUntil) {
     const last = formatDate(addDays(r.validUntil, -1));

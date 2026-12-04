@@ -35,7 +35,7 @@ export interface ManagedSessionRow {
   editable: boolean;
 }
 
-export function managedSessionRows(sessions: readonly VenueSession[], now: Date = new Date()): ManagedSessionRow[] {
+export function managedSessionRows(sessions: readonly VenueSession[], now: Date): ManagedSessionRow[] {
   const today = taipeiToday(now);
   const rank = (s: VenueSession) => (isPeriodEnded(s, now) ? 2 : s.validFrom !== null && s.validFrom > today ? 1 : 0);
   // sort 是穩定排序：同一組內保持原本順序

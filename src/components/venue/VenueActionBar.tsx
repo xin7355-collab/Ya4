@@ -83,7 +83,8 @@ function BarButton({
   );
 }
 
-export function VenueActionBar({ venue, now = new Date() }: { venue: VenueDetail; now?: Date }) {
+/** now：場地頁的共用時鐘（useClock('minute')），和頁面裡的招商模組同一個「現在」，截止後兩邊一起換 */
+export function VenueActionBar({ venue, now }: { venue: VenueDetail; now: Date }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [dialNote, setDialNote] = useState<DialNote | null>(null);

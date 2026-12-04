@@ -37,7 +37,7 @@ export interface ManagedRecruitmentRow {
   stale: boolean;
 }
 
-export function managedRecruitmentRows(list: readonly Recruitment[], now: Date = new Date()): ManagedRecruitmentRow[] {
+export function managedRecruitmentRows(list: readonly Recruitment[], now: Date): ManagedRecruitmentRow[] {
   // sort 是穩定排序：同一組內保持原本順序
   return list
     .map((r) => ({ r, s: effectiveRecruitmentStatus(r, now) }))

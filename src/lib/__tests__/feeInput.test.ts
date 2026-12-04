@@ -42,14 +42,14 @@ function form(patch: Partial<NewFeePlanForm> = {}): NewFeePlanForm {
   };
 }
 
-function okRequest(f: NewFeePlanForm, opts?: Parameters<typeof validateNewFeePlan>[2]) {
-  const v = validateNewFeePlan(VENUE, f, opts);
+function okRequest(f: NewFeePlanForm, opts: Partial<Parameters<typeof validateNewFeePlan>[2]> = {}) {
+  const v = validateNewFeePlan(VENUE, f, { now: NOW, ...opts });
   if (!v.ok) throw new Error(`預期通過，實際錯誤：${JSON.stringify(v.errors)}`);
   return v.request;
 }
 
-function errorsOf(f: NewFeePlanForm, opts?: Parameters<typeof validateNewFeePlan>[2]) {
-  const v = validateNewFeePlan(VENUE, f, opts);
+function errorsOf(f: NewFeePlanForm, opts: Partial<Parameters<typeof validateNewFeePlan>[2]> = {}) {
+  const v = validateNewFeePlan(VENUE, f, { now: NOW, ...opts });
   if (v.ok) throw new Error('預期有錯誤，實際通過');
   return v.errors;
 }

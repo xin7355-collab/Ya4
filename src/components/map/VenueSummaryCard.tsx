@@ -20,6 +20,7 @@ import { RECRUITMENT_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useClock } from '@/hooks/useClock';
 import { taipeiToday } from '@/lib/datetime';
 import { cardFeeDisplay } from '@/lib/fee';
 import { formatRecurrence, formatTimeRange, publicSessions } from '@/lib/schedule';
@@ -37,9 +38,11 @@ interface VenueSummaryCardProps {
 
 function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<typeof useVenue> }) {
   const { isDark } = useAppTheme();
+  // 換日時更新（共用時鐘）：卡片開著過了午夜，昨天結束的時段要拿掉
+  const today = taipeiToday(useClock('day'));
   // 與 v_venue_cards.session_types、場地頁相同：只列尚未結束的時段（上界不含）；未來才開始、或之後要結束的寫出期間，
   // 改時間的前後兩段才分得出來
-  const sessions = publicSessions(detail.data?.sessions ?? [], taipeiToday());
+  const sessions = publicSessions(detail.data?.sessions ?? [], today);
 
   if (detail.isPending) {
     return (

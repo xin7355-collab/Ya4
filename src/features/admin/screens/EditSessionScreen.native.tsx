@@ -27,6 +27,7 @@ import { SESSION_TYPES } from '@/constants/kinds';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useAdminVenue, useReplaceSession } from '@/features/admin/useAdmin';
+import { useClock } from '@/hooks/useClock';
 import { adminErrorInfo } from '@/lib/adminError';
 import type { NewSessionForm } from '@/lib/sessionInput';
 import {
@@ -70,6 +71,8 @@ function EditSessionContent() {
   const { id, sid } = useLocalSearchParams<Params>();
   const venue = useAdminVenue(id, true);
   const [saved, setSaved] = useState<Saved | null>(null);
+  // 只看日期（生效日、時段結束了沒）：換日時更新的共用時鐘
+  const now = useClock('day');
   const backToVenue = (venueId: string) => router.dismissTo({ pathname: '/manage/[id]', params: { id: venueId } });
 
   if (saved) {
@@ -80,7 +83,7 @@ function EditSessionContent() {
           session={saved.session}
           venueName={saved.venueName}
           title={`${SAVED_TITLE[saved.session.mode]}「${label}」時段`}
-          outcome={replaceSessionOutcomeLines(saved.session)}
+          outcome={replaceSessionOutcomeLines(saved.session, now)}
           onBackToVenue={() => backToVenue(saved.venueId)}
         />
       </Screen>
@@ -114,7 +117,7 @@ function EditSessionContent() {
   }
   const v = venue.data;
   const target = sid ? (v.sessions.find((s) => s.id === sid) ?? null) : null;
-  if (!target || !canEditSession(target)) {
+  if (!target || !canEditSession(target, now)) {
     return (
       <Screen>
         <EmptyState
@@ -156,7 +159,7 @@ function SessionEditor({
   const [form, setForm] = useState<NewSessionForm>(() => sessionToForm(opened));
   const [choice, setChoice] = useState<SessionReplaceChoice>(emptySessionReplaceChoice);
   const [showErrors, setShowErrors] = useState(false);
-  const now = new Date();
+  const now = useClock('day');
 
   // 期間重疊用最新讀到的時段清單（別人剛新增的一樣的時段也算）
   const validation = validateReplaceSession(opened, form, choice, { existing: v.sessions, now });

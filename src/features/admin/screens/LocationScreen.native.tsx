@@ -157,7 +157,7 @@ function LocationEditor({ original, onDone }: { original: VenueDetail; onDone: (
           text: copy.confirmLabel,
           onPress: () => {
             asking.current = false;
-            update.mutate(request, { onSuccess: (r) => onDone(locationDone(r, request.mode)) });
+            update.mutate(request, { onSuccess: (r) => onDone(locationDone(r, request.mode, new Date())) });
           },
         },
       ],

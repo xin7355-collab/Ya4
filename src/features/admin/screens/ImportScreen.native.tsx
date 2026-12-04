@@ -111,7 +111,7 @@ function ImportContent() {
         setStep({ kind: 'pick', notice: null, problem: picked.message });
         return;
       }
-      const planned = prepareImport(type, picked.text, taipeiToday());
+      const planned = prepareImport(type, picked.text, taipeiToday(new Date()));
       if (!planned.ok) {
         setStep({ kind: 'pick', notice: null, problem: planned.message });
         return;

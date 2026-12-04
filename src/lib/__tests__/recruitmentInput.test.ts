@@ -90,13 +90,13 @@ const PAYLOAD: RecruitmentPayload = {
   contact_note: '管理室 04-2222-0000',
 };
 
-function errorsOf(form: RecruitmentForm, opts: Parameters<typeof validateRecruitmentForm>[2] = {}) {
+function errorsOf(form: RecruitmentForm, opts: Partial<Parameters<typeof validateRecruitmentForm>[2]> = {}) {
   const v = validateRecruitmentForm(VENUE, form, { now: NOW, ...opts });
   if (v.ok) throw new Error('預期有錯誤');
   return v.errors;
 }
 
-function requestOf(form: RecruitmentForm, opts: Parameters<typeof validateRecruitmentForm>[2] = {}) {
+function requestOf(form: RecruitmentForm, opts: Partial<Parameters<typeof validateRecruitmentForm>[2]> = {}) {
   const v = validateRecruitmentForm(VENUE, form, { now: NOW, ...opts });
   if (!v.ok) throw new Error(`預期通過：${JSON.stringify(v.errors)}`);
   return v;

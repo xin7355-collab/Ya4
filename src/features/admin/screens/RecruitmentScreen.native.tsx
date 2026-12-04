@@ -22,6 +22,7 @@ import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useAdminVenue, useSaveRecruitment } from '@/features/admin/useAdmin';
+import { useClock } from '@/hooks/useClock';
 import { adminErrorInfo } from '@/lib/adminError';
 import {
   countRecruitmentErrors,
@@ -113,7 +114,8 @@ function RecruitmentEditor({
   const [form, setForm] = useState<RecruitmentForm>(() => opened?.form ?? emptyRecruitmentForm());
   const [showErrors, setShowErrors] = useState(false);
   const [saved, setSaved] = useState<{ recruitment: Recruitment; title: string } | null>(null);
-  const now = new Date();
+  // 截止時刻（例：17:00）的提醒要到分鐘：每分鐘更新的共用時鐘
+  const now = useClock('minute');
 
   const mode = opened ? 'update' : 'add';
   const validation = validateRecruitmentForm(v.id, form, { now, target: opened?.target, existing: v.recruitments });

@@ -70,7 +70,7 @@ export function activeFilterCount(f: FindUiFilters): number {
   return (Object.keys(f) as FindFilterKey[]).filter((k) => isFilterActive(f, k)).length;
 }
 
-export function dayLabel(day: DayChoice, now: Date = new Date()): string {
+export function dayLabel(day: DayChoice, now: Date): string {
   if (day === 'today') return `今天（週${WEEKDAY_ZH[todayWeekday(now)]}）`;
   return `週${WEEKDAY_ZH[day]}`;
 }
@@ -82,19 +82,19 @@ export function feeLabel(n: number): string {
 export interface FindContext {
   /** 使用者位置（已四捨五入到小數 3 位）；沒有定位權限為 null */
   coords: { lng: number; lat: number } | null;
-  now?: Date;
+  /** 「今天」是星期幾的依據：畫面的共用時鐘（useClock('day')），換日才會重查 */
+  now: Date;
 }
 
 /** 畫面狀態 → find_venues 條件 */
 export function toFindFilters(f: FindUiFilters, ctx: FindContext): FindVenuesFilters {
-  const now = ctx.now ?? new Date();
   const near = ctx.coords;
   const radiusKm = near && f.radiusKm ? f.radiusKm : null;
   const sessionTypes = f.sessionTiles.flatMap((t) => TILE_TYPES[t]);
   return {
     near,
     radiusKm,
-    weekday: f.day === 'today' ? todayWeekday(now) : f.day,
+    weekday: f.day === 'today' ? todayWeekday(ctx.now) : f.day,
     sessionTypes: sessionTypes.length > 0 ? sessionTypes : null,
     maxDailyFee: f.maxDailyFee,
     goods: f.goods.length > 0 ? f.goods : null,

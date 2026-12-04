@@ -104,7 +104,8 @@ function ExportContent() {
     busy.current = true;
     const ctrl = new AbortController();
     controller.current = ctrl;
-    const today = taipeiToday();
+    // 按下匯出的那一刻（事件處理函式裡，不是畫面重畫時）
+    const today = taipeiToday(new Date());
     const fileName = exportFileName(kind, today);
     const file = createCsvExportFile(fileName);
     files.current = { ...files.current, [kind]: undefined };

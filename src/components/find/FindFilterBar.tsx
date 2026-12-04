@@ -53,6 +53,8 @@ interface Props {
    * 地圖模式只有這裡看得到筆數，不能被「使用我的位置」蓋掉（E2E.md 發現 2）。
    */
   statusText: string | null;
+  /** 「今天（週X）」用的時間：找攤位畫面的共用時鐘，和查詢的「今天」同一個 */
+  now: Date;
 }
 
 function summarize(values: string[], max = 1): string {
@@ -60,7 +62,7 @@ function summarize(values: string[], max = 1): string {
   return `${values.slice(0, max).join('、')} 等 ${values.length} 項`;
 }
 
-export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode, onViewMode, statusText }: Props) {
+export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode, onViewMode, statusText, now }: Props) {
   const { colors } = useAppTheme();
   const [sheet, setSheet] = useState<SheetKey | null>(null);
   const hasLocation = location.status === 'granted';
@@ -118,7 +120,7 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
         ) : null}
         <FilterChip
           label="星期"
-          value={filters.day ? dayLabel(filters.day) : null}
+          value={filters.day ? dayLabel(filters.day, now) : null}
           hasMenu
           onPress={() => setSheet('day')}
         />
@@ -187,7 +189,7 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
         visible={sheet === 'day'}
         title="哪一天擺攤？"
         description="農曆或不定期營業的場地不列入星期篩選。"
-        options={DAY_OPTIONS.map((d) => ({ value: d, label: dayLabel(d) }))}
+        options={DAY_OPTIONS.map((d) => ({ value: d, label: dayLabel(d, now) }))}
         selected={filters.day ? [filters.day] : []}
         onChange={(v) => setFilter('day', v[0] ?? null)}
         onClose={close}

@@ -408,8 +408,11 @@ describe('parseDeletedVenue', () => {
 });
 
 describe('成功畫面（operatingStatusDone／deletedVenueDone）', () => {
+  /** 按下去那一刻（畫面在 onSuccess 裡傳 new Date()）；查證後修改的確認時間就是現在，不寫幾天前 */
+  const AT = new Date('2026-12-04T12:00:00+08:00');
+
   it('暫停營業：標題、場地與代碼、會發生什麼、可信度與確認時間', () => {
-    const done = operatingStatusDone(parseOperatingStatusResult(STATUS_RAW));
+    const done = operatingStatusDone(parseOperatingStatusResult(STATUS_RAW), AT);
     expect(done.title).toBe('已暫停營業');
     expect(done.deleted).toBe(false);
     expect(done.venueId).toBe(VID);
@@ -421,11 +424,13 @@ describe('成功畫面（operatingStatusDone／deletedVenueDone）', () => {
   it('恢復營業、已歇業的標題；官方公告的可信度是官方確認', () => {
     const reopened = operatingStatusDone(
       parseOperatingStatusResult({ ...STATUS_RAW, previous_status: 'permanently_closed', status: 'published' }),
+      AT,
     );
     expect(reopened.title).toBe('已恢復營業');
     expect(reopened.lines).toContain(takedownEffects('reopen')[0]);
     const closed = operatingStatusDone(
       parseOperatingStatusResult({ ...STATUS_RAW, status: 'permanently_closed', verification_level: 'official_confirmed' }),
+      AT,
     );
     expect(closed.title).toBe('已改成已歇業');
     expect(closed.lines[closed.lines.length - 1]).toBe('可信度：官方確認・確認時間是現在');

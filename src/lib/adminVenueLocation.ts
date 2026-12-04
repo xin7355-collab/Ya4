@@ -381,7 +381,7 @@ export interface LocationDone {
 
 const venueLine = (name: string, shortId: string | null) => `場地：${name}${shortId ? `（代碼 ${shortId}）` : ''}`;
 
-export function locationDone(r: VenueLocationResult, mode: LocationEditMode, now: Date = new Date()): LocationDone {
+export function locationDone(r: VenueLocationResult, mode: LocationEditMode, now: Date): LocationDone {
   const next = { lng: r.lng, lat: r.lat };
   const prev = { lng: r.previousLng, lat: r.previousLat };
   return {

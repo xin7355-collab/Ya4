@@ -381,7 +381,7 @@ export function staleFactText(item: StaleFactItem): string {
 }
 
 /** 第四行：多久沒確認、為什麼在清單上 */
-export function staleAgeText(item: StaleFactItem, now: Date = new Date()): string {
+export function staleAgeText(item: StaleFactItem, now: Date): string {
   const ago = verifiedAgoText(item.verifiedAt, now, false);
   if (item.why === 'latest_closed') return `${ago}（沒有在進行的招商：問問有沒有下一期）`;
   return `${ago}（每 ${item.dueDays} 天要確認一次）`;
@@ -405,7 +405,7 @@ export interface StaleRowText {
   a11y: string;
 }
 
-export function staleRowText(item: StaleFactItem, now: Date = new Date()): StaleRowText {
+export function staleRowText(item: StaleFactItem, now: Date): StaleRowText {
   const meta = `${item.districtName ?? '未判定行政區'}・代碼 ${item.venueShortId}`;
   const fact = staleFactText(item);
   const age = staleAgeText(item, now);

@@ -17,6 +17,7 @@ import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useAddFeePlan, useAdminVenue } from '@/features/admin/useAdmin';
+import { useClock } from '@/hooks/useClock';
 import { adminErrorInfo } from '@/lib/adminError';
 import {
   countFeePlanErrors,
@@ -42,6 +43,8 @@ function NewFeeContent() {
   const venue = useAdminVenue(id, true);
   const add = useAddFeePlan();
   const [form, setForm] = useState<NewFeePlanForm>(emptyNewFeePlanForm);
+  // 「還沒結束的方案」看日期：換日時更新的共用時鐘
+  const now = useClock('day');
   const [showErrors, setShowErrors] = useState(false);
   const [added, setAdded] = useState<AddedFeePlan | null>(null);
 
@@ -74,7 +77,7 @@ function NewFeeContent() {
 
   const v = venue.data;
   // 現有方案（含草稿場地的）一起傳入：同名同品項、還沒結束的先在手機上擋
-  const validation = validateNewFeePlan(v.id, form, { existing: v.feePlans });
+  const validation = validateNewFeePlan(v.id, form, { existing: v.feePlans, now });
   const errors = validation.ok ? NO_ERRORS : validation.errors;
   const errorInfo = add.error ? adminErrorInfo(add.error, 'add_fee') : null;
 

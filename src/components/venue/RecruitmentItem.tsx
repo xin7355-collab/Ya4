@@ -97,7 +97,7 @@ export function RecruitmentItem({
           }}
         />
       ) : null}
-      <CredibilityBadge level={r.verificationLevel} verifiedAt={r.verifiedAt} factType="recruitment" />
+      <CredibilityBadge level={r.verificationLevel} verifiedAt={r.verifiedAt} factType="recruitment" now={now} />
     </View>
   );
 }

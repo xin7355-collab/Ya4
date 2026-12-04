@@ -193,7 +193,7 @@ function recruitmentItems(v: VenueDetail, now: Date): ConfirmItem[] {
 }
 
 /** 場地管理頁的資料 → 「仍正確」畫面的四個區段（順序：基本資料 → 時段 → 攤位費 → 招商） */
-export function confirmGroupsOf(venue: VenueDetail, now: Date = new Date()): ConfirmGroup[] {
+export function confirmGroupsOf(venue: VenueDetail, now: Date): ConfirmGroup[] {
   const sessions = sessionItems(venue, now);
   const fees = feeItems(venue, now);
   const endedNote = (n: number, what: string) => (n > 0 ? `已結束的 ${n} 個${what}不用確認，沒有列出。` : '');

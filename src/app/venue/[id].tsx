@@ -46,6 +46,7 @@ import { CREDIBILITY, OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useClock } from '@/hooks/useClock';
 import { computeFreshness, credibilityLabel, formatDateTw, FRESHNESS_TEXT } from '@/lib/freshness';
 import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
 import { isHttpsLink } from '@/lib/venueActions';
@@ -72,6 +73,8 @@ export default function VenueScreen() {
   const { colors, isDark } = useAppTheme();
   const { data: venue, isPending, isError, error, refetch } = useVenue(id);
   const viewSource = useMemo(() => peekVenueSource(id), [id]);
+  // 營業中、今天有效的時段、招商截止、行動列的「報名」都用同一個「現在」（每分鐘、回到前景時更新；src/lib/clock.ts）
+  const now = useClock('minute');
   // 有資料（含離線快取）才算看過；用場地 uuid（路由參數可能是 short_id）
   useTrackVenueViewed(venue?.id, viewSource);
 
@@ -111,15 +114,14 @@ export default function VenueScreen() {
 
   const kind = VENUE_KINDS[venue.venueKind];
   const KindIcon = kind.icon;
-  const freshness = computeFreshness(venue.verifiedAt, 'venue_core');
+  const freshness = computeFreshness(venue.verifiedAt, 'venue_core', now);
   const cred = CREDIBILITY[credibilityLabel(venue.verificationLevel, freshness)];
-  // 每營業日估算只用目前有效的時段（與 DB 估算相同）；行動列判斷招商截止也用同一個「現在」
-  const now = new Date();
+  // 每營業日估算只用目前有效的時段（與 DB 估算相同）
   const today = toTaipeiClock(now).date;
   const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
   // 暫停營業、已歇業：照時段算出的「營業中」是錯的，不算
   const closure = venueClosureNotice(venue.status);
-  const openNow = closure ? null : isOpenNow(venue.sessions);
+  const openNow = closure ? null : isOpenNow(venue.sessions, now);
 
   const websiteUrl = isHttpsLink(venue.websiteUrl) ? venue.websiteUrl : null;
   const socialUrl = isHttpsLink(venue.socialUrl) ? venue.socialUrl : null;
@@ -145,7 +147,7 @@ export default function VenueScreen() {
           {venue.managerOrg ? `・${venue.managerOrg}` : ''}
         </AppText>
         <LegalBadge basis={venue.legalBasis} withNotice withLabel />
-        <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" />
+        <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" now={now} />
         <AppText variant="caption" color="textSecondary">
           {cred.description}（{FRESHNESS_TEXT[freshness]}）
         </AppText>
@@ -163,7 +165,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="營業時段" />
-        <SessionList sessions={venue.sessions} showOpenStatus={!closure} />
+        <SessionList sessions={venue.sessions} showOpenStatus={!closure} now={now} />
       </Card>
 
       <Card>

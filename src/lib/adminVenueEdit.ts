@@ -543,7 +543,7 @@ function parseVenueResult(raw: unknown, mode: VenueEditMode): UpdatedVenue {
 export function updatedVenueTrustLine(
   v: Pick<UpdatedVenue, 'verificationLevel' | 'verifiedAt'>,
   mode: VenueEditMode,
-  now: Date = new Date(),
+  now: Date,
 ): string {
   if (mode === 'verified') {
     // 剛確認過＝fresh

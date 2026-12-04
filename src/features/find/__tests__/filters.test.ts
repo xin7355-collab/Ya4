@@ -71,7 +71,7 @@ describe('toFindFilters', () => {
 describe('標籤', () => {
   it('dayLabel／feeLabel', () => {
     expect(dayLabel('today', NOW)).toBe('今天（週一）');
-    expect(dayLabel(6)).toBe('週六');
+    expect(dayLabel(6, NOW)).toBe('週六');
     expect(feeLabel(1000)).toBe('≤ NT$1,000／日');
   });
 

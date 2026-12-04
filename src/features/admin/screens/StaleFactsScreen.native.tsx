@@ -25,6 +25,7 @@ import { Spacing } from '@/constants/theme';
 import { AdminErrorCard } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useStaleFacts } from '@/features/admin/useAdmin';
+import { useClock } from '@/hooks/useClock';
 import {
   staleEmptyText,
   staleFactKey,
@@ -54,7 +55,8 @@ function StaleFactsContent() {
     value: o.value ?? 'all',
     label: o.label,
   }));
-  const now = new Date();
+  // 「幾天沒確認」只看日期：換日時更新的共用時鐘
+  const now = useClock('day');
 
   // 下拉重新整理只在使用者拉的時候轉圈；從管理頁回來的背景重讀不轉（isRefetching 會誤觸）
   const onRefresh = () => {

@@ -33,6 +33,7 @@ import { useFindLocation } from '@/features/find/useFindLocation';
 import { getCounty } from '@/features/map/adminAreas';
 import { useFindVenues } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useClock } from '@/hooks/useClock';
 import { noteVenueSource } from '@/services/analytics';
 import { useTrackFindFilterApplied } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
@@ -59,7 +60,9 @@ export default function FindScreen() {
   const location = useFindLocation();
   const [mapHeight, setMapHeight] = useState(0);
 
-  const query = useMemo(() => toFindFilters(filters, { coords: location.coords }), [filters, location.coords]);
+  // 「今天」是星期幾：換日或 App 隔天回到前景時重算（共用時鐘），篩選列的「今天（週X）」用同一個
+  const now = useClock('day');
+  const query = useMemo(() => toFindFilters(filters, { coords: location.coords, now }), [filters, location.coords, now]);
   const result = useFindVenues(query);
   const venues = result.venues;
   // 上一組條件的暫時資料（keepPreviousData）不算這一組的結果
@@ -186,6 +189,7 @@ export default function FindScreen() {
         onViewMode={setViewMode}
         // 清單模式的狀態文字已在清單頂端；地圖模式才放在操作列
         statusText={viewMode === 'map' ? statusText : null}
+        now={now}
       />
     </SafeAreaView>
   );

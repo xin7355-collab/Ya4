@@ -102,7 +102,7 @@ export function normalizePage(page: FindVenuesPage = {}): { limit: number; offse
 }
 
 /** 「今天」的 ISO 星期（台灣時間，00:00 切換） */
-export function todayWeekday(now: Date = new Date()): IsoWeekday {
+export function todayWeekday(now: Date): IsoWeekday {
   return toTaipeiClock(now).weekday;
 }
 
@@ -174,7 +174,7 @@ export function findVenues(
   source: readonly FindVenueSource[],
   filters: FindVenuesFilters | NormalizedFindFilters,
   page: FindVenuesPage = {},
-  now: Date = new Date(),
+  now: Date,
 ): FoundVenue[] {
   const f = normalizeFindFilters(filters);
   const { limit, offset } = normalizePage(page);

@@ -17,13 +17,14 @@ import { RecruitmentItem } from './RecruitmentItem';
 export function RecruitmentSection({
   recruitments,
   venueId,
-  now = new Date(),
+  now,
   closure = null,
 }: {
   recruitments: Recruitment[];
   /** 這些招商屬於哪個場地（記錄可行動點擊用） */
   venueId?: string;
-  now?: Date;
+  /** 由畫面的共用時鐘傳入（useClock('minute')）：開著頁面跨過截止也會更新；見 src/lib/clock.ts */
+  now: Date;
   /** 場地暫停營業／已歇業（營業中傳 null） */
   closure?: VenueClosureNotice | null;
 }) {

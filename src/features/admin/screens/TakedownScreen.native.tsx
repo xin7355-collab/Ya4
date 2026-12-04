@@ -145,7 +145,7 @@ function TakedownEditor({ original, onDone }: { original: VenueDetail; onDone: (
           onPress: () => {
             asking.current = false;
             if (s.kind === 'delete') remove.mutate(s.request, { onSuccess: (r) => onDone(deletedVenueDone(r)) });
-            else setStatus.mutate(s.request, { onSuccess: (r) => onDone(operatingStatusDone(r)) });
+            else setStatus.mutate(s.request, { onSuccess: (r) => onDone(operatingStatusDone(r, new Date())) });
           },
         },
       ],

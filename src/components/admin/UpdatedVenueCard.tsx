@@ -14,6 +14,7 @@ import { CircleCheck } from '@/components/common/icons';
 import { LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useClock } from '@/hooks/useClock';
 import { updatedVenueTrustLine, type UpdatedVenue, type VenueEditMode } from '@/lib/adminVenueEdit';
 
 interface Props {
@@ -26,6 +27,8 @@ interface Props {
 
 export function UpdatedVenueCard({ venue, mode, outcome, onBackToVenue }: Props) {
   const { colors } = useAppTheme();
+  // 「上次確認多久以前」只看日期：換日時更新的共用時鐘
+  const today = useClock('day');
   const legal =
     venue.legalBasis === 'unknown' ? LEGAL_BASIS.unknown.label : `合法性：${LEGAL_BASIS[venue.legalBasis].label}`;
   const details = [
@@ -58,7 +61,7 @@ export function UpdatedVenueCard({ venue, mode, outcome, onBackToVenue }: Props)
             </AppText>
           ))}
           <AppText variant="caption" color="textSecondary">
-            {updatedVenueTrustLine(venue, mode)}
+            {updatedVenueTrustLine(venue, mode, today)}
           </AppText>
         </View>
       </Card>

@@ -57,7 +57,7 @@ describe('截止時刻（timestamptz，deadline_at <= now()）', () => {
 
   it('無法解析的截止時刻視為沒有', () => {
     expect(isDeadlineReached('not-a-date', tw('2030-01-01T00:00:00'))).toBe(false);
-    expect(isDeadlineReached(null)).toBe(false);
+    expect(isDeadlineReached(null, tw('2030-01-01T00:00:00'))).toBe(false);
   });
 });
 
@@ -106,7 +106,7 @@ describe('effectiveRecruitmentStatus 與 DB recruitment_effective_status 相同'
     const r = open({ deadlineAt: '2026-12-10T17:00:00+08:00' });
     expect(isAutoClosed(r, tw('2026-12-10T16:00:00'))).toBe(false);
     expect(isAutoClosed(r, tw('2026-12-10T17:00:00'))).toBe(true);
-    expect(isAutoClosed({ status: 'closed', deadlineAt: null, applyUntil: null })).toBe(false);
+    expect(isAutoClosed({ status: 'closed', deadlineAt: null, applyUntil: null }, tw('2026-12-10T17:00:00'))).toBe(false);
   });
 });
 

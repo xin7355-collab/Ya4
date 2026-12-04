@@ -60,7 +60,7 @@ function validate(
   original: VenueSession,
   form: NewSessionForm,
   c: SessionReplaceChoice,
-  opts: ValidateReplaceSessionOptions = {},
+  opts: Partial<ValidateReplaceSessionOptions> = {},
 ) {
   return validateReplaceSession(original, form, c, { now: NOW, ...opts });
 }

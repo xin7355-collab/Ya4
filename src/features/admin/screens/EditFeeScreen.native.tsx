@@ -25,6 +25,7 @@ import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useAdminVenue, useReplaceFeePlan } from '@/features/admin/useAdmin';
+import { useClock } from '@/hooks/useClock';
 import { adminErrorInfo } from '@/lib/adminError';
 import type { NewFeePlanForm } from '@/lib/feeInput';
 import {
@@ -62,6 +63,8 @@ function EditFeeContent() {
   const { id, pid } = useLocalSearchParams<Params>();
   const venue = useAdminVenue(id, true);
   const [saved, setSaved] = useState<Saved | null>(null);
+  // 只看日期（生效日、能不能改）：換日時更新的共用時鐘
+  const now = useClock('day');
   const backToVenue = (venueId: string) => router.dismissTo({ pathname: '/manage/[id]', params: { id: venueId } });
 
   if (saved) {
@@ -72,7 +75,7 @@ function EditFeeContent() {
           plan={saved.plan}
           venueName={saved.venueName}
           title={title}
-          outcome={replaceOutcomeLines(saved.plan)}
+          outcome={replaceOutcomeLines(saved.plan, now)}
           onBackToVenue={() => backToVenue(saved.venueId)}
         />
       </Screen>
@@ -106,7 +109,7 @@ function EditFeeContent() {
   }
   const v = venue.data;
   const target = pid ? (v.feePlans.find((p) => p.id === pid) ?? null) : null;
-  const blocked = target ? editBlockReason(target) : null;
+  const blocked = target ? editBlockReason(target, now) : null;
   if (!target || blocked) {
     return (
       <Screen>
@@ -145,7 +148,7 @@ function FeePlanEditor({
   const [form, setForm] = useState<NewFeePlanForm>(() => feePlanToForm(opened));
   const [choice, setChoice] = useState<ReplaceChoice>(emptyReplaceChoice);
   const [showErrors, setShowErrors] = useState(false);
-  const now = new Date();
+  const now = useClock('day');
 
   // 期間重疊用最新讀到的方案清單（別人剛新增的同名方案也算）
   const validation = validateReplaceFeePlan(opened, form, choice, { existing: v.feePlans, now });

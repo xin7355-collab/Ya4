@@ -227,7 +227,8 @@ export type RecruitmentValidation =
   | { ok: false; errors: RecruitmentErrors };
 
 export interface RecruitmentFormOptions {
-  now?: Date;
+  /** 判斷「今天」用的時間：畫面傳共用時鐘（useClock），送出時傳 new Date()；不在這裡預設，見 src/lib/clock.ts */
+  now: Date;
   /** 更新哪一筆（沒有＝新增） */
   target?: Recruitment | null;
   /** 這個場地現有的招商（重複內容先在手機上擋；更新時自己那筆不算） */
@@ -322,9 +323,9 @@ const TEXT_FIELDS = [
 export function validateRecruitmentForm(
   venueId: string,
   form: RecruitmentForm,
-  opts: RecruitmentFormOptions = {},
+  opts: RecruitmentFormOptions,
 ): RecruitmentValidation {
-  const now = opts.now ?? new Date();
+  const now = opts.now;
   const p = parseForm(form, taipeiToday(now));
   const errors: RecruitmentErrors = {};
 
@@ -434,7 +435,7 @@ export function validateRecruitmentForm(
 }
 
 /** 日期格底下的說明：「＝ 2027/1/10（日）」，沒寫年份時加「（沒寫年份，當成 2027 年）」；看不懂或空白回傳 null */
-export function dateInputHint(raw: string, now: Date = new Date()): string | null {
+export function dateInputHint(raw: string, now: Date): string | null {
   const p = parseDateInput(raw, taipeiToday(now));
   if (!p.ok || !p.value) return null;
   const year = p.value.slice(0, 4);
@@ -447,7 +448,7 @@ const MOBILE_RE = /09\d{2}[-\s]?\d{3}[-\s]?\d{3}/;
  * 送出前的提醒（不擋送出）：期限已過卻選「招商中」、招商中卻沒有結束日、日期在一年以後（年份打錯）、
  * 線上表單沒附網址、聯絡說明有手機號碼。只看得懂的欄位才判斷。
  */
-export function recruitmentWarnings(form: RecruitmentForm, now: Date = new Date()): string[] {
+export function recruitmentWarnings(form: RecruitmentForm, now: Date): string[] {
   const today = taipeiToday(now);
   const p = parseForm(form, today);
   const warnings: string[] = [];
@@ -489,7 +490,7 @@ export function levelOfMethod(method: ConfirmMethod | null): VerificationLevel {
 export function recruitmentPreview(
   venueId: string,
   form: RecruitmentForm,
-  now: Date = new Date(),
+  now: Date,
 ): Recruitment | null {
   if (!form.status) return null;
   const p = parseForm(form, taipeiToday(now));

@@ -88,7 +88,7 @@ function run(
   choice: ReplaceChoice,
   original: StallFeePlan = plan(),
   form: NewFeePlanForm = editedForm(original),
-  opts: ValidateReplaceOptions = {},
+  opts: Partial<ValidateReplaceOptions> = {},
 ) {
   return validateReplaceFeePlan(original, form, choice, { now: NOW, ...opts });
 }

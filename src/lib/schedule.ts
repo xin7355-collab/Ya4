@@ -291,7 +291,7 @@ export function isOpenNow(
     VenueSession,
     'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'
   >[],
-  now: Date = new Date(),
+  now: Date,
 ): boolean | null {
   let unknown = false;
   for (const s of sessions) {

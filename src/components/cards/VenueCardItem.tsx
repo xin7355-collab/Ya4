@@ -23,6 +23,7 @@ import { LegalBadge } from '@/components/venue/LegalBadge';
 import { CREDIBILITY, LEGAL_BASIS, RECRUITMENT_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { Radius, Spacing, shadowFor } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useClock } from '@/hooks/useClock';
 import { cardFeeDisplay } from '@/lib/fee';
 import { computeFreshness, credibilityLabel } from '@/lib/freshness';
 import { formatDistance } from '@/lib/geo';
@@ -57,10 +58,12 @@ const MAX_SESSION_BADGES = 3;
 
 export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: () => void }) {
   const { colors, isDark } = useAppTheme();
+  // 確認時間只看「幾天前」：換日才重畫（清單裡每張卡都在用，不要每分鐘重畫）
+  const today = useClock('day');
   const fee = cardFeeDisplay(venue);
   const rec = venue.recruitmentStatus ? RECRUITMENT_STATUS[venue.recruitmentStatus] : null;
   const legal = LEGAL_BASIS[venue.legalBasis];
-  const cred = CREDIBILITY[credibilityLabel(venue.verificationLevel, computeFreshness(venue.verifiedAt, 'venue_core'))];
+  const cred = CREDIBILITY[credibilityLabel(venue.verificationLevel, computeFreshness(venue.verifiedAt, 'venue_core', today))];
   const weekdaysText = venue.weekdays && venue.weekdays.length > 0 ? formatWeekdays(venue.weekdays) : null;
   const shownSessions = venue.sessionTypes.slice(0, MAX_SESSION_BADGES);
   const moreSessions = venue.sessionTypes.length - shownSessions.length;
@@ -149,7 +152,7 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
         {rec ? <Badge label={rec.label} icon={rec.icon} color={rec.solid} /> : null}
         <LegalBadge basis={venue.legalBasis} />
       </View>
-      <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" />
+      <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" now={today} />
     </Pressable>
   );
 }

@@ -232,7 +232,7 @@ function isCurrentOrFuture(row: { validUntil: string | null }, today: string): b
  */
 export function factStatesOfVenue(
   venue: Pick<VenueDetail, 'sessions' | 'feePlans' | 'recruitments'>,
-  now: Date = new Date(),
+  now: Date,
 ): Record<FactKey, FactState> {
   const today = toTaipeiClock(now).date;
   const since = now.getTime() - FACT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
@@ -244,12 +244,12 @@ export function factStatesOfVenue(
 }
 
 /** 時段或攤位費方案是否已結束（到 validUntil 前一天為止；validUntil 不含） */
-export function isPeriodEnded(row: { validUntil: string | null }, now: Date = new Date()): boolean {
+export function isPeriodEnded(row: { validUntil: string | null }, now: Date): boolean {
   return !isCurrentOrFuture(row, toTaipeiClock(now).date);
 }
 
 /** 確認時間超過 30 天或沒有確認時間＝要更新（與三項狀態的 stale 同一條線） */
-export function isVerifiedStale(verifiedAt: string | null, now: Date = new Date()): boolean {
+export function isVerifiedStale(verifiedAt: string | null, now: Date): boolean {
   const t = verifiedAt ? Date.parse(verifiedAt) : NaN;
   return !Number.isFinite(t) || now.getTime() - t > FACT_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 }
@@ -258,7 +258,7 @@ export function isVerifiedStale(verifiedAt: string | null, now: Date = new Date(
  * 「今天確認」「3 天前確認」「45 天前確認（要更新）」；沒有確認時間回傳「沒有確認時間」。
  * flagStale = false：已結束的時段或方案不用再確認，不加「（要更新）」（改價後留下的舊方案一定很久沒確認）。
  */
-export function verifiedAgoText(verifiedAt: string | null, now: Date = new Date(), flagStale = true): string {
+export function verifiedAgoText(verifiedAt: string | null, now: Date, flagStale = true): string {
   const t = verifiedAt ? Date.parse(verifiedAt) : NaN;
   if (!Number.isFinite(t)) return '沒有確認時間';
   // 用台灣日期算「幾天前」：昨晚 23:00 確認、今天 01:00 看，是「1 天前」不是「今天」

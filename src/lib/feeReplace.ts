@@ -100,7 +100,7 @@ export function countReplaceErrors(e: ReplaceFeePlanErrors): number {
  */
 export function editBlockReason(
   plan: Pick<StallFeePlan, 'validUntil' | 'components'>,
-  now: Date = new Date(),
+  now: Date,
 ): string | null {
   if (isPeriodEnded(plan, now)) return '這個方案已經結束，不能再修改；現在的收費請修改現行的方案，或新增方案。';
   const n = plan.components.length;
@@ -162,7 +162,8 @@ function originalPayload(original: StallFeePlan, now: Date): AddFeePlanRequest['
 export interface ValidateReplaceOptions {
   /** 這個場地現有的方案（場地管理頁讀到的，可以含要改的這個）：改完會和另一個同名同品項的方案期間重疊就先擋 */
   existing?: readonly Pick<StallFeePlan, 'id' | 'planLabel' | 'goodsScope' | 'validFrom' | 'validUntil'>[];
-  now?: Date;
+  /** 判斷「今天」用的時間：畫面傳共用時鐘（useClock），送出時傳 new Date()；不在這裡預設，見 src/lib/clock.ts */
+  now: Date;
 }
 
 /**
@@ -172,9 +173,9 @@ export function validateReplaceFeePlan(
   original: StallFeePlan,
   form: NewFeePlanForm,
   choice: ReplaceChoice,
-  opts: ValidateReplaceOptions = {},
+  opts: ValidateReplaceOptions,
 ): ReplaceFeePlanValidation {
-  const now = opts.now ?? new Date();
+  const now = opts.now;
   const today = taipeiToday(now);
   // 方案內容：新增的重複檢查不適用（「還沒結束的同名方案」一定包含原本這一個），下面改看新期間會不會重疊
   const base = validateNewFeePlan(original.venueId, form, { now });
@@ -256,7 +257,7 @@ export function validateReplaceFeePlan(
  */
 export function effectiveDateShortcuts(
   plan: Pick<StallFeePlan, 'validFrom' | 'validUntil'>,
-  now: Date = new Date(),
+  now: Date,
 ): { label: string; value: string }[] {
   const today = taipeiToday(now);
   return [
@@ -322,7 +323,7 @@ export function parseReplacedFeePlan(raw: unknown): ReplacedFeePlan {
 }
 
 /** 成功畫面的說明：原本的方案怎麼了、新內容適用到哪天、攤販會看到什麼 */
-export function replaceOutcomeLines(r: ReplacedFeePlan, now: Date = new Date()): string[] {
+export function replaceOutcomeLines(r: ReplacedFeePlan, now: Date): string[] {
   const period = formatDateRange(r.validFrom, r.validUntil) ?? '沒有限定期間';
   if (r.mode === 'change' && r.replacedUntil && r.validFrom) {
     const lines = [

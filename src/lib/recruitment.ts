@@ -48,7 +48,7 @@ export function isRecruiting(status: RecruitmentStatus | null | undefined): bool
 }
 
 /** 截止時刻是否已到（含當下那一刻，與 SQL `deadline_at <= now()` 相同） */
-export function isDeadlineReached(deadlineAt: string | null | undefined, now: Date = new Date()): boolean {
+export function isDeadlineReached(deadlineAt: string | null | undefined, now: Date): boolean {
   if (!deadlineAt) return false;
   // 只有日期：當天（台灣）整天都還能報名，隔天 00:00 起算截止
   if (isDateOnly(deadlineAt)) return taipeiToday(now) > deadlineAt;
@@ -61,13 +61,13 @@ export function isDeadlineReached(deadlineAt: string | null | undefined, now: Da
  * 例：[2026-11-15,2026-12-31) 最後一天是 12/30，台灣 12/31 00:00 起視為結束。
  * 上界為 null（無上界）或格式不對 → 不算結束。
  */
-export function isApplyWindowEnded(applyUntil: string | null | undefined, now: Date = new Date()): boolean {
+export function isApplyWindowEnded(applyUntil: string | null | undefined, now: Date): boolean {
   if (!isDateOnly(applyUntil)) return false;
   return applyUntil <= taipeiToday(now);
 }
 
 /** 單筆招商的實際狀態（與 DB recruitment_effective_status 相同） */
-export function effectiveRecruitmentStatus(r: RecruitmentTiming, now: Date = new Date()): RecruitmentStatus {
+export function effectiveRecruitmentStatus(r: RecruitmentTiming, now: Date): RecruitmentStatus {
   if (r.status !== 'open') return r.status;
   if (isDeadlineReached(r.deadlineAt, now) || isApplyWindowEnded(r.applyUntil, now)) return 'closed';
   return 'open';
@@ -77,7 +77,7 @@ export function effectiveRecruitmentStatus(r: RecruitmentTiming, now: Date = new
  * 資料庫寫的是「招商中」，但依截止時刻／報名期間已視為截止。
  * 畫面在「已截止」徽章下加一句說明（主辦單位可能延長，請以公告為準）。
  */
-export function isAutoClosed(r: RecruitmentTiming, now: Date = new Date()): boolean {
+export function isAutoClosed(r: RecruitmentTiming, now: Date): boolean {
   return r.status === 'open' && effectiveRecruitmentStatus(r, now) === 'closed';
 }
 
@@ -93,7 +93,7 @@ export const STATUS_PRIORITY: Readonly<Record<RecruitmentStatus, number>> = {
 /** 場地層級的招商狀態：先算每筆的實際狀態，再取優先者（v_venue_cards.recruitment_status） */
 export function venueRecruitmentStatus(
   recruitments: readonly RecruitmentTiming[],
-  now: Date = new Date(),
+  now: Date,
 ): RecruitmentStatus | null {
   let best: RecruitmentStatus | null = null;
   for (const r of recruitments) {

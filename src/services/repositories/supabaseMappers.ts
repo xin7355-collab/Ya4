@@ -171,7 +171,8 @@ export function mapLegalBasis(v: unknown): LegalBasis {
 }
 
 function mapFreshness(v: unknown, verifiedAt: string | null): Freshness {
-  return FRESHNESS_VALUES.includes(v as Freshness) ? (v as Freshness) : computeFreshness(verifiedAt, 'venue_core');
+  // 伺服器沒給才自己算；和伺服器的值一樣是「讀到資料當下」的新鮮度
+  return FRESHNESS_VALUES.includes(v as Freshness) ? (v as Freshness) : computeFreshness(verifiedAt, 'venue_core', new Date());
 }
 
 export function mapVenueCard(r: Row): VenueCard {

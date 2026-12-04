@@ -124,7 +124,7 @@ export function toTaipei(value: string | Date): TaipeiDateTime | null {
 }
 
 /** 現在的台灣日期 'YYYY-MM-DD' */
-export function taipeiToday(now: Date = new Date()): string {
+export function taipeiToday(now: Date): string {
   return (toTaipei(now) as TaipeiDateTime).date;
 }
 
@@ -142,14 +142,14 @@ export function formatTaipeiDateTime(iso: string | null | undefined, opts: { sho
 }
 
 /** 距離某時刻還有幾個「台灣日曆天」（今天＝0、明天＝1、已過去為負） */
-export function taipeiDaysUntil(iso: string, now: Date = new Date()): number | null {
+export function taipeiDaysUntil(iso: string, now: Date): number | null {
   const target = toTaipei(iso);
   if (!target) return null;
   return diffDays(taipeiToday(now), target.date);
 }
 
 /** 該時刻是否已經過去 */
-export function isPast(iso: string, now: Date = new Date()): boolean {
+export function isPast(iso: string, now: Date): boolean {
   const t = Date.parse(iso);
   return !Number.isNaN(t) && t <= now.getTime();
 }
@@ -159,7 +159,7 @@ export function isPast(iso: string, now: Date = new Date()): boolean {
  * 「12/15（一）17:00 截止，還剩 5 天」「…截止，今天截止」「…（已截止）」。
  * 跨年時顯示年份。
  */
-export function formatDeadline(iso: string, now: Date = new Date()): string {
+export function formatDeadline(iso: string, now: Date): string {
   const target = toTaipei(iso);
   if (!target) return iso;
   const sameYear = target.date.slice(0, 4) === taipeiToday(now).slice(0, 4);

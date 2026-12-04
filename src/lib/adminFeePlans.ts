@@ -57,7 +57,7 @@ export function feeSummaryText(plan: Pick<StallFeePlan, 'components'>): string {
   return n > FEE_SUMMARY_MAX_ITEMS ? `${shown} 等 ${n} 項` : shown;
 }
 
-export function managedFeePlanRows(plans: readonly StallFeePlan[], now: Date = new Date()): ManagedFeePlanRow[] {
+export function managedFeePlanRows(plans: readonly StallFeePlan[], now: Date): ManagedFeePlanRow[] {
   const today = toTaipeiClock(now).date;
   const rank = (p: StallFeePlan) => (isPeriodEnded(p, now) ? 2 : p.validFrom !== null && p.validFrom > today ? 1 : 0);
   // sort 是穩定排序：同一組內保持原本順序

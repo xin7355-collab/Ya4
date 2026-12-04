@@ -434,11 +434,11 @@ const STATUS_ACTION: Readonly<Record<OperatingStatus, Exclude<TakedownAction, 'd
   permanently_closed: 'close',
 };
 
-export function operatingStatusDone(r: OperatingStatusResult): TakedownDone {
+export function operatingStatusDone(r: OperatingStatusResult, now: Date): TakedownDone {
   return {
     venueId: r.id,
     title: STATUS_DONE_TITLE[r.status],
-    lines: [venueLine(r.name, r.shortId), ...takedownEffects(STATUS_ACTION[r.status]), updatedVenueTrustLine(r, 'verified')],
+    lines: [venueLine(r.name, r.shortId), ...takedownEffects(STATUS_ACTION[r.status]), updatedVenueTrustLine(r, 'verified', now)],
     deleted: false,
   };
 }

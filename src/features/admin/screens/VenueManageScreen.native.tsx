@@ -25,6 +25,7 @@ import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useAcceptVenueLocation, useAdminVenue, useSetVenueStatus } from '@/features/admin/useAdmin';
+import { useClock } from '@/hooks/useClock';
 import { adminErrorInfo } from '@/lib/adminError';
 import { statusConfirmCopy, venueStatusDoneText, type SetVenueStatusRequest } from '@/lib/adminVenueEdit';
 import { ACCEPTED_LOCATION_NOTICE } from '@/lib/adminVenueLocation';
@@ -44,6 +45,8 @@ function VenueManageContent() {
   const accept = useAcceptVenueLocation();
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [pulling, setPulling] = useState(false);
+  // 招商截止（到分鐘）、時段與方案結束了沒：每分鐘更新的共用時鐘
+  const now = useClock('minute');
   const onRefresh = () => {
     setPulling(true);
     void venue.refetch().finally(() => setPulling(false));
@@ -104,7 +107,7 @@ function VenueManageContent() {
       ) : null}
       <VenueManageView
         venue={v}
-        now={new Date()}
+        now={now}
         onEditVenue={() => router.push({ pathname: '/manage/[id]/edit-venue', params: { id: v.id } })}
         onEditLocation={() => router.push({ pathname: '/manage/[id]/location', params: { id: v.id } })}
         location={{

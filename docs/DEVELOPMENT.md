@@ -361,6 +361,7 @@ flowchart LR
 | 全天性日期 | 當 `'YYYY-MM-DD'` 字串處理；**禁止 `new Date('YYYY-MM-DD')`**（會被當 UTC 午夜，海外時區差一天） |
 | 有明確時刻 | 資料庫用 `timestamptz`；前端運算以 Asia/Taipei 為準（工具在 `src/lib/datetime.ts`） |
 | SQL 的「今天」 | `public.taipei_today()`，不用 `current_date`（Supabase 是 UTC） |
+| 畫面上的「現在」 | 用 `useClock('minute')`（營業中、截止）或 `useClock('day')`（今天、幾天前）；**元件與 hook 本體不直接 `new Date()`**（React Compiler 會記成常數，畫面開著或從背景回來都不更新）。事件處理裡照常 `new Date()`；`src/lib` 的函式一律明確傳 `now`（[ADR-0015](./adr/0015-live-clock.md)；`renderClock.test.ts` 會擋） |
 | 農曆 | 前端不打包農曆函式庫；伺服器端 `lunar_days` 對照表（P3） |
 | 推算日期 | 由農曆或神明聖誕推算的一律標「預估」 |
 

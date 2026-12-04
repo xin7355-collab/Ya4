@@ -350,13 +350,14 @@ function validateComponent(
 export interface ValidateFeePlanOptions {
   /** 這個場地現有的方案（場地管理頁讀到的）：同名、同品項範圍、還沒結束的先在手機上擋 */
   existing?: readonly Pick<StallFeePlan, 'planLabel' | 'goodsScope' | 'validUntil'>[];
-  now?: Date;
+  /** 判斷「今天」用的時間：畫面傳共用時鐘（useClock），送出時傳 new Date()；不在這裡預設，見 src/lib/clock.ts */
+  now: Date;
 }
 
 export function validateNewFeePlan(
   venueId: string,
   form: NewFeePlanForm,
-  opts: ValidateFeePlanOptions = {},
+  opts: ValidateFeePlanOptions,
 ): NewFeePlanValidation {
   const fields: NewFeePlanErrors['fields'] = {};
   const componentErrors: NewFeePlanErrors['components'] = {};
@@ -365,7 +366,7 @@ export function validateNewFeePlan(
   if (!label) fields.planLabel = '請填方案名稱（例：一般攤位、固定攤）。';
   else if (charCount(label) > FEE_PLAN_LIMITS.planLabel) fields.planLabel = `方案名稱最多 ${FEE_PLAN_LIMITS.planLabel} 個字。`;
   else {
-    const now = opts.now ?? new Date();
+    const now = opts.now;
     const dup = (opts.existing ?? []).some(
       (p) => p.planLabel.trim() === label && p.goodsScope === form.goodsScope && !isPeriodEnded(p, now),
     );

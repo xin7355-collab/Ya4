@@ -63,7 +63,7 @@ export function getAnalytics(): AnalyticsTracker {
   const tracker = new AnalyticsTracker({
     transport,
     requestQueue,
-    installIds: createInstallIdStore(kvStorage, { newId: newUuid, today: () => taipeiToday() }),
+    installIds: createInstallIdStore(kvStorage, { newId: newUuid, today: () => taipeiToday(new Date()) }),
     settings: createAnalyticsSettings(kvStorage),
     platform: platform ?? 'web',
     appVersion: APP_VERSION_RE.test(version) ? version : '0.0.0',

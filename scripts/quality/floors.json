@@ -1,9 +1,9 @@
 {
   "$comment": "機器可讀的品質底線（人看的版本與理由在 CONSTRAINTS.md，兩邊數字必須一致）。鍵名結尾 .min＝不得低於、.max＝不得高於。調低 .min／調高 .max／刪除任何一項，都必須在同一個變更於 CONSTRAINTS.md「門檻調整紀錄」新增一行有日期的理由，否則 scripts/quality/floor-guard.mjs 會擋下。調嚴不需要理由。",
   "measuredAt": "2026-12-04",
-  "measuredOn": "web.jsBytes.max 的基準仍是 4ce13cc（2026-11-30）；Jest 2802、ESLint 檔案 421 為 2026-12-04「場地頁底部行動列」推送前量測；SQL 測試檔 35／assert 2028 為同日「場地電話」App 部分推送前量測；對比度 151 為同日「下架」App 部分量測（見 CONSTRAINTS.md）",
+  "measuredOn": "web.jsBytes.max 的基準仍是 4ce13cc（2026-11-30）；Jest 2837、ESLint 檔案 426 為 2026-12-04「畫面上的時間會自己更新（共用時鐘）」推送前量測；SQL 測試檔 35／assert 2028 為同日「場地電話」App 部分推送前量測；對比度 151 為同日「下架」App 部分量測（見 CONSTRAINTS.md）",
   "floors": {
-    "jest.tests.min": 2802,
+    "jest.tests.min": 2837,
     "jest.skipped.max": 0,
     "tests.skipOrOnly.max": 0,
     "contrast.tests.min": 151,
@@ -11,7 +11,7 @@
     "sql.asserts.min": 2028,
     "tsc.errors.max": 0,
     "eslint.errors.max": 0,
-    "eslint.files.min": 421,
+    "eslint.files.min": 426,
     "suppressions.max": 1,
     "guardrails.errors.max": 0,
     "web.jsBytes.max": 3983704,

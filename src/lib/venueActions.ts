@@ -62,7 +62,7 @@ export function isHttpsLink(url: string | null | undefined): url is string {
  */
 export function applyRecruitment<R extends VenueActionInput['recruitments'][number]>(
   recruitments: readonly R[],
-  now: Date = new Date(),
+  now: Date,
 ): R | null {
   let best: R | null = null;
   let bestRank = Number.POSITIVE_INFINITY;
@@ -92,7 +92,7 @@ export function navigateAction(venue: Pick<VenueActionInput, 'lat' | 'lng' | 'na
  * @param platform Platform.OS（'ios'、'android'、'web'…）
  * @param now 判斷招商是否已截止（台灣時間，與招商模組同一條規則）
  */
-export function venueActionBar(venue: VenueActionInput, platform: string, now: Date = new Date()): VenueActionBarModel {
+export function venueActionBar(venue: VenueActionInput, platform: string, now: Date): VenueActionBarModel {
   const closed = venue.status === 'permanently_closed';
   const paused = venue.status === 'temporarily_closed';
 

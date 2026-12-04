@@ -22,11 +22,12 @@ import { CredibilityBadge } from './CredibilityBadge';
 
 export function SessionList({
   sessions,
-  now = new Date(),
+  now,
   showOpenStatus = true,
 }: {
   sessions: VenueSession[];
-  now?: Date;
+  /** 由畫面的共用時鐘傳入（useClock('minute')）：營業中每分鐘更新；不在這裡 new Date()，見 src/lib/clock.ts */
+  now: Date;
   /** 場地暫停營業、已歇業時傳 false */
   showOpenStatus?: boolean;
 }) {
