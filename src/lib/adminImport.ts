@@ -1,7 +1,9 @@
 /**
  * App「CSV 匯入」：資料來源表單、伺服器回傳的解析、分批上傳與套用、結果與「最近的匯入」（純函式）。
+ * 場地、營業時段、攤位費三種資料共用；不同的地方（每次幾列、「疑似重複」或「已經有」、新增的資料是草稿
+ * 還是待驗證）在 ENTITY_WORDS 與 IMPORT_BATCH_ROWS。
  *
- * 伺服器（DATABASE.md §5.4、§6.7；migration 20261203000014）：
+ * 伺服器（DATABASE.md §5.4、§6.7；migration 20261203000014、20261204000002）：
  *   admin_start_import（同一個交易建資料來源與批次）→ admin_import_rows（每批 ≤ 200 列）
  *   → admin_apply_import_batch（重複到剩 0 列）→ admin_get_import_batch（錯誤列）；
  *   「最近的匯入」admin_list_import_batches、「放棄這次匯入」admin_cancel_import_batch。
@@ -18,7 +20,7 @@ import { AdminApiError, adminErrorInfo, type AdminErrorInfo } from '@/lib/adminE
 import { charCount, isSafeHttpsUrl } from '@/lib/adminVenue';
 import { toCsvText } from '@/lib/csvParse';
 import { formatTaipeiDateTime } from '@/lib/datetime';
-import type { ImportIssue } from '@/lib/importVenueCsv';
+import type { ImportIssue } from '@/lib/importCsvShared';
 
 // ---------------------------------------------------------------------------
 // 資料來源
@@ -132,7 +134,7 @@ export class ImportFormatError extends Error {
   }
 }
 
-/** 每次套用最多幾列（admin_apply_import_batch 的 p_max_rows；continueImport 用同一個數字估算要呼叫幾次） */
+/** 伺服器每次上傳、套用最多收幾列（admin_import_rows、admin_apply_import_batch 的上限） */
 export const IMPORT_APPLY_ROWS = 200;
 /** 匯入結果最多列出幾筆錯誤列（伺服器上限 500） */
 export const IMPORT_ERROR_LIMIT = 500;
@@ -141,6 +143,60 @@ export const IMPORT_HISTORY_LIMIT = 10;
 
 export type ImportEntityType = 'venues' | 'venue_sessions' | 'stall_fee_plans';
 export type ImportBatchStatus = 'uploaded' | 'validated' | 'applying' | 'applied' | 'failed';
+
+/**
+ * 每次上傳、套用幾列（continueImport 用同一個數字估算要呼叫幾次）。攤位費的一列是一個方案（最多 12 個費用項目，
+ * 每個方案要檢查、鎖住那個場地再寫入），一次少一點，避免單次請求太久被伺服器的執行時間上限中斷。
+ */
+export const IMPORT_BATCH_ROWS: Readonly<Record<ImportEntityType, number>> = {
+  venues: 200,
+  venue_sessions: 200,
+  stall_fee_plans: 50,
+};
+
+/** 三種資料在進度、結果、放棄時的說法 */
+interface EntityWords {
+  /** 「場地」「時段」「方案」 */
+  noun: string;
+  /** 新增了幾個：「個場地」 */
+  unit: string;
+  /** 伺服器的一列：場地、時段一列一筆；攤位費一列是一個方案（檔案裡可能好幾列） */
+  rowUnit: string;
+  /** 伺服器擋下的重複：場地是「疑似重複」（附近或同區同名），時段、方案是「已經有」（一模一樣的現行資料） */
+  duplicate: string;
+  /** 新增的資料的狀態（結果的一句話） */
+  addedNote: string;
+  /** 放棄時已經新增的留著，是什麼狀態 */
+  kept: string;
+}
+
+const ENTITY_WORDS: Readonly<Record<ImportEntityType, EntityWords>> = {
+  venues: { noun: '場地', unit: '個場地', rowUnit: '列', duplicate: '疑似重複', addedNote: '都是草稿，確認後再發佈', kept: '都是草稿' },
+  venue_sessions: {
+    noun: '時段',
+    unit: '個時段',
+    rowUnit: '列',
+    duplicate: '已經有',
+    addedNote: '都是「待驗證」，確認後按「確認資料仍正確」',
+    kept: '都是「待驗證」',
+  },
+  stall_fee_plans: {
+    noun: '方案',
+    unit: '個方案',
+    rowUnit: '個方案',
+    duplicate: '已經有',
+    addedNote: '從今天起有效，都是「待驗證」',
+    kept: '都是「待驗證」',
+  },
+};
+
+/** 之後要把剩下的匯入：重新選同一個檔案，已經新增的會被伺服器當成重複跳過 */
+function resumeHint(t: ImportEntityType): string {
+  const dup = t === 'venues' ? '疑似重複' : '「已經有」';
+  return `之後想把剩下的匯入，重新選同一個檔案就好：已經新增的會被當成${dup}跳過，不會建出兩筆。`;
+}
+
+const n = (v: number) => v.toLocaleString('en-US');
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENTITY_TYPES: Readonly<Record<ImportEntityType, string>> = {
@@ -304,6 +360,7 @@ export interface ImportRowError {
 
 export interface ImportBatchDetail {
   id: string;
+  entityType: ImportEntityType;
   status: ImportBatchStatus;
   totalRows: number;
   appliedRows: number;
@@ -318,6 +375,7 @@ export function parseImportBatchDetail(raw: unknown): ImportBatchDetail {
   if (
     !isObject(raw) ||
     !isUuid(raw.id) ||
+    !isKey(ENTITY_TYPES, raw.entity_type) ||
     !isKey(STATUSES, raw.status) ||
     !isCount(raw.total_rows) ||
     !isCount(raw.applied_rows) ||
@@ -342,6 +400,7 @@ export function parseImportBatchDetail(raw: unknown): ImportBatchDetail {
   });
   return {
     id: raw.id,
+    entityType: raw.entity_type,
     status: raw.status,
     totalRows: raw.total_rows,
     appliedRows: raw.applied_rows,
@@ -362,12 +421,14 @@ export interface ImportRowPayload {
 
 export interface ImportRunnerApi<R extends ImportRowPayload> {
   importRows(batchId: string, rows: readonly R[]): Promise<void>;
-  applyBatch(batchId: string): Promise<ApplyResult>;
+  /** maxRows：這次最多處理幾列（IMPORT_BATCH_ROWS） */
+  applyBatch(batchId: string, maxRows: number): Promise<ApplyResult>;
 }
 
 export interface ImportRun<R extends ImportRowPayload> {
   batchId: string;
-  /** 每批 ≤ 200 列；從「最近的匯入」繼續時是空的（上傳已經完成） */
+  entityType: ImportEntityType;
+  /** 每批 ≤ IMPORT_BATCH_ROWS 列；從「最近的匯入」繼續時是空的（上傳已經完成） */
   chunks: readonly (readonly R[])[];
   /** 已上傳的批數 */
   uploadedChunks: number;
@@ -386,11 +447,13 @@ export interface ImportRun<R extends ImportRowPayload> {
 
 export function newImportRun<R extends ImportRowPayload>(
   batchId: string,
+  entityType: ImportEntityType,
   chunks: readonly (readonly R[])[],
 ): ImportRun<R> {
-  const totalRows = chunks.reduce((n, c) => n + c.length, 0);
+  const totalRows = chunks.reduce((sum, c) => sum + c.length, 0);
   return {
     batchId,
+    entityType,
     chunks,
     uploadedChunks: 0,
     totalRows,
@@ -405,6 +468,7 @@ export function newImportRun<R extends ImportRowPayload>(
 export function resumeImportRun<R extends ImportRowPayload>(batch: ImportBatchSummary): ImportRun<R> {
   return {
     batchId: batch.id,
+    entityType: batch.entityType,
     chunks: [],
     uploadedChunks: 0,
     totalRows: batch.totalRows,
@@ -450,19 +514,19 @@ export function importPhase(run: ImportRun<ImportRowPayload>): ImportPhase {
 
 /** 進度文字（畫面與無障礙朗讀共用）。不寫「匯入中」：中斷時同一段文字也要對，狀態由卡片標題說 */
 export function importProgressText(run: ImportRun<ImportRowPayload>): string {
-  const total = run.totalRows.toLocaleString('en-US');
+  const w = ENTITY_WORDS[run.entityType];
+  const total = `${n(run.totalRows)} ${w.rowUnit}`;
   switch (importPhase(run)) {
     case 'upload': {
-      const sent = run.chunks.slice(0, run.uploadedChunks).reduce((n, c) => n + c.length, 0);
-      return `已上傳 ${sent.toLocaleString('en-US')}／${total} 列`;
+      const sent = run.chunks.slice(0, run.uploadedChunks).reduce((sum, c) => sum + c.length, 0);
+      return `已上傳 ${n(sent)}／${total}`;
     }
     case 'apply': {
-      const done = (run.totalRows - run.remainingRows).toLocaleString('en-US');
-      const counts = `新增 ${run.appliedRows.toLocaleString('en-US')}、疑似重複或有問題 ${run.errorRows.toLocaleString('en-US')}`;
-      return `已處理 ${done}／${total} 列（${counts}）`;
+      const counts = `新增 ${n(run.appliedRows)}、${w.duplicate}或有問題 ${n(run.errorRows)}`;
+      return `已處理 ${n(run.totalRows - run.remainingRows)}／${total}（${counts}）`;
     }
     case 'done':
-      return `${total} 列都處理好了`;
+      return `${total}都處理好了`;
   }
 }
 
@@ -494,14 +558,15 @@ export async function continueImport<R extends ImportRowPayload>(
     cur = { ...cur, uploadedChunks: cur.uploadedChunks + 1 };
     onUpdate(cur);
   }
-  // 每次最多 IMPORT_APPLY_ROWS 列：正常情況下（總列數 ÷ 每次列數）次就做完；多給幾次餘裕，再多就是伺服器卡住了
-  let budget = Math.ceil(cur.remainingRows / IMPORT_APPLY_ROWS) + 5;
+  // 每次最多 IMPORT_BATCH_ROWS 列：正常情況下（總列數 ÷ 每次列數）次就做完；多給幾次餘裕，再多就是伺服器卡住了
+  const perCall = IMPORT_BATCH_ROWS[cur.entityType];
+  let budget = Math.ceil(cur.remainingRows / perCall) + 5;
   while (!cur.finished) {
     if (budget <= 0) throw new ImportStalledError();
     budget -= 1;
     let res: ApplyResult;
     try {
-      res = await api.applyBatch(cur.batchId);
+      res = await api.applyBatch(cur.batchId, perCall);
     } catch (e) {
       if (!isAlreadyFinishedError(e)) throw e;
       cur = { ...cur, remainingRows: 0, finished: true };
@@ -527,14 +592,18 @@ export async function continueImport<R extends ImportRowPayload>(
 // ---------------------------------------------------------------------------
 
 export interface DuplicateIssue extends ImportIssue {
-  /** 已經有的那個場地（「看現有的場地」） */
+  /** 場地：已經有的那個場地；時段、攤位費：已經有一樣資料的場地（「看那個場地」） */
   matchVenueId: string;
 }
 
 export interface ImportOutcome {
-  /** 新增的場地數（都是草稿） */
+  entityType: ImportEntityType;
+  /** 新增了幾個（場地都是草稿；時段、方案都是待驗證） */
   added: number;
-  /** 疑似重複：沒有新增（150 公尺內或同一區已有同名場地） */
+  /**
+   * 重複、沒有新增：場地是疑似重複（150 公尺內或同一區已有同名場地）；
+   * 時段是那個場地已經有一樣的時段，方案是已經有同名、同品項的現行方案
+   */
   duplicates: DuplicateIssue[];
   /** 伺服器擋下的其他列 */
   failed: ImportIssue[];
@@ -550,6 +619,15 @@ export interface ImportOutcome {
 
 const DUPLICATE_PREFIX = '疑似重複';
 
+/**
+ * 伺服器擋下的重複：場地的錯誤訊息以「疑似重複」開頭並附上那個場地；時段、攤位費只有「已經有」的錯誤會附上場地
+ * （migration 20261204000002：找不到場地、同名場地不只一個等其他錯誤都不附）
+ */
+function isDuplicateError(t: ImportEntityType, e: ImportRowError): e is ImportRowError & { matchVenueId: string } {
+  if (!e.matchVenueId) return false;
+  return t !== 'venues' || e.error.startsWith(DUPLICATE_PREFIX);
+}
+
 /** 名稱查表：上傳時的列號 → 名稱（從「最近的匯入」打開時沒有檔案，名稱是空的） */
 export function importOutcome(
   detail: ImportBatchDetail,
@@ -560,13 +638,14 @@ export function importOutcome(
   const failed: ImportIssue[] = [];
   for (const e of detail.errors) {
     const name = nameByRow.get(e.rowNo) ?? '';
-    if (e.matchVenueId && e.error.startsWith(DUPLICATE_PREFIX)) {
+    if (isDuplicateError(detail.entityType, e)) {
       duplicates.push({ rowNo: e.rowNo, name, message: e.error, matchVenueId: e.matchVenueId });
     } else {
       failed.push({ rowNo: e.rowNo, name, message: e.error });
     }
   }
   return {
+    entityType: detail.entityType,
     added: detail.appliedRows,
     duplicates,
     failed,
@@ -578,18 +657,20 @@ export function importOutcome(
   };
 }
 
-/** 結果的一句話：「新增 140 個場地（都是草稿，確認後再發佈）；3 列疑似重複、7 列有問題沒有匯入」 */
+/**
+ * 結果的一句話：「新增 140 個場地（都是草稿，確認後再發佈）；3 列疑似重複、7 列有問題沒有匯入」
+ * 攤位費：「新增 12 個方案（從今天起有效，都是「待驗證」）；2 個方案已經有沒有匯入」
+ */
 export function importOutcomeSummary(o: ImportOutcome): string {
+  const w = ENTITY_WORDS[o.entityType];
   const notImported = o.failed.length + o.blockedBefore.length + o.moreErrors;
-  const parts = [
-    o.added > 0 ? `新增 ${o.added.toLocaleString('en-US')} 個場地（都是草稿，確認後再發佈）` : '沒有新增任何場地',
-  ];
+  const parts = [o.added > 0 ? `新增 ${n(o.added)} ${w.unit}（${w.addedNote}）` : `沒有新增任何${w.noun}`];
   const skipped: string[] = [];
-  if (o.duplicates.length > 0) skipped.push(`${o.duplicates.length} 列疑似重複`);
-  if (notImported > 0) skipped.push(`${notImported} 列有問題`);
-  if (o.stopped > 0) skipped.push(`${o.stopped} 列因為停止匯入`);
+  if (o.duplicates.length > 0) skipped.push(`${o.duplicates.length} ${w.rowUnit}${w.duplicate}`);
+  if (notImported > 0) skipped.push(`${notImported} ${w.rowUnit}有問題`);
+  if (o.stopped > 0) skipped.push(`${o.stopped} ${w.rowUnit}因為停止匯入`);
   if (skipped.length > 0) parts.push(`${skipped.join('、')}沒有匯入`);
-  if (o.pending > 0) parts.push(`還有 ${o.pending} 列沒處理完，請到「最近的匯入」繼續`);
+  if (o.pending > 0) parts.push(`還有 ${o.pending} ${w.rowUnit}沒處理完，請到「最近的匯入」繼續`);
   return parts.join('；');
 }
 
@@ -632,13 +713,14 @@ export function batchStatusView(b: ImportBatchSummary): BatchStatusView {
   }
 }
 
-/** 「共 200 列：新增 180、疑似重複或有問題 10、不匯入 5、還沒處理 5」 */
+/** 「共 200 列：新增 180、疑似重複或有問題 10、不匯入 5、還沒處理 5」（攤位費：「共 20 個方案：…」） */
 export function batchCountsText(b: ImportBatchSummary): string {
+  const w = ENTITY_WORDS[b.entityType];
   const parts = [`新增 ${b.appliedRows}`];
-  if (b.errorRows > 0) parts.push(`疑似重複或有問題 ${b.errorRows}`);
+  if (b.errorRows > 0) parts.push(`${w.duplicate}或有問題 ${b.errorRows}`);
   if (b.skippedRows > 0) parts.push(`不匯入 ${b.skippedRows}`);
   if (b.pendingRows > 0) parts.push(`還沒處理 ${b.pendingRows}`);
-  return `共 ${b.totalRows} 列：${parts.join('、')}`;
+  return `共 ${b.totalRows} ${w.rowUnit}：${parts.join('、')}`;
 }
 
 /** 「12/3（四）21:38・場地・公有市場.csv」 */
@@ -650,11 +732,12 @@ export function batchTitle(b: ImportBatchSummary): string {
 
 /** 放棄前的確認文字（說清楚哪些會留著） */
 export function cancelConfirmText(b: ImportBatchSummary): string {
+  const w = ENTITY_WORDS[b.entityType];
   if (b.status === 'applying') {
-    const kept = b.appliedRows > 0 ? `已經新增的 ${b.appliedRows} 個場地會留著（都是草稿）；` : '';
-    return `${kept}還沒處理的 ${b.pendingRows} 列不匯入。之後想把剩下的匯入，重新選同一個檔案就好：已經新增的會被當成疑似重複跳過，不會建出兩筆。`;
+    const kept = b.appliedRows > 0 ? `已經新增的 ${b.appliedRows} ${w.unit}會留著（${w.kept}）；` : '';
+    return `${kept}還沒處理的 ${b.pendingRows} ${w.rowUnit}不匯入。${resumeHint(b.entityType)}`;
   }
-  return '這次上傳的資料會整個刪掉（還沒有新增任何場地）。之後要匯入，請重新選檔案。';
+  return `這次上傳的資料會整個刪掉（還沒有新增任何${w.noun}）。之後要匯入，請重新選檔案。`;
 }
 
 /**
@@ -662,18 +745,17 @@ export function cancelConfirmText(b: ImportBatchSummary): string {
  * 手機不知道的場地，所以沒看到新增也不說「整個刪掉」，說清楚兩種情況各會怎樣。
  */
 export function runCancelConfirmText(run: ImportRun<ImportRowPayload>): string {
-  const rest = `還沒處理的 ${run.remainingRows.toLocaleString('en-US')} 列不匯入。`;
+  const w = ENTITY_WORDS[run.entityType];
+  const rest = `還沒處理的 ${n(run.remainingRows)} ${w.rowUnit}不匯入。`;
   if (run.appliedRows > 0) {
-    return (
-      `已經新增的 ${run.appliedRows.toLocaleString('en-US')} 個場地會留著（都是草稿）；${rest}` +
-      '之後想把剩下的匯入，重新選同一個檔案就好：已經新增的會被當成疑似重複跳過，不會建出兩筆。'
-    );
+    return `已經新增的 ${n(run.appliedRows)} ${w.unit}會留著（${w.kept}）；${rest}${resumeHint(run.entityType)}`;
   }
-  return `${rest}還沒新增任何場地的話，這次上傳的資料會整個刪掉；已經新增的場地會留著（都是草稿）。`;
+  return `${rest}還沒新增任何${w.noun}的話，這次上傳的資料會整個刪掉；已經新增的${w.noun}會留著（${w.kept}）。`;
 }
 
-export function cancelResultText(r: CancelResult): string {
+export function cancelResultText(r: CancelResult, entityType: ImportEntityType): string {
+  const w = ENTITY_WORDS[entityType];
   return r.result === 'deleted'
     ? '已放棄，這次上傳的資料都刪掉了。'
-    : `已停止：還沒處理的 ${r.skippedRows} 列不匯入，已經新增的場地留著。`;
+    : `已停止：還沒處理的 ${r.skippedRows} ${w.rowUnit}不匯入，已經新增的${w.noun}留著。`;
 }

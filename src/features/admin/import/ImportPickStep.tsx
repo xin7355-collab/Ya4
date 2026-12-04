@@ -62,7 +62,7 @@ export function ImportPickStep({ notice, problem, picking, onPick, onResume, onO
           onPress: () => {
             done();
             setCancelNotice(null);
-            cancel.mutate(b.id, { onSuccess: (r) => setCancelNotice(cancelResultText(r)) });
+            cancel.mutate(b.id, { onSuccess: (r) => setCancelNotice(cancelResultText(r, b.entityType)) });
           },
         },
       ],

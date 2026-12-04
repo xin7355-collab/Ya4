@@ -302,7 +302,7 @@ export function countFeePlanErrors(e: NewFeePlanErrors): number {
 }
 
 /** 上限空白或等於下限＝固定值（存 null）；其他照填 */
-const upperOrNull = (min: number, max: number | null): number | null => (max === null || max === min ? null : max);
+export const upperOrNull = (min: number, max: number | null): number | null => (max === null || max === min ? null : max);
 
 function validateComponent(
   d: FeeComponentDraft,

@@ -137,7 +137,7 @@ function ImportContent() {
               onSuccess: (r) =>
                 setStep(
                   r.result === 'deleted'
-                    ? { kind: 'pick', notice: cancelResultText(r), problem: null }
+                    ? { kind: 'pick', notice: cancelResultText(r, current.entityType), problem: null }
                     : { kind: 'result', batchId: r.batchId, plan },
                 ),
             });

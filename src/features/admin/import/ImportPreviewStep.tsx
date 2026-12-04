@@ -25,6 +25,7 @@ import {
   emptyImportSourceForm,
   importFileName,
   importIssuesCsv,
+  IMPORT_BATCH_ROWS,
   newImportRun,
   sourceTitleFromFileName,
   validateImportSource,
@@ -33,7 +34,8 @@ import {
   type ImportSourceForm,
 } from '@/lib/adminImport';
 import { adminErrorInfo } from '@/lib/adminError';
-import { chunkRows, importMapPoints, type VenueImportPlan } from '@/lib/importVenueCsv';
+import { chunkRows } from '@/lib/importCsvShared';
+import { importMapPoints, type VenueImportPlan } from '@/lib/importVenueCsv';
 import { shareCsv } from '@/services/files/shareCsv';
 
 interface Props {
@@ -89,7 +91,7 @@ export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStar
             done();
             start.mutate(
               { entityType: 'venues', fileName: importFileName(fileName), source },
-              { onSuccess: (started) => onStarted(newImportRun(started.batchId, chunkRows(plan.rows))) },
+              { onSuccess: (started) => onStarted(newImportRun(started.batchId, 'venues', chunkRows(plan.rows, IMPORT_BATCH_ROWS.venues))) },
             );
           },
         },

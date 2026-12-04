@@ -20,15 +20,23 @@ import { roundVenueCoord, type LngLat } from '@/lib/coordsInput';
 import { csvParseProblemMessage, parseCsv, toCsvText, type CsvRecord } from '@/lib/csvParse';
 import { isInTaiwanBounds } from '@/lib/geo';
 import { toHalfWidth } from '@/lib/halfWidth';
+import {
+  EXTRA_CELLS_MESSAGE,
+  IMPORT_MAX_ROWS,
+  IMPORT_PREVIEW_ROWS,
+  cellOf,
+  fmtCount,
+  hasExtraCells,
+  hasLineBreakOrControl,
+  mapHeader,
+  type HeaderMap,
+  type ImportColumn,
+  type ImportIssue,
+  type ImportPlanSummary,
+  type ImportPreviewRow,
+} from '@/lib/importCsvShared';
 import { normalizeZh } from '@/lib/normalizeZh';
 import type { LegalBasis, VenueKind } from '@/types/domain';
-
-/** 一次最多 1,000 列（APP_SPEC 驗收：1,000 列分 5 批） */
-export const IMPORT_MAX_ROWS = 1000;
-/** 每批上傳與套用的列數（admin_import_rows、admin_apply_import_batch 的上限） */
-export const IMPORT_CHUNK_ROWS = 200;
-/** 預覽前幾列（APP_SPEC §4.10 匯入流程第 3 點） */
-export const IMPORT_PREVIEW_ROWS = 20;
 
 export const VENUE_IMPORT_LIMITS = {
   name: NEW_VENUE_LIMITS.name,
@@ -50,16 +58,7 @@ export type VenueImportField =
   | 'websiteUrl'
   | 'socialUrl';
 
-export interface VenueImportColumn {
-  field: VenueImportField;
-  /** 範本上的欄位名稱 */
-  label: string;
-  required: boolean;
-  /** 也認得的其他寫法（政府開放資料、英文欄位名） */
-  aliases: readonly string[];
-  /** 匯入說明上這一欄怎麼填 */
-  hint: string;
-}
+export type VenueImportColumn = ImportColumn<VenueImportField>;
 
 const KIND_LABELS = (Object.keys(VENUE_KINDS) as VenueKind[]).map((k) => VENUE_KINDS[k].label);
 const LEGAL_LABELS = (Object.keys(LEGAL_BASIS) as LegalBasis[])
@@ -128,45 +127,22 @@ export const VENUE_IMPORT_TEMPLATE_CSV = toCsvText([VENUE_IMPORT_COLUMNS.map((c)
 /** 「複製標題列」：用 Tab 分開，貼到試算表（Google 試算表、Numbers）的第 1 列會自動分成好幾欄 */
 export const VENUE_IMPORT_HEADER_TSV = VENUE_IMPORT_COLUMNS.map((c) => c.label).join('\t');
 
-/** 欄位名稱比對用：去掉括號裡的說明、星號，再用搜尋的正規化（全形半形、大小寫、台臺、空白與標點） */
-export function headerKey(raw: string): string {
-  return normalizeZh(toHalfWidth(raw).replace(/\([^)]*\)/g, '').replace(/\*/g, ''));
-}
-
-const FIELD_BY_KEY: ReadonlyMap<string, VenueImportField> = new Map(
-  VENUE_IMPORT_COLUMNS.flatMap((c) => [c.label, ...c.aliases].map((a) => [headerKey(a), c.field] as const)),
-);
-
-export interface VenueHeaderMap {
-  /** 欄位 → 檔案裡的第幾欄（0 起算） */
-  index: Partial<Record<VenueImportField, number>>;
-  /** 不會匯入的欄位（不認得的、重複的），照檔案裡的寫法 */
-  ignored: string[];
-  /** 標題的欄數（資料列多出來的格子要檢查） */
-  width: number;
-}
+export type VenueHeaderMap = HeaderMap<VenueImportField>;
 
 export type VenueHeaderResult = { ok: true; map: VenueHeaderMap } | { ok: false; message: string };
 
 const TEMPLATE_EXAMPLE = `第 1 列要是欄位名稱，例：${VENUE_IMPORT_TEMPLATE_HEADER}`;
 
 export function mapVenueHeader(header: readonly string[]): VenueHeaderResult {
-  const index: Partial<Record<VenueImportField, number>> = {};
-  const ignored: string[] = [];
-  header.forEach((raw, i) => {
-    const name = raw.trim();
-    if (!name) return; // 試算表多出來的空白欄
-    const field = FIELD_BY_KEY.get(headerKey(name));
-    if (field && index[field] === undefined) index[field] = i;
-    else if (!ignored.includes(name)) ignored.push(name);
-  });
+  const map = mapHeader(header, VENUE_IMPORT_COLUMNS);
+  const { index } = map;
   if (index.name === undefined) return { ok: false, message: `找不到「名稱」欄。${TEMPLATE_EXAMPLE}` };
   if (index.lng === undefined && index.lat === undefined) {
     return { ok: false, message: `找不到座標欄：要有「經度」「緯度」兩欄（TWD97 座標用「X」「Y」）。${TEMPLATE_EXAMPLE}` };
   }
   if (index.lng === undefined) return { ok: false, message: '有「緯度」欄但找不到「經度」欄（TWD97 座標用「X」「Y」）。' };
   if (index.lat === undefined) return { ok: false, message: '有「經度」欄但找不到「緯度」欄（TWD97 座標用「X」「Y」）。' };
-  return { ok: true, map: { index, ignored, width: header.length } };
+  return { ok: true, map };
 }
 
 /** 送給 admin_import_rows 的一列（DATABASE.md §6.7 的 p_rows 元素） */
@@ -225,15 +201,6 @@ const LEGAL_BY_KEY: ReadonlyMap<string, LegalBasis> = new Map([
 
 const ALIAS_SPLIT_RE = /[,、;；，]/;
 
-/** 名稱、地址等單行欄位不能有的字元：換行、Tab 與其他控制字元 */
-function hasLineBreakOrControl(s: string): boolean {
-  for (let i = 0; i < s.length; i += 1) {
-    const c = s.charCodeAt(i);
-    if (c < 0x20 || (c >= 0x7f && c <= 0x9f) || c === 0x2028 || c === 0x2029) return true;
-  }
-  return false;
-}
-
 const NUMBER_RE = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
 function parseNumber(cell: string): number | null {
@@ -290,19 +257,12 @@ function checkCoords(lngCell: string, latCell: string): CoordResult {
   };
 }
 
-function cellOf(record: CsvRecord, map: VenueHeaderMap, field: VenueImportField): string {
-  const i = map.index[field];
-  return i === undefined ? '' : (record.cells[i] ?? '');
-}
-
 /** 檢查一列，回傳要送出的內容或這一列所有的問題（一次列完，不用改一個錯再跑一次） */
 export function checkVenueRow(record: CsvRecord, map: VenueHeaderMap): VenueRowCheck {
   const errors: string[] = [];
   const cell = (f: VenueImportField) => cellOf(record, map, f).trim();
 
-  if (record.cells.slice(map.width).some((c) => c.trim() !== '')) {
-    errors.push('這一列的格子比標題多（可能某一格有逗號，卻沒有用雙引號包起來）');
-  }
+  if (hasExtraCells(record, map.width)) errors.push(EXTRA_CELLS_MESSAGE);
 
   const name = cell('name');
   if (!name) errors.push('缺少名稱');
@@ -387,19 +347,8 @@ export function checkVenueRow(record: CsvRecord, map: VenueHeaderMap): VenueRowC
   return { ok: true, rowNo: record.rowNo, name, coordKind: 'twd97', point: null, coarse: false, payload };
 }
 
-/** 匯入前就擋下的列（或伺服器記下的錯誤列）：列號、名稱、原因 */
-export interface ImportIssue {
-  rowNo: number;
-  name: string;
-  message: string;
-}
-
-export interface VenuePreviewRow {
-  rowNo: number;
-  name: string;
-  ok: boolean;
-  /** 可以匯入：座標與類型；有問題：原因 */
-  detail: string;
+export interface VenuePreviewRow extends ImportPreviewRow {
+  /** 可以匯入、而且是經緯度的列才有（預覽地圖用） */
   point: LngLat | null;
 }
 
@@ -471,33 +420,23 @@ export function prepareVenueImport(text: string): VenueImportPlanResult {
   return planVenueImport(parsed.header, parsed.rows);
 }
 
-export interface VenuePlanSummary {
-  /** 「共 120 列：可以匯入 117 列、有問題 3 列（不會匯入）」 */
-  headline: string;
-  /** 要注意的事（座標不夠精確、TWD97、不會匯入的欄位、地圖只畫一部分） */
-  notes: string[];
-  canImport: boolean;
-}
-
-const fmt = (n: number) => n.toLocaleString('en-US');
-
 /** 預覽的摘要（mapPointCount：地圖上畫了幾個點） */
-export function venuePlanSummary(plan: VenueImportPlan, mapPointCount: number): VenuePlanSummary {
+export function venuePlanSummary(plan: VenueImportPlan, mapPointCount: number): ImportPlanSummary {
   const ok = plan.rows.length;
   const bad = plan.issues.length;
   const headline =
     ok === 0
-      ? `共 ${fmt(plan.totalRows)} 列，沒有可以匯入的列（原因列在下面）`
-      : `共 ${fmt(plan.totalRows)} 列：可以匯入 ${fmt(ok)} 列${bad > 0 ? `、有問題 ${fmt(bad)} 列（不會匯入）` : ''}`;
+      ? `共 ${fmtCount(plan.totalRows)} 列，沒有可以匯入的列（原因列在下面）`
+      : `共 ${fmtCount(plan.totalRows)} 列：可以匯入 ${fmtCount(ok)} 列${bad > 0 ? `、有問題 ${fmtCount(bad)} 列（不會匯入）` : ''}`;
   const notes: string[] = [];
   if (plan.coarseRows > 0) {
-    notes.push(`${fmt(plan.coarseRows)} 列的座標小數不到 4 位（誤差可能超過 10 公尺），匯入後記得在場地管理頁確認位置。`);
+    notes.push(`${fmtCount(plan.coarseRows)} 列的座標小數不到 4 位（誤差可能超過 10 公尺），匯入後記得在場地管理頁確認位置。`);
   }
   if (plan.twd97Rows > 0) {
-    notes.push(`${fmt(plan.twd97Rows)} 列是 TWD97 座標，匯入時才換算成經緯度，地圖上先畫不出來。`);
+    notes.push(`${fmtCount(plan.twd97Rows)} 列是 TWD97 座標，匯入時才換算成經緯度，地圖上先畫不出來。`);
   }
   if (plan.ignoredColumns.length > 0) notes.push(`這些欄位不會匯入：${plan.ignoredColumns.join('、')}。`);
-  if (mapPointCount < plan.wgs84Rows) notes.push(`地圖只畫前 ${fmt(mapPointCount)} 個場地。`);
+  if (mapPointCount < plan.wgs84Rows) notes.push(`地圖只畫前 ${fmtCount(mapPointCount)} 個場地。`);
   return { headline, notes, canImport: ok > 0 };
 }
 
@@ -525,14 +464,5 @@ export function importMapPoints(plan: VenueImportPlan, max: number = IMPORT_MAP_
     const { lng, lat } = r.raw;
     if (lng !== undefined && lat !== undefined) out.push({ rowNo: r.row_no, name: r.raw.name, lng, lat });
   }
-  return out;
-}
-
-/** 每 200 列一批（admin_import_rows 一次最多 200 個元素） */
-export function chunkRows<T>(rows: readonly T[], size: number = IMPORT_CHUNK_ROWS): T[][] {
-  // Math.max(1, NaN) 是 NaN，迴圈會只切出一個空批次：不是正數的大小一律當 1
-  const n = Number.isFinite(size) && size >= 1 ? Math.floor(size) : 1;
-  const out: T[][] = [];
-  for (let i = 0; i < rows.length; i += n) out.push(rows.slice(i, i + n));
   return out;
 }

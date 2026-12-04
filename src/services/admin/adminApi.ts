@@ -508,13 +508,16 @@ export async function importRows(batchId: string, rows: readonly ImportRowPayloa
   checkImportedCount(data, rows.length);
 }
 
-/** 套用：伺服器只處理還沒處理的列（每次最多 IMPORT_APPLY_ROWS 列），重送是安全的；已經結束 → PT409 */
-export async function applyImportBatch(batchId: string): Promise<ApplyResult> {
+/**
+ * 套用：伺服器只處理還沒處理的列（每次最多 maxRows 列，三種資料各自的數字在 IMPORT_BATCH_ROWS；
+ * 伺服器上限 IMPORT_APPLY_ROWS），重送是安全的；已經結束 → PT409
+ */
+export async function applyImportBatch(batchId: string, maxRows: number = IMPORT_APPLY_ROWS): Promise<ApplyResult> {
   const c = client();
   const data = await requestQueue.run(async () => {
     const res = (await c.rpc('admin_apply_import_batch', {
       p_batch_id: batchId,
-      p_max_rows: IMPORT_APPLY_ROWS,
+      p_max_rows: Math.min(Math.max(Math.trunc(maxRows), 1), IMPORT_APPLY_ROWS),
     })) as RpcResponse;
     return unwrapRpc('匯入', res);
   });

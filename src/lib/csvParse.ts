@@ -118,11 +118,21 @@ export function parseCsv(text: string, maxDataRows: number): CsvParseResult {
   return { ok: true, header, rows };
 }
 
+/** 匯入哪一種資料（訊息裡的例子與稱呼）；預設是場地 */
+export interface CsvAbout {
+  /** 標題列的例子 */
+  headerExample: string;
+  /** 「看起來不是○○的 CSV」 */
+  what: string;
+}
+
+const VENUE_ABOUT: CsvAbout = { headerExample: '名稱,類型,地址,經度,緯度', what: '場地資料' };
+
 /** 解析失敗的白話說明 */
-export function csvParseProblemMessage(r: Exclude<CsvParseResult, { ok: true }>): string {
+export function csvParseProblemMessage(r: Exclude<CsvParseResult, { ok: true }>, about: CsvAbout = VENUE_ABOUT): string {
   switch (r.problem) {
     case 'noHeader':
-      return '第 1 列要是欄位名稱（例：名稱,類型,地址,經度,緯度），現在是空白的。';
+      return `第 1 列要是欄位名稱（例：${about.headerExample}），現在是空白的。`;
     case 'noData':
       return '檔案沒有資料（只有標題列）。';
     case 'unterminatedQuote':
@@ -130,7 +140,7 @@ export function csvParseProblemMessage(r: Exclude<CsvParseResult, { ok: true }>)
     case 'tooManyRows':
       return `一次最多匯入 ${r.max.toLocaleString('en-US')} 列，這個檔案有 ${r.dataRows.toLocaleString('en-US')} 列。請把資料分成幾個檔案。`;
     case 'tooManyColumns':
-      return `第 ${r.rowNo} 列超過 ${r.max} 欄，看起來不是場地資料的 CSV。`;
+      return `第 ${r.rowNo} 列超過 ${r.max} 欄，看起來不是${about.what}的 CSV。`;
   }
 }
 

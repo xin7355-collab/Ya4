@@ -1423,6 +1423,16 @@ describe('CSV 匯入', () => {
     expect(await caught(applyImportBatch(BATCH_ID))).toBeInstanceOf(ImportFormatError);
   });
 
+  it(`套用的列數：攤位費一次 50 個方案；超出範圍的夾回 1–${IMPORT_APPLY_ROWS}（伺服器也會夾，這裡先擋）`, async () => {
+    mockFake.res = {
+      data: { processed: 1, applied: 1, errors: 0, remaining: 0, batch_status: 'applied' },
+      error: null,
+      status: 200,
+    };
+    for (const n of [50, 500, 0, -3, 12.9]) await applyImportBatch(BATCH_ID, n);
+    expect(mockFake.calls.map((c) => (c.args as { p_max_rows: number }).p_max_rows)).toEqual([50, IMPORT_APPLY_ROWS, 1, 1, 12]);
+  });
+
   it(`匯入結果：帶取消訊號；錯誤列最多 ${IMPORT_ERROR_LIMIT} 筆`, async () => {
     mockFake.res = {
       data: {

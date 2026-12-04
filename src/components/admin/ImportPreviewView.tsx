@@ -10,8 +10,8 @@ import { CircleAlert, CircleCheck, Info } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { IMPORT_PREVIEW_ROWS } from '@/lib/importCsvShared';
 import {
-  IMPORT_PREVIEW_ROWS,
   venuePlanSummary,
   type ImportMapPoint,
   type VenueImportPlan,

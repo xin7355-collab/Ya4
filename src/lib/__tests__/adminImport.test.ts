@@ -3,6 +3,7 @@ import { describe, expect, it } from '@jest/globals';
 import { ADMIN_ERROR_MESSAGES, AdminApiError } from '@/lib/adminError';
 import {
   IMPORT_APPLY_ROWS,
+  IMPORT_BATCH_ROWS,
   IMPORT_SOURCE_KINDS,
   IMPORT_STALLED_MESSAGE,
   ImportFormatError,
@@ -46,7 +47,7 @@ import {
   type ImportRunnerApi,
   type ImportSourceForm,
 } from '@/lib/adminImport';
-import { chunkRows } from '@/lib/importVenueCsv';
+import { chunkRows } from '@/lib/importCsvShared';
 
 const BATCH = '11111111-1111-4111-8111-111111111111';
 const SOURCE = '22222222-2222-4222-8222-222222222222';
@@ -319,6 +320,7 @@ describe('解析伺服器回傳', () => {
   it('parseImportBatchDetail', () => {
     expect(parseImportBatchDetail(detailRaw)).toEqual({
       id: BATCH,
+      entityType: 'venues',
       status: 'applied',
       totalRows: 10,
       appliedRows: 7,
@@ -335,6 +337,8 @@ describe('解析伺服器回傳', () => {
       null,
       { ...detailRaw, errors: null },
       { ...detailRaw, status: 'x' },
+      { ...detailRaw, entity_type: 'vendors' },
+      { ...detailRaw, entity_type: undefined },
       { ...detailRaw, pending_rows: undefined },
       badError({ row_no: 0 }),
       badError({ row_no: 1.5 }),
@@ -370,7 +374,8 @@ type FailMode = 'before' | 'after';
 /**
  * 照伺服器規則的假 API（migration 20261203000014）：
  * - 上傳：一批是一個交易；列號已經存在 → 23505，整批不寫入；開始套用之後不能再上傳 → PT409
- * - 套用：每次最多處理 IMPORT_APPLY_ROWS 列還沒處理的列；全部處理完 → applied（一列都沒新增且有錯 → failed）；結束後再套用 → PT409
+ * - 套用：每次最多處理 maxRows 列還沒處理的列（記在 maxRowsSeen）；全部處理完 → applied（一列都沒新增且有錯 → failed）；
+ *   結束後再套用 → PT409
  * - failImport／failApply：第幾次呼叫（1 起算）網路斷掉；before＝請求沒送到，after＝已經寫入、回應在半路斷掉
  */
 class FakeServer implements ImportRunnerApi<Row> {
@@ -380,6 +385,7 @@ class FakeServer implements ImportRunnerApi<Row> {
   failImport = new Map<number, FailMode>();
   failApply = new Map<number, FailMode>();
   errorRowNos = new Set<number>();
+  maxRowsSeen: number[] = [];
   private importCount = 0;
   private applyCount = 0;
 
@@ -396,8 +402,9 @@ class FakeServer implements ImportRunnerApi<Row> {
     if (mode === 'after') throw networkError();
   }
 
-  async applyBatch(batchId: string): Promise<ApplyResult> {
+  async applyBatch(batchId: string, maxRows: number): Promise<ApplyResult> {
     expect(batchId).toBe(BATCH);
+    this.maxRowsSeen.push(maxRows);
     this.applyCount += 1;
     this.calls.push('apply');
     const mode = this.failApply.get(this.applyCount);
@@ -407,7 +414,7 @@ class FakeServer implements ImportRunnerApi<Row> {
       .filter(([, s]) => s === 'pending')
       .map(([n]) => n)
       .sort((a, b) => a - b)
-      .slice(0, IMPORT_APPLY_ROWS);
+      .slice(0, Math.min(maxRows, IMPORT_APPLY_ROWS));
     let applied = 0;
     let errors = 0;
     for (const n of batch) {
@@ -446,7 +453,7 @@ async function runOnce(run: ImportRun<Row>, api: ImportRunnerApi<Row>) {
   return { updates, error, result, last: updates.length > 0 ? updates[updates.length - 1] : run };
 }
 
-const run450 = () => newImportRun(BATCH, chunkRows(rowsOf(450)));
+const run450 = () => newImportRun(BATCH, 'venues', chunkRows(rowsOf(450)));
 
 describe('continueImport', () => {
   it('正常：450 列分 3 批上傳、3 次套用；每一步都回報進度', async () => {
@@ -472,6 +479,29 @@ describe('continueImport', () => {
     ]);
     expect(server.status).toBe('applied');
     expect(server.count('applied')).toBe(450);
+    expect(server.maxRowsSeen).toEqual([200, 200, 200]);
+  });
+
+  it('攤位費：一次上傳、套用 50 個方案（每個方案好幾個費用項目，單次請求不要太久）；卡住的預算也照 50 算', async () => {
+    const server = new FakeServer();
+    const fees = () => newImportRun(BATCH, 'stall_fee_plans', chunkRows(rowsOf(120), IMPORT_BATCH_ROWS.stall_fee_plans));
+    const { error, result } = await runOnce(fees(), server);
+    expect(error).toBeNull();
+    expect(result).toMatchObject({ entityType: 'stall_fee_plans', finished: true, appliedRows: 120 });
+    expect(server.calls).toEqual(['import 2-51', 'import 52-101', 'import 102-121', 'apply', 'apply', 'apply']);
+    expect(server.maxRowsSeen).toEqual([50, 50, 50]);
+
+    let calls = 0;
+    const slow: ImportRunnerApi<Row> = {
+      importRows: () => Promise.resolve(),
+      applyBatch: () => {
+        calls += 1;
+        return Promise.resolve({ processed: 1, applied: 1, errors: 0, remaining: 100, batchStatus: 'applying' });
+      },
+    };
+    const stuck = await runOnce(fees(), slow);
+    expect(stuck.error).toBeInstanceOf(ImportStalledError);
+    expect(calls).toBe(Math.ceil(120 / 50) + 5);
   });
 
   it('上傳時斷線（請求沒送到）：從斷掉的那一批接著傳', async () => {
@@ -529,7 +559,7 @@ describe('continueImport', () => {
   it('每一列都有問題：伺服器說 failed 也算處理完', async () => {
     const server = new FakeServer();
     for (const r of rowsOf(30)) server.errorRowNos.add(r.row_no);
-    const { error, result } = await runOnce(newImportRun(BATCH, chunkRows(rowsOf(30))), server);
+    const { error, result } = await runOnce(newImportRun(BATCH, 'venues', chunkRows(rowsOf(30))), server);
     expect(error).toBeNull();
     expect(result).toMatchObject({ finished: true, remainingRows: 0, appliedRows: 0, errorRows: 30 });
     expect(server.status).toBe('failed');
@@ -552,7 +582,7 @@ describe('continueImport', () => {
       importRows: () => Promise.resolve(),
       applyBatch: () => Promise.reject(pgError('23505')),
     };
-    const w = await runOnce(newImportRun(BATCH, chunkRows(rowsOf(10))), weird);
+    const w = await runOnce(newImportRun(BATCH, 'venues', chunkRows(rowsOf(10))), weird);
     expect(w.error).toMatchObject({ code: '23505' });
     expect(w.last).toMatchObject({ uploadedChunks: 1, finished: false });
   });
@@ -566,7 +596,7 @@ describe('continueImport', () => {
         return Promise.resolve({ processed: 0, applied: 0, errors: 0, remaining: 10, batchStatus: 'applying' });
       },
     };
-    const r = await runOnce(newImportRun(BATCH, chunkRows(rowsOf(10))), stuck);
+    const r = await runOnce(newImportRun(BATCH, 'venues', chunkRows(rowsOf(10))), stuck);
     expect(r.error).toBeInstanceOf(ImportStalledError);
     expect(calls).toBe(1);
     expect(r.last).toMatchObject({ remainingRows: 10, finished: false });
@@ -582,7 +612,7 @@ describe('continueImport', () => {
           return Promise.resolve({ processed: 3, applied: 3, errors: 0, remaining: 7, batchStatus });
         },
       };
-      const r = await runOnce(newImportRun(BATCH, chunkRows(rowsOf(10))), stopped);
+      const r = await runOnce(newImportRun(BATCH, 'venues', chunkRows(rowsOf(10))), stopped);
       expect(r.error).toBeNull();
       expect(r.result).toMatchObject({ finished: true, remainingRows: 7 });
       expect(calls).toBe(1);
@@ -600,9 +630,9 @@ describe('continueImport', () => {
         return Promise.resolve({ processed: 1, applied: 1, errors: 0, remaining, batchStatus: 'applying' });
       },
     };
-    const r = await runOnce(newImportRun(BATCH, chunkRows(rowsOf(300))), slow);
+    const r = await runOnce(newImportRun(BATCH, 'venues', chunkRows(rowsOf(300))), slow);
     expect(r.error).toBeInstanceOf(ImportStalledError);
-    expect(calls).toBe(Math.ceil(300 / IMPORT_APPLY_ROWS) + 5);
+    expect(calls).toBe(Math.ceil(300 / IMPORT_BATCH_ROWS.venues) + 5);
   });
 
   it('已經完成的 run 不再呼叫伺服器', async () => {
@@ -621,6 +651,7 @@ describe('continueImport', () => {
     const run = resumeImportRun<Row>({ ...summary, status: 'applying', totalRows: 450, appliedRows: 330, pendingRows: 120 });
     expect(run).toEqual({
       batchId: BATCH,
+      entityType: 'venues',
       chunks: [],
       uploadedChunks: 0,
       totalRows: 450,
@@ -699,9 +730,9 @@ describe('進度', () => {
     expect(importPhase(done)).toBe('done');
     expect(importProgressText(done)).toBe('450 列都處理好了');
     expect(importProgressRatio(done)).toBe(1);
-    const big = newImportRun(BATCH, chunkRows(rowsOf(1000)));
+    const big = newImportRun(BATCH, 'venues', chunkRows(rowsOf(1000)));
     expect(importProgressText(big)).toBe('已上傳 0／1,000 列');
-    expect(importProgressRatio(newImportRun(BATCH, []))).toBe(1);
+    expect(importProgressRatio(newImportRun(BATCH, 'venues', []))).toBe(1);
   });
   it('從「最近的匯入」繼續時沒有上傳階段', () => {
     const resumed = resumeImportRun<Row>({
@@ -732,6 +763,7 @@ describe('匯入結果', () => {
 
   it('疑似重複（有既有場地）與其他錯誤分開；名稱用上傳時的對照', () => {
     expect(importOutcome(detail, names, blocked)).toEqual({
+      entityType: 'venues',
       added: 7,
       duplicates: [
         { rowNo: 3, name: '第二市場', message: DUP_150, matchVenueId: VENUE },
@@ -827,10 +859,10 @@ describe('最近的匯入', () => {
     );
   });
   it('放棄後的結果', () => {
-    expect(cancelResultText({ batchId: BATCH, result: 'deleted', skippedRows: 0, batchStatus: null })).toBe(
+    expect(cancelResultText({ batchId: BATCH, result: 'deleted', skippedRows: 0, batchStatus: null }, 'venues')).toBe(
       '已放棄，這次上傳的資料都刪掉了。',
     );
-    expect(cancelResultText({ batchId: BATCH, result: 'stopped', skippedRows: 80, batchStatus: 'applied' })).toBe(
+    expect(cancelResultText({ batchId: BATCH, result: 'stopped', skippedRows: 80, batchStatus: 'applied' }, 'venues')).toBe(
       '已停止：還沒處理的 80 列不匯入，已經新增的場地留著。',
     );
   });
@@ -838,16 +870,86 @@ describe('最近的匯入', () => {
 
 describe('runCancelConfirmText：匯入畫面上按「放棄」', () => {
   it('已經新增了一些：說清楚留著幾個、剩下幾列不匯入、之後怎麼補', () => {
-    const run = { ...newImportRun(BATCH, chunkRows(rowsOf(1200))), uploadedChunks: 6, remainingRows: 1000, appliedRows: 190, errorRows: 10 };
+    const run = { ...newImportRun(BATCH, 'venues', chunkRows(rowsOf(1200))), uploadedChunks: 6, remainingRows: 1000, appliedRows: 190, errorRows: 10 };
     expect(runCancelConfirmText(run)).toBe(
       '已經新增的 190 個場地會留著（都是草稿）；還沒處理的 1,000 列不匯入。' +
         '之後想把剩下的匯入，重新選同一個檔案就好：已經新增的會被當成疑似重複跳過，不會建出兩筆。',
     );
   });
   it('還沒看到新增（可能還在上傳，或回應斷在半路）：兩種情況都說', () => {
-    const run = newImportRun(BATCH, chunkRows(rowsOf(450)));
+    const run = newImportRun(BATCH, 'venues', chunkRows(rowsOf(450)));
     expect(runCancelConfirmText(run)).toBe(
       '還沒處理的 450 列不匯入。還沒新增任何場地的話，這次上傳的資料會整個刪掉；已經新增的場地會留著（都是草稿）。',
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 營業時段、攤位費：同一套流程，說法不一樣
+// ---------------------------------------------------------------------------
+
+const SESSION_DUP = '這個場地（代碼 a1b2c3）已經有一樣的時段（類型、營業日、時間都相同），沒有新增；不用處理';
+const FEE_DUP =
+  '這個場地（代碼 a1b2c3）已經有「一般攤位」（同樣品項範圍）的現行方案，沒有新增；要改價請到場地管理頁修改那個方案，另一種方案請換一個方案名稱';
+
+describe('營業時段、攤位費的說法', () => {
+  it('進度：時段一列一筆、「已經有」；攤位費以方案計', () => {
+    const sessions = { ...newImportRun(BATCH, 'venue_sessions', chunkRows(rowsOf(450))), uploadedChunks: 3, remainingRows: 50, appliedRows: 390, errorRows: 10 };
+    expect(importProgressText(sessions)).toBe('已處理 400／450 列（新增 390、已經有或有問題 10）');
+    const fees = newImportRun(BATCH, 'stall_fee_plans', chunkRows(rowsOf(120), IMPORT_BATCH_ROWS.stall_fee_plans));
+    expect(importProgressText(fees)).toBe('已上傳 0／120 個方案');
+    expect(importProgressText({ ...fees, uploadedChunks: 3, remainingRows: 20, appliedRows: 90, errorRows: 10 })).toBe(
+      '已處理 100／120 個方案（新增 90、已經有或有問題 10）',
+    );
+    expect(importProgressText({ ...fees, uploadedChunks: 3, remainingRows: 0, finished: true })).toBe('120 個方案都處理好了');
+    expect(resumeImportRun({ ...summary, entityType: 'stall_fee_plans' }).entityType).toBe('stall_fee_plans');
+  });
+
+  it('結果：時段、攤位費只有「已經有」的錯誤附上場地 → 算重複；其他（找不到場地…）算有問題', () => {
+    const errors = [
+      { rowNo: 2, matchVenueId: VENUE, error: SESSION_DUP },
+      { rowNo: 3, matchVenueId: null, error: '找不到代碼 zzz 的場地' },
+    ];
+    const base = { ...parseImportBatchDetail(detailRaw), totalRows: 7, appliedRows: 5, errorRows: 2, errors };
+    const sessions = importOutcome({ ...base, entityType: 'venue_sessions' }, new Map([[2, '逢甲夜市（夜市）']]), []);
+    expect(sessions.duplicates).toEqual([{ rowNo: 2, name: '逢甲夜市（夜市）', message: SESSION_DUP, matchVenueId: VENUE }]);
+    expect(sessions.failed).toEqual([{ rowNo: 3, name: '', message: '找不到代碼 zzz 的場地' }]);
+    expect(importOutcomeSummary(sessions)).toBe('新增 5 個時段（都是「待驗證」，確認後按「確認資料仍正確」）；1 列已經有、1 列有問題沒有匯入');
+
+    const fees = importOutcome(
+      { ...base, entityType: 'stall_fee_plans', totalRows: 14, appliedRows: 12, errors: [{ rowNo: 2, matchVenueId: VENUE, error: FEE_DUP }] },
+      new Map(),
+      [{ rowNo: 9, name: '逢甲夜市・固定攤', message: '請至少填一個費用項目（例：攤位租金）' }],
+    );
+    expect(fees.duplicates.map((d) => d.rowNo)).toEqual([2]);
+    expect(importOutcomeSummary(fees)).toBe('新增 12 個方案（從今天起有效，都是「待驗證」）；1 個方案已經有、2 個方案有問題沒有匯入');
+    expect(importOutcomeSummary({ ...fees, added: 0, duplicates: [], failed: [], blockedBefore: [], moreErrors: 0 })).toBe('沒有新增任何方案');
+  });
+
+  it('最近的匯入：計數與標題', () => {
+    expect(batchCountsText({ ...summary, entityType: 'venue_sessions' })).toBe('共 200 列：新增 180、已經有或有問題 10、不匯入 5、還沒處理 5');
+    const fees = { ...summary, entityType: 'stall_fee_plans' as const, totalRows: 20, appliedRows: 18, errorRows: 2, skippedRows: 0, pendingRows: 0 };
+    expect(batchCountsText(fees)).toBe('共 20 個方案：新增 18、已經有或有問題 2');
+    expect(batchTitle({ ...fees, fileName: '攤位費.csv' })).toBe('12/3（四）21:38・攤位費・攤位費.csv');
+  });
+
+  it('放棄前與放棄後：留著的是待驗證的時段、方案；重新匯入時已經新增的會當成「已經有」', () => {
+    const fees = { ...summary, entityType: 'stall_fee_plans' as const };
+    expect(cancelConfirmText({ ...fees, status: 'applying', appliedRows: 12, pendingRows: 8 })).toBe(
+      '已經新增的 12 個方案會留著（都是「待驗證」）；還沒處理的 8 個方案不匯入。之後想把剩下的匯入，重新選同一個檔案就好：已經新增的會被當成「已經有」跳過，不會建出兩筆。',
+    );
+    expect(cancelConfirmText({ ...fees, status: 'uploaded' })).toBe('這次上傳的資料會整個刪掉（還沒有新增任何方案）。之後要匯入，請重新選檔案。');
+    const stopped = { batchId: BATCH, result: 'stopped' as const, skippedRows: 80, batchStatus: 'applied' as const };
+    expect(cancelResultText(stopped, 'venue_sessions')).toBe('已停止：還沒處理的 80 列不匯入，已經新增的時段留著。');
+    expect(cancelResultText(stopped, 'stall_fee_plans')).toBe('已停止：還沒處理的 80 個方案不匯入，已經新增的方案留著。');
+
+    const run = { ...newImportRun(BATCH, 'venue_sessions', chunkRows(rowsOf(1200))), uploadedChunks: 6, remainingRows: 1000, appliedRows: 190, errorRows: 10 };
+    expect(runCancelConfirmText(run)).toBe(
+      '已經新增的 190 個時段會留著（都是「待驗證」）；還沒處理的 1,000 列不匯入。' +
+        '之後想把剩下的匯入，重新選同一個檔案就好：已經新增的會被當成「已經有」跳過，不會建出兩筆。',
+    );
+    expect(runCancelConfirmText(newImportRun(BATCH, 'venue_sessions', chunkRows(rowsOf(450))))).toBe(
+      '還沒處理的 450 列不匯入。還沒新增任何時段的話，這次上傳的資料會整個刪掉；已經新增的時段會留著（都是「待驗證」）。',
     );
   });
 });

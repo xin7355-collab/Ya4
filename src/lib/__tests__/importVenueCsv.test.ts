@@ -1,17 +1,14 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { parseCsv, type CsvRecord } from '@/lib/csvParse';
+import { IMPORT_MAX_ROWS, IMPORT_PREVIEW_ROWS, chunkRows, headerKey } from '@/lib/importCsvShared';
 import {
   IMPORT_MAP_MAX_POINTS,
-  IMPORT_MAX_ROWS,
-  IMPORT_PREVIEW_ROWS,
   VENUE_IMPORT_COLUMNS,
   VENUE_IMPORT_HEADER_TSV,
   VENUE_IMPORT_TEMPLATE_CSV,
   VENUE_IMPORT_TEMPLATE_HEADER,
   checkVenueRow,
-  chunkRows,
-  headerKey,
   importMapPoints,
   importRowNames,
   mapVenueHeader,

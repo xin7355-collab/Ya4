@@ -12,7 +12,8 @@ import { Card } from '@/components/common/Card';
 import { Check, ChevronDown, ClipboardList, ExternalLink, List } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
-import { IMPORT_MAX_ROWS, VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
+import { IMPORT_MAX_ROWS } from '@/lib/importCsvShared';
+import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
 
 const RULES = [
   '一列一個場地；第 1 列是欄位名稱（照下面的寫法，政府開放資料常見的寫法也認得）。',

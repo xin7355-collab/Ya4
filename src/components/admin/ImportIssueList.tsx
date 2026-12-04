@@ -13,7 +13,7 @@ import { CircleAlert, Eye } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import type { ImportIssue } from '@/lib/importVenueCsv';
+import type { ImportIssue } from '@/lib/importCsvShared';
 
 export const ISSUE_LIST_MAX = 30;
 /** 預覽（還沒匯入）的分享按鈕 */
