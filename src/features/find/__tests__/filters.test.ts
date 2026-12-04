@@ -33,6 +33,12 @@ describe('toFindFilters', () => {
   it('「今天」依台灣時間換算（00:00 切換）', () => {
     expect(toFindFilters(f({ day: 'today' }), { coords: null, now: NOW }).weekday).toBe(1);
     expect(toFindFilters(f({ day: 'today' }), { coords: null, now: new Date('2026-11-29T15:59:00Z') }).weekday).toBe(7);
+    // 剛好跨過台灣 00:00（UTC 16:00）的前後 1 毫秒：週日 23:59:59.999 → 週日，週一 00:00:00.000 → 週一
+    // （用 UTC 或手機時區的星期幾算的話，這兩個時間會是同一天）
+    expect(toFindFilters(f({ day: 'today' }), { coords: null, now: new Date('2026-11-29T15:59:59.999Z') }).weekday).toBe(7);
+    expect(toFindFilters(f({ day: 'today' }), { coords: null, now: new Date('2026-11-29T16:00:00.000Z') }).weekday).toBe(1);
+    // 台灣週一 07:59（UTC 還是週日 23:59）：照台灣算是週一
+    expect(toFindFilters(f({ day: 'today' }), { coords: null, now: new Date('2026-11-29T23:59:00Z') }).weekday).toBe(1);
     expect(toFindFilters(f({ day: 6 }), { coords: null, now: NOW }).weekday).toBe(6);
   });
 

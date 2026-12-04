@@ -17,6 +17,10 @@ export class FindPage {
   /** 網頁版地圖模式（不打包 react-native-maps）每個場地一列，每列各有一個「Google 地圖」外部連結 */
   readonly mapModeVenueLinks: Locator;
   readonly webMapNotice: Locator;
+  /** 還沒決定定位權限時，操作列的「使用我的位置（距離篩選）」（按了才向瀏覽器要位置） */
+  readonly locateButton: Locator;
+  /** 拒絕定位後的說明（網頁版是文字，不是按鈕：網頁沒有系統設定可以開） */
+  readonly locationOffHint: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -27,6 +31,8 @@ export class FindPage {
     this.mapModeTab = page.getByRole('tab', { name: '地圖模式' });
     this.mapModeVenueLinks = page.getByRole('button', { name: 'Google 地圖', exact: true });
     this.webMapNotice = page.getByText('網頁版不提供互動地圖', { exact: false });
+    this.locateButton = page.getByRole('button', { name: /使用我的位置/ });
+    this.locationOffHint = page.getByText('未開啟定位，已隱藏距離篩選', { exact: true });
   }
 
   async goto() {
@@ -48,7 +54,7 @@ export class FindPage {
     return Number(m[1]);
   }
 
-  filterChip(label: '星期' | '攤位費上限' | '可擺類別' | '時段'): Locator {
+  filterChip(label: '星期' | '距離' | '攤位費上限' | '可擺類別' | '時段'): Locator {
     return this.page.getByRole('button', { name: new RegExp(`^${label}，`) });
   }
 
@@ -63,7 +69,7 @@ export class FindPage {
   }
 
   /** 開啟篩選 chip 的底部選單並選一個單選項目（選了會自動關閉） */
-  async chooseOption(label: '星期' | '攤位費上限', option: string) {
+  async chooseOption(label: '星期' | '距離' | '攤位費上限', option: string) {
     await this.filterChip(label).tap();
     const radio = this.page.getByRole('radio', { name: option, exact: true });
     await expect(radio).toBeVisible();
@@ -72,9 +78,17 @@ export class FindPage {
     await expect(this.filterChip(label)).toHaveAccessibleName(new RegExp(`^${label}，.+，已選取$`));
   }
 
-  /** 清單裡的場地卡片（目前渲染出來的；清單可能虛擬化，筆數以狀態文字為準） */
+  /**
+   * 清單裡的場地卡片（目前渲染出來的；清單可能虛擬化，筆數以狀態文字為準）。
+   * 無障礙名稱「名稱，臺中市・北屯區，…」；有定位時地區後面多一段距離「臺中市・北屯區・1.2 公里，…」
+   */
   venueCards(): Locator {
-    return this.page.getByRole('button', { name: /^.+，臺中市・\S+，/ });
+    return this.page.getByRole('button', { name: /^.+，臺中市・[^，]+，/ });
+  }
+
+  /** 目前渲染出來的卡片的無障礙名稱，依畫面順序 */
+  async venueCardLabels(): Promise<string[]> {
+    return this.venueCards().evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
   }
 
   /**

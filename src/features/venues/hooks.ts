@@ -7,7 +7,7 @@
  *   不持久化：'venue-search'（搜尋字）、'nearby'／有座標的 'find-venues'（位置）、'bbox'、
  *            'district-counts'、'recent-fees'、'venue-statuses'（收藏的狀態：每次開 App 重查，離線就不標）
  */
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { infiniteQueryOptions, keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo } from 'react';
 
 import { FIND_PAGE_SIZE, normalizeFindFilters, type NormalizedFindFilters } from '@/lib/findVenues';
@@ -131,15 +131,15 @@ export function useRecentFeePlans(limit = 5) {
 }
 
 /**
- * 找攤位（find_venues），每頁 20 筆，捲到底再載下一頁。
- * - 篩選條件先正規化（排序、去重、座標 3 位小數），相同條件共用快取
- * - 換條件時取消舊請求；清單與地圖共用同一份結果
+ * 找攤位的查詢選項（useFindVenues 用；拆出來讓 Jest 直接用 InfiniteQueryObserver 驗證，
+ * src/features/venues/__tests__/findQuery.test.ts）。
+ * - queryFn 一定要把 signal 交給 repository：換條件時 TanStack 取消舊查詢（舊查詢沒人看了），
+ *   signal 沒傳下去的話舊請求照樣跑完，同時會有好幾個找攤位請求在排隊（APP_SPEC §4.5「同一時間只有 1 個請求」）
  * - 有座標的查詢不持久化（避免把使用者位置寫進手機快取）；其他條件持久化 7 天
  */
-export function useFindVenues(filters: FindVenuesFilters) {
-  const normalized = useMemo(() => normalizeFindFilters(filters), [filters]);
+export function findVenuesQueryOptions(normalized: NormalizedFindFilters) {
   const persist = normalized.near === null;
-  const query = useInfiniteQuery({
+  return infiniteQueryOptions({
     queryKey: venueKeys.find(normalized),
     queryFn: ({ pageParam, signal }) =>
       getVenueRepository().findVenues(normalized, { limit: FIND_PAGE_SIZE, offset: pageParam }, { signal }),
@@ -149,6 +149,16 @@ export function useFindVenues(filters: FindVenuesFilters) {
     placeholderData: keepPreviousData,
     ...(persist ? persistedQueryOptions : {}),
   });
+}
+
+/**
+ * 找攤位（find_venues），每頁 20 筆，捲到底再載下一頁。
+ * - 篩選條件先正規化（排序、去重、座標 3 位小數），相同條件共用快取
+ * - 換條件時取消舊請求；清單與地圖共用同一份結果
+ */
+export function useFindVenues(filters: FindVenuesFilters) {
+  const normalized = useMemo(() => normalizeFindFilters(filters), [filters]);
+  const query = useInfiniteQuery(findVenuesQueryOptions(normalized));
   const venues = useMemo(() => query.data?.pages.flat() ?? [], [query.data]);
   return { ...query, venues, filters: normalized };
 }
