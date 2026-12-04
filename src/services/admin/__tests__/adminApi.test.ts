@@ -15,6 +15,7 @@ import {
   isAlreadyUploadedError,
 } from '@/lib/adminImport';
 import { CreatedVenueFormatError, type CreateVenueRequest } from '@/lib/adminVenue';
+import { UpdatedVenueAboutFormatError, type UpdateVenueAboutRequest } from '@/lib/adminVenueAbout';
 import {
   UpdatedVenueFormatError,
   VenueStatusFormatError,
@@ -60,6 +61,7 @@ import {
   setVenueStatus,
   startImport,
   updateVenue,
+  updateVenueAbout,
   updateVenueLocation,
 } from '@/services/admin/adminApi';
 
@@ -1101,6 +1103,84 @@ describe('fixVenueTypo（只改錯字）', () => {
   it('回傳格式不對 → UpdatedVenueFormatError', async () => {
     mockFake.res = { data: { ...UPDATED_VENUE, verified_at: '' }, error: null, status: 200 };
     expect(await caught(fixVenueTypo(FIX_TYPO))).toBeInstanceOf(UpdatedVenueFormatError);
+  });
+});
+
+const ABOUT: UpdateVenueAboutRequest = {
+  venueId: UPDATE_VENUE.venueId,
+  version: 6,
+  aliases: ['逢甲商圈', '逢甲觀光夜市'],
+  description: '新的簡介',
+};
+
+const UPDATED_ABOUT = {
+  id: UPDATE_VENUE.venueId,
+  short_id: 'V7K2Q9',
+  version: 7,
+  name: '臺中第五市場',
+  aliases: ['逢甲商圈', '逢甲觀光夜市'],
+  description: '新的簡介',
+  status: 'published',
+  source_id: '8a6e0f6c-0000-4000-8000-000000000002',
+  verification_level: 'official_confirmed',
+  verified_at: '2026-06-01T04:00:00+00:00',
+};
+
+describe('updateVenueAbout（別名與簡介）', () => {
+  it('送出場地 id、打開時的版本號、別名清單與簡介；不送確認方式；不帶取消訊號', async () => {
+    mockFake.res = { data: UPDATED_ABOUT, error: null, status: 200 };
+    const r = await updateVenueAbout(ABOUT);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_update_venue_about',
+        args: { p_venue_id: ABOUT.venueId, p_version: 6, p_aliases: ['逢甲商圈', '逢甲觀光夜市'], p_description: '新的簡介' },
+        signal: false,
+      },
+    ]);
+    expect(r).toMatchObject({ version: 7, aliases: ['逢甲商圈', '逢甲觀光夜市'], verifiedAt: '2026-06-01T04:00:00+00:00' });
+  });
+
+  it('清空：別名送空的清單、簡介明確送 null（伺服器把少送的參數當錯誤，不會把別名清光）', async () => {
+    mockFake.res = { data: { ...UPDATED_ABOUT, aliases: [], description: null }, error: null, status: 200 };
+    await updateVenueAbout({ ...ABOUT, aliases: [], description: null });
+    const args = mockFake.calls[0]?.args as Record<string, unknown>;
+    expect(args.p_aliases).toEqual([]);
+    expect(Object.prototype.hasOwnProperty.call(args, 'p_description')).toBe(true);
+    expect(args.p_description).toBeNull();
+  });
+
+  it('伺服器的中文說明原樣顯示（上限、沒有要改的地方、被改過了、找不到）', async () => {
+    for (const [code, status, message] of [
+      ['PT400', 400, '別名最多 20 個'],
+      ['PT400', 400, '別名不能有逗號、頓號、分號或換行（一個別名一行）'],
+      ['PT400', 400, '內容和原本一樣，沒有要改的地方'],
+      ['PT409', 409, '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改'],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(updateVenueAbout(ABOUT)), 'update_venue').message).toBe(message);
+    }
+  });
+
+  it('雲端資料庫還沒部署（PGRST202）→ 說要部署；網路錯誤 → 同修改基本資料的說明；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(updateVenueAbout(ABOUT)), 'update_venue').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(updateVenueAbout(ABOUT)), 'update_venue').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkUpdateVenue,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(updateVenueAbout(ABOUT)), 'update_venue')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+  });
+
+  it('回傳格式不對 → UpdatedVenueAboutFormatError', async () => {
+    mockFake.res = { data: { ...UPDATED_ABOUT, aliases: null }, error: null, status: 200 };
+    expect(await caught(updateVenueAbout(ABOUT))).toBeInstanceOf(UpdatedVenueAboutFormatError);
   });
 });
 

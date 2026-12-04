@@ -1,6 +1,7 @@
 /**
  * 管理模式「場地管理頁」（路由 /manage/[id]；只在 iOS／Android，網頁版 VenueManageScreen.tsx 導回首頁，ADR-0003）。
- * 一個場地的「修改基本資料」、位置（「改位置」、位置在區界外時的「位置沒錯」）、資料完整度（營業時段／攤位費／招商）
+ * 一個場地的「修改基本資料」、「修改別名與簡介」、位置（「改位置」、位置在區界外時的「位置沒錯」）、
+ * 資料完整度（營業時段／攤位費／招商）
  * 與「確認資料仍正確」、營業時段、攤位費與招商清單、
  * 「新增營業時段」「新增攤位費」「新增招商資訊」、每個時段的「修改／結束這個時段」、每個方案的「修改這個方案」、
  * 每筆招商的「更新這筆」，以及發佈／改回草稿與「下架」（暫停營業、已歇業、恢復營業、刪除建錯的場地）的入口。
@@ -109,6 +110,7 @@ function VenueManageContent() {
         venue={v}
         now={now}
         onEditVenue={() => router.push({ pathname: '/manage/[id]/edit-venue', params: { id: v.id } })}
+        onEditAbout={() => router.push({ pathname: '/manage/[id]/about', params: { id: v.id } })}
         onEditLocation={() => router.push({ pathname: '/manage/[id]/location', params: { id: v.id } })}
         location={{
           busy: accept.isPending,

@@ -4,6 +4,7 @@
  * 新增攤位費（admin_add_fee_plan）、修改攤位費（admin_replace_fee_plan）、
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
  * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
+ * 別名與簡介（admin_update_venue_about）、
  * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
  * 刪除建錯的場地（admin_delete_venue）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
  * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
@@ -15,7 +16,8 @@
  * - 錯誤一律轉成 AdminApiError（HTTP 狀態＋錯誤碼；只有我們自己的 PT4xx 保留中文訊息），
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
- * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、發佈／改回草稿、
+ * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、別名與簡介、
+ *   發佈／改回草稿、
  *   下架（含刪除）、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）。
  *   CSV 匯出只讀資料，每一頁的重試由 src/lib/adminExport.ts 的 runExport 負責（這裡不重試，免得重試疊重試）
@@ -65,6 +67,11 @@ import {
   type SetOperatingStatusRequest,
 } from '@/lib/adminTakedown';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
+import {
+  parseUpdatedVenueAbout,
+  type UpdateVenueAboutRequest,
+  type UpdatedVenueAbout,
+} from '@/lib/adminVenueAbout';
 import {
   parseFixedVenueTypo,
   parseUpdatedVenue,
@@ -369,6 +376,25 @@ export async function fixVenueTypo(req: FixVenueTypoRequest): Promise<UpdatedVen
     return unwrapRpc('改正場地錯字', res);
   });
   return parseFixedVenueTypo(data);
+}
+
+/**
+ * 別名與簡介（不算重新確認）：別名清單與簡介整份送（沒有別名送空陣列、沒有簡介送 null；兩個參數一定送，
+ * 伺服器把少送的別名當錯誤，不會清光），不送確認方式——來源、可信度、確認時間維持原本的（APP_SPEC §5.3）。
+ * 帶打開表單時讀到的場地版本號：被改過（或斷線前其實已經改好）→ PT409。
+ */
+export async function updateVenueAbout(req: UpdateVenueAboutRequest): Promise<UpdatedVenueAbout> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_update_venue_about', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_aliases: req.aliases,
+      p_description: req.description,
+    })) as RpcResponse;
+    return unwrapRpc('修改別名與簡介', res);
+  });
+  return parseUpdatedVenueAbout(data);
 }
 
 /**

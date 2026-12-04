@@ -25,15 +25,15 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 3412 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 3492 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 154 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
-| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 39 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
-| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2155 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 40 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2197 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 525 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 532 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -194,6 +194,8 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 2026-12-04 調嚴（示意資料版（iPhone 實機驗收用）：正式資料庫目前 0 個場地，iPhone 上的正式版（Expo Go `preview` 分支）沒辦法實機驗收地圖、場地頁、收藏、找攤位等公開畫面。App Preview 手動執行新增「資料」選項：選「示意資料」時不帶 Supabase 公開值、推到另一個分支 `preview-demo`（版本說明開頭【示意資料】），不蓋掉正式版；`scripts/app/eas-update.sh` 在 `preview-demo` 帶到正式資料的網址或金鑰時停止、不認得的分支也停止。Expo Go 裡兩版共用本機儲存空間，所以原生本機資料庫依資料模式分檔（`kvDatabaseName`：正式版維持 `vendorlife-kv.db`，示意資料版 `vendorlife-kv-demo.db`），避免示意場地的收藏與快取跑進正式版；兩個公開值與 `isSupabaseConfigured` 移到不 import 任何東西的 `src/services/supabase/config.ts`，避免日後循環 import 讓正式版悄悄開到示意資料的檔；不改資料庫）：Jest 3393 個測試（107 個檔案，全部通過、0 跳過；`kv.test.ts` 新增 4 個：正式版檔名不變、示意資料版檔名不同且合法、`kv.ts` 兩處都用 `KV_DATABASE_NAME` 且只從 config 拿資料模式、`config.ts` 沒有 import 且 `client.ts` 不再直接讀環境變數；既有測試一個都沒改）、ESLint 檢查 524 個檔案（多 1 個：`config.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 154 個案例（不變）；SQL 測試檔 39 個、`assert` 2155 行（不變）。離線自我測試 `eas-update.test.sh` 進 CI（假的 npx 與 curl，不連網、不需要 EXPO_TOKEN；第一版 24 項、刻意改壞 6 種——閘門拿掉、只檢查網址、示意資料版推到 `preview`、版本說明不加標示、不認得的分支照推、摘要不寫分支——全部抓到。推上去後 CI 失敗：測試直接在 repo 跑，腳本拿當下的 commit 標題當版本說明，這次標題含「示意資料版」，正式版「摘要不出現示意資料版」那項誤判。改成在暫存 git 倉庫用固定標題（故意含「示意資料版」）跑、改比對示意資料版專屬的說明句、版本說明比對整句，25 項；刻意改壞再加 2 種——正式版也加【示意資料】、示意資料版的說明句也印在正式版——共 8 種全部抓到）；iOS 打包實測：正式資料版的 bundle 含網址與公開金鑰、示意資料版兩者都沒有。e2e 示意資料橫幅、關於、收藏 38 項通過。web JS 合計 3,727,261 bytes（比「無障礙：大字體不截斷」那次多 724 bytes：資料模式常數與檔名函式），`web.jsBytes.max` 不調整。
 
 2026-12-04 調嚴（iPhone 實機驗收清單：把散在 APP_SPEC、ROADMAP、DESIGN §8、HIG_AUDIT、DESIGN_QA、ADR-0013／0014 的 iPhone 實機待驗項目，照操作順序整理成 `docs/IPHONE_ACCEPTANCE.md`（A 示意資料版 16 節、B 正式版 5 項、C 管理模式 19 項，每項「怎麼做 → 應該看到」）。新增 `src/constants/__tests__/iphoneAcceptance.test.ts`：清單裡每個引號內的字都要在程式的字串或 JSX 文字裡找得到（用 TypeScript 語法樹抽字，註解不算）、或由產生它的函式算得出來、或寫明不是 App 的字；另外核對示意場地的事實（行動列、電話分機、休市日期、暫停／歇業、按檔收費）、CSV 欄數與範本、編號連號、其他文件引用的編號都存在。寫測試時抓到清單 6 處跟 App 不一致並修正：找攤位拒絕定位後的提示（實際是「未開啟定位，已隱藏距離篩選」）、距離選項的寫法（實際「5 公里內」）、不知道有沒有電水的寫法（實際分成「電：未提供資料」「水：未提供資料」）、明年的休市日期會帶年份、場地 CSV 經緯度必填（照原清單匯入會失敗）、匯出的場地檔是 19 欄；另外補上漏列的首頁「附近」。不改 App、不改資料庫）：Jest 3412 個測試（108 個檔案，全部通過、0 跳過；新增 19 個，既有測試一個都沒改）、ESLint 檢查 525 個檔案（多 1 個：新測試檔）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 154 個案例（不變）；SQL 測試檔 39 個、`assert` 2155 行（不變）。web JS 合計 3,727,261 bytes（不變：只加測試與文件），`web.jsBytes.max` 不調整。
+
+2026-12-04 調嚴（別名與簡介：APP_SPEC §4.10「修改基本資料」原本的已知限制「別名、簡介不能在 App 裡改，請 Claude 處理」——在 App 新增的場地完全沒有地方填別名，攤販搜舊名、俗稱找不到。資料庫 `20261204000007` 新增 `admin_update_venue_about`（整份換掉別名與簡介、不算重新確認），App 新增場地管理頁的「別名與簡介」卡片與表單）：SQL 測試檔 40 個（新增 `79_admin_venue_about.sql`，加入必要 SQL 測試清單）、SQL `assert` 2197 行（79 的 42 行；46 的稽核情境多一步，既有斷言一行都沒改）；突變測試故意改壞 32 處（權限、每一項檢查與先後、每個分隔符號、整理規則、版本號、確認時間、來源、SECURITY DEFINER、grant），32／32 被 79 抓到。Jest 3492 個測試（新增 80 個：`adminVenueAbout` 74、`adminApi` 5、`webAdminGuard` 自動多檢查新畫面的網頁版只導回首頁 1；iPhone 驗收清單多一項 C16，清單測試的引號對照多 3 筆、測試數不變），全部通過、0 跳過；ESLint 檢查 532 個檔案（多 7 個：純函式、測試、三個元件與畫面、路由）、0 錯誤、0 警告；tsc 0 錯誤；壓制註解 1 處（不變）；對比度 154 個案例（不變）。web JS 合計 3,727,878 bytes（多 617 bytes：網頁版只有導回首頁的路由，管理畫面不打包進網頁），`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

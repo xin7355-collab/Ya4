@@ -22,6 +22,7 @@ import { DISTANCE_OPTIONS_KM, dayLabel } from '@/features/find/filters';
 import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
 import { EXPORT_HEADERS, EXPORT_KINDS } from '@/lib/adminExport';
 import { importOutcomeSummary, type ImportOutcome } from '@/lib/adminImport';
+import { aliasPreview } from '@/lib/adminVenueAbout';
 import { updatedVenueTrustLine } from '@/lib/adminVenueEdit';
 import { factBadge } from '@/lib/adminVenueList';
 import { formatMoveDistance } from '@/lib/adminVenueLocation';
@@ -223,7 +224,9 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '選擇營業時段的 CSV 檔': { template: '選擇{}的 CSV 檔', value: IMPORT_KINDS.venue_sessions.label },
   '新增 1 個時段': { fn: () => importOutcomeSummary(outcome({ entityType: 'venue_sessions', added: 1 })) },
   '新增 1 個方案': { fn: () => importOutcomeSummary(outcome({ entityType: 'stall_fee_plans', added: 1 })) },
-  // C17：只改錯字的成功畫面（前一天確認過）
+  // C16：別名欄下方的預覽（頓號自動拆開）
+  '會存成 2 個別名：驗收別名甲、驗收別名乙': { fn: () => aliasPreview('驗收別名甲、驗收別名乙') },
+  // C18：只改錯字的成功畫面（前一天確認過）
   '不算重新確認…（1 天前確認）': {
     fn: () =>
       updatedVenueTrustLine(
@@ -264,6 +267,8 @@ const NOT_APP_TEXT: Readonly<Record<string, { what: string; file?: string }>> = 
   '每週六': { what: '驗收時填的營業日（下面「CSV」確認可以匯入）' },
   '每月第二個週六': { what: '驗收時故意填錯的營業日（下面「CSV」確認會被擋下）' },
   '驗收測試': { what: '驗收時自己寫的刪除原因' },
+  '驗收別名甲、驗收別名乙': { what: '驗收時自己打的別名（用頓號隔開，看會不會自動拆成兩個）' },
+  '驗收別名乙': { what: '驗收時用來搜尋的別名' },
 };
 
 function quoteProblems(q: string): string[] {

@@ -148,9 +148,10 @@ export function parseQuotaInput(raw: string): QuotaParse {
 }
 
 // 換行：iOS 貼上的文字可能帶 \r\n、Unicode 行分隔字元（從網頁複製）；伺服器把這些當「一項裡有換行」擋下
-const LINE_BREAK_RE = /\r\n|[\n\r\u2028\u2029]/;
+// （別名與簡介 adminVenueAbout.ts 也用這兩個：同一套「哪些算換行、哪些換成空白」）
+export const LINE_BREAK_RE = /\r\n|[\n\r\u2028\u2029]/;
 /** 一行裡的其他控制字元（從 PDF、Word 複製常帶 tab）換成空白；伺服器不收控制字元（逐字檢查，不用正規表示式比對控制字元） */
-function controlsToSpace(s: string): string {
+export function controlsToSpace(s: string): string {
   let out = '';
   for (const ch of s) {
     const c = ch.codePointAt(0) ?? 0;

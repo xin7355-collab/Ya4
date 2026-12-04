@@ -1,5 +1,6 @@
 /**
- * 場地管理頁的內容：基本資料（可「修改基本資料」）、位置（「改位置」；在區界外時「位置沒錯」，VenueLocationCard）、
+ * 場地管理頁的內容：基本資料（可「修改基本資料」）、別名與簡介（可「修改別名與簡介」）、
+ * 位置（「改位置」；在區界外時「位置沒錯」，VenueLocationCard）、
  * 上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
  * 還沒開始的時段可「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
  * 每筆可「更新這筆」）、公開狀態（發佈／改回草稿與「下架」入口，VenueStatusCard）。
@@ -51,6 +52,8 @@ interface Props {
   now: Date;
   /** 「修改基本資料」（名稱、類型、合法性、地址、管理單位、電話、網址） */
   onEditVenue: () => void;
+  /** 「修改別名與簡介」（搜尋用的其他名稱、場地頁的說明；不算重新確認） */
+  onEditAbout: () => void;
   /** 「改位置」畫面 */
   onEditLocation: () => void;
   /** 「位置沒錯」（位置在區界外時）的狀態與動作，由畫面管理 */
@@ -75,6 +78,7 @@ export function VenueManageView({
   venue,
   now,
   onEditVenue,
+  onEditAbout,
   onEditLocation,
   location,
   onAddSession,
@@ -144,6 +148,26 @@ export function VenueManageView({
         accessibilityHint="改名稱、類型、合法性、地址、管理單位、電話或網址"
         onPress={onEditVenue}
       />
+
+      <Card>
+        <View style={styles.box}>
+          <SectionHeader title="別名與簡介" subtitle="改這裡不算重新確認" />
+          {/* 別名、簡介是使用者輸入的內容：只當文字顯示 */}
+          <AppText variant="body" color={venue.aliases.length > 0 ? 'text' : 'textSecondary'}>
+            {venue.aliases.length > 0 ? `別名：${venue.aliases.join('、')}` : '還沒有別名：攤販要打場地名稱才搜尋得到。'}
+          </AppText>
+          <AppText variant="body" color={venue.description ? 'text' : 'textSecondary'} numberOfLines={3}>
+            {venue.description ?? '還沒有簡介。'}
+          </AppText>
+          <Button
+            label="修改別名與簡介"
+            icon={Pencil}
+            variant="outline"
+            accessibilityHint="別名是攤販搜尋用的其他名稱，簡介顯示在場地頁標題下方"
+            onPress={onEditAbout}
+          />
+        </View>
+      </Card>
 
       <VenueLocationCard venue={venue} accept={location} onEditLocation={onEditLocation} />
 

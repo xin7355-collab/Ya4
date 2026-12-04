@@ -1,13 +1,13 @@
 /**
  * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增與修改營業時段、
- * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、發佈／改回草稿、
+ * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、別名與簡介、發佈／改回草稿、
  * 下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）、改位置（含「位置沒錯」）。
  * 只給 iOS／Android 的管理畫面使用。
  *
  * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機，草稿也不會留在手機上），登出時連同登入狀態
  *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
  * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
- * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料、位置）、更新招商、「仍正確」、發佈／改回草稿
+ * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料、別名與簡介、位置）、更新招商、「仍正確」、發佈／改回草稿
  *   與下架：不重試（不是冪等操作）；
  *   成功後重新整理管理模式的資料（首頁統計、清單、
  *   待更新清單、管理頁）
@@ -28,6 +28,7 @@ import { STAFF_QUERY_KEY } from '@/features/account/useStaff';
 import { mergeStaleFactsPages, nextStaleFactsOffset, type StaleFilter } from '@/lib/adminStaleFacts';
 import type { DeleteVenueRequest, SetOperatingStatusRequest } from '@/lib/adminTakedown';
 import type { CreateVenueRequest } from '@/lib/adminVenue';
+import type { UpdateVenueAboutRequest } from '@/lib/adminVenueAbout';
 import type { FixVenueTypoRequest, SetVenueStatusRequest, UpdateVenueRequest } from '@/lib/adminVenueEdit';
 import type { AcceptVenueLocationRequest, UpdateVenueLocationRequest } from '@/lib/adminVenueLocation';
 import {
@@ -60,6 +61,7 @@ import {
   setVenueOperatingStatus,
   setVenueStatus,
   updateVenue,
+  updateVenueAbout,
   updateVenueLocation,
 } from '@/services/admin/adminApi';
 import { getVenueRepository } from '@/services/repositories';
@@ -267,6 +269,19 @@ export function useFixVenueTypo() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: FixVenueTypoRequest) => fixVenueTypo(req),
+    retry: false,
+    onSuccess: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 別名與簡介（不算重新確認）。不自動重試（理由同上：斷線時可能其實已經改好，重送會被版本號擋下；
+ * 錯誤訊息與修改基本資料相同，adminErrorInfo 'update_venue'，兩個畫面的送出按鈕都是「儲存修改」）。
+ */
+export function useUpdateVenueAbout() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: UpdateVenueAboutRequest) => updateVenueAbout(req),
     retry: false,
     onSuccess: () => invalidateAfterWrite(queryClient),
   });
