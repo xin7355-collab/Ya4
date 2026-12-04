@@ -362,10 +362,12 @@ begin
 
   -- 連按兩次（舊版本號）、同樣內容再送一次（新版本號）
   perform vltest.expect_typo_error(m, 1, v_res - array['id', 'short_id', 'version', 'venue_kind', 'legal_basis', 'website_url',
-    'social_url', 'status', 'district_code', 'district_name', 'source_id', 'verification_level', 'verified_at'],
+    'social_url', 'contact_phone', 'status', 'district_code', 'district_name', 'source_id', 'verification_level',
+    'verified_at'],
     'PT409', '這個場地在你打開之後被改過了%', '連按兩次');
   perform vltest.expect_typo_error(m, 2, v_res - array['id', 'short_id', 'version', 'venue_kind', 'legal_basis', 'website_url',
-    'social_url', 'status', 'district_code', 'district_name', 'source_id', 'verification_level', 'verified_at'],
+    'social_url', 'contact_phone', 'status', 'district_code', 'district_name', 'source_id', 'verification_level',
+    'verified_at'],
     'PT400', '內容和原本一樣%', '改好之後內容一樣');
 
   -- 別區有同名的場地可以

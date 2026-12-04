@@ -391,8 +391,8 @@ begin
     jsonb_build_object('row_no', 13, 'raw', jsonb_build_object('name', '別名不是文字', 'aliases', jsonb_build_array('甲', 1), 'lng', 120.7, 'lat', 24.14)),
     -- 14：簡介 1001 字
     jsonb_build_object('row_no', 14, 'raw', jsonb_build_object('name', '簡介太長', 'description', repeat('簡', 1001), 'lng', 120.7, 'lat', 24.14)),
-    -- 15：電話 31 字
-    jsonb_build_object('row_no', 15, 'raw', jsonb_build_object('name', '電話太長', 'contact_phone', repeat('1', 31), 'lng', 120.7, 'lat', 24.14)),
+    -- 15：電話 101 字（20261204000003 起電話照 private.parse_contact_phone 檢查，原始輸入上限 100 字）
+    jsonb_build_object('row_no', 15, 'raw', jsonb_build_object('name', '電話太長', 'contact_phone', repeat('1', 101), 'lng', 120.7, 'lat', 24.14)),
     -- 16：西屯區的同名場地（別區同名可以）；別名陣列去空白、去空的；空的地址不寫
     jsonb_build_object('row_no', 16, 'raw', jsonb_build_object('name', '匯入同名測試市場', 'address', E'　',
       'aliases', jsonb_build_array(' 西屯同名 ', '', '西屯同名'), 'lng', 120.6267, 'lat', 24.18305)),
@@ -439,7 +439,9 @@ begin
   assert vltest.import_row(v_b, 12) ->> 'error' = '每個別名不能超過 100 字', '別名長度：' || (vltest.import_row(v_b, 12) ->> 'error');
   assert vltest.import_row(v_b, 13) ->> 'error' = '別名要是文字', '別名陣列：' || (vltest.import_row(v_b, 13) ->> 'error');
   assert vltest.import_row(v_b, 14) ->> 'error' = '簡介不能超過 1000 字', '簡介：' || (vltest.import_row(v_b, 14) ->> 'error');
-  assert vltest.import_row(v_b, 15) ->> 'error' = '電話不能超過 30 字', '電話：' || (vltest.import_row(v_b, 15) ->> 'error');
+  -- 這裡是管理員身分（authenticated），不能呼叫 private 函式：訊息照抄 private.contact_phone_message('too_long')
+  assert vltest.import_row(v_b, 15) ->> 'error' = '電話太長了：只填一支電話的號碼，分機寫在後面（例：04-2222-3333 轉 123）。',
+    '電話：' || (vltest.import_row(v_b, 15) ->> 'error');
   assert vltest.import_row(v_b, 17) ->> 'error' like '缺少場地名稱%', '名稱只有空白：' || (vltest.import_row(v_b, 17) ->> 'error');
   assert vltest.import_row(v_b, 18) ->> 'error' = '別名要是文字', '別名物件：' || (vltest.import_row(v_b, 18) ->> 'error');
   -- 16：別區同名可以；空的地址不寫

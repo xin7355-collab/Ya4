@@ -341,9 +341,10 @@ begin
   select r into v_a from pg_catalog.jsonb_array_elements(v_rows) as r where r ->> 'short_id' = vltest.sid('a');
   select r into v_b from pg_catalog.jsonb_array_elements(v_rows) as r where r ->> 'short_id' = vltest.sid('b');
   select r into v_c from pg_catalog.jsonb_array_elements(v_rows) as r where r ->> 'short_id' = vltest.sid('c');
-  assert vltest.keys_of(v_a) = array['address', 'aliases', 'county_name', 'district_name', 'lat', 'legal_basis', 'lng',
-                                     'manager_org', 'name', 'short_id', 'social_url', 'source_title', 'source_url',
-                                     'status', 'venue_kind', 'verification_level', 'verified_on', 'website_url'],
+  assert vltest.keys_of(v_a) = array['address', 'aliases', 'contact_phone', 'county_name', 'district_name', 'lat',
+                                     'legal_basis', 'lng', 'manager_org', 'name', 'short_id', 'social_url',
+                                     'source_title', 'source_url', 'status', 'venue_kind', 'verification_level',
+                                     'verified_on', 'website_url'],
     '場地只有約定的欄位（沒有 id、created_by、deleted_reason、內部備註）：' || vltest.keys_of(v_a)::text;
   assert v_a ->> 'name' = '匯出測試甲市場', '甲：名稱';
   assert v_a ->> 'venue_kind' = 'public_market' and v_a ->> 'legal_basis' = 'public_market', '甲：類型、合法性';

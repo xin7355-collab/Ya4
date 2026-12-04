@@ -141,8 +141,8 @@ begin
        $s$select id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code,
                  district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status,
                  verification_level, verified_at, freshness, aliases, description, manager_org, website_url, social_url,
-                 source_id, source_title, source_kind, source_url, source_license, source_attribution, version,
-                 needs_review
+                 contact_phone, source_id, source_title, source_kind, source_url, source_license, source_attribution,
+                 version, needs_review
             from public.v_venue_cards where status = 'published'$s$),
       ('v_venue_cards county_code / district_code',
        $s$select county_code, district_code from public.v_venue_cards where status = 'published' and county_code = '66000'$s$),
