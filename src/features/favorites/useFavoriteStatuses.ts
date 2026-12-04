@@ -2,7 +2,8 @@
  * 收藏清單的最新營業狀態（APP_SPEC §4.7：已歇業、已下架的卡片變灰並標示；暫停營業標示但不變灰）。
  *
  * - 依收藏 id 批次讀 v_venue_cards（repository.venueStatuses：每批 50 個、一批一批送、經請求佇列）。
- *   收藏、取消收藏本身仍然不發任何請求（APP_SPEC §4.7 驗收）；只有收藏分頁顯示清單時才查。
+ *   收藏、取消收藏本身仍然不發任何請求（APP_SPEC §4.7 驗收）；只有收藏分頁在畫面上時才查（useIsFocused）。
+ *   以前沒看焦點：收藏分頁打開過就一直掛在背景，在場地頁按收藏時它跟著重畫、馬上查一次（e2e favorites.spec.ts 抓到）。
  * - 只有新增了還沒查過的收藏才重查（venueStatusQueryIds）：移除收藏不重查——每移除一個就多一次請求，
  *   離線時剛查到的標示還會跟著消失。
  * - 不持久化（'venue-statuses' 不在白名單）：每次開 App 重查；查不到就不標，不會把「沒查到」說成已下架。
@@ -10,6 +11,7 @@
  *   不自動重試（斷線時自動重試只會一直失敗）。
  */
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
+import { useIsFocused } from 'expo-router';
 import { useState } from 'react';
 
 import { venueKeys } from '@/features/venues/hooks';
@@ -20,6 +22,8 @@ import { getVenueRepository } from '@/services/repositories';
 const STATUS_STALE_MS = 5 * 60 * 1000;
 
 export function useFavoriteStatuses(ids: readonly string[]) {
+  // 收藏分頁不在畫面上（切到別的分頁、或場地頁蓋在上面）就不查；回到收藏分頁時，新加的或過期的才查
+  const focused = useIsFocused();
   const [queryIds, setQueryIds] = useState<readonly string[]>(() => venueStatusQueryIds(ids, null));
   const next = venueStatusQueryIds(ids, queryIds);
   // 依 props 調整 state（React 文件「Storing information from previous renders」）：只有不同時才 set，
@@ -29,7 +33,7 @@ export function useFavoriteStatuses(ids: readonly string[]) {
   const query = useQuery({
     queryKey: venueKeys.statuses(next),
     queryFn: ({ signal }) => getVenueRepository().venueStatuses(next, { signal }),
-    enabled: next.length > 0,
+    enabled: focused && next.length > 0,
     // 新增收藏換了 key：重查期間先沿用上一次的標示，不讓整排標示閃掉
     placeholderData: keepPreviousData,
     staleTime: (q) => (q.state.data && q.state.data.failed > 0 ? 0 : STATUS_STALE_MS),

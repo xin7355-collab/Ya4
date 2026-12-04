@@ -23,7 +23,7 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FavoritesNoticeText } from '@/components/venue/FavoritesNoticeText';
 import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
-import { FAVORITES_MESSAGES } from '@/constants/favorites';
+import { FAVORITES_EMPTY_MESSAGE, FAVORITES_MESSAGES, FAVORITES_STORAGE_NOTE } from '@/constants/favorites';
 import { MIN_TOUCH, Spacing } from '@/constants/theme';
 import { favoritesScreenView } from '@/features/favorites/presentation';
 import { useFavoritesNotice } from '@/features/favorites/useFavoritesNotice';
@@ -57,7 +57,7 @@ export default function FavoritesScreen() {
         收藏
       </AppText>
       <AppText variant="caption" color="textSecondary">
-        收藏只存在這支手機上；登入功能推出後可同步。
+        {FAVORITES_STORAGE_NOTE}
       </AppText>
       {flash ? (
         <View style={styles.flash}>
@@ -77,8 +77,8 @@ export default function FavoritesScreen() {
         <EmptyState
           icon={Bookmark}
           title="還沒有收藏"
-          message="在場地頁按「收藏」，之後就能從這裡快速打開。"
-          action={<Button label="去地圖找場地" variant="outline" onPress={() => router.push('/')} />}
+          message={FAVORITES_EMPTY_MESSAGE}
+          action={<Button label="去找攤位" variant="outline" onPress={() => router.push('/explore')} />}
         />
       ) : (
         <View>

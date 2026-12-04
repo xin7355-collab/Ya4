@@ -9,7 +9,9 @@ import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals
 import { FAVORITES_LIMIT, FAVORITES_MESSAGES } from '@/constants/favorites';
 import {
   FAVORITES_FLASH_MS,
+  FAVORITE_BOUNCE,
   favoriteButtonView,
+  favoritePressFeedback,
   favoritesLoadMessage,
   favoritesScreenView,
   flashFor,
@@ -84,6 +86,25 @@ describe('favoriteButtonView：收藏按鈕', () => {
       accessibilityLabel: '取消收藏',
       text: '已收藏',
     });
+  });
+});
+
+describe('favoritePressFeedback：按了收藏鈕之後的回饋（DESIGN §7 第 4 項）', () => {
+  it('加入收藏：彈跳＋success 觸覺', () => {
+    expect(favoritePressFeedback(true, false)).toEqual({ bounce: true, haptic: 'success' });
+  });
+
+  it('加入收藏＋減少動態效果：不彈跳，觸覺照常（只換實心圖示＋觸覺）', () => {
+    expect(favoritePressFeedback(true, true)).toEqual({ bounce: false, haptic: 'success' });
+  });
+
+  it('取消收藏（或沒加進去，例如已達上限）：減少動態效果開或關都不彈跳，輕觸覺', () => {
+    expect(favoritePressFeedback(false, false)).toEqual({ bounce: false, haptic: 'light' });
+    expect(favoritePressFeedback(false, true)).toEqual({ bounce: false, haptic: 'light' });
+  });
+
+  it('彈跳的數字照 DESIGN §7：放大到 1.25 倍、放大 120ms、彈回 damping 12／stiffness 220', () => {
+    expect(FAVORITE_BOUNCE).toEqual({ peakScale: 1.25, upMs: 120, damping: 12, stiffness: 220 });
   });
 });
 

@@ -17,3 +17,12 @@ export const FAVORITES_MESSAGES = {
 } as const;
 
 export type FavoritesNoticeKind = keyof typeof FAVORITES_MESSAGES;
+
+/**
+ * 收藏分頁頂部的說明（APP_SPEC §4.7）：收藏不會上傳，刪除 App 就沒了——先講清楚，免得換手機或重裝後以為被弄丟。
+ * 以前寫「登入功能推出後可同步」：P1 沒有帳號，不先承諾還沒有的功能。
+ */
+export const FAVORITES_STORAGE_NOTE = '收藏只存在這支手機，刪除 App 會一起刪除。';
+
+/** 收藏分頁空狀態的說明（APP_SPEC §4.7、DESIGN §5.9），下面的按鈕是「去找攤位」 */
+export const FAVORITES_EMPTY_MESSAGE = '在場地頁按收藏，資料只存在這支手機。';

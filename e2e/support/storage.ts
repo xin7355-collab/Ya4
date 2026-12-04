@@ -49,6 +49,21 @@ export async function rewriteQueryCache(page: Page, pairs: readonly (readonly [s
   );
 }
 
+/**
+ * 手機上（網頁版：localStorage）存的收藏場地 id，依存放順序；沒有或讀不懂回傳 null。
+ * 用來確定「按了收藏，真的寫進手機了」，不必猜要等幾秒。
+ */
+export async function readFavoriteIds(page: Page): Promise<string[] | null> {
+  return page.evaluate((key) => {
+    try {
+      const list: unknown = JSON.parse(window.localStorage.getItem(key) ?? '[]');
+      return Array.isArray(list) ? list.map((item) => String((item as { id?: unknown }).id)) : null;
+    } catch {
+      return null;
+    }
+  }, WEB_FAVORITES_KEY);
+}
+
 /** 每次載入頁面前把收藏內容弄壞（JSON 解析失敗 → store 的 status 變成 error） */
 export async function corruptFavoritesOnLoad(page: Page) {
   await page.addInitScript((key) => {

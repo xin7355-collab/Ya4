@@ -9,6 +9,7 @@
  * 只 import 型別與常數，不載入 store（store 一載入就會開始讀本機資料庫）。
  */
 import { FAVORITES_MESSAGES, type FavoritesNoticeKind } from '@/constants/favorites';
+import { Motion } from '@/constants/theme';
 import type { FavoritesNotice, FavoritesStatus } from '@/store/favorites';
 
 /** 短暫訊息在畫面上保留的時間（毫秒）。訊息同時會以 alert／live region 念給螢幕閱讀器 */
@@ -35,6 +36,26 @@ export function favoriteButtonView(status: FavoritesStatus, isFavorite: boolean)
     text: isFavorite ? '已收藏' : '收藏',
     statusMessage: favoritesLoadMessage(status),
   };
+}
+
+/** 收藏彈跳（DESIGN §7 第 4 項）：圖示 scale 1→1.25（120ms），再 spring 回 1（damping 12、stiffness 220，總長約 300ms） */
+export const FAVORITE_BOUNCE = { peakScale: 1.25, upMs: Motion.fast, damping: 12, stiffness: 220 } as const;
+
+export interface FavoritePressFeedback {
+  /** 圖示要不要彈跳 */
+  bounce: boolean;
+  /** 觸覺回饋：加入收藏用 success（DESIGN §7）、取消收藏用輕觸 */
+  haptic: 'success' | 'light';
+}
+
+/**
+ * 按了收藏鈕之後的回饋（DESIGN §7 第 4 項）：
+ * - 只有「加入收藏」彈跳：彈跳是「收好了」的確認；取消時也跳一下，看起來反而像又收了一次（以前兩個都跳）。
+ * - 開啟「減少動態效果」時不彈跳，只換實心圖示＋觸覺；觸覺不是唯一的回饋（按鈕的字也從「收藏」變「已收藏」）。
+ * - 沒有加進去（已達上限）時 nowFavorite 是 false：不彈跳，不讓人以為收好了。
+ */
+export function favoritePressFeedback(nowFavorite: boolean, reduceMotion: boolean): FavoritePressFeedback {
+  return { bounce: nowFavorite && !reduceMotion, haptic: nowFavorite ? 'success' : 'light' };
 }
 
 /**

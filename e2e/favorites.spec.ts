@@ -1,10 +1,88 @@
 /**
  * 收藏：存在本機（網頁版 localStorage），重新整理後仍在；移除後也要持久。
  * 失敗情況（ADR-0009、APP_SPEC §4.7）：讀取失敗不可顯示成「還沒有收藏」、要能重試；寫入失敗要顯示規格原文並還原按鈕。
+ * 驗收（APP_SPEC §4.7）：收藏／取消收藏不發任何請求；重開 App、飛航模式下收藏仍在；
+ * 收藏彈跳在「減少動態效果」時停用（DESIGN §7 第 4 項）；網頁版（localStorage）行為相同＝這個檔案的每一個測試。
  */
+import type { Locator, Page } from '@playwright/test';
+
 import { expect, test } from './fixtures';
+import { startAppOfflineOnNextLoad } from './support/appLifecycle';
 import { EAST_MARKET, GONE_VENUE, QINGSHUI_CLOSED, WURI_PAUSED } from './support/demo';
-import { corruptFavoritesOnLoad, failFavoriteWrites, writeFavorites } from './support/storage';
+import { installRequestLog, loggedCalls } from './support/requestLog';
+import {
+  corruptFavoritesOnLoad,
+  failFavoriteWrites,
+  readFavoriteIds,
+  readQueryCache,
+  writeFavorites,
+} from './support/storage';
+
+const tab = (page: Page, name: '找攤位' | '收藏') => page.getByRole('tab', { name, exact: true });
+
+/** 背景網路請求（頁面程式、字型、圖片等靜態檔不算）。示意資料模式下 App 一個都不該送 */
+const NETWORK_TYPES = new Set(['fetch', 'xhr', 'eventsource', 'websocket']);
+
+/** 等瀏覽器再畫幾個畫面：要證明「沒有發生」時，給 App 足夠的時間反應（以畫面數計，不猜幾毫秒） */
+async function waitFrames(page: Page, frames: number) {
+  await page.evaluate(
+    (n) =>
+      new Promise<void>((resolve) => {
+        let left = n;
+        const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick));
+        requestAnimationFrame(tick);
+      }),
+    frames,
+  );
+}
+
+/** 收藏鈕圖示外層（Animated.View，彈跳的縮放加在這一層）目前的倍率 */
+async function iconScale(button: Locator): Promise<number> {
+  return button
+    .locator('svg')
+    .first()
+    .evaluate((svg) => {
+      const t = getComputedStyle(svg.parentElement as HTMLElement).transform;
+      return t === 'none' ? 1 : new DOMMatrixReadOnly(t).a;
+    });
+}
+
+/**
+ * 按收藏鈕，量圖示的縮放：每畫一個畫面讀一次圖示外層的 transform，直到按鈕的無障礙名稱變成 labelAfter 之後，
+ * 再量 afterMs 毫秒、而且至少 20 個畫面（放大 120ms＋彈回約 300ms 都涵蓋；以時間計，不受瀏覽器每秒畫幾張影響）。
+ * 回傳量到的最大／最小倍率與按鈕有沒有真的切換。
+ */
+async function iconScaleWhileToggling(page: Page, button: Locator, labelAfter: string, afterMs = 700) {
+  const icon = await button.locator('svg').first().elementHandle();
+  if (!icon) throw new Error('收藏按鈕裡找不到圖示');
+  const sampling = page.evaluate(
+    ([svg, label, ms]) =>
+      new Promise<{ max: number; min: number; toggled: boolean }>((resolve) => {
+        const wrapper = (svg as Element).parentElement as HTMLElement;
+        const pressable = wrapper.closest('[role="button"]') as HTMLElement;
+        let max = 1;
+        let min = 1;
+        let toggledAt: number | null = null;
+        let framesAfter = 0;
+        const deadline = performance.now() + 10_000;
+        const tick = (now: number) => {
+          const t = getComputedStyle(wrapper).transform;
+          const scale = t === 'none' ? 1 : new DOMMatrixReadOnly(t).a;
+          max = Math.max(max, scale);
+          min = Math.min(min, scale);
+          if (toggledAt === null && pressable.getAttribute('aria-label') === label) toggledAt = now;
+          if (toggledAt !== null) framesAfter += 1;
+          const done = toggledAt !== null && now - toggledAt >= ms && framesAfter >= 20;
+          if (done || now > deadline) resolve({ max, min, toggled: toggledAt !== null });
+          else requestAnimationFrame(tick);
+        };
+        requestAnimationFrame(tick);
+      }),
+    [icon, labelAfter, afterMs] as const,
+  );
+  await button.tap();
+  return sampling;
+}
 
 const EAST_MARKET_RECORD = {
   id: EAST_MARKET.id,
@@ -137,5 +215,150 @@ test.describe('收藏', () => {
     await page.reload();
     await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
     await expect(venue.removeFavorite).toBeVisible();
+  });
+});
+
+test.describe('收藏只存在這支手機（APP_SPEC §4.7 驗收）', () => {
+  test('收藏、取消收藏都不發請求（收藏分頁開著也一樣）；回到收藏分頁只查這一個的最新狀態，移除不重查', async ({
+    page,
+    favorites,
+    find,
+    venue,
+  }) => {
+    await installRequestLog(page);
+    const requests: string[] = [];
+    page.on('request', (r) => {
+      if (NETWORK_TYPES.has(r.resourceType())) requests.push(`${r.method()} ${r.url()}`);
+    });
+
+    await test.step('先打開收藏分頁（之後一直開在背景）：頂部說明與空狀態照規格，按「去找攤位」切到找攤位', async () => {
+      await favorites.goto();
+      await expect(favorites.storageNote).toBeVisible();
+      await expect(favorites.emptyState).toBeVisible();
+      await expect(favorites.emptyMessage).toBeVisible();
+      await favorites.emptyAction.tap();
+      await expect(find.title).toBeVisible();
+      await find.waitForSettled();
+    });
+
+    // 從清單點第一個場地進場地頁（App 內切換，收藏分頁一直開著）
+    const card = find.venueCards().first();
+    const name = ((await card.getAttribute('aria-label')) ?? '').split('，')[0];
+    await card.tap();
+    await expect(venue.heading(name)).toBeVisible();
+    const id = new URL(page.url()).pathname.split('/').pop() ?? '';
+    expect(id).toMatch(/^[0-9a-f-]{36}$/);
+
+    const callsBefore = await loggedCalls(page);
+    const requestsBefore = requests.length;
+    const expectNothingSent = async () => {
+      await waitFrames(page, 10);
+      expect(await loggedCalls(page)).toEqual(callsBefore);
+      expect(requests.slice(requestsBefore)).toEqual([]);
+    };
+
+    await test.step('加入收藏：寫進手機，沒有任何請求', async () => {
+      await venue.addFavorite.tap();
+      await expect(venue.removeFavorite).toBeVisible();
+      await expect.poll(() => readFavoriteIds(page)).toEqual([id]);
+      await expectNothingSent();
+    });
+
+    await test.step('取消收藏：從手機刪掉，也沒有任何請求', async () => {
+      await venue.removeFavorite.tap();
+      await expect(venue.addFavorite).toBeVisible();
+      await expect.poll(() => readFavoriteIds(page)).toEqual([]);
+      await expectNothingSent();
+    });
+
+    await test.step('再加入、回到收藏分頁：顯示清單時才查最新狀態，只查這一個、查一次', async () => {
+      await venue.addFavorite.tap();
+      await expect.poll(() => readFavoriteIds(page)).toEqual([id]);
+      await expectNothingSent();
+      await page.goBack();
+      await expect(find.title).toBeVisible();
+      await tab(page, '收藏').tap();
+      await expect(favorites.item(name)).toBeVisible();
+      await expect.poll(async () => (await loggedCalls(page, 'venueStatuses')).map((c) => c.args[0])).toEqual([[id]]);
+    });
+
+    await test.step('在收藏分頁移除：不重查最新狀態，也沒有其他請求', async () => {
+      const callsBeforeRemove = await loggedCalls(page);
+      await favorites.removeButton(name).tap();
+      await expect(favorites.emptyState).toBeVisible();
+      await expect.poll(() => readFavoriteIds(page)).toEqual([]);
+      await waitFrames(page, 10);
+      expect(await loggedCalls(page)).toEqual(callsBeforeRemove);
+      expect(requests.slice(requestsBefore)).toEqual([]);
+    });
+  });
+
+  test('重開 App、飛航模式下收藏仍在：照收藏時存的名稱與地區列出，說最新狀態沒讀到；點進去是手機裡存的場地頁', async ({
+    page,
+    venue,
+    favorites,
+    network,
+  }) => {
+    await venue.goto(EAST_MARKET.id);
+    await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
+    await venue.addFavorite.tap();
+    await expect.poll(() => readFavoriteIds(page)).toEqual([EAST_MARKET.id]);
+    // 場地頁也存進手機了（persister 節流約 1 秒），等一下離線時才點得開
+    await expect.poll(() => readQueryCache(page)).toContain(EAST_MARKET.id);
+
+    await test.step('重開 App：收藏仍在', async () => {
+      await favorites.goto();
+      await expect(favorites.item(EAST_MARKET.name)).toBeVisible();
+      await expect(favorites.reloadStatuses).toHaveCount(0);
+    });
+
+    await test.step('飛航模式下重開 App：收藏仍在（名稱、地區是收藏時存的），最新狀態沒讀到就照實說', async () => {
+      await startAppOfflineOnNextLoad(page);
+      await favorites.goto();
+      await expect(network.root).toContainText('目前離線');
+      await expect(favorites.item(EAST_MARKET.name)).toBeVisible();
+      await expect(favorites.item(EAST_MARKET.name)).toContainText('臺中市東區');
+      await expect(
+        page.getByText('有 1 個收藏沒讀到最新狀態（可能是網路不穩），這幾個先不標示暫停營業或歇業。', { exact: true }),
+      ).toBeVisible();
+      await expect(favorites.reloadStatuses).toBeVisible();
+      // 沒讀到不等於已下架：不標任何營業狀態
+      await expect(page.getByLabel(/^營業狀態：/)).toHaveCount(0);
+    });
+
+    await test.step('點收藏進場地頁：顯示手機裡存的那份，仍是已收藏', async () => {
+      await favorites.item(EAST_MARKET.name).tap();
+      await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
+      await expect(venue.removeFavorite).toBeVisible();
+      await expect(page.getByText('資料載入失敗', { exact: false })).toHaveCount(0);
+    });
+  });
+});
+
+test.describe('收藏按鈕的彈跳（DESIGN §7 第 4 項）', () => {
+  test('對照組（一般設定）：加入收藏時圖示放大到約 1.25 倍再彈回；取消收藏只換圖示、不彈跳', async ({ page, venue }) => {
+    await venue.goto(EAST_MARKET.id);
+    await expect(venue.addFavorite).toBeEnabled();
+
+    const add = await iconScaleWhileToggling(page, venue.addFavorite, '取消收藏');
+    expect(add.toggled).toBe(true);
+    expect(add.max).toBeGreaterThan(1.2);
+    expect(add.max).toBeLessThan(1.3);
+
+    // 等彈跳完全停下（彈簧停住時會剛好回到 1），再量取消收藏，免得量到上一次的尾巴
+    await expect.poll(() => iconScale(venue.removeFavorite)).toBe(1);
+    const remove = await iconScaleWhileToggling(page, venue.removeFavorite, '加入收藏');
+    expect(remove).toEqual({ max: 1, min: 1, toggled: true });
+  });
+
+  test('開啟「減少動態效果」：加入收藏只換成實心圖示與「已收藏」，圖示完全不縮放', async ({ page, venue }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await venue.goto(EAST_MARKET.id);
+    await expect(venue.addFavorite).toBeEnabled();
+
+    const add = await iconScaleWhileToggling(page, venue.addFavorite, '取消收藏');
+    expect(add).toEqual({ max: 1, min: 1, toggled: true });
+    await expect(venue.removeFavorite).toContainText('已收藏');
+    await expect.poll(() => readFavoriteIds(page)).toEqual([EAST_MARKET.id]);
   });
 });

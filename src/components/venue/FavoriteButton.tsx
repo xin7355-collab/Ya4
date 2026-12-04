@@ -1,5 +1,6 @@
 /**
- * 收藏按鈕（場地頁底部行動列的一格，VenueActionBar）：Reanimated 彈跳＋觸覺回饋（「減少動態效果」時不彈跳）。
+ * 收藏按鈕（場地頁底部行動列的一格，VenueActionBar）：加入收藏時 Reanimated 彈跳＋觸覺回饋（「減少動態效果」時不彈跳；
+ * 規則在 favoritePressFeedback，DESIGN §7 第 4 項）。
  *
  * APP_SPEC §4.7／ADV-01／ADV-01c（顯示規則見 src/features/favorites/presentation.ts）：
  * - 收藏還在讀取（loading）或讀取失敗（error）時停用。
@@ -11,6 +12,7 @@
 import * as Haptics from 'expo-haptics';
 import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
+  ReduceMotion,
   useAnimatedStyle,
   useReducedMotion,
   useSharedValue,
@@ -22,7 +24,12 @@ import Animated, {
 import { AppText } from '@/components/common/AppText';
 import { Bookmark, BookmarkCheck } from '@/components/common/icons';
 import { MIN_TOUCH, Spacing } from '@/constants/theme';
-import { favoriteButtonView, favoritesLoadMessage } from '@/features/favorites/presentation';
+import {
+  FAVORITE_BOUNCE,
+  favoriteButtonView,
+  favoritePressFeedback,
+  favoritesLoadMessage,
+} from '@/features/favorites/presentation';
 import { useFavoritesNotice } from '@/features/favorites/useFavoritesNotice';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { trackFavoriteAdded } from '@/services/analytics';
@@ -56,15 +63,26 @@ export function FavoriteButton({
         if (useFavoritesStore.getState().items.some((f) => f.id === venue.id)) trackFavoriteAdded(venue.id);
       });
     }
+    // 加入收藏才彈跳（減少動態效果時不跳）＋success 觸覺；取消收藏只換圖示＋輕觸覺（DESIGN §7 第 4 項）
+    const feedback = favoritePressFeedback(nowFav, reduceMotion);
     if (Platform.OS !== 'web') {
-      Haptics.impactAsync(nowFav ? Haptics.ImpactFeedbackStyle.Medium : Haptics.ImpactFeedbackStyle.Light).catch(
-        () => undefined,
-      );
+      const haptic =
+        feedback.haptic === 'success'
+          ? Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success)
+          : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      haptic.catch(() => undefined);
     }
-    if (!reduceMotion) {
+    if (feedback.bounce) {
       // 用 .set() 而不是直接指定 .value：React Compiler 的規則（react-hooks/immutability）把 Hook 回傳值視為不可變，
       // 在事件處理函式裡改 `scale.value` 會被判成錯誤；Reanimated 4 為此提供 set()，行為相同（也接受動畫）。
-      scale.set(withSequence(withTiming(1.25, { duration: 110 }), withSpring(1, { damping: 8, stiffness: 220 })));
+      // reduceMotion: System（DESIGN §7）：萬一上面的判斷漏了，系統開著「減少動態效果」時 Reanimated 也會直接跳到終點、不播放
+      const motion = { reduceMotion: ReduceMotion.System };
+      scale.set(
+        withSequence(
+          withTiming(FAVORITE_BOUNCE.peakScale, { duration: FAVORITE_BOUNCE.upMs, ...motion }),
+          withSpring(1, { damping: FAVORITE_BOUNCE.damping, stiffness: FAVORITE_BOUNCE.stiffness, ...motion }),
+        ),
+      );
     }
   };
 
