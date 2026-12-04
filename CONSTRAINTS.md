@@ -25,15 +25,15 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 2899 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 2913 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 151 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
-| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 35 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
-| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2028 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
+| `sql.testFiles.min` | `supabase/tests/` 的 SQL 測試檔（不含模擬物件檔） | ≥ 36 | floor-guard 計數，並逐一確認 `floors.json` 列出的檔名都還在 | CI、本機 | 量測當下全部檔案；RLS、欄位權限、MFA 測試一個都不能少 |
+| `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2047 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 440 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 444 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -146,6 +146,8 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 2026-12-04 調嚴（離線橫幅：expo-network 接 TanStack 的 `onlineManager`，查詢與寫入改 `networkMode: 'always'`、離線不重試，每個 `Screen` 一條網路橫幅，ADR-0016）：Jest 2899 個測試（80 個檔案，全部通過、0 跳過；新增 `connectivity`（17 個）、`networkBanner`（30 個）、`network`（4 個，模擬 `expo-network`）三個檔案，`queryClient` 多 5 個（離線不重試、離線查詢照送一次立刻失敗、恢復連線重抓失敗過的查詢、寫入不排隊）、Mock 資料層多 5 個（離線時 9 個讀取方法回連不上伺服器、營業狀態回「查不到」、恢復、離線中取消）、`icons` 多一個 `wifi-off`；既有測試的斷言沒有拿掉或放寬：`queryClient` 原本檢查預設 `retry` 就是 `shouldRetry`，現在預設值換成包一層的 `retryQuery`，斷言改成 `toBe(retryQuery)`，另加一個測試逐一比對有網路時 `retryQuery` 與 `shouldRetry` 在 5 種錯誤 × 4 次的結果完全相同）、ESLint 檢查 436 個檔案（多 10 個：`connectivity`、`networkBanner`、`src/services/network/index.ts`、`useIsOnline`、`NetworkBanner` 與三個測試檔、`e2e/offline.spec.ts`、`e2e/pages/NetworkBanner.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：橫幅沿用 `warningBg`／`warningText`）；e2e 168 個（多 10 個：離線 5 個，兩種寬度；重跑 4 輪 40 個全過）。web JS 合計 3,679,616 bytes（多 13,930 bytes：expo-network 網頁版、連線狀態、橫幅與各畫面的離線說明），`web.jsBytes.max` 不調整。
 
 2026-12-04 調嚴（示意資料橫幅＋「App 外殼收尾」驗收：示意資料模式每頁最上方常駐「目前顯示示意資料，並非真實場地資訊」，拿掉重複的模式徽章與示意說明；e2e 新增深淺色全頁文字對比度掃描）：ESLint 檢查 440 個檔案（多 4 個：`DemoModeBanner`、`e2e/demo-banner.spec.ts`、`e2e/pages/DemoBanner.ts`、`e2e/support/routes.ts`（版面與深淺色檢查共用的主要頁面清單，從 `layout.spec.ts` 搬出來，內容沒改））、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；Jest 2899 個（不變：這次沒有新的純函式，顯示與否只看資料模式）；對比度 151 個案例（不變：沿用 `demo` 色票）；e2e 186 個（多 18 個：示意資料橫幅 6 個＋深淺色全頁文字對比度 2 個＋檢查器對照組 1 個，兩種寬度；`journey.spec.ts` 的「示意資料模式」檢查從首頁徽章改看橫幅，徽章已拿掉，檢查的事情沒變：看不到代表打包設定錯了）。web JS 合計 3,680,686 bytes（多 1,070 bytes），`web.jsBytes.max` 不調整。
+
+2026-12-04 調嚴（縣市頁＋鄉鎮市區頁驗收：0 筆的區收合成一列、「在臺中市找攤位」按鈕、重新整理失敗時件數不消失（ADR-0016）；「其他」分類磚以不重複場地計數的 SQL 測試補進必要清單）：Jest 2913 個測試（81 個檔案，全部通過、0 跳過；新增 `countyDistricts` 一個檔案（7 個：依件數排序、同數依代碼、每一區剛好出現一次、件數未知時全部列出、0／負數／NaN 當成沒有資料、不改輸入、收合列與空白列的文字），Mock 資料層多 2 個（中區「其他」以不重複場地計數；每一區、每個磚的數字＝點磚後的清單筆數），「其他」磚改用 `other_venue_count` 時 `mapMarkers`、Supabase 資料層多 5 個；既有測試的斷言沒有拿掉或放寬）、SQL 測試檔 36 個（`67_district_tile_counts.sql` 隨資料庫先行的 commit 加入，但漏列必要清單，這次補上）、SQL `assert` 2047 行（多的 19 行都在 67）、ESLint 檢查 444 個檔案（多 4 個：`countyDistricts` 與它的測試檔、`CountyDistrictList`、`e2e/county-districts.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：沿用既有色票）；e2e 198 個（多 12 個：縣市頁與鄉鎮市區頁 5 個、離線時縣市頁的件數與收合不變 1 個，兩種寬度；`journey.spec.ts` 的縣市頁檢查改成先確認 0 筆的區收合著、展開後一樣是 29 區，檢查的事情沒變；`offline.spec.ts` 的鄉鎮市區頁離線測試多檢查重試後磚上的件數不變，只有變嚴）。示意資料的中區綠川文創市集多一個「日間市場」時段（週五白天），讓「同一場地有兩種其他類時段」有實際資料可驗；刻意不用「其他」時段，首頁「沒有任何縣市有『其他』」的測試才驗得到標記消失。刻意把「其他」磚改回四種時段相加重打包，鄉鎮市區頁的 e2e 會失敗（中區磚上 2、清單 1），Mock 的兩個新測試也會失敗；刻意改回用 `isSuccess` 判斷件數，兩個離線 e2e 都會失敗，證明這些檢查有效。web JS 合計 3,683,200 bytes（多 2,514 bytes：收合清單元件、找攤位按鈕、示意資料多一個時段），`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

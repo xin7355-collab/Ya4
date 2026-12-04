@@ -12,7 +12,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { findHorizontalOverflow } from './support/layout';
-import { EAST_DISTRICT, EAST_FARMERS, EAST_MARKET, XITUN_FAIR } from './support/demo';
+import { EAST_DISTRICT, EAST_FARMERS, EAST_MARKET, PILOT, XITUN_FAIR } from './support/demo';
 import { escapeRegExp } from './support/text';
 
 const tab = (page: Page, name: '找攤位' | '我的') => page.getByRole('tab', { name });
@@ -80,10 +80,17 @@ test.describe('離線時的畫面', () => {
     await expect(network.root).toHaveCount(0);
   });
 
-  test('鄉鎮市區清單：離線時按重試，清單照常顯示，不被錯誤畫面蓋掉', async ({ page, context, district, network }) => {
+  test('鄉鎮市區清單：離線時按重試，清單與分類磚的數字照常顯示，不被錯誤畫面蓋掉', async ({
+    page,
+    context,
+    district,
+    network,
+  }) => {
     await page.clock.install({ time: new Date('2026-12-04T09:05:00+08:00') });
     await district.goto(EAST_DISTRICT.code);
     await expect(district.venueCard(EAST_MARKET.name)).toBeVisible();
+    const morningTile = await district.sessionTile('早市').getAttribute('aria-label');
+    expect(morningTile).toMatch(/^早市，\d+ 個場地$/);
 
     await context.setOffline(true);
     await expect(network.root).toContainText('目前離線，顯示上次儲存的資料（更新於 今天 09:05）');
@@ -92,10 +99,41 @@ test.describe('離線時的畫面', () => {
     await expect(district.venueCard(EAST_MARKET.name)).toBeVisible();
     await expect(district.venueCard(EAST_FARMERS.name)).toBeVisible();
     await expect(page.getByText('目前離線', { exact: true })).toHaveCount(0);
+    // 重新整理失敗時件數還在（ADR-0016 先看資料）：磚不能突然變成「場地數未取得」
+    await expect(district.sessionTile('早市')).toHaveAccessibleName(morningTile ?? '');
+    await expect(page.getByText('場地數未取得', { exact: true })).toHaveCount(0);
 
     await context.setOffline(false);
     await expect(network.root).toHaveCount(0);
     await expect(district.venueCard(EAST_MARKET.name)).toBeVisible();
+  });
+
+  test('縣市頁：離線時按重試，區清單的件數與收合照常（不會突然全部展開、件數消失）', async ({
+    page,
+    context,
+    county,
+    network,
+  }) => {
+    await page.clock.install({ time: new Date('2026-12-04T09:05:00+08:00') });
+    await county.goto(PILOT.code);
+    await expect(county.emptyDistrictsToggle).toHaveAttribute('aria-expanded', 'false');
+    const before = await county.districtRowEntries();
+    expect(before.length).toBeGreaterThan(0);
+    const nightTile = await county.sessionTileCount('夜市');
+
+    await context.setOffline(true);
+    await expect(network.root).toContainText('目前離線，顯示上次儲存的資料（更新於 今天 09:05）');
+    await network.retry.tap();
+    await expect(network.root).toContainText('還是沒有連上網路');
+    // 件數查詢失敗了但手上有資料：清單、收合列、分類磚都跟離線前一樣
+    await expect(county.emptyDistrictsToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(county.districtRows).toHaveCount(before.length);
+    expect(await county.districtRowEntries()).toEqual(before);
+    expect(await county.sessionTileCount('夜市')).toBe(nightTile);
+
+    await context.setOffline(false);
+    await expect(network.root).toHaveCount(0);
+    expect(await county.districtRowEntries()).toEqual(before);
   });
 
   test('搜尋：離線時縣市與鄉鎮市區照常可搜，「場地」說明要連上網路；恢復連線後自動出現場地', async ({

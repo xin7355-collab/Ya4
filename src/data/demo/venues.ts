@@ -660,14 +660,22 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     lng: 120.6812,
     lat: 24.1409,
     locationMethod: 'pin',
-    description: '週末河岸文創市集。',
+    description: '週末河岸文創市集，週五白天另有平日場。',
     managerOrg: '【示意】文創市集主辦單位',
     websiteUrl: null,
     socialUrl: null,
     verificationLevel: 'official_confirmed',
     verifiedAt: '2026-11-28T10:00:00+08:00',
+    // 兩個營業時段都屬於「其他」分類磚（假日市集＋日間市場）：「其他」磚要以不重複場地計數，
+    // 中區的「其他」是 1 不是 2（APP_SPEC §4.3；e2e/county-districts.spec.ts 驗磚數＝點磚後的清單筆數）。
+    // 刻意不用 session_type「其他」：示意資料要留一個沒有任何縣市的時段，首頁 e2e 才驗得到「標記消失並說明」
     sessions: [
       session('weekend_fair', weekly(6, 7), '11:00', '19:00', {
+        verificationLevel: 'official_confirmed',
+        verifiedAt: '2026-11-28T10:00:00+08:00',
+      }),
+      session('daytime_market', weekly(5), '11:00', '17:00', {
+        note: '週五平日場',
         verificationLevel: 'official_confirmed',
         verifiedAt: '2026-11-28T10:00:00+08:00',
       }),

@@ -26,8 +26,10 @@ test.describe('地圖探索路徑', () => {
       await county.expectLoaded(PILOT.name);
     });
 
-    await test.step(`縣市頁列出 ${PILOT.districtCount} 個鄉鎮市區`, async () => {
+    await test.step(`縣市頁：${PILOT.districtCount} 個鄉鎮市區，沒有資料的區收合在最後一列，展開後全部列出`, async () => {
       expect(await county.districtCountFromSummary()).toBe(PILOT.districtCount);
+      await expect(county.emptyDistrictsToggle).toHaveAttribute('aria-expanded', 'false');
+      await county.emptyDistrictsToggle.tap();
       await expect(county.districtRows).toHaveCount(PILOT.districtCount);
     });
 

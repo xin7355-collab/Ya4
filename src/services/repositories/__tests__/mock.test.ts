@@ -1,11 +1,13 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { DISTRICT_TILE_TYPES } from '@/constants/kinds';
 import { DEMO_VENUES } from '@/data/demo/venues';
 import { classifyApiError } from '@/lib/apiError';
 import { MockVenueRepository } from '@/services/repositories/mock';
 import { RepositoryError } from '@/services/repositories/types';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { summarizeFeePlan } from '@/lib/fee';
+import { districtTileCounts, matchesTile } from '@/lib/mapMarkers';
 import type { Freshness } from '@/types/domain';
 
 const NOW = new Date('2026-11-30T04:00:00Z');
@@ -109,6 +111,18 @@ describe('MockVenueRepository', () => {
     // 「其他」磚：東區假日農夫市集（假日市集）＝1；與 listByDistrict 篩「其他」的筆數一致
     expect(east?.otherVenueCount).toBe(1);
     expect(await repo.countsByDistrict('63000')).toEqual([]);
+  });
+
+  it('countsByDistrict：「其他」磚以不重複場地計數（中區綠川文創市集有假日市集＋日間市場兩種時段，只算一次）', async () => {
+    const rows = await repo.countsByDistrict('66000');
+    const central = rows.find((r) => r.districtCode === '66000010');
+    expect(central?.bySession.weekend_fair).toBe(1);
+    expect(central?.bySession.daytime_market).toBe(1);
+    // 兩種其他類時段相加會是 2；磚上要是 1，和點「其他」磚後的清單筆數一樣
+    expect(central?.otherVenueCount).toBe(1);
+    expect(districtTileCounts(central).other).toBe(1);
+    const list = await repo.listByDistrict('66000010');
+    expect(list.filter((v) => matchesTile(v.sessionTypes, 'other'))).toHaveLength(1);
   });
 
   it('listByDistrict：依 session_type 篩選（不是 venue_kind）', async () => {
@@ -303,6 +317,24 @@ describe('Mock 與 DB 視圖語意一致', () => {
     expect(row.bySession.evening_market).toBeUndefined();
     const [card] = await r.listByDistrict(ended.districtCode);
     expect(card.sessionTypes).toEqual(['morning_market']);
+  });
+
+  it('每一區每一個分類磚：磚數＝點磚後的清單筆數（SQL 測試 67 的同一個不變式）', async () => {
+    const rows = await repo.countsByDistrict('66000');
+    expect(rows.length).toBeGreaterThan(5);
+    for (const row of rows) {
+      const list = await repo.listByDistrict(row.districtCode);
+      const tiles = districtTileCounts(row);
+      for (const tile of DISTRICT_TILE_TYPES) {
+        const listed = list.filter((v) => matchesTile(v.sessionTypes, tile)).length;
+        // 失敗時訊息帶區碼與分類，才知道是哪一格錯
+        expect({ district: row.districtCode, tile, count: tiles[tile] ?? 0 }).toEqual({
+          district: row.districtCode,
+          tile,
+          count: listed,
+        });
+      }
+    }
   });
 
   it('countsByCounty（v_county_venue_counts）與 countsByDistrict 的總數一致', async () => {

@@ -95,7 +95,14 @@ export default function DistrictScreen() {
           {district.countyName}
         </AppText>
       </View>
-      <SessionTypeTiles counts={tileCounts} countsKnown={counts.isSuccess} selected={tile} onSelect={setTile} />
+      {/* 先看資料，再看錯誤（ADR-0016）：重新整理失敗時 status 是 error 但件數還在，磚照常顯示數字，
+          不要突然變成「場地數未取得」；真的沒有件數（第一次載入就失敗）才說未取得 */}
+      <SessionTypeTiles
+        counts={tileCounts}
+        countsKnown={counts.data !== undefined}
+        selected={tile}
+        onSelect={setTile}
+      />
       <View style={[styles.segment, { backgroundColor: colors.surfaceMuted }]} accessibilityRole="tablist">
         {(
           [

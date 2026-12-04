@@ -1,6 +1,7 @@
 /**
  * 縣市頁（APP_SPEC §4.2）：
- * - 試點（臺中市）：鄉鎮市區地圖、時段分類磚（全縣市）、鄉鎮市區清單（含場地數）
+ * - 試點（臺中市）：鄉鎮市區地圖、時段分類磚（全縣市）、鄉鎮市區清單（有資料的區依場地數排前面，
+ *   0 筆的區收合成「其他 N 區尚無資料」，見 CountyDistrictList）
  * - 非試點縣市：淡色地圖＋「{縣市}資料建置中」空狀態（說明＋「看臺中試點」），
  *   畫面上不出現任何「0」；鄉鎮市區清單預設收合
  * - 試點縣市的地圖上有場地標記（DESIGN §地圖頁）：時段分類 chip 與下方分類磚是同一個狀態（同一套「其他」合併語意），
@@ -16,13 +17,14 @@ import { SessionTypeTiles } from '@/components/cards/SessionTypeTiles';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CirclePlus, Construction, MapPinned } from '@/components/common/icons';
+import { CirclePlus, Construction, ListFilter, MapPinned } from '@/components/common/icons';
 import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { ClusterListCard } from '@/components/map/ClusterListCard';
+import { CountyDistrictList } from '@/components/map/CountyDistrictList';
 import { CountyMap } from '@/components/map/CountyMap';
 import { MapCategoryChips } from '@/components/map/MapCategoryChips';
 import { MapMarkerStatus } from '@/components/map/MapMarkerStatus';
@@ -165,12 +167,10 @@ export default function CountyScreen() {
   }
 
   const hasData = (counts.data?.length ?? 0) > 0;
-  // 件數查詢失敗時不知道各區有沒有場地：清單照樣可點，但不顯示件數也不淡化
-  const countsKnown = counts.isSuccess;
-  const districts = [...asset.districts].sort((a, b) => {
-    const diff = (totalByDistrict[b.code] ?? 0) - (totalByDistrict[a.code] ?? 0);
-    return diff !== 0 ? diff : a.code.localeCompare(b.code);
-  });
+  // 先看資料，再看錯誤（ADR-0016）：手上有件數（含離線快取）就照常顯示與收合；重新整理失敗時 TanStack Query 的
+  // status 會變成 error 但資料還在，用 isSuccess 判斷會讓件數突然消失、清單全部展開。
+  // 真的沒有件數（第一次載入就失敗）時清單照樣可點，但不顯示件數、不收合，不把每一區都說成沒有資料
+  const countsKnown = counts.data !== undefined;
 
   const venueById = new Map(mapVenues.venues.map((v) => [v.id, v]));
   const selectedVenue = selection?.kind === 'venue' ? venueById.get(selection.id) : undefined;
@@ -242,24 +242,23 @@ export default function CountyScreen() {
           {counts.isPending ? (
             <ListSkeleton rows={3} />
           ) : (
-            <View>
-              {districts.map((d) => {
-                const n = totalByDistrict[d.code] ?? 0;
-                const countText = countsKnown ? (n > 0 ? `${n} 個場地` : '尚無收錄場地') : null;
-                return (
-                  <ListRow
-                    key={d.code}
-                    title={d.name}
-                    subtitle={countText}
-                    dimmed={countsKnown && n === 0}
-                    onPress={() => openDistrict(d.code)}
-                    accessibilityLabel={countText ? `${d.name}，${countText}` : d.name}
-                  />
-                );
-              })}
-            </View>
+            <CountyDistrictList
+              districts={asset.districts}
+              counts={countsKnown ? totalByDistrict : null}
+              tileLabel={tile ? SESSION_TYPES[tile].label : null}
+              onOpenDistrict={openDistrict}
+            />
           )}
         </View>
+
+        {/* APP_SPEC §4.2「在臺中市找攤位」：P1 找攤位沒有定位時固定臺中市（試點），直接開分頁就是帶入縣市條件 */}
+        <Button
+          label={`在${county.name}找攤位`}
+          icon={ListFilter}
+          variant="outline"
+          onPress={() => router.push('/explore')}
+          accessibilityHint="開啟找攤位，依星期、距離、攤位費篩選"
+        />
       </Screen>
       {selectedVenue ? (
         <VenueSummaryCard

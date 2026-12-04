@@ -6,14 +6,30 @@ import { expect, type Locator, type Page } from '@playwright/test';
 import { escapeRegExp } from '../support/text';
 
 /**
- * 鄉鎮市區清單列的無障礙名稱：「東區，2 個場地」「南區，尚無收錄場地」「三地門鄉，資料建置中」。
- * 時段分類磚（「早市，3 個場地」「夜市，3 個場地」）格式相同，要排除。
+ * 鄉鎮市區清單列的無障礙名稱：「東區，2 個場地」「南區，尚無收錄場地」「南區，沒有「夜市」」（篩選分類時）、
+ * 「三地門鄉，資料建置中」。時段分類磚（「早市，3 個場地」「夜市，3 個場地」）格式相同，要排除。
  */
-const DISTRICT_ROW = /^(?!(早市|夜市|黃昏市場|其他)，)\S+[區鄉鎮市]，(\d+ 個場地|尚無收錄場地|資料建置中)$/;
+const DISTRICT_ROW = /^(?!(早市|夜市|黃昏市場|其他)，)\S+[區鄉鎮市]，(\d+ 個場地|尚無收錄場地|資料建置中|沒有「[^」]+」)$/;
+
+/** 0 筆的區收合成的一列：「其他 16 區尚無資料」「29 區都尚無資料」「其他 26 區沒有「夜市」」 */
+const EMPTY_DISTRICTS_TOGGLE = /^(其他 \d+ 區|\d+ 區都)(尚無資料|沒有「[^」]+」)$/;
+
+export type TileLabel = '早市' | '黃昏市場' | '夜市' | '其他';
+
+/** 清單列的名稱拆成區名與後半段（「東區，2 個場地」→ { name: '東區', detail: '2 個場地', count: 2 }） */
+export interface DistrictRowEntry {
+  name: string;
+  detail: string;
+  /** 後半段是「N 個場地」時的 N，否則 null */
+  count: number | null;
+}
 
 export class CountyPage {
   readonly page: Page;
   readonly districtRows: Locator;
+  /** 試點縣市：0 筆的區收合成的那一列（按了在下方展開；aria-expanded 表示目前狀態） */
+  readonly emptyDistrictsToggle: Locator;
+  /** 非試點縣市：「列出 N 個鄉鎮市區」 */
   readonly listDistrictsButton: Locator;
   /** 地圖上的標記（單一場地＋群聚；只在地圖元件內找） */
   readonly mapMarkers: Locator;
@@ -25,6 +41,7 @@ export class CountyPage {
   constructor(page: Page) {
     this.page = page;
     this.districtRows = page.getByRole('button', { name: DISTRICT_ROW });
+    this.emptyDistrictsToggle = page.getByRole('button', { name: EMPTY_DISTRICTS_TOGGLE });
     this.listDistrictsButton = page.getByRole('button', { name: /^列出 \d+ 個鄉鎮市區$/ });
     this.mapMarkers = page.getByTestId('county-map').getByRole('button');
     this.clusterMarkers = page.getByTestId('county-map').getByRole('button', { name: /^這一帶有 \d+ 個場地：/ });
@@ -105,6 +122,41 @@ export class CountyPage {
 
   districtRow(name: string): Locator {
     return this.page.getByRole('button', { name: new RegExp(`^${name}，`) });
+  }
+
+  /** 目前看得到的鄉鎮市區列（畫面順序） */
+  async districtRowEntries(): Promise<DistrictRowEntry[]> {
+    const labels = await this.districtRows.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+    return labels.map((label) => {
+      const [name = '', detail = ''] = label.split('，');
+      const m = detail.match(/^(\d+) 個場地$/);
+      return { name, detail, count: m ? Number(m[1]) : null };
+    });
+  }
+
+  /**
+   * 縣市頁的時段分類磚（「夜市，3 個場地」；選取後加「，已篩選」）。
+   * 地圖上方的分類 chip 也叫「夜市」但沒有件數，這裡只選得到磚。
+   */
+  sessionTile(label: TileLabel): Locator {
+    return this.page.getByRole('button', { name: new RegExp(`^${label}，\\d+ 個場地(，已篩選)?$`) });
+  }
+
+  /** 分類磚上的數字 */
+  async sessionTileCount(label: TileLabel): Promise<number> {
+    const name = (await this.sessionTile(label).getAttribute('aria-label')) ?? '';
+    const m = name.match(/，(\d+) 個場地/);
+    if (!m) throw new Error(`分類磚名稱格式不符：${name}`);
+    return Number(m[1]);
+  }
+
+  /** 點地圖上的區塊：點區名標籤的位置（標籤不攔截觸控，點到的是底下的區塊）。標籤有描邊與本體兩層，取上層 */
+  async tapMapDistrict(name: string) {
+    const label = this.page.getByTestId('county-map').getByText(name, { exact: true }).last();
+    await label.scrollIntoViewIfNeeded();
+    const box = await label.boundingBox();
+    if (!box) throw new Error(`縣市地圖上找不到「${name}」標籤`);
+    await this.page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   }
 
   async openDistrict(name: string) {
