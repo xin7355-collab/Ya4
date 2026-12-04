@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check-pages-live.sh 的離線自我測試：用假的 curl 與 sleep，不連網、不等待。
-# 涵蓋：App 的隱私權政策網址和部署網址不一致就擋（不連網）、首頁與政策頁都要 200＋noindex、政策頁標題、
+# 涵蓋：App 的隱私權政策／內容政策網址和部署網址不一致就擋（不連網）、首頁與兩個政策頁都要 200＋noindex、政策頁標題、
 # 繞過快取的參數、404／5xx／連線失敗／內容不對都以 10、20、40、80、160 秒退避重試、重試用完紅燈、參數錯誤。
 # 執行：bash scripts/quality/check-pages-live.test.sh（CI 的 app job 也會跑）
 set -uo pipefail
@@ -29,13 +29,18 @@ NOINDEX='<meta name="robots" content="noindex, nofollow" />'
 printf '<html><head>%s<title>攤販人生</title></head><body>app</body></html>' "$NOINDEX" >"$tmp/bodies/index"
 printf '<html><head>%s<title>隱私權政策｜攤販人生</title></head><body>policy</body></html>' "$NOINDEX" >"$tmp/bodies/policy"
 printf '<html><head><title>隱私權政策｜攤販人生</title></head><body>policy</body></html>' >"$tmp/bodies/policy-no-noindex"
+printf '<html><head>%s<title>內容政策｜攤販人生</title></head><body>content</body></html>' "$NOINDEX" >"$tmp/bodies/content"
 # 單頁應用的 404.html（GitHub Pages 找不到路徑時回這個）：有 noindex，但標題是 App 的
 cp "$tmp/bodies/index" "$tmp/bodies/spa404"
 
 # App 的網址設定（正常＝和部署網址一致）
-printf "export const PRIVACY_POLICY_URL = '%sprivacy/';\n" "$BASE" >"$tmp/policies-ok.ts"
-printf "export const PRIVACY_POLICY_URL = 'https://example.com/privacy/';\n" >"$tmp/policies-other.ts"
+CONTENT_OK="export const CONTENT_POLICY_URL = '${BASE}content-policy/';"
+PRIVACY_OK="export const PRIVACY_POLICY_URL = '${BASE}privacy/';"
+printf '%s\n%s\n' "$PRIVACY_OK" "$CONTENT_OK" >"$tmp/policies-ok.ts"
+printf "export const PRIVACY_POLICY_URL = 'https://example.com/privacy/';\n%s\n" "$CONTENT_OK" >"$tmp/policies-other.ts"
 printf "export const SORTING_POLICY = [];\n" >"$tmp/policies-missing.ts"
+printf "%s\nexport const CONTENT_POLICY_URL = 'https://example.com/content-policy/';\n" "$PRIVACY_OK" >"$tmp/policies-content-other.ts"
+printf '%s\n' "$PRIVACY_OK" >"$tmp/policies-content-missing.ts"
 
 # ---- 假的 curl：依計畫檔逐次回應，記下網址 ----
 mkdir -p "$tmp/bin"
@@ -88,39 +93,55 @@ has() { grep -qF -- "$1" "$tmp/out"; }
 sleeps_are() { [ "$(tr '\n' ' ' <"$tmp/fake/sleeps" 2>/dev/null)" = "$1" ]; }
 no_sleep() { [ ! -s "$tmp/fake/sleeps" ]; }
 url_n() { sed -n "${1}p" "$tmp/fake/urls"; }
-OK_BOTH='0 200 index
-0 200 policy'
+OK_ALL='0 200 index
+0 200 policy
+0 200 content'
 
 # ---- 成功 ----
-run "$OK_BOTH"
+run "$OK_ALL"
 check "成功：結束碼 0" [ "$code" -eq 0 ]
-check "成功：讀兩頁、不等待" bash -c '[ "$1" -eq 2 ]' _ "$calls"
+check "成功：讀三頁" bash -c '[ "$1" -eq 3 ]' _ "$calls"
 check "成功：不等待" no_sleep
 check "成功：先讀首頁（加繞過快取的參數）" [ "$(url_n 1)" = "${BASE}?deploy=${SHA:0:12}" ]
 check "成功：再讀政策頁" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
 check "成功：說明政策頁標題正確" has "✓ 隱私權政策頁：${BASE}privacy/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
 check "成功：寫進執行摘要" grep -qF "✓ 隱私權政策頁：${BASE}privacy/" "$tmp/fake/summary"
+check "成功：最後讀內容政策頁" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${SHA:0:12}" ]
+check "成功：說明內容政策頁標題正確" has "✓ 內容政策頁：${BASE}content-policy/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
+check "成功：內容政策頁也寫進執行摘要" grep -qF "✓ 內容政策頁：${BASE}content-policy/" "$tmp/fake/summary"
+check "成功：最後一行說兩個政策都檢查過" has '部署後檢查通過：App 的隱私權政策與內容政策網址都開得到正確的頁面'
 
 # ---- 網址沒有結尾斜線也一樣 ----
-run "$OK_BOTH" 'https://example-user.github.io/Ya4'
+run "$OK_ALL" 'https://example-user.github.io/Ya4'
 check "沒有結尾斜線：結束碼 0" [ "$code" -eq 0 ]
 check "沒有結尾斜線：政策頁網址正確" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
+check "沒有結尾斜線：內容政策頁網址正確" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${SHA:0:12}" ]
 
 # ---- App 的網址和部署網址不一致：不連網就擋 ----
-run "$OK_BOTH" "$BASE" "$tmp/policies-other.ts"
+run "$OK_ALL" "$BASE" "$tmp/policies-other.ts"
 check "網址不一致：失敗" [ "$code" -eq 1 ]
 check "網址不一致：說明要改哪裡" has 'src/constants/policies.ts 的 PRIVACY_POLICY_URL'
 check "網址不一致：提醒 App Store Connect" has 'App Store Connect'
 check "網址不一致：不連網" [ "$calls" -eq 0 ]
 check "網址不一致：寫進執行摘要" grep -qF 'App 的隱私權政策網址和網站不一致' "$tmp/fake/summary"
-run "$OK_BOTH" "$BASE" "$tmp/policies-missing.ts"
+run "$OK_ALL" "$BASE" "$tmp/policies-missing.ts"
 check "讀不到 App 的網址：失敗" [ "$code" -eq 1 ]
 check "讀不到 App 的網址：說明" has '找不到 PRIVACY_POLICY_URL'
+run "$OK_ALL" "$BASE" "$tmp/policies-content-other.ts"
+check "內容政策網址不一致：失敗" [ "$code" -eq 1 ]
+check "內容政策網址不一致：說明要改哪裡" has 'src/constants/policies.ts 的 CONTENT_POLICY_URL'
+check "內容政策網址不一致：不提 App Store Connect（那裡只登記隱私權政策）" bash -c '! grep -qF "App Store Connect" "$1"' _ "$tmp/out"
+check "內容政策網址不一致：不連網" [ "$calls" -eq 0 ]
+check "內容政策網址不一致：寫進執行摘要" grep -qF 'App 的內容政策網址和網站不一致' "$tmp/fake/summary"
+run "$OK_ALL" "$BASE" "$tmp/policies-content-missing.ts"
+check "讀不到 App 的內容政策網址：失敗" [ "$code" -eq 1 ]
+check "讀不到 App 的內容政策網址：說明" has '找不到 CONTENT_POLICY_URL'
 
 # ---- 剛部署完：政策頁先 404（CDN 上的舊內容），之後正常 ----
 run "0 200 index
 0 404 spa404
-0 200 policy"
+0 200 policy
+0 200 content"
 check "404 後成功：結束碼 0" [ "$code" -eq 0 ]
 check "404 後成功：等 10 秒" sleeps_are '10 '
 check "404 後成功：說明第 1 次的原因" has '隱私權政策頁 第 1 次沒有成功（HTTP 404），10 秒後再試'
@@ -130,7 +151,8 @@ check "404 後成功：第 2 次嘗試" has '標題正確（第 2 次嘗試）'
 run "6 000 index
 0 503 index
 0 200 index
-0 200 policy"
+0 200 policy
+0 200 content"
 check "連線失敗與 503 後成功：結束碼 0" [ "$code" -eq 0 ]
 check "連線失敗與 503 後成功：退避 10、20 秒" sleeps_are '10 20 '
 check "連線失敗：說明 curl 錯誤碼" has '連線失敗（curl 錯誤碼 6）'
@@ -155,12 +177,30 @@ check "政策頁沒有 noindex：說明" has '頁面沒有 noindex'
 run "0 200 policy-no-noindex"
 check "首頁一直沒有 noindex：失敗" [ "$code" -eq 1 ]
 check "首頁一直沒有 noindex：說明是首頁" has '::error title=網站首頁 打不開或內容不對::'
-check "首頁一直沒有 noindex：不讀政策頁" bash -c '! grep -qF privacy/ "$1"' _ "$tmp/fake/urls"
+check "首頁一直沒有 noindex：不讀政策頁" bash -c '! grep -qE "privacy/|content-policy/" "$1"' _ "$tmp/fake/urls"
+
+# ---- 內容政策頁：剛部署完先 404，之後正常 ----
+run "0 200 index
+0 200 policy
+0 404 spa404
+0 200 content"
+check "內容政策頁 404 後成功：結束碼 0" [ "$code" -eq 0 ]
+check "內容政策頁 404 後成功：等 10 秒" sleeps_are '10 '
+check "內容政策頁 404 後成功：說明第 1 次的原因" has '內容政策頁 第 1 次沒有成功（HTTP 404），10 秒後再試'
+
+# ---- 內容政策網址回的是別的頁（例如隱私權政策）：重試用完紅燈 ----
+run "0 200 index
+0 200 policy
+0 200 policy"
+check "內容政策網址回的是隱私權政策：失敗" [ "$code" -eq 1 ]
+check "內容政策網址回的是隱私權政策：說明標題不對" has '標題不對（不是內容政策頁）'
+check "內容政策網址回的是隱私權政策：首頁、隱私權各 1 次＋內容政策 6 次" [ "$calls" -eq 8 ]
+check "內容政策網址回的是隱私權政策：紅燈說明" has '::error title=內容政策頁 打不開或內容不對::試了 6 次'
 
 # ---- 參數錯誤 ----
-run "$OK_BOTH" ''
+run "$OK_ALL" ''
 check "沒有網址：結束碼 2" [ "$code" -eq 2 ]
-run "$OK_BOTH" 'http://example-user.github.io/Ya4/'
+run "$OK_ALL" 'http://example-user.github.io/Ya4/'
 check "http 網址：結束碼 2" [ "$code" -eq 2 ]
 check "參數錯誤：不連網" [ "$calls" -eq 0 ]
 

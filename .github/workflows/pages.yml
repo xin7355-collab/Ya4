@@ -4,8 +4,10 @@
 # - 子路徑由 EXPO_BASE_URL 傳給 app.config.ts → experiments.baseUrl；本機開發與 CI 打包不受影響。
 # - 預覽站一律 noindex（scripts/quality/inject-noindex.mjs），內容是示意資料；不設定任何 EXPO_PUBLIC_SUPABASE_* → 不連正式資料庫。
 # - index.html 另存成 404.html，/Ya4/county/66000 這類深層連結才開得起來（GitHub Pages 會以 404 狀態回這個檔，畫面正常）。
-# - public/ 的靜態頁也一起發佈：隱私權政策 /Ya4/privacy/（App「我的 → 關於」與 App Store 的隱私權政策網址都連到這裡）。
-#   部署完由 verify job 實際讀首頁與政策頁（scripts/quality/check-pages-live.sh），網址和 App 的 PRIVACY_POLICY_URL 不一致也會紅燈。
+# - public/ 的靜態頁也一起發佈：隱私權政策 /Ya4/privacy/（App「我的 → 關於」與 App Store 的隱私權政策網址都連到這裡）、
+#   內容政策 /Ya4/content-policy/（App「我的 → 關於」與投稿說明頁連到這裡）。
+#   部署完由 verify job 實際讀首頁與兩個政策頁（scripts/quality/check-pages-live.sh），網址和 App 的
+#   PRIVACY_POLICY_URL／CONTENT_POLICY_URL 不一致也會紅燈。
 #
 # 啟用方式（只有 repo 擁有者能做）：GitHub repo → Settings → Pages → Build and deployment → Source 選「GitHub Actions」。
 # 尚未啟用時，本工作流會顯示提醒並「跳過」，不會失敗。不需要任何 secret。
@@ -106,7 +108,7 @@ jobs:
 
   # 部署後從 GitHub 的機器實際讀網站：只需要讀 repo（拿檢查腳本與 App 的網址設定），不給 Pages 寫入權限
   verify:
-    name: 部署後檢查（首頁與隱私權政策頁）
+    name: 部署後檢查（首頁與政策頁）
     needs: deploy
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -116,7 +118,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: 實際讀首頁與隱私權政策頁（政策網址要和 App 的 PRIVACY_POLICY_URL 一致）
+      - name: 實際讀首頁、隱私權政策頁與內容政策頁（網址要和 App 的 policies.ts 一致）
         env:
           PAGE_URL: ${{ needs.deploy.outputs.page_url }}
         run: bash scripts/quality/check-pages-live.sh "$PAGE_URL"

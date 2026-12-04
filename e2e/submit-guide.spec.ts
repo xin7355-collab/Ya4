@@ -5,6 +5,7 @@
  * - **不寫入任何資料**：從分頁點進來、捲到底、再讓時間走一分鐘（快取存檔與統計送出的計時器都跑過），
  *   資料層 0 次呼叫（＝正式版 0 個 RPC）、手機儲存（localStorage）一個字都沒變、瀏覽器沒有送出任何 GET 以外的請求；
  *   唯一送出的是匿名使用統計 report_opened（ADR-0008；示意資料模式由測試的 hook 記在記憶體，不連網路）
+ * - 相關政策：「內容政策」「隱私權政策」開的是 policies.ts 的網址（政策頁本身見 content-policy.spec.ts、privacy-policy.spec.ts）
  * - 「從場地頁進來時，外部連結帶入場地名與 short_id」：等創辦人決定聯絡管道（ROADMAP「決策待辦」第 7 項），這裡先不測
  */
 import type { Page } from '@playwright/test';
@@ -17,11 +18,13 @@ import {
   SUBMIT_REJECTS,
   SUBMIT_STEPS,
 } from '../src/constants/submitGuide';
+import { CONTENT_POLICY_URL, PRIVACY_POLICY_URL } from '../src/constants/policies';
 import { expect, test } from './fixtures';
 import { installRequestLog, loggedCalls } from './support/requestLog';
 import { readQueryCache } from './support/storage';
 
 const HOOK = '__VENDORLIFE_ANALYTICS_E2E__';
+const OPENED = '__VENDORLIFE_OPENED_E2E__';
 
 interface SentPayload {
   p_events: { event: string; props: Record<string, unknown> }[];
@@ -123,5 +126,30 @@ test.describe('投稿說明頁（APP_SPEC §4.8.1）', () => {
     expect((await sentEvents(page)).slice(eventsBefore)).toEqual([
       { event: 'report_opened', props: { venue_id: null, entry: 'submit_tab' } },
     ]);
+  });
+
+  test('相關政策：「內容政策」「隱私權政策」開的是 App 設定的網址，App 留在投稿頁', async ({ page }) => {
+    // window.open 換成記錄器：記下網址，不真的開新分頁（網頁版 Linking.openURL＝window.open）
+    await page.addInitScript((key) => {
+      const opened: string[] = [];
+      (window as unknown as Record<string, unknown>)[key] = opened;
+      window.open = ((url?: string | URL) => {
+        opened.push(String(url ?? ''));
+        return null;
+      }) as typeof window.open;
+    }, OPENED);
+    const opened = () => page.evaluate((key) => (window as unknown as Record<string, string[]>)[key], OPENED);
+
+    await page.goto('/submit');
+    await expect(page.getByRole('heading', { name: '相關政策', exact: true })).toBeVisible();
+    const content = page.getByRole('button', { name: /^內容政策/ });
+    const privacy = page.getByRole('button', { name: /^隱私權政策/ });
+    await content.scrollIntoViewIfNeeded();
+    await expect(content).toBeVisible();
+    await content.tap();
+    await expect.poll(opened).toEqual([CONTENT_POLICY_URL]);
+    await privacy.tap();
+    await expect.poll(opened).toEqual([CONTENT_POLICY_URL, PRIVACY_POLICY_URL]);
+    await expect(page).toHaveURL(/\/submit$/);
   });
 });

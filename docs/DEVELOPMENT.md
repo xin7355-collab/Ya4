@@ -529,9 +529,9 @@ grep -rl "react-native-maps" dist/    # 必須沒有任何輸出
 ls dist                               # 應有 index.html、privacy/index.html，且沒有 404.html
 ```
 
-- **`public/` 會原樣複製進輸出**（Expo CLI 的行為）：隱私權政策 `public/privacy/index.html` → `dist/privacy/index.html` → 網頁預覽的 `/Ya4/privacy/`（App 內連結 `PRIVACY_POLICY_URL`，`src/constants/policies.ts`）。這類靜態頁不經過 React，改了直接隨 Pages 發佈；寫的天數與按鈕名稱由 jest `src/constants/__tests__/privacyPolicy.test.ts` 對照程式，改保留天數、定位、快取的程式時一起改這頁。
+- **`public/` 會原樣複製進輸出**（Expo CLI 的行為）：隱私權政策 `public/privacy/index.html` → `dist/privacy/index.html` → 網頁預覽的 `/Ya4/privacy/`（App 內連結 `PRIVACY_POLICY_URL`，`src/constants/policies.ts`）；內容政策 `public/content-policy/index.html` → `/Ya4/content-policy/`（`CONTENT_POLICY_URL`）。這類靜態頁不經過 React，改了直接隨 Pages 發佈；頁面寫的事實由 jest 對照程式：隱私權政策 `src/constants/__tests__/privacyPolicy.test.ts`（保留天數、定位、快取），內容政策 `src/constants/__tests__/contentPolicy.test.ts`（合法性類別、可信度與過時天數、固定提醒、投稿頁不收什麼、排序、只開 https、未查證不能公開的 SQL）。改到這些程式時測試會失敗，提醒你一起改政策頁。
 - 發佈前 `scripts/quality/inject-noindex.mjs` 會替輸出裡**每一個** `.html`（含子資料夾）補 noindex，沒有 `<head>` 的頁面直接讓發佈失敗；離線自我測試 `bash scripts/quality/inject-noindex.test.sh`（CI 會跑）。
-- 部署完，`pages.yml` 的 `verify` job 從 GitHub 的機器實際讀首頁與 `/privacy/`（`scripts/quality/check-pages-live.sh`）：都要 200、有 noindex、政策頁標題正確；網址加 `?deploy=<commit>` 繞過 CDN 快取，失敗以 10／20／40／80／160 秒退避重試。**App 的 `PRIVACY_POLICY_URL` 和這次部署的網址不一致就紅燈**（改網域或 repo 名稱時，App 與 App Store Connect 要一起改）。離線自我測試 `bash scripts/quality/check-pages-live.test.sh`（假的 curl，CI 會跑）。
+- 部署完，`pages.yml` 的 `verify` job 從 GitHub 的機器實際讀首頁、`/privacy/` 與 `/content-policy/`（`scripts/quality/check-pages-live.sh`）：都要 200、有 noindex、政策頁標題正確；網址加 `?deploy=<commit>` 繞過 CDN 快取，失敗以 10／20／40／80／160 秒退避重試。**App 的 `PRIVACY_POLICY_URL`、`CONTENT_POLICY_URL` 和這次部署的網址不一致就紅燈**（改網域或 repo 名稱時，App 與 App Store Connect 要一起改）。離線自我測試 `bash scripts/quality/check-pages-live.test.sh`（假的 curl，CI 會跑）。
 
 ### 7.5 Playwright 截圖驗收
 

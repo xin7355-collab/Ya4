@@ -541,11 +541,12 @@ flowchart TD
 - **現在怎麼告訴我們**：Email 或 LINE 社群（網址由創辦人提供後寫入 `src/constants`，待確認）。
 - **即將開放**：App 內「回報更正」（P1b）。
 - 連結：內容政策、隱私權政策。
-- 目前（2026-12-04）：文字都在 `src/constants/submitGuide.ts`，畫面依序是「投稿功能將在下一版開放」「我們收什麼」（附來源更好）「我們不收什麼」（每一條說為什麼不收）「下一版怎麼回報」（三個步驟；證據照 §4.8.2 第 3 步寫「公告的網址（https://），或你在現場確認的日期」，不要人附照片）。「現在怎麼告訴我們」和內容政策、隱私權政策的連結還沒有：等創辦人決定聯絡 Email／LINE 社群與政策頁（ROADMAP「決策待辦」第 7 項），在那之前不放任何網址、Email 或電話（jest 檢查）。隱私權政策頁 2026-12-04 已有草稿（從「我的 → 關於」開，§4.9）；投稿頁的政策連結等內容政策與聯絡管道定了一起加。
+- 目前（2026-12-04）：文字都在 `src/constants/submitGuide.ts`，畫面依序是「投稿功能將在下一版開放」「我們收什麼」（附來源更好）「我們不收什麼」（每一條說為什麼不收）「下一版怎麼回報」（三個步驟；證據照 §4.8.2 第 3 步寫「公告的網址（https://），或你在現場確認的日期」，不要人附照片）。「現在怎麼告訴我們」還沒有：等創辦人決定聯絡 Email／LINE 社群（ROADMAP「決策待辦」第 7 項），在那之前說明文字不放任何網址、Email 或電話（jest 檢查）。最後一張卡片「相關政策」（2026-12-04）有「內容政策」「隱私權政策」兩列（右邊是外部連結圖示），用系統瀏覽器開 `CONTENT_POLICY_URL`、`PRIVACY_POLICY_URL`（`src/constants/policies.ts`；兩頁都還是草稿，見 §4.9）；按了才開瀏覽器，這一頁本身仍不送任何請求。
 - 「不寫入任何伺服器資料」的例外：每次進入這一頁送一筆匿名使用統計 `report_opened`（`entry = submit_tab`，[ADR-0008](./adr/0008-analytics.md)；與本節標題不一致時以 ADR 為準），使用者在「我的」關掉「分享匿名使用統計」就不送。除此之外不呼叫任何 RPC、不寫手機儲存。
 
 **驗收**
 - [x] P1 投稿頁不寫入任何資料（2026-12-04，e2e `submit-guide.spec.ts`，390／320：從地圖點「投稿」分頁、捲到最後一段、再讓時間走一分鐘，資料層 0 次呼叫（＝正式版 0 個 RPC）、手機儲存一個字都沒變、沒有 GET 以外的請求，送出的只有一筆 `report_opened`；刻意加一次讀資料、45 秒後才寫手機儲存、送 POST、多記一筆統計，都讓測試失敗）
+- [x] 連結：內容政策、隱私權政策（2026-12-04，e2e `submit-guide.spec.ts`，390／320：「相關政策」的兩列依序開 `CONTENT_POLICY_URL`、`PRIVACY_POLICY_URL`，App 留在投稿頁；入口開錯網址時測試失敗。兩份政策還是草稿，定稿見 §4.9）
 - [ ] 從場地頁「回報更正」進來時，外部連結已帶入場地名與 short_id（等聯絡管道，ROADMAP「決策待辦」第 7 項；場地頁目前的做法見 §4.4「回報更正」）
 
 #### 4.8.2 P1b：結構化回報流程
@@ -597,7 +598,9 @@ flowchart LR
   - 隱私權政策（2026-12-04 草稿）：「關於」卡片的「隱私權政策」列（右邊是外部連結圖示），用系統瀏覽器開 `PRIVACY_POLICY_URL`（`src/constants/policies.ts`）＝`https://xin7355-collab.github.io/Ya4/privacy/`。頁面是 `public/privacy/index.html`：`expo export` 把 `public/` 原樣複製進網頁輸出，隨網頁預覽發佈到 GitHub Pages（[ADR-0003](./adr/0003-admin-in-app.md) §2 允許政策靜態頁放 GitHub Pages；ROADMAP 原寫 Cloudflare Pages，以 ADR 為準；之後換自己的網域時改這個常數與 App Store Connect）。
   - 頁面規則：純 HTML＋內嵌 CSS，不載入任何外部資源、沒有 JavaScript（看政策不會讓第三方知道）；noindex；淺色／深色跟系統、色票同 App；還沒定案的地方標「草稿」與「待補」，不藏起來。十段：適用範圍與我們是誰、重點摘要、蒐集的資料與用途（匿名使用統計、位置、搜尋的字、存在裝置上的資料、連線紀錄、聯絡信件、管理員帳號）、存放地點與保存期限、提供給誰、場地資訊裡的聯絡方式、你的權利、資料安全、政策修改、聯絡我們。
   - 頁面寫的事實要和程式一致，jest `src/constants/__tests__/privacyPolicy.test.ts` 對照：原始統計保留天數與週彙總保留天數（讀最新的 `private.analytics_maintenance` migration）、「每天的例行清理」（`db-backup.yml` 有每天排程的清理 job，排在備份後、備份失敗也照跑）、編號 90 天輪替（同「我的」的說明文字）、位置四捨五入小數 3 位（`COORD_DECIMALS`）、快取最多 7 天（`PERSIST_MAX_AGE_MS`）、每日加密備份每份 35 天且備份中斷時多留 7 份（`scripts/backup/prune-plan.sh`）、提到的按鈕名稱真的存在、會讀定位的程式只有那 4 個檔（多一個就要回來改政策）。每次網頁部署後 `pages.yml` 的 `verify` job 實際讀首頁與政策頁，政策網址和 `PRIVACY_POLICY_URL` 不一致就紅燈。
-  - 還沒有：營運者名稱與聯絡 Email（ROADMAP「決策待辦」第 7 項）、律師確認、內容政策、使用條款（P1b）。
+  - 內容政策（2026-12-04 草稿）：「關於」卡片在「隱私權政策」下面一列「內容政策」，投稿說明頁最後的「相關政策」也有（§4.8.1）；開 `CONTENT_POLICY_URL`＝`https://xin7355-collab.github.io/Ya4/content-policy/`。頁面是 `public/content-policy/index.html`，規則同隱私權政策頁（純 HTML、不載入外部資源、noindex、淺色深色、「草稿」「待補」看得到）。十一段：這份政策在說什麼、重點摘要、我們收錄哪些地點（五種合法性類別；未查證的新地點先存草稿不公開）、資料從哪裡來、可信度標籤與多久算過時、攤位費與招商資訊、我們不收錄不刊登的內容、聯絡方式與照片、排序與贊助、資料有錯／著作權與下架、政策修改。§6.6 的「72 小時內先隱藏」是內部目標，頁面上不寫（要不要公開承諾時限由創辦人決定）。
+  - 內容政策寫到的 App 行為逐一對照程式，jest `src/constants/__tests__/contentPolicy.test.ts`：合法性類別的名稱與說明（`kinds.ts`）、未查證的提醒與「找攤位」預設不列（`DEFAULT_FIND_FILTERS`、篩選名稱）、未查證的場地不能公開（讀四支管理 RPC 最新的 migration：新增只能存草稿、不能發佈、不能恢復營業、已公開的不能改回未查證）、CSV 匯入不吃「狀態」「可信度」欄、場地頁的資料來源區與圖資出處、可信度標籤與四類資料多久算過時（`credibilityInfo.ts`、`freshness.ts`）、攤位費與招商的固定提醒（兩個區塊都真的有顯示）、投稿頁「我們不收什麼」、只開 https 連結、排序與贊助、電話的提醒、App 沒有顯示照片的程式。App 的固定文字要和頁面上某一段或某一條**整段相同**，被截短也抓得到。部署後 `verify` job 兩個政策頁都讀，`CONTENT_POLICY_URL` 不一致也紅燈。
+  - 還沒有：營運者名稱與聯絡 Email（ROADMAP「決策待辦」第 7 項）、律師確認、使用條款（P1b）。
 - **聯絡窗口**：一般聯絡、著作權與個資下架（Email，待確認）。
 - **本機資料**：
   - 「**分享匿名使用統計**」開關（預設開啟；[ADR-0008](./adr/0008-analytics.md)，§2.3）。說明文字：「幫我們知道哪些功能真的有用。只會送出一組匿名編號和你做了什麼（例如打開場地頁、按了導航），不含你的位置、搜尋的字或任何個人資料。編號每 90 天自動更換，原始紀錄保留 90 天。」關閉時**立刻清掉還沒送出的事件**，之後不再送出，重開 App 仍是關閉。示意資料模式、開發版另外註明「不會送出統計」。
@@ -619,6 +622,7 @@ flowchart LR
 - [x] 清除快取不會清掉收藏；清除後手機上的快取不會被寫回舊資料；兩個清除各自確認、取消不會清（jest `src/services/query/__tests__/clearCache.test.ts`、`src/lib/__tests__/localData.test.ts`；網頁 e2e `e2e/local-data.spec.ts`；iPhone 實機待驗收）
 - [x] 「管理員登入」只在頁面最底部，登入後非管理員看不到任何管理畫面（jest `src/features/account/__tests__/staffAccess.test.ts` 檢查程式結構：「我的」最後一個元件是登入入口、只有它和管理畫面連到 `/staff`、每個管理畫面外層都是 `AdminGate`；`src/lib/__tests__/adminAccess.test.ts` 窮舉所有登入／權限組合只有一種會顯示；資料庫 SQL 測試 45 與 81–98：不是管理員、或沒完成兩步驟驗證，呼叫管理 RPC 都被拒；網頁 e2e `e2e/admin-web.spec.ts`；iPhone 實機待驗收）
 - [ ] 隱私權政策連結可開啟（2026-12-04 草稿頁與連結完成：網頁 e2e `e2e/about.spec.ts` 驗證「我的」那一列開的就是 `PRIVACY_POLICY_URL`、`e2e/privacy-policy.spec.ts` 驗證頁面 390／320 寬不用左右捲、十段都在、noindex、只載入頁面本身、淺色深色對比達 AA；jest `privacyPolicy.test.ts` 對照程式；`scripts/quality/inject-noindex.test.sh` 驗證子資料夾的頁面也補 noindex。**不勾的原因**：營運者名稱與聯絡 Email 還是「待補」、內容待律師確認；iPhone 實機待驗收）
+- [ ] 內容政策連結可開啟（2026-12-04 草稿頁與連結完成：網頁 e2e `e2e/about.spec.ts` 驗證「我的」的「內容政策」排在隱私權政策下面、開的就是 `CONTENT_POLICY_URL`，`e2e/content-policy.spec.ts` 驗證頁面 390／320 寬不用左右捲、十一段都在、noindex、只載入頁面本身、唯一的連結是隱私權政策、淺色深色對比達 AA；jest `contentPolicy.test.ts` 對照程式。**不勾的原因**同隱私權政策：營運者名稱與聯絡 Email 還是「待補」、內容待律師確認；iPhone 實機待驗收）
 - [x] 關閉「分享匿名使用統計」後不再送出、待送事件清空、重開仍關閉；「重設統計 ID」後送出的是新 ID（jest `src/services/analytics/__tests__/tracker.test.ts`；網頁 e2e `e2e/analytics.spec.ts`；iPhone 實機待驗收）
 - [x] 資料模式顯示最後成功更新時間：先讀地圖、再讀找攤位會換成較新的時間；重開 App 保留原本時間；清除快取後變「還沒有讀過場地資料」、再讀一次又有時間（jest `src/lib/__tests__/lastDataUpdate.test.ts`；網頁 e2e `e2e/about.spec.ts` 用假時鐘逐步驗證；iPhone 實機待驗收）
 - [x] 關於頁有排序與贊助政策（寫的是實際排序）與版本號（網頁 e2e `e2e/about.spec.ts`，政策文字直接匯入 `policies.ts` 比對）
@@ -860,6 +864,8 @@ UI 徽章：`staff_verified` 顯示為「近期確認」；`community_reported` 
 
 ## 6. 內容與法律政策
 
+> 對外公開的版本是內容政策頁（2026-12-04 草稿，`public/content-policy/index.html`，「我的 → 關於」與投稿說明頁連過去，§4.9）。本節改了要一起改頁面；頁面寫到的 App 行為由 jest `contentPolicy.test.ts` 對照程式。
+
 ### 6.1 收錄準則
 只收錄「有管理單位、主辦單位或合法招商」的地點；每筆都要有來源。場地必填 `legal_basis`：
 
@@ -912,7 +918,7 @@ UI 徽章：`staff_verified` 顯示為「近期確認」；`community_reported` 
 
 ### 6.6 著作權與下架窗口
 - 「關於」頁與官網公告專用 Email（網域信箱，待確認）。
-- 處理流程：收到通知 → **72 小時內**（內部目標）先隱藏內容 → 查核 → 回覆通知人 → 必要時恢復；全程留紀錄。
+- 處理流程：收到通知 → **72 小時內**（內部目標）先隱藏內容 → 查核 → 回覆通知人 → 必要時恢復；全程留紀錄。內容政策頁只寫流程、不寫時限（要不要公開承諾由創辦人決定）。
 - 只存事實（日期、金額、時段）並重新撰寫；政府開放資料依授權條款標示出處。
 - 著作權法網路服務提供者責任（第 90 條之 4 以下）的適用細節，上架前請律師確認。
 

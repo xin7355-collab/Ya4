@@ -1,8 +1,8 @@
 /**
  * 關於（APP_SPEC §4.9）：行政區界圖資出處＋授權條款連結、場地資料來源、排序與贊助政策、免責聲明、版本。
  * 圖資出處的文字一律用 src/constants/attribution.ts（e2e `about.spec.ts` 比對畫面與常數完全一致）。
- * 隱私權政策是外部網頁（public/privacy/index.html），連結放在「我的」的「關於」卡片；
- * 內容政策與聯絡窗口等聯絡方式確定後再加（ROADMAP「決策待辦」第 7 項）。
+ * 隱私權政策與內容政策是外部網頁（public/privacy/、public/content-policy/），連結放在「我的」的「關於」卡片與投稿頁；
+ * 聯絡窗口等聯絡方式確定後再加（ROADMAP「決策待辦」第 7 項）。
  */
 import Constants from 'expo-constants';
 import {

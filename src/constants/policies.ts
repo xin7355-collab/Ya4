@@ -22,3 +22,11 @@ export const SORTING_POLICY: readonly string[] = [
  * 換網址（例如改用自己的網域）時，這裡與 App Store Connect 的「隱私權政策網址」一起改。
  */
 export const PRIVACY_POLICY_URL = 'https://xin7355-collab.github.io/Ya4/privacy/';
+
+/**
+ * 內容政策的網址（APP_SPEC §4.8.1、§4.9「政策連結」、§6：收錄哪些地點、資料怎麼確認、不刊登什麼、資料有錯與下架）。
+ * 頁面是靜態檔 `public/content-policy/index.html`，發佈方式與隱私權政策相同；「我的 → 關於」與投稿頁都連到這裡。
+ * jest `src/constants/__tests__/contentPolicy.test.ts` 檢查網址與檔案位置對得上、頁面寫的事實與程式一致；
+ * 每次網頁部署後 pages.yml 的 verify job 實際讀這個網址。
+ */
+export const CONTENT_POLICY_URL = 'https://xin7355-collab.github.io/Ya4/content-policy/';

@@ -4,7 +4,8 @@
  *   常數本身是不是法定的寫法，由 jest `src/constants/__tests__/attribution.test.ts` 釘住。
  * - 授權條款按鈕開的是 attribution.ts 的網址（網頁版 Linking.openURL＝window.open，換成記錄器，不真的開新分頁）。
  * - 排序與贊助政策（§6.7）、免責全文、版本號都在「關於」頁。
- * - 「我的」的「隱私權政策」開的是 policies.ts 的 PRIVACY_POLICY_URL（政策頁本身見 privacy-policy.spec.ts）。
+ * - 「我的」的「隱私權政策」「內容政策」開的是 policies.ts 的 PRIVACY_POLICY_URL、CONTENT_POLICY_URL
+ *   （政策頁本身見 privacy-policy.spec.ts、content-policy.spec.ts）。
  * - 資料模式的「最後成功更新」：沒讀過說「還沒有讀過場地資料」；讀到後是讀到的時間（取最新一份）；
  *   重開 App 仍是當初的時間（不是重開的時間）；清除快取後回到「還沒有」，再讀到資料又更新。
  * 「管理員登入」只在 iOS／Android 的最底部：網頁版沒有入口（admin-web.spec.ts），位置由 jest staffAccess.test.ts 檢查。
@@ -19,7 +20,7 @@ import {
   OGDL_LICENSE_NAME,
   OGDL_LICENSE_URL,
 } from '../src/constants/attribution';
-import { PRIVACY_POLICY_URL, SORTING_POLICY } from '../src/constants/policies';
+import { CONTENT_POLICY_URL, PRIVACY_POLICY_URL, SORTING_POLICY } from '../src/constants/policies';
 import { expect, test } from './fixtures';
 import { readQueryCache } from './support/storage';
 
@@ -79,6 +80,19 @@ test.describe('關於（APP_SPEC §4.9）', () => {
     await profile.privacyRow.tap();
     await expect.poll(() => openedUrls(page)).toEqual([PRIVACY_POLICY_URL]);
     // 外部網頁在新分頁開：App 本身還停在「我的」
+    await expect(page).toHaveURL(/\/profile$/);
+  });
+
+  test('「我的」的「內容政策」開的是內容政策頁的網址，不換頁；排在隱私權政策下面', async ({ page, profile }) => {
+    await recordWindowOpen(page);
+    await profile.goto();
+    await expect(profile.contentPolicyRow).toBeVisible();
+    // 兩個政策列相鄰、隱私權政策在上（同一張「關於」卡片裡）
+    const privacyBox = await profile.privacyRow.boundingBox();
+    const contentBox = await profile.contentPolicyRow.boundingBox();
+    expect(privacyBox && contentBox && contentBox.y > privacyBox.y).toBe(true);
+    await profile.contentPolicyRow.tap();
+    await expect.poll(() => openedUrls(page)).toEqual([CONTENT_POLICY_URL]);
     await expect(page).toHaveURL(/\/profile$/);
   });
 });
