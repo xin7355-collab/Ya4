@@ -527,7 +527,7 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | `admin_set_venue_location(p_venue_id uuid, p_lng double precision, p_lat double precision, p_method location_method default 'pin')` | `{"id","version","district_code","district_source","needs_review","lng","lat"}` | 臺灣 1 km 外 `22023`；找不到 `PT404`；`district_source = manual` 的場地不會改區。Dashboard 用（沒有版本號、已刪除與合併的也會改）；App 的改位置用 `admin_update_venue_location` |
 | `admin_create_import_batch(p_entity_type text, p_source_id uuid default null, p_file_name text default null)` | 批次 uuid | entity_type ∈ venues／venue_sessions／stall_fee_plans（`22023`）；攤位費批次必須有來源（`22023`）；來源不存在 `PT404` |
 | `admin_import_rows(p_batch_id uuid, p_rows jsonb)` | integer（寫入列數） | 陣列 1–200 個元素（超過 `22023`）；元素格式見 §6.7；row_no 重複 `23505`；批次不存在 `PT404`；批次已 applied／failed `PT409` |
-| `admin_apply_import_batch(p_batch_id uuid, p_max_rows int default 200)` | `{"processed","applied","errors","remaining","batch_status"}` | 每次最多 200 列；單列錯誤記錄後略過；重複呼叫直到 `remaining = 0`；批次不存在 `PT404`、已完成 `PT409`。20261203000014 換掉：場地文字欄位先檢查（中文錯誤列）、同區同名不再是英文錯誤（§6.7） |
+| `admin_apply_import_batch(p_batch_id uuid, p_max_rows int default 200)` | `{"processed","applied","errors","remaining","batch_status"}` | 每次最多 200 列；單列錯誤記錄後略過；重複呼叫直到 `remaining = 0`；批次不存在 `PT404`、已完成 `PT409`。20261203000014 換掉：場地文字欄位先檢查（中文錯誤列）、同區同名不再是英文錯誤（§6.7）。20261204000002 換掉：時段、攤位費改走 App 表單同一套檢查、重複檢查與場地鎖，場地可以用代碼或名稱（＋行政區）指定；取鎖逾時、deadlock 整次呼叫失敗（不記成錯誤列，重送就好）（§6.7） |
 | `admin_get_import_batch(p_batch_id uuid, p_error_limit integer default 200)` | `{"id","entity_type","file_name","source_id","status","total_rows","applied_rows","error_rows","pending_rows","created_at","updated_at","errors":[{"row_no","action","match_venue_id","error"}]}` | errors 依列號、最多 500 筆 |
 | `admin_resolve_import_row(p_batch_id uuid, p_row_no integer, p_action import_action, p_match_venue_id uuid default null)` | `{"batch_id","row_no","action","match_venue_id","batch_status"}` | 清除該列 error；applied／failed 批次改回 applying；已處理的列 `PT409`；批次、列或場地不存在 `PT404`；`update` 只限 venues 批次且需場地 |
 | `admin_start_import(p_entity_type text, p_file_name text, p_source jsonb)` | `{"batch_id","source_id","entity_type","file_name","status":"uploaded"}` | App 開始匯入：同一交易建資料來源與批次（`owns_source = true`、上傳者＝自己）。`p_source` 只能有 kind／title／publisher／url（都要是文字或 null）：kind ∈ gov_open_data／organizer_notice／official_site／other；title 必填、≤ 200 字；publisher ≤ 100 字（gov_open_data 必填）；url 照 `is_safe_https_url`（gov_open_data、official_site 必填）；名稱、發布單位、檔名不能有換行等控制字元；檔名 ≤ 200 字；全部去頭尾空白（含全形），空的存 null。gov_open_data → `ogdl_tw_v1`＋出處文字「發布機關「資料名稱」，依政府資料開放授權條款第1版提供」＋可再散布；其他 → `fact_only`、沒有出處文字。參數錯誤 `PT400` |
@@ -797,8 +797,8 @@ App（20261203000014，[APP_SPEC §4.10](./APP_SPEC.md)）：`admin_start_import
 | 批次 | 鍵 |
 |---|---|
 | venues | name、aliases（陣列，或以 `,` `、` `;` `；` `，` 分隔的字串）、venue_kind、legal_basis、parent_venue_id、address、description、manager_org、contact_phone、website_url、social_url、status、verification_level、verified_at、location_accuracy_m、district_code（給了就是 manual）、lng、lat |
-| venue_sessions | venue_id 或 venue_short_id、session_type、recurrence（物件或 JSON 字串）、opens_at、closes_at、closes_next_day、valid_during、note、verification_level、verified_at |
-| stall_fee_plans | venue_id 或 venue_short_id、plan_label、location_tier、goods_scope、stall_width_m、stall_depth_m、size_note、valid_during、observed_at、verified_at、verification_level、note、power_available、water_available（JSON 布林或 `"true"`／`"false"` 字串，PostgreSQL 的 yes／no、1／0 也收；不知道就**不要送這個鍵**）、restrictions（≤ 500 字、不可只有空白）、components（陣列） |
+| venue_sessions | 場地（見下方「場地對應」）：venue_id、venue_short_id、venue_name、district_name；內容（與 `admin_add_session` 相同）：session_type、recurrence（物件或 JSON 字串）、opens_at、closes_at、note |
+| stall_fee_plans | 場地：venue_id、venue_short_id、venue_name、district_name；內容（與 `admin_add_fee_plan` 相同）：plan_label、goods_scope、stall_width_m、stall_depth_m、size_note、power_available、water_available（只收 JSON 的 true／false；不知道就**不要送這個鍵**）、restrictions、note、components（陣列，1–12 項） |
 
 **座標系統**（伺服器端 `ST_Transform` → 4326；優先用 `raw_x`／`raw_y`＋`source_crs`，其次 `raw.lng`／`raw.lat`）
 
@@ -817,12 +817,22 @@ App（20261203000014，[APP_SPEC §4.10](./APP_SPEC.md)）：`admin_start_import
 - venues 文字欄位（20261203000014 `private.import_clean_venue`）：name、address、manager_org、description、contact_phone、website_url、social_url 要是文字（JSON null 當成沒給），去頭尾空白（含全形空白，同 `private.trim_ws`），去完是空的就不寫；上限：名稱 100、地址 200、管理或主辦單位 100、簡介 1000、電話 30 字；網址照 `is_safe_https_url`。aliases 是字串就用 `,` `、` `;` `；` `，` 拆開，是陣列就只能放文字；去空白、去重複（保留先後）、最多 20 個、每個 ≤ 100 字。不符合的都是中文錯誤列（例：「地址不能超過 200 字」「別名要是文字」）。
 - 疑似重複的說明（20261203000014 起）：150 公尺內同名 →「疑似重複：150 公尺內已有同名場地（代碼 X），沒有新增；…」；150 公尺外但同一區已有同名場地（唯一索引 `venues_district_name_uidx`，原本是英文的 unique_violation）→「疑似重複：同一區已有同名場地（代碼 X），沒有新增；…」。兩種都記 `match_venue_id`；同區同名找最近的同名場地，不含已刪除、已合併（唯一索引也不含）。
 - 匯入場地：`location_method = import`、`source_id` = 批次來源；沒給 status 就是 **draft**、沒給驗證等級就是 unverified（人工確認後才發佈）。
-- venue_sessions／stall_fee_plans 只支援 insert；攤位費批次必須有來源。
+- venue_sessions／stall_fee_plans（20261204000002 起與 App 表單同一套，Dashboard 與 App 的批次都一樣）：
+  - 只支援 insert（update → 錯誤列）；批次必須有來源（Dashboard 建的時段批次沒有來源 → 每一列都是錯誤列）。
+  - **內容**：`private.normalize_session`／`private.normalize_fee_plan`（表單用的同一支，錯誤是中文）：星期排序、7 天全選與空的公休都存成「每天」、結束早於開始＝隔天收攤（自動判斷，不收 closes_next_day）、備註與名稱去頭尾空白（含全形）；攤位費要 1–12 個費用項目、金額是整數、寬深要一起填、「有電」「有水」只收 JSON 布林。
+  - **不能自己指定**可信度、確認時間、有效期間、觀察日期、位置等級（`22023`「不支援的欄位：…」）：寫入一律 `unverified`、沒有確認時間、來源＝批次的來源；時段沒有期間限制、攤位費從今天（`taipei_today()`）起、位置等級 standard（都與表單相同）。確認過的再用「確認資料仍正確」更新。
+  - **重複**：先取表單的同一把 advisory lock（`'admin_add_session:'`／`'admin_add_fee_plan:' || 場地 id`），再做表單的重複檢查——時段：目前或未來有效、類型＋營業日（整理後）＋時間都相同；攤位費：名稱去頭尾空白後相同、同品項的現行或未來方案。重複 → 不新增、錯誤列寫中文並記 `match_venue_id`（App 可以打開那個場地）。同一個檔案裡前面已經新增的列也算（重新匯入同一個檔案不會變兩份）。已結束的時段、已過期的方案不算重複。
+  - **場地對應**（`private.import_resolve_venue`）：
+    - 用代碼：`venue_short_id`（大小寫、前後空白不拘）或 `venue_id`（uuid，優先）。找不到、已刪除 → 錯誤列；已合併 → 錯誤列並說新代碼（不自動改掛到合併後的場地）。同時填了 `venue_name` 要對得上那個場地的名稱或別名（`normalize_zh` 後相同），否則錯誤列（防 Excel 貼錯列）。
+    - 用名稱：`venue_name`（≤ 100 字）＋選填的 `district_name`（≤ 40 字；「西屯區」「臺中市西屯區」「台中西屯區」都可以）。沒刪除、沒合併的場地裡先比正式名稱、沒有才比別名（`normalize_zh`：臺／台、全半形、空白標點不計）；有行政區時只看那一區（那一區沒有正式名稱相同的才看那一區的別名），不在那一區 → 錯誤列並說在哪些區。同名不只一個 → 錯誤列並列出代碼（最多 5 個＋「…」），請他填行政區或改填代碼。草稿場地可以（剛匯入的場地是草稿）。
+    - 四個場地鍵都要是文字或 null（其他型別 → 錯誤列）；名稱只有空白或標點 → 錯誤列。先用 `search_norm` 的 trigram 索引縮小範圍，再精確比對。
+  - **暫時性的錯誤**（`40P01` deadlock、`55P03` 取鎖逾時）不記成錯誤列：整次呼叫失敗、交易回復（這次處理的列都還是「還沒處理」），重送就好。其他錯誤照舊記在那一列。
+  - **效能**（本機 PostGIS 16，2026-12-04）：一次套用 200 列，用名稱＋行政區找場地，時段 0.25 秒、攤位費（每個方案 12 個費用項目）0.68 秒。雲端免費方案的 CPU 慢上數倍，App 套用攤位費時每次只送 50 列（時段、場地照舊 200 列），離 8 秒逾時保留足夠空間。
 - 單列錯誤記在 `error`（最多 500 字）並略過，不影響其他列。
-- CSV 的空白格由 App 端略過（不送那個鍵）：送空字串不會變成「未知」——power_available／water_available 布林解析失敗、restrictions 違反 CHECK，都是錯誤列（tests/61 有測）。
+- CSV 的空白格由 App 端略過（不送那個鍵）：送空字串不會變成「未知」——power_available／water_available 不是 JSON 布林是錯誤列；restrictions、size_note、note 送空字串（去空白後是空的）存成 null（`private.normalize_fee_plan`；restrictions 在 tests/61 有測）。
 - 批次狀態：還有未處理列 → applying；全部處理完且 0 列成功、有錯誤 → failed；其他 → applied。
 - App 端負責：只收 CSV UTF-8、擋 Big5、預覽、匯出錯誤列時對 `= + - @` 開頭加 `'`（[APP_SPEC §4.10](./APP_SPEC.md)）。
-- 匯出（20261204000001，App「CSV 匯出」）不經過匯入批次：`admin_export_venues`／`admin_export_sessions`／`admin_export_fee_plans` 分頁讀取（簽章見上面的 RPC 表），App 組 CSV（場地的前 10 欄與匯入範本相同）、對 `= + - @` 開頭的格子加 `'`，App 匯入時把這個 `'` 拿掉（還原）。營業時段、攤位費的 App 匯入還沒做（伺服器的 venue_sessions／stall_fee_plans 批次已支援），這兩種匯出檔的欄位見 [APP_SPEC §4.10](./APP_SPEC.md)。
+- 匯出（20261204000001，App「CSV 匯出」）不經過匯入批次：`admin_export_venues`／`admin_export_sessions`／`admin_export_fee_plans` 分頁讀取（簽章見上面的 RPC 表），App 組 CSV（場地的前 10 欄與匯入範本相同）、對 `= + - @` 開頭的格子加 `'`，App 匯入時把這個 `'` 拿掉（還原）。營業時段、攤位費的 App 匯入：伺服器端 20261204000002 已改成表單同一套規則（上面），App 端還在做；這兩種匯出檔的欄位見 [APP_SPEC §4.10](./APP_SPEC.md)。
 
 ### 6.8 稽核（`private.audit_log`）
 
@@ -1288,7 +1298,7 @@ erDiagram
 | 17 | 沒有排程時，統計的彙總與清理靠 `track_events` 以 1/200 機率順手執行 | 沒人使用的那幾週不會彙總（管理員週報會即時計算、`is_final = false`）；超過 11 週沒彙總的週不再補（原始事件可能已清掉）。確定可用 pg_cron 後改成每天排程 |
 | 18 | 沒有租金項目的方案（抽成＋清潔費、只有管理費）仍照其他定期費用估算 | 估算可能偏低；卡片以「另有抽成」提醒。是否也改成不給估算，列在 [ADR-0010](./adr/0010-fee-estimate-rule.md)「待確認」 |
 | 19 | `approve_submission` 原地更新整列：只改屬性（`note`、`size_note`…）的投稿，核准後整列的可信度變 community_reported、確認時間變現在（來源不變） | 舊租金看起來像剛確認過。所以有電／有水／限制不開放投稿（§3.9）。P1b 開放投稿前，核准流程要分「屬性」與「事實」：只改屬性時不動可信度與確認時間（或改成新增一列），做完再用新 migration 把三欄加進白名單（[ROADMAP](./ROADMAP.md) P1b 前置條件） |
-| 20 | CSV 匯入不取場地的 advisory lock，方案名稱也不去空白 | 匯入可以建出「固定攤」和「固定攤　」這種看起來一樣的方案（EXCLUDE 只比原字串）；App「新增攤位費」比對時會把帶空白的舊資料當成重複（§5.4），所以不會再多一筆。CSV 匯入畫面要在 App 端先去頭尾空白、空白格不送鍵（§6.7） |
+| 20 | ~~CSV 匯入不取場地的 advisory lock，方案名稱也不去空白~~（20261204000002 已解決） | 時段、攤位費的匯入改走 App 表單同一套：取同一把場地鎖、方案名稱去頭尾空白（含全形）後才比對與寫入（§6.7）。在這之前匯入、名稱帶空白的舊方案（例：「固定攤　」）還在資料庫裡；新增或匯入同名方案時會被當成重複，不會再多一筆 |
 | 21 | 匯入的「150 公尺內同名」檢查也會比到已合併的場地（舊行為，同區同名的檢查不會） | 目前沒有合併場地的功能（只能用 SQL 改），所以碰不到；碰到時 App「看現有的場地」會打開已合併的場地（管理頁顯示找不到）。做合併功能時改成指到合併後的場地 |
 | 22 | 匯入的場地文字欄位（名稱、地址、管理或主辦單位、別名）伺服器不擋換行與其他控制字元（`private.import_clean_venue` 只檢查型別、長度與網址；`admin_start_import` 的檔名、資料名稱、發布單位有擋） | App 的匯入畫面會擋（`src/lib/importVenueCsv.ts`：有換行的列不上傳），只有直接呼叫 RPC（Dashboard、SQL）才進得去。要在伺服器擋，新增 migration 讓 `import_clean_venue` 檢查 `[[:cntrl:]]`、U+2028／U+2029，並補 SQL 測試 |
 

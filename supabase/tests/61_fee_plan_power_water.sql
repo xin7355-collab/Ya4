@@ -5,9 +5,10 @@
 --     匯入函式換掉後權限與屬性不變；import_allowed_keys 不對外
 --   - restrictions：500 字可以、501 字拒絕；空字串、只有空白（含全形空白、tab、換行、不換行空白）拒絕；null 可以
 --   - 改價（關閉舊期間＋新增一列）：舊列三欄原樣保留，新列可沿用或改值；不關舊期間就新增 → 期間重疊被擋
---   - CSV 匯入：攤位費批次接受三個鍵（JSON 布林、'true'/'false' 字串，PostgreSQL 的 yes／no、1／0 也收）；沒給 → null；
---     超過 500 字、看不懂的布林值、空字串（CSV 空白格要在 App 端略過）、不支援的鍵 → 只有該列錯誤，其他列照常；
---     舊的鍵照常可用
+--   - CSV 匯入：攤位費批次接受三個鍵；20261204000002 起與 App 表單同一套規則（private.normalize_fee_plan）：
+--     有電／有水只收 JSON 的 true／false（'true'、'yes'、'1' 這類字串是錯誤列：App 會先把「有／沒有」轉好）；沒給 → null；
+--     限制給空字串＝沒填（null，與表單相同）；超過 500 字、不支援的鍵（含拿掉的 verification_level）→ 只有該列錯誤，
+--     其他列照常；_ 開頭的備註鍵照常略過
 --   - 投稿：三欄刻意不在白名單（approve_submission 核准時會把整列的可信度改成 community_reported、
 --     確認時間改成現在，只回報「有電」就會讓舊租金看起來剛確認過）→ 投稿這三欄 22023；其他欄位照常可投稿
 -- 全部在交易內執行，最後 rollback。
@@ -90,9 +91,11 @@ begin
   assert not has_function_privilege('authenticated', v_keys, 'execute'), 'authenticated 不可直接呼叫 import_allowed_keys';
   assert private.import_allowed_keys('stall_fee_plans') @> array['power_available', 'water_available', 'restrictions'],
     '攤位費批次接受三個新鍵';
-  assert pg_catalog.cardinality(private.import_allowed_keys('stall_fee_plans')) = 17, '攤位費批次：原本 14 個鍵＋3';
+  assert pg_catalog.cardinality(private.import_allowed_keys('stall_fee_plans')) = 14,
+    '攤位費批次：場地 4 個鍵＋表單的 10 個鍵（20261204000002）';
   assert pg_catalog.cardinality(private.import_allowed_keys('venues')) = 18, '場地批次的鍵不變';
-  assert pg_catalog.cardinality(private.import_allowed_keys('venue_sessions')) = 11, '時段批次的鍵不變';
+  assert pg_catalog.cardinality(private.import_allowed_keys('venue_sessions')) = 9,
+    '時段批次：場地 4 個鍵＋表單的 5 個鍵（20261204000002）';
   assert not (private.import_allowed_keys('venue_sessions') && array['power_available', 'water_available', 'restrictions']),
     '時段批次不接受這三個鍵';
   assert private.import_allowed_keys('photos') is null, '不支援的批次類型 → null';
@@ -224,6 +227,8 @@ reset role;
 
 -- ---------------------------------------------------------------------
 -- CSV 匯入（管理員）：攤位費批次接受三個鍵
+--   20261204000002 起與 App 表單同一套規則（private.normalize_fee_plan）：有電／有水只收 JSON 的 true／false，
+--   一定要有費用項目，拿掉的鍵（verification_level 等）是「不支援的欄位」；匯入的方案一律待驗證、沒有確認時間
 -- ---------------------------------------------------------------------
 select vltest.set_claims(vltest.admin_id(), 'aal2');
 set local role authenticated;
@@ -231,37 +236,50 @@ do $$
 declare
   v_b uuid;
   v_res jsonb;
+  v_rent constant jsonb := '[{"component":"rent","amount_min":500,"unit":"per_operating_day"}]';
 begin
   v_b := public.admin_create_import_batch('stall_fee_plans', vltest.fsrc(), '攤位費.csv');
   perform set_config('vltest.fee_batch', v_b::text, true);
   assert public.admin_import_rows(v_b, pg_catalog.jsonb_build_array(
     pg_catalog.jsonb_build_object('row_no', 1, 'raw', pg_catalog.jsonb_build_object(
       'venue_id', vltest.fvid(), 'plan_label', '匯入有電', 'power_available', true, 'water_available', false,
-      'restrictions', '限非食品', 'verification_level', 'staff_verified',
-      'components', '[{"component":"rent","amount_min":500,"unit":"per_operating_day"}]'::jsonb)),
+      'restrictions', '限非食品', 'components', v_rent)),
+    -- 字串的布林不收（表單也只收 true／false；App 會先把「有／沒有」轉好）
     pg_catalog.jsonb_build_object('row_no', 2, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入字串布林', 'power_available', 'false', 'water_available', 'true')),
+      'venue_id', vltest.fvid(), 'plan_label', '匯入字串布林', 'power_available', 'false', 'water_available', 'true',
+      'components', v_rent)),
     pg_catalog.jsonb_build_object('row_no', 3, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入沒給', 'note', '水電另計', '_備註', '欄位名稱前加底線會被忽略')),
+      'venue_id', vltest.fvid(), 'plan_label', '匯入沒給', 'note', '水電另計', '_備註', '欄位名稱前加底線會被忽略',
+      'components', v_rent)),
     pg_catalog.jsonb_build_object('row_no', 4, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入太長', 'restrictions', pg_catalog.repeat('長', 501))),
+      'venue_id', vltest.fvid(), 'plan_label', '匯入太長', 'restrictions', pg_catalog.repeat('長', 501),
+      'components', v_rent)),
     pg_catalog.jsonb_build_object('row_no', 5, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入看不懂', 'power_available', '有')),
+      'venue_id', vltest.fvid(), 'plan_label', '匯入看不懂', 'power_available', '有', 'components', v_rent)),
     pg_catalog.jsonb_build_object('row_no', 6, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入未知鍵', 'has_power', true)),
-    -- CSV 的空白格要在 App 端略過（不送這個鍵）：送空字串不會變成「未知」，而是錯誤列
+      'venue_id', vltest.fvid(), 'plan_label', '匯入未知鍵', 'has_power', true, 'components', v_rent)),
+    -- 限制送空字串＝沒填（與表單相同：去空白後是空的存 null）
     pg_catalog.jsonb_build_object('row_no', 7, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入空白限制', 'restrictions', '')),
+      'venue_id', vltest.fvid(), 'plan_label', '匯入空白限制', 'restrictions', '', 'components', v_rent)),
+    -- 有沒有電送空字串不是「不知道」：CSV 的空白格要在 App 端略過（不送這個鍵）
     pg_catalog.jsonb_build_object('row_no', 8, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入空白布林', 'power_available', '')),
-    -- PostgreSQL 的布林寫法（yes／no、1／0、t／f）也收（DATABASE.md §6.7 有寫）
+      'venue_id', vltest.fvid(), 'plan_label', '匯入空白布林', 'power_available', '', 'components', v_rent)),
+    -- PostgreSQL 的布林寫法（yes／no、1／0）以前收，現在和表單一樣不收
     pg_catalog.jsonb_build_object('row_no', 9, 'raw', pg_catalog.jsonb_build_object(
-      'venue_id', vltest.fvid(), 'plan_label', '匯入其他寫法', 'power_available', 'yes', 'water_available', '0'))
-  )) = 9, '寫入 9 列';
+      'venue_id', vltest.fvid(), 'plan_label', '匯入其他寫法', 'power_available', 'yes', 'water_available', '0',
+      'components', v_rent)),
+    -- 匯入不能自己指定可信度（一律待驗證）
+    pg_catalog.jsonb_build_object('row_no', 10, 'raw', pg_catalog.jsonb_build_object(
+      'venue_id', vltest.fvid(), 'plan_label', '匯入可信度', 'verification_level', 'official_confirmed',
+      'components', v_rent)),
+    -- 沒有任何費用項目的方案不收（場地頁會出現空的方案）
+    pg_catalog.jsonb_build_object('row_no', 11, 'raw', pg_catalog.jsonb_build_object(
+      'venue_id', vltest.fvid(), 'plan_label', '匯入沒有項目', 'power_available', true))
+  )) = 11, '寫入 11 列';
 
   v_res := public.admin_apply_import_batch(v_b);
-  assert (v_res ->> 'applied')::int = 4, '4 列成功：' || v_res::text;
-  assert (v_res ->> 'errors')::int = 5, '5 列錯誤：' || v_res::text;
+  assert (v_res ->> 'applied')::int = 3, '3 列成功：' || v_res::text;
+  assert (v_res ->> 'errors')::int = 8, '8 列錯誤：' || v_res::text;
   assert (v_res ->> 'remaining')::int = 0, '全部處理完';
   assert v_res ->> 'batch_status' = 'applied', '有成功列 → applied';
 
@@ -271,19 +289,21 @@ begin
   assert vltest.plan_row('匯入有電') ->> 'source_id' = vltest.fsrc()::text, '匯入：來源是批次來源';
   assert (select pg_catalog.count(*) from public.stall_fee_components c
           where c.plan_id = (vltest.plan_row('匯入有電') ->> 'id')::uuid) = 1, '匯入：組成一起建立';
-  assert (vltest.plan_row('匯入字串布林') ->> 'power_available')::boolean is false, '字串 false 也看得懂';
-  assert (vltest.plan_row('匯入字串布林') ->> 'water_available')::boolean is true, '字串 true 也看得懂';
+  assert vltest.plan_row('匯入有電') ->> 'verification_level' = 'unverified', '匯入：一律待驗證';
+  assert vltest.plan_row('匯入有電') -> 'verified_at' = 'null'::jsonb, '匯入：沒有確認時間';
+  assert vltest.plan_row('匯入字串布林') is null, '字串的 true／false 不收';
   assert vltest.plan_row('匯入沒給') -> 'power_available' = 'null'::jsonb, '沒給 → 未知';
   assert vltest.plan_row('匯入沒給') -> 'water_available' = 'null'::jsonb, '沒給 → 未知（水）';
   assert vltest.plan_row('匯入沒給') -> 'restrictions' = 'null'::jsonb, '沒給 → 沒有限制說明';
-  assert vltest.plan_row('匯入沒給') ->> 'note' = '水電另計', '舊的鍵照常可用';
+  assert vltest.plan_row('匯入沒給') ->> 'note' = '水電另計', '備註照常可用、_ 開頭的鍵略過';
   assert vltest.plan_row('匯入太長') is null, '超過 500 字的列沒有建立';
   assert vltest.plan_row('匯入看不懂') is null, '看不懂的布林值沒有建立';
   assert vltest.plan_row('匯入未知鍵') is null, '不支援的鍵沒有建立';
-  assert vltest.plan_row('匯入空白限制') is null, '限制給空字串的列沒有建立';
+  assert vltest.plan_row('匯入空白限制') -> 'restrictions' = 'null'::jsonb, '限制給空字串＝沒填，方案照常建立';
   assert vltest.plan_row('匯入空白布林') is null, '有沒有電給空字串的列沒有建立';
-  assert (vltest.plan_row('匯入其他寫法') ->> 'power_available')::boolean is true, 'yes → 有電';
-  assert (vltest.plan_row('匯入其他寫法') ->> 'water_available')::boolean is false, '0 → 沒有水';
+  assert vltest.plan_row('匯入其他寫法') is null, 'yes／0 這類寫法不收';
+  assert vltest.plan_row('匯入可信度') is null, '自己指定可信度的列沒有建立';
+  assert vltest.plan_row('匯入沒有項目') is null, '沒有費用項目的列沒有建立';
 end
 $$;
 reset role;
@@ -292,18 +312,24 @@ do $$
 declare
   v_b uuid := current_setting('vltest.fee_batch')::uuid;
 begin
-  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 4)
-           like '%stall_fee_plans_restrictions_chk%', '超過 500 字：錯誤寫明是限制欄位';
-  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 5) like '%boolean%',
-    '看不懂的布林值：錯誤寫明型別';
+  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 2) like '%有沒有電、水只能是%',
+    '字串布林：錯誤說明只能是有、沒有、不知道';
+  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 4) like '%限制最多 500 字%',
+    '超過 500 字：錯誤寫明是限制欄位';
+  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 5) like '%有沒有電、水只能是%',
+    '看不懂的布林值：錯誤說明';
   assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 6) = '不支援的欄位：has_power',
     '不支援的鍵：錯誤寫明欄位';
-  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 7)
-           like '%stall_fee_plans_restrictions_chk%', '限制空字串：錯誤寫明是限制欄位';
-  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 8) like '%boolean%',
-    '有沒有電空字串：錯誤寫明型別';
+  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 8) like '%有沒有電、水只能是%',
+    '有沒有電空字串：錯誤說明';
+  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 9) like '%有沒有電、水只能是%',
+    'yes／0：錯誤說明';
+  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 10)
+           = '不支援的欄位：verification_level', '可信度：錯誤寫明欄位';
+  assert (select r.error from private.import_rows r where r.batch_id = v_b and r.row_no = 11) like '%請至少填一個費用項目%',
+    '沒有費用項目：錯誤說明';
   assert (select pg_catalog.count(*) from private.import_rows r
-          where r.batch_id = v_b and r.row_no in (1, 2, 3, 9) and r.applied_at is not null and r.error is null) = 4,
+          where r.batch_id = v_b and r.row_no in (1, 3, 7) and r.applied_at is not null and r.error is null) = 3,
     '成功列標記已處理';
 end
 $$;

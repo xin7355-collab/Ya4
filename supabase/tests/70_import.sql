@@ -217,7 +217,7 @@ begin
 end
 $$;
 
--- 時段與攤位費匯入
+-- 時段與攤位費匯入（20261204000002 起與 App 表單同一套規則：攤位費不能自己指定有效期間；完整的測試在 99）
 do $$
 declare
   v_b3 uuid;
@@ -232,7 +232,7 @@ begin
     jsonb_build_object('raw', '{"venue_short_id":"tcdemo07","session_type":"night_market","recurrence":{"kind":"weekly","byday":[0]}}'::jsonb),
     jsonb_build_object('raw', '{"venue_short_id":"nope0000","session_type":"night_market","recurrence":{"kind":"daily"}}'::jsonb)));
   perform public.admin_import_rows(v_b4, jsonb_build_array(jsonb_build_object('raw',
-    '{"venue_short_id":"tcdemo07","plan_label":"匯入方案","valid_during":"[2026-12-01,)","components":[{"component":"rent","amount_min":2000,"unit":"per_month"},{"component":"deposit","amount_min":1000,"unit":"one_time","refundable":true}]}'::jsonb)));
+    '{"venue_short_id":"tcdemo07","plan_label":"匯入方案","components":[{"component":"rent","amount_min":2000,"unit":"per_month"},{"component":"deposit","amount_min":1000,"unit":"one_time","refundable":true}]}'::jsonb)));
 
   v_res := public.admin_apply_import_batch(v_b3);
   assert (v_res ->> 'applied')::int = 1 and (v_res ->> 'errors')::int = 2, '時段匯入：' || v_res::text;
