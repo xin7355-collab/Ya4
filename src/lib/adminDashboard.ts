@@ -8,6 +8,7 @@
  * 百分比一律無條件捨去（79.9% 顯示 79%）：不讓「差一點」看起來像已達標。
  * 這裡只算資料門檻；上線前還要完成 ROADMAP 其他項目（各頁驗收、隱私權政策網址），畫面會一併提醒。
  */
+import type { VenueListLink } from '@/lib/adminVenueList';
 import { formatTaipeiDateTime } from '@/lib/datetime';
 
 export interface DashboardStats {
@@ -125,6 +126,11 @@ export interface DashboardAlert {
   key: 'unknown_legal' | 'demo' | 'needs_review' | 'missing_source';
   tone: 'danger' | 'warning';
   text: string;
+  /**
+   * 提醒下方的按鈕：直接打開篩選好的場地清單（文字裡說「按「label」」，兩邊要一致）。
+   * 示意資料、來源 App 還改不了，那兩則沒有按鈕
+   */
+  link?: { label: string; filters: VenueListLink };
 }
 
 export interface DashboardView {
@@ -202,12 +208,15 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
 
   const alerts: DashboardAlert[] = [];
   if (s.publishedUnknownLegal > 0) {
+    const label = '看已發佈的場地';
     alerts.push({
       key: 'unknown_legal',
       tone: 'danger',
-      // 說出在哪裡處理（場地清單的「已發佈」→ 列上標「合法性未查證」→ 管理頁的兩個按鈕），不只說「要處理」；
+      // 說出在哪裡處理（按鈕打開已發佈的場地 → 列上標「合法性未查證」→ 管理頁的兩個按鈕），不只說「要處理」。
+      // 伺服器沒有「合法性未查證」的篩選：清單只先篩「已發佈」，未查證的要從列上的標示找。
       // 示意資料、來源 App 還改不了，那兩則才說「請 Claude 處理」，不叫創辦人去找不存在的按鈕
-      text: `${s.publishedUnknownLegal} 個已發佈的場地還沒查證合法性，不算進上線門檻：在「場地清單」選「已發佈」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。`,
+      text: `${s.publishedUnknownLegal} 個已發佈的場地還沒查證合法性，不算進上線門檻：按「${label}」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。`,
+      link: { label, filters: { status: 'published' } },
     });
   }
   if (s.demoVenues > 0) {
@@ -218,11 +227,13 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
     });
   }
   if (s.needsReview > 0) {
+    const label = '看位置要確認的場地';
     alerts.push({
       key: 'needs_review',
       tone: 'warning',
-      // 場地清單還沒有「位置要確認」的篩選（要改伺服器）：說出列上的標示，從清單裡找
-      text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：在「場地清單」打開標「位置要確認」的場地，在「位置」按「位置沒錯」或「改位置」。`,
+      // 清單的「位置要確認」篩選與這個數字是同一群場地（migration 20261204000010），按鈕打開就只剩這些
+      text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：按「${label}」一個一個打開，在「位置」按「位置沒錯」或「改位置」。`,
+      link: { label, filters: { needs: 'location' } },
     });
   }
   if (missingSource > 0) {

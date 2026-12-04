@@ -6,6 +6,8 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  NEEDS_FILTER_OPTIONS,
+  STATUS_FILTER_OPTIONS,
   VenueListFormatError,
   clampVenueListQuery,
   factBadge,
@@ -17,6 +19,8 @@ import {
   mergeVenueListPages,
   nextVenueListOffset,
   parseVenueListPage,
+  venueListEmptyText,
+  venueListFiltersFromParams,
   venueListSummary,
   verifiedAgoText,
   type AdminVenueListPage,
@@ -143,6 +147,82 @@ describe('venueListSummary', () => {
     expect(venueListSummary(3, { ...none, status: 'draft' })).toBe('符合條件的場地 3 個');
     expect(venueListSummary(0, { ...none, query: '東區' })).toBe('沒有符合條件的場地');
     expect(venueListSummary(5, { ...none, query: '   ' })).toBe('共 5 個場地（不含示意資料）');
+    expect(venueListSummary(3, { ...none, needs: 'location' })).toBe('符合條件的場地 3 個');
+  });
+});
+
+describe('「要處理」篩選的選項（伺服器 admin_list_venues 的 p_needs）', () => {
+  it('依序是全部、要補資料、三項各自要補、位置要確認', () => {
+    expect(NEEDS_FILTER_OPTIONS.map((o) => [o.value, o.label])).toEqual([
+      [null, '全部'],
+      ['any', '要補資料'],
+      ['session', '時段要補'],
+      ['fee', '攤費要補'],
+      ['recruitment', '招商要補'],
+      // 與列上的標示（AdminVenueRow）、管理首頁提醒同一個說法
+      ['location', '位置要確認'],
+    ]);
+  });
+});
+
+describe('venueListFiltersFromParams（網址參數 → 打開清單時的篩選）', () => {
+  it('看得懂的值照用', () => {
+    expect(venueListFiltersFromParams({ status: 'draft' })).toEqual({ status: 'draft', needs: null });
+    expect(venueListFiltersFromParams({ needs: 'location' })).toEqual({ status: null, needs: 'location' });
+    expect(venueListFiltersFromParams({ status: 'published', needs: 'fee' })).toEqual({
+      status: 'published',
+      needs: 'fee',
+    });
+    expect(venueListFiltersFromParams({})).toEqual({ status: null, needs: null });
+  });
+
+  it('篩選列上的每個選項都能從網址參數帶進來（新增選項時兩邊不會脫節）', () => {
+    for (const o of NEEDS_FILTER_OPTIONS) {
+      if (o.value === null) continue;
+      expect(venueListFiltersFromParams({ needs: o.value }).needs).toBe(o.value);
+    }
+    for (const o of STATUS_FILTER_OPTIONS) {
+      if (o.value === null) continue;
+      expect(venueListFiltersFromParams({ status: o.value }).status).toBe(o.value);
+    }
+  });
+
+  it('看不懂的值當成沒帶：大小寫不同、打錯、空字串、陣列（同一個參數給兩次）、物件內建的名字', () => {
+    const bad = ['Location', 'locations', 'needs_review', 'LOCATION', ' location', '', 'all', 'toString', '__proto__'];
+    for (const v of bad) {
+      expect(venueListFiltersFromParams({ status: v, needs: v })).toEqual({ status: null, needs: null });
+    }
+    expect(venueListFiltersFromParams({ status: ['draft'], needs: ['location', 'fee'] })).toEqual({
+      status: null,
+      needs: null,
+    });
+    // 一個看得懂、一個看不懂：各自判斷，不連坐
+    expect(venueListFiltersFromParams({ status: 'Draft', needs: 'location' })).toEqual({
+      status: null,
+      needs: 'location',
+    });
+  });
+});
+
+describe('venueListEmptyText（篩選後沒有場地）', () => {
+  const none = { status: null, needs: null, query: '' };
+  const generic = { title: '沒有符合條件的場地', message: '換個篩選或搜尋字試試看。' };
+  it('只篩「位置要確認」：說處理完了、為什麼沒有，不叫人換篩選', () => {
+    const expected = {
+      title: '沒有位置要確認的場地',
+      message: '在行政區界外的場地，按過「位置沒錯」或改過位置，就不會再出現在這裡。',
+    };
+    expect(venueListEmptyText({ ...none, needs: 'location' })).toEqual(expected);
+    // 搜尋框只有空白（含全形）不算有搜尋
+    expect(venueListEmptyText({ ...none, needs: 'location', query: ' \u3000 ' })).toEqual(expected);
+  });
+
+  it('還加了狀態或搜尋字、或是其他篩選：通用說法', () => {
+    expect(venueListEmptyText({ ...none, needs: 'location', status: 'draft' })).toEqual(generic);
+    expect(venueListEmptyText({ ...none, needs: 'location', query: '東區' })).toEqual(generic);
+    expect(venueListEmptyText({ ...none, needs: 'any' })).toEqual(generic);
+    expect(venueListEmptyText({ ...none, status: 'published' })).toEqual(generic);
+    expect(venueListEmptyText({ ...none, query: '第五市場' })).toEqual(generic);
   });
 });
 

@@ -6,14 +6,19 @@
  * - 場地管理頁直接讀場地詳細資料（含草稿），三項狀態用 factStatesOfVenue 在手機上算，規則照抄伺服器：
  *   時段、攤費看「目前或未來有效」（validUntil 為空或晚於今天）、招商看未刪除的；最新一次確認在 30 天內＝ok。
  *   改這裡的規則要一起改 SQL（admin_list_venues、admin_dashboard_stats），測試裡有同樣的邊界案例。
- * - 「缺資料」篩選在伺服器做（分頁之前），不在手機上篩：手機只拿到一頁，篩完總數會錯。
+ * - 「要處理」篩選（缺資料、位置要確認）在伺服器做（分頁之前），不在手機上篩：手機只拿到一頁，篩完總數會錯。
+ *   「位置要確認」與管理首頁提醒數的是同一群場地（migration 20261204000010），首頁提醒的按鈕直接帶到這個篩選。
  */
 import { toTaipeiClock } from '@/lib/schedule';
 import type { LegalBasis, VenueDetail, VenueStatus } from '@/types/domain';
 
 export type FactState = 'missing' | 'stale' | 'ok';
 export type FactKey = 'session' | 'fee' | 'recruitment';
-export type NeedsFilter = 'any' | FactKey;
+/**
+ * 清單的「要處理」篩選：any＝三項任一項要補、session／fee／recruitment＝那一項要補、
+ * location＝位置要確認（位置在行政區界外，系統先歸到最近的區；needs_review）
+ */
+export type NeedsFilter = 'any' | FactKey | 'location';
 export type ListStatusFilter = 'draft' | 'published';
 
 export const FACT_KEYS: readonly FactKey[] = ['session', 'fee', 'recruitment'];
@@ -42,6 +47,7 @@ export const NEEDS_FILTER_OPTIONS: readonly { value: NeedsFilter | null; label: 
   { value: 'session', label: '時段要補' },
   { value: 'fee', label: '攤費要補' },
   { value: 'recruitment', label: '招商要補' },
+  { value: 'location', label: '位置要確認' },
 ];
 
 export const VENUE_STATUS_LABELS: Readonly<Record<VenueStatus, string>> = {
@@ -167,6 +173,52 @@ export function mergeVenueListPages(pages: readonly AdminVenueListPage[]): Admin
     }
   }
   return out;
+}
+
+// Record 而不是陣列：新增篩選時 TypeScript 會要求這裡一起補上（網址參數只認這些值）
+const STATUS_FILTER_SET: Readonly<Record<ListStatusFilter, true>> = { draft: true, published: true };
+const NEEDS_FILTER_SET: Readonly<Record<NeedsFilter, true>> = {
+  any: true,
+  session: true,
+  fee: true,
+  recruitment: true,
+  location: true,
+};
+
+/** 從別的畫面打開清單時先篩好的條件（管理首頁提醒的按鈕、CSV 匯入結果的「看草稿」）；放在網址參數 */
+export interface VenueListLink {
+  status?: ListStatusFilter;
+  needs?: NeedsFilter;
+}
+
+/**
+ * 網址參數 → 打開清單時的篩選。看不懂的值（打錯、舊版的連結、同一個參數給了兩次）當成沒帶：
+ * 顯示全部比擋住畫面好，篩選列看得到目前選了什麼。
+ */
+export function venueListFiltersFromParams(params: {
+  status?: string | string[];
+  needs?: string | string[];
+}): { status: ListStatusFilter | null; needs: NeedsFilter | null } {
+  return {
+    status: isKey(STATUS_FILTER_SET, params.status) ? params.status : null,
+    needs: isKey(NEEDS_FILTER_SET, params.needs) ? params.needs : null,
+  };
+}
+
+/** 篩選後一個場地都沒有時的標題與說明（完全沒篩選時，畫面另外顯示「還沒有場地」與新增按鈕） */
+export function venueListEmptyText(filters: {
+  status: ListStatusFilter | null;
+  needs: NeedsFilter | null;
+  query: string;
+}): { title: string; message: string } {
+  // 從管理首頁提醒點進來、一個一個處理完再回到清單，就是這個畫面：說清楚為什麼沒有了，不叫人換篩選
+  if (filters.needs === 'location' && filters.status === null && filters.query.trim() === '') {
+    return {
+      title: '沒有位置要確認的場地',
+      message: '在行政區界外的場地，按過「位置沒錯」或改過位置，就不會再出現在這裡。',
+    };
+  }
+  return { title: '沒有符合條件的場地', message: '換個篩選或搜尋字試試看。' };
 }
 
 /** 清單上方的筆數說明 */

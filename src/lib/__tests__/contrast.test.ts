@@ -50,6 +50,9 @@ describe.each(['light', 'dark'] as const)('主題 %s', (scheme) => {
     ['tabInactive / card（分頁列）', c.tabInactive, c.card],
     ['demoText / demoBg', c.demoText, c.demoBg],
     ['warningText / warningBg', c.warningText, c.warningBg],
+    // 管理首頁提醒卡片：紅色提醒的字、提醒下方外框按鈕的字（Button outline 用 text 色）
+    ['danger / warningBg（管理首頁紅色提醒）', c.danger, c.warningBg],
+    ['text / warningBg（提醒卡片上的外框按鈕）', c.text, c.warningBg],
     ['danger / card', c.danger, c.card],
     ['danger / background', c.danger, c.background],
     ['legal / card（合法性徽章）', c.legal, c.card],

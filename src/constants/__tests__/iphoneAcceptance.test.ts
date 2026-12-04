@@ -265,7 +265,7 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
     fn: () => closureDateHints({ ...emptyClosureForm(), firstDay: '12/11', lastDay: '12/13' }, TODAY).firstDay ?? '',
   },
   '1 段還沒結束': { template: '{} 段還沒結束', value: '1' },
-  // C20：只改錯字的成功畫面（前一天確認過）
+  // C21：只改錯字的成功畫面（前一天確認過）
   '不算重新確認…（1 天前確認）': {
     fn: () =>
       updatedVenueTrustLine(

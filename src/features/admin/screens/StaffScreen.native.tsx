@@ -115,6 +115,7 @@ export default function StaffScreen() {
             <AdminDashboardSection
               onReLogin={() => actions.signOut.mutate()}
               reLoggingIn={actions.signOut.isPending}
+              onOpenVenueList={(filters) => router.push({ pathname: '/manage', params: { ...filters } })}
             />
           ) : null
         }

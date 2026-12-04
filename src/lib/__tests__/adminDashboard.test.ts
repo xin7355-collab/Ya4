@@ -8,6 +8,7 @@ import {
   parseDashboardStats,
   type DashboardStats,
 } from '@/lib/adminDashboard';
+import { venueListFiltersFromParams } from '@/lib/adminVenueList';
 
 /** 與 admin_dashboard_stats 回傳的形狀相同（supabase/tests/88_admin_dashboard_create_venue.sql） */
 const RAW = {
@@ -161,16 +162,21 @@ describe('buildDashboardView', () => {
       ['needs_review', 'warning'],
       ['missing_source', 'warning'],
     ]);
-    // 合法性在 App 就能補（修改基本資料）或收回（改回草稿）：說出在哪裡按，不叫創辦人找 Claude
+    // 合法性在 App 就能補（修改基本資料）或收回（改回草稿）：說出在哪裡按，不叫創辦人找 Claude。
+    // 伺服器沒有「合法性未查證」的篩選：按鈕只先篩「已發佈」，未查證的從列上的標示找
     expect(v.alerts[0].text).toBe(
-      '2 個已發佈的場地還沒查證合法性，不算進上線門檻：在「場地清單」選「已發佈」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。',
+      '2 個已發佈的場地還沒查證合法性，不算進上線門檻：按「看已發佈的場地」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。',
     );
-    // 位置在 App 就能確認或修改：說出清單上的標示與管理頁的兩個按鈕（字要和 AdminVenueRow、VenueLocationCard 對得上）
+    expect(v.alerts[0].link).toEqual({ label: '看已發佈的場地', filters: { status: 'published' } });
+    // 位置在 App 就能確認或修改：按鈕打開清單的「位置要確認」篩選（與這個數字同一群場地，migration 20261204000010），
+    // 再說出管理頁的兩個按鈕（字要和 VenueLocationCard 對得上）
     expect(v.alerts[1].text).toBe(
-      '1 個場地的位置在行政區界外，系統先歸到最近的區：在「場地清單」打開標「位置要確認」的場地，在「位置」按「位置沒錯」或「改位置」。',
+      '1 個場地的位置在行政區界外，系統先歸到最近的區：按「看位置要確認的場地」一個一個打開，在「位置」按「位置沒錯」或「改位置」。',
     );
-    // 來源 App 還改不了：提醒要說「請 Claude 處理」，不能叫創辦人找不存在的按鈕
+    expect(v.alerts[1].link).toEqual({ label: '看位置要確認的場地', filters: { needs: 'location' } });
+    // 來源 App 還改不了：提醒要說「請 Claude 處理」，不能叫創辦人找不存在的按鈕；也不給按鈕
     expect(v.alerts[2].text).toBe('2 個場地沒有來源，上線前要補上（請 Claude 處理）。');
+    expect(v.alerts[2].link).toBeUndefined();
     expect(v.counts[2]).toEqual({
       key: 'to_update',
       label: '待更新',
@@ -194,11 +200,34 @@ describe('buildDashboardView', () => {
     expect(v.headline).toBe('資料門檻已達成（上線前還要完成 ROADMAP 其他項目）');
   });
 
-  it('正式資料庫有示意資料 → 紅色提醒', () => {
+  it('正式資料庫有示意資料 → 紅色提醒（App 改不了，沒有按鈕）', () => {
     const v = buildDashboardView(stats({ demoVenues: 9 }));
     expect(v.alerts).toEqual([
       { key: 'demo', tone: 'danger', text: '資料庫裡有 9 筆示意資料，正式上線前必須移除（請 Claude 處理）。' },
     ]);
+  });
+
+  it('有按鈕的提醒：文字裡說的按鈕名稱與按鈕一致，篩選條件場地清單看得懂', () => {
+    const v = buildDashboardView(
+      stats({ publishedUnknownLegal: 3, demoVenues: 1, needsReview: 2, targetVenues: 5, withSource: 4 }),
+    );
+    expect(v.alerts.map((a) => a.key)).toEqual(['unknown_legal', 'demo', 'needs_review', 'missing_source']);
+    const linked = v.alerts.filter((a) => a.link);
+    expect(linked.map((a) => a.key)).toEqual(['unknown_legal', 'needs_review']);
+    for (const a of linked) {
+      const link = a.link!;
+      expect(a.text).toContain(`按「${link.label}」`);
+      // 與場地清單讀網址參數同一個函式：清單看不懂的話會變成「全部」，按了等於沒篩
+      expect(venueListFiltersFromParams(link.filters)).toEqual({
+        status: link.filters.status ?? null,
+        needs: link.filters.needs ?? null,
+      });
+    }
+  });
+
+  it('數字是 0 就沒有那一則提醒（也就沒有按鈕）', () => {
+    const v = buildDashboardView(stats({ publishedUnknownLegal: 0, needsReview: 0 }));
+    expect(v.alerts).toEqual([]);
   });
 
   it('最近匯入與更新時間（台灣時間）', () => {

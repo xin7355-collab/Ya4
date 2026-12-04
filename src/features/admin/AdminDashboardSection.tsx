@@ -1,6 +1,7 @@
 /**
  * 管理首頁的統計區塊：讀取中、錯誤（權限錯誤給「重新登入」，其他給「再試一次」）、重新整理。
  * 數字與文字的計算在 src/lib/adminDashboard.ts；顯示在 src/components/admin/DashboardPanel.tsx。
+ * 提醒的按鈕（例：「看位置要確認的場地」）經 onOpenVenueList 打開篩選好的場地清單。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -13,15 +14,17 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { Spacing } from '@/constants/theme';
 import { buildDashboardView } from '@/lib/adminDashboard';
 import { adminErrorInfo } from '@/lib/adminError';
+import type { VenueListLink } from '@/lib/adminVenueList';
 
 import { useDashboardStats } from './useAdmin';
 
 interface Props {
   onReLogin: () => void;
   reLoggingIn: boolean;
+  onOpenVenueList: (filters: VenueListLink) => void;
 }
 
-export function AdminDashboardSection({ onReLogin, reLoggingIn }: Props) {
+export function AdminDashboardSection({ onReLogin, reLoggingIn, onOpenVenueList }: Props) {
   const stats = useDashboardStats(true);
 
   if (stats.isPending) return <ListSkeleton rows={3} />;
@@ -46,7 +49,7 @@ export function AdminDashboardSection({ onReLogin, reLoggingIn }: Props) {
 
   return (
     <View style={styles.box}>
-      <DashboardPanel view={buildDashboardView(stats.data)} />
+      <DashboardPanel view={buildDashboardView(stats.data)} onOpenVenueList={onOpenVenueList} />
       <Button
         label="重新整理數字"
         icon={RotateCcw}

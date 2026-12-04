@@ -2,9 +2,10 @@
  * 管理模式「場地清單」（路由 /manage；只在 iOS／Android，網頁版 VenueListScreen.tsx 導回首頁，ADR-0003）。
  * - 一次 30 筆，按「載入更多」才讀下一頁（免費方案：不一次載入全部）
  * - 搜尋停止打字 350ms 才送出；換篩選或搜尋字時，上一個請求會被取消（listVenues 有傳 signal）
- * - 「缺資料」篩選在伺服器做，分頁才正確（在手機上篩會漏掉後面幾頁的場地）
+ * - 「要處理」篩選（缺資料、位置要確認）在伺服器做，分頁才正確（在手機上篩會漏掉後面幾頁的場地）
  * 每列顯示營業時段／攤位費／招商是否在 30 天內確認過；點進去補資料。
- * - 網址參數 status=draft／published：打開時先篩好（CSV 匯入結果的「看草稿」）；之後照手動選的篩選
+ * - 網址參數 status、needs：打開時先篩好（CSV 匯入結果的「看草稿」、管理首頁提醒的「看位置要確認的場地」）；
+ *   之後照手動選的篩選。看不懂的值當成沒帶（venueListFiltersFromParams）
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -28,6 +29,8 @@ import {
   STATUS_FILTER_OPTIONS,
   VENUE_LIST_QUERY_MAX,
   clampVenueListQuery,
+  venueListEmptyText,
+  venueListFiltersFromParams,
   venueListSummary,
   type ListStatusFilter,
   type NeedsFilter,
@@ -53,14 +56,12 @@ export default function VenueListScreen() {
   );
 }
 
-function initialStatus(param: string | string[] | undefined): StatusChoice {
-  return param === 'draft' || param === 'published' ? param : 'all';
-}
-
 function VenueListContent() {
-  const params = useLocalSearchParams<{ status?: string }>();
-  const [status, setStatus] = useState<StatusChoice>(() => initialStatus(params.status));
-  const [needs, setNeeds] = useState<NeedsChoice>('all');
+  const params = useLocalSearchParams<{ status?: string; needs?: string }>();
+  // 只在打開時讀一次網址參數：之後手動換篩選，不會被參數蓋回去
+  const [initial] = useState(() => venueListFiltersFromParams(params));
+  const [status, setStatus] = useState<StatusChoice>(initial.status ?? 'all');
+  const [needs, setNeeds] = useState<NeedsChoice>(initial.needs ?? 'all');
   const [text, setText] = useState('');
   const [pulling, setPulling] = useState(false);
   const query = clampVenueListQuery(useDebouncedValue(text, 350));
@@ -85,7 +86,7 @@ function VenueListContent() {
     body = <AdminErrorCard error={list.error} action="load" onRetry={() => void list.refetch()} />;
   } else if (list.items.length === 0) {
     body = filtered ? (
-      <EmptyState icon={Search} title="沒有符合條件的場地" message="換個篩選或搜尋字試試看。" />
+      <EmptyState icon={Search} {...venueListEmptyText(filters)} />
     ) : (
       <EmptyState
         title="還沒有場地"
@@ -145,11 +146,11 @@ function VenueListContent() {
       />
       <ChoiceChips label="狀態" options={STATUS_CHOICES} value={status} onChange={setStatus} />
       <ChoiceChips
-        label="缺資料"
+        label="要處理"
         options={NEEDS_CHOICES}
         value={needs}
         onChange={setNeeds}
-        hint="「要補」＝還沒有資料，或超過 30 天沒確認。"
+        hint="「要補」＝還沒有資料，或超過 30 天沒確認；「位置要確認」＝位置在行政區界外，系統先歸到最近的區。"
       />
       {body}
     </Screen>

@@ -1,16 +1,19 @@
 /**
- * 管理首頁的上線門檻進度（只顯示；數字與文字由 src/lib/adminDashboard.ts 的 buildDashboardView 算好）。
+ * 管理首頁的上線門檻進度（數字與文字由 src/lib/adminDashboard.ts 的 buildDashboardView 算好）。
  * 進度條用 progressbar 角色並帶數值，VoiceOver 會唸出百分比；達標與否同時用文字與圖示表示，不只靠顏色。
+ * 提醒有 link 的，下方多一顆按鈕直接打開篩選好的場地清單（要去哪裡由呼叫端決定，這裡不碰路由）。
  */
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
+import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, CircleCheck, Clock } from '@/components/common/icons';
+import { CircleAlert, CircleCheck, Clock, ListFilter } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { floorPercent, type DashboardView, type ThresholdItem } from '@/lib/adminDashboard';
+import type { VenueListLink } from '@/lib/adminVenueList';
 
 function ProgressBar({ item }: { item: ThresholdItem }) {
   const { colors } = useAppTheme();
@@ -48,7 +51,13 @@ function ThresholdRow({ item }: { item: ThresholdItem }) {
   );
 }
 
-export function DashboardPanel({ view }: { view: DashboardView }) {
+interface Props {
+  view: DashboardView;
+  /** 提醒下方的按鈕：打開篩選好的場地清單 */
+  onOpenVenueList: (filters: VenueListLink) => void;
+}
+
+export function DashboardPanel({ view, onOpenVenueList }: Props) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.box}>
@@ -67,12 +76,22 @@ export function DashboardPanel({ view }: { view: DashboardView }) {
       {view.alerts.length > 0 ? (
         <Card style={{ backgroundColor: colors.warningBg }}>
           <View style={styles.box}>
-            {view.alerts.map((a) => (
-              <View key={a.key} style={styles.row}>
-                <CircleAlert size={18} color={a.tone === 'danger' ? colors.danger : colors.warningText} />
-                <AppText variant="body" color={a.tone === 'danger' ? 'danger' : 'warningText'} style={styles.flex}>
-                  {a.text}
-                </AppText>
+            {view.alerts.map(({ key, tone, text, link }) => (
+              <View key={key} style={styles.alert}>
+                <View style={styles.row}>
+                  <CircleAlert size={18} color={tone === 'danger' ? colors.danger : colors.warningText} />
+                  <AppText variant="body" color={tone === 'danger' ? 'danger' : 'warningText'} style={styles.flex}>
+                    {text}
+                  </AppText>
+                </View>
+                {link ? (
+                  <Button
+                    label={link.label}
+                    icon={ListFilter}
+                    variant="outline"
+                    onPress={() => onOpenVenueList(link.filters)}
+                  />
+                ) : null}
               </View>
             ))}
           </View>
@@ -106,6 +125,7 @@ export function DashboardPanel({ view }: { view: DashboardView }) {
 const styles = StyleSheet.create({
   box: { gap: Spacing.md },
   item: { gap: Spacing.xs },
+  alert: { gap: Spacing.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   flex: { flex: 1 },
   headline: { marginVertical: Spacing.sm },

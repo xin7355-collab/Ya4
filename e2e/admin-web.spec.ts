@@ -37,6 +37,9 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
   // 網頁版一律導回首頁
   for (const path of [
     '/manage',
+    // 管理首頁提醒的按鈕帶篩選參數打開清單（status、needs）
+    '/manage?needs=location',
+    '/manage?status=published',
     '/manage/stale',
     '/manage/import',
     '/manage/export',
