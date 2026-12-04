@@ -49,6 +49,7 @@
 - GitHub 上 `rehearsal` 對正式資料庫：備份 63 張表 888 列（PostgreSQL 17.12，加密後 432 KB），還原 `public`、`private` 28 張表 886 列逐表一致（另外 2 列在 `storage`，不在演練範圍）。
 - 正式 `backup`：加密檔 442,150 位元組上傳 R2 `daily/`，上傳後確認存在且大小一致；`restore-drill`：從 R2 下載、用創辦人設定的 `BACKUP_PASSPHRASE` 解密，還原 28 張表 886 列逐表一致；兩次執行都沒有 artifact。
 - 「刪除 35 天前舊檔」只在離線測試驗證過（R2 上目前只有 1 份），第一次真的刪除會在 35 天後；屆時看一次 `backup` 的清理摘要。
+- 2026-12-04：隱私權政策草稿（`public/privacy/index.html`）揭露每日加密備份、存放在 Cloudflare R2、每份 35 天、備份中斷時多留最近 7 份；jest `privacyPolicy.test.ts` 讀 `prune-plan.sh` 的預設值與 `r2.sh` 的呼叫方式比對。**改保存天數或份數時，政策要一起改**（不然測試失敗）。
 
 ## 何時重新檢討
 

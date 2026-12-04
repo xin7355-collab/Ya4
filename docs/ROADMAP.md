@@ -234,7 +234,7 @@ flowchart LR
 - [ ] **隱私權政策頁**（必要，App Store 5.1.1(i)）＋內容政策＋排序與贊助政策＋著作權／個資窗口；放 Cloudflare Pages 靜態頁
   - 驗收：網址可公開開啟；「我的」可連過去；內容涵蓋定位、匿名埋點、本機收藏、聯絡窗口
   - 進度（2026-12-04）：**隱私權政策草稿**上線在 GitHub Pages `https://xin7355-collab.github.io/Ya4/privacy/`（`public/privacy/index.html`，隨網頁預覽發佈；[ADR-0003](./adr/0003-admin-in-app.md) §2 允許政策靜態頁放 GitHub Pages，上面寫的 Cloudflare Pages 以 ADR 為準；換自己的網域時改 `src/constants/policies.ts` 的 `PRIVACY_POLICY_URL` 與 App Store Connect）。排序與贊助政策 2026-12-04 已在 App 的關於頁（§4.9）
-    - ✅ 「我的 → 關於」的「隱私權政策」開這個網址（e2e `about.spec.ts`）；✅ 內容涵蓋定位、匿名使用統計、本機收藏與快取、連線紀錄（Supabase 免費方案保存 1 天、GitHub Pages、Expo 更新服務）、保存期限、提供給誰、你的權利；頁面寫的天數、精度、按鈕名稱由 jest `privacyPolicy.test.ts` 對照程式與 SQL；✅ 390／320 寬、淺色深色對比、只載入頁面本身、noindex（e2e `privacy-policy.spec.ts`；`inject-noindex` 改成連子資料夾的頁面一起處理，離線自我測試進 CI）
+    - ✅ 「我的 → 關於」的「隱私權政策」開這個網址（e2e `about.spec.ts`）；每次網頁部署後 `pages.yml` 的 `verify` job 實際讀政策網址（200、noindex、標題、和 App 的網址一致）；✅ 內容涵蓋定位、匿名使用統計、本機收藏與快取、連線紀錄（Supabase 免費方案保存 1 天、GitHub Pages、Expo 更新服務）、每日加密備份（Cloudflare R2、35 天）、保存期限、提供給誰、你的權利；頁面寫的天數、精度、按鈕名稱由 jest `privacyPolicy.test.ts` 對照程式與 SQL；✅ 390／320 寬、淺色深色對比、只載入頁面本身、noindex（e2e `privacy-policy.spec.ts`；`inject-noindex` 改成連子資料夾的頁面一起處理，離線自我測試進 CI）
     - ❌ 聯絡窗口：營運者名稱與聯絡 Email 在頁面上標「待補」（「決策待辦」第 7 項）；律師確認前頁首標「草稿」；內容政策、著作權／個資窗口還沒做
     - 政策寫的「聯絡信件處理完成後保存 1 年」是先訂的做法，創辦人可改（改了要同步改頁面）
 - [ ] **埋點與北極星**：程式已完成，[ADR-0008](./adr/0008-analytics.md) 狀態「已核准、已實作，尚未採用」（驗收 5 項過 4 項）（[APP_SPEC §2.3](./APP_SPEC.md)）

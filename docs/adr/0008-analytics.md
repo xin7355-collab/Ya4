@@ -300,9 +300,10 @@ order by 1;
 
 ### 2026-12-04 隱私權政策草稿（驗收第 5 項的前半）
 
-- 頁面：`public/privacy/index.html`，`expo export` 原樣複製進網頁輸出，隨網頁預覽發佈到 `https://xin7355-collab.github.io/Ya4/privacy/`；App 從「我的 → 關於 → 隱私權政策」用系統瀏覽器開（`PRIVACY_POLICY_URL`，`src/constants/policies.ts`）。純 HTML、不載入任何外部資源、noindex。
+- 頁面：`public/privacy/index.html`，`expo export` 原樣複製進網頁輸出，隨網頁預覽發佈到 `https://xin7355-collab.github.io/Ya4/privacy/`；App 從「我的 → 關於 → 隱私權政策」用系統瀏覽器開（`PRIVACY_POLICY_URL`，`src/constants/policies.ts`）。純 HTML、不載入任何外部資源、noindex。每次部署後 `pages.yml` 的 `verify` job 實際讀這個網址（`scripts/quality/check-pages-live.sh`），網址和 App 的常數不一致也會紅燈。
 - 匿名使用統計照 §9 寫進第三段第 1 項與第四段：送哪些事件、不送座標與搜尋字、匿名編號 90 天換新、原始紀錄 90 天、每週彙總（不含編號）400 天、存放在 Supabase 日本東京、「我的 → 本機資料」可關閉與重設。
 - 頁面上的天數不是抄的：jest `src/constants/__tests__/privacyPolicy.test.ts` 讀**最新一支定義 `private.analytics_maintenance` 的 migration** 取出 90／400，和頁面、「我的」的說明文字比對；改保留天數而沒改政策，CI 會失敗。
 - 連線紀錄（政策第三段第 5 項）：Supabase 免費方案的 API 紀錄保存 1 天（上面「待確認」已查證）；GitHub Pages 會為了安全記錄造訪者 IP（[GitHub Pages 文件](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)）；App 更新檔由 Expo 的 EAS Update 提供。
+- 資料庫備份（政策第四、五、八段，同日補上）：每日加密備份存放在 Cloudflare R2，每份 35 天、備份中斷時多留最近 7 份（[ADR-0012](./0012-backup-passphrase.md)）。所以超過 90 天被刪掉的統計，仍可能留在備份裡到那份備份刪除為止，政策照實寫出。
 - **已知落差**：「原始紀錄 90 天」靠 `track_events` 以 1/200 機率順手清理（§7 的後備）。很久沒有人用 App 時清理不會發生，超過 90 天的紀錄要等下一次有人送統計才刪。政策寫的是「超過的在例行清理時刪除」；要讓 90 天不受流量影響，需要每天固定排程（§7：確定能用 pg_cron 就排 `private.analytics_maintenance(null)`）。
 - 還沒有：營運者名稱與聯絡 Email（ROADMAP「決策待辦」第 7 項，頁面標「待補」）、律師確認（頁首標「草稿」）、App Store 隱私標示（上架前）。

@@ -596,7 +596,7 @@ flowchart LR
 - **政策連結**：隱私權政策（外部網址，上架前必備）、內容政策、使用條款（P1b）。
   - 隱私權政策（2026-12-04 草稿）：「關於」卡片的「隱私權政策」列（右邊是外部連結圖示），用系統瀏覽器開 `PRIVACY_POLICY_URL`（`src/constants/policies.ts`）＝`https://xin7355-collab.github.io/Ya4/privacy/`。頁面是 `public/privacy/index.html`：`expo export` 把 `public/` 原樣複製進網頁輸出，隨網頁預覽發佈到 GitHub Pages（[ADR-0003](./adr/0003-admin-in-app.md) §2 允許政策靜態頁放 GitHub Pages；ROADMAP 原寫 Cloudflare Pages，以 ADR 為準；之後換自己的網域時改這個常數與 App Store Connect）。
   - 頁面規則：純 HTML＋內嵌 CSS，不載入任何外部資源、沒有 JavaScript（看政策不會讓第三方知道）；noindex；淺色／深色跟系統、色票同 App；還沒定案的地方標「草稿」與「待補」，不藏起來。十段：適用範圍與我們是誰、重點摘要、蒐集的資料與用途（匿名使用統計、位置、搜尋的字、存在裝置上的資料、連線紀錄、聯絡信件、管理員帳號）、存放地點與保存期限、提供給誰、場地資訊裡的聯絡方式、你的權利、資料安全、政策修改、聯絡我們。
-  - 頁面寫的事實要和程式一致，jest `src/constants/__tests__/privacyPolicy.test.ts` 對照：原始統計保留天數與週彙總保留天數（讀最新的 `private.analytics_maintenance` migration）、編號 90 天輪替（同「我的」的說明文字）、位置四捨五入小數 3 位（`COORD_DECIMALS`）、快取最多 7 天（`PERSIST_MAX_AGE_MS`）、提到的按鈕名稱真的存在、會讀定位的程式只有那 4 個檔（多一個就要回來改政策）。
+  - 頁面寫的事實要和程式一致，jest `src/constants/__tests__/privacyPolicy.test.ts` 對照：原始統計保留天數與週彙總保留天數（讀最新的 `private.analytics_maintenance` migration）、編號 90 天輪替（同「我的」的說明文字）、位置四捨五入小數 3 位（`COORD_DECIMALS`）、快取最多 7 天（`PERSIST_MAX_AGE_MS`）、每日加密備份每份 35 天且備份中斷時多留 7 份（`scripts/backup/prune-plan.sh`）、提到的按鈕名稱真的存在、會讀定位的程式只有那 4 個檔（多一個就要回來改政策）。每次網頁部署後 `pages.yml` 的 `verify` job 實際讀首頁與政策頁，政策網址和 `PRIVACY_POLICY_URL` 不一致就紅燈。
   - 還沒有：營運者名稱與聯絡 Email（ROADMAP「決策待辦」第 7 項）、律師確認、內容政策、使用條款（P1b）。
 - **聯絡窗口**：一般聯絡、著作權與個資下架（Email，待確認）。
 - **本機資料**：

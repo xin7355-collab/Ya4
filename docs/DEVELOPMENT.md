@@ -508,7 +508,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 
 | Job | 步驟 |
 |---|---|
-| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)）；另有部署、備份、公開金鑰閘門、保活、網頁 noindex 腳本的離線自我測試（不需 secret） |
+| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)）；另有部署、備份、公開金鑰閘門、保活、網頁 noindex、網頁部署後檢查腳本的離線自我測試（不需 secret） |
 | `e2e` | `npm ci --ignore-scripts` → 安裝 Playwright Chromium → `npm run e2e:build` → `npx playwright test`（iPhone 13 與 320px 寬兩種尺寸；失敗才上傳報告） |
 | `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查） |
 
@@ -531,6 +531,7 @@ ls dist                               # 應有 index.html、privacy/index.html�
 
 - **`public/` 會原樣複製進輸出**（Expo CLI 的行為）：隱私權政策 `public/privacy/index.html` → `dist/privacy/index.html` → 網頁預覽的 `/Ya4/privacy/`（App 內連結 `PRIVACY_POLICY_URL`，`src/constants/policies.ts`）。這類靜態頁不經過 React，改了直接隨 Pages 發佈；寫的天數與按鈕名稱由 jest `src/constants/__tests__/privacyPolicy.test.ts` 對照程式，改保留天數、定位、快取的程式時一起改這頁。
 - 發佈前 `scripts/quality/inject-noindex.mjs` 會替輸出裡**每一個** `.html`（含子資料夾）補 noindex，沒有 `<head>` 的頁面直接讓發佈失敗；離線自我測試 `bash scripts/quality/inject-noindex.test.sh`（CI 會跑）。
+- 部署完，`pages.yml` 的 `verify` job 從 GitHub 的機器實際讀首頁與 `/privacy/`（`scripts/quality/check-pages-live.sh`）：都要 200、有 noindex、政策頁標題正確；網址加 `?deploy=<commit>` 繞過 CDN 快取，失敗以 10／20／40／80／160 秒退避重試。**App 的 `PRIVACY_POLICY_URL` 和這次部署的網址不一致就紅燈**（改網域或 repo 名稱時，App 與 App Store Connect 要一起改）。離線自我測試 `bash scripts/quality/check-pages-live.test.sh`（假的 curl，CI 會跑）。
 
 ### 7.5 Playwright 截圖驗收
 

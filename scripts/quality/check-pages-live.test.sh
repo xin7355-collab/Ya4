@@ -1,0 +1,168 @@
+#!/usr/bin/env bash
+# check-pages-live.sh 的離線自我測試：用假的 curl 與 sleep，不連網、不等待。
+# 涵蓋：App 的隱私權政策網址和部署網址不一致就擋（不連網）、首頁與政策頁都要 200＋noindex、政策頁標題、
+# 繞過快取的參數、404／5xx／連線失敗／內容不對都以 10、20、40、80、160 秒退避重試、重試用完紅燈、參數錯誤。
+# 執行：bash scripts/quality/check-pages-live.test.sh（CI 的 app job 也會跑）
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+passed=0
+failed=0
+check() { # check <說明> <條件成立時為 0 的指令…>
+  local name="$1"
+  shift
+  if "$@"; then passed=$((passed + 1)); else
+    failed=$((failed + 1))
+    echo "✗ $name"
+    sed 's/^/    | /' "$tmp/out" 2>/dev/null | head -20
+  fi
+}
+
+BASE='https://example-user.github.io/Ya4/'
+SHA='0123456789abcdef0123456789abcdef01234567'
+
+# 回應內容
+mkdir -p "$tmp/bodies"
+NOINDEX='<meta name="robots" content="noindex, nofollow" />'
+printf '<html><head>%s<title>攤販人生</title></head><body>app</body></html>' "$NOINDEX" >"$tmp/bodies/index"
+printf '<html><head>%s<title>隱私權政策｜攤販人生</title></head><body>policy</body></html>' "$NOINDEX" >"$tmp/bodies/policy"
+printf '<html><head><title>隱私權政策｜攤販人生</title></head><body>policy</body></html>' >"$tmp/bodies/policy-no-noindex"
+# 單頁應用的 404.html（GitHub Pages 找不到路徑時回這個）：有 noindex，但標題是 App 的
+cp "$tmp/bodies/index" "$tmp/bodies/spa404"
+
+# App 的網址設定（正常＝和部署網址一致）
+printf "export const PRIVACY_POLICY_URL = '%sprivacy/';\n" "$BASE" >"$tmp/policies-ok.ts"
+printf "export const PRIVACY_POLICY_URL = 'https://example.com/privacy/';\n" >"$tmp/policies-other.ts"
+printf "export const SORTING_POLICY = [];\n" >"$tmp/policies-missing.ts"
+
+# ---- 假的 curl：依計畫檔逐次回應，記下網址 ----
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/curl" <<'EOF'
+#!/usr/bin/env bash
+set -u
+n=$(( $(cat "$FAKE_DIR/n" 2>/dev/null || echo 0) + 1 ))
+echo "$n" >"$FAKE_DIR/n"
+out=''; url=''
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -w | --connect-timeout | --max-time) shift 2 ;;
+    https://*) url="$1"; shift ;;
+    *) shift ;;
+  esac
+done
+echo "$url" >>"$FAKE_DIR/urls"
+# 計畫檔第 n 行：<curl 結束碼> <HTTP 狀態碼> <回應內容的檔名>；超過行數就重複最後一行
+line="$(sed -n "${n}p" "$FAKE_PLAN")"
+[ -n "$line" ] || line="$(tail -n 1 "$FAKE_PLAN")"
+read -r rc code body <<<"$line"
+if [ "$rc" != 0 ]; then
+  echo "curl: ($rc) Could not resolve host" >&2
+  printf '000'
+  exit "$rc"
+fi
+cp "$FAKE_BODIES/$body" "$out"
+printf '%s' "$code"
+EOF
+cat >"$tmp/bin/sleep" <<'EOF'
+#!/usr/bin/env bash
+echo "$1" >>"$FAKE_DIR/sleeps"
+EOF
+chmod +x "$tmp/bin/curl" "$tmp/bin/sleep"
+
+# run <計畫（每行一次回應）> [網站網址] [policies 檔] → 結束碼存在 $code，輸出在 $tmp/out
+run() {
+  rm -rf "$tmp/fake"
+  mkdir -p "$tmp/fake"
+  printf '%s\n' "$1" >"$tmp/fake/plan"
+  : >"$tmp/fake/summary"
+  FAKE_DIR="$tmp/fake" FAKE_PLAN="$tmp/fake/plan" FAKE_BODIES="$tmp/bodies" PATH="$tmp/bin:$PATH" \
+    POLICIES_FILE="${3:-$tmp/policies-ok.ts}" GITHUB_SHA="$SHA" GITHUB_STEP_SUMMARY="$tmp/fake/summary" \
+    bash "$here/check-pages-live.sh" "${2-$BASE}" >"$tmp/out" 2>&1
+  code=$?
+  calls=$(cat "$tmp/fake/n" 2>/dev/null || echo 0)
+}
+has() { grep -qF -- "$1" "$tmp/out"; }
+sleeps_are() { [ "$(tr '\n' ' ' <"$tmp/fake/sleeps" 2>/dev/null)" = "$1" ]; }
+no_sleep() { [ ! -s "$tmp/fake/sleeps" ]; }
+url_n() { sed -n "${1}p" "$tmp/fake/urls"; }
+OK_BOTH='0 200 index
+0 200 policy'
+
+# ---- 成功 ----
+run "$OK_BOTH"
+check "成功：結束碼 0" [ "$code" -eq 0 ]
+check "成功：讀兩頁、不等待" bash -c '[ "$1" -eq 2 ]' _ "$calls"
+check "成功：不等待" no_sleep
+check "成功：先讀首頁（加繞過快取的參數）" [ "$(url_n 1)" = "${BASE}?deploy=${SHA:0:12}" ]
+check "成功：再讀政策頁" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
+check "成功：說明政策頁標題正確" has "✓ 隱私權政策頁：${BASE}privacy/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
+check "成功：寫進執行摘要" grep -qF "✓ 隱私權政策頁：${BASE}privacy/" "$tmp/fake/summary"
+
+# ---- 網址沒有結尾斜線也一樣 ----
+run "$OK_BOTH" 'https://example-user.github.io/Ya4'
+check "沒有結尾斜線：結束碼 0" [ "$code" -eq 0 ]
+check "沒有結尾斜線：政策頁網址正確" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
+
+# ---- App 的網址和部署網址不一致：不連網就擋 ----
+run "$OK_BOTH" "$BASE" "$tmp/policies-other.ts"
+check "網址不一致：失敗" [ "$code" -eq 1 ]
+check "網址不一致：說明要改哪裡" has 'src/constants/policies.ts 的 PRIVACY_POLICY_URL'
+check "網址不一致：提醒 App Store Connect" has 'App Store Connect'
+check "網址不一致：不連網" [ "$calls" -eq 0 ]
+check "網址不一致：寫進執行摘要" grep -qF 'App 的隱私權政策網址和網站不一致' "$tmp/fake/summary"
+run "$OK_BOTH" "$BASE" "$tmp/policies-missing.ts"
+check "讀不到 App 的網址：失敗" [ "$code" -eq 1 ]
+check "讀不到 App 的網址：說明" has '找不到 PRIVACY_POLICY_URL'
+
+# ---- 剛部署完：政策頁先 404（CDN 上的舊內容），之後正常 ----
+run "0 200 index
+0 404 spa404
+0 200 policy"
+check "404 後成功：結束碼 0" [ "$code" -eq 0 ]
+check "404 後成功：等 10 秒" sleeps_are '10 '
+check "404 後成功：說明第 1 次的原因" has '隱私權政策頁 第 1 次沒有成功（HTTP 404），10 秒後再試'
+check "404 後成功：第 2 次嘗試" has '標題正確（第 2 次嘗試）'
+
+# ---- 連線失敗、5xx 也重試 ----
+run "6 000 index
+0 503 index
+0 200 index
+0 200 policy"
+check "連線失敗與 503 後成功：結束碼 0" [ "$code" -eq 0 ]
+check "連線失敗與 503 後成功：退避 10、20 秒" sleeps_are '10 20 '
+check "連線失敗：說明 curl 錯誤碼" has '連線失敗（curl 錯誤碼 6）'
+
+# ---- 一直 404：重試用完紅燈 ----
+run "0 200 index
+0 404 spa404"
+check "一直 404：失敗" [ "$code" -eq 1 ]
+check "一直 404：退避 10、20、40、80、160 秒" sleeps_are '10 20 40 80 160 '
+check "一直 404：首頁 1 次＋政策頁 6 次" [ "$calls" -eq 7 ]
+check "一直 404：紅燈說明" has '::error title=隱私權政策頁 打不開或內容不對::試了 6 次，最後一次：HTTP 404'
+
+# ---- 200 但內容不對 ----
+run "0 200 index
+0 200 spa404"
+check "政策網址回的是 App 首頁：失敗" [ "$code" -eq 1 ]
+check "政策網址回的是 App 首頁：說明標題不對" has '標題不對（不是隱私權政策頁）'
+run "0 200 index
+0 200 policy-no-noindex"
+check "政策頁沒有 noindex：失敗" [ "$code" -eq 1 ]
+check "政策頁沒有 noindex：說明" has '頁面沒有 noindex'
+run "0 200 policy-no-noindex"
+check "首頁一直沒有 noindex：失敗" [ "$code" -eq 1 ]
+check "首頁一直沒有 noindex：說明是首頁" has '::error title=網站首頁 打不開或內容不對::'
+check "首頁一直沒有 noindex：不讀政策頁" bash -c '! grep -qF privacy/ "$1"' _ "$tmp/fake/urls"
+
+# ---- 參數錯誤 ----
+run "$OK_BOTH" ''
+check "沒有網址：結束碼 2" [ "$code" -eq 2 ]
+run "$OK_BOTH" 'http://example-user.github.io/Ya4/'
+check "http 網址：結束碼 2" [ "$code" -eq 2 ]
+check "參數錯誤：不連網" [ "$calls" -eq 0 ]
+
+echo "check-pages-live：通過 $passed 項、失敗 $failed 項"
+[ "$failed" -eq 0 ]

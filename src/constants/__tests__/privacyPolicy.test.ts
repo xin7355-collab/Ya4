@@ -1,6 +1,6 @@
 /**
  * 隱私權政策（public/privacy/index.html；APP_SPEC §4.9「政策連結」、§6.4、ADR-0008 §9）寫的每件事都要是真的。
- * 這裡把頁面上的數字與按鈕名稱對照程式與 SQL：改了保留天數、編號輪替、位置精度、快取天數或按鈕名稱，
+ * 這裡把頁面上的數字與按鈕名稱對照程式與 SQL：改了保留天數、編號輪替、位置精度、快取天數、備份保存天數或按鈕名稱，
  * 卻忘了改政策（或「我的」頁的說明），測試就會失敗——政策說錯就是對使用者說謊，也違反個資法第 8 條的告知。
  * 也檢查頁面本身：noindex（CLAUDE.md §0.2）、手機寬度、沒有 JavaScript 與外部資源（看這頁不會讓任何第三方知道）。
  * 測不到的外部事實（Supabase 免費方案連線紀錄保存 1 天、GitHub Pages 記錄造訪者 IP）的出處寫在 ADR-0008 實作紀錄。
@@ -48,7 +48,7 @@ function latestAnalyticsMaintenanceSql(): string {
 
 function captureNumber(sql: string, re: RegExp, what: string): number {
   const m = re.exec(sql);
-  if (!m?.[1]) throw new Error(`在清理函式裡找不到${what}（改了寫法要一起改這個測試）`);
+  if (!m?.[1]) throw new Error(`在清理規則裡找不到${what}（改了寫法要一起改這個測試）`);
   return Number(m[1]);
 }
 
@@ -120,6 +120,21 @@ describe('政策寫的事實＝程式與資料庫實際的行為', () => {
     expect(Number.isInteger(days)).toBe(true);
     expect(TEXT).toContain(squash(`最多暫存 ${days} 天`));
     expect(TEXT).toContain(squash(`暫存的場地資料最多 ${days} 天`));
+  });
+
+  it('資料庫備份：每天一次、每份保存天數與備份中斷時至少留的份數＝備份清理規則（ADR-0012）', () => {
+    const prune = read('scripts', 'backup', 'prune-plan.sh');
+    const keepDays = captureNumber(prune, /keep_days="\$\{2:-(\d+)\}"/, '備份保存天數的預設值');
+    const keepMin = captureNumber(prune, /keep_min="\$\{3:-(\d+)\}"/, '備份至少保留份數的預設值');
+    // r2.sh 清理時只傳「現在時間」，用的就是上面的預設值；改成另外傳天數或份數時，這裡與政策要一起改
+    expect(read('scripts', 'backup', 'r2.sh')).toMatch(/prune-plan\.sh" "\$\(date -u \+%s\)"\)/);
+    expect(TEXT).toContain(squash(`每份保存 ${keepDays} 天後刪除`));
+    expect(TEXT).toContain(squash(`會多保留最近的 ${keepMin} 份`));
+    // 「每天」：db-backup.yml 有一個每天都跑的備份排程（分 時 * * *）
+    expect(read('.github', 'workflows', 'db-backup.yml')).toMatch(/cron:\s*'\d+ \d+ \* \* \*'\s*#[^\n]*備份/);
+    expect(TEXT).toContain('每天把資料庫加密備份一次');
+    // 存放備份的業者要列在「提供給誰」
+    expect(TEXT).toContain(squash('Cloudflare（存放加密的資料庫備份）'));
   });
 
   it('政策叫使用者去按的按鈕，App 裡真的有這些名稱', () => {
