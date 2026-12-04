@@ -8,6 +8,12 @@
 #   update（預設）：CI 在預設分支的 push 全部通過後自動推送；也可以手動執行
 #   init：第一次使用時建立 EAS 專案並印出專案 ID（由 Claude 寫進 app.json 之後 update 才能用）
 #
+# 資料（只有手動執行能選）：
+#   正式資料（預設，自動推送一律是這個）：連雲端資料庫、可以登入管理員，推到 EAS 的 preview 分支
+#   示意資料：不帶 Supabase 公開值，App 用內建的示意場地（每頁上方有「目前顯示示意資料」），推到 preview-demo 分支。
+#     用途是 iPhone 實機驗收：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 都沒東西可驗（ADR-0013 補充）。
+#     本機的收藏與快取和正式版分開存（src/services/storage/kvCore.ts kvDatabaseName），不會混進正式版。
+#
 # 需要的 GitHub Secrets：
 #   EXPO_TOKEN                     Expo 帳號的 Access token（expo.dev → Account settings → Access tokens）
 #   EXPO_PUBLIC_SUPABASE_ANON_KEY  Supabase 的 Publishable key（公開金鑰，會打包進 App）；沒設就用示意資料打包
@@ -23,6 +29,11 @@ on:
         type: choice
         options: [update, init]
         default: update
+      data:
+        description: '正式資料＝連雲端資料庫（平常用這個）；示意資料＝iPhone 實機驗收畫面用的假資料版，另一個 Expo Go 連結'
+        type: choice
+        options: [正式資料, 示意資料]
+        default: 正式資料
   workflow_run:
     workflows: [CI]
     types: [completed]
@@ -30,8 +41,9 @@ on:
 permissions:
   contents: read
 
+# 正式資料與示意資料各排各的：手動推示意資料版時，不會把正在推送的正式版取消掉
 concurrency:
-  group: app-preview
+  group: app-preview-${{ github.event_name == 'workflow_dispatch' && inputs.data || '正式資料' }}
   cancel-in-progress: true
 
 jobs:
@@ -46,6 +58,7 @@ jobs:
     timeout-minutes: 25
     env:
       MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}
+      DATA: ${{ github.event_name == 'workflow_dispatch' && inputs.data || '正式資料' }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       SUPABASE_PUBLIC_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
@@ -63,6 +76,7 @@ jobs:
             exit 1
           fi
           case "$MODE" in update|init) ;; *) echo "::error::未知的 mode：$MODE"; exit 1 ;; esac
+          case "$DATA" in 正式資料|示意資料) ;; *) echo "::error::未知的資料選項：$DATA"; exit 1 ;; esac
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
@@ -82,8 +96,9 @@ jobs:
       - run: npm ci --ignore-scripts
         if: steps.gate.outputs.ready == 'true'
 
+      # 示意資料版不帶公開值：App 沒有 Supabase 網址就用內建的示意資料
       - name: 準備公開設定（Supabase 網址與公開金鑰的安全閘門）
-        if: steps.gate.outputs.ready == 'true' && env.MODE == 'update'
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'update' && env.DATA == '正式資料'
         run: bash scripts/app/public-env.sh >> "$GITHUB_ENV"
 
       - name: 建立 EAS 專案（第一次）
@@ -106,4 +121,6 @@ jobs:
 
       - name: 推送到 Expo Go（EAS Update）
         if: steps.gate.outputs.ready == 'true' && env.MODE == 'update'
+        env:
+          EAS_BRANCH: ${{ env.DATA == '示意資料' && 'preview-demo' || 'preview' }}
         run: bash scripts/app/eas-update.sh

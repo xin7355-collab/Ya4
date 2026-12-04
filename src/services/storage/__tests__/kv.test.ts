@@ -1,9 +1,20 @@
 import { describe, expect, it } from '@jest/globals';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 import { backoffDelay, withRetry } from '@/lib/retry';
-import { kvStorage } from '@/services/storage/kv';
-import { KV_INIT_SQL, createSqliteKv, createWebStorageKv, type KvDatabase } from '@/services/storage/kvCore';
+import { KV_DATABASE_NAME, kvStorage } from '@/services/storage/kv';
+import {
+  DEMO_KV_DATABASE_NAME,
+  KV_INIT_SQL,
+  LIVE_KV_DATABASE_NAME,
+  createSqliteKv,
+  createWebStorageKv,
+  kvDatabaseName,
+  type KvDatabase,
+} from '@/services/storage/kvCore';
 import { kvStorage as webKv } from '@/services/storage/kv.web';
+import { isSupabaseConfigured } from '@/services/supabase/config';
 
 /** 記憶體假資料庫：可指定前 N 次呼叫失敗 */
 function fakeDb(failFirst = 0) {
@@ -209,5 +220,39 @@ describe('平台實作（jest 以記憶體版 expo-sqlite 代替）', () => {
     await expect(webKv.setItem('k', 'v')).resolves.toBeUndefined();
     const v = await webKv.getItem('k');
     expect(v === null || v === 'v').toBe(true);
+  });
+});
+
+describe('原生資料庫檔名：正式資料與示意資料分開（kvDatabaseName）', () => {
+  it('正式資料維持原本的檔名（改名＝使用者手機裡的收藏不見）', () => {
+    expect(LIVE_KV_DATABASE_NAME).toBe('vendorlife-kv.db');
+    expect(kvDatabaseName(true)).toBe('vendorlife-kv.db');
+  });
+
+  it('示意資料用另一個檔：iPhone 上的示意資料版不會把收藏與快取混進正式版', () => {
+    expect(kvDatabaseName(false)).toBe(DEMO_KV_DATABASE_NAME);
+    expect(DEMO_KV_DATABASE_NAME).not.toBe(LIVE_KV_DATABASE_NAME);
+    expect(DEMO_KV_DATABASE_NAME).toMatch(/^[a-z0-9-]+\.db$/);
+  });
+
+  it('原生 kv 依目前的資料模式選檔名；快取與收藏開同一個檔，不在 kv.ts 寫死檔名', () => {
+    expect(KV_DATABASE_NAME).toBe(kvDatabaseName(isSupabaseConfigured));
+    const src = readFileSync(join(__dirname, '..', 'kv.ts'), 'utf8');
+    expect(src.match(/openDatabaseAsync\(KV_DATABASE_NAME\)/g)).toHaveLength(2);
+    expect(src).not.toMatch(/openDatabaseAsync\(\s*['"`]/);
+    expect(src).not.toMatch(/['"`][^'"`\n]*\.db['"`]/);
+    // 資料模式要從沒有任何 import 的 config.ts 拿：從 client.ts 拿，日後形成循環 import 時會讀到 undefined，
+    // 正式版就悄悄改開示意資料的檔（收藏全部不見）
+    expect(src).toContain("from '@/services/supabase/config'");
+    expect(src).not.toContain("from '@/services/supabase/client'");
+  });
+
+  it('config.ts 不 import 任何東西（不可能形成循環），client.ts 用的是同一份設定', () => {
+    const config = readFileSync(join(__dirname, '..', '..', 'supabase', 'config.ts'), 'utf8');
+    expect(config).not.toMatch(/^\s*import\b/m);
+    expect(config).not.toMatch(/\brequire\(/);
+    const client = readFileSync(join(__dirname, '..', '..', 'supabase', 'client.ts'), 'utf8');
+    expect(client).toContain("from './config'");
+    expect(client).not.toMatch(/process\.env\.EXPO_PUBLIC_/);
   });
 });

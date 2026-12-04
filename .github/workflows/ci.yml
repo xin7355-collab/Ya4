@@ -82,6 +82,9 @@ jobs:
       - name: App 公開金鑰閘門自我測試（secret key 不得打包進 App；離線、不需 secret）
         run: bash scripts/app/public-env.test.sh
 
+      - name: Expo Go 推送腳本自我測試（正式版與示意資料版的分支、示意資料版不得帶正式資料的設定；離線、假的 npx 與 curl）
+        run: bash scripts/app/eas-update.test.sh
+
       - name: 保活腳本自我測試（重試與退避、金鑰只在標頭、公開 log 不印網址；離線、假的 curl）
         run: bash scripts/ops/keepalive.test.sh
 

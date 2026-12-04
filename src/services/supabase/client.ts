@@ -4,7 +4,7 @@
  * - 兩個值都是「可公開」的（anon/publishable key 設計上就公開，資料安全靠 RLS）
  * - 伺服器端金鑰（Supabase 的 Secret key、舊式管理金鑰）永遠不可出現在前端或 repo
  *   （CI 的金鑰掃描會檢查前端程式裡有沒有這類金鑰的名稱或格式，連註解也算，所以這裡不寫原文）
- * - 必須用 `process.env.EXPO_PUBLIC_*` 直接存取，Expo 才會在建置時內嵌
+ * - 兩個值與 `isSupabaseConfigured` 在 config.ts（不 import 任何東西，本機資料庫檔名也用它；理由見該檔）
  *
  * 登入（ADR-0003、ADR-0004）：
  * - auth.flowType = 'pkce'（OAuth／magic link 一律 PKCE，不用 implicit flow）
@@ -18,10 +18,9 @@ import { AppState, Platform } from 'react-native';
 
 import { STAFF_SESSION_KEY, staffSessionStorage } from '@/services/auth/sessionStorage';
 
-const SUPABASE_URL = process.env.EXPO_PUBLIC_SUPABASE_URL ?? '';
-const SUPABASE_ANON_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '';
+import { SUPABASE_ANON_KEY, SUPABASE_URL, isSupabaseConfigured } from './config';
 
-export const isSupabaseConfigured = SUPABASE_URL.length > 0 && SUPABASE_ANON_KEY.length > 0;
+export { isSupabaseConfigured };
 
 /**
  * PostgREST 請求逾時（毫秒，ADV-02）。Android 的 OkHttp 預設完全不逾時，訊號差時 TCP 卡住又沒收到 RST，

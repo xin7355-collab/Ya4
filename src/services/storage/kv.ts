@@ -8,17 +8,20 @@
  *   但**讀寫失敗都丟錯**，不會把「讀不到」當成「沒有收藏」（ADV-01，見 favoritesCore.ts）。
  *
  * 不存登入 session、搜尋字、精確位置。expo-sqlite 對同名資料庫預設共用同一條連線。
+ * 正式資料與示意資料用不同的檔（kvCore.ts `kvDatabaseName`）：iPhone 上的示意資料版與正式版共用儲存空間。
  * 網頁版見 kv.web.ts（Metro 依平台副檔名自動選擇）。
  */
 import { openDatabaseAsync } from 'expo-sqlite';
 
+import { isSupabaseConfigured } from '@/services/supabase/config';
+
 import { createSqliteFavorites, type FavoritesStorage } from './favoritesCore';
-import { createSqliteKv, type KeyValueStore } from './kvCore';
+import { createSqliteKv, kvDatabaseName, type KeyValueStore } from './kvCore';
 
 export type { KeyValueStore } from './kvCore';
 export type { FavoritesStorage } from './favoritesCore';
 
-export const KV_DATABASE_NAME = 'vendorlife-kv.db';
+export const KV_DATABASE_NAME = kvDatabaseName(isSupabaseConfigured);
 
 export const kvStorage: KeyValueStore = createSqliteKv(() => openDatabaseAsync(KV_DATABASE_NAME));
 

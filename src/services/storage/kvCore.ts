@@ -36,6 +36,22 @@ export const KV_INIT_SQL = [
   'CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL, updated_at INTEGER NOT NULL);',
 ].join('\n');
 
+/**
+ * 原生本機資料庫的檔名：正式資料與示意資料各用一個檔（快取、收藏、統計設定都在裡面）。
+ *
+ * 為什麼要分開：iPhone 上的「示意資料版」（實機驗收用，ADR-0013 補充）和正式版是同一個 Expo Go 專案，
+ * 本機儲存空間共用。共用同一個檔的話，示意場地的收藏會跑進正式版（正式資料查不到 → 全部標「已下架」），
+ * 示意資料的快取也會在離線或剛開 App 時被正式版當成真的場地顯示。
+ * 正式版的檔名維持原本的 `vendorlife-kv.db`：改名等於把使用者手機裡的收藏丟掉。
+ */
+export const LIVE_KV_DATABASE_NAME = 'vendorlife-kv.db';
+export const DEMO_KV_DATABASE_NAME = 'vendorlife-kv-demo.db';
+
+/** liveData：有沒有連正式資料（`isSupabaseConfigured`） */
+export function kvDatabaseName(liveData: boolean): string {
+  return liveData ? LIVE_KV_DATABASE_NAME : DEMO_KV_DATABASE_NAME;
+}
+
 export interface SqliteKvOptions extends RetryOptions {
   /**
    * 放棄時的記錄（預設 console.warn）。讀取放棄 → 回傳 null（當成沒有快取）；寫入放棄 → 略過。
