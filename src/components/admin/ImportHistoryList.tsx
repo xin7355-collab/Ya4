@@ -13,7 +13,7 @@ import { CirclePause, Eye, RotateCcw } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { batchCountsText, batchStatusView, batchTitle, type ImportBatchSummary } from '@/lib/adminImport';
+import { batchCountsText, batchStatusView, batchTitle, stopImportLabel, type ImportBatchSummary } from '@/lib/adminImport';
 
 interface Props {
   batches: readonly ImportBatchSummary[];
@@ -47,7 +47,7 @@ function BatchItem({ batch, busy, onResume, onCancel, onOpen }: Omit<Props, 'bat
       ) : null}
       {view.canCancel ? (
         <Button
-          label={batch.status === 'applying' ? '停止（剩下的列不匯入）' : '放棄（刪掉這次上傳）'}
+          label={batch.status === 'applying' ? stopImportLabel(batch.entityType, '停止') : '放棄（刪掉這次上傳）'}
           icon={CirclePause}
           variant="outline"
           loading={busy}

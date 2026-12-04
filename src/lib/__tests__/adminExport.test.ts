@@ -472,7 +472,7 @@ describe('場地：匯出後不改任何值再匯入，結果相同（round trip
     return raw;
   }
 
-  it('分兩頁匯出 → 檔案（含 BOM）→「CSV 匯入場地」讀檔：每一列送出的內容和原本一樣，額外的欄位列為不會匯入', async () => {
+  it('分兩頁匯出 → 檔案（含 BOM）→「CSV 匯入」讀場地檔：每一列送出的內容和原本一樣，額外的欄位列為不會匯入', async () => {
     const { state, sink } = memorySink();
     const server = fakeServer('venues', [rows.slice(0, 2), rows.slice(2)]);
     const result = await runExport({ kind: 'venues', fetchPage: server.fetchPage, sink, today: TODAY });

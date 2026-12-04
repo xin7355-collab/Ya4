@@ -2,7 +2,7 @@
  * 分享 CSV（匯入範本、有問題的列、CSV 匯出）。只給 iOS／Android 的管理畫面使用。
  *
  * - iOS：寫成暫存檔再用系統分享表單分享「檔案」（可以存到「檔案」App、傳 LINE、用 Numbers 打開）。
- *   開頭加 UTF-8 BOM：Excel 打開 CSV 時看到 BOM 才會用 UTF-8 讀，不然中文變亂碼（「CSV 匯入場地」讀檔時會拿掉 BOM）。
+ *   開頭加 UTF-8 BOM：Excel 打開 CSV 時看到 BOM 才會用 UTF-8 讀，不然中文變亂碼（「CSV 匯入」讀檔時會拿掉 BOM）。
  *   只帶 url、不帶 title／message：同時帶文字時，有些 App 只收文字、把檔案丟掉。
  * - Android：React Native 的 Share 不能分享檔案，改成分享 CSV 文字（可以貼到記事本或傳訊息）。
  * - 暫存檔放 cache（手機空間不足時系統會清）。範本與有問題的列檔名固定、每次覆蓋；

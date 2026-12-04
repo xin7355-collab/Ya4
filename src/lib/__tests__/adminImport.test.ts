@@ -39,6 +39,7 @@ import {
   sourceNeedsPublisher,
   sourceNeedsUrl,
   sourceTitleFromFileName,
+  stopImportLabel,
   validateImportSource,
   type ApplyResult,
   type ImportBatchStatus,
@@ -822,6 +823,40 @@ describe('匯入結果', () => {
       ]),
     ).toBe("列號,名稱,原因\r\n4,忠孝夜市,座標不在臺中市\r\n9,'=第三市場,\"疑似重複：同名, 要改名\"\r\n");
   });
+  it('攤位費：伺服器只知道方案的第一列 → 補上整個方案的列號（畫面、分享檔寫「2–4」）', () => {
+    const fees = {
+      ...detail,
+      entityType: 'stall_fee_plans' as const,
+      errors: [
+        { rowNo: 2, matchVenueId: VENUE, error: '已經有「一般攤位」的現行方案' },
+        { rowNo: 5, matchVenueId: null, error: '找不到代碼 zzz 的場地' },
+        { rowNo: 6, matchVenueId: null, error: '同名的場地不只一個' },
+      ],
+    };
+    const rowNos = new Map([
+      [2, [2, 3, 4]],
+      [6, [6, 8]],
+    ]);
+    const blockedFee = [{ rowNo: 9, rowNos: [9, 10], name: '逢甲夜市・固定攤', message: '請至少填一個費用項目（例：攤位租金）' }];
+    const o = importOutcome(fees, new Map([[2, '逢甲夜市・一般攤位']]), blockedFee, rowNos);
+    expect(o.duplicates).toEqual([
+      { rowNo: 2, rowNos: [2, 3, 4], name: '逢甲夜市・一般攤位', message: '已經有「一般攤位」的現行方案', matchVenueId: VENUE },
+    ]);
+    expect(o.failed).toEqual([
+      { rowNo: 5, name: '', message: '找不到代碼 zzz 的場地' },
+      { rowNo: 6, rowNos: [6, 8], name: '', message: '同名的場地不只一個' },
+    ]);
+    const issues = outcomeIssues(o);
+    expect(issues.map((i) => [i.rowNo, i.rowNos])).toEqual([
+      [2, [2, 3, 4]],
+      [5, undefined],
+      [6, [6, 8]],
+      [9, [9, 10]],
+    ]);
+    expect(importIssuesCsv(issues).split('\r\n').map((l) => l.split(',')[0])).toEqual(['列號', '2–4', '5', '6、8', '9–10', '']);
+    // 沒有列號表（場地、時段，或從「最近的匯入」打開）：照伺服器的列號
+    expect(importOutcome(fees, new Map(), []).failed.map((i) => i.rowNos)).toEqual([undefined, undefined]);
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -942,6 +977,11 @@ describe('營業時段、攤位費的說法', () => {
     const stopped = { batchId: BATCH, result: 'stopped' as const, skippedRows: 80, batchStatus: 'applied' as const };
     expect(cancelResultText(stopped, 'venue_sessions')).toBe('已停止：還沒處理的 80 列不匯入，已經新增的時段留著。');
     expect(cancelResultText(stopped, 'stall_fee_plans')).toBe('已停止：還沒處理的 80 個方案不匯入，已經新增的方案留著。');
+    // 停止按鈕的單位跟上面一樣：攤位費是「方案」，不是檔案的「列」
+    expect(stopImportLabel('venues', '停止')).toBe('停止（剩下的列不匯入）');
+    expect(stopImportLabel('venue_sessions', '放棄')).toBe('放棄（剩下的列不匯入）');
+    expect(stopImportLabel('stall_fee_plans', '停止')).toBe('停止（剩下的方案不匯入）');
+    expect(stopImportLabel('stall_fee_plans', '放棄')).toBe('放棄（剩下的方案不匯入）');
 
     const run = { ...newImportRun(BATCH, 'venue_sessions', chunkRows(rowsOf(1200))), uploadedChunks: 6, remainingRows: 1000, appliedRows: 190, errorRows: 10 };
     expect(runCancelConfirmText(run)).toBe(

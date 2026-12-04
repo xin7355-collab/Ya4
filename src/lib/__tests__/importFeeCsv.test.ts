@@ -422,7 +422,7 @@ describe('合成方案：同一個場地、同一個方案名稱的列', () => {
     const plan = planOf([RENT, { ...CLEANING, unit: '月租' }, { ...CLEANING, component: '管理費', min: '-1' }]);
     const message = `第 3 列：單位「月租」看不懂${UNIT_HELP}；第 4 列：最低：看不懂，請只填數字（例：3000）`;
     expect(plan.rows).toEqual([]);
-    expect(plan.issues).toEqual([{ rowNo: 2, name: '逢甲夜市・一般攤位', message }]);
+    expect(plan.issues).toEqual([{ rowNo: 2, rowNos: [2, 3, 4], name: '逢甲夜市・一般攤位', message }]);
     expect(plan.badLines).toBe(3);
     expect(plan.preview).toEqual([{ rowNo: 2, rowNos: [2, 3, 4], name: '逢甲夜市・一般攤位', ok: false, detail: message }]);
   });
@@ -468,6 +468,7 @@ describe('合成方案：同一個場地、同一個方案名稱的列', () => {
     expect(plan.issues).toEqual([
       {
         rowNo: 2,
+        rowNos: [2, 3, 4],
         name: '逢甲夜市・一般攤位',
         message: `寫了好幾種品項（食品攤、飲料攤），第 4 列的品項是空白，分不出來是哪一個方案；請每一列都寫品項；第 4 列：單位「月租」看不懂${UNIT_HELP}`,
       },
@@ -527,6 +528,7 @@ describe('合成方案：沒有代碼時用場地名稱分', () => {
     expect(blocked.issues).toEqual([
       {
         rowNo: 2,
+        rowNos: [2, 3, 4],
         name: '第一市場・一般攤位',
         message:
           '場地名稱都是「第一市場」，寫了好幾個行政區（中區、豐原區），第 4 列的行政區是空白，分不出來是哪一個場地；請每一列都寫行政區（或場地代碼）',
@@ -563,7 +565,7 @@ describe('合成方案：沒寫場地或方案名稱的列（試算表的合併�
     const plan = planOf([RENT, ITEM, { ...ITEM, component: '管理費', min: '300' }]);
     const message = `第 3、4 列沒有寫場地和方案名稱，${tail}`;
     expect(plan.rows).toEqual([]);
-    expect(plan.issues).toEqual([{ rowNo: 2, name: '逢甲夜市・一般攤位', message }]);
+    expect(plan.issues).toEqual([{ rowNo: 2, rowNos: [2, 3, 4], name: '逢甲夜市・一般攤位', message }]);
     expect(plan.badLines).toBe(3);
     expect(plan.preview).toEqual([{ rowNo: 2, rowNos: [2, 3, 4], name: '逢甲夜市・一般攤位', ok: false, detail: message }]);
   });
@@ -712,7 +714,7 @@ describe('匯出檔原樣匯入', () => {
     ]);
     expect(plan.issues).toEqual([
       { rowNo: 8, name: '逢甲夜市・空方案', message: '請至少填一個費用項目（例：攤位租金）' },
-      { rowNo: 9, name: '逢甲夜市・一般攤位（食品攤）', message: '這個方案已經結束（狀態：已結束），匯入只新增現行的方案' },
+      { rowNo: 9, rowNos: [9, 10], name: '逢甲夜市・一般攤位（食品攤）', message: '這個方案已經結束（狀態：已結束），匯入只新增現行的方案' },
       {
         rowNo: 11,
         name: '逢甲夜市・夜間攤',
@@ -755,6 +757,7 @@ describe('匯出檔原樣匯入', () => {
     expect(mixed.plan.issues).toEqual([
       {
         rowNo: 2,
+        rowNos: [2, 3, 4],
         name: '逢甲夜市・一般攤位',
         message:
           '第 4 列的適用起日、適用迄日、狀態是空白，但這個方案在檔案裡有 2 個不同的適用期間（例如已結束的舊價格和現行的價格），分不出來是哪一個；請照匯出檔每一列都寫，或刪掉不要的列',
@@ -803,7 +806,7 @@ describe('planFeeImport、摘要', () => {
       headline: '共 30 列：可以匯入 27 個方案（27 列）、有問題 3 列（不會匯入）',
       notes: [
         '場地找不到、同名的場地不只一個，或那個場地已經有同名、同品項的現行方案，要匯入時才知道：那個方案不會新增，會列在結果裡（要改價請到場地管理頁修改那個方案）。',
-        '匯入的方案從今天起有效，都是「待驗證」，會出現在待更新清單；確認過再按「確認資料仍正確」。',
+        '匯入的方案從今天起有效，都是「待驗證」：已發佈的場地會列在「待更新清單」，草稿場地在場地管理頁看；確認過再按「確認資料仍正確」。',
       ],
       canImport: true,
     });
@@ -812,6 +815,9 @@ describe('planFeeImport、摘要', () => {
   it('摘要的列數是檔案的列數（一個方案好幾列）', () => {
     const plan = planOf([RENT, CLEANING, { ...RENT, planLabel: '固定攤', unit: '月租' }]);
     expect(feePlanSummary(plan).headline).toBe('共 3 列：可以匯入 1 個方案（2 列）、有問題 1 列（不會匯入）');
+    // 伺服器只知道每個方案的第一列：結果畫面用這張表寫出整個方案是哪幾列；只有一列的方案、問題不記
+    expect([...plan.rowNos]).toEqual([[2, [2, 3]]]);
+    expect(plan.issues).toEqual([{ rowNo: 4, name: '逢甲夜市・固定攤', message: `單位「月租」看不懂${UNIT_HELP}` }]);
     expect(feePlanSummary(planOf([RENT, CLEANING])).headline).toBe('共 2 列：可以匯入 1 個方案（2 列）');
   });
 

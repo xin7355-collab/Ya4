@@ -1,7 +1,9 @@
 /**
  * CSV 匯入的說明（選檔之前）：檔案怎麼準備、每一欄怎麼填、拷貝標題列、分享範本檔。
+ * 場地、營業時段、攤位費各一份（內容在 src/lib/importKinds.ts）；換類型時畫面用新的 key 重新建立這張卡，
+ * 「已拷貝標題列」與展開的欄位說明不會留到另一種資料。
  * 每一欄的說明預設收起來：畫面短一點，常匯入的人不必每次捲過去。
- * 拷貝的標題列用 Tab 分開（VENUE_IMPORT_HEADER_TSV），貼到 Google 試算表或 Numbers 的第 1 列會自動分成好幾欄。
+ * 拷貝的標題列用 Tab 分開，貼到 Google 試算表或 Numbers 的第 1 列會自動分成好幾欄。
  */
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -12,32 +14,24 @@ import { Card } from '@/components/common/Card';
 import { Check, ChevronDown, ClipboardList, ExternalLink, List } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
-import { IMPORT_MAX_ROWS } from '@/lib/importCsvShared';
-import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
-
-const RULES = [
-  '一列一個場地；第 1 列是欄位名稱（照下面的寫法，政府開放資料常見的寫法也認得）。',
-  `存成「CSV UTF-8」；一次最多 ${IMPORT_MAX_ROWS.toLocaleString('en-US')} 列、2 MB。`,
-  '座標用經緯度（例：120.684400、24.147700），或 TWD97 二度分帶的 X、Y（公尺，匯入時換算）。澎湖、金門、馬祖的 TWD97 座標還不支援，請改用經緯度。',
-  '匯入的場地一律是草稿：在「場地清單」確認、補上營業時段與攤位費後再發佈。',
-  '150 公尺內或同一區已經有同名場地的列不會匯入，會列為「疑似重複」。',
-];
+import type { ImportKind } from '@/lib/importKinds';
 
 interface Props {
+  kind: ImportKind;
   /** 拷貝標題列；回傳是否成功 */
   onCopyHeader: () => Promise<boolean>;
   onShareTemplate: () => void;
 }
 
-export function ImportGuideCard({ onCopyHeader, onShareTemplate }: Props) {
+export function ImportGuideCard({ kind, onCopyHeader, onShareTemplate }: Props) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
 
   return (
     <Card>
-      <SectionHeader title="CSV 檔怎麼準備" />
+      <SectionHeader title={`${kind.label}的 CSV 檔怎麼準備`} />
       <View style={styles.box}>
-        {RULES.map((r) => (
+        {kind.rules.map((r) => (
           <AppText key={r} variant="body">
             ・{r}
           </AppText>
@@ -50,7 +44,7 @@ export function ImportGuideCard({ onCopyHeader, onShareTemplate }: Props) {
         />
         {open ? (
           <View style={styles.columns}>
-            {VENUE_IMPORT_COLUMNS.map((c) => (
+            {kind.columns.map((c) => (
               <View key={c.field} style={styles.column}>
                 <AppText variant="bodyStrong">
                   {c.label}

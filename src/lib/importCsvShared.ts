@@ -94,8 +94,32 @@ export function hasBadControl(s: string): boolean {
 /** 匯入前就擋下的列（或伺服器記下的錯誤列）：列號、名稱、原因 */
 export interface ImportIssue {
   rowNo: number;
+  /**
+   * 這一筆在檔案裡的每一列（攤位費一個方案好幾列；只有一列時不填）。rowNo 是其中的第一列，
+   * 也是送給伺服器的列號
+   */
+  rowNos?: readonly number[];
   name: string;
   message: string;
+}
+
+/** 列號清單 → 「2–4、7」（連續的列用範圍；不用「-」：Excel 會把 2-4 當成日期） */
+export function rowNosText(rowNos: readonly number[]): string {
+  const sorted = [...new Set(rowNos)].sort((a, b) => a - b);
+  const parts: string[] = [];
+  let i = 0;
+  while (i < sorted.length) {
+    let j = i;
+    while (j + 1 < sorted.length && sorted[j + 1] === (sorted[j] as number) + 1) j += 1;
+    parts.push(j === i ? String(sorted[i]) : `${sorted[i]}–${sorted[j]}`);
+    i = j + 1;
+  }
+  return parts.join('、');
+}
+
+/** 畫面與分享檔上的列號：「5」或「2–4」 */
+export function issueRowsText(i: Pick<ImportIssue, 'rowNo' | 'rowNos'>): string {
+  return i.rowNos && i.rowNos.length > 1 ? rowNosText(i.rowNos) : String(i.rowNo);
 }
 
 /** 預覽的一列（場地的預覽另外帶座標） */

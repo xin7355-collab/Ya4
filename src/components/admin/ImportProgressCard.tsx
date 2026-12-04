@@ -2,7 +2,7 @@
  * 匯入中的進度（上傳＋套用）與中斷時的下一步。
  * - 進度條用 progressbar 角色並帶百分比，VoiceOver 會唸出來；文字也寫出已處理、新增、有問題的列數（不只靠進度條）
  * - 中斷（網路斷線、伺服器擋下）時：說明原因（importRunErrorInfo）、「繼續匯入」從斷掉的地方接著做、
- *   「放棄」停止剩下的列（確認對話框在畫面）
+ *   「放棄」停止剩下的列（攤位費是剩下的方案；確認對話框在畫面）
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -17,6 +17,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import {
   importProgressRatio,
   importProgressText,
+  stopImportLabel,
   type ImportRowPayload,
   type ImportRun,
 } from '@/lib/adminImport';
@@ -75,7 +76,7 @@ export function ImportProgressCard({
             </AppText>
             {errorAction ?? <Button label="繼續匯入" icon={RotateCcw} onPress={onContinue} />}
             <Button
-              label="放棄（剩下的列不匯入）"
+              label={stopImportLabel(run.entityType, '放棄')}
               icon={CirclePause}
               variant="outline"
               loading={cancelling}

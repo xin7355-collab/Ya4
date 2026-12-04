@@ -21,7 +21,7 @@
  * （表單的預設，預覽看得到）。匯出檔「單位」欄的寫法（元／每月、%（營業額））都讀得回來。
  */
 import { charCount } from '@/lib/adminVenue';
-import { csvParseProblemMessage, parseCsv, toCsvText, type CsvRecord } from '@/lib/csvParse';
+import { csvParseProblemMessage, parseCsv, toCsvText, type CsvAbout, type CsvRecord } from '@/lib/csvParse';
 import { FEE_COMPONENT_LABEL, FEE_UNIT_LABEL, GOODS_SCOPE_LABEL, formatComponentAmount, formatPctRange } from '@/lib/fee';
 import {
   FEE_COMPONENT_ORDER,
@@ -175,6 +175,9 @@ export const FEE_IMPORT_HEADER_TSV = FEE_IMPORT_COLUMNS.map((c) => c.label).join
 
 export type FeeHeaderMap = HeaderMap<FeeHeaderField>;
 export type FeeHeaderResult = { ok: true; map: FeeHeaderMap } | { ok: false; message: string };
+
+/** 整個檔案讀不了時的說明（標題列的例子、「看起來不是攤位費的 CSV」） */
+export const FEE_CSV_ABOUT: CsvAbout = { headerExample: FEE_IMPORT_TEMPLATE_HEADER, what: '攤位費' };
 
 const TEMPLATE_EXAMPLE = `第 1 列要是欄位名稱，例：${FEE_IMPORT_TEMPLATE_HEADER}`;
 
@@ -551,6 +554,8 @@ export interface FeeImportPlan {
   preview: FeePreviewRow[];
   /** 可以匯入的方案：第一列的列號 → 「場地・方案」（匯入結果用） */
   names: Map<number, string>;
+  /** 可以匯入、而且有好幾列的方案：第一列的列號 → 每一列（匯入結果用：伺服器只知道第一列） */
+  rowNos: Map<number, number[]>;
 }
 
 const FEE_END_HINT = '有結束日的方案請到場地管理頁處理';
@@ -834,10 +839,12 @@ export function planFeeImport(header: readonly string[], records: readonly CsvRe
     hasPeriodColumns: index.validFrom !== undefined || index.validUntil !== undefined || index.periodState !== undefined,
     preview: [],
     names: new Map(),
+    rowNos: new Map(),
   };
   const items: FeePreviewRow[] = [];
   const block = (rowNos: number[], name: string, message: string) => {
-    plan.issues.push({ rowNo: rowNos[0] as number, name, message });
+    const rowNo = rowNos[0] as number;
+    plan.issues.push(rowNos.length > 1 ? { rowNo, rowNos, name, message } : { rowNo, name, message });
     plan.badLines += rowNos.length;
     items.push({ rowNo: rowNos[0] as number, rowNos, name, ok: false, detail: message });
   };
@@ -909,6 +916,7 @@ export function planFeeImport(header: readonly string[], records: readonly CsvRe
           plan.rows.push(built.row);
           plan.okLines += rowNos.length;
           plan.names.set(built.row.row_no, planLabelName);
+          if (rowNos.length > 1) plan.rowNos.set(built.row.row_no, rowNos);
           items.push({ rowNo: built.row.row_no, rowNos, name: planLabelName, ok: true, detail: built.detail });
         }
       }
@@ -918,6 +926,7 @@ export function planFeeImport(header: readonly string[], records: readonly CsvRe
   plan.rows.sort((a, b) => a.row_no - b.row_no);
   plan.issues.sort((a, b) => a.rowNo - b.rowNo);
   plan.names = new Map([...plan.names].sort((a, b) => a[0] - b[0]));
+  plan.rowNos = new Map([...plan.rowNos].sort((a, b) => a[0] - b[0]));
   plan.preview = items.sort((a, b) => a.rowNo - b.rowNo).slice(0, IMPORT_PREVIEW_ROWS);
   return { ok: true, plan };
 }
@@ -926,7 +935,7 @@ export function planFeeImport(header: readonly string[], records: readonly CsvRe
 export function prepareFeeImport(text: string, today: string): FeeImportPlanResult {
   const parsed = parseCsv(text, IMPORT_MAX_ROWS);
   if (!parsed.ok) {
-    return { ok: false, message: csvParseProblemMessage(parsed, { headerExample: FEE_IMPORT_TEMPLATE_HEADER, what: '攤位費' }) };
+    return { ok: false, message: csvParseProblemMessage(parsed, FEE_CSV_ABOUT) };
   }
   return planFeeImport(parsed.header, parsed.rows, today);
 }
@@ -940,7 +949,7 @@ export function feePlanSummary(plan: FeeImportPlan): ImportPlanSummary {
         (plan.badLines > 0 ? `、有問題 ${fmtCount(plan.badLines)} 列（不會匯入）` : '');
   const notes = [
     '場地找不到、同名的場地不只一個，或那個場地已經有同名、同品項的現行方案，要匯入時才知道：那個方案不會新增，會列在結果裡（要改價請到場地管理頁修改那個方案）。',
-    '匯入的方案從今天起有效，都是「待驗證」，會出現在待更新清單；確認過再按「確認資料仍正確」。',
+    '匯入的方案從今天起有效，都是「待驗證」：已發佈的場地會列在「待更新清單」，草稿場地在場地管理頁看；確認過再按「確認資料仍正確」。',
   ];
   if (plan.hasPeriodColumns) {
     notes.push('「適用起日」「適用迄日」「狀態」不會匯入，只用來分開同名的新舊方案、擋掉已結束和還沒開始的方案（匯入的方案從今天起有效）。');

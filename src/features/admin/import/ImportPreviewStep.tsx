@@ -1,8 +1,9 @@
 /**
- * CSV 匯入第 2 步：預覽（摘要、地圖、前 20 列、不會匯入的列）＋資料來源＋「開始匯入」。
+ * CSV 匯入第 2 步：預覽（摘要、地圖、前 20 項、不會匯入的列）＋資料來源＋「開始匯入」。
+ * 場地、營業時段、攤位費共用；不同的說法在 src/lib/importKinds.ts，每批幾列在 IMPORT_BATCH_ROWS。
  *
  * - 資料名稱預設用檔名（去掉 .csv），可以改
- * - 「開始匯入」先檢查資料來源（與伺服器相同的規則），再跳確認對話框（寫出要匯入幾列、都是草稿）；
+ * - 「開始匯入」先檢查資料來源（與伺服器相同的規則），再跳確認對話框（寫出要匯入幾個什麼、新增後是什麼狀態）；
  *   對話框還開著時再按不會再跳一個（asking），連按兩下不會建出兩個批次
  * - 開始匯入不自動重試：斷線時可能已經建好一個沒有資料的匯入，錯誤訊息說明到「最近的匯入」放棄
  * - 成功後由畫面接著上傳與套用（onStarted）
@@ -35,7 +36,8 @@ import {
 } from '@/lib/adminImport';
 import { adminErrorInfo } from '@/lib/adminError';
 import { chunkRows } from '@/lib/importCsvShared';
-import { importMapPoints, type VenueImportPlan } from '@/lib/importVenueCsv';
+import { IMPORT_KINDS, preparedIssues, preparedRows, type PreparedImport } from '@/lib/importKinds';
+import { importMapPoints } from '@/lib/importVenueCsv';
 import { shareCsv } from '@/services/files/shareCsv';
 
 interface Props {
@@ -44,16 +46,19 @@ interface Props {
    * 選到的檔案。地圖點與預設的資料名稱只在第一次 render 時算：選了另一個檔案時，
    * 畫面（ImportScreen）要用新的 key 重新建立這個元件，不然會留著上一個檔案的地圖與名稱
    */
-  plan: VenueImportPlan;
+  prepared: PreparedImport;
+  /** 讀檔時改了類型的說明 */
+  notice: string | null;
   /** 正在選檔（「重新選檔案」停用，避免同時開兩個選檔器） */
   picking: boolean;
   onPickAgain: () => void;
   onStarted: (run: ImportRun<ImportRowPayload>) => void;
 }
 
-export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStarted }: Props) {
+export function ImportPreviewStep({ fileName, prepared, notice, picking, onPickAgain, onStarted }: Props) {
   const start = useStartImport();
-  const [mapPoints] = useState(() => importMapPoints(plan));
+  const kind = IMPORT_KINDS[prepared.type];
+  const [mapPoints] = useState(() => (prepared.type === 'venues' ? importMapPoints(prepared.plan) : []));
   const [form, setForm] = useState<ImportSourceForm>(() => ({
     ...emptyImportSourceForm(),
     title: sourceTitleFromFileName(fileName),
@@ -65,7 +70,8 @@ export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStar
   const validation = validateImportSource(form);
   const errors = validation.ok ? {} : validation.errors;
   const errorInfo = start.error ? adminErrorInfo(start.error, 'start_import') : null;
-  const count = plan.rows.length;
+  const rows = preparedRows(prepared);
+  const count = rows.length;
 
   const change = (patch: Partial<ImportSourceForm>) => {
     setForm((f) => ({ ...f, ...patch }));
@@ -80,9 +86,10 @@ export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStar
     const done = () => {
       asking.current = false;
     };
+    const type = prepared.type;
     Alert.alert(
-      `匯入 ${count.toLocaleString('en-US')} 個場地？`,
-      '新增的場地都是草稿（公開頁看不到），確認後再發佈。匯入時請留在這個畫面、不要關掉 App。',
+      kind.confirmTitle(count),
+      kind.confirmMessage,
       [
         { text: '取消', style: 'cancel', onPress: done },
         {
@@ -90,8 +97,11 @@ export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStar
           onPress: () => {
             done();
             start.mutate(
-              { entityType: 'venues', fileName: importFileName(fileName), source },
-              { onSuccess: (started) => onStarted(newImportRun(started.batchId, 'venues', chunkRows(plan.rows, IMPORT_BATCH_ROWS.venues))) },
+              { entityType: type, fileName: importFileName(fileName), source },
+              {
+                onSuccess: (started) =>
+                  onStarted(newImportRun(started.batchId, type, chunkRows(rows, IMPORT_BATCH_ROWS[type]))),
+              },
             );
           },
         },
@@ -100,17 +110,18 @@ export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStar
     );
   };
 
+  const issues = preparedIssues(prepared);
   const shareIssues = () => {
     setShareError(null);
-    shareCsv('import-issues.csv', importIssuesCsv(plan.issues)).catch(() =>
+    shareCsv('import-issues.csv', importIssuesCsv(issues)).catch(() =>
       setShareError('分享不了。可以截圖這個畫面，照原因修改檔案。'),
     );
   };
 
   return (
     <View style={styles.box}>
-      <ImportPreviewView fileName={fileName} plan={plan} mapPoints={mapPoints} />
-      {plan.issues.length > 0 ? (
+      <ImportPreviewView fileName={fileName} prepared={prepared} mapPoints={mapPoints} notice={notice} />
+      {issues.length > 0 ? (
         <Button label={SHARE_PLAN_ISSUES_LABEL} icon={ExternalLink} variant="outline" onPress={shareIssues} />
       ) : null}
       {shareError ? (
@@ -121,7 +132,7 @@ export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStar
 
       {count > 0 ? (
         <Card>
-          <SectionHeader title="資料來源" subtitle="這次匯入的每個場地都會記這個出處" />
+          <SectionHeader title="資料來源" subtitle={kind.sourceSubtitle} />
           <ImportSourceFields form={form} onChange={change} errors={errors} showErrors={showErrors} />
         </Card>
       ) : null}
@@ -142,7 +153,7 @@ export function ImportPreviewStep({ fileName, plan, picking, onPickAgain, onStar
       ) : null}
       {count > 0 ? (
         <Button
-          label={`開始匯入 ${count.toLocaleString('en-US')} 列`}
+          label={kind.startLabel(count)}
           icon={CirclePlus}
           loading={start.isPending}
           disabled={start.isPending}

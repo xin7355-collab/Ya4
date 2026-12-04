@@ -20,7 +20,7 @@ import { AdminApiError, adminErrorInfo, type AdminErrorInfo } from '@/lib/adminE
 import { charCount, isSafeHttpsUrl } from '@/lib/adminVenue';
 import { toCsvText } from '@/lib/csvParse';
 import { formatTaipeiDateTime } from '@/lib/datetime';
-import type { ImportIssue } from '@/lib/importCsvShared';
+import { issueRowsText, type ImportIssue } from '@/lib/importCsvShared';
 
 // ---------------------------------------------------------------------------
 // 資料來源
@@ -168,10 +168,20 @@ interface EntityWords {
   addedNote: string;
   /** 放棄時已經新增的留著，是什麼狀態 */
   kept: string;
+  /** 停止按鈕的「剩下的…」：場地、時段是「列」，攤位費是「方案」（一項是一個方案，不是檔案的一列） */
+  rest: string;
 }
 
 const ENTITY_WORDS: Readonly<Record<ImportEntityType, EntityWords>> = {
-  venues: { noun: '場地', unit: '個場地', rowUnit: '列', duplicate: '疑似重複', addedNote: '都是草稿，確認後再發佈', kept: '都是草稿' },
+  venues: {
+    noun: '場地',
+    unit: '個場地',
+    rowUnit: '列',
+    duplicate: '疑似重複',
+    addedNote: '都是草稿，確認後再發佈',
+    kept: '都是草稿',
+    rest: '列',
+  },
   venue_sessions: {
     noun: '時段',
     unit: '個時段',
@@ -179,6 +189,7 @@ const ENTITY_WORDS: Readonly<Record<ImportEntityType, EntityWords>> = {
     duplicate: '已經有',
     addedNote: '都是「待驗證」，確認後按「確認資料仍正確」',
     kept: '都是「待驗證」',
+    rest: '列',
   },
   stall_fee_plans: {
     noun: '方案',
@@ -187,6 +198,7 @@ const ENTITY_WORDS: Readonly<Record<ImportEntityType, EntityWords>> = {
     duplicate: '已經有',
     addedNote: '從今天起有效，都是「待驗證」',
     kept: '都是「待驗證」',
+    rest: '方案',
   },
 };
 
@@ -628,20 +640,26 @@ function isDuplicateError(t: ImportEntityType, e: ImportRowError): e is ImportRo
   return t !== 'venues' || e.error.startsWith(DUPLICATE_PREFIX);
 }
 
-/** 名稱查表：上傳時的列號 → 名稱（從「最近的匯入」打開時沒有檔案，名稱是空的） */
+/**
+ * 名稱查表：上傳時的列號 → 名稱（從「最近的匯入」打開時沒有檔案，名稱是空的）。
+ * rowNosByRow：攤位費一個方案在檔案裡好幾列，伺服器只知道第一列 → 補上每一列（畫面與分享檔寫「第 2–4 列」）
+ */
 export function importOutcome(
   detail: ImportBatchDetail,
   nameByRow: ReadonlyMap<number, string>,
   blockedBefore: readonly ImportIssue[],
+  rowNosByRow?: ReadonlyMap<number, readonly number[]>,
 ): ImportOutcome {
   const duplicates: DuplicateIssue[] = [];
   const failed: ImportIssue[] = [];
   for (const e of detail.errors) {
     const name = nameByRow.get(e.rowNo) ?? '';
+    const rows = rowNosByRow?.get(e.rowNo);
+    const at = rows && rows.length > 1 ? { rowNo: e.rowNo, rowNos: rows } : { rowNo: e.rowNo };
     if (isDuplicateError(detail.entityType, e)) {
-      duplicates.push({ rowNo: e.rowNo, name, message: e.error, matchVenueId: e.matchVenueId });
+      duplicates.push({ ...at, name, message: e.error, matchVenueId: e.matchVenueId });
     } else {
-      failed.push({ rowNo: e.rowNo, name, message: e.error });
+      failed.push({ ...at, name, message: e.error });
     }
   }
   return {
@@ -677,13 +695,13 @@ export function importOutcomeSummary(o: ImportOutcome): string {
 /** 所有沒匯入的列（依列號）：畫面清單與「分享沒有匯入的列」共用 */
 export function outcomeIssues(o: ImportOutcome): ImportIssue[] {
   return [...o.blockedBefore, ...o.duplicates, ...o.failed]
-    .map(({ rowNo, name, message }) => ({ rowNo, name, message }))
+    .map(({ rowNo, rowNos, name, message }) => (rowNos ? { rowNo, rowNos, name, message } : { rowNo, name, message }))
     .sort((a, b) => a.rowNo - b.rowNo);
 }
 
-/** 分享不會／沒有匯入的列：列號、名稱、原因（防公式注入，見 csvParse.csvCell） */
+/** 分享不會／沒有匯入的列：列號（攤位費的方案寫「2–4」）、名稱、原因（防公式注入，見 csvParse.csvCell） */
 export function importIssuesCsv(issues: readonly ImportIssue[]): string {
-  return toCsvText([['列號', '名稱', '原因'], ...issues.map((i) => [String(i.rowNo), i.name, i.message])]);
+  return toCsvText([['列號', '名稱', '原因'], ...issues.map((i) => [issueRowsText(i), i.name, i.message])]);
 }
 
 // ---------------------------------------------------------------------------
@@ -751,6 +769,11 @@ export function runCancelConfirmText(run: ImportRun<ImportRowPayload>): string {
     return `已經新增的 ${n(run.appliedRows)} ${w.unit}會留著（${w.kept}）；${rest}${resumeHint(run.entityType)}`;
   }
   return `${rest}還沒新增任何${w.noun}的話，這次上傳的資料會整個刪掉；已經新增的${w.noun}會留著（${w.kept}）。`;
+}
+
+/** 停止按鈕：「停止（剩下的列不匯入）」；攤位費寫「剩下的方案」，跟進度、確認對話框的單位一樣 */
+export function stopImportLabel(entityType: ImportEntityType, verb: '停止' | '放棄'): string {
+  return `${verb}（剩下的${ENTITY_WORDS[entityType].rest}不匯入）`;
 }
 
 export function cancelResultText(r: CancelResult, entityType: ImportEntityType): string {

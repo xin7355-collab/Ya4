@@ -1,6 +1,7 @@
 /**
  * CSV 匯入第 4 步：結果。數字與錯誤列以伺服器為準（admin_get_import_batch），不用手機上的進度加總。
- * 名稱：這次在手機上選的檔案才查得到（列號 → 名稱）；從「最近的匯入」打開時沒有檔案，只顯示列號。
+ * 名稱：這次在手機上選的檔案才查得到（列號 → 名稱；攤位費另外補上整個方案的列號）；
+ * 從「最近的匯入」打開時沒有檔案，只顯示伺服器記的列號。
  */
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -13,22 +14,30 @@ import { Spacing } from '@/constants/theme';
 import { AdminErrorCard } from '@/features/admin/AdminErrorCard';
 import { useImportBatchDetail } from '@/features/admin/useAdminImport';
 import { importIssuesCsv, importOutcome, outcomeIssues } from '@/lib/adminImport';
-import { importRowNames, type VenueImportPlan } from '@/lib/importVenueCsv';
+import { IMPORT_KINDS, preparedIssues, preparedNames, preparedRowNos, type PreparedImport } from '@/lib/importKinds';
 import { shareCsv } from '@/services/files/shareCsv';
 
 interface Props {
   batchId: string;
   /** 這次選的檔案（從「最近的匯入」打開時是 null） */
-  plan: VenueImportPlan | null;
+  prepared: PreparedImport | null;
   onImportAnother: () => void;
 }
 
-export function ImportResultStep({ batchId, plan, onImportAnother }: Props) {
+export function ImportResultStep({ batchId, prepared, onImportAnother }: Props) {
   const detail = useImportBatchDetail(batchId);
   const [shareError, setShareError] = useState<string | null>(null);
   const outcome = useMemo(
-    () => (detail.data ? importOutcome(detail.data, importRowNames(plan), plan?.issues ?? []) : null),
-    [detail.data, plan],
+    () =>
+      detail.data
+        ? importOutcome(
+            detail.data,
+            preparedNames(prepared),
+            prepared ? preparedIssues(prepared) : [],
+            preparedRowNos(prepared),
+          )
+        : null,
+    [detail.data, prepared],
   );
 
   if (detail.isPending) return <ListSkeleton rows={3} />;
@@ -47,7 +56,11 @@ export function ImportResultStep({ batchId, plan, onImportAnother }: Props) {
         outcome={outcome}
         onOpenVenue={(id) => router.push({ pathname: '/manage/[id]', params: { id } })}
         onShareIssues={shareIssues}
-        onVenueList={() => router.push({ pathname: '/manage', params: { status: 'draft' } })}
+        onNext={() =>
+          IMPORT_KINDS[outcome.entityType].nextStep === 'draftVenues'
+            ? router.push({ pathname: '/manage', params: { status: 'draft' } })
+            : router.push('/manage/stale')
+        }
         onImportAnother={onImportAnother}
       />
       {shareError ? (

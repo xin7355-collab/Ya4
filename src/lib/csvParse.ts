@@ -126,10 +126,10 @@ export interface CsvAbout {
   what: string;
 }
 
-const VENUE_ABOUT: CsvAbout = { headerExample: '名稱,類型,地址,經度,緯度', what: '場地資料' };
+export const VENUE_CSV_ABOUT: CsvAbout = { headerExample: '名稱,類型,地址,經度,緯度', what: '場地資料' };
 
 /** 解析失敗的白話說明 */
-export function csvParseProblemMessage(r: Exclude<CsvParseResult, { ok: true }>, about: CsvAbout = VENUE_ABOUT): string {
+export function csvParseProblemMessage(r: Exclude<CsvParseResult, { ok: true }>, about: CsvAbout = VENUE_CSV_ABOUT): string {
   switch (r.problem) {
     case 'noHeader':
       return `第 1 列要是欄位名稱（例：${about.headerExample}），現在是空白的。`;

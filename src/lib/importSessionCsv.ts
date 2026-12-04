@@ -14,7 +14,7 @@
  */
 import { SESSION_TYPES, SESSION_TYPE_ORDER } from '@/constants/kinds';
 import { charCount } from '@/lib/adminVenue';
-import { csvParseProblemMessage, parseCsv, toCsvText, type CsvRecord } from '@/lib/csvParse';
+import { csvParseProblemMessage, parseCsv, toCsvText, type CsvAbout, type CsvRecord } from '@/lib/csvParse';
 import { toHalfWidth } from '@/lib/halfWidth';
 import {
   EXTRA_CELLS_MESSAGE,
@@ -93,6 +93,9 @@ export const SESSION_IMPORT_HEADER_TSV = SESSION_IMPORT_COLUMNS.map((c) => c.lab
 
 export type SessionHeaderMap = HeaderMap<SessionHeaderField>;
 export type SessionHeaderResult = { ok: true; map: SessionHeaderMap } | { ok: false; message: string };
+
+/** 整個檔案讀不了時的說明（標題列的例子、「看起來不是營業時段的 CSV」） */
+export const SESSION_CSV_ABOUT: CsvAbout = { headerExample: SESSION_IMPORT_TEMPLATE_HEADER, what: '營業時段' };
 
 const TEMPLATE_EXAMPLE = `第 1 列要是欄位名稱，例：${SESSION_IMPORT_TEMPLATE_HEADER}`;
 
@@ -348,10 +351,7 @@ export function planSessionImport(
 export function prepareSessionImport(text: string, today: string): SessionImportPlanResult {
   const parsed = parseCsv(text, IMPORT_MAX_ROWS);
   if (!parsed.ok) {
-    return {
-      ok: false,
-      message: csvParseProblemMessage(parsed, { headerExample: SESSION_IMPORT_TEMPLATE_HEADER, what: '營業時段' }),
-    };
+    return { ok: false, message: csvParseProblemMessage(parsed, SESSION_CSV_ABOUT) };
   }
   return planSessionImport(parsed.header, parsed.rows, today);
 }
@@ -365,7 +365,7 @@ export function sessionPlanSummary(plan: SessionImportPlan): ImportPlanSummary {
       : `共 ${fmtCount(plan.totalRows)} 列：可以匯入 ${fmtCount(ok)} 列${bad > 0 ? `、有問題 ${fmtCount(bad)} 列（不會匯入）` : ''}`;
   const notes = [
     '場地找不到、同名的場地不只一個，或那個場地已經有一樣的時段（類型、營業日、時間都相同），要匯入時才知道：那幾列不會新增，會列在結果裡。',
-    '匯入的時段都是「待驗證」，會出現在待更新清單；確認過再按「確認資料仍正確」。',
+    '匯入的時段都是「待驗證」：已發佈的場地會列在「待更新清單」，草稿場地在場地管理頁看；確認過再按「確認資料仍正確」。',
   ];
   if (plan.hasPeriodColumns) {
     notes.push('「適用起日」「適用迄日」「狀態」不會匯入，只用來擋掉已結束、還沒開始的時段（匯入的時段從現在起有效）。');
