@@ -14,7 +14,7 @@ export interface RouteCase {
 export const MAIN_ROUTES: RouteCase[] = [
   { path: '/', ready: (p) => p.getByRole('img', { name: /^台灣縣市地圖/ }) },
   { path: '/explore', ready: (p) => p.getByText(/已顯示 \d+ 筆/) },
-  { path: '/submit', ready: (p) => p.getByRole('heading', { name: '投稿流程', exact: true }) },
+  { path: '/submit', ready: (p) => p.getByRole('heading', { name: '下一版怎麼回報', exact: true }) },
   { path: '/favorites', ready: (p) => p.getByText('還沒有收藏', { exact: true }) },
   { path: '/profile', ready: (p) => p.getByRole('heading', { name: '免責聲明', exact: true }) },
   { path: '/search', ready: (p) => p.getByRole('textbox', { name: '搜尋關鍵字' }) },
