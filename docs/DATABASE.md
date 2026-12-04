@@ -593,7 +593,7 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 
 **`v_county_venue_counts`**：`county_code`、`venue_count integer`，22 列（每縣市一列，沒有場地也列出 0）。首頁地圖件數用。
 
-**`v_district_venue_totals`**：`district_code`、`county_code`、`venue_count integer`，368 列（0 也列出）。縣市頁、區域頁的區內總數（一個場地只算一次）。
+**`v_district_venue_totals`**：`district_code`、`county_code`、`venue_count integer`、`other_venue_count integer`，368 列（0 也列出）。縣市頁、區域頁的區內總數（一個場地只算一次）。`other_venue_count`（migration `20261204000004`）是「其他」分類磚的數字：有任一假日市集／廟會／日間市場／其他時段的場地數，一個場地只算一次，時段條件與 `v_district_venue_counts` 相同。「其他」磚不能把 `v_district_venue_counts` 的四種時段相加：同時有假日市集與廟會的場地會被算兩次，磚的數字就和點下去的清單筆數對不起來（`supabase/tests/67_district_tile_counts.sql` 逐區比對四個磚與清單筆數，審核員看到的也一樣）。
 
 - 兩個計數視圖只算 published、未刪除場地，條件寫死（工作人員看到的數字也一樣）；含 `legal_basis = 'unknown'`。
 - **App 一律讀這些視圖計數**，不要把 `v_venue_cards` 的列拉回前端自己數（PostgREST `max_rows` ≤ 1000 會默默截斷）。

@@ -154,7 +154,7 @@ begin
             from public.v_stall_fee_plan_summary$s$),
       ('v_county_venue_counts', $s$select county_code, venue_count from public.v_county_venue_counts$s$),
       ('v_district_venue_totals',
-       $s$select district_code, county_code, venue_count from public.v_district_venue_totals where county_code = '66000'$s$),
+       $s$select district_code, county_code, venue_count, other_venue_count from public.v_district_venue_totals where county_code = '66000'$s$),
       ('venue_sessions',
        $s$select id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level,
                  verified_at, version, venue_id, deleted_at
