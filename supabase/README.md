@@ -70,6 +70,7 @@ supabase/
     ├── 20 … 40, 50, 60 … 80          查詢 RPC（含輸入上限）、trigger、RLS/Storage、投稿、攤位費、匯入、刪帳號
     ├── 42_column_privacy.sql         欄位層級隱私（內部欄位不可讀、App 欄位清單可讀、profiles、計數視圖）
     ├── 45_admin_mfa.sql              工作人員 MFA（admin 與 moderator 都要 aal2）
+    ├── 46_admin_write_guard.sql      管理寫入守門與稽核（目錄驅動：所有管理 RPC／直接寫表被拒、每次寫入都有只記變更的稽核）
     ├── 55_abuse_limits.sql           檢舉/照片/Storage 限流與大小上限
     ├── 61_fee_plan_power_water.sql   攤位費有電／有水／限制（權限、長度與空白、改價、匯入、不開放投稿）
     ├── 81_admin_stale_facts.sql      待更新清單（權限、參數、範圍、各類的線與邊界、已截止招商、排序、分頁、首頁數量一致）
