@@ -203,7 +203,7 @@ describe('SupabaseVenueRepository', () => {
     expect(f.calls[0].params).toEqual({ p_lng: 120.698, p_lat: 24.138, p_radius_m: 5001, p_limit: 50 });
   });
 
-  it('所有網路呼叫都經過佇列：getVenue 的 5 個查詢同時最多 2 個', async () => {
+  it('所有網路呼叫都經過佇列：getVenue 的 6 個查詢同時最多 2 個', async () => {
     const f = fakeClient(
       (call) =>
         new Promise((resolve) =>
@@ -227,13 +227,14 @@ describe('SupabaseVenueRepository', () => {
     expect(f.calls.map((c) => c.name)).toEqual([
       'v_venue_cards',
       'venue_sessions',
+      'venue_closures',
       'stall_fee_plans',
       'recruitments',
       'venue_goods',
     ]);
     expect(f.maxInFlight()).toBe(2);
     // 招商欄位含精確截止時刻
-    const recruitSelect = f.calls[3].chain.find(([m]) => m === 'select')?.[1][0] as string;
+    const recruitSelect = f.calls[4].chain.find(([m]) => m === 'select')?.[1][0] as string;
     expect(recruitSelect).toContain('deadline_at');
     expect(recruitSelect).toContain('result_announce_at');
   });
@@ -314,6 +315,7 @@ describe('SupabaseVenueRepository', () => {
     expect(f.calls.map((c) => c.name)).toEqual([
       'v_venue_cards',
       'venue_sessions',
+      'venue_closures',
       'stall_fee_plans',
       'recruitments',
       'venue_goods',
@@ -321,7 +323,7 @@ describe('SupabaseVenueRepository', () => {
     ]);
     // 多了一個查詢也一樣經過佇列：同時最多 2 個
     expect(f.maxInFlight()).toBe(2);
-    const sourceCall = f.calls[5];
+    const sourceCall = f.calls[6];
     expect(sourceCall.chain).toContainEqual(['eq', ['id', SRC]]);
     expect(sourceCall.chain).toContainEqual(['maybeSingle', []]);
     expect(sourceCall.signal).toBeDefined();
@@ -338,10 +340,76 @@ describe('SupabaseVenueRepository', () => {
     expect(detail?.sessions[0].source).toMatchObject({ id: 'src-notice', publisher: '主辦單位', retrievedAt: notice.retrieved_at });
     // 沒有記錄來源：null（不是 undefined：這次有讀，只是沒有）
     expect(detail?.recruitments[0].source).toBeNull();
-    for (const i of [1, 3]) {
+    // 營業時段、休市、招商（[1]、[2]、[4]）的來源嵌在各自的查詢
+    for (const i of [1, 2, 4]) {
       const select = f.calls[i].chain.find(([m]) => m === 'select')?.[1][0] as string;
       expect(select).toContain('source:data_sources(');
     }
+  });
+
+  it('getVenue：休市只讀這個場地的、依期間由新到舊最多 20 筆、帶取消訊號；讀不懂的期間整筆不用、認不得的原因當「其他」', async () => {
+    const VID = '7b1c4a10-0001-4000-8000-000000000001';
+    const notice = {
+      id: 'src-closure',
+      kind: 'organizer_notice',
+      title: '春節休市公告',
+      publisher: '市場管理委員會',
+      url: 'https://example.com/c',
+      license: 'fact_only',
+      attribution_text: null,
+      retrieved_at: '2026-11-25T01:00:00+00:00',
+    };
+    const f = fakeClient((call) => {
+      switch (call.name) {
+        case 'v_venue_cards':
+          return ok({ id: VID, name: 'x', legal_basis: 'public_market' });
+        case 'venue_closures':
+          return ok([
+            { id: 'c1', during: '[2027-02-05,2027-02-10)', reason: 'lunar_new_year', note: '除夕到初四', source: notice },
+            // 讀不懂的期間：整筆不用（當成「一直休市」的話，場地頁每天都說今天休市）
+            { id: 'c2', during: 'empty', reason: 'typhoon', note: null, source: null },
+            { id: 'c3', during: '[2027-02-10,2027-02-05)', reason: 'typhoon', note: null, source: null },
+            // 資料庫多了新的原因、App 還沒更新：當「其他」，不丟掉
+            { id: 'c4', during: '[2027-01-20,2027-01-21)', reason: 'earthquake', note: '  ', source: null },
+          ]);
+        default:
+          return ok([]);
+      }
+    });
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const detail = await repo.getVenue(VID, { signal: new AbortController().signal });
+    const call = f.calls.find((c) => c.name === 'venue_closures');
+    expect(call).toBeDefined();
+    const select = call?.chain.find(([m]) => m === 'select')?.[1][0] as string;
+    // 明列欄位（不是 *）：只用有開放的欄位（grants：id, venue_id, during, reason, note, source_id, created_at）
+    expect(select.split(/[\s,()]+/)).toEqual(expect.arrayContaining(['id', 'during', 'reason', 'note']));
+    expect(select).not.toContain('*');
+    expect(select).not.toContain('created_by');
+    expect(select).toContain('source:data_sources(');
+    expect(call?.chain).toContainEqual(['eq', ['venue_id', VID]]);
+    expect(call?.chain).toContainEqual(['order', ['during', { ascending: false }]]);
+    expect(call?.chain).toContainEqual(['limit', [20]]);
+    expect(call?.signal).toBeDefined();
+    expect(detail?.closures).toEqual([
+      {
+        id: 'c1',
+        from: '2027-02-05',
+        until: '2027-02-10',
+        reason: 'lunar_new_year',
+        note: '除夕到初四',
+        source: {
+          id: 'src-closure',
+          kind: 'organizer_notice',
+          title: '春節休市公告',
+          publisher: '市場管理委員會',
+          url: 'https://example.com/c',
+          license: 'fact_only',
+          attributionText: null,
+          retrievedAt: '2026-11-25T01:00:00+00:00',
+        },
+      },
+      { id: 'c4', from: '2027-01-20', until: '2027-01-21', reason: 'other', note: '  ', source: null },
+    ]);
   });
 
   it('getVenue：場地沒有記錄來源就不查 data_sources，來源是 null', async () => {

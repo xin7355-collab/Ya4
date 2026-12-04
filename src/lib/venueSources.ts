@@ -1,17 +1,18 @@
 /**
  * 場地頁「資料來源」區（APP_SPEC §4.4「列出每筆來源：類型、發布單位、標題、擷取日期、連結、授權標示」）。
  *
- * 場地頁上每一段資料各有自己的來源：場地基本資料、營業時段、攤位費方案、招商。同一個來源只列一次，後面寫
+ * 場地頁上每一段資料各有自己的來源：場地基本資料、營業時段、休市、攤位費方案、招商。同一個來源只列一次，後面寫
  * 「用於：攤位費、招商」，攤販才分得出哪一段是從哪裡來的（以前只列場地本身那一筆：攤位費明明抄自另一份招商公告，
  * 頁面上也看不出來，攤販要查證不知道去哪裡查）。
- * - 只算畫面上列出來的資料：已結束的時段與方案不顯示（與 publicSessions／publicFeePlans 同一條線），
- *   它們的來源也不列，免得攤販去看一份已經不適用的舊公告。
- * - 順序：照頁面由上到下第一次用到的先後（場地基本資料 → 營業時段 → 攤位費 → 招商）。
+ * - 只算畫面上列出來的資料：已結束的時段與方案不顯示（與 publicSessions／publicFeePlans 同一條線）、
+ *   休市只列今天起 60 天內的（upcomingClosures），其他的來源也不列，免得攤販去看一份已經不適用的舊公告。
+ * - 順序：照頁面由上到下第一次用到的先後（場地基本資料 → 營業時段 → 休市 → 攤位費 → 招商）。
  * - 連結只給 https://（CLAUDE.md §6）：資料表允許 http://，這種來源照樣列出標題與發布單位，只是不給點。
  * - null（沒有記錄來源）與 undefined（這次沒讀來源，例如這版之前存在手機裡的快取）都略過：
  *   列得出來的才列，不寫「沒有來源」冤枉那筆資料。
  */
-import { formatDate, isDateOnly } from '@/lib/datetime';
+import { upcomingClosures } from '@/lib/closures';
+import { formatDate, isDateOnly, type Period } from '@/lib/datetime';
 import { publicFeePlans } from '@/lib/fee';
 import { formatDateTw } from '@/lib/freshness';
 import { publicSessions } from '@/lib/schedule';
@@ -33,11 +34,12 @@ export const SOURCE_KIND_LABEL: Readonly<Record<SourceKind, string>> = {
 };
 
 /** 來源用在場地頁的哪一段（順序＝頁面由上到下） */
-export type SourceUse = 'venue_core' | 'venue_session' | 'stall_fee' | 'recruitment';
+export type SourceUse = 'venue_core' | 'venue_session' | 'venue_closure' | 'stall_fee' | 'recruitment';
 
 export const SOURCE_USE_LABEL: Readonly<Record<SourceUse, string>> = {
   venue_core: '場地基本資料',
   venue_session: '營業時段',
+  venue_closure: '休市',
   stall_fee: '攤位費',
   recruitment: '招商',
 };
@@ -66,6 +68,8 @@ export interface VenueSourcesInput {
   /** 場地基本資料的來源 */
   source: DataSourceRef | null;
   sessions: readonly (Pick<VenueSession, 'validFrom' | 'validUntil'> & WithSource)[];
+  /** 例外休市；undefined＝這次沒讀到休市（舊快取），一筆都不算 */
+  closures?: readonly (Period & WithSource)[];
   feePlans: readonly (Pick<StallFeePlan, 'validFrom' | 'validUntil'> & WithSource)[];
   /** 招商全部都會顯示（RecruitmentSection 不篩），來源也全部算 */
   recruitments: readonly WithSource[];
@@ -90,6 +94,7 @@ export function venueSourceEntries(venue: VenueSourcesInput, today: string): Ven
 
   add(venue.source, 'venue_core');
   for (const { session } of publicSessions(venue.sessions, today)) add(session.source, 'venue_session');
+  for (const closure of upcomingClosures(venue.closures ?? [], today)) add(closure.source, 'venue_closure');
   for (const { plan } of publicFeePlans(venue.feePlans, today)) add(plan.source, 'stall_fee');
   for (const r of venue.recruitments) add(r.source, 'recruitment');
 

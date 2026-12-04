@@ -193,7 +193,18 @@ begin
       ('goods_categories', $s$select code, parent_code, name, icon, sort_order from public.goods_categories$s$),
       ('data_sources 公開欄位',
        $s$select id, kind, title, publisher, url, license, attribution_text, retrieved_at from public.data_sources$s$),
-      ('venue_closures 公開欄位', $s$select id, venue_id, during, reason, note, source_id from public.venue_closures$s$),
+      -- 場地頁「近期休市」（supabase.ts getVenue：CLOSURE_COLUMNS、依 venue_id、期間由新到舊最多 20 筆）
+      ('venue_closures + data_sources',
+       $s$select c.id, c.during, c.reason, c.note, c.venue_id, c.source_id, src.j as source
+            from public.venue_closures c
+            left join lateral (
+              select row_to_json(d) as j
+              from (select ds.id, ds.kind, ds.title, ds.publisher, ds.url, ds.license, ds.attribution_text, ds.retrieved_at
+                      from public.data_sources ds where ds.id = c.source_id) d
+            ) src on true
+           where c.venue_id = 'de000001-0000-4000-a000-000000000001'
+           order by c.during desc
+           limit 20$s$),
       ('photos 公開欄位',
        $s$select id, venue_id, storage_path, width, height, taken_on, rights from public.photos$s$)
     ) as t(label, sql)

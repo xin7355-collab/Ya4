@@ -43,6 +43,7 @@ import type {
   SessionType,
   StallFeePlanSummary,
   VenueCard,
+  VenueClosure,
   VenueDetail,
   VenuePin,
   VenueStatus,
@@ -50,6 +51,7 @@ import type {
 } from '@/types/domain';
 
 import {
+  CLOSURE_COLUMNS,
   COUNTY_COUNTS_VIEW,
   COUNTY_COUNT_COLUMNS,
   DISTRICT_SESSION_COUNTS_VIEW,
@@ -67,6 +69,7 @@ import {
   VENUE_GOODS_COLUMNS,
   VENUE_STATUS_COLUMNS,
   buildDistrictCounts,
+  mapClosure,
   mapCountyCounts,
   mapDataSource,
   mapFeePlan,
@@ -114,6 +117,13 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 /** search_venues 的 p_limit 上限（DB 夾在 1–50） */
 const SEARCH_RPC_MAX_LIMIT = 50;
+
+/**
+ * 場地頁一次讀幾筆休市（依期間由新到舊；期間先比開始日，所以未來與正在休市的排在前面）：
+ * 一年頂多幾筆（春節、颱風、整修），20 筆涵蓋好幾年；畫面只列今天起 60 天內的。
+ * 限制：沒有開始日的休市排在最舊，一個場地超過 20 筆時可能讀不到（App 目前沒有建立休市的畫面，休市只能直接寫進資料庫）。
+ */
+const CLOSURE_FETCH_LIMIT = 20;
 
 /**
  * PostgREST 回應：有 error 就丟出（讓 TanStack Query 重試/顯示錯誤）。
@@ -217,8 +227,8 @@ export class SupabaseVenueRepository implements VenueRepository {
     // 場地本身的來源：視圖只有 source_id，發布單位與擷取日期要讀 data_sources（APP_SPEC §4.4 資料來源區）
     const sourceId = typeof row.source_id === 'string' && row.source_id ? row.source_id : null;
 
-    // 各查詢各自排隊（併發上限 2）；營業時段、攤位費、招商的來源嵌在各自的查詢裡
-    const [sessionRows, planRows, recruitRows, goodsRows, sourceRow] = await Promise.all([
+    // 各查詢各自排隊（併發上限 2）；營業時段、休市、攤位費、招商的來源嵌在各自的查詢裡
+    const [sessionRows, closureRows, planRows, recruitRows, goodsRows, sourceRow] = await Promise.all([
       this.run<Row[]>('讀取營業時段', signal, (s) =>
         abortable(
           this.sb
@@ -227,6 +237,18 @@ export class SupabaseVenueRepository implements VenueRepository {
             .eq('venue_id', venueId)
             .is('deleted_at', null)
             .order('opens_at', { ascending: true, nullsFirst: false }),
+          s,
+        ),
+      ),
+      this.run<Row[]>('讀取休市日期', signal, (s) =>
+        abortable(
+          this.sb
+            .from('venue_closures')
+            .select(CLOSURE_COLUMNS)
+            .eq('venue_id', venueId)
+            // 休市只增不刪（每年春節一筆），畫面只列今天起 60 天內的：依期間由新到舊只讀最近幾筆，舊紀錄不用每次讀
+            .order('during', { ascending: false })
+            .limit(CLOSURE_FETCH_LIMIT),
           s,
         ),
       ),
@@ -274,6 +296,7 @@ export class SupabaseVenueRepository implements VenueRepository {
       locationMethod: 'pin',
       source: mapDataSource(sourceRow),
       sessions: sessionRows.map(mapSession),
+      closures: closureRows.map(mapClosure).filter((c): c is VenueClosure => c !== null),
       feePlans: planRows.map(mapFeePlan),
       recruitments: recruitRows.map(mapRecruitment),
       goods,

@@ -1,0 +1,246 @@
+/**
+ * 場地頁「近期休市」（src/lib/closures.ts，APP_SPEC §4.4「未來 60 天內的休市：1/25–2/2 春節休市」）。
+ * 畫面上真的列得出來、「今天休市」徽章：e2e `venue-closures.spec.ts`。
+ */
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from '@jest/globals';
+
+import { CLOSURE_REASONS } from '@/constants/kinds';
+import { CLOSURE_WINDOW_DAYS, closureLines, parseClosureRange, upcomingClosures } from '@/lib/closures';
+import type { ClosureReason, VenueClosure } from '@/types/domain';
+
+function closure(id: string, from: string | null, until: string | null, extra: Partial<VenueClosure> = {}): VenueClosure {
+  return { id, from, until, reason: 'other', note: null, source: null, ...extra };
+}
+
+describe('parseClosureRange：資料庫的 daterange 文字 → [from, until)', () => {
+  it('一般的 [)：開始日含、結束日不含，照原樣', () => {
+    expect(parseClosureRange('[2027-02-05,2027-02-10)')).toEqual({ from: '2027-02-05', until: '2027-02-10' });
+  });
+
+  it('沒有結束日／沒有開始日／兩個都沒有', () => {
+    expect(parseClosureRange('[2027-02-05,)')).toEqual({ from: '2027-02-05', until: null });
+    expect(parseClosureRange('(,2027-02-10)')).toEqual({ from: null, until: '2027-02-10' });
+    expect(parseClosureRange('(,)')).toEqual({ from: null, until: null });
+  });
+
+  it('infinity 與沒寫一樣（直接寫 SQL 的 daterange(…, \'infinity\')）', () => {
+    expect(parseClosureRange('[2027-02-05,infinity)')).toEqual({ from: '2027-02-05', until: null });
+    expect(parseClosureRange('[-infinity,2027-02-10)')).toEqual({ from: null, until: '2027-02-10' });
+    expect(parseClosureRange('[-infinity,infinity)')).toEqual({ from: null, until: null });
+    // 方向反了（結束日 -infinity、開始日 infinity）是讀不懂，不是「沒有限制」
+    expect(parseClosureRange('[infinity,)')).toBeNull();
+    expect(parseClosureRange('(,-infinity)')).toBeNull();
+  });
+
+  it('( 與 ] 照意思換算：開始日不含加一天、結束日含加一天（跨月、跨年）', () => {
+    expect(parseClosureRange('(2027-02-04,2027-02-09]')).toEqual({ from: '2027-02-05', until: '2027-02-10' });
+    expect(parseClosureRange('(2026-12-31,2027-01-31]')).toEqual({ from: '2027-01-01', until: '2027-02-01' });
+    // 只有一天：(2/4,2/5] ＝ 2/5 當天
+    expect(parseClosureRange('(2027-02-04,2027-02-05]')).toEqual({ from: '2027-02-05', until: '2027-02-06' });
+  });
+
+  it('前後空白不影響', () => {
+    expect(parseClosureRange('  [2027-02-05,2027-02-10)\n')).toEqual({ from: '2027-02-05', until: '2027-02-10' });
+  });
+
+  it('讀不懂回 null（整筆不用），不是「沒有開始日也沒有結束日」＝一直休市', () => {
+    for (const bad of [
+      'empty',
+      '',
+      '[]',
+      '2027-02-05',
+      '[2027-02-05]',
+      '[2027-02-05;2027-02-10)',
+      '["2027-02-05","2027-02-10")',
+      '[2027/02/05,2027/02/10)',
+      '[2027-2-5,2027-2-10)',
+      '{2027-02-05,2027-02-10}',
+    ]) {
+      expect(parseClosureRange(bad)).toBeNull();
+    }
+    for (const notString of [null, undefined, 20270205, {}, ['2027-02-05', '2027-02-10'], true]) {
+      expect(parseClosureRange(notString)).toBeNull();
+    }
+  });
+
+  it('不存在的日期回 null（不進位成別的日子）', () => {
+    expect(parseClosureRange('[2027-02-30,2027-03-05)')).toBeNull();
+    expect(parseClosureRange('[2027-02-05,2027-13-01)')).toBeNull();
+    expect(parseClosureRange('[2026-02-29,)')).toBeNull(); // 2026 不是閏年
+    expect(parseClosureRange('[2028-02-29,2028-03-01)')).toEqual({ from: '2028-02-29', until: '2028-03-01' }); // 2028 是
+  });
+
+  it('開始不早於結束（空的期間）回 null', () => {
+    expect(parseClosureRange('[2027-02-10,2027-02-05)')).toBeNull();
+    expect(parseClosureRange('[2027-02-05,2027-02-05)')).toBeNull();
+    expect(parseClosureRange('(2027-02-04,2027-02-05)')).toBeNull(); // 換算後 [2/5,2/5)
+  });
+});
+
+describe('upcomingClosures：只列和「今天起 60 天」重疊的', () => {
+  const TODAY = '2026-12-04';
+  const ids = (list: VenueClosure[]) => upcomingClosures(list, TODAY).map((c) => c.id);
+
+  it('60 天', () => {
+    expect(CLOSURE_WINDOW_DAYS).toBe(60);
+  });
+
+  it('昨天結束的不列；今天是最後一天的列；正在休市的列', () => {
+    expect(ids([closure('ended', '2026-11-30', '2026-12-04')])).toEqual([]);
+    expect(ids([closure('last-day', '2026-11-30', '2026-12-05')])).toEqual(['last-day']);
+    expect(ids([closure('ongoing', '2026-12-01', '2026-12-08')])).toEqual(['ongoing']);
+    expect(ids([closure('today', '2026-12-04', '2026-12-05')])).toEqual(['today']);
+  });
+
+  it('第 59 天開始的列（2/1）；第 60 天開始的不列（2/2）', () => {
+    expect(ids([closure('day59', '2027-02-01', '2027-02-03')])).toEqual(['day59']);
+    expect(ids([closure('day60', '2027-02-02', '2027-02-03')])).toEqual([]);
+    expect(ids([closure('far', '2027-06-01', '2027-06-02')])).toEqual([]);
+  });
+
+  it('沒有開始日（已經在休市）、沒有結束日（恢復日期未定）、兩個都沒有：只要和這 60 天重疊就列', () => {
+    expect(ids([closure('no-from', null, '2026-12-10')])).toEqual(['no-from']);
+    expect(ids([closure('no-from-ended', null, '2026-12-04')])).toEqual([]);
+    expect(ids([closure('no-until', '2027-01-15', null)])).toEqual(['no-until']);
+    expect(ids([closure('no-until-far', '2027-03-01', null)])).toEqual([]);
+    expect(ids([closure('no-until-started', '2026-10-01', null)])).toEqual(['no-until-started']);
+    expect(ids([closure('forever', null, null)])).toEqual(['forever']);
+  });
+
+  it('依開始日排序（沒有開始日的最前面）；開始日一樣看結束日（沒有結束日的最後）', () => {
+    expect(
+      ids([
+        closure('jan20', '2027-01-20', '2027-01-21'),
+        closure('no-until', '2027-01-15', null),
+        closure('dec10-long', '2026-12-10', '2026-12-20'),
+        closure('dec10-short', '2026-12-10', '2026-12-11'),
+        closure('no-from', null, '2026-12-06'),
+        closure('dec10-open', '2026-12-10', null),
+      ]),
+    ).toEqual(['no-from', 'dec10-short', 'dec10-long', 'dec10-open', 'no-until', 'jan20']);
+  });
+
+  it('不改動傳進來的陣列（快取裡的資料）', () => {
+    const list = [closure('b', '2027-01-20', '2027-01-21'), closure('a', '2026-12-10', '2026-12-11')];
+    upcomingClosures(list, TODAY);
+    expect(list.map((c) => c.id)).toEqual(['b', 'a']);
+  });
+});
+
+describe('closureLines：每一行寫什麼、VoiceOver 念什麼', () => {
+  const one = (c: VenueClosure, today: string) => closureLines([c], today)[0];
+
+  it('同一年：「2/5（五）–2/9（二） 春節休市」，畫面寫最後一天（結束日不含）', () => {
+    const line = one(closure('c', '2027-02-05', '2027-02-10', { reason: 'lunar_new_year' }), '2027-01-10');
+    expect(line.text).toBe('2/5（五）–2/9（二） 春節休市');
+    expect(line.accessibilityLabel).toBe('春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日');
+  });
+
+  it('不是今年：寫年份「2027/01/20（三）」（12 月看到「1/20」要自己想是哪一年）', () => {
+    const line = one(closure('c', '2027-01-20', '2027-01-21'), '2026-12-04');
+    expect(line.text).toBe('2027/01/20（三） 休市');
+    expect(line.accessibilityLabel).toBe('休市，2027 年 1 月 20 日');
+  });
+
+  it('只有一天：只寫一個日期', () => {
+    expect(one(closure('c', '2027-01-20', '2027-01-21'), '2027-01-10').text).toBe('1/20（三） 休市');
+  });
+
+  it('跨年：今年的寫月日、明年的寫年份', () => {
+    expect(one(closure('c', '2026-12-31', '2027-01-02', { reason: 'festival' }), '2026-12-04').text).toBe(
+      '12/31（四）–2027/01/01（五） 節慶休市',
+    );
+  });
+
+  it('沒有結束日：「2/5（五）起 整修休市，恢復日期未定」', () => {
+    const line = one(closure('c', '2027-02-05', null, { reason: 'renovation' }), '2027-01-10');
+    expect(line.text).toBe('2/5（五）起 整修休市，恢復日期未定');
+    expect(line.accessibilityLabel).toBe('整修休市，2027 年 2 月 5 日起，恢復日期未定');
+  });
+
+  it('沒有開始日：「颱風休市到 12/6（日）為止」', () => {
+    const line = one(closure('c', null, '2026-12-07', { reason: 'typhoon' }), '2026-12-04');
+    expect(line.text).toBe('颱風休市到 12/6（日）為止');
+    expect(line.accessibilityLabel).toBe('颱風休市，到 2026 年 12 月 6 日為止');
+  });
+
+  it('兩個都沒有：「整修休市，恢復日期未定」', () => {
+    const line = one(closure('c', null, null, { reason: 'renovation' }), '2026-12-04');
+    expect(line.text).toBe('整修休市，恢復日期未定');
+    expect(line.accessibilityLabel).toBe('整修休市，恢復日期未定');
+  });
+
+  it('五種原因各自的寫法', () => {
+    const texts = (['lunar_new_year', 'typhoon', 'renovation', 'festival', 'other'] as ClosureReason[]).map(
+      (reason) => one(closure('c', '2027-01-20', '2027-01-21', { reason }), '2027-01-10').text,
+    );
+    expect(texts).toEqual([
+      '1/20（三） 春節休市',
+      '1/20（三） 颱風休市',
+      '1/20（三） 整修休市',
+      '1/20（三） 節慶休市',
+      '1/20（三） 休市',
+    ]);
+  });
+
+  it('認不得的原因（資料庫新增了 App 還不認得的值）寫「休市」，不顯示 undefined', () => {
+    const line = one(closure('c', '2027-01-20', '2027-01-21', { reason: 'earthquake' as ClosureReason }), '2027-01-10');
+    expect(line.text).toBe('1/20（三） 休市');
+    expect(line.accessibilityLabel).not.toContain('undefined');
+  });
+
+  it('說明去頭尾空白、接在 VoiceOver 後面一起念；只有空白當沒有', () => {
+    const withNote = one(
+      closure('c', '2027-02-05', '2027-02-10', { reason: 'lunar_new_year', note: '  除夕到初四休市，初五起照常營業 ' }),
+      '2027-01-10',
+    );
+    expect(withNote.note).toBe('除夕到初四休市，初五起照常營業');
+    expect(withNote.accessibilityLabel).toBe(
+      '春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日，除夕到初四休市，初五起照常營業',
+    );
+    const blank = one(closure('c', '2027-02-05', '2027-02-10', { note: '   ' }), '2027-01-10');
+    expect(blank.note).toBeNull();
+    expect(blank.accessibilityLabel).toBe('休市，2027 年 2 月 5 日到 2027 年 2 月 9 日');
+  });
+
+  it('只列 60 天內的、照日期排；沒有要列的是空陣列（畫面整塊不出現）', () => {
+    const list = [
+      closure('next-year', '2027-12-01', '2027-12-02'),
+      closure('feb', '2027-02-05', '2027-02-10', { reason: 'lunar_new_year' }),
+      closure('jan', '2027-01-20', '2027-01-21'),
+      closure('old', '2026-02-16', '2026-02-21', { reason: 'lunar_new_year' }),
+    ];
+    expect(closureLines(list, '2027-01-10').map((l) => [l.id, l.text])).toEqual([
+      ['jan', '1/20（三） 休市'],
+      ['feb', '2/5（五）–2/9（二） 春節休市'],
+    ]);
+    expect(closureLines(list, '2027-02-10')).toEqual([]);
+    expect(closureLines([], '2027-01-10')).toEqual([]);
+  });
+});
+
+describe('休市原因的中文', () => {
+  it('資料庫 closure_reason 的每個值都有中文，沒有多出資料庫沒有的值', () => {
+    const dir = join(__dirname, '../../../supabase/migrations');
+    const sql = readFileSync(join(dir, '20261130000005_venues.sql'), 'utf8');
+    const enumBody = /create type public\.closure_reason as enum \(([^)]*)\)/.exec(sql)?.[1] ?? '';
+    const dbReasons = [...enumBody.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort();
+    expect(dbReasons).toHaveLength(5);
+    expect(Object.keys(CLOSURE_REASONS).sort()).toEqual(dbReasons);
+    // 之後的 migration 若加了新原因（alter type … add value），這裡會失敗，提醒一起加中文
+    const all = readdirSync(dir)
+      .filter((f) => f.endsWith('.sql'))
+      .map((f) => readFileSync(join(dir, f), 'utf8'))
+      .join('\n');
+    expect(all).not.toMatch(/alter type public\.closure_reason/);
+  });
+
+  it('文字互不重複、都有「休市」兩個字（「2/5（五） 春節」看不出是休市）', () => {
+    const labels = Object.values(CLOSURE_REASONS).map((r) => r.label);
+    expect(new Set(labels).size).toBe(labels.length);
+    for (const label of labels) expect(label).toMatch(/休市$/);
+  });
+});

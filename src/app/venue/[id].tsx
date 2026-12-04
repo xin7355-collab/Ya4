@@ -11,6 +11,8 @@
  *
  * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：最上面橫幅＋標題列徽章、不標營業中／非營業時間、
  * 招商最上面提醒，已歇業不顯示「前往報名頁面」（src/lib/venueStatus.ts）。
+ * 例外休市（venue_closures，春節、颱風…）：營業時段模組列今天起 60 天內的；今天在休市期間，標題列與時段標「今天休市」
+ * （src/lib/closures.ts、schedule.ts 的 venueOpenStatus）。
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
@@ -49,7 +51,7 @@ import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { formatTaipeiDate } from '@/lib/datetime';
-import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
+import { isSessionValidOn, toTaipeiClock, venueOpenStatus } from '@/lib/schedule';
 import { isHttpsLink } from '@/lib/venueActions';
 import { venueSourceEntries } from '@/lib/venueSources';
 import { venueClosureNotice } from '@/lib/venueStatus';
@@ -112,9 +114,11 @@ export default function VenueScreen() {
   const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
   // 資料來源區：頁面上列出來的每一段資料各自的來源（去重、照頁面順序；src/lib/venueSources.ts）
   const sources = venueSourceEntries(venue, today);
-  // 暫停營業、已歇業：照時段算出的「營業中」是錯的，不算
-  const closure = venueClosureNotice(venue.status);
-  const openNow = closure ? null : isOpenNow(venue.sessions, now);
+  // 例外休市；這版之前存在手機裡的快取沒有這欄（undefined）：當成沒有記錄，不列也不判斷今天休市
+  const closures = venue.closures ?? [];
+  // 暫停營業、已歇業（整個場地現在不開）：照時段算出的「營業中」是錯的，不算
+  const statusNotice = venueClosureNotice(venue.status);
+  const openStatus = statusNotice ? null : venueOpenStatus(venue.sessions, now, closures);
 
   const websiteUrl = isHttpsLink(venue.websiteUrl) ? venue.websiteUrl : null;
   const socialUrl = isHttpsLink(venue.socialUrl) ? venue.socialUrl : null;
@@ -123,14 +127,14 @@ export default function VenueScreen() {
     <Screen footer={<VenueActionBar venue={venue} now={now} />} networkQueries={networkQueries}>
       <Stack.Screen options={{ title: venue.name.replace('【示意】', '') }} />
 
-      {closure ? <VenueClosureBanner notice={closure} verifiedAt={venue.verifiedAt} /> : null}
+      {statusNotice ? <VenueClosureBanner notice={statusNotice} verifiedAt={venue.verifiedAt} /> : null}
 
       <View style={styles.hero}>
         <View style={styles.badges}>
           {venue.isDemo ? <DemoBadge /> : null}
-          {closure ? <VenueAvailabilityBadge availability={closure.status} /> : null}
+          {statusNotice ? <VenueAvailabilityBadge availability={statusNotice.status} /> : null}
           <Badge label={kind.label} icon={KindIcon} color={kind.solid} />
-          {openNow === true ? <Badge label={OPEN_STATUS.open.label} color={OPEN_STATUS.open.solid} /> : null}
+          {openStatus ? <Badge label={OPEN_STATUS[openStatus].label} color={OPEN_STATUS[openStatus].solid} /> : null}
         </View>
         <AppText variant="title" accessibilityRole="header">
           {venue.name}
@@ -164,7 +168,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="營業時段" />
-        <SessionList sessions={venue.sessions} showOpenStatus={!closure} now={now} />
+        <SessionList sessions={venue.sessions} closures={closures} showOpenStatus={!statusNotice} now={now} />
       </Card>
 
       <Card>
@@ -174,7 +178,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="招商" />
-        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} now={now} closure={closure} />
+        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} now={now} closure={statusNotice} />
       </Card>
 
       <Card>

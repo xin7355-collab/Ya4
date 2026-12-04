@@ -4,7 +4,14 @@ import { describe, expect, it } from '@jest/globals';
  * 色票對比檢查：主要文字/背景組合必須 ≥ 4.5:1（WCAG AA）。
  * 新增 token 時請一併加入這裡。
  */
-import { CREDIBILITY, RECRUITMENT_STATUS, SESSION_TYPES, VENUE_AVAILABILITY, VENUE_KINDS } from '@/constants/kinds';
+import {
+  CREDIBILITY,
+  OPEN_STATUS,
+  RECRUITMENT_STATUS,
+  SESSION_TYPES,
+  VENUE_AVAILABILITY,
+  VENUE_KINDS,
+} from '@/constants/kinds';
 import { Colors, RegionColors } from '@/constants/theme';
 import { contrastRatio } from '@/lib/contrast';
 import { mapLabelColors, pickLabelColor } from '@/lib/mapColors';
@@ -66,6 +73,7 @@ describe('類型註冊表實心底色（白字）', () => {
     ...Object.values(CREDIBILITY).map((m) => [`可信度 ${m.label}`, m.solid] as [string, string]),
     ...Object.values(RECRUITMENT_STATUS).map((m) => [`招商 ${m.label}`, m.solid] as [string, string]),
     ...Object.entries(VENUE_AVAILABILITY).map(([k, m]) => [`營業狀態 ${k}`, m.solid] as [string, string]),
+    ...Object.values(OPEN_STATUS).map((m) => [`營業時段 ${m.label}`, m.solid] as [string, string]),
   ];
   it.each(solids)('%s：白字 ≥ 4.5:1', (_name, solid) => {
     expect(contrastRatio('#FFFFFF', solid)).toBeGreaterThanOrEqual(AA);

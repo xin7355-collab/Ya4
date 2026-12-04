@@ -138,6 +138,25 @@ export interface VenueSession {
   version: number;
 }
 
+/** 例外休市的原因（closure_reason） */
+export type ClosureReason = 'lunar_new_year' | 'typhoon' | 'renovation' | 'festival' | 'other';
+
+/**
+ * 例外休市（venue_closures：春節、颱風、整修…）：營業中的場地某幾天不開。
+ * 與場地的「暫停營業／已歇業」（venues.status、venueClosureNotice）不同：那是整個場地現在不開。
+ * 期間與 SQL daterange 相同：from 含、until 不含（台灣日期 'YYYY-MM-DD'）；null＝沒有開始日／沒有結束日（例：整修，恢復日期未定）。
+ */
+export interface VenueClosure {
+  id: string;
+  from: string | null;
+  until: string | null;
+  reason: ClosureReason;
+  /** 公開說明（venue_closures.note，例：除夕到初四休市）；管理員寫的字，一律純文字顯示 */
+  note: string | null;
+  /** 這筆休市的資料來源（場地頁「資料來源」區用）；null＝沒有記錄來源，undefined＝這次沒有讀來源 */
+  source?: DataSourceRef | null;
+}
+
 // ---------- 攤位費 ----------
 
 export type FeeComponentKind =
@@ -320,6 +339,11 @@ export interface VenueDetail extends VenueCard {
   locationMethod: LocationMethod;
   source: DataSourceRef | null;
   sessions: VenueSession[];
+  /**
+   * 例外休市（場地頁營業時段模組列出今天起 60 天內的；今天在休市期間不標「營業中」，改標「今天休市」）。
+   * undefined：這版之前存在手機裡的快取沒有這個欄位（重新讀取後補上）——當成不知道，不列、也不判斷今天休市。
+   */
+  closures?: VenueClosure[];
   feePlans: StallFeePlan[];
   recruitments: Recruitment[];
   goods: GoodsCategory[];

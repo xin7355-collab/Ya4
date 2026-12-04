@@ -135,6 +135,7 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     locationMethod: v.locationMethod,
     source: DEMO_SOURCE,
     sessions: v.sessions,
+    closures: v.closures ?? [],
     feePlans: v.feePlans,
     recruitments: v.recruitments,
     goods,

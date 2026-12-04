@@ -6,6 +6,8 @@
  * - 目前有效、有結束日的（之後要改時間或不開了）寫「到 2026/12/31 為止」。
  * - 場地暫停營業或已歇業時（showOpenStatus＝false）不標營業中／非營業時間：照時段算出「營業中」是錯的，
  *   場地頁最上面的橫幅已經說明這些是暫停前的資料。
+ * - 例外休市（APP_SPEC §4.4「未來 60 天內的休市」）：今天起 60 天內的列在最下面（ClosureNotice）；
+ *   今天在休市期間，每個時段標「今天休市」，不標「營業中／非營業時間」（sessionOpenStatus）。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -15,29 +17,40 @@ import { CalendarClock } from '@/components/common/icons';
 import { OPEN_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { formatRecurrence, formatTimeRange, isSessionOpenAt, publicSessions, toTaipeiClock } from '@/lib/schedule';
-import type { VenueSession } from '@/types/domain';
+import { closureLines } from '@/lib/closures';
+import { formatRecurrence, formatTimeRange, publicSessions, sessionOpenStatus, toTaipeiClock } from '@/lib/schedule';
+import type { VenueClosure, VenueSession } from '@/types/domain';
 
+import { ClosureNotice } from './ClosureNotice';
 import { CredibilityBadge } from './CredibilityBadge';
 
 export function SessionList({
   sessions,
+  closures,
   now,
   showOpenStatus = true,
 }: {
   sessions: VenueSession[];
+  /** 例外休市（venue.closures；這版之前的快取沒有這欄時傳 []） */
+  closures: readonly VenueClosure[];
   /** 由畫面的共用時鐘傳入（useClock('minute')）：營業中每分鐘更新；不在這裡 new Date()，見 src/lib/clock.ts */
   now: Date;
   /** 場地暫停營業、已歇業時傳 false */
   showOpenStatus?: boolean;
 }) {
   const { colors, isDark } = useAppTheme();
-  const shown = publicSessions(sessions, toTaipeiClock(now).date);
+  const today = toTaipeiClock(now).date;
+  const shown = publicSessions(sessions, today);
+  // 沒有時段也照樣列休市（休市是整個場地的事，與有沒有記錄時段無關）
+  const closureNotice = <ClosureNotice lines={closureLines(closures, today)} />;
   if (shown.length === 0) {
     return (
-      <AppText variant="body" color="textSecondary">
-        營業時段尚未提供。
-      </AppText>
+      <View style={styles.list}>
+        <AppText variant="body" color="textSecondary">
+          營業時段尚未提供。
+        </AppText>
+        {closureNotice}
+      </View>
     );
   }
   return (
@@ -45,7 +58,7 @@ export function SessionList({
       {shown.map(({ session: s, upcoming, periodText }) => {
         const meta = SESSION_TYPES[s.sessionType];
         const Icon = meta.icon;
-        const open = upcoming || !showOpenStatus ? null : isSessionOpenAt(s, now);
+        const status = upcoming || !showOpenStatus ? null : sessionOpenStatus(s, now, closures);
         return (
           <View key={s.id} style={[styles.item, { borderColor: colors.border }]}>
             <View style={styles.titleRow}>
@@ -56,8 +69,7 @@ export function SessionList({
               {upcoming && periodText ? (
                 <Badge label={periodText} icon={CalendarClock} variant="outline" color={colors.accentText} />
               ) : null}
-              {open === true ? <Badge label={OPEN_STATUS.open.label} color={OPEN_STATUS.open.solid} /> : null}
-              {open === false ? <Badge label={OPEN_STATUS.closed.label} color={OPEN_STATUS.closed.solid} /> : null}
+              {status ? <Badge label={OPEN_STATUS[status].label} color={OPEN_STATUS[status].solid} /> : null}
             </View>
             <AppText variant="body" tabular>
               {formatRecurrence(s.recurrence)}
@@ -89,6 +101,7 @@ export function SessionList({
           </View>
         );
       })}
+      {closureNotice}
     </View>
   );
 }

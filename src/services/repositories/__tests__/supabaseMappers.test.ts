@@ -1,13 +1,18 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from '@jest/globals';
 
 import { formatComponentAmount } from '@/lib/fee';
 import {
+  CLOSURE_COLUMNS,
   DATA_SOURCE_COLUMNS,
   FEE_PLAN_COLUMNS,
   RECRUITMENT_COLUMNS,
   SESSION_COLUMNS,
   VENUE_CARD_COLUMNS,
   VENUE_DETAIL_COLUMNS,
+  mapClosure,
   mapFeeComponent,
   mapFeePlan,
   mapRecruitment,
@@ -55,7 +60,7 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
   it('營業時段、招商連同來源一起讀（場地頁資料來源區，APP_SPEC §4.4）：來源的每個欄位都要', () => {
     const fields = DATA_SOURCE_COLUMNS.split(/[\s,]+/).filter(Boolean);
     expect(fields).toEqual(['id', 'kind', 'title', 'publisher', 'url', 'license', 'attribution_text', 'retrieved_at']);
-    for (const cols of [SESSION_COLUMNS, RECRUITMENT_COLUMNS, FEE_PLAN_COLUMNS]) {
+    for (const cols of [SESSION_COLUMNS, RECRUITMENT_COLUMNS, FEE_PLAN_COLUMNS, CLOSURE_COLUMNS]) {
       expect(cols).toContain(`source:data_sources(${DATA_SOURCE_COLUMNS})`);
     }
     // 場地本身只讀 source_id，完整來源另外向 data_sources 讀（視圖的 source_title 等扁平欄位沒有發布單位與擷取日期）
@@ -291,3 +296,79 @@ describe('mapVenueSearchRow（search_venues 的列；只回場地）', () => {
   });
 });
 
+describe('mapClosure（venue_closures 的列 → 例外休市）', () => {
+  const notice = {
+    id: 'src-c',
+    kind: 'organizer_notice',
+    title: '春節休市公告',
+    publisher: '市場管理委員會',
+    url: 'https://example.com/c',
+    license: 'fact_only',
+    attribution_text: null,
+    retrieved_at: '2026-11-25T01:00:00+00:00',
+  };
+
+  it('期間、原因、說明、嵌入的來源', () => {
+    expect(
+      mapClosure({ id: 'c1', during: '[2027-02-05,2027-02-10)', reason: 'lunar_new_year', note: '除夕到初四', source: notice }),
+    ).toEqual({
+      id: 'c1',
+      from: '2027-02-05',
+      until: '2027-02-10',
+      reason: 'lunar_new_year',
+      note: '除夕到初四',
+      source: {
+        id: 'src-c',
+        kind: 'organizer_notice',
+        title: '春節休市公告',
+        publisher: '市場管理委員會',
+        url: 'https://example.com/c',
+        license: 'fact_only',
+        attributionText: null,
+        retrievedAt: '2026-11-25T01:00:00+00:00',
+      },
+    });
+  });
+
+  it('沒有結束日、沒有說明、沒有來源', () => {
+    expect(mapClosure({ id: 'c2', during: '[2027-02-05,)', reason: 'renovation', note: null, source: null })).toEqual({
+      id: 'c2',
+      from: '2027-02-05',
+      until: null,
+      reason: 'renovation',
+      note: null,
+      source: null,
+    });
+  });
+
+  it('五種原因照原樣；認不得的原因當「其他」（不丟掉這筆休市）', () => {
+    for (const reason of ['lunar_new_year', 'typhoon', 'renovation', 'festival', 'other']) {
+      expect(mapClosure({ id: 'c', during: '[2027-02-05,2027-02-06)', reason })?.reason).toBe(reason);
+    }
+    expect(mapClosure({ id: 'c', during: '[2027-02-05,2027-02-06)', reason: 'earthquake' })?.reason).toBe('other');
+    expect(mapClosure({ id: 'c', during: '[2027-02-05,2027-02-06)', reason: null })?.reason).toBe('other');
+  });
+
+  it('讀不懂的期間回 null（整筆不用；當成「一直休市」的話場地頁每天都說今天休市）', () => {
+    for (const during of ['empty', null, undefined, '', '[2027-02-10,2027-02-05)', 'garbage']) {
+      expect(mapClosure({ id: 'c', during, reason: 'typhoon' })).toBeNull();
+    }
+  });
+
+  it('只選公開的欄位（venue_closures 的欄位層級 grant）：不選 created_by，也不用 *', () => {
+    const grants = readdirSync(join(__dirname, '../../../../supabase/migrations'))
+      .filter((f) => f.endsWith('.sql'))
+      .map((f) => readFileSync(join(__dirname, '../../../../supabase/migrations', f), 'utf8'))
+      .join('\n');
+    const granted = /grant select \(([^)]*)\)\s*on public\.venue_closures to anon, authenticated/.exec(grants)?.[1];
+    expect(granted).toBeDefined();
+    const grantedCols = (granted ?? '').split(/[\s,]+/).filter(Boolean);
+    const selected = CLOSURE_COLUMNS.split('source:')[0].split(/[\s,]+/).filter(Boolean);
+    // 嵌入 data_sources 靠 source_id 這個外鍵：它也要開放
+    expect(grantedCols).toContain('source_id');
+    expect(selected).toEqual(['id', 'during', 'reason', 'note']);
+    for (const col of selected) expect(grantedCols).toContain(col);
+    expect(CLOSURE_COLUMNS).not.toContain('created_by');
+    expect(CLOSURE_COLUMNS).not.toContain('*');
+  });
+});

@@ -2,12 +2,14 @@
  * DB（snake_case）→ 領域型別（camelCase）轉換。欄位名稱即 DB 契約，變更時兩邊同步。
  */
 import { tileOfSession } from '@/constants/kinds';
+import { parseClosureRange } from '@/lib/closures';
 import { normalizeFindFilters, normalizePage } from '@/lib/findVenues';
 import { clampBBoxLimit } from '@/lib/geo';
 import { computeFreshness } from '@/lib/freshness';
 import { normalizeTime } from '@/lib/schedule';
 import type {
   BBox,
+  ClosureReason,
   CountyVenueCount,
   DataSourceRef,
   DistrictVenueCount,
@@ -27,6 +29,7 @@ import type {
   StallFeePlan,
   StallFeePlanSummary,
   VenueCard,
+  VenueClosure,
   VenuePin,
   VenueSession,
 } from '@/types/domain';
@@ -51,6 +54,8 @@ export const DATA_SOURCE_COLUMNS =
 
 /** 營業時段：連同來源一起讀（場地頁「資料來源」區列出每一段資料的來源，APP_SPEC §4.4） */
 export const SESSION_COLUMNS = `id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level, verified_at, version, source:data_sources(${DATA_SOURCE_COLUMNS})`;
+/** venue_closures：例外休市（不含 created_by：沒有開放讀取） */
+export const CLOSURE_COLUMNS = `id, during, reason, note, source:data_sources(${DATA_SOURCE_COLUMNS})`;
 
 export const FEE_COMPONENT_COLUMNS =
   'id, component, amount_min, amount_max, pct_min, pct_max, unit, refundable, note';
@@ -213,6 +218,26 @@ export function mapSession(r: Row): VenueSession {
     // 嵌入的 data_sources；source_id 是空的時候 PostgREST 給 null
     source: mapDataSource(r.source),
     version: mapVersion(r.version),
+  };
+}
+
+const CLOSURE_REASON_VALUES: readonly ClosureReason[] = ['lunar_new_year', 'typhoon', 'renovation', 'festival', 'other'];
+
+/**
+ * venue_closures 一列 → VenueClosure。期間讀不懂（parseClosureRange 回 null）整筆不用：
+ * 讀錯成「沒有開始日也沒有結束日」＝一直休市，場地頁每天都會說「今天休市」。
+ */
+export function mapClosure(r: Row): VenueClosure | null {
+  const period = parseClosureRange(r.during);
+  if (!period) return null;
+  return {
+    id: String(r.id),
+    from: period.from,
+    until: period.until,
+    reason: CLOSURE_REASON_VALUES.includes(r.reason as ClosureReason) ? (r.reason as ClosureReason) : 'other',
+    note: str(r.note),
+    // 嵌入的 data_sources；source_id 是空的時候 PostgREST 給 null
+    source: mapDataSource(r.source),
   };
 }
 

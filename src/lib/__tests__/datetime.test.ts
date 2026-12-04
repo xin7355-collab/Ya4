@@ -7,10 +7,12 @@ import {
   formatDate,
   formatDateRange,
   formatDeadline,
+  formatNearDate,
   formatShortDate,
   formatSpokenDate,
   formatTaipeiDate,
   formatTaipeiDateTime,
+  isDateInPeriods,
   isDateOnly,
   lastOfMonth,
   taipeiDaysUntil,
@@ -122,6 +124,44 @@ describe('報名截止文字', () => {
 });
 
 // periodsOverlap 的測試在 feeReplace.test.ts（最早為攤位費寫的）
+
+describe('formatNearDate：今年寫月日、不是今年寫年份（與報名截止同一種寫法）', () => {
+  it.each([
+    ['2027-02-05', '2027-01-10', '2/5（五）'],
+    ['2026-12-31', '2026-12-04', '12/31（四）'],
+    ['2027-01-20', '2026-12-04', '2027/01/20（三）'],
+    // 去年的日期也寫年份（正在休市、從去年開始的）
+    ['2026-12-28', '2027-01-03', '2026/12/28（一）'],
+  ])('%s（今天 %s）→ %s', (date, today, expected) => {
+    expect(formatNearDate(date, today)).toBe(expected);
+  });
+});
+
+describe('isDateInPeriods（開始日含、結束日不含，與 SQL daterange @> date 相同）', () => {
+  const periods = [
+    { from: '2027-02-05', until: '2027-02-10' },
+    { from: '2027-03-01', until: '2027-03-02' },
+  ];
+  it.each([
+    ['2027-02-04', false],
+    ['2027-02-05', true],
+    ['2027-02-09', true],
+    ['2027-02-10', false],
+    ['2027-03-01', true],
+    ['2027-03-02', false],
+  ])('%s → %s', (date, expected) => {
+    expect(isDateInPeriods(periods, date)).toBe(expected);
+  });
+
+  it('沒有開始日／沒有結束日／兩個都沒有；沒有期間就不在任何期間裡', () => {
+    expect(isDateInPeriods([{ from: null, until: '2027-02-10' }], '1999-01-01')).toBe(true);
+    expect(isDateInPeriods([{ from: null, until: '2027-02-10' }], '2027-02-10')).toBe(false);
+    expect(isDateInPeriods([{ from: '2027-02-05', until: null }], '2099-12-31')).toBe(true);
+    expect(isDateInPeriods([{ from: '2027-02-05', until: null }], '2027-02-04')).toBe(false);
+    expect(isDateInPeriods([{ from: null, until: null }], '2027-02-04')).toBe(true);
+    expect(isDateInPeriods([], '2027-02-05')).toBe(false);
+  });
+});
 
 describe('firstOfNextMonth／lastOfMonth（字串運算）', () => {
   it.each([

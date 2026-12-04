@@ -167,6 +167,8 @@ describe('MockVenueRepository', () => {
         ...(detail?.sessions ?? []).map((x) => x.source),
         ...(detail?.feePlans ?? []).map((x) => x.source),
         ...(detail?.recruitments ?? []).map((x) => x.source),
+        // 休市可以沒有來源（示意：霧峰市場的清潔消毒日，測「沒有來源」不列）；有的話一樣要一致
+        ...(detail?.closures ?? []).map((x) => x.source).filter((x) => x !== null),
       ];
       for (const src of sources) {
         expect(src).toBeTruthy();
@@ -189,6 +191,25 @@ describe('MockVenueRepository', () => {
     expect(all.some((x) => x.url?.startsWith('http://'))).toBe(true);
     // 示意來源也要標【示意】或寫明示意（不能看起來像真的公告）
     for (const x of all) expect(x.title).toMatch(/示意/);
+  });
+
+  it('getVenue：休市（示意：霧峰市場）期間正確、說明標示意；一筆有來源、一筆沒有；其他場地沒有休市（空陣列，不是 undefined）', async () => {
+    const wufeng = await repo.getVenue('7b1c4a10-0011-4000-8000-000000000011');
+    const closures = wufeng?.closures ?? [];
+    expect(closures.map((c) => [c.from, c.until, c.reason])).toEqual([
+      ['2026-02-16', '2026-02-21', 'lunar_new_year'], // 去年春節：已結束，場地頁不列
+      ['2027-01-20', '2027-01-21', 'other'],
+      ['2027-02-05', '2027-02-10', 'lunar_new_year'], // 與 seed 03 的示意休市同一段日期
+    ]);
+    for (const c of closures) {
+      expect(c.note).toMatch(/^示意：/);
+      expect(c.from !== null && c.until !== null && c.from < c.until).toBe(true);
+    }
+    expect(new Set(closures.map((c) => c.id)).size).toBe(closures.length);
+    expect(closures[1].source).toBeNull();
+    expect(closures[2].source).toMatchObject({ kind: 'organizer_notice', url: 'https://example.com/demo-wufeng-closure' });
+    expect(closures[2].source?.title).toMatch(/^【示意】/);
+    expect((await repo.getVenue('7b1c4a10-0001-4000-8000-000000000001'))?.closures).toEqual([]);
   });
 
   it('search：台/臺互通、完全/前綴/包含排序', async () => {

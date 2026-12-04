@@ -131,6 +131,28 @@ export const QINGSHUI_CLOSED = {
   confirmedLine: '2026/11/25 確認已歇業',
 } as const;
 
+/**
+ * 有例外休市的公有市場（venue_closures；APP_SPEC §4.4「未來 60 天內的休市」）：每天（週一公休）06:00–13:00。
+ * 休市三筆：2026 春節（已結束）、2027/01/20 清潔消毒（沒有記錄來源）、2027/02/05–02/09 春節（有來源，「用於：休市」）。
+ */
+export const WUFENG_MARKET = {
+  id: '7b1c4a10-0011-4000-8000-000000000011',
+  name: '【示意】霧峰公有市場',
+  scheduleText: '每天（週一公休）\u300006:00–13:00',
+  cleaning: {
+    note: '示意：全場清潔消毒，隔天照常營業',
+    /** 不是今年（從 2026 年看）寫年份 */
+    textOtherYear: '2027/01/20（三） 休市',
+    textSameYear: '1/20（三） 休市',
+    spoken: '休市，2027 年 1 月 20 日，示意：全場清潔消毒，隔天照常營業',
+  },
+  lunarNewYear: {
+    note: '示意：除夕到初四休市，初五起照常營業',
+    text: '2/5（五）–2/9（二） 春節休市',
+    spoken: '春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日，示意：除夕到初四休市，初五起照常營業',
+  },
+} as const;
+
 /** 收藏裡有、資料庫讀不到的場地（刪除或改回草稿）：收藏清單標「已下架」 */
 export const GONE_VENUE = {
   id: '7b1c4a10-9999-4000-8000-000000009999',
@@ -164,6 +186,13 @@ export const DEMO_SOURCES = {
     kindLine: '主辦單位公告・【示意】夜市主辦單位',
     retrieved: '擷取日期：2026/11/18',
     url: 'https://example.com/demo-dali-notice',
+  },
+  /** 霧峰市場 2027 年春節休市：主辦單位公告，https:// 網址（「用於：休市」） */
+  wufengClosure: {
+    title: '【示意】霧峰公有市場 2027 年春節休市公告',
+    kindLine: '主辦單位公告・【示意】市場管理委員會',
+    retrieved: '擷取日期：2026/11/25',
+    url: 'https://example.com/demo-wufeng-closure',
   },
   /** 東區市場的攤位費：開放資料，網址是 http://（列出來但不給點） */
   eastFeeTable: {

@@ -88,6 +88,15 @@ export function formatShortDate(date: string): string {
 }
 
 /**
+ * 近期的日期（休市日期等）：和今天（台灣日期）同一年寫「2/5（五）」，不是同一年寫「2027/02/05（五）」——
+ * 與報名截止（formatDeadline）同一種寫法。只寫月日的話，12 月看到「1/20」要自己想是哪一年。
+ */
+export function formatNearDate(date: string, today: string): string {
+  if (date.slice(0, 4) === today.slice(0, 4)) return formatShortDate(date);
+  return `${formatDate(date)}（${WEEKDAY_SHORT[weekdayOfDate(date)]}）`;
+}
+
+/**
  * 日期區間（daterange 上界不含）→ 「2026/11/15 至 2026/12/30」。
  * until 為不含的上界，顯示時減一天成為最後一天。
  */
@@ -110,6 +119,11 @@ export function periodsOverlap(a: Period, b: Period): boolean {
   const aBeforeBEnds = a.from === null || b.until === null || a.from < b.until;
   const bBeforeAEnds = b.from === null || a.until === null || b.from < a.until;
   return aBeforeBEnds && bBeforeAEnds;
+}
+
+/** 某一天（'YYYY-MM-DD'）在不在任何一段期間裡（與 SQL 的 daterange @> date 相同：開始日含、結束日不含） */
+export function isDateInPeriods(periods: readonly Period[], date: string): boolean {
+  return periods.some((p) => (p.from === null || p.from <= date) && (p.until === null || date < p.until));
 }
 
 export interface TaipeiDateTime {

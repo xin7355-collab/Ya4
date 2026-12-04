@@ -4,7 +4,7 @@
  * 時區：台灣（Asia/Taipei）自 1979 年起無日光節約時間，固定 UTC+8。
  * 這裡直接以 UTC+8 換算，不依賴執行環境的 Intl 時區資料（Hermes/Jest 結果一致）。
  */
-import { addDays, formatDate } from '@/lib/datetime';
+import { addDays, formatDate, isDateInPeriods, type Period } from '@/lib/datetime';
 import type { IsoWeekday, Recurrence, VenueSession } from '@/types/domain';
 
 export const TAIPEI_OFFSET_MINUTES = 8 * 60;
@@ -248,6 +248,8 @@ export function publicSessions<T extends Pick<VenueSession, 'validFrom' | 'valid
  * 某時段在指定時間（以台灣時間判斷）是否營業中。
  * - 跨午夜（closesNextDay）：前一天開市的場次在今天凌晨 closesAt 之前仍算營業
  * - 農曆/不定期週期或缺少時間 → null（不確定，UI 不顯示「營業中」）
+ * - closures：例外休市（venue_closures）。看的是「那一場開市的日子」：夜市 2/4 晚上開到 2/5 凌晨 1 點，
+ *   2/5 開始休市的話，2/5 凌晨那一場（2/4 開市）照常營業；休市最後一天晚上開市、隔天凌晨收的那一場不算營業。
  */
 export function isSessionOpenAt(
   session: Pick<
@@ -255,6 +257,7 @@ export function isSessionOpenAt(
     'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'
   >,
   now: Date,
+  closures: readonly Period[] = [],
 ): boolean | null {
   const open = parseTimeToMinutes(session.opensAt);
   const close = parseTimeToMinutes(session.closesAt);
@@ -262,21 +265,17 @@ export function isSessionOpenAt(
   const clock = toTaipeiClock(now);
   const today = operatesOnWeekday(session.recurrence, clock.weekday);
   if (today == null) return null;
+  /** 這個日子開市的那一場有沒有開：時段在有效期間內、那天不休市 */
+  const runsOn = (date: string) => isWithinValidity(session, date) && !isDateInPeriods(closures, date);
 
   if (!session.closesNextDay) {
-    return (
-      today && isWithinValidity(session, clock.date) && clock.minutes >= open && clock.minutes < close
-    );
+    return today && runsOn(clock.date) && clock.minutes >= open && clock.minutes < close;
   }
   // 跨午夜：今天 open 之後，或昨天開市、今天 close 之前
-  if (today && isWithinValidity(session, clock.date) && clock.minutes >= open) return true;
+  if (today && runsOn(clock.date) && clock.minutes >= open) return true;
   const yesterdayWeekday = (clock.weekday === 1 ? 7 : clock.weekday - 1) as IsoWeekday;
   const yesterday = operatesOnWeekday(session.recurrence, yesterdayWeekday);
-  return (
-    Boolean(yesterday) &&
-    isWithinValidity(session, previousDate(clock.date)) &&
-    clock.minutes < close
-  );
+  return Boolean(yesterday) && runsOn(previousDate(clock.date)) && clock.minutes < close;
 }
 
 /**
@@ -292,13 +291,45 @@ export function isOpenNow(
     'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'
   >[],
   now: Date,
+  closures: readonly Period[] = [],
 ): boolean | null {
   let unknown = false;
   for (const s of sessions) {
-    const r = isSessionOpenAt(s, now);
+    const r = isSessionOpenAt(s, now, closures);
     if (r === true) return true;
     if (r == null) unknown = true;
   }
   if (sessions.length === 0) return null;
   return unknown ? null : false;
+}
+
+/** 營業時段列的狀態徽章（OPEN_STATUS 的 key）：營業中／非營業時間／今天休市 */
+export type OpenStatus = 'open' | 'closed' | 'holiday';
+
+/**
+ * 營業時段列要標什麼：正在營業 →「營業中」；今天在休市期間 →「今天休市」（不寫「非營業時間」：那會讓人以為晚一點就開）；
+ * 其他照時段算；農曆、不定期、沒有時間的不標（null），但今天休市一樣標（整個場地今天不開，與時段的寫法無關）。
+ */
+export function sessionOpenStatus(
+  session: Pick<VenueSession, 'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'>,
+  now: Date,
+  closures: readonly Period[],
+): OpenStatus | null {
+  const open = isSessionOpenAt(session, now, closures);
+  if (open === true) return 'open';
+  if (isDateInPeriods(closures, toTaipeiClock(now).date)) return 'holiday';
+  return open === false ? 'closed' : null;
+}
+
+/** 場地頁標題列：有時段正在營業 →「營業中」；今天在休市期間 →「今天休市」；其他不標（標題列不寫「非營業時間」） */
+export function venueOpenStatus(
+  sessions: readonly Pick<
+    VenueSession,
+    'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'
+  >[],
+  now: Date,
+  closures: readonly Period[],
+): Exclude<OpenStatus, 'closed'> | null {
+  if (isOpenNow(sessions, now, closures) === true) return 'open';
+  return isDateInPeriods(closures, toTaipeiClock(now).date) ? 'holiday' : null;
 }

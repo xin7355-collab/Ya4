@@ -20,6 +20,7 @@ import type {
   SessionType,
   StallFeeComponent,
   StallFeePlan,
+  VenueClosure,
   VenueKind,
   VenueSession,
   VerificationLevel,
@@ -40,6 +41,7 @@ export const DEMO_SOURCE: DataSourceRef = {
  * 其他示意來源（虛構，網址都在保留給文件用的 example.com）：讓場地頁「資料來源」區有多筆可以測（APP_SPEC §4.4）。
  * - 大里夜市：營業時段是電話確認（沒有網址）；攤位費與招商抄自同一份公告（只列一次，寫「用於：攤位費、招商」）。
  * - 東區市場：攤位費來自開放資料，網址是 http://（照樣列出標題與發布單位，但不給點；CLAUDE.md §6）。
+ * - 霧峰市場：春節休市抄自市場公告（「用於：休市」）。
  */
 const DEMO_DALI_NOTICE: DataSourceRef = {
   id: '00000000-0000-4000-8000-000000000002',
@@ -74,6 +76,17 @@ const DEMO_EAST_FEE_TABLE: DataSourceRef = {
   retrievedAt: '2026-11-02T08:00:00+08:00',
 };
 
+const DEMO_WUFENG_CLOSURE_NOTICE: DataSourceRef = {
+  id: '00000000-0000-4000-8000-000000000005',
+  kind: 'organizer_notice',
+  title: '【示意】霧峰公有市場 2027 年春節休市公告',
+  publisher: '【示意】市場管理委員會',
+  url: 'https://example.com/demo-wufeng-closure',
+  license: 'fact_only',
+  attributionText: null,
+  retrievedAt: '2026-11-25T09:00:00+08:00',
+};
+
 /** 示意場地的原始紀錄（縣市/區名稱由 Mock repository 依代碼從地圖資產補上） */
 export interface DemoVenueRecord {
   id: string;
@@ -100,6 +113,8 @@ export interface DemoVenueRecord {
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
   sessions: VenueSession[];
+  /** 例外休市（春節、整修…）；沒寫＝沒有 */
+  closures?: VenueClosure[];
   feePlans: StallFeePlan[];
   recruitments: Recruitment[];
   goods: string[];
@@ -768,6 +783,34 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     verificationLevel: 'staff_verified',
     verifiedAt: '2026-03-01T10:00:00+08:00',
     sessions: [session('morning_market', daily(1), '06:00', '13:00', { verifiedAt: '2026-03-01T10:00:00+08:00' })],
+    // 休市（APP_SPEC §4.4：場地頁列今天起 60 天內的）：去年春節（已結束，不列）、一天的清潔消毒（沒有記錄來源）、
+    // 今年春節（除夕到初四；與 seed 03 的示意休市同一段日期）
+    closures: [
+      {
+        id: '7b1c4a10-0011-4000-8000-0000000c0001',
+        from: '2026-02-16',
+        until: '2026-02-21',
+        reason: 'lunar_new_year',
+        note: '示意：除夕到初四休市',
+        source: DEMO_SOURCE,
+      },
+      {
+        id: '7b1c4a10-0011-4000-8000-0000000c0002',
+        from: '2027-01-20',
+        until: '2027-01-21',
+        reason: 'other',
+        note: '示意：全場清潔消毒，隔天照常營業',
+        source: null,
+      },
+      {
+        id: '7b1c4a10-0011-4000-8000-0000000c0003',
+        from: '2027-02-05',
+        until: '2027-02-10',
+        reason: 'lunar_new_year',
+        note: '示意：除夕到初四休市，初五起照常營業',
+        source: DEMO_WUFENG_CLOSURE_NOTICE,
+      },
+    ],
     feePlans: [
       plan(V.wufengMarket, '季租攤位', [money('rent', 9000, 9000, 'per_quarter')], {
         verifiedAt: '2026-03-01T10:00:00+08:00',

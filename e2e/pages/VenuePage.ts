@@ -18,8 +18,10 @@ export class VenuePage {
   readonly favoriteRetry: Locator;
   /** 寫入失敗的短暫訊息（role="alert"，APP_SPEC §4.7 原文） */
   readonly favoriteSaveFailed: Locator;
-  /** 營業中／非營業時間徽章（標題列與營業時段列）；暫停營業、已歇業的場地一個都不能有 */
+  /** 營業中／非營業時間／今天休市徽章（標題列與營業時段列）；暫停營業、已歇業的場地一個都不能有 */
   readonly openStatusBadges: Locator;
+  /** 營業時段卡片最下面「近期休市」的標題（今天起 60 天內沒有休市就整塊不出現） */
+  readonly closureHeading: Locator;
   /** 招商的「前往報名頁面」 */
   readonly applyButton: Locator;
   /** 管理或主辦單位的「打電話 04-…」（「地點與聯絡」卡片；沒有電話或電話看不懂的場地不顯示） */
@@ -69,7 +71,8 @@ export class VenuePage {
     this.favoriteLoadFailed = page.getByText('收藏暫時無法讀取，請稍後再試。', { exact: true });
     this.favoriteRetry = page.getByRole('button', { name: '重試讀取收藏', exact: true });
     this.favoriteSaveFailed = page.getByRole('alert').filter({ hasText: '收藏沒有存成功，請再試一次' });
-    this.openStatusBadges = page.getByText(/^(營業中|非營業時間)$/);
+    this.openStatusBadges = page.getByText(/^(營業中|非營業時間|今天休市)$/);
+    this.closureHeading = page.getByRole('heading', { name: '近期休市', exact: true });
     this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
     this.callButton = page.getByRole('button', { name: /^打電話 / });
     this.actionBar = page.getByRole('toolbar', { name: '常用操作' });

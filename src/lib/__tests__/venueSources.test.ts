@@ -131,6 +131,61 @@ describe('venueSourceEntries：列哪些來源、什麼順序', () => {
   it('招商全部都算（招商區塊不篩已截止、已額滿）', () => {
     expect(ids(venue({ recruitments: [{ source: src('closed') }, { source: src('open') }] }))).toEqual(['closed', 'open']);
   });
+
+  it('休市的來源寫「用於：休市」，位置在營業時段之後、攤位費之前（休市列在營業時段模組最下面）', () => {
+    const entries = venueSourceEntries(
+      venue({
+        source: src('core'),
+        sessions: [live(src('ses'))],
+        closures: [{ from: '2027-01-20', until: '2027-01-21', source: src('closure') }],
+        feePlans: [live(src('fee'))],
+        recruitments: [{ source: src('rec') }],
+      }),
+      TODAY,
+    );
+    expect(entries.map((e) => e.id)).toEqual(['core', 'ses', 'closure', 'fee', 'rec']);
+    expect(entries[2].usedFor).toBe('用於：休市');
+  });
+
+  it('營業時段與休市抄自同一份公告：只列一次，寫「用於：營業時段、休市」', () => {
+    const notice = src('notice');
+    const entries = venueSourceEntries(
+      venue({ sessions: [live(notice)], closures: [{ from: '2026-12-10', until: '2026-12-11', source: notice }] }),
+      TODAY,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0].usedFor).toBe('用於：營業時段、休市');
+  });
+
+  it('只算畫面上列出來的休市（今天起 60 天內）：已經結束的、太遠的，來源都不列', () => {
+    expect(
+      ids(
+        venue({
+          closures: [
+            { from: '2026-02-16', until: '2026-02-21', source: src('last-year') },
+            { from: '2026-11-30', until: '2026-12-04', source: src('ended-yesterday') },
+            { from: '2026-12-01', until: '2026-12-08', source: src('ongoing') },
+            { from: '2027-02-01', until: '2027-02-03', source: src('day59') },
+            { from: '2027-02-02', until: '2027-02-03', source: src('day60') },
+          ],
+        }),
+      ),
+    ).toEqual(['ongoing', 'day59']);
+  });
+
+  it('休市沒有記錄來源（null、undefined）略過；舊版快取沒有 closures 欄位（undefined）一筆都不算', () => {
+    expect(
+      ids(
+        venue({
+          closures: [
+            { from: '2026-12-10', until: '2026-12-11', source: null },
+            { from: '2026-12-12', until: '2026-12-13' },
+          ],
+        }),
+      ),
+    ).toEqual([]);
+    expect(ids(venue({ source: src('core'), closures: undefined }))).toEqual(['core']);
+  });
 });
 
 describe('venueSourceEntries：每一筆顯示什麼', () => {
