@@ -20,6 +20,7 @@
  */
 import { canPublish, charCount, type ConfirmMethod } from '@/lib/adminVenue';
 import { updatedVenueTrustLine } from '@/lib/adminVenueEdit';
+import { venueLineText } from '@/lib/adminVenueLocation';
 import { checkConfirmMethod } from '@/lib/sessionInput';
 import type { LegalBasis, VenueStatus, VerificationLevel } from '@/types/domain';
 
@@ -416,12 +417,12 @@ export function parseDeletedVenue(raw: unknown): DeletedVenue {
 export interface TakedownDone {
   venueId: string;
   title: string;
+  /** 「場地：東區夜市（代碼 V7K2Q9）」：含代碼，畫面用 CODE_TEXT 顯示（不把 x 畫成乘號） */
+  venueLine: string;
   lines: readonly string[];
   /** 刪除了：回場地清單（場地管理頁已經打不開） */
   deleted: boolean;
 }
-
-const venueLine = (name: string, shortId: string | null) => `場地：${name}${shortId ? `（代碼 ${shortId}）` : ''}`;
 
 const STATUS_DONE_TITLE: Readonly<Record<OperatingStatus, string>> = {
   published: '已恢復營業',
@@ -438,7 +439,8 @@ export function operatingStatusDone(r: OperatingStatusResult, now: Date): Takedo
   return {
     venueId: r.id,
     title: STATUS_DONE_TITLE[r.status],
-    lines: [venueLine(r.name, r.shortId), ...takedownEffects(STATUS_ACTION[r.status]), updatedVenueTrustLine(r, 'verified', now)],
+    venueLine: venueLineText(r.name, r.shortId),
+    lines: [...takedownEffects(STATUS_ACTION[r.status]), updatedVenueTrustLine(r, 'verified', now)],
     deleted: false,
   };
 }
@@ -447,7 +449,8 @@ export function deletedVenueDone(r: DeletedVenue): TakedownDone {
   return {
     venueId: r.id,
     title: '已刪除',
-    lines: [venueLine(r.name, r.shortId), `原因：${r.deletedReason}`, ...takedownEffects('delete')],
+    venueLine: venueLineText(r.name, r.shortId),
+    lines: [`原因：${r.deletedReason}`, ...takedownEffects('delete')],
     deleted: true,
   };
 }

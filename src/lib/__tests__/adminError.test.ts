@@ -286,6 +286,36 @@ describe('adminErrorInfo', () => {
     }
   });
 
+  it('改行政區：網路錯誤說明再按一次會看到的伺服器訊息；伺服器擋下的理由直接顯示（migration 20261204000011）', () => {
+    const info = adminErrorInfo(pg(0, null), 'set_district');
+    expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkSetDistrict, signOut: false });
+    // 存好之後再送一次：版本號變了（PT409，訊息和改位置同一句）
+    const stale = '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改';
+    expect(readRepo('supabase/migrations/20261204000011_admin_venue_district.sql')).toContain(`raise exception '${stale}'`);
+    expect(stale).toContain('被改過了');
+    expect(info.message).toContain('被改過了');
+    expect(info.message).toContain('行政區');
+    for (const [code, msg] of [
+      ['PT400', '「臺中市西屯區」離場地的位置超過 2 公里，不能指定；場地的位置不對的話，請先「改位置」'],
+      ['PT400', '行政區已經是「臺中市梧棲區」（系統歸到最近的區）；位置和行政區都沒錯的話，請按「位置沒錯」'],
+      ['PT400', '場地的位置在行政區界外超過 500 公尺，不能依位置自動判定；請先「改位置」'],
+      ['PT404', '找不到這個場地（可能已經刪除或合併）'],
+      ['PT409', stale],
+      ['PT409', '「臺中市太平區」已經有同名的場地「東區夜市」，請確認是不是重複建立（重複的話請刪除其中一個）'],
+    ] as const) {
+      expect(adminErrorInfo(pg(Number(code.slice(2)), code, msg), 'set_district')).toEqual({ message: msg, signOut: false });
+    }
+    expect(adminErrorInfo(pg(403, 'PT403', '需要管理員權限（並完成兩步驟驗證）'), 'set_district')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+    // 資料庫還沒部署這支 RPC：說要部署，不讓人以為是自己操作錯
+    expect(adminErrorInfo(pg(404, 'PGRST202', 'Could not find the function'), 'set_district')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.notDeployed,
+      signOut: false,
+    });
+  });
+
   it('網路錯誤：「仍正確」說明剛才那一筆可能已經確認好了（看確認日期是不是今天）', () => {
     const info = adminErrorInfo(pg(0, null), 'confirm');
     expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkConfirm, signOut: false });

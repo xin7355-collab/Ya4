@@ -8,7 +8,8 @@
  * - 二次確認（APP_SPEC §4.10）：檢查通過後先跳確認對話框（locationConfirmCopy，寫出移動距離），按了才送出。
  *   對話框還開著時再按送出不會再跳一個（asking）：連按兩下不會變成送兩次、第二次被版本號擋下的錯誤。
  * - 成功畫面放在外層（done）：存好之後管理頁資料會重新整理，成功畫面不能跟著重畫。
- *   成功畫面的「位置沒錯」送的是存好之後的版本號（done.version），按了之後換成伺服器回傳的結果。
+ *   成功畫面的「位置沒錯」送的是存好之後的版本號（done.version），按了之後換成伺服器回傳的結果；
+ *   「改行政區」接著開改行政區的畫面（那邊重新讀場地的版本號與附近的區）。
  * - 送出不自動重試（retry: false）；網路斷在半路時的錯誤訊息會說明「可能已經改好了」。
  */
 import { Stack, router, useLocalSearchParams } from 'expo-router';
@@ -113,6 +114,7 @@ function LocationDoneView({ done, onAccepted }: { done: LocationDone; onAccepted
             );
           },
         }}
+        onEditDistrict={() => router.push({ pathname: '/manage/[id]/district', params: { id: done.venueId } })}
         onBackToVenue={() => router.dismissTo({ pathname: '/manage/[id]', params: { id: done.venueId } })}
         onOpenPublic={() => router.push({ pathname: '/venue/[id]', params: { id: done.venueId } })}
       />

@@ -416,9 +416,10 @@ describe('成功畫面（operatingStatusDone／deletedVenueDone）', () => {
     expect(done.title).toBe('已暫停營業');
     expect(done.deleted).toBe(false);
     expect(done.venueId).toBe(VID);
-    expect(done.lines[0]).toBe('場地：東區市場（代碼 tc-a01）');
-    expect(done.lines.slice(1, 4)).toEqual([...takedownEffects('pause')]);
-    expect(done.lines[4]).toBe('可信度：近期確認・確認時間是現在');
+    expect(done.venueLine).toBe('場地：東區市場（代碼 tc-a01）');
+    expect(done.lines.slice(0, 3)).toEqual([...takedownEffects('pause')]);
+    expect(done.lines[3]).toBe('可信度：近期確認・確認時間是現在');
+    expect(done.lines).toHaveLength(4);
   });
 
   it('恢復營業、已歇業的標題；官方公告的可信度是官方確認', () => {
@@ -439,8 +440,8 @@ describe('成功畫面（operatingStatusDone／deletedVenueDone）', () => {
   it('刪除：回場地清單、列出原因；沒有代碼就不寫', () => {
     const done = deletedVenueDone(parseDeletedVenue({ ...DELETE_RAW, short_id: null }));
     expect(done).toMatchObject({ venueId: VID, title: '已刪除', deleted: true });
-    expect(done.lines[0]).toBe('場地：東區市場（重複）');
-    expect(done.lines[1]).toBe('原因：和東區市場重複');
-    expect(done.lines.slice(2)).toEqual([...takedownEffects('delete')]);
+    expect(done.venueLine).toBe('場地：東區市場（重複）');
+    expect(done.lines[0]).toBe('原因：和東區市場重複');
+    expect(done.lines.slice(1)).toEqual([...takedownEffects('delete')]);
   });
 });

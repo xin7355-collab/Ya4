@@ -25,6 +25,7 @@ import {
   type SetVenueStatusRequest,
   type UpdateVenueRequest,
 } from '@/lib/adminVenueEdit';
+import { VenueDistrictFormatError, type SetVenueDistrictRequest } from '@/lib/adminVenueDistrict';
 import {
   VenueLocationFormatError,
   type AcceptVenueLocationRequest,
@@ -56,6 +57,7 @@ import {
   fetchExportPage,
   fixVenueTypo,
   getImportBatch,
+  getVenueDistrictOptions,
   importRows,
   listImportBatches,
   listStaleFacts,
@@ -63,6 +65,7 @@ import {
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
+  setVenueDistrict,
   setVenueStatus,
   startImport,
   updateVenue,
@@ -1653,6 +1656,181 @@ describe('acceptVenueLocation（位置沒錯）', () => {
   it('回傳格式不對 → VenueLocationFormatError', async () => {
     mockFake.res = { data: { id: ACCEPT.venueId }, error: null, status: 200 };
     expect(await caught(acceptVenueLocation(ACCEPT))).toBeInstanceOf(VenueLocationFormatError);
+  });
+});
+
+const DISTRICT_OPTIONS = {
+  id: MOVE.venueId,
+  short_id: 'V7K2Q9',
+  name: '臺中第五市場',
+  version: 8,
+  lng: 120.6882,
+  lat: 24.1376,
+  district_code: '66000020',
+  district_name: '東區',
+  county_name: '臺中市',
+  district_source: 'auto',
+  needs_review: false,
+  radius_m: 2000,
+  candidates: [
+    { code: '66000020', name: '東區', county_code: '66000', county_name: '臺中市', covers: true, distance_m: 0 },
+    { code: '66000010', name: '中區', county_code: '66000', county_name: '臺中市', covers: false, distance_m: 270 },
+  ],
+  auto: { code: '66000020', name: '東區', county_name: '臺中市', kind: 'covers' },
+};
+
+describe('getVenueDistrictOptions（改行政區：可以選的區）', () => {
+  it('只送場地 id；帶取消訊號（讀取可以中斷）；回傳目前的區、可指定範圍、候選區與自動判定的結果', async () => {
+    mockFake.res = { data: DISTRICT_OPTIONS, error: null, status: 200 };
+    const r = await getVenueDistrictOptions(MOVE.venueId, new AbortController().signal);
+    expect(mockFake.calls).toEqual([
+      { fn: 'admin_venue_district_options', args: { p_venue_id: MOVE.venueId }, signal: true },
+    ]);
+    expect(r).toEqual({
+      id: MOVE.venueId,
+      shortId: 'V7K2Q9',
+      name: '臺中第五市場',
+      version: 8,
+      lng: 120.6882,
+      lat: 24.1376,
+      districtCode: '66000020',
+      districtName: '東區',
+      countyName: '臺中市',
+      districtSource: 'auto',
+      needsReview: false,
+      radiusM: 2000,
+      candidates: [
+        { code: '66000020', name: '東區', countyCode: '66000', countyName: '臺中市', covers: true, distanceM: 0 },
+        { code: '66000010', name: '中區', countyCode: '66000', countyName: '臺中市', covers: false, distanceM: 270 },
+      ],
+      auto: { code: '66000020', name: '東區', countyName: '臺中市', kind: 'covers' },
+    });
+  });
+
+  it('沒給取消訊號就不掛（佇列照常排隊）', async () => {
+    mockFake.res = { data: DISTRICT_OPTIONS, error: null, status: 200 };
+    await getVenueDistrictOptions(MOVE.venueId);
+    expect(mockFake.calls[0]?.signal).toBe(false);
+  });
+
+  it('找不到場地（PT404）→ 保留中文說明；還沒部署 → 說要部署；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: '找不到這個場地（可能已經刪除或合併）', code: 'PT404' }, status: 404 };
+    const notFound = await caught(getVenueDistrictOptions(MOVE.venueId));
+    expect(notFound).toBeInstanceOf(AdminApiError);
+    expect(adminErrorInfo(notFound, 'load').message).toBe('找不到這個場地（可能已經刪除或合併）');
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(getVenueDistrictOptions(MOVE.venueId)), 'load').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(getVenueDistrictOptions(MOVE.venueId)), 'load').signOut).toBe(true);
+  });
+
+  it('回傳格式不對（候選區少了縣市代碼、自動判定的種類不認得）→ VenueDistrictFormatError', async () => {
+    const { county_code: _omit, ...brokenCandidate } = DISTRICT_OPTIONS.candidates[1]!;
+    for (const data of [
+      { ...DISTRICT_OPTIONS, candidates: [DISTRICT_OPTIONS.candidates[0], brokenCandidate] },
+      { ...DISTRICT_OPTIONS, auto: { ...DISTRICT_OPTIONS.auto, kind: 'guess' } },
+      null,
+    ]) {
+      mockFake.res = { data, error: null, status: 200 };
+      expect(await caught(getVenueDistrictOptions(MOVE.venueId))).toBeInstanceOf(VenueDistrictFormatError);
+    }
+  });
+});
+
+const SET_DISTRICT: SetVenueDistrictRequest = { venueId: MOVE.venueId, version: 8, districtCode: '66000010' };
+
+const DISTRICT_SET = {
+  id: MOVE.venueId,
+  short_id: 'V7K2Q9',
+  name: '臺中第五市場',
+  version: 9,
+  district_code: '66000010',
+  district_name: '中區',
+  county_name: '臺中市',
+  previous_district_code: '66000020',
+  previous_district_name: '東區',
+  previous_county_name: '臺中市',
+  previous_district_source: 'auto',
+  district_source: 'manual',
+  needs_review: false,
+};
+
+describe('setVenueDistrict（改行政區）', () => {
+  it('送出場地 id、版本號與要改成的區；不帶取消訊號；回傳改好之後的區與原本的區', async () => {
+    mockFake.res = { data: DISTRICT_SET, error: null, status: 200 };
+    const r = await setVenueDistrict(SET_DISTRICT);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_set_venue_district',
+        args: { p_venue_id: MOVE.venueId, p_version: 8, p_district_code: '66000010' },
+        signal: false,
+      },
+    ]);
+    expect(r).toEqual({
+      id: MOVE.venueId,
+      shortId: 'V7K2Q9',
+      name: '臺中第五市場',
+      version: 9,
+      districtCode: '66000010',
+      districtName: '中區',
+      countyName: '臺中市',
+      previousDistrictCode: '66000020',
+      previousDistrictName: '東區',
+      previousCountyName: '臺中市',
+      previousDistrictSource: 'auto',
+      districtSource: 'manual',
+      needsReview: false,
+    });
+  });
+
+  it('改回依位置自動判定：區的代碼明確送 null（參數組合固定，PostgREST 才找得到函式）', async () => {
+    mockFake.res = {
+      data: { ...DISTRICT_SET, previous_district_source: 'manual', district_source: 'nearest', needs_review: true },
+      error: null,
+      status: 200,
+    };
+    const r = await setVenueDistrict({ ...SET_DISTRICT, districtCode: null });
+    const args = mockFake.calls[0]?.args as Record<string, unknown>;
+    expect(Object.keys(args).sort()).toEqual(['p_district_code', 'p_venue_id', 'p_version']);
+    expect(args.p_district_code).toBeNull();
+    expect(r).toMatchObject({ districtSource: 'nearest', needsReview: true, previousDistrictSource: 'manual' });
+  });
+
+  it('伺服器擋下的理由（超過 2 公里、目前的區、判定不出來、同區同名、被改過了、找不到）→ 保留中文說明', async () => {
+    for (const [code, status, message] of [
+      ['PT400', 400, '「臺中市西屯區」離場地的位置超過 2 公里，不能指定；場地的位置不對的話，請先「改位置」'],
+      ['PT400', 400, '行政區已經是「臺中市東區」（系統歸到最近的區）；位置和行政區都沒錯的話，請按「位置沒錯」'],
+      ['PT400', 400, '場地的位置在行政區界外超過 500 公尺，不能依位置自動判定；請先「改位置」'],
+      ['PT409', 409, '「臺中市中區」已經有同名的場地「臺中第五市場」，請確認是不是重複建立（重複的話請刪除其中一個）'],
+      ['PT409', 409, '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改'],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(setVenueDistrict(SET_DISTRICT)), 'set_district').message).toBe(message);
+    }
+  });
+
+  it('網路錯誤 → 說明再按一次若出現「被改過了」可能已改好；還沒部署 → 說要部署；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(setVenueDistrict(SET_DISTRICT)), 'set_district').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkSetDistrict,
+    );
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(setVenueDistrict(SET_DISTRICT)), 'set_district').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(setVenueDistrict(SET_DISTRICT)), 'set_district').signOut).toBe(true);
+  });
+
+  it('回傳格式不對（少了原本的區、來源不認得）→ VenueDistrictFormatError', async () => {
+    const { previous_district_code: _omit, ...broken } = DISTRICT_SET;
+    for (const data of [broken, { ...DISTRICT_SET, district_source: 'guess' }]) {
+      mockFake.res = { data, error: null, status: 200 };
+      expect(await caught(setVenueDistrict(SET_DISTRICT))).toBeInstanceOf(VenueDistrictFormatError);
+    }
   });
 });
 

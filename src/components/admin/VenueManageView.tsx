@@ -1,6 +1,6 @@
 /**
  * 場地管理頁的內容：基本資料（可「修改基本資料」）、別名與簡介（可「修改別名與簡介」）、
- * 位置（「改位置」；在區界外時「位置沒錯」，VenueLocationCard）、
+ * 位置（「改位置」「改行政區」；在區界外時「位置沒錯」，VenueLocationCard）、
  * 上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
  * 還沒開始的時段可「修改／結束這個時段」）、休市（可新增、還沒結束的可「取消這段休市」，ManagedClosureCard）、
  * 攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
@@ -60,6 +60,8 @@ interface Props {
   onEditAbout: () => void;
   /** 「改位置」畫面 */
   onEditLocation: () => void;
+  /** 「改行政區」畫面（人工指定，或改回依位置自動判定） */
+  onEditDistrict: () => void;
   /** 「位置沒錯」（位置在區界外時）的狀態與動作，由畫面管理 */
   location: LocationAcceptControl;
   onAddSession: () => void;
@@ -90,6 +92,7 @@ export function VenueManageView({
   onEditVenue,
   onEditAbout,
   onEditLocation,
+  onEditDistrict,
   location,
   onAddSession,
   onEditSession,
@@ -182,7 +185,7 @@ export function VenueManageView({
         </View>
       </Card>
 
-      <VenueLocationCard venue={venue} accept={location} onEditLocation={onEditLocation} />
+      <VenueLocationCard venue={venue} accept={location} onEditLocation={onEditLocation} onEditDistrict={onEditDistrict} />
 
       <Card>
         <View style={styles.box}>

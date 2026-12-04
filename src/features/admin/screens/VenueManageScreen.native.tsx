@@ -151,6 +151,7 @@ function VenueManageContent() {
         onEditVenue={() => router.push({ pathname: '/manage/[id]/edit-venue', params: { id: v.id } })}
         onEditAbout={() => router.push({ pathname: '/manage/[id]/about', params: { id: v.id } })}
         onEditLocation={() => router.push({ pathname: '/manage/[id]/location', params: { id: v.id } })}
+        onEditDistrict={() => router.push({ pathname: '/manage/[id]/district', params: { id: v.id } })}
         location={{
           busy: accept.isPending,
           notice: accepted ? ACCEPTED_LOCATION_NOTICE : null,

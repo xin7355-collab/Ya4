@@ -18,7 +18,7 @@
  *   刪除建錯的營業時段、攤位費方案、招商同理：剛才其實已經刪掉的話，再按一次會出現「找不到這個…（可能已經刪除…）」。
  *   新增休市靠重疊檢查：剛才其實已經新增好的話，再按一次會出現「和已經登錄的休市重疊」（重疊的就是剛才那一段）；
  *   取消休市剛才其實已經成功的話，再按一次會出現「找不到這段休市（可能已經取消了）」。
- *   改位置與「位置沒錯」也靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」。
+ *   改位置與「位置沒錯」也靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」；改行政區同理。
  * - CSV 匯出只讀資料：每一頁自動重試過了還是連不上，才請他再匯出一次（重來不會改到任何東西）。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
@@ -59,6 +59,7 @@ export type AdminAction =
   | 'delete_closure'
   | 'update_location'
   | 'accept_location'
+  | 'set_district'
   | 'confirm'
   | 'start_import'
   | 'import'
@@ -106,6 +107,8 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「儲存新位置」。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新的位置。',
   networkAcceptLocation:
     '連不上伺服器，請檢查網路後再按一次「位置沒錯」。如果出現「被改過了」或「不用確認了」，代表剛才其實已經確認好了。',
+  networkSetDistrict:
+    '連不上伺服器，請檢查網路後再按一次。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新的行政區。',
   networkConfirm:
     '連不上伺服器，請檢查網路後再試一次。剛才送出的那一筆可能其實已經確認好了：重新整理後確認日期是「今天」，就不用再確認。',
   networkStartImport:
@@ -141,6 +144,7 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   delete_closure: ADMIN_ERROR_MESSAGES.networkDeleteClosure,
   update_location: ADMIN_ERROR_MESSAGES.networkUpdateLocation,
   accept_location: ADMIN_ERROR_MESSAGES.networkAcceptLocation,
+  set_district: ADMIN_ERROR_MESSAGES.networkSetDistrict,
   confirm: ADMIN_ERROR_MESSAGES.networkConfirm,
   start_import: ADMIN_ERROR_MESSAGES.networkStartImport,
   import: ADMIN_ERROR_MESSAGES.networkImport,

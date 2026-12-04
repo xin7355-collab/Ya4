@@ -27,7 +27,8 @@ import { importOutcomeSummary, type ImportOutcome } from '@/lib/adminImport';
 import { aliasPreview } from '@/lib/adminVenueAbout';
 import { updatedVenueTrustLine } from '@/lib/adminVenueEdit';
 import { factBadge } from '@/lib/adminVenueList';
-import { formatMoveDistance } from '@/lib/adminVenueLocation';
+import { districtChoices, districtDone, type VenueDistrictOptions, type VenueDistrictResult } from '@/lib/adminVenueDistrict';
+import { formatMoveDistance, locationDistrictNote } from '@/lib/adminVenueLocation';
 import { closureLines } from '@/lib/closures';
 import { contactPhoneHint } from '@/lib/contactPhoneAdmin';
 import { countyAccessibilityLabel } from '@/lib/counts';
@@ -39,6 +40,7 @@ import { prepareSessionImport, SESSION_IMPORT_TEMPLATE_HEADER } from '@/lib/impo
 import { mapVenueHeader, prepareVenueImport, VENUE_IMPORT_TEMPLATE_HEADER } from '@/lib/importVenueCsv';
 import { publicSessions } from '@/lib/schedule';
 import { venueActionBar } from '@/lib/venueActions';
+import { TAICHUNG_COUNTY_CODE } from '@/services/admin/adminApi';
 import { buildDemoDetail } from '@/services/repositories/mock';
 
 const ts = jest.requireActual<typeof TS>('typescript');
@@ -166,6 +168,77 @@ const MORNING_TARGET: DeleteTarget = {
   },
 };
 
+/**
+ * C20：A 改到臺中車站東邊（24.1376, 120.6882）之後，「改行政區」讀到的選項。候選區與離區界的距離是用本機 PostGIS
+ * 套 seed 01 的區界、跑 private.venue_district_candidates 算出來的（和正式資料庫同一份區界）。
+ */
+const c20Candidate = (code: string, name: string, distanceM: number) => ({
+  code,
+  name,
+  countyCode: '66000',
+  countyName: '臺中市',
+  covers: distanceM === 0,
+  distanceM,
+});
+const C20_AUTO: VenueDistrictOptions = {
+  id: '00000000-0000-4000-8000-0000000000a0',
+  shortId: null,
+  name: '【測試】驗收用 A',
+  version: 5,
+  lng: 120.6882,
+  lat: 24.1376,
+  districtCode: '66000020',
+  districtName: '東區',
+  countyName: '臺中市',
+  districtSource: 'auto',
+  needsReview: false,
+  radiusM: 2000,
+  candidates: [
+    c20Candidate('66000020', '東區', 0),
+    c20Candidate('66000010', '中區', 265),
+    c20Candidate('66000030', '南區', 631),
+    c20Candidate('66000040', '西區', 631),
+    c20Candidate('66000050', '北區', 653),
+    c20Candidate('66000280', '大里區', 1430),
+    c20Candidate('66000270', '太平區', 1558),
+  ],
+  auto: { code: '66000020', name: '東區', countyName: '臺中市', kind: 'covers' },
+};
+/** C20：改成中區（人工指定）之後再按一次「改行政區」 */
+const C20_MANUAL: VenueDistrictOptions = {
+  ...C20_AUTO,
+  version: 6,
+  districtCode: '66000010',
+  districtName: '中區',
+  districtSource: 'manual',
+};
+const C20_SET_MANUAL: VenueDistrictResult = {
+  id: C20_AUTO.id,
+  shortId: null,
+  name: C20_AUTO.name,
+  version: 6,
+  districtCode: '66000010',
+  districtName: '中區',
+  countyName: '臺中市',
+  previousDistrictCode: '66000020',
+  previousDistrictName: '東區',
+  previousCountyName: '臺中市',
+  previousDistrictSource: 'auto',
+  districtSource: 'manual',
+  needsReview: false,
+};
+const C20_BACK_TO_AUTO: VenueDistrictResult = {
+  ...C20_SET_MANUAL,
+  version: 7,
+  districtCode: '66000020',
+  districtName: '東區',
+  previousDistrictCode: '66000010',
+  previousDistrictName: '中區',
+  previousDistrictSource: 'manual',
+  districtSource: 'auto',
+};
+const c20Rows = (o: VenueDistrictOptions) => districtChoices(o, TAICHUNG_COUNTY_CODE).rows;
+
 const outcome = (o: Pick<ImportOutcome, 'entityType' | 'added'>): ImportOutcome => ({
   duplicates: [],
   failed: [],
@@ -265,7 +338,28 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
     fn: () => closureDateHints({ ...emptyClosureForm(), firstDay: '12/11', lastDay: '12/13' }, TODAY).firstDay ?? '',
   },
   '1 段還沒結束': { template: '{} 段還沒結束', value: '1' },
-  // C21：只改錯字的成功畫面（前一天確認過）
+  // C20：A 改位置到東區（從 C19 的大安區外海），再改行政區（中區，人工指定）、改回依位置自動判定
+  '行政區：大安區 → 東區（依新位置自動判定）': {
+    fn: () =>
+      locationDistrictNote({
+        districtCode: '66000020',
+        districtName: '東區',
+        districtSource: 'auto',
+        needsReview: false,
+        previousDistrictCode: '66000220',
+        previousDistrictName: '大安區',
+      }).text,
+  },
+  '臺中市東區（依位置自動判定）': { fn: () => districtChoices(C20_AUTO, TAICHUNG_COUNTY_CODE).currentLine },
+  // 中區可以選（不能選的那幾個 blocked 有原因）
+  '臺中市中區': { fn: () => c20Rows(C20_AUTO).flatMap((r) => (r.blocked ? [] : [r.title])) },
+  '離區界約 270 公尺': { fn: () => c20Rows(C20_AUTO).flatMap((r) => (r.title === '臺中市中區' ? [r.detail] : [])) },
+  '行政區：臺中市東區 → 臺中市中區（人工指定）': { fn: () => districtDone(C20_SET_MANUAL).changeLine },
+  '會變成「臺中市東區」（位置在這一區裡）': {
+    fn: () => districtChoices(C20_MANUAL, TAICHUNG_COUNTY_CODE).auto?.detail ?? '',
+  },
+  '行政區：臺中市中區 → 臺中市東區（依位置自動判定）': { fn: () => districtDone(C20_BACK_TO_AUTO).changeLine },
+  // C22：只改錯字的成功畫面（前一天確認過）
   '不算重新確認…（1 天前確認）': {
     fn: () =>
       updatedVenueTrustLine(

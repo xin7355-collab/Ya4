@@ -15,6 +15,7 @@
  * - 送出的版本號是「打開畫面時」讀到的：別人先改過、剛剛其實已經改好（連按兩次），伺服器都會擋下（PT409）。
  * - 行政區由伺服器依新位置重新判定：區界內＝自動；區界外 500 公尺內＝最近的區並標「位置要確認」
  *   （成功畫面與場地管理頁有「位置沒錯」可以清掉）；人工指定行政區的場地不會跟著改。
+ *   位置沒錯、區不對時用「改行政區」（src/lib/adminVenueDistrict.ts）。
  * - 稽核紀錄對位置只存 md5，記不到原本的座標：成功畫面寫出原本的座標（可以選取複製），改錯了照著貼回去。
  */
 import type { ConfirmMethod, PickedLocationMethod } from '@/lib/adminVenue';
@@ -339,9 +340,12 @@ export interface LocationNote {
   tone: 'info' | 'warning';
 }
 
-/** 位置在行政區界外、還沒確認時的說明（成功畫面與場地管理頁共用；說出下一步在哪裡） */
-function outsideNote(districtName: string): string {
-  return `位置在行政區界外（例：港區、河邊、區界附近），系統先歸到最近的${districtName}。位置和區都沒錯就按「位置沒錯」；位置不對就再改一次位置；區不對請找 Claude。`;
+/**
+ * 位置在行政區界外、還沒確認時的說明（改位置與改行政區的成功畫面、場地管理頁共用；說出下一步在哪裡：
+ * 三個按鈕在這三個畫面都有）
+ */
+export function locationOutsideNote(districtName: string): string {
+  return `位置在行政區界外（例：港區、河邊、區界附近），系統先歸到最近的${districtName}。位置和區都沒錯就按「位置沒錯」；位置不對就再改一次位置；位置沒錯、區不對就按「改行政區」。`;
 }
 
 /** 存好之後的行政區：自動判定（有沒有換區）、歸到最近的區（要確認）、人工指定（不跟著改） */
@@ -350,9 +354,9 @@ export function locationDistrictNote(
     Partial<Pick<VenueLocationResult, 'previousDistrictCode' | 'previousDistrictName'>>,
 ): LocationNote {
   if (r.districtSource === 'manual') {
-    return { text: `行政區：${r.districtName}（人工指定的，不會跟著位置改；要改請找 Claude）`, tone: 'info' };
+    return { text: `行政區：${r.districtName}（人工指定的，不會跟著位置改；要改請按「改行政區」）`, tone: 'info' };
   }
-  if (r.needsReview) return { text: outsideNote(r.districtName), tone: 'warning' };
+  if (r.needsReview) return { text: locationOutsideNote(r.districtName), tone: 'warning' };
   if (r.districtSource === 'nearest') {
     return { text: `行政區：${r.districtName}（位置在區界外，已確認沒錯）`, tone: 'info' };
   }
@@ -379,7 +383,9 @@ export interface LocationDone {
   needsReview: boolean;
 }
 
-const venueLine = (name: string, shortId: string | null) => `場地：${name}${shortId ? `（代碼 ${shortId}）` : ''}`;
+/** 成功畫面第一行「場地：東區夜市（代碼 V7K2Q9）」（改位置、改行政區共用） */
+export const venueLineText = (name: string, shortId: string | null) =>
+  `場地：${name}${shortId ? `（代碼 ${shortId}）` : ''}`;
 
 export function locationDone(r: VenueLocationResult, mode: LocationEditMode, now: Date): LocationDone {
   const next = { lng: r.lng, lat: r.lat };
@@ -387,7 +393,7 @@ export function locationDone(r: VenueLocationResult, mode: LocationEditMode, now
   return {
     venueId: r.id,
     version: r.version,
-    venueLine: venueLine(r.name, r.shortId),
+    venueLine: venueLineText(r.name, r.shortId),
     newLocation: `${formatLatLng(next)}（${PICKED_METHOD_LABELS[r.locationMethod]}）`,
     previousLocation: formatLatLng(prev),
     movedText: `相差${formatMoveDistance(moveDistanceM(prev, next))}`,
@@ -407,5 +413,5 @@ export const ACCEPTED_LOCATION_NOTICE = '已確認位置沒錯：首頁不會再
 
 /** 場地管理頁的「位置」：座標與要不要確認（伺服器的 needs_review） */
 export function venueLocationNote(v: { districtName: string; needsReview: boolean }): LocationNote | null {
-  return v.needsReview ? { text: outsideNote(v.districtName), tone: 'warning' } : null;
+  return v.needsReview ? { text: locationOutsideNote(v.districtName), tone: 'warning' } : null;
 }

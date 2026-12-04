@@ -2,6 +2,7 @@
  * 「改位置」成功：顯示伺服器實際存下來的結果（locationDone，src/lib/adminVenueLocation.ts）。
  * - 原本的座標可以選取複製：稽核紀錄對位置只存雜湊，記不到原本在哪裡；改錯了照著用「貼上座標」改回去。
  * - 位置在行政區界外（needsReview）：說明之外直接給「位置沒錯」，不必再回管理頁找；按了之後換成確認好的說明。
+ * - 「改行政區」：新位置判定的區不對（位置沒錯、場地屬於隔壁的區）時，不必回管理頁找。
  * - 回場地管理頁，或直接看公開的場地頁（確認攤販看到的地圖與導航）。
  */
 import { StyleSheet, View } from 'react-native';
@@ -9,7 +10,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleCheck, ExternalLink } from '@/components/common/icons';
+import { CircleCheck, ExternalLink, LandPlot } from '@/components/common/icons';
 import { CODE_TEXT, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { LocationDone } from '@/lib/adminVenueLocation';
@@ -19,11 +20,12 @@ import { LocationAcceptBlock, type LocationAcceptControl } from './VenueLocation
 interface Props {
   done: LocationDone;
   accept: LocationAcceptControl;
+  onEditDistrict: () => void;
   onBackToVenue: () => void;
   onOpenPublic: () => void;
 }
 
-export function LocationDoneCard({ done, accept, onBackToVenue, onOpenPublic }: Props) {
+export function LocationDoneCard({ done, accept, onEditDistrict, onBackToVenue, onOpenPublic }: Props) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.box}>
@@ -35,7 +37,8 @@ export function LocationDoneCard({ done, accept, onBackToVenue, onOpenPublic }: 
               已儲存新位置
             </AppText>
           </View>
-          <AppText variant="bodyStrong" selectable>
+          {/* 含場地代碼：CODE_TEXT 關掉上下文替代字，代碼裡數字中間的 x 不會畫成乘號 */}
+          <AppText variant="bodyStrong" selectable style={CODE_TEXT}>
             {done.venueLine}
           </AppText>
           <AppText variant="body" style={CODE_TEXT}>
@@ -63,6 +66,13 @@ export function LocationDoneCard({ done, accept, onBackToVenue, onOpenPublic }: 
         </View>
       </Card>
       <Button label="回到場地" onPress={onBackToVenue} />
+      <Button
+        label="改行政區"
+        icon={LandPlot}
+        variant="outline"
+        accessibilityHint="位置沒錯、但場地屬於隔壁的區時，指定場地歸哪一區"
+        onPress={onEditDistrict}
+      />
       <Button label="看公開的場地頁" icon={ExternalLink} variant="outline" onPress={onOpenPublic} />
     </View>
   );

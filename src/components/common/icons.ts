@@ -23,8 +23,11 @@ export { default as ChevronDown } from 'lucide-react-native/icons/chevron-down';
 export { default as ChevronRight } from 'lucide-react-native/icons/chevron-right';
 // 展開／收起的列（「我的 → 清除快取」的確認區）
 export { default as ChevronUp } from 'lucide-react-native/icons/chevron-up';
+// 單選清單（「改行政區」選哪一區）：選了 CircleDot、沒選 Circle（形狀不同，不只靠顏色區分，DESIGN §5）
+export { default as Circle } from 'lucide-react-native/icons/circle';
 export { default as CircleAlert } from 'lucide-react-native/icons/circle-exclamation-point';
 export { default as CircleCheck } from 'lucide-react-native/icons/circle-check';
+export { default as CircleDot } from 'lucide-react-native/icons/circle-dot';
 export { default as CircleHelp } from 'lucide-react-native/icons/circle-question-mark';
 // 暫停營業（場地頁橫幅、徽章、收藏清單）
 export { default as CirclePause } from 'lucide-react-native/icons/circle-pause';
@@ -51,6 +54,8 @@ export { default as Inbox } from 'lucide-react-native/icons/inbox';
 export { default as Info } from 'lucide-react-native/icons/info';
 export { default as KeyRound } from 'lucide-react-native/icons/key-round';
 export { default as Landmark } from 'lucide-react-native/icons/landmark';
+// 改行政區（場地管理頁「位置」、改位置與改行政區的成功畫面）：有邊界的一塊地
+export { default as LandPlot } from 'lucide-react-native/icons/land-plot';
 export { default as List } from 'lucide-react-native/icons/list';
 export { default as ListChecks } from 'lucide-react-native/icons/list-checks';
 export { default as ListFilter } from 'lucide-react-native/icons/list-filter';

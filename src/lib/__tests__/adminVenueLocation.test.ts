@@ -384,7 +384,7 @@ describe('locationDistrictNote（存好之後的行政區）', () => {
     expect(n.tone).toBe('warning');
     expect(n.text).toContain('系統先歸到最近的梧棲區');
     expect(n.text).toContain('「位置沒錯」');
-    expect(n.text).toContain('區不對請找 Claude');
+    expect(n.text).toContain('位置沒錯、區不對就按「改行政區」');
   });
 
   it('區界外、已經確認沒錯', () => {
@@ -396,7 +396,7 @@ describe('locationDistrictNote（存好之後的行政區）', () => {
 
   it('人工指定：不會跟著位置改（就算伺服器還標著要確認也照實說人工指定）', () => {
     expect(locationDistrictNote({ ...base, districtName: '東區', districtSource: 'manual', previousDistrictCode: '66000020' })).toEqual({
-      text: '行政區：東區（人工指定的，不會跟著位置改；要改請找 Claude）',
+      text: '行政區：東區（人工指定的，不會跟著位置改；要改請按「改行政區」）',
       tone: 'info',
     });
     expect(locationDistrictNote({ ...base, districtSource: 'manual', needsReview: true }).tone).toBe('info');

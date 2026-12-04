@@ -232,7 +232,7 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
       key: 'needs_review',
       tone: 'warning',
       // 清單的「位置要確認」篩選與這個數字是同一群場地（migration 20261204000010），按鈕打開就只剩這些
-      text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：按「${label}」一個一個打開，在「位置」按「位置沒錯」或「改位置」。`,
+      text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：按「${label}」一個一個打開，在「位置」按「位置沒錯」、「改位置」或「改行政區」。`,
       link: { label, filters: { needs: 'location' } },
     });
   }

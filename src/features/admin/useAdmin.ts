@@ -1,13 +1,15 @@
 /**
  * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增與修改營業時段、
  * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、別名與簡介、發佈／改回草稿、
- * 下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）、刪除建錯的營業時段／攤位費方案／招商、改位置（含「位置沒錯」）。
+ * 下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）、刪除建錯的營業時段／攤位費方案／招商、改位置（含「位置沒錯」）、
+ * 改行政區。
  * 只給 iOS／Android 的管理畫面使用。
  *
  * - queryKey 放在 'staff' 底下：不在持久化白名單（不寫進手機，草稿也不會留在手機上），登出時連同登入狀態
  *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
  * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
- * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料、別名與簡介、位置）、更新招商、「仍正確」、發佈／改回草稿、
+ * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料、別名與簡介、位置、行政區）、更新招商、「仍正確」、
+ *   發佈／改回草稿、
  *   下架與刪除建錯的資料：不重試（不是冪等操作）；
  *   成功後重新整理管理模式的資料（首頁統計、清單、
  *   待更新清單、管理頁）
@@ -32,6 +34,7 @@ import type { DeleteVenueRequest, SetOperatingStatusRequest } from '@/lib/adminT
 import type { CreateVenueRequest } from '@/lib/adminVenue';
 import type { UpdateVenueAboutRequest } from '@/lib/adminVenueAbout';
 import type { FixVenueTypoRequest, SetVenueStatusRequest, UpdateVenueRequest } from '@/lib/adminVenueEdit';
+import type { SetVenueDistrictRequest } from '@/lib/adminVenueDistrict';
 import type { AcceptVenueLocationRequest, UpdateVenueLocationRequest } from '@/lib/adminVenueLocation';
 import {
   mergeVenueListPages,
@@ -58,11 +61,13 @@ import {
   deleteVenue,
   fetchDashboardStats,
   fixVenueTypo,
+  getVenueDistrictOptions,
   listStaleFacts,
   listVenues,
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
+  setVenueDistrict,
   setVenueOperatingStatus,
   setVenueStatus,
   updateVenue,
@@ -103,6 +108,10 @@ export function staleFactsQueryKey(factType: StaleFilter, countyCode: string = T
 
 export function adminVenueQueryKey(id: string) {
   return [...ADMIN_QUERY_KEY, 'venue', id] as const;
+}
+
+export function venueDistrictQueryKey(id: string) {
+  return [...ADMIN_QUERY_KEY, 'venue-district', id] as const;
 }
 
 /** 新增成功後：管理模式的資料全部重讀，公開資料（非 staff）標成過期 */
@@ -395,6 +404,33 @@ export function useAcceptVenueLocation() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: AcceptVenueLocationRequest) => acceptVenueLocation(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 「改行政區」的選項：目前的區、場地位置附近可以指定的區、改回依位置自動判定會是哪一區。
+ * 放在 ADMIN_QUERY_KEY 底下：任何管理寫入（含改位置、改行政區）之後都會重讀，版本號與候選區跟著最新的位置。
+ */
+export function useVenueDistrictOptions(id: string | undefined, enabled: boolean) {
+  return useQuery({
+    queryKey: venueDistrictQueryKey(id ?? ''),
+    queryFn: ({ signal }) => getVenueDistrictOptions(id ?? '', signal),
+    enabled: enabled && Boolean(id) && isSupabaseConfigured,
+    staleTime: 30_000,
+  });
+}
+
+/**
+ * 改行政區（人工指定，或改回依位置自動判定）。不自動重試（斷線時可能其實已經改好，重送會被版本號擋下，
+ * adminErrorInfo 'set_district' 會說明）。不管成功失敗都重新整理（同改位置）：攤販在新的區才找得到這個場地，
+ * 公開資料（區域頁、地圖、場地頁、搜尋）也一起標成過期。
+ */
+export function useSetVenueDistrict() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: SetVenueDistrictRequest) => setVenueDistrict(req),
     retry: false,
     onSettled: () => invalidateAfterWrite(queryClient),
   });

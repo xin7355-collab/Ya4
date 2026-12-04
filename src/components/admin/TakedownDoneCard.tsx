@@ -10,7 +10,7 @@ import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
 import { CircleCheck, ExternalLink, List } from '@/components/common/icons';
-import { Spacing } from '@/constants/theme';
+import { CODE_TEXT, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { TakedownDone } from '@/lib/adminTakedown';
 
@@ -33,8 +33,12 @@ export function TakedownDoneCard({ done, onBackToVenue, onBackToList, onOpenPubl
               {done.title}
             </AppText>
           </View>
+          {/* 含場地代碼：CODE_TEXT 關掉上下文替代字，代碼裡數字中間的 x 不會畫成乘號 */}
+          <AppText variant="bodyStrong" selectable style={CODE_TEXT}>
+            {done.venueLine}
+          </AppText>
           {done.lines.map((line, i) => (
-            <AppText key={`${i}-${line}`} variant={i === 0 ? 'bodyStrong' : 'body'} selectable={i === 0}>
+            <AppText key={`${i}-${line}`} variant="body">
               {line}
             </AppText>
           ))}

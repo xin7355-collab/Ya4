@@ -7,7 +7,8 @@
  * 別名與簡介（admin_update_venue_about）、
  * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
  * 刪除建錯的場地（admin_delete_venue）、刪除建錯的營業時段／攤位費方案／招商（admin_delete_fact）、
- * 休市（新增 admin_add_closure、取消 admin_delete_closure）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
+ * 休市（新增 admin_add_closure、取消 admin_delete_closure）、改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
+ * 改行政區（讀 admin_venue_district_options、寫 admin_set_venue_district）、
  * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
  * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）、
  * CSV 匯出（admin_export_venues／admin_export_sessions／admin_export_fee_plans，一次讀一頁）。
@@ -19,7 +20,7 @@
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
  * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、別名與簡介、
  *   發佈／改回草稿、
- *   下架（含刪除）、刪除建錯的時段／方案／招商、新增與取消休市、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
+ *   下架（含刪除）、刪除建錯的時段／方案／招商、新增與取消休市、改位置（含「位置沒錯」）、改行政區與 CSV 匯入的每一步不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）。
  *   CSV 匯出只讀資料，每一頁的重試由 src/lib/adminExport.ts 的 runExport 負責（這裡不重試，免得重試疊重試）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
@@ -76,6 +77,13 @@ import {
   type SetOperatingStatusRequest,
 } from '@/lib/adminTakedown';
 import { parseCreatedVenue, type CreateVenueRequest, type CreatedVenue } from '@/lib/adminVenue';
+import {
+  parseVenueDistrictOptions,
+  parseVenueDistrictResult,
+  type SetVenueDistrictRequest,
+  type VenueDistrictOptions,
+  type VenueDistrictResult,
+} from '@/lib/adminVenueDistrict';
 import {
   parseUpdatedVenueAbout,
   type UpdateVenueAboutRequest,
@@ -551,6 +559,38 @@ export async function acceptVenueLocation(req: AcceptVenueLocationRequest): Prom
     return unwrapRpc('確認位置', res);
   });
   return parseAcceptedLocation(data);
+}
+
+/**
+ * 「改行政區」畫面的資料（只讀）：場地目前的區、位置 2 公里內可以指定的區、依位置自動判定會是哪一區。
+ * 草稿也讀得到；場地已刪除或合併 → PT404。
+ */
+export async function getVenueDistrictOptions(venueId: string, signal?: AbortSignal): Promise<VenueDistrictOptions> {
+  const c = client();
+  const data = await requestQueue.run(async (s) => {
+    const q = c.rpc('admin_venue_district_options', { p_venue_id: venueId });
+    const res = (await (s ? q.abortSignal(s) : q)) as RpcResponse;
+    return unwrapRpc('讀取行政區', res, s);
+  }, signal);
+  return parseVenueDistrictOptions(data);
+}
+
+/**
+ * 改行政區：districtCode 是 8 碼代碼＝人工指定（清掉「位置要確認」）；null＝改回依位置自動判定。
+ * 帶打開畫面時的版本號（被改過、連按兩次 → PT409）。p_district_code 一定送（改回自動送 null），
+ * 參數組合固定，PostgREST 才找得到函式。能不能選那一區由伺服器重算（2 公里內），不信任畫面上的清單。
+ */
+export async function setVenueDistrict(req: SetVenueDistrictRequest): Promise<VenueDistrictResult> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_set_venue_district', {
+      p_venue_id: req.venueId,
+      p_version: req.version,
+      p_district_code: req.districtCode,
+    })) as RpcResponse;
+    return unwrapRpc('改行政區', res);
+  });
+  return parseVenueDistrictResult(data);
 }
 
 /** 「仍正確」多筆：一筆一筆送，每筆結果都回傳（規則見 src/lib/confirmFacts.ts 的 runConfirmBatch） */

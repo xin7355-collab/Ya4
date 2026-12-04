@@ -1,5 +1,6 @@
 /**
- * 場地管理頁的「位置」：座標與行政區、位置在行政區界外時的說明與「位置沒錯」、「改位置」入口。
+ * 場地管理頁的「位置」：座標與行政區、位置在行政區界外時的說明與「位置沒錯」、「改位置」與「改行政區」入口
+ * （位置沒錯、區不對時用「改行政區」：人工指定，或改回依位置自動判定）。
  * 「位置沒錯」只清掉「位置要確認」（位置與行政區都不動），不跳確認對話框；按過之後按鈕收起來，換成確認好的說明
  * （重新整理之前，畫面上的資料還是按之前的，不讓人再按一次、被版本號擋下）。
  * LocationAcceptBlock 也給「改位置」的成功畫面用（存好之後還在區界外，不必回管理頁找按鈕）。
@@ -10,7 +11,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleCheck, MapPinned } from '@/components/common/icons';
+import { CircleCheck, LandPlot, MapPinned } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -69,9 +70,11 @@ interface Props {
   accept: LocationAcceptControl;
   /** 「改位置」畫面 */
   onEditLocation: () => void;
+  /** 「改行政區」畫面 */
+  onEditDistrict: () => void;
 }
 
-export function VenueLocationCard({ venue, accept, onEditLocation }: Props) {
+export function VenueLocationCard({ venue, accept, onEditLocation, onEditDistrict }: Props) {
   // 按過「位置沒錯」、重新整理之前：說明換成確認好的那一句（見檔頭）
   const note = accept.notice ? null : venueLocationNote(venue);
   return (
@@ -90,6 +93,13 @@ export function VenueLocationCard({ venue, accept, onEditLocation }: Props) {
           variant="outline"
           accessibilityHint="在地圖上把場地的標記移到新的位置"
           onPress={onEditLocation}
+        />
+        <Button
+          label="改行政區"
+          icon={LandPlot}
+          variant="outline"
+          accessibilityHint="位置沒錯、但場地屬於隔壁的區時，指定場地歸哪一區"
+          onPress={onEditDistrict}
         />
       </View>
     </Card>
