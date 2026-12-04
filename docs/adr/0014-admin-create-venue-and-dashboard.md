@@ -42,6 +42,8 @@
 
 ## 驗收
 
+> 本 ADR 與各補充裡的「iPhone 實機」項目，照順序一次走完的版本（含測試場地的建立與最後刪除、要隔天做的「只改錯字」）見 [IPHONE_ACCEPTANCE.md](../IPHONE_ACCEPTANCE.md) C 段（2026-12-04）。
+
 - [x] SQL 測試 `88_admin_dashboard_create_venue.sql`：權限（anon、一般使用者、審核員、沒過 aal2 的管理員都被拒）；約 40 種參數錯誤都不寫入任何資料；同區同名回 `PT409` 而且不留下來源；門檻統計逐項增減（含 30／31 天邊界、過期方案、軟刪除、示意資料、縣市篩選）
 - [x] Jest：座標貼上解析、表單檢查、門檻文字、錯誤訊息對照
 - [x] Playwright：網頁版打開 `/new-venue` 會導回首頁；網頁打包不含 react-native-maps

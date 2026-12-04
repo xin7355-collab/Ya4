@@ -148,7 +148,7 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 - `runtimeVersion` 用 `appVersion` 規則（`app.json`）。改了 `version`、SDK 或原生設定時，舊的 Expo Go 版本收不到新更新，要重新打開新連結。
 - 只推 iOS；正式資料版推 `preview` 分支、示意資料版推 `preview-demo`；`--environment preview`（SDK 55 起必填）；`eas-cli` 版本固定在 workflow 裡，升級時先手動跑一次。
 - 網頁預覽仍是示意資料；正式資料只在 Expo Go 版本（登入同一個 Expo 帳號的人才打得開）。
-- **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」→ Run；跑完點進去看摘要，用 Safari 打開裡面的 Expo Go 連結。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，平常用的正式版連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」。
+- **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」→ Run；跑完點進去看摘要，用 Safari 打開裡面的 Expo Go 連結。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，平常用的正式版連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」；要驗哪些、照什麼順序見 [IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md)。
 - **2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號後，用 Safari 打開 `exp://u.expo.dev/update/<更新 ID>` 即可。連結指向那一次推送；看新版本要用新連結（Expo Go「最近打開」重開的是舊版）。以後打不開時的退路：TestFlight（§2.3，要 Apple 年費），或另寫 ADR 評估網頁管理介面。
 
 ---

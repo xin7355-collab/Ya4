@@ -87,6 +87,8 @@ python3 -I .claude/skills/apple-hig-expert/scripts/hig_checker.py batch audit-ma
 
 ## 需實機驗收（iPhone，Expo Go）
 
+下表已併入照順序一次走完的 [IPHONE_ACCEPTANCE.md](../IPHONE_ACCEPTANCE.md)（2026-12-04）；在那裡打勾後回來更新這裡。
+
 | 項目 | 怎麼驗 | 為什麼腳本驗不到 |
 |---|---|---|
 | VoiceOver 主流程 | 開 VoiceOver，首頁 → 地圖（應唸摘要與提示，點兩下**不應**跳到任何縣市）→ 縣市 chip → 區域 → 場地 → 收藏 → 收藏分頁 | 網頁只能驗 aria 屬性，`onAccessibilityTap` 只在 iOS 生效 |

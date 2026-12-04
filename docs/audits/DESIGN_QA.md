@@ -187,6 +187,8 @@ design-qa state matrix: COMPLETE  (17 surfaces, 100% of required states covered;
 
 ### A.3 HIG 快速檢查（底部卡）與要實機驗收的項目
 
+> 下面三個「實機」項目已併入 [IPHONE_ACCEPTANCE.md](../IPHONE_ACCEPTANCE.md) A3、A13-6（2026-12-04）。
+
 - 抓取條／關閉：有抓取條（可拖曳）＋ 44pt 關閉鈕＋網頁 Esc。🟢 e2e 驗證
 - 安全區：首頁卡片在分頁列上方；縣市頁（沒有分頁列）卡片底部加 `useSafeAreaInsets().bottom`。🟡 需 iPhone 實機看 Home 指示條
 - VoiceOver 焦點：開卡與換內容時焦點移到卡片標題（原生 `AccessibilityInfo.sendAccessibilityEvent(…, 'focus')`；網頁 `focus()`，e2e 驗證 `toBeFocused`），關閉後焦點回到標記（網頁 e2e 驗證）。🟡 原生版需實機確認
