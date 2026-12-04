@@ -8,6 +8,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Check } from '@/components/common/icons';
 import { revealOnFocus } from '@/components/common/revealOnFocus';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
@@ -78,7 +79,7 @@ export function MultiChoiceChips<T extends number | string>({
                 { backgroundColor: bg, borderColor: checked ? bg : colors.border, opacity: pressed ? 0.75 : 1 },
               ]}>
               {checked ? <Check size={14} color={fg} /> : null}
-              <AppText variant="captionStrong" color={fg} numberOfLines={1} maxFontSizeMultiplier={1.5}>
+              <AppText variant="captionStrong" color={fg} numberOfLines={1} maxFontSizeMultiplier={FontScaleCap.chip}>
                 {o.label}
               </AppText>
             </Pressable>

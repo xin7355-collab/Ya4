@@ -44,7 +44,8 @@ export function SessionTypeTiles({ counts, countsKnown = true, selected, onSelec
             ]}>
             <View style={[styles.bar, { backgroundColor: isSel ? '#FFFFFF' : accent }]} />
             <Icon size={22} color={isSel ? '#FFFFFF' : accent} />
-            <AppText variant="bodyStrong" color={isSel ? '#FFFFFF' : 'text'} numberOfLines={1}>
+            {/* 不截斷：最大字級下「黃昏市場」在半寬的磚裡換行，不變成「黃昏…」 */}
+            <AppText variant="bodyStrong" color={isSel ? '#FFFFFF' : 'text'}>
               {meta.label}
             </AppText>
             <AppText variant="caption" color={isSel ? '#FFFFFF' : 'textSecondary'} tabular>

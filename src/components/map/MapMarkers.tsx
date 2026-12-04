@@ -18,6 +18,7 @@ import Animated, {
 
 import { AppText } from '@/components/common/AppText';
 import type { LucideIcon } from '@/components/common/icons';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Motion } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
@@ -185,7 +186,7 @@ export function ClusterMarker({ x, y, count, accessibilityLabel, accessibilityHi
                 borderColor: colors.mapStroke,
               },
             ]}>
-            <AppText variant="captionStrong" color={colors.onSecondary} tabular maxFontSizeMultiplier={1.2}>
+            <AppText variant="captionStrong" color={colors.onSecondary} tabular maxFontSizeMultiplier={FontScaleCap.mapMarker}>
               {count}
             </AppText>
           </View>
@@ -237,7 +238,7 @@ export function CountyMarker({ tipX, tipY, badge, background, foreground, access
                 },
               ]}>
               {badge != null ? (
-                <AppText variant="captionStrong" color={foreground} tabular maxFontSizeMultiplier={1.2}>
+                <AppText variant="captionStrong" color={foreground} tabular maxFontSizeMultiplier={FontScaleCap.mapMarker}>
                   {badge}
                 </AppText>
               ) : (

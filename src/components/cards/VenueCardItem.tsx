@@ -101,7 +101,8 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
       ]}>
       <View style={styles.header}>
         <View style={styles.titleBox}>
-          <AppText variant="heading" numberOfLines={2}>
+          {/* 場地名不截斷（DESIGN §8）：字放大時換行，卡片跟著長高 */}
+          <AppText variant="heading">
             {venue.name}
           </AppText>
           <AppText variant="caption" color="textSecondary" tabular>

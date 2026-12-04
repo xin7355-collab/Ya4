@@ -5,6 +5,7 @@ import { List, MapIcon } from '@/components/common/icons';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { FindViewMode } from '@/store/find';
@@ -40,7 +41,7 @@ export function ViewToggle({ mode, onChange }: { mode: FindViewMode; onChange: (
             hitSlop={HIT_SLOP}
             style={[styles.item, on && { backgroundColor: colors.secondary }]}>
             <Icon size={16} color={on ? colors.onSecondary : colors.text} />
-            <AppText variant="captionStrong" color={on ? colors.onSecondary : colors.text} maxFontSizeMultiplier={1.5}>
+            <AppText variant="captionStrong" color={on ? colors.onSecondary : colors.text} maxFontSizeMultiplier={FontScaleCap.chip}>
               {o.label}
             </AppText>
           </Pressable>

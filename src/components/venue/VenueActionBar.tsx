@@ -17,6 +17,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AppText } from '@/components/common/AppText';
 import { ExternalLink, Globe, Navigation, Phone, Users, type LucideIcon } from '@/components/common/icons';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { OutboundTarget } from '@/lib/analyticsEvents';
@@ -30,7 +31,7 @@ import {
 import { trackOutboundClick } from '@/services/analytics';
 import type { VenueDetail } from '@/types/domain';
 
-import { ACTION_BAR_LABEL_MAX_SCALE, actionBarStyles } from './actionBarStyles';
+import { actionBarStyles } from './actionBarStyles';
 import { FavoriteButton, FavoriteNotices } from './FavoriteButton';
 
 /** 分機提示留多久（毫秒）：撥號確認與接通前看得到就夠了；不能撥號的說明不會自己消失（要抄號碼） */
@@ -76,7 +77,7 @@ function BarButton({
         { backgroundColor: pressed ? colors.surfaceMuted : 'transparent' },
       ]}>
       <Icon size={22} color={colors.text} />
-      <AppText variant="captionStrong" maxFontSizeMultiplier={ACTION_BAR_LABEL_MAX_SCALE}>
+      <AppText variant="captionStrong" maxFontSizeMultiplier={FontScaleCap.actionBar}>
         {label}
       </AppText>
     </Pressable>

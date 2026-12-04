@@ -83,7 +83,8 @@ export function NearbyCard({
             ]}>
             <MapPin size={20} color={colors.textSecondary} />
             <View style={styles.flex}>
-              <AppText variant="bodyStrong" numberOfLines={2}>
+              {/* 場地名不截斷（DESIGN §8） */}
+              <AppText variant="bodyStrong">
                 {v.name}
               </AppText>
               <AppText variant="caption" color="textSecondary" tabular>

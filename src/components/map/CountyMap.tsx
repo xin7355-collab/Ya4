@@ -21,6 +21,7 @@ import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import { AppText } from '@/components/common/AppText';
 import { RotateCcw } from '@/components/common/icons';
 import { SESSION_TYPES, type DistrictTileType } from '@/constants/kinds';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Radius, Spacing, shadowFor } from '@/constants/theme';
 import { getCounty, getCountyMap } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -358,7 +359,7 @@ export function CountyMap({
               { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
             ]}>
             <RotateCcw size={16} color={colors.text} />
-            <AppText variant="captionStrong" maxFontSizeMultiplier={1.5}>
+            <AppText variant="captionStrong" maxFontSizeMultiplier={FontScaleCap.mapControl}>
               看全縣市
             </AppText>
           </Pressable>

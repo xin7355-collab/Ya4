@@ -18,7 +18,6 @@ export function DataModeCard() {
       <ListRow
         icon={Database}
         title={dataMode === 'mock' ? '示意資料' : '正式資料'}
-        subtitleLines={0}
         subtitle={
           dataMode === 'mock'
             ? '尚未設定雲端資料庫，顯示內建的【示意】資料（虛構，僅供介面展示）。'

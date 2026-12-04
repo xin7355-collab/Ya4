@@ -44,7 +44,8 @@ export function Badge({
           : { backgroundColor: base, borderColor: base, borderWidth: 1.5 },
       ]}>
       {Icon ? <Icon size={14} color={fg} /> : null}
-      <AppText variant="captionStrong" color={fg} style={styles.text} numberOfLines={1}>
+      {/* 不截斷：字放大到一行放不下時換行（DESIGN §3.1：可信度不得被截斷） */}
+      <AppText variant="captionStrong" color={fg} style={styles.text}>
         {label}
       </AppText>
     </View>
@@ -73,6 +74,8 @@ const styles = StyleSheet.create({
     paddingVertical: 1,
     borderRadius: Radius.pill,
     alignSelf: 'flex-start',
+    // 徽章不比所在的欄寬；字太長時在徽章裡換行，不撐出畫面
+    maxWidth: '100%',
   },
-  text: { lineHeight: 18 },
+  text: { lineHeight: 18, flexShrink: 1 },
 });

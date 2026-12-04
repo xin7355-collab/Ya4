@@ -205,10 +205,22 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 | `captionStrong` | 13／19 | 600 | 徽章、chip 文字 |
 
 規則：
-- 最小 13pt。例外只有兩個：底部分頁標籤（用系統預設）、地圖出處標示（可 11pt）。
+- 最小 13pt。例外只有兩個：底部分頁標籤（12pt，`TabLabel`）、地圖出處標示（可 11pt）。
 - 不用 `fontWeight` < 400。
 - 金額、日期、距離、件數一律 `fontVariant: ['tabular-nums']`。
-- **動態字級**：不關 `allowFontScaling`；文字容器不寫死高度；最大字級下卡片改為上下排列、可換行，但**金額與可信度不得被截斷**。只有分頁標籤、chip 與場地頁底部行動列（§5.12）可設 `maxFontSizeMultiplier`（≥ 1.5）。
+- **動態字級**：不關 `allowFontScaling`（預設就會放大，程式裡不寫這個屬性），也不用 `adjustsFontSizeToFit`、`minimumFontScale` 把字縮回去；文字容器不寫死高度；字放大時換行、卡片跟著長高，最大字級下卡片改為上下排列。**金額、可信度、場地名在任何字級都不得被截斷**（§8）。
+- **字級上限的例外**（`maxFontSizeMultiplier`；值寫在 `src/constants/fontScale.ts` 的 `FontScaleCap`，程式只能用這張表的值，其他地方一律不設上限；2026-12-04 整理）：
+
+  | 位置 | 程式 | 上限 | 為什麼可以設 |
+  |---|---|---|---|
+  | 底部分頁標籤（`TabLabel`） | `FontScaleCap.tabLabel` | 1.5 | 分頁列高度有限：分頁列依倍率加高（`src/lib/tabBarLayout.ts`，1.5 倍時 64pt）；開輔助字級時長按分頁，iOS 在畫面中間顯示放大的標題（大型內容檢視器） |
+  | chip（`Chip`、`FilterChip`、管理員的 `MultiChoiceChips`）與「清單／地圖」切換（`ViewToggle`） | `FontScaleCap.chip` | 1.5 | 一列好幾個並排；同樣的選項在篩選面板裡是完整放大的清單 |
+  | 場地頁底部行動列（§5.12；`VenueActionBar`、`FavoriteButton`） | `FontScaleCap.actionBar` | 1.5 | 四格並排；同樣的按鈕在頁面內容裡都有 |
+  | 疊在地圖上的按鈕（縣市圖的「看全縣市」，`CountyMap`） | `FontScaleCap.mapControl` | 1.5 | 放太大會蓋住地圖 |
+  | 地圖標記裡的數字（`MapMarkers`） | `FontScaleCap.mapMarker` | 1.2 | 固定大小的圓點與泡泡，字放大會超出圓；件數在清單與分類磚上可以完整放大 |
+
+- **行數限制的例外**（`numberOfLines`；其他地方一律不設，字放大時換行）：chip（`Chip`、`FilterChip`）與分頁標籤（`TabLabel`）一行——都有放大上限，chip 在可左右捲動的列裡；地圖資訊卡（`MapBottomCard`）的標題最多兩行——卡片有高度上限、標題不在捲動區裡，完整名稱在 VoiceOver 念的名稱與場地頁；管理畫面（`src/components/admin`）的清單列最多兩行——員工工具，點進去看完整內容。
+- 自動檢查：Jest `src/components/common/__tests__/fontScaling.test.ts`（不在上面兩項例外裡的上限、行數限制、關掉縮放的寫法都會失敗，也檢查這張表與 `FontScaleCap` 一致）；網頁版 e2e `e2e/large-text.spec.ts`（把字放大到 iPhone 最大的一般字級 1.353 倍與最大的輔助字級 3.571 倍，檢查截斷與左右溢出）。iPhone 實機仍要照 §8 自己測。
 - 字型：iOS 系統字（PingFang TC）；web 的字型堆疊見 theme.ts `FontFamily`。
 
 ### 3.2 間距（theme.ts `Spacing`，4pt 網格）
@@ -375,7 +387,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 ### 5.4 場地卡片
 
 內容順序（上到下）：
-1. 場地名（`heading`，最多 2 行）＋「示意」徽章（若 `is_demo`）＋右上收藏鈕（44pt）。
+1. 場地名（`heading`，不截斷：字放大時換行，卡片跟著長高；§3.1）＋「示意」徽章（若 `is_demo`）＋右上收藏鈕（44pt）。
 2. 「臺中市・北區・2.3 公里」（`caption`、`text.secondary`）。
 3. 場次 chip（圖示＋文字，最多 3 個，其餘顯示「+2」）＋營業時間（例「週二、五 17:00–翌日 01:00」）。
 4. 攤位費摘要（`bodyStrong`、`text.accent`、tabular-nums；文字由 `src/lib/fee.ts` `cardFeeDisplay` 產生）：
@@ -434,7 +446,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 ### 5.8 示意資料徽章
 
 - 實心 `pill`，`demo` token，文字「示意」（`captionStrong`）。
-- 出現在：卡片名稱旁、詳情頁標題旁、地圖底部卡片。示意資料名稱已有「【示意】」前綴（seed 03），**徽章仍要顯示**（名稱可能被截斷）。
+- 出現在：卡片名稱旁、詳情頁標題旁、地圖底部卡片。示意資料名稱已有「【示意】」前綴（seed 03），**徽章仍要顯示**（地圖資訊卡的名稱最多兩行，可能被截斷；§3.1）。
 - 畫面中有任何示意資料時，清單頂端顯示一次 `DEMO_NOTICE`（`src/constants/attribution.ts`）。
 - **示意資料模式橫幅**（2026-12-04，APP_SPEC §3.4；`src/components/common/DemoModeBanner.tsx`）：沒有設定 Supabase 時（網頁預覽、本機開發），每一頁最上方常駐一條「目前顯示示意資料，並非真實場地資訊」。
   - 全寬、`demo` token 底色與字色、`captionStrong`、上下 4pt；320 寬一行放得下（文字不要加長）。不是 live region（每頁都在、內容不變）。
@@ -607,7 +619,7 @@ P1 **只做以下 5 種**，全部用 Reanimated 4、在 UI thread 執行。
 - [ ] 小縣市（連江、金門、嘉義市、新竹市）在 iPhone SE 寬度一次點中。
 
 **讀屏（VoiceOver）**
-- [ ] 純圖示按鈕有中文 `accessibilityLabel`；有 `accessibilityRole`（button、link、header…）。
+- [ ] 純圖示按鈕有中文 `accessibilityLabel`；有 `accessibilityRole`（button、link、header…）。網頁版由 e2e `a11y-names.spec.ts` 自動檢查：11 個主要頁面（`e2e/support/routes.ts`）加上可信度與合法性說明、找攤位的星期選項、首頁地圖資訊卡、搜尋結果、清除快取的確認列，畫面上每個按鈕、連結、分頁、選項、開關、輸入框都有名稱；新畫面要把路徑加進去。VoiceOver 實際念法仍要在 iPhone 聽一次。
 - [ ] chip、分頁、收藏有 `accessibilityState`（selected／checked）。
 - [ ] 卡片唸成一句完整摘要；金額唸「600 到 800 元」而非符號。
 - [ ] SVG 地圖若無法逐縣市穩定取得焦點，整張圖設 `accessibilityElementsHidden`／`importantForAccessibility="no-hide-descendants"`，並確保下方縣市 chip 完整可用。
@@ -616,7 +628,7 @@ P1 **只做以下 5 種**，全部用 Reanimated 4、在 UI thread 執行。
 
 **動態與字級**
 - [ ] 開啟「減少動態效果」時，§7 的縮放、彈跳、閃爍全部停用。
-- [ ] 最大字級下不截斷金額、可信度、場地名（可換行）；沒有寫死文字容器高度；沒有關閉 `allowFontScaling`。
+- [ ] 最大字級下不截斷金額、可信度、場地名（可換行）；沒有寫死文字容器高度；沒有關閉 `allowFontScaling`。網頁版由 e2e `large-text.spec.ts` 自動檢查（把字放大成最大一般字級 ×1.353 與 AX5 ×3.571，找被截成「…」的字與左右溢出），jest `fontScaling.test.ts` 擋字級屬性與行數限制（§3.1）；iPhone 仍要實際拉到最大看一次（網頁版拿不到系統字級，分頁列加高、長按分頁的大型內容檢視器只有 iPhone 看得到）。
 
 **在 iPhone 上自己測（不需要電腦）**
 - 字級：設定 → 輔助使用 → 顯示與文字大小 → 更大的文字（拉到最大）。

@@ -1,5 +1,5 @@
 /**
- * 清單列（觸控高度 ≥ 56pt）：標題、副標、右側數字或箭頭。
+ * 清單列（觸控高度 ≥ 56pt）：標題、副標、右側數字或箭頭。標題與副標不截斷（字放大時換行）。
  * 箭頭：換頁的列用向右；在下方展開內容的列（傳 expanded）用向下／向上，不會讓人以為會換到另一頁；
  * 會離開 App 開外部網頁的列（傳 external）用「外部連結」圖示，先讓人知道按了會跳到瀏覽器。
  */
@@ -28,8 +28,6 @@ interface ListRowProps {
   dimmed?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
-  /** 副標最多幾行（預設 2；說明型的靜態列傳 0 = 不截斷） */
-  subtitleLines?: number;
   /** 副標下方（例：收藏清單的「已歇業」徽章）；放在文字欄裡，窄螢幕時不跟標題搶寬度 */
   footer?: ReactNode;
   /** 暫時不能按（例：沒有收藏可以清除）：仍念成按鈕並說「已停用」，標題與圖示變灰、不顯示箭頭 */
@@ -50,7 +48,6 @@ export function ListRow({
   dimmed,
   accessibilityLabel,
   accessibilityHint,
-  subtitleLines = 2,
   footer,
   disabled,
   expanded,
@@ -74,12 +71,13 @@ export function ListRow({
         { borderBottomColor: colors.border, backgroundColor: pressed ? colors.surfaceMuted : 'transparent' },
       ]}>
       {Icon ? <Icon size={22} color={inactive ? colors.textSecondary : (iconColor ?? colors.text)} /> : null}
+      {/* 標題與副標都不限行數：字放大時換行、列跟著長高，不截成「…」（DESIGN §3.1） */}
       <View style={styles.texts}>
-        <AppText variant="bodyStrong" color={dimmed || inactive ? 'textSecondary' : 'text'} numberOfLines={2}>
+        <AppText variant="bodyStrong" color={dimmed || inactive ? 'textSecondary' : 'text'}>
           {title}
         </AppText>
         {subtitle ? (
-          <AppText variant="caption" color="textSecondary" numberOfLines={subtitleLines}>
+          <AppText variant="caption" color="textSecondary">
             {subtitle}
           </AppText>
         ) : null}

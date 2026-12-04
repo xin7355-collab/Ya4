@@ -68,7 +68,8 @@ function VenueRow({ venue, onPress }: { venue: FoundVenue; onPress: () => void }
         { borderColor: colors.border, backgroundColor: pressed ? colors.surfaceMuted : 'transparent' },
       ]}>
       <View style={styles.flex}>
-        <AppText variant="bodyStrong" numberOfLines={2}>
+        {/* 場地名不截斷（DESIGN §8） */}
+        <AppText variant="bodyStrong">
           {venue.name}
         </AppText>
         <AppText variant="caption" color="textSecondary">

@@ -83,7 +83,7 @@ python3 -I .claude/skills/apple-hig-expert/scripts/hig_checker.py batch audit-ma
 | `src/components/map/TaiwanMap.tsx`、`CountyMap.tsx` | 地圖成為一個 VoiceOver 圖片元素（摘要 label＋hint＋接住點兩下） |
 | `src/app/(tabs)/index.tsx` | 搜尋列、區域 chip、附近場地卡補 hint |
 | `src/components/common/Button.tsx`、`venue/ExternalMapLinks.tsx` | 大字級／窄螢幕不截字 |
-| `src/components/common/ListRow.tsx` | 新增 `accessibilityHint`、`subtitleLines` |
+| `src/components/common/ListRow.tsx` | 新增 `accessibilityHint`、`subtitleLines`（`subtitleLines` 於 2026-12-04 移除：標題與說明都不限行數，DESIGN §3.1） |
 
 ## 需實機驗收（iPhone，Expo Go）
 
@@ -91,7 +91,7 @@ python3 -I .claude/skills/apple-hig-expert/scripts/hig_checker.py batch audit-ma
 |---|---|---|
 | VoiceOver 主流程 | 開 VoiceOver，首頁 → 地圖（應唸摘要與提示，點兩下**不應**跳到任何縣市）→ 縣市 chip → 區域 → 場地 → 收藏 → 收藏分頁 | 網頁只能驗 aria 屬性，`onAccessibilityTap` 只在 iOS 生效 |
 | 返回鍵的 VoiceOver 名稱 | `headerBackButtonDisplayMode: 'minimal'` 時返回鍵唸「返回」還是上一頁標題 | 原生 UINavigationBar 行為 |
-| 分頁列在 AX1–AX5 字級 | 設定 → 輔助使用 → 顯示與文字大小 → 更大字體，看標籤是否被裁切；JS 分頁列沒有系統的「大型內容檢視器」 | 需要系統字級 |
+| 分頁列在 AX1–AX5 字級 | 設定 → 輔助使用 → 顯示與文字大小 → 更大的文字，打開「更大的輔助使用字級」拉到最大：標籤最多放大 1.5 倍、分頁列跟著加高（2026-12-04 起，DESIGN §3.1），標籤不被裁切、不壓到 Home 指示條；長按分頁應出現大型內容檢視器（React Navigation 的分頁按鈕有開 `accessibilityShowsLargeContentViewer`；這一格原本寫「沒有」，2026-12-04 查程式更正） | 需要系統字級 |
 | 36pt 篩選 chip 在大字級 | chip 文字上限 1.5 倍，確認不被裁切 | 同上 |
 | 收藏的觸覺回饋手感 | 加入／取消收藏各按一次 | 觸覺只能實機感受 |
 | 減少動態效果 | 開啟後點縣市、收藏、開篩選 sheet，應無放大／彈跳／滑入 | 系統設定 |

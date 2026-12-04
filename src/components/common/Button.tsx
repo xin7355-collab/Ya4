@@ -65,8 +65,9 @@ export function Button({
         style,
       ]}>
       {loading ? <ActivityIndicator color={fg} /> : Icon ? <Icon size={20} color={fg} /> : null}
-      {/* 窄螢幕（320pt）或大字級時折成兩行，不截成「Apple 地…」（design-qa TRUNCATED） */}
-      <AppText variant="bodyStrong" color={fg} numberOfLines={2} style={styles.label}>
+      {/* 窄螢幕（320pt）或大字級時換行，不截成「Apple 地…」（design-qa TRUNCATED）；
+          不限行數：輔助字級（約 3.6 倍）下兩行也放不下「Google 地圖」 */}
+      <AppText variant="bodyStrong" color={fg} style={styles.label}>
         {label}
       </AppText>
     </Pressable>

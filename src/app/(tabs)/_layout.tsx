@@ -11,16 +11,18 @@ import {
   User,
 } from '@/components/common/icons';
 
+import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { TabLabel } from '@/components/common/TabLabel';
 import { useAppTheme } from '@/hooks/useAppTheme';
-
-/** 分頁列內容高度（不含底部安全區）：中文標籤需要比預設 49pt 高一點才不會被裁切 */
-const TAB_BAR_CONTENT_HEIGHT = 56;
+import { tabBarContentHeight } from '@/lib/tabBarLayout';
 
 export default function TabsLayout() {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
+  // 系統字級倍率（iPhone「更大的文字」）：分頁標籤最多放大 1.5 倍，分頁列跟著加高（中文標籤比預設 49pt 需要更高）
+  const { fontScale } = useWindowDimensions();
   return (
     <Tabs
       screenOptions={{
@@ -30,11 +32,14 @@ export default function TabsLayout() {
         tabBarStyle: {
           backgroundColor: colors.card,
           borderTopColor: colors.border,
-          height: TAB_BAR_CONTENT_HEIGHT + insets.bottom,
+          height: tabBarContentHeight(fontScale) + insets.bottom,
         },
-        tabBarLabelStyle: { fontSize: 12, lineHeight: 16, fontWeight: '600' },
-        // 分頁標籤跟隨系統動態字級（不關 allowFontScaling，DESIGN §3.1）
-        tabBarAllowFontScaling: true,
+        // 分頁標籤跟著系統字級放大、上限 1.5 倍（DESIGN §3.1；React Navigation 的標籤不能設上限，理由見 TabLabel）
+        tabBarLabel: ({ color, children, position }) => (
+          <TabLabel color={color} position={position}>
+            {children}
+          </TabLabel>
+        ),
         sceneStyle: { backgroundColor: colors.background },
       }}>
       <Tabs.Screen

@@ -175,7 +175,6 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
               variant="caption"
               color="textSecondary"
               tabular
-              numberOfLines={2}
               accessibilityLiveRegion="polite">
               {statusText}
             </AppText>

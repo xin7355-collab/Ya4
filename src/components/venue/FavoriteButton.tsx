@@ -23,6 +23,7 @@ import Animated, {
 
 import { AppText } from '@/components/common/AppText';
 import { Bookmark, BookmarkCheck } from '@/components/common/icons';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Spacing } from '@/constants/theme';
 import {
   FAVORITE_BOUNCE,
@@ -35,7 +36,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { trackFavoriteAdded } from '@/services/analytics';
 import { useFavoritesStatus, useFavoritesStore, useIsFavorite, type FavoriteVenue } from '@/store/favorites';
 
-import { ACTION_BAR_LABEL_MAX_SCALE, actionBarStyles } from './actionBarStyles';
+import { actionBarStyles } from './actionBarStyles';
 import { FavoritesNoticeText } from './FavoritesNoticeText';
 
 export function FavoriteButton({
@@ -108,7 +109,7 @@ export function FavoriteButton({
       <Animated.View style={animatedStyle}>
         <Icon size={22} color={fg} />
       </Animated.View>
-      <AppText variant="captionStrong" color={fg} maxFontSizeMultiplier={ACTION_BAR_LABEL_MAX_SCALE}>
+      <AppText variant="captionStrong" color={fg} maxFontSizeMultiplier={FontScaleCap.actionBar}>
         {view.text}
       </AppText>
     </Pressable>

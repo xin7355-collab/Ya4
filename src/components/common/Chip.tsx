@@ -7,6 +7,7 @@
 import type { LucideIcon } from '@/components/common/icons';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
@@ -59,12 +60,12 @@ export function Chip({
         { backgroundColor: bg, borderColor: filled ? bg : colors.border, opacity: pressed ? 0.75 : 1 },
       ]}>
       {Icon ? <Icon size={16} color={fg} /> : null}
-      <AppText variant="captionStrong" color={fg} numberOfLines={1} maxFontSizeMultiplier={1.5} tabular>
+      <AppText variant="captionStrong" color={fg} numberOfLines={1} maxFontSizeMultiplier={FontScaleCap.chip} tabular>
         {label}
         {count != null ? ` ${count}` : ''}
       </AppText>
       {note ? (
-        <AppText variant="caption" color={filled ? fg : 'textSecondary'} numberOfLines={1} maxFontSizeMultiplier={1.5}>
+        <AppText variant="caption" color={filled ? fg : 'textSecondary'} numberOfLines={1} maxFontSizeMultiplier={FontScaleCap.chip}>
           {note}
         </AppText>
       ) : null}

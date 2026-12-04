@@ -217,7 +217,7 @@ flowchart TD
 - **示意資料**：`is_demo=true` 一律顯示「示意」標籤；Mock 模式（未設定 Supabase）頂端常駐「目前顯示示意資料」。實作（2026-12-04，`src/components/common/DemoModeBanner.tsx`，文字「目前顯示示意資料，並非真實場地資訊」）：每一頁最上方一條（`Screen` 與找攤位），在網路橫幅上面；一頁只說一次，原本首頁與找攤位標題旁的「示意資料」徽章拿掉，清單與場地頁的示意說明改成只在正式資料裡混到示意場地時才出現；正式資料（iPhone 的 Expo Go）不顯示。
 - **節流**：全域併發 2（`src/lib/requestQueue.ts`）；搜尋 debounce 350ms；地圖 bbox debounce 400ms、bbox 量化到小數 2 位當 query key、同時只一個 bbox 請求；換查詢就取消舊請求。
 - **定位**：只申請前景權限；送伺服器前座標四捨五入到小數 3 位；不儲存。拒絕後隱藏距離功能，不重複跳權限視窗。例外：管理員新增場地按「用目前位置」時，座標存成場地的公開位置（小數 6 位，[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)）。
-- **無障礙**：觸控目標 ≥ 44pt；不關閉字級縮放（`allowFontScaling`）；可信度用「圖示＋文字＋顏色」；金額用 `tabular-nums`；「減少動態效果」開啟時停用縮放與彈跳；VoiceOver 標籤完整。
+- **無障礙**：觸控目標 ≥ 44pt；不關閉字級縮放（`allowFontScaling`），字放大時換行、金額／可信度／場地名不截斷（少數固定高度的位置——分頁標籤、chip、行動列、地圖按鈕與標記——設放大上限，例外表見 [DESIGN.md §3.1](./DESIGN.md)）；可信度用「圖示＋文字＋顏色」；金額用 `tabular-nums`；「減少動態效果」開啟時停用縮放與彈跳；VoiceOver 標籤完整。
 - **單手操作**：主要按鈕放螢幕下半部；搜尋入口不放頂端角落。
 - **暗色模式**：必須支援（色票見 [DESIGN.md](./DESIGN.md)）。
 - **日期**：以台灣時間計算；日期字串用 `'YYYY-MM-DD'` 處理，禁止 `new Date('YYYY-MM-DD')`。

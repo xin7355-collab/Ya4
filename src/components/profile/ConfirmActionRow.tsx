@@ -70,7 +70,6 @@ export function ConfirmActionRow({ icon, title, view, onConfirm }: Props) {
         icon={icon}
         title={title}
         subtitle={view.subtitle}
-        subtitleLines={0}
         onPress={toggle}
         disabled={view.disabled || phase === 'working'}
         expanded={shown}

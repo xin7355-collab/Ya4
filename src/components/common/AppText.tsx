@@ -2,7 +2,8 @@
  * 文字元件：套用字級（中文行高 ≥ 1.4）與主題色。
  *
  * - 支援動態字級：不關 allowFontScaling，也不預設 maxFontSizeMultiplier
- *   （DESIGN §3.1：只有分頁標籤與 chip 可設上限 ≥ 1.5，由呼叫端自行傳入）
+ *   （DESIGN §3.1：只有「字級上限的例外」表上的位置可設，值用 src/constants/fontScale.ts 的 FontScaleCap，由呼叫端自行傳入）
+ * - 不預設 numberOfLines：字放大時換行，不截成「…」（例外同樣列在 DESIGN §3.1）
  * - `tabular`：金額、日期、距離、件數用等寬數字（fontVariant: tabular-nums）
  */
 import { Text, type TextProps } from 'react-native';

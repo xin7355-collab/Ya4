@@ -8,6 +8,7 @@ import { Pressable, StyleSheet } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { revealOnFocus } from '@/components/common/revealOnFocus';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
@@ -47,7 +48,7 @@ export function FilterChip({ label, value, selected, hasMenu, icon: Icon, onPres
         { backgroundColor: bg, borderColor: on ? bg : colors.border, opacity: pressed ? 0.75 : 1 },
       ]}>
       {on ? <Check size={16} color={fg} /> : Icon ? <Icon size={16} color={fg} /> : null}
-      <AppText variant="captionStrong" color={fg} numberOfLines={1} maxFontSizeMultiplier={1.5} tabular>
+      <AppText variant="captionStrong" color={fg} numberOfLines={1} maxFontSizeMultiplier={FontScaleCap.chip} tabular>
         {text}
       </AppText>
       {hasMenu ? <ChevronDown size={16} color={fg} /> : null}

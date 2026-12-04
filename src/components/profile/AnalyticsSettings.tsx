@@ -66,7 +66,6 @@ export function AnalyticsSettings() {
         icon={RotateCcw}
         title="重設統計 ID"
         subtitle="換一組新的匿名編號，之後的統計不會和之前的連在一起。"
-        subtitleLines={0}
         onPress={onReset}
       />
       {status ? (

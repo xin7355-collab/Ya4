@@ -56,9 +56,9 @@ python3 -I .claude/skills/design-qa/scripts/state_matrix_checker.py --matrix sta
 | 焦點被橫向捲動列切掉 | 新增 `revealOnFocus`：網頁聚焦時 `scrollIntoView({ block: 'nearest', inline: 'nearest' })`；Chip、FilterChip 都掛上（原生 App 由 VoiceOver 自動捲動，不受影響） | `src/components/common/revealOnFocus.ts`（新）、`Chip.tsx`、`find/FilterChip.tsx` |
 | 搜尋框焦點量不到 | 外框改畫在 TextInput 本身（`#D9C9A3` → 聚焦 `#153E35`，2pt）；搜尋圖示改絕對定位、清除鍵改成完整 44×48pt 可點區（不靠 hitSlop） | `src/app/search.tsx` |
 | 搜尋 placeholder 在 320 被切 | 縮成「縣市、鄉鎮市區或市場名稱」；台／臺互通的說明本來就在下方空狀態 | `src/app/search.tsx` |
-| 按鈕文字截斷 | Button 標籤允許折成兩行（置中），窄螢幕與大字級都不再出現「…」 | `src/components/common/Button.tsx` |
+| 按鈕文字截斷 | Button 標籤允許折成兩行（置中），窄螢幕與大字級都不再出現「…」（2026-12-04 起不限行數：最大的輔助字級下兩行也放不下，DESIGN §3.1） | `src/components/common/Button.tsx` |
 | 地圖連結兩顆擠在一起 | 改成 `flexWrap`＋每顆至少 150pt：390 寬並排、320 寬上下排 | `src/components/venue/ExternalMapLinks.tsx` |
-| 資料模式說明被截 | ListRow 新增 `subtitleLines`（預設 2，靜態說明列傳 0＝不截） | `ListRow.tsx`、`(tabs)/profile.tsx` |
+| 資料模式說明被截 | ListRow 新增 `subtitleLines`（預設 2，靜態說明列傳 0＝不截）（2026-12-04 起 ListRow 的標題與說明都不限行數，`subtitleLines` 已移除，DESIGN §3.1） | `ListRow.tsx`、`(tabs)/profile.tsx` |
 | 場地頁「找不到場地」閃現 | 載入判斷改用 `isPending`；錯誤但手上已有快取資料時照常顯示資料 | `src/app/venue/[id].tsx` |
 | 件數失敗時誤標「尚無收錄場地」 | 件數未取得時清單照樣可點，但不顯示件數、不淡化 | `src/app/county/[code].tsx` |
 | 分類磚顯示 0 | `SessionTypeTiles` 新增 `countsKnown`，未取得時顯示「場地數未取得」 | `cards/SessionTypeTiles.tsx`、`district/[code].tsx` |
