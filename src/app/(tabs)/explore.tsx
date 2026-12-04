@@ -10,6 +10,7 @@
  * - 匿名使用統計（ADR-0008）：新的篩選組合第一頁結果回來時記 find_filter_applied（只記 chip 的選擇與筆數，
  *   不記位置）；翻頁、背景重新整理不記
  * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
+ * - 示意資料模式：最上面放示意資料橫幅（同 Screen）。清單的示意說明只在正式資料裡混到示意場地時才出現（示意模式由橫幅說過一次）
  */
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
@@ -19,9 +20,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { VenueCardItem } from '@/components/cards/VenueCardItem';
 import { AppText } from '@/components/common/AppText';
-import { DemoBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { ListFilter } from '@/components/common/icons';
+import { DemoModeBanner } from '@/components/common/DemoModeBanner';
 import { NetworkBanner } from '@/components/common/NetworkBanner';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
@@ -94,7 +95,7 @@ export default function FindScreen() {
       <AppText variant="caption" color="textSecondary" tabular accessibilityLiveRegion="polite">
         {statusText}
       </AppText>
-      {venues.some((v) => v.isDemo) ? (
+      {dataMode !== 'mock' && venues.some((v) => v.isDemo) ? (
         <View style={[styles.notice, { backgroundColor: colors.warningBg }]}>
           <AppText variant="caption" color="warningText">
             {DEMO_NOTICE}
@@ -145,6 +146,7 @@ export default function FindScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
+      <DemoModeBanner />
       <NetworkBanner queries={[result]} />
       <View style={styles.titleRow}>
         <View style={styles.flex}>
@@ -155,7 +157,6 @@ export default function FindScreen() {
             依星期、距離、攤位費、類別與招商狀態篩選
           </AppText>
         </View>
-        {dataMode === 'mock' ? <DemoBadge /> : null}
       </View>
 
       <View style={styles.flex}>

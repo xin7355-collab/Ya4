@@ -34,3 +34,9 @@ export const DISCLAIMER_FULL = [
 ];
 
 export const DEMO_NOTICE = '目前顯示的是「示意資料」，僅供介面展示，並非真實場地資訊。';
+
+/**
+ * 示意資料模式（沒有設定 Supabase：網頁預覽、本機開發）每一頁最上方常駐的橫幅（APP_SPEC §3.4）。
+ * 一行放得下 iPhone SE（320 寬）：不要加長。
+ */
+export const DEMO_MODE_BANNER = '目前顯示示意資料，並非真實場地資訊';

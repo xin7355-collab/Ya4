@@ -11,10 +11,12 @@ test.describe('地圖探索路徑', () => {
     county,
     district,
     venue,
+    demoBanner,
   }) => {
     await test.step('首頁：示意資料模式、全台地圖', async () => {
       await home.goto();
-      await expect(home.demoBadge).toBeVisible();
+      // 示意資料橫幅：看不到代表打包設定錯了（E2E 一律用示意資料打包）
+      await expect(demoBanner.root).toBeVisible();
       await expect(home.taiwanMap).toBeVisible();
     });
 

@@ -53,6 +53,7 @@ import { isHttpsLink } from '@/lib/venueActions';
 import { venueClosureNotice } from '@/lib/venueStatus';
 import { peekVenueSource, trackOutboundClick } from '@/services/analytics';
 import { useTrackVenueViewed } from '@/services/analytics/hooks';
+import { dataMode } from '@/services/repositories';
 
 const SOURCE_KIND_LABEL: Record<string, string> = {
   gov_open_data: '政府開放資料',
@@ -156,7 +157,8 @@ export default function VenueScreen() {
         </AppText>
       </View>
 
-      {venue.isDemo ? (
+      {/* 示意資料模式由每頁最上方的橫幅說過；這裡只在正式資料裡混到示意場地時提醒 */}
+      {venue.isDemo && dataMode !== 'mock' ? (
         <Card style={{ backgroundColor: colors.warningBg, borderColor: colors.warningBg }}>
           <AppText variant="body" color="warningText">
             {DEMO_NOTICE}

@@ -7,7 +7,6 @@ import { expect, type Locator, type Page } from '@playwright/test';
 export class HomePage {
   readonly page: Page;
   readonly title: Locator;
-  readonly demoBadge: Locator;
   readonly searchEntry: Locator;
   readonly taiwanMap: Locator;
   readonly tabBar: Locator;
@@ -24,8 +23,6 @@ export class HomePage {
   constructor(page: Page) {
     this.page = page;
     this.title = page.getByRole('heading', { name: '攤販人生', exact: true });
-    // E2E 一律用示意資料打包（沒有 Supabase 設定）；看不到這個徽章代表打包設定錯了
-    this.demoBadge = page.getByText('示意資料', { exact: true });
     this.searchEntry = page.getByRole('search', { name: '搜尋縣市、鄉鎮市區或市場名稱' });
     this.taiwanMap = page.getByRole('img', { name: /^台灣縣市地圖/ });
     this.tabBar = page.getByRole('tablist').filter({ has: page.getByRole('tab', { name: '收藏' }) });

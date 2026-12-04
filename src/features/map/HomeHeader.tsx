@@ -6,7 +6,6 @@ import { useRouter } from 'expo-router';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
-import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { ListFilter, Search } from '@/components/common/icons';
 import { ViewToggle } from '@/components/find/ViewToggle';
@@ -14,7 +13,6 @@ import { MapCategoryChips } from '@/components/map/MapCategoryChips';
 import { SESSION_TYPE_ORDER } from '@/constants/kinds';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { dataMode } from '@/services/repositories';
 import type { FindViewMode } from '@/store/find';
 import type { SessionType } from '@/types/domain';
 
@@ -41,7 +39,6 @@ export function HomeHeader({ mode, onModeChange, category, onCategoryChange, mod
             Vendor Life Taiwan・找下一個擺攤的好地方
           </AppText>
         </View>
-        {dataMode === 'mock' ? <Badge label="示意資料" color={colors.demoBg} textColor={colors.demoText} /> : null}
       </View>
 
       <Pressable

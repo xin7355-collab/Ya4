@@ -8,6 +8,7 @@
 import { test as base, expect, type ConsoleMessage, type Page } from '@playwright/test';
 
 import { CountyPage } from './pages/CountyPage';
+import { DemoBanner } from './pages/DemoBanner';
 import { DistrictPage } from './pages/DistrictPage';
 import { FavoritesPage } from './pages/FavoritesPage';
 import { FindPage } from './pages/FindPage';
@@ -28,6 +29,7 @@ interface Fixtures {
   favorites: FavoritesPage;
   profile: ProfilePage;
   network: NetworkBanner;
+  demoBanner: DemoBanner;
 }
 
 function describeConsole(msg: ConsoleMessage, page: Page): string {
@@ -70,6 +72,7 @@ export const test = base.extend<Fixtures>({
   favorites: async ({ page }, provide) => provide(new FavoritesPage(page)),
   profile: async ({ page }, provide) => provide(new ProfilePage(page)),
   network: async ({ page }, provide) => provide(new NetworkBanner(page)),
+  demoBanner: async ({ page }, provide) => provide(new DemoBanner(page)),
 });
 
 export { expect };
