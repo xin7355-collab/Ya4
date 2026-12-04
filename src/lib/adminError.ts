@@ -15,6 +15,7 @@
  *   「仍正確」也靠版本號：剛才其實已經確認好的話，重新整理後確認日期會是今天，不用再確認。
  *   下架（暫停營業／已歇業／恢復營業）也靠版本號：剛才其實已經改好的話，再按一次會出現「被改過了」；
  *   刪除剛才其實已經成功的話，再按一次會出現「找不到這個場地」。
+ *   刪除建錯的營業時段、攤位費方案、招商同理：剛才其實已經刪掉的話，再按一次會出現「找不到這個…（可能已經刪除…）」。
  *   改位置與「位置沒錯」也靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」。
  * - CSV 匯出只讀資料：每一頁自動重試過了還是連不上，才請他再匯出一次（重來不會改到任何東西）。
  */
@@ -51,6 +52,7 @@ export type AdminAction =
   | 'set_venue_status'
   | 'set_operating_status'
   | 'delete_venue'
+  | 'delete_fact'
   | 'update_location'
   | 'accept_location'
   | 'confirm'
@@ -90,6 +92,8 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新的狀態。',
   networkDeleteVenue:
     '連不上伺服器，請檢查網路後再按一次「刪除這個場地」。如果出現「找不到這個場地」，代表剛才其實已經刪除了。',
+  networkDeleteFact:
+    '連不上伺服器，請檢查網路後再按一次刪除。如果出現「找不到這個…（可能已經刪除…）」，代表剛才其實已經刪除了。',
   networkUpdateLocation:
     '連不上伺服器，請檢查網路後再按一次「儲存新位置」。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新的位置。',
   networkAcceptLocation:
@@ -124,6 +128,7 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   set_venue_status: ADMIN_ERROR_MESSAGES.networkSetVenueStatus,
   set_operating_status: ADMIN_ERROR_MESSAGES.networkSetOperatingStatus,
   delete_venue: ADMIN_ERROR_MESSAGES.networkDeleteVenue,
+  delete_fact: ADMIN_ERROR_MESSAGES.networkDeleteFact,
   update_location: ADMIN_ERROR_MESSAGES.networkUpdateLocation,
   accept_location: ADMIN_ERROR_MESSAGES.networkAcceptLocation,
   confirm: ADMIN_ERROR_MESSAGES.networkConfirm,

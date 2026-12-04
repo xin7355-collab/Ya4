@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { DashboardFormatError } from '@/lib/adminDashboard';
+import { DeleteFactResultFormatError, type DeleteFactRequest } from '@/lib/adminDeleteFact';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
 import { ExportFormatError, exportErrorInfo } from '@/lib/adminExport';
 import {
@@ -47,6 +48,7 @@ import {
   confirmFact,
   confirmFacts,
   createVenue,
+  deleteFact,
   fetchDashboardStats,
   fetchExportPage,
   fixVenueTypo,
@@ -1181,6 +1183,80 @@ describe('updateVenueAbout（別名與簡介）', () => {
   it('回傳格式不對 → UpdatedVenueAboutFormatError', async () => {
     mockFake.res = { data: { ...UPDATED_ABOUT, aliases: null }, error: null, status: 200 };
     expect(await caught(updateVenueAbout(ABOUT))).toBeInstanceOf(UpdatedVenueAboutFormatError);
+  });
+});
+
+const DELETE_FACT: DeleteFactRequest = {
+  factType: 'stall_fee',
+  factId: '8a6e0f6c-0000-4000-8000-0000000000f1',
+  version: 4,
+  reason: '重複建立',
+};
+
+const DELETED_FACT = {
+  fact_type: 'stall_fee',
+  id: DELETE_FACT.factId,
+  venue_id: '8a6e0f6c-0000-4000-8000-000000000001',
+  version: 5,
+  deleted_at: '2026-12-04T03:00:00.5+00:00',
+  deleted_reason: '重複建立',
+};
+
+describe('deleteFact（刪除建錯的時段／方案／招商）', () => {
+  it('送出資料種類、id、打開時的版本號與原因；不帶取消訊號；回傳轉成畫面用的欄位', async () => {
+    mockFake.res = { data: DELETED_FACT, error: null, status: 200 };
+    const r = await deleteFact(DELETE_FACT);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_delete_fact',
+        args: { p_fact_type: 'stall_fee', p_fact_id: DELETE_FACT.factId, p_version: 4, p_reason: '重複建立' },
+        signal: false,
+      },
+    ]);
+    expect(r).toEqual({
+      factType: 'stall_fee',
+      id: DELETE_FACT.factId,
+      venueId: DELETED_FACT.venue_id,
+      version: 5,
+      deletedAt: DELETED_FACT.deleted_at,
+      deletedReason: '重複建立',
+    });
+  });
+
+  it('伺服器的中文說明原樣顯示（原因、找不到、場地已刪除、被改過了）', async () => {
+    for (const [code, status, message] of [
+      ['PT400', 400, '請寫刪除原因（例：建到別的場地、重複建立）'],
+      ['PT400', 400, '刪除原因最多 200 字'],
+      ['PT404', 404, '找不到這個攤位費方案（可能已經刪除，或剛剛更正過了）'],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+      ['PT409', 409, '這個攤位費方案在你打開之後被改過了；請重新整理，看過最新內容再決定要不要刪除'],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(deleteFact(DELETE_FACT)), 'delete_fact').message).toBe(message);
+    }
+  });
+
+  it('雲端資料庫還沒部署（PGRST202）→ 說要部署；網路錯誤 → 說明再按一次會看到什麼；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(deleteFact(DELETE_FACT)), 'delete_fact').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(deleteFact(DELETE_FACT)), 'delete_fact').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkDeleteFact,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(deleteFact(DELETE_FACT)), 'delete_fact')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+  });
+
+  it('回傳格式不對 → DeleteFactResultFormatError（不當成刪除成功）', async () => {
+    mockFake.res = { data: { ...DELETED_FACT, fact_type: 'venue_core' }, error: null, status: 200 };
+    expect(await caught(deleteFact(DELETE_FACT))).toBeInstanceOf(DeleteFactResultFormatError);
+    mockFake.res = { data: null, error: null, status: 200 };
+    expect(await caught(deleteFact(DELETE_FACT))).toBeInstanceOf(DeleteFactResultFormatError);
   });
 });
 

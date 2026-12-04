@@ -6,7 +6,7 @@
  * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
  * 別名與簡介（admin_update_venue_about）、
  * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
- * 刪除建錯的場地（admin_delete_venue）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
+ * 刪除建錯的場地（admin_delete_venue）、刪除建錯的營業時段／攤位費方案／招商（admin_delete_fact）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
  * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
  * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）、
  * CSV 匯出（admin_export_venues／admin_export_sessions／admin_export_fee_plans，一次讀一頁）。
@@ -18,12 +18,13 @@
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
  * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、別名與簡介、
  *   發佈／改回草稿、
- *   下架（含刪除）、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
+ *   下架（含刪除）、刪除建錯的時段／方案／招商、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）。
  *   CSV 匯出只讀資料，每一頁的重試由 src/lib/adminExport.ts 的 runExport 負責（這裡不重試，免得重試疊重試）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
+import { parseDeletedFact, type DeleteFactRequest, type DeletedFact } from '@/lib/adminDeleteFact';
 import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
 import { EXPORT_KINDS, parseExportPage, type ExportKind, type ExportPage } from '@/lib/adminExport';
 import {
@@ -450,6 +451,25 @@ export async function deleteVenue(req: DeleteVenueRequest): Promise<DeletedVenue
     return unwrapRpc('刪除場地', res);
   });
   return parseDeletedVenue(data);
+}
+
+/**
+ * 刪除建錯的營業時段、攤位費方案或招商（軟刪除＋原因；App 裡不能復原）。帶打開畫面時的版本號：
+ * 別人先改過（例：剛按過確認仍正確）→ PT409；那一筆已經刪掉或更正過 → PT404。
+ * 前後接著的期間不會自動延長（伺服器不猜誰接在誰後面，畫面先提醒；src/lib/adminDeleteFact.ts）。
+ */
+export async function deleteFact(req: DeleteFactRequest): Promise<DeletedFact> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_delete_fact', {
+      p_fact_type: req.factType,
+      p_fact_id: req.factId,
+      p_version: req.version,
+      p_reason: req.reason,
+    })) as RpcResponse;
+    return unwrapRpc('刪除資料', res);
+  });
+  return parseDeletedFact(data);
 }
 
 /**

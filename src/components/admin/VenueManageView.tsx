@@ -3,7 +3,7 @@
  * 位置（「改位置」；在區界外時「位置沒錯」，VenueLocationCard）、
  * 上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
  * 還沒開始的時段可「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
- * 每筆可「更新這筆」）、公開狀態（發佈／改回草稿與「下架」入口，VenueStatusCard）。
+ * 每筆可「更新這筆」）、每一筆時段／方案／招商的「刪除（建錯了）」、公開狀態（發佈／改回草稿與「下架」入口，VenueStatusCard）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  * 「確認資料仍正確」放在資料完整度卡片：要更新的時候，下一步就在狀態旁邊（一通電話問完，一次勾選多筆）。
  */
@@ -28,6 +28,7 @@ import {
 } from '@/lib/adminVenueList';
 import { recruitmentGateHint } from '@/lib/adminRecruitments';
 import { contactPhoneManageLine } from '@/lib/contactPhoneAdmin';
+import type { DeletableFactType } from '@/lib/adminDeleteFact';
 import type { SetVenueStatusRequest } from '@/lib/adminVenueEdit';
 import type { VenueDetail } from '@/types/domain';
 
@@ -66,6 +67,8 @@ interface Props {
   onEditFee: (planId: string) => void;
   onAddRecruitment: () => void;
   onUpdateRecruitment: (recruitmentId: string) => void;
+  /** 每一筆時段、方案、招商的「刪除（建錯了）」（建到別的場地、重複建立；已結束的也可以刪） */
+  onDeleteFact: (type: DeletableFactType, id: string) => void;
   /** 「確認資料仍正確」（勾選內容沒變的資料，確認日期改成今天） */
   onConfirm: () => void;
   onOpenPublic: () => void;
@@ -87,6 +90,7 @@ export function VenueManageView({
   onEditFee,
   onAddRecruitment,
   onUpdateRecruitment,
+  onDeleteFact,
   onConfirm,
   onOpenPublic,
   onTakedown,
@@ -201,10 +205,15 @@ export function VenueManageView({
       <Card>
         <View style={styles.box}>
           <SectionHeader title="營業時段" subtitle={`${venue.sessions.length} 個`} />
-          <ManagedSessionList sessions={venue.sessions} now={now} onEdit={onEditSession} />
+          <ManagedSessionList
+            sessions={venue.sessions}
+            now={now}
+            onEdit={onEditSession}
+            onDelete={(sid) => onDeleteFact('venue_session', sid)}
+          />
           <Button label="新增營業時段" icon={CirclePlus} onPress={onAddSession} />
           <AppText variant="caption" color="textSecondary">
-            時間改了、填錯了或不開了，按那個時段的「修改／結束這個時段」；另一個時段（例：同一個地方傍晚也有開）才用「新增營業時段」。
+            時間改了、填錯了或不開了，按那個時段的「修改／結束這個時段」；另一個時段（例：同一個地方傍晚也有開）才用「新增營業時段」；建到別的場地或重複建立，才按「刪除（建錯了）」。
           </AppText>
         </View>
       </Card>
@@ -212,10 +221,15 @@ export function VenueManageView({
       <Card>
         <View style={styles.box}>
           <SectionHeader title="攤位費" subtitle={`${venue.feePlans.length} 個方案`} />
-          <ManagedFeePlanList plans={venue.feePlans} now={now} onEdit={onEditFee} />
+          <ManagedFeePlanList
+            plans={venue.feePlans}
+            now={now}
+            onEdit={onEditFee}
+            onDelete={(pid) => onDeleteFact('stall_fee', pid)}
+          />
           <Button label="新增攤位費" icon={CirclePlus} onPress={onAddFee} />
           <AppText variant="caption" color="textSecondary">
-            價錢改了或原本填錯了，按那個方案的「修改這個方案」；另一種攤位才用「新增攤位費」。
+            價錢改了或原本填錯了，按那個方案的「修改這個方案」；另一種攤位才用「新增攤位費」；建到別的場地或重複建立，才按「刪除（建錯了）」。
           </AppText>
         </View>
       </Card>
@@ -223,7 +237,12 @@ export function VenueManageView({
       <Card>
         <View style={styles.box}>
           <SectionHeader title="招商" subtitle={venue.recruitments.length > 0 ? `${venue.recruitments.length} 筆` : '還沒有資料'} />
-          <ManagedRecruitmentList recruitments={venue.recruitments} now={now} onUpdate={onUpdateRecruitment} />
+          <ManagedRecruitmentList
+            recruitments={venue.recruitments}
+            now={now}
+            onUpdate={onUpdateRecruitment}
+            onDelete={(rid) => onDeleteFact('recruitment', rid)}
+          />
           {recruitmentHint ? (
             <AppText variant="caption" color="warningText">
               {recruitmentHint}

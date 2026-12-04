@@ -20,6 +20,7 @@ import type * as TS from 'typescript';
 import { DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { DISTANCE_OPTIONS_KM, dayLabel } from '@/features/find/filters';
 import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
+import { deleteFactSubmitLabel, deletedFactDone, type DeleteTarget } from '@/lib/adminDeleteFact';
 import { EXPORT_HEADERS, EXPORT_KINDS } from '@/lib/adminExport';
 import { importOutcomeSummary, type ImportOutcome } from '@/lib/adminImport';
 import { aliasPreview } from '@/lib/adminVenueAbout';
@@ -145,6 +146,25 @@ function demo(name: string): DemoVenueRecord {
 }
 const WUFENG = demo('【示意】霧峰公有市場');
 
+/** C17：驗收時在 B 新增、當成建錯再刪掉的早市（照「新增營業時段」存下的樣子） */
+const MORNING_TARGET: DeleteTarget = {
+  type: 'venue_session',
+  item: {
+    id: '00000000-0000-4000-8000-0000000000c1',
+    sessionType: 'morning_market',
+    recurrence: { kind: 'daily' },
+    opensAt: '06:00',
+    closesAt: '12:00',
+    closesNextDay: false,
+    validFrom: null,
+    validUntil: null,
+    note: null,
+    verificationLevel: 'staff_verified',
+    verifiedAt: '2026-12-04T10:00:00+08:00',
+    version: 1,
+  },
+};
+
 const outcome = (o: Pick<ImportOutcome, 'entityType' | 'added'>): ImportOutcome => ({
   duplicates: [],
   failed: [],
@@ -226,7 +246,20 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '新增 1 個方案': { fn: () => importOutcomeSummary(outcome({ entityType: 'stall_fee_plans', added: 1 })) },
   // C16：別名欄下方的預覽（頓號自動拆開）
   '會存成 2 個別名：驗收別名甲、驗收別名乙': { fn: () => aliasPreview('驗收別名甲、驗收別名乙') },
-  // C18：只改錯字的成功畫面（前一天確認過）
+  // C17：刪除建錯的早市（送出按鈕、成功畫面的標題）
+  '刪除這個時段': { fn: () => deleteFactSubmitLabel(MORNING_TARGET.type) },
+  '已刪除「早市」時段': {
+    fn: () =>
+      deletedFactDone(MORNING_TARGET, {
+        factType: MORNING_TARGET.type,
+        id: MORNING_TARGET.item.id,
+        venueId: '00000000-0000-4000-8000-0000000000b0',
+        version: 2,
+        deletedAt: '2026-12-04T10:05:00+08:00',
+        deletedReason: '驗收測試',
+      }).title,
+  },
+  // C19：只改錯字的成功畫面（前一天確認過）
   '不算重新確認…（1 天前確認）': {
     fn: () =>
       updatedVenueTrustLine(

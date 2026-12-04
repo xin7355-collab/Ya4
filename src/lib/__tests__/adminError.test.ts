@@ -176,6 +176,35 @@ describe('adminErrorInfo', () => {
     }
   });
 
+  it('網路錯誤：刪除建錯的時段／方案／招商說明再按一次會看到的伺服器訊息（字要對得上，migration 20261204000008）', () => {
+    const del = adminErrorInfo(pg(0, null), 'delete_fact');
+    expect(del).toEqual({ message: ADMIN_ERROR_MESSAGES.networkDeleteFact, signOut: false });
+    // 刪好之後再送一次：那一筆已經刪掉 → 找不到（PT404）；三種的訊息都以「找不到這個」開頭、括號裡有「可能已經刪除」
+    const gone = [
+      '找不到這個營業時段（可能已經刪除，或剛剛更正過了）',
+      '找不到這個攤位費方案（可能已經刪除，或剛剛更正過了）',
+      '找不到這個招商資訊（可能已經刪除）',
+    ];
+    for (const msg of gone) {
+      expect(msg).toMatch(/^找不到這個.+（可能已經刪除/);
+      expect(adminErrorInfo(pg(404, 'PT404', msg), 'delete_fact')).toEqual({ message: msg, signOut: false });
+    }
+    expect(del.message).toContain('「找不到這個…（可能已經刪除…）」');
+    // 伺服器擋下的理由直接顯示
+    for (const [code, msg] of [
+      ['PT400', '請寫刪除原因（例：建到別的場地、重複建立）'],
+      ['PT400', '刪除原因最多 200 字'],
+      ['PT404', '找不到這個場地（可能已經刪除或合併）'],
+      ['PT409', '這個營業時段在你打開之後被改過了；請重新整理，看過最新內容再決定要不要刪除'],
+    ] as const) {
+      expect(adminErrorInfo(pg(Number(code.slice(2)), code, msg), 'delete_fact')).toEqual({ message: msg, signOut: false });
+    }
+    expect(adminErrorInfo(pg(403, 'PT403', '需要管理員權限（並完成兩步驟驗證）'), 'delete_fact')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+  });
+
   it('網路錯誤：改位置、「位置沒錯」說明再按一次會看到的伺服器訊息（字要對得上，migration 20261203000013）', () => {
     const update = adminErrorInfo(pg(0, null), 'update_location');
     expect(update).toEqual({ message: ADMIN_ERROR_MESSAGES.networkUpdateLocation, signOut: false });

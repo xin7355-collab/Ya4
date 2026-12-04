@@ -1,5 +1,7 @@
 /**
- * 場地管理頁的招商清單：實際狀態、報名期間與截止、報名方式摘要、幾天前確認，每一筆都有「更新這筆」。
+ * 場地管理頁的招商清單：實際狀態、報名期間與截止、報名方式摘要、幾天前確認，每一筆都有「更新這筆」與
+ * 「刪除（建錯了）」（建到別的場地、重複建立的不該留著，DeleteFactScreen）。
+ * 每列的按鈕文字一樣，VoiceOver 名稱後面加上招商狀態分得出來（以畫面上的字開頭，WCAG 2.5.3）。
  * 排序與文字在 src/lib/adminRecruitments.ts。資料庫寫「招商中」但期限已過的，公開頁已經顯示「已截止」；
  * 這裡多一句提醒，讓創辦人改成正確的狀態（已截止或已額滿）。
  * 已截止、已額滿的不用降低透明度表示：淡化會讓文字對比不到 4.5:1，改用徽章＋排序。
@@ -9,7 +11,7 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Badge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
-import { Pencil } from '@/components/common/icons';
+import { Pencil, Trash2 } from '@/components/common/icons';
 import { RECRUITMENT_STATUS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -20,9 +22,11 @@ interface Props {
   recruitments: readonly Recruitment[];
   now: Date;
   onUpdate: (id: string) => void;
+  /** 按「刪除（建錯了）」 */
+  onDelete: (id: string) => void;
 }
 
-export function ManagedRecruitmentList({ recruitments, now, onUpdate }: Props) {
+export function ManagedRecruitmentList({ recruitments, now, onUpdate, onDelete }: Props) {
   const { colors } = useAppTheme();
   if (recruitments.length === 0) {
     return (
@@ -69,6 +73,14 @@ export function ManagedRecruitmentList({ recruitments, now, onUpdate }: Props) {
               variant="outline"
               accessibilityHint="修改這筆招商資訊，或內容不改直接送出重新確認"
               onPress={() => onUpdate(r.id)}
+            />
+            <Button
+              label="刪除（建錯了）"
+              icon={Trash2}
+              variant="outline"
+              accessibilityLabel={`刪除（建錯了）：${meta.label}`}
+              accessibilityHint="建到別的場地、重複建立，或根本沒有這一期招商"
+              onPress={() => onDelete(r.id)}
             />
           </View>
         );

@@ -4,7 +4,8 @@
  * 資料完整度（營業時段／攤位費／招商）
  * 與「確認資料仍正確」、營業時段、攤位費與招商清單、
  * 「新增營業時段」「新增攤位費」「新增招商資訊」、每個時段的「修改／結束這個時段」、每個方案的「修改這個方案」、
- * 每筆招商的「更新這筆」，以及發佈／改回草稿與「下架」（暫停營業、已歇業、恢復營業、刪除建錯的場地）的入口。
+ * 每筆招商的「更新這筆」、每一筆時段／方案／招商的「刪除（建錯了）」，以及發佈／改回草稿與「下架」
+ * （暫停營業、已歇業、恢復營業、刪除建錯的場地）的入口。
  * 資料用公開場地頁同一個 getVenue（管理員透過 RLS 也讀得到草稿），快取放在管理模式的 key 底下：
  * 登出時清掉、不寫進手機的離線快取。
  * 發佈／改回草稿會改變攤販看不看得到，按下去先跳確認對話框；送出帶這一頁讀到的版本號，不管成功或失敗都重新整理
@@ -129,6 +130,9 @@ function VenueManageContent() {
         onAddRecruitment={() => router.push({ pathname: '/manage/[id]/recruitment', params: { id: v.id } })}
         onUpdateRecruitment={(rid) =>
           router.push({ pathname: '/manage/[id]/recruitment', params: { id: v.id, rid } })
+        }
+        onDeleteFact={(type, fid) =>
+          router.push({ pathname: '/manage/[id]/delete-fact', params: { id: v.id, type, fid } })
         }
         onConfirm={() => router.push({ pathname: '/manage/[id]/confirm', params: { id: v.id } })}
         onOpenPublic={() => router.push({ pathname: '/venue/[id]', params: { id: v.id } })}
