@@ -72,6 +72,15 @@ export function formatDate(date: string | null | undefined): string {
   return date.replace(/-/g, '/');
 }
 
+/**
+ * 'YYYY-MM-DD' → 「2026 年 11 月 2 日」：給 VoiceOver 念的日期（APP_SPEC §5.4）。
+ * 畫面上的「2026/11/02」「11/02」念出來是一串數字與斜線，聽不出是日期；月、日不補零（念「11 月 2 日」，不念「02 日」）。
+ */
+export function formatSpokenDate(date: string): string {
+  const { y, m, d } = parseDateOnly(date);
+  return `${y} 年 ${m} 月 ${d} 日`;
+}
+
 /** 'YYYY-MM-DD' → '12/10（四）' */
 export function formatShortDate(date: string): string {
   const { m, d } = parseDateOnly(date);

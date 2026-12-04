@@ -8,6 +8,7 @@ import {
   daysSince,
   formatDateTw,
   formatVerifiedAgo,
+  verifiedAgo,
 } from '@/lib/freshness';
 
 const NOW = new Date('2026-11-30T04:00:00Z'); // 台灣 12:00
@@ -101,6 +102,16 @@ describe('格式化', () => {
     expect(formatVerifiedAgo('2026-11-27', morning)).toBe('3 天前確認');
     expect(formatVerifiedAgo('2026-11-30T09:00:00+08:00', morning)).toBe('今天確認');
     expect(formatVerifiedAgo('not-a-date', morning)).toBe('尚未確認');
+  });
+
+  it('verifiedAgo：只有「多久以前」（可信度說明寫「2026/11/02（9 天前）」）；沒有或看不懂是 null', () => {
+    expect(verifiedAgo(daysAgo(0), NOW)).toBe('今天');
+    expect(verifiedAgo(daysAgo(9), NOW)).toBe('9 天前');
+    expect(verifiedAgo(daysAgo(65), NOW)).toBe('約 2 個月前');
+    expect(verifiedAgo(daysAgo(800), NOW)).toBe('約 2 年前');
+    expect(verifiedAgo(null, NOW)).toBeNull();
+    expect(verifiedAgo(undefined, NOW)).toBeNull();
+    expect(verifiedAgo('not-a-date', NOW)).toBeNull();
   });
 
   it('台灣日期（UTC+8 跨日）', () => {

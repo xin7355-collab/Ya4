@@ -8,6 +8,7 @@ import {
   formatDateRange,
   formatDeadline,
   formatShortDate,
+  formatSpokenDate,
   formatTaipeiDate,
   formatTaipeiDateTime,
   isDateOnly,
@@ -45,6 +46,13 @@ describe('全天性日期（字串運算，不經 new Date("YYYY-MM-DD")）', ()
     expect(formatDate('2026-12-10')).toBe('2026/12/10');
     expect(formatDate(null)).toBe('—');
     expect(formatShortDate('2026-12-15')).toBe('12/15（二）');
+  });
+
+  it('formatSpokenDate：VoiceOver 念的日期「2026 年 11 月 2 日」（月、日不補零）', () => {
+    expect(formatSpokenDate('2026-11-02')).toBe('2026 年 11 月 2 日');
+    expect(formatSpokenDate('2027-01-01')).toBe('2027 年 1 月 1 日');
+    expect(formatSpokenDate('2026-12-31')).toBe('2026 年 12 月 31 日');
+    expect(() => formatSpokenDate('2026/11/02')).toThrow('不是 YYYY-MM-DD');
   });
 
   it('formatDateRange：上界不含，顯示最後一天', () => {

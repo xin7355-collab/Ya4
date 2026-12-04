@@ -79,7 +79,13 @@ export function SessionList({
                 農曆日期請以主辦單位公告為準。
               </AppText>
             ) : null}
-            <CredibilityBadge level={s.verificationLevel} verifiedAt={s.verifiedAt} factType="venue_session" now={now} />
+            <CredibilityBadge
+              level={s.verificationLevel}
+              verifiedAt={s.verifiedAt}
+              factType="venue_session"
+              now={now}
+              explain={{ source: s.source }}
+            />
           </View>
         );
       })}

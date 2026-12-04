@@ -12,6 +12,7 @@
  * 「前往報名頁面」有 venueId 時記一筆 outbound_click（apply_url，北極星；ADR-0008），在開啟連結之前送；
  * 管理員預覽不傳 venueId，按了只開連結（讓人確認網址對不對），不算進統計。
  * 場地已歇業時（hideApply）不顯示這個按鈕：招商只剩歷史紀錄，按了去報名、匯款就是被騙的開始。
+ * 可信度徽章在公開場地頁點得開說明（explainCredibility）；管理員預覽只顯示（說明是給攤販看的）。
  */
 import { Linking, StyleSheet, View } from 'react-native';
 
@@ -58,6 +59,7 @@ export function RecruitmentItem({
   venueId,
   now,
   hideApply = false,
+  explainCredibility = false,
 }: {
   recruitment: Recruitment;
   /** 這筆招商屬於哪個場地（記錄可行動點擊用）；管理員預覽不傳 */
@@ -65,6 +67,8 @@ export function RecruitmentItem({
   now: Date;
   /** 場地已歇業：不顯示「前往報名頁面」 */
   hideApply?: boolean;
+  /** 公開場地頁：可信度徽章點了看說明（誰確認的、確認日期、來源、多久算過時） */
+  explainCredibility?: boolean;
 }) {
   const status = effectiveRecruitmentStatus(r, now);
   const meta = RECRUITMENT_STATUS[status];
@@ -97,7 +101,13 @@ export function RecruitmentItem({
           }}
         />
       ) : null}
-      <CredibilityBadge level={r.verificationLevel} verifiedAt={r.verifiedAt} factType="recruitment" now={now} />
+      <CredibilityBadge
+        level={r.verificationLevel}
+        verifiedAt={r.verifiedAt}
+        factType="recruitment"
+        now={now}
+        explain={explainCredibility ? { source: r.source } : undefined}
+      />
     </View>
   );
 }

@@ -25,7 +25,7 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 3247 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 3268 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 151 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
@@ -33,7 +33,7 @@
 | `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2155 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 498 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 502 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -174,6 +174,8 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 2026-12-04 調嚴（場地頁合法性說明：APP_SPEC §4.4「合法性徽章：點徽章 → 說明 sheet（類別意義＋『以主管機關公告為準』）」以前沒做——徽章只能看、點了沒反應。場地頁標題下方改成「合法性」小標＋徽章＋問號的按鈕，點開底部說明；說明文字規則抽成 `src/lib/legalBasisInfo.ts`，固定提醒放 `src/constants/attribution.ts`；篩選選項與合法性說明共用新的 `BottomSheet` 外殼（篩選選項的畫面與行為不變，`find` 的 e2e 照樣全過）；清單卡片、地圖摘要卡的徽章仍只顯示，不做成按鈕（卡片本身就是按鈕，裡面再放按鈕會變成巢狀按鈕））：Jest 3222 個測試（100 個檔案，全部通過、0 跳過；新增 `legalBasisInfo` 17 個：六種類別都有標題、意義、固定提醒，已查證標題是「合法性：類別」、未查證沿用既有提醒，各類別意義不重複，類別名稱與 APP_SPEC §6.1 表格逐字一致，按鈕的無障礙名稱與提示；既有測試的斷言沒有拿掉或放寬）、ESLint 檢查 494 個檔案（多 6 個：`legalBasisInfo` 與其測試、`BottomSheet`、`LegalBadgeButton`、`LegalInfoSheet`、`e2e/legal-badge.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：沿用既有色票）；SQL 測試檔 39 個、`assert` 2155 行（不變）。e2e 新增 `legal-badge.spec.ts` 4 項 × 390／320 兩種寬度（六種類別的按鈕名稱、說明標題、類別意義、固定提醒；「知道了」、點遮罩、Esc 三種關法與關閉後焦點回到按鈕；320 寬不溢出、按鈕與「知道了」≥ 44pt；清單卡片上的徽章不是按鈕）；刻意改壞 4 種（拿掉固定提醒、按鈕不設按鈕角色、拿掉 44pt 最小高度、清單卡片改用可點的徽章）全部讓這支 e2e 失敗，證明這些檢查有效。web JS 合計 3,702,356 bytes（多 4,276 bytes、約 0.1%：說明 sheet、按鈕、文字規則與 `BottomSheet`；篩選選項改用共用外殼後自己的樣式變少），`web.jsBytes.max` 不調整。
 
 2026-12-04 調嚴（場地頁資料來源區：APP_SPEC §4.4「列出每筆來源：類型、發布單位、標題、擷取日期、連結、授權標示」以前只列場地本身那一筆、只有標題與類型。改成場地基本資料、營業時段、攤位費方案、招商各自的來源都列（同一個來源只列一次、照頁面順序），規則抽成 `src/lib/venueSources.ts`，畫面 `VenueSources`；營業時段與招商的查詢嵌入 `data_sources`，場地本身的來源另查一次（不改資料庫）；卡片最後一行改叫「場地基本資料確認日期」，日期用新的 `formatTaipeiDate`（2026/11/18，DESIGN.md））：Jest 3247 個測試（101 個檔案，全部通過、0 跳過；新增 `venueSources` 18 個、`datetime` 的 `formatTaipeiDate` 2 個、資料層 5 個；既有測試的斷言沒有拿掉或放寬）、ESLint 檢查 498 個檔案（多 4 個：`venueSources` 與其測試、`VenueSources`、`e2e/venue-sources.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：沿用既有色票）；SQL 測試檔 39 個、`assert` 2155 行（不變）。e2e 新增 `venue-sources.spec.ts` 5 項 × 390／320 兩種寬度；刻意改壞 Jest 12 種、e2e 7 種全部抓到。web JS 合計 3,707,408 bytes（多 5,052 bytes、約 0.1%：來源清單、規則與日期函式），`web.jsBytes.max` 不調整。
+
+2026-12-04 調嚴（可信度徽章：APP_SPEC §5.4、DESIGN.md §5.6——徽章旁以前寫「9 天前確認」，VoiceOver 念「官方確認，9 天前確認」後又把旁邊的字重念一次，場地頁的徽章也點不開說明。改成寫確認日期「11/25 確認」（不是今年的寫年份「2025/12/01 確認」）、VoiceOver 只念一次「可信度：官方確認，2026 年 11 月 25 日確認」；場地頁標頭與營業時段、攤位費方案、招商的徽章點得開說明（等級意義、誰確認的、確認日期、這段資料的來源、多久算過時），清單卡片與地圖摘要卡只顯示。規則抽成 `src/lib/credibilityInfo.ts`，畫面 `CredibilityBadge`、`CredibilityInfoSheet`；不改資料庫）：Jest 3268 個測試（102 個檔案，全部通過、0 跳過；新增 `credibilityInfo` 19 個、`datetime` 的 `formatSpokenDate` 1 個、`freshness` 的 `verifiedAgo` 1 個；既有測試的斷言沒有拿掉或放寬）、ESLint 檢查 502 個檔案（多 4 個：`credibilityInfo` 與其測試、`CredibilityInfoSheet`、`e2e/credibility-badge.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：沿用既有色票）；SQL 測試檔 39 個、`assert` 2155 行（不變）。e2e 新增 `credibility-badge.spec.ts` 5 項 × 390／320 兩種寬度，`map-markers.spec.ts` 的卡片名稱改成比對完整日期；刻意改壞 e2e 6 種（徽章旁寫回相對時間、VoiceOver 不念日期、說明拿不到來源、徽章點不開、卡片不念日期、去年的日期不寫年份）全部抓到；全套 e2e 330 項通過。web JS 合計 3,714,724 bytes（比「資料來源區」那次量測多 7,316 bytes、約 0.2%：說明 sheet、文字規則與日期寫法統一），`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

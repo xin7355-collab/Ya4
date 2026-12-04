@@ -1,5 +1,5 @@
 /**
- * 場地頁：名稱、類型、區、示意徽章、合法性徽章（點了看說明）、可信度＋時效、營業時段、攤位費模組、
+ * 場地頁：名稱、類型、區、示意徽章、合法性徽章（點了看說明）、可信度徽章（點了看說明）、營業時段、攤位費模組、
  * 招商、商品分類、地址＋外部地圖、資料來源（每段資料各自的來源）與確認日期、回報錯誤（P1b），底部固定行動列（APP_SPEC §4.4 版面順序）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
  * 底部行動列（VenueActionBar）：導航｜電話｜報名／官網／社群｜收藏，捲到哪裡都按得到；收藏只在行動列。
@@ -43,13 +43,12 @@ import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadg
 import { VenueClosureBanner } from '@/components/venue/VenueClosureBanner';
 import { VenueSources } from '@/components/venue/VenueSources';
 import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
-import { CREDIBILITY, OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
+import { OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { formatTaipeiDate } from '@/lib/datetime';
-import { computeFreshness, credibilityLabel, FRESHNESS_TEXT } from '@/lib/freshness';
 import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
 import { isHttpsLink } from '@/lib/venueActions';
 import { venueSourceEntries } from '@/lib/venueSources';
@@ -108,8 +107,6 @@ export default function VenueScreen() {
 
   const kind = VENUE_KINDS[venue.venueKind];
   const KindIcon = kind.icon;
-  const freshness = computeFreshness(venue.verifiedAt, 'venue_core', now);
-  const cred = CREDIBILITY[credibilityLabel(venue.verificationLevel, freshness)];
   // 每營業日估算只用目前有效的時段（與 DB 估算相同）
   const today = toTaipeiClock(now).date;
   const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
@@ -143,10 +140,15 @@ export default function VenueScreen() {
           {venue.managerOrg ? `・${venue.managerOrg}` : ''}
         </AppText>
         <LegalBadgeButton basis={venue.legalBasis} />
-        <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" now={now} />
-        <AppText variant="caption" color="textSecondary">
-          {cred.description}（{FRESHNESS_TEXT[freshness]}）
-        </AppText>
+        {/* 點了看說明：誰確認的、確認日期、來源、多久算過時（以前標頭下方固定一句等級說明，移到說明裡） */}
+        <CredibilityBadge
+          level={venue.verificationLevel}
+          verifiedAt={venue.verifiedAt}
+          factType="venue_core"
+          now={now}
+          explain={{ source: venue.source }}
+          showTitle
+        />
       </View>
 
       {/* 示意資料模式由每頁最上方的橫幅說過；這裡只在正式資料裡混到示意場地時提醒 */}

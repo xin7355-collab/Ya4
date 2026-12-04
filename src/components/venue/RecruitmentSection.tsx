@@ -44,7 +44,14 @@ export function RecruitmentSection({
         </View>
       ) : null}
       {recruitments.map((r) => (
-        <RecruitmentItem key={r.id} recruitment={r} venueId={venueId} now={now} hideApply={closure?.hideApply} />
+        <RecruitmentItem
+          key={r.id}
+          recruitment={r}
+          venueId={venueId}
+          now={now}
+          hideApply={closure?.hideApply}
+          explainCredibility
+        />
       ))}
       <Disclaimer />
     </View>

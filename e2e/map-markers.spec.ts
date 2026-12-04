@@ -210,7 +210,7 @@ test.describe('縣市頁：場地標記與摘要卡', () => {
     await expect(card.getByText(DAJIA_TEMPLE.rawRent, { exact: true })).toBeVisible();
     await expect(card.getByText('無法換算每營業日', { exact: true })).toBeVisible();
     await expect(card.getByLabel(/^合法性(：|未查證)/)).toBeVisible();
-    await expect(card.getByLabel(/^(官方確認|近期確認|待驗證|資料可能過時)，/)).toBeVisible();
+    await expect(card.getByLabel(/^可信度：(官方確認|近期確認|待驗證|資料可能過時)，\d{4} 年 \d{1,2} 月 \d{1,2} 日確認/)).toBeVisible();
     await expect(card.getByText(/^資訊僅供參考，擺攤前請向主管機關或管理單位確認。/)).toBeVisible();
     const report = await findHorizontalOverflow(page);
     expect(report.offenders, `超出 ${report.viewportWidth}px 視窗的元素`).toEqual([]);

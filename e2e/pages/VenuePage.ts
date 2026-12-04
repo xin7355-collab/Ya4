@@ -43,8 +43,15 @@ export class VenuePage {
   readonly legalSheet: Locator;
   /** 「資料來源」區的來源清單（每筆來源一個 listitem；APP_SPEC §4.4） */
   readonly sourceList: Locator;
-  /** 標題下方的場地可信度徽章（頁面上第一個可信度徽章；各模組另有自己的） */
+  /**
+   * 標題下方的可信度按鈕（「可信度」小標＋徽章＋確認日期＋問號，點了打開說明；DESIGN §5.6）。頁面上第一個可信度按鈕，
+   * 營業時段、攤位費、招商另有自己的（sectionCredibilityButtons）。名稱「可信度：官方確認，2026 年 11 月 25 日確認」
+   */
+  readonly credibilityButton: Locator;
+  /** 按鈕裡的徽章本身（pill：圖示＋文字＋底色） */
   readonly venueCredibility: Locator;
+  /** 可信度說明（底部 sheet；網頁版是 role="dialog"，名稱＝標題「可信度：官方確認」） */
+  readonly credibilitySheet: Locator;
   /** 「地點與聯絡」卡片的官方網站、社群專頁 */
   readonly websiteButton: Locator;
   readonly socialButton: Locator;
@@ -76,7 +83,9 @@ export class VenuePage {
     this.legalBadge = this.legalButton.getByLabel(/^合法性(：|未查證。)/);
     this.legalSheet = page.getByRole('dialog', { name: /^合法性/ });
     this.sourceList = page.getByRole('list', { name: '資料來源', exact: true });
-    this.venueCredibility = page.getByLabel(/^(官方確認|近期確認|待驗證|資料可能過時)，/).first();
+    this.credibilityButton = page.getByRole('button', { name: /^可信度：/ }).first();
+    this.venueCredibility = this.credibilityButton.getByLabel(/^可信度：/);
+    this.credibilitySheet = page.getByRole('dialog', { name: /^可信度：/ });
     this.websiteButton = page.getByRole('button', { name: '官方網站', exact: true });
     this.socialButton = page.getByRole('button', { name: '社群專頁', exact: true });
   }
@@ -99,6 +108,20 @@ export class VenuePage {
   /** 某筆來源的「開啟來源網頁」（無障礙名稱帶來源標題，好幾筆時才分得出來） */
   sourceLink(title: string): Locator {
     return this.page.getByRole('button', { name: `開啟來源網頁：${title}`, exact: true });
+  }
+
+  /**
+   * 某個區塊（營業時段、攤位費、招商）裡的可信度按鈕：同時包含區塊標題與可信度按鈕的最內層容器＝那張卡片。
+   * 標頭、時段、方案的名稱可能一模一樣（同一天確認），只能用所在的卡片分。
+   */
+  sectionCredibilityButtons(title: '營業時段' | '攤位費' | '招商'): Locator {
+    const button = this.page.getByRole('button', { name: /^可信度：/ });
+    return this.page
+      .locator('div')
+      .filter({ has: this.sectionHeading(title) })
+      .filter({ has: button })
+      .last()
+      .getByRole('button', { name: /^可信度：/ });
   }
 
   /** 招商狀態徽章（無障礙名稱「招商狀態：已截止」） */

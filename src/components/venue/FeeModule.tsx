@@ -117,7 +117,12 @@ export function FeePlanCard({ plan, recurrences, upcoming, periodText }: FeePlan
         ))}
       </View>
 
-      <CredibilityBadge level={plan.verificationLevel} verifiedAt={plan.verifiedAt} factType="stall_fee" />
+      <CredibilityBadge
+        level={plan.verificationLevel}
+        verifiedAt={plan.verifiedAt}
+        factType="stall_fee"
+        explain={{ source: plan.source }}
+      />
       <AppText variant="caption" color="textSecondary" tabular>
         來源：{plan.source?.title ?? '未提供'}
         {/* 確認日期與觀察日期同一種寫法（2026/11/18，DESIGN.md）：以前一個是 2026-11-18、一個是 2026/11/18 */}

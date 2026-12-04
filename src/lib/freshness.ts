@@ -85,24 +85,27 @@ export const FRESHNESS_TEXT: Readonly<Record<Freshness, string>> = {
 };
 
 /**
- * 「今天確認」「3 天前確認」「約 2 個月前確認」等相對時間。
+ * 確認時間距今多久：「今天」「3 天前」「約 2 個月前」「約 2 年前」；沒有確認時間或看不懂是 null。
  *
  * 用**台灣日曆日**相減（ADV-06）：昨晚 23:00 確認、今早查看是「1 天前」，與同一頁顯示的確認日期
  * （formatDateTw）一致。時效等級（computeFreshness）仍用經過時間，與 DB `now() - verified_at` 相同，兩者刻意不同。
  */
-export function formatVerifiedAgo(
-  verifiedAt: string | null | undefined,
-  now: Date,
-): string {
-  if (!verifiedAt) return '尚未確認';
+export function verifiedAgo(verifiedAt: string | null | undefined, now: Date): string | null {
+  if (!verifiedAt) return null;
   const verifiedDate = formatDateTw(verifiedAt);
-  if (!isDateOnly(verifiedDate)) return '尚未確認';
+  if (!isDateOnly(verifiedDate)) return null;
   // 時鐘誤差造成的未來時間視為今天
   const days = Math.max(0, diffDays(verifiedDate, taipeiToday(now)));
-  if (days === 0) return '今天確認';
-  if (days < 30) return `${days} 天前確認`;
-  if (days < 365) return `約 ${Math.floor(days / 30)} 個月前確認`;
-  return `約 ${Math.floor(days / 365)} 年前確認`;
+  if (days === 0) return '今天';
+  if (days < 30) return `${days} 天前`;
+  if (days < 365) return `約 ${Math.floor(days / 30)} 個月前`;
+  return `約 ${Math.floor(days / 365)} 年前`;
+}
+
+/** 「今天確認」「3 天前確認」「約 2 個月前確認」；沒有確認時間是「尚未確認」（管理畫面的說明句用） */
+export function formatVerifiedAgo(verifiedAt: string | null | undefined, now: Date): string {
+  const ago = verifiedAgo(verifiedAt, now);
+  return ago ? `${ago}確認` : '尚未確認';
 }
 
 /** timestamptz → 'YYYY-MM-DD'（台灣時間）；已是全天性日期字串就原樣回傳（不經 Date 解析） */
