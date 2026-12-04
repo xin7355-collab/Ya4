@@ -25,6 +25,7 @@ import {
 import { useMemo } from 'react';
 
 import { STAFF_QUERY_KEY } from '@/features/account/useStaff';
+import type { AddClosureRequest } from '@/lib/adminClosure';
 import type { DeleteFactRequest } from '@/lib/adminDeleteFact';
 import { mergeStaleFactsPages, nextStaleFactsOffset, type StaleFilter } from '@/lib/adminStaleFacts';
 import type { DeleteVenueRequest, SetOperatingStatusRequest } from '@/lib/adminTakedown';
@@ -47,10 +48,12 @@ import type { ReplaceSessionRequest } from '@/lib/sessionReplace';
 import {
   TAICHUNG_COUNTY_CODE,
   acceptVenueLocation,
+  addClosure,
   addFeePlan,
   addSession,
   confirmFacts,
   createVenue,
+  deleteClosure,
   deleteFact,
   deleteVenue,
   fetchDashboardStats,
@@ -338,6 +341,33 @@ export function useDeleteFact() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: DeleteFactRequest) => deleteFact(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 新增休市。不自動重試（斷線時可能其實已經新增好，重送會被「和已經登錄的休市重疊」擋下，adminErrorInfo 'add_closure'
+ * 會說明）。不管成功失敗都重新整理：斷線但其實已經新增好時，表單用重新讀到的清單就會提醒重疊；
+ * 公開的場地頁（近期休市、今天休市）也一起更新。
+ */
+export function useAddClosure() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (req: AddClosureRequest) => addClosure(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 取消一段休市。不自動重試（斷線時可能其實已經取消，重送會是「找不到這段休市（可能已經取消了）」，
+ * adminErrorInfo 'delete_closure' 會說明）。不管成功失敗都重新整理場地管理頁與公開的場地頁。
+ */
+export function useDeleteClosure() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (closureId: string) => deleteClosure(closureId),
     retry: false,
     onSettled: () => invalidateAfterWrite(queryClient),
   });

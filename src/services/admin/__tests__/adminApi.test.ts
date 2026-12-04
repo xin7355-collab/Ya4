@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
+import { ClosureResultFormatError, type AddClosureRequest } from '@/lib/adminClosure';
 import { DashboardFormatError } from '@/lib/adminDashboard';
 import { DeleteFactResultFormatError, type DeleteFactRequest } from '@/lib/adminDeleteFact';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
@@ -41,6 +42,7 @@ import { ReplacedSessionFormatError, type ReplaceSessionRequest } from '@/lib/se
 import {
   TAICHUNG_COUNTY_CODE,
   acceptVenueLocation,
+  addClosure,
   addFeePlan,
   addSession,
   applyImportBatch,
@@ -48,6 +50,7 @@ import {
   confirmFact,
   confirmFacts,
   createVenue,
+  deleteClosure,
   deleteFact,
   fetchDashboardStats,
   fetchExportPage,
@@ -1257,6 +1260,164 @@ describe('deleteFact（刪除建錯的時段／方案／招商）', () => {
     expect(await caught(deleteFact(DELETE_FACT))).toBeInstanceOf(DeleteFactResultFormatError);
     mockFake.res = { data: null, error: null, status: 200 };
     expect(await caught(deleteFact(DELETE_FACT))).toBeInstanceOf(DeleteFactResultFormatError);
+  });
+});
+
+const ADD_CLOSURE: AddClosureRequest = {
+  venueId: '8a6e0f6c-0000-4000-8000-000000000001',
+  closure: { first_day: '2027-02-05', last_day: null, reason: 'renovation', note: '屋頂整修' },
+  method: 'official_notice',
+  evidenceUrl: 'https://www.taichung.gov.tw/notice',
+};
+
+const ADDED_CLOSURE = {
+  id: '8a6e0f6c-0000-4000-8000-000000000031',
+  venue_id: ADD_CLOSURE.venueId,
+  first_day: '2027-02-05',
+  last_day: null,
+  reason: 'renovation',
+  note: '屋頂整修',
+  source_id: '8a6e0f6c-0000-4000-8000-000000000032',
+  created_at: '2026-12-04T03:00:00.5+00:00',
+};
+
+describe('addClosure（新增休市）', () => {
+  it('送出場地 id、四個鍵都在的休市（last_day: null＝恢復日期未定）、確認方式與網址；不帶取消訊號', async () => {
+    mockFake.res = { data: ADDED_CLOSURE, error: null, status: 200 };
+    const r = await addClosure(ADD_CLOSURE);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_add_closure',
+        args: {
+          p_venue_id: ADD_CLOSURE.venueId,
+          p_closure: { first_day: '2027-02-05', last_day: null, reason: 'renovation', note: '屋頂整修' },
+          p_method: 'official_notice',
+          p_evidence_url: 'https://www.taichung.gov.tw/notice',
+        },
+        signal: false,
+      },
+    ]);
+    // JSON 送出時 last_day 鍵還在（伺服器把少送的 last_day 當錯誤，不當成恢復日期未定）
+    expect(JSON.stringify(mockFake.calls[0]?.args)).toContain('"last_day":null');
+    expect(r).toEqual({
+      id: ADDED_CLOSURE.id,
+      venueId: ADD_CLOSURE.venueId,
+      firstDay: '2027-02-05',
+      lastDay: null,
+      reason: 'renovation',
+      note: '屋頂整修',
+      sourceId: ADDED_CLOSURE.source_id,
+      createdAt: ADDED_CLOSURE.created_at,
+    });
+  });
+
+  it('不是官方公告：p_evidence_url 照樣送（null），參數組合固定', async () => {
+    mockFake.res = { data: ADDED_CLOSURE, error: null, status: 200 };
+    await addClosure({ ...ADD_CLOSURE, method: 'phone', evidenceUrl: null });
+    expect(mockFake.calls[0]?.args).toMatchObject({ p_method: 'phone', p_evidence_url: null });
+    expect(Object.keys(mockFake.calls[0]?.args as object)).toEqual([
+      'p_venue_id',
+      'p_closure',
+      'p_method',
+      'p_evidence_url',
+    ]);
+  });
+
+  it('伺服器的中文說明原樣顯示（日期問題、說明太長、找不到場地、重疊）', async () => {
+    for (const [code, status, message] of [
+      ['PT400', 400, '請填休市第一天'],
+      ['PT400', 400, '這段休市已經過了（最後一天是 2026/12/03），不用登錄；請確認年份'],
+      ['PT400', 400, '休市第一天（2027/12/05）在一年以後，請確認年份'],
+      ['PT400', 400, '休市超過一年：場地長期不開，請用「下架」→「暫停營業」'],
+      ['PT400', 400, '公開說明最多 200 字'],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+      [
+        'PT409',
+        409,
+        '和已經登錄的休市重疊：2027/02/05–2027/02/09 春節休市。要改日期，請先在場地管理頁取消那一段再新增',
+      ],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(addClosure(ADD_CLOSURE)), 'add_closure').message).toBe(message);
+    }
+  });
+
+  it('雲端資料庫還沒部署（PGRST202）→ 說要部署；網路錯誤 → 說明再按一次會看到「重疊」；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(adminErrorInfo(await caught(addClosure(ADD_CLOSURE)), 'add_closure').message).toBe(
+      ADMIN_ERROR_MESSAGES.notDeployed,
+    );
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(addClosure(ADD_CLOSURE)), 'add_closure').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkAddClosure,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(addClosure(ADD_CLOSURE)), 'add_closure')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+  });
+
+  it('回傳格式不對 → ClosureResultFormatError（不當成新增成功）', async () => {
+    mockFake.res = { data: { ...ADDED_CLOSURE, source_id: null }, error: null, status: 200 };
+    expect(await caught(addClosure(ADD_CLOSURE))).toBeInstanceOf(ClosureResultFormatError);
+    mockFake.res = { data: null, error: null, status: 200 };
+    expect(await caught(addClosure(ADD_CLOSURE))).toBeInstanceOf(ClosureResultFormatError);
+  });
+});
+
+const DELETED_CLOSURE = {
+  id: ADDED_CLOSURE.id,
+  venue_id: ADD_CLOSURE.venueId,
+  first_day: '2027-02-05',
+  last_day: '2027-02-09',
+  reason: 'lunar_new_year',
+  note: null,
+};
+
+describe('deleteClosure（取消這段休市）', () => {
+  it('只送休市 id（休市建好就不會再改，不帶版本號）；不帶取消訊號；回傳轉成畫面用的欄位', async () => {
+    mockFake.res = { data: DELETED_CLOSURE, error: null, status: 200 };
+    const r = await deleteClosure(DELETED_CLOSURE.id);
+    expect(mockFake.calls).toEqual([
+      { fn: 'admin_delete_closure', args: { p_closure_id: DELETED_CLOSURE.id }, signal: false },
+    ]);
+    expect(r).toEqual({
+      id: DELETED_CLOSURE.id,
+      venueId: ADD_CLOSURE.venueId,
+      firstDay: '2027-02-05',
+      lastDay: '2027-02-09',
+      reason: 'lunar_new_year',
+      note: null,
+    });
+  });
+
+  it('伺服器的中文說明原樣顯示（已經取消了、找不到場地、已經結束）', async () => {
+    for (const [code, status, message] of [
+      ['PT404', 404, '找不到這段休市（可能已經取消了）'],
+      ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
+      ['PT400', 400, '這段休市已經結束了（2026/11/01–2026/12/03），留著當紀錄，不用取消'],
+    ] as const) {
+      mockFake.res = { data: null, error: { message, code }, status };
+      expect(adminErrorInfo(await caught(deleteClosure(DELETED_CLOSURE.id)), 'delete_closure').message).toBe(message);
+    }
+  });
+
+  it('網路錯誤 → 說明再按一次會看到「可能已經取消了」；權限錯誤 → 請重新登入', async () => {
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(adminErrorInfo(await caught(deleteClosure(DELETED_CLOSURE.id)), 'delete_closure').message).toBe(
+      ADMIN_ERROR_MESSAGES.networkDeleteClosure,
+    );
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(adminErrorInfo(await caught(deleteClosure(DELETED_CLOSURE.id)), 'delete_closure')).toEqual({
+      message: ADMIN_ERROR_MESSAGES.forbidden,
+      signOut: true,
+    });
+  });
+
+  it('回傳格式不對 → ClosureResultFormatError（不當成取消成功）', async () => {
+    mockFake.res = { data: { ...DELETED_CLOSURE, reason: 'unknown' }, error: null, status: 200 };
+    expect(await caught(deleteClosure(DELETED_CLOSURE.id))).toBeInstanceOf(ClosureResultFormatError);
   });
 });
 

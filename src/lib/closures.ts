@@ -62,12 +62,19 @@ function compareUntil(a: string | null, b: string | null): number {
   return a < b ? -1 : 1;
 }
 
+/** 休市的先後：依開始日、再依結束日（與資料庫 order by during 相同：沒有開始日的最前面、沒有結束日的排後面） */
+export function compareClosurePeriods(a: Period, b: Period): number {
+  return compareFrom(a.from, b.from) || compareUntil(a.until, b.until);
+}
+
+/** 這段休市在場地頁顯不顯示：和「今天起 60 天」重疊（正在休市的也算） */
+export function isClosureInWindow(c: Period, today: string): boolean {
+  return periodsOverlap(c, { from: today, until: addDays(today, CLOSURE_WINDOW_DAYS) });
+}
+
 /** 場地頁要列的休市：和「今天起 60 天」重疊的（正在休市的也算），依開始日、結束日排序 */
 export function upcomingClosures<T extends Period>(closures: readonly T[], today: string): T[] {
-  const window: Period = { from: today, until: addDays(today, CLOSURE_WINDOW_DAYS) };
-  return closures
-    .filter((c) => periodsOverlap(c, window))
-    .sort((a, b) => compareFrom(a.from, b.from) || compareUntil(a.until, b.until));
+  return closures.filter((c) => isClosureInWindow(c, today)).sort(compareClosurePeriods);
 }
 
 export interface ClosureLine {
@@ -82,18 +89,24 @@ export interface ClosureLine {
 
 /** 場地頁「近期休市」的每一行（today：台灣日期，與營業時段用同一個） */
 export function closureLines(closures: readonly VenueClosure[], today: string): ClosureLine[] {
-  return upcomingClosures(closures, today).map((c) => {
-    // 資料庫是 enum，但讀回來沒有逐一檢查：認不得的原因當成「其他」，寫「休市」
-    const reason = (CLOSURE_REASONS[c.reason] ?? CLOSURE_REASONS.other).label;
-    const last = c.until !== null ? addDays(c.until, -1) : null;
-    const note = c.note?.trim() || null;
-    return {
-      id: c.id,
-      text: shownText(reason, c.from, last, today),
-      note,
-      accessibilityLabel: [spokenText(reason, c.from, last), note].filter(Boolean).join('，'),
-    };
-  });
+  return upcomingClosures(closures, today).map((c) => closureLine(c, today));
+}
+
+/**
+ * 一段休市的寫法（場地頁、管理頁清單、新增休市的預覽與成功畫面、取消的確認對話框共用，攤販與管理員看到同一種寫法）。
+ * 不看 60 天：要不要列由呼叫的人決定。
+ */
+export function closureLine(c: Pick<VenueClosure, 'id' | 'from' | 'until' | 'reason' | 'note'>, today: string): ClosureLine {
+  // 資料庫是 enum，但讀回來沒有逐一檢查：認不得的原因當成「其他」，寫「休市」
+  const reason = (CLOSURE_REASONS[c.reason] ?? CLOSURE_REASONS.other).label;
+  const last = c.until !== null ? addDays(c.until, -1) : null;
+  const note = c.note?.trim() || null;
+  return {
+    id: c.id,
+    text: shownText(reason, c.from, last, today),
+    note,
+    accessibilityLabel: [spokenText(reason, c.from, last), note].filter(Boolean).join('，'),
+  };
 }
 
 function shownText(reason: string, from: string | null, last: string | null, today: string): string {

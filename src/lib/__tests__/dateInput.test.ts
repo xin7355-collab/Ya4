@@ -7,6 +7,7 @@ import { describe, expect, it } from '@jest/globals';
 import {
   CLOCK_FORMAT_ERROR,
   DATE_FORMAT_ERROR,
+  dateParseHint,
   parseClockInput,
   parseDateInput,
   taipeiDateTimeIso,
@@ -84,6 +85,21 @@ describe('parseDateInput', () => {
     for (const s of ['abc', '2026/12', '12/30/2026', '20261230', '即日起', '12/', '/12/30', '止']) {
       expect(parseDateInput(s, TODAY)).toEqual({ ok: false, error: DATE_FORMAT_ERROR });
     }
+  });
+});
+
+describe('dateParseHint：日期格底下的說明', () => {
+  it('寫出整理後的完整日期；沒寫年份時說明當成哪一年（猜錯一年就差一整年）', () => {
+    expect(dateParseHint(parseDateInput('115/12/30', TODAY))).toBe('＝ 2026/12/30（三）');
+    expect(dateParseHint(parseDateInput('1/10', TODAY))).toBe('＝ 2027/1/10（日）（沒寫年份，當成 2027 年）');
+    expect(dateParseHint({ ok: true, value: '2027-02-05', yearInferred: true })).toBe(
+      '＝ 2027/2/5（五）（沒寫年份，當成 2027 年）',
+    );
+  });
+
+  it('空白、看不懂：沒有說明（錯誤另外寫）', () => {
+    expect(dateParseHint(parseDateInput('', TODAY))).toBeNull();
+    expect(dateParseHint(parseDateInput('下週', TODAY))).toBeNull();
   });
 });
 

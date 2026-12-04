@@ -8,7 +8,15 @@ import { join } from 'node:path';
 import { describe, expect, it } from '@jest/globals';
 
 import { CLOSURE_REASONS } from '@/constants/kinds';
-import { CLOSURE_WINDOW_DAYS, closureLines, parseClosureRange, upcomingClosures } from '@/lib/closures';
+import {
+  CLOSURE_WINDOW_DAYS,
+  closureLine,
+  closureLines,
+  compareClosurePeriods,
+  isClosureInWindow,
+  parseClosureRange,
+  upcomingClosures,
+} from '@/lib/closures';
 import type { ClosureReason, VenueClosure } from '@/types/domain';
 
 function closure(id: string, from: string | null, until: string | null, extra: Partial<VenueClosure> = {}): VenueClosure {
@@ -219,6 +227,43 @@ describe('closureLines：每一行寫什麼、VoiceOver 念什麼', () => {
     ]);
     expect(closureLines(list, '2027-02-10')).toEqual([]);
     expect(closureLines([], '2027-01-10')).toEqual([]);
+  });
+});
+
+describe('closureLine、isClosureInWindow、compareClosurePeriods：場地頁與管理頁共用', () => {
+  it('closureLine 不看 60 天：太遠的也寫得出來（要不要列由呼叫的人決定；管理頁列出所有還沒結束的）', () => {
+    const far = closure('far', '2027-12-01', '2027-12-04', { reason: 'festival', note: ' 跨年晚會 ' });
+    expect(closureLines([far], '2027-01-10')).toEqual([]);
+    expect(closureLine(far, '2027-01-10')).toEqual({
+      id: 'far',
+      text: '12/1（三）–12/3（五） 節慶休市',
+      note: '跨年晚會',
+      accessibilityLabel: '節慶休市，2027 年 12 月 1 日到 2027 年 12 月 3 日，跨年晚會',
+    });
+  });
+
+  it('isClosureInWindow 與場地頁列不列同一個判斷（今天起 60 天，含正在休市的）', () => {
+    const today = '2027-01-10';
+    const cases = [
+      closure('ended-yesterday', '2027-01-01', '2027-01-10'),
+      closure('ends-today', '2027-01-01', '2027-01-11'),
+      closure('day-59', '2027-03-10', '2027-03-11'),
+      closure('day-60', '2027-03-11', '2027-03-12'),
+      closure('open', null, null),
+    ];
+    expect(cases.filter((c) => isClosureInWindow(c, today)).map((c) => c.id)).toEqual(['ends-today', 'day-59', 'open']);
+    expect(upcomingClosures(cases, today).map((c) => c.id).sort()).toEqual(['day-59', 'ends-today', 'open']);
+  });
+
+  it('compareClosurePeriods：沒有開始日的最前面；開始日一樣，沒有結束日的排後面', () => {
+    const sorted = [
+      closure('b', '2027-02-05', null),
+      closure('a2', '2027-02-05', '2027-02-10'),
+      closure('none', null, '2027-01-20'),
+      closure('a1', '2027-01-05', '2027-01-06'),
+    ].sort(compareClosurePeriods);
+    expect(sorted.map((c) => c.id)).toEqual(['none', 'a1', 'a2', 'b']);
+    expect(compareClosurePeriods(closure('x', '2027-01-01', null), closure('y', '2027-01-01', null))).toBe(0);
   });
 });
 

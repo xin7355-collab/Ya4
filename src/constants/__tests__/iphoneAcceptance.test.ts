@@ -20,6 +20,7 @@ import type * as TS from 'typescript';
 import { DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { DISTANCE_OPTIONS_KM, dayLabel } from '@/features/find/filters';
 import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
+import { closureDateHints, emptyClosureForm } from '@/lib/adminClosure';
 import { deleteFactSubmitLabel, deletedFactDone, type DeleteTarget } from '@/lib/adminDeleteFact';
 import { EXPORT_HEADERS, EXPORT_KINDS } from '@/lib/adminExport';
 import { importOutcomeSummary, type ImportOutcome } from '@/lib/adminImport';
@@ -259,7 +260,12 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
         deletedReason: '驗收測試',
       }).title,
   },
-  // C19：只改錯字的成功畫面（前一天確認過）
+  // C18：新增休市（日期只寫月日時格子下方的說明、場地管理頁「休市」卡片的段數）
+  '沒寫年份，當成 X 年': {
+    fn: () => closureDateHints({ ...emptyClosureForm(), firstDay: '12/11', lastDay: '12/13' }, TODAY).firstDay ?? '',
+  },
+  '1 段還沒結束': { template: '{} 段還沒結束', value: '1' },
+  // C20：只改錯字的成功畫面（前一天確認過）
   '不算重新確認…（1 天前確認）': {
     fn: () =>
       updatedVenueTrustLine(
@@ -292,7 +298,6 @@ const NOT_APP_TEXT: Readonly<Record<string, { what: string; file?: string }>> = 
   '放大': { what: '舊版 iOS 的顯示縮放選項' },
   '預設': { what: 'iOS 設定（顯示縮放）' },
   '減少動態效果': { what: 'iOS 設定（輔助使用 → 動作）' },
-  '返回': { what: 'iOS 返回鍵的預設念法' },
   '【測試】': { what: '驗收時自己取的名稱開頭' },
   '【測試】驗收用 A': { what: '驗收時自己取的場地名稱' },
   '【測試】驗收用 B': { what: '驗收時自己取的場地名稱' },

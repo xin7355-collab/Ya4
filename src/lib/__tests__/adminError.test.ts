@@ -1,10 +1,17 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo, isOwnClientErrorCode } from '@/lib/adminError';
 import { RATE_LIMIT_MESSAGE } from '@/lib/apiError';
 
 const pg = (status: number | null, code: string | null, serverMessage: string | null = null) =>
   new AdminApiError('新增場地失敗', status, code, serverMessage);
+
+// 網路錯誤的說明引用伺服器訊息與按鈕的字：直接讀原始檔比對（改了一邊沒改另一邊會失敗）。
+// 刻意不載入 @types/node（理由見 src/components/common/__tests__/icons.test.ts），只宣告用到的最小介面；
+// __dirname 由 jest 的 CommonJS 包裝提供。
+declare const __dirname: string;
+const { readFileSync } = jest.requireActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs');
+const readRepo = (rel: string) => readFileSync([__dirname, '..', '..', '..', rel].join('/'), 'utf8');
 
 describe('adminErrorInfo', () => {
   it('我們自己的 PT400／PT409／PT404：直接顯示伺服器的中文說明', () => {
@@ -203,6 +210,44 @@ describe('adminErrorInfo', () => {
       message: ADMIN_ERROR_MESSAGES.forbidden,
       signOut: true,
     });
+  });
+
+  it('網路錯誤：新增休市、取消這段休市說明再按一次會看到的伺服器訊息與按鈕（字要對得上，migration 20261204000009）', () => {
+    const add = adminErrorInfo(pg(0, null), 'add_closure');
+    expect(add).toEqual({ message: ADMIN_ERROR_MESSAGES.networkAddClosure, signOut: false });
+    const del = adminErrorInfo(pg(0, null), 'delete_closure');
+    expect(del).toEqual({ message: ADMIN_ERROR_MESSAGES.networkDeleteClosure, signOut: false });
+
+    const migration = readRepo('supabase/migrations/20261204000009_admin_closures.sql');
+    // 新增好之後再送一次：同一段已經在了 → 重疊（PT409）
+    expect(add.message).toContain('「和已經登錄的休市重疊」');
+    expect(migration).toContain("raise exception '和已經登錄的休市重疊：");
+    // 取消好之後再送一次：那一段已經刪掉 → 找不到（PT404）
+    expect(del.message).toContain('「找不到這段休市（可能已經取消了）」');
+    expect(migration).toContain("raise exception '找不到這段休市（可能已經取消了）' using errcode = 'PT404'");
+
+    // 說明裡叫人再按的按鈕，畫面上真的叫這個名字
+    expect(add.message).toContain('「新增休市」');
+    expect(readRepo('src/components/admin/ClosureFormView.tsx')).toContain('<Button label="新增休市"');
+    expect(del.message).toContain('「取消這段休市」');
+    expect(readRepo('src/components/admin/ManagedClosureCard.tsx')).toContain('label="取消這段休市"');
+
+    // 伺服器擋下的理由直接顯示
+    for (const [action, code, msg] of [
+      ['add_closure', 'PT409', '和已經登錄的休市重疊：2027/02/05–2027/02/09 春節休市。要改日期，請先在場地管理頁取消那一段再新增'],
+      ['add_closure', 'PT400', '這段休市已經過了（最後一天是 2026/12/03），不用登錄；請確認年份'],
+      ['add_closure', 'PT404', '找不到這個場地（可能已經刪除或合併）'],
+      ['delete_closure', 'PT404', '找不到這段休市（可能已經取消了）'],
+      ['delete_closure', 'PT400', '這段休市已經結束了（2026/11/01–2026/12/03），留著當紀錄，不用取消'],
+    ] as const) {
+      expect(adminErrorInfo(pg(Number(code.slice(2)), code, msg), action)).toEqual({ message: msg, signOut: false });
+    }
+    for (const action of ['add_closure', 'delete_closure'] as const) {
+      expect(adminErrorInfo(pg(403, 'PT403', '需要管理員權限（並完成兩步驟驗證）'), action)).toEqual({
+        message: ADMIN_ERROR_MESSAGES.forbidden,
+        signOut: true,
+      });
+    }
   });
 
   it('網路錯誤：改位置、「位置沒錯」說明再按一次會看到的伺服器訊息（字要對得上，migration 20261203000013）', () => {

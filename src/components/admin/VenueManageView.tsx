@@ -2,7 +2,8 @@
  * 場地管理頁的內容：基本資料（可「修改基本資料」）、別名與簡介（可「修改別名與簡介」）、
  * 位置（「改位置」；在區界外時「位置沒錯」，VenueLocationCard）、
  * 上線門檻三項（＋「確認資料仍正確」）、營業時段（可新增、現行與
- * 還沒開始的時段可「修改／結束這個時段」）、攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
+ * 還沒開始的時段可「修改／結束這個時段」）、休市（可新增、還沒結束的可「取消這段休市」，ManagedClosureCard）、
+ * 攤位費（可新增、現行與未來的方案可「修改這個方案」）、招商（可新增、
  * 每筆可「更新這筆」）、每一筆時段／方案／招商的「刪除（建錯了）」、公開狀態（發佈／改回草稿與「下架」入口，VenueStatusCard）。
  * 三項狀態用 factStatesOfVenue 算，規則與場地清單（伺服器 admin_list_venues）相同，兩邊不會對不上。
  * 「確認資料仍正確」放在資料完整度卡片：要更新的時候，下一步就在狀態旁邊（一通電話問完，一次勾選多筆）。
@@ -30,9 +31,11 @@ import { recruitmentGateHint } from '@/lib/adminRecruitments';
 import { contactPhoneManageLine } from '@/lib/contactPhoneAdmin';
 import type { DeletableFactType } from '@/lib/adminDeleteFact';
 import type { SetVenueStatusRequest } from '@/lib/adminVenueEdit';
+import { taipeiToday } from '@/lib/datetime';
 import type { VenueDetail } from '@/types/domain';
 
 import { FactBadges } from './FactBadges';
+import { ManagedClosureCard, type ClosureCancelControl } from './ManagedClosureCard';
 import { ManagedFeePlanList } from './ManagedFeePlanList';
 import { ManagedRecruitmentList } from './ManagedRecruitmentList';
 import { ManagedSessionList } from './ManagedSessionList';
@@ -62,6 +65,10 @@ interface Props {
   onAddSession: () => void;
   /** 「修改／結束這個時段」（從某天起改、更正或結束營業） */
   onEditSession: (sessionId: string) => void;
+  /** 「新增休市」（春節、颱風、整修、節慶） */
+  onAddClosure: () => void;
+  /** 每段還沒結束的休市「取消這段休市」的狀態與動作，由畫面管理（確認對話框、送出、結果） */
+  closures: ClosureCancelControl;
   onAddFee: () => void;
   /** 「修改這個方案」（改價或更正） */
   onEditFee: (planId: string) => void;
@@ -86,6 +93,8 @@ export function VenueManageView({
   location,
   onAddSession,
   onEditSession,
+  onAddClosure,
+  closures,
   onAddFee,
   onEditFee,
   onAddRecruitment,
@@ -217,6 +226,8 @@ export function VenueManageView({
           </AppText>
         </View>
       </Card>
+
+      <ManagedClosureCard closures={venue.closures} today={taipeiToday(now)} control={closures} onAdd={onAddClosure} />
 
       <Card>
         <View style={styles.box}>

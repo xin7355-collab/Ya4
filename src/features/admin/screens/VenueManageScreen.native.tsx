@@ -4,8 +4,8 @@
  * 資料完整度（營業時段／攤位費／招商）
  * 與「確認資料仍正確」、營業時段、攤位費與招商清單、
  * 「新增營業時段」「新增攤位費」「新增招商資訊」、每個時段的「修改／結束這個時段」、每個方案的「修改這個方案」、
- * 每筆招商的「更新這筆」、每一筆時段／方案／招商的「刪除（建錯了）」，以及發佈／改回草稿與「下架」
- * （暫停營業、已歇業、恢復營業、刪除建錯的場地）的入口。
+ * 每筆招商的「更新這筆」、每一筆時段／方案／招商的「刪除（建錯了）」、休市（「新增休市」、每段還沒結束的
+ * 「取消這段休市」），以及發佈／改回草稿與「下架」（暫停營業、已歇業、恢復營業、刪除建錯的場地）的入口。
  * 資料用公開場地頁同一個 getVenue（管理員透過 RLS 也讀得到草稿），快取放在管理模式的 key 底下：
  * 登出時清掉、不寫進手機的離線快取。
  * 發佈／改回草稿會改變攤販看不看得到，按下去先跳確認對話框；送出帶這一頁讀到的版本號，不管成功或失敗都重新整理
@@ -13,10 +13,13 @@
  * 「位置沒錯」只清掉「位置要確認」、位置與行政區都不動，不跳確認對話框；送出帶這一頁讀到的版本號。
  * 按過之後（伺服器回傳的版本號不比畫面上的舊）按鈕收起來、顯示確認好的說明：重新整理之前畫面上還是舊資料，
  * 不讓人再按一次、被版本號擋下；之後位置又被改到區界外（版本號更新），按鈕會再出現。
+ * 「取消這段休市」整段刪除、App 裡不能復原：先跳確認對話框（紅字「取消休市」，關掉的按鈕叫「返回」），對話框還開著時
+ * 再按不會再跳一個（asking）；送出中所有取消按鈕都停用。成功後的說明用伺服器回傳的那一段（不是畫面上的舊資料），
+ * 不管成功失敗都重新整理（useDeleteClosure）。
  */
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { Alert, RefreshControl } from 'react-native';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import { VenueManageView } from '@/components/admin/VenueManageView';
 import { Button } from '@/components/common/Button';
@@ -26,11 +29,13 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
-import { useAcceptVenueLocation, useAdminVenue, useSetVenueStatus } from '@/features/admin/useAdmin';
+import { useAcceptVenueLocation, useAdminVenue, useDeleteClosure, useSetVenueStatus } from '@/features/admin/useAdmin';
 import { useClock } from '@/hooks/useClock';
+import { cancelClosureConfirmCopy, deletedClosureNotice, type ManagedClosureRow } from '@/lib/adminClosure';
 import { adminErrorInfo } from '@/lib/adminError';
 import { statusConfirmCopy, venueStatusDoneText, type SetVenueStatusRequest } from '@/lib/adminVenueEdit';
 import { ACCEPTED_LOCATION_NOTICE } from '@/lib/adminVenueLocation';
+import { taipeiToday } from '@/lib/datetime';
 
 export default function VenueManageScreen() {
   return (
@@ -45,7 +50,10 @@ function VenueManageContent() {
   const venue = useAdminVenue(id, true);
   const setStatus = useSetVenueStatus();
   const accept = useAcceptVenueLocation();
+  const removeClosure = useDeleteClosure();
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
+  const [closureNotice, setClosureNotice] = useState<string | null>(null);
+  const askingClosure = useRef(false);
   const [pulling, setPulling] = useState(false);
   // 招商截止（到分鐘）、時段與方案結束了沒：每分鐘更新的共用時鐘
   const now = useClock('minute');
@@ -55,6 +63,36 @@ function VenueManageContent() {
   };
   const statusError = setStatus.error ? adminErrorInfo(setStatus.error, 'set_venue_status') : null;
   const acceptError = accept.error ? adminErrorInfo(accept.error, 'accept_location') : null;
+  const closureError = removeClosure.error ? adminErrorInfo(removeClosure.error, 'delete_closure') : null;
+  const cancelClosure = (row: ManagedClosureRow, name: string) => {
+    if (removeClosure.isPending || askingClosure.current) return;
+    const copy = cancelClosureConfirmCopy(row, name);
+    askingClosure.current = true;
+    const done = () => {
+      askingClosure.current = false;
+    };
+    Alert.alert(
+      copy.title,
+      copy.message,
+      [
+        { text: copy.dismissLabel, style: 'cancel', onPress: done },
+        {
+          text: copy.confirmLabel,
+          style: 'destructive',
+          onPress: () => {
+            done();
+            setClosureNotice(null);
+            removeClosure.mutate(row.id, {
+              // 說明用伺服器回傳的那一段；「今天」用按下去那一刻（事件處理裡可以讀時鐘，ADR-0015）
+              onSuccess: (r) => setClosureNotice(deletedClosureNotice(r, taipeiToday(new Date()))),
+            });
+          },
+        },
+      ],
+      // Android 點對話框外面也算關掉
+      { cancelable: true, onDismiss: done },
+    );
+  };
   const changeStatus = (kind: 'publish' | 'unpublish', request: SetVenueStatusRequest, name: string) => {
     if (setStatus.isPending) return;
     const copy = statusConfirmCopy(kind, name);
@@ -125,6 +163,14 @@ function VenueManageContent() {
         }}
         onAddSession={() => router.push({ pathname: '/manage/[id]/new-session', params: { id: v.id } })}
         onEditSession={(sid) => router.push({ pathname: '/manage/[id]/edit-session', params: { id: v.id, sid } })}
+        onAddClosure={() => router.push({ pathname: '/manage/[id]/new-closure', params: { id: v.id } })}
+        closures={{
+          busyId: removeClosure.isPending ? (removeClosure.variables ?? null) : null,
+          notice: closureNotice,
+          error: closureError?.message || null,
+          errorAction: closureError?.signOut ? <ReLoginButton /> : null,
+          onCancel: (row) => cancelClosure(row, v.name),
+        }}
         onAddFee={() => router.push({ pathname: '/manage/[id]/new-fee', params: { id: v.id } })}
         onEditFee={(pid) => router.push({ pathname: '/manage/[id]/edit-fee', params: { id: v.id, pid } })}
         onAddRecruitment={() => router.push({ pathname: '/manage/[id]/recruitment', params: { id: v.id } })}

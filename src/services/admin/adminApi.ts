@@ -6,7 +6,8 @@
  * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
  * 別名與簡介（admin_update_venue_about）、
  * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
- * 刪除建錯的場地（admin_delete_venue）、刪除建錯的營業時段／攤位費方案／招商（admin_delete_fact）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
+ * 刪除建錯的場地（admin_delete_venue）、刪除建錯的營業時段／攤位費方案／招商（admin_delete_fact）、
+ * 休市（新增 admin_add_closure、取消 admin_delete_closure）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
  * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
  * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）、
  * CSV 匯出（admin_export_venues／admin_export_sessions／admin_export_fee_plans，一次讀一頁）。
@@ -18,11 +19,18 @@
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
  * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、別名與簡介、
  *   發佈／改回草稿、
- *   下架（含刪除）、刪除建錯的時段／方案／招商、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
+ *   下架（含刪除）、刪除建錯的時段／方案／招商、新增與取消休市、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）。
  *   CSV 匯出只讀資料，每一頁的重試由 src/lib/adminExport.ts 的 runExport 負責（這裡不重試，免得重試疊重試）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
+import {
+  parseAddedClosure,
+  parseDeletedClosure,
+  type AddClosureRequest,
+  type AddedClosure,
+  type DeletedClosure,
+} from '@/lib/adminClosure';
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
 import { parseDeletedFact, type DeleteFactRequest, type DeletedFact } from '@/lib/adminDeleteFact';
 import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
@@ -470,6 +478,39 @@ export async function deleteFact(req: DeleteFactRequest): Promise<DeletedFact> {
     return unwrapRpc('刪除資料', res);
   });
   return parseDeletedFact(data);
+}
+
+/**
+ * 新增休市（春節、颱風、整修、節慶）：p_closure 四個鍵都送（last_day: null＝恢復日期未定；伺服器把少送的
+ * last_day 當錯誤，不會當成一直休市）。確認方式必選、官方公告附網址：伺服器建成這段休市的資料來源。
+ * 和同一場地還沒結束的休市重疊 → PT409（訊息寫出重疊的那一段）；斷線前其實已經新增好、再送一次也是這個訊息。
+ * p_evidence_url 一定送（不是官方公告就送 null），參數組合固定，PostgREST 才找得到函式。
+ */
+export async function addClosure(req: AddClosureRequest): Promise<AddedClosure> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_add_closure', {
+      p_venue_id: req.venueId,
+      p_closure: req.closure,
+      p_method: req.method,
+      p_evidence_url: req.evidenceUrl,
+    })) as RpcResponse;
+    return unwrapRpc('新增休市', res);
+  });
+  return parseAddedClosure(data);
+}
+
+/**
+ * 取消一段還沒結束的休市（整列刪除，稽核紀錄留下整列舊內容；App 裡不能復原）。不帶版本號：休市建好就不會再改，
+ * 同一個 id 永遠是同一段內容。已經取消（連按兩次）→ PT404「可能已經取消了」；已經結束 → PT400（留著當紀錄）。
+ */
+export async function deleteClosure(closureId: string): Promise<DeletedClosure> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_delete_closure', { p_closure_id: closureId })) as RpcResponse;
+    return unwrapRpc('取消休市', res);
+  });
+  return parseDeletedClosure(data);
 }
 
 /**

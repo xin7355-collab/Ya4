@@ -14,7 +14,7 @@
  * - 24:00 不收：截止時間「24:00」常被誤會是隔天，請寫 23:59。營業時段把 24:00 當 00:00
  *   （sessionInput.parseTimeInput，半夜收攤）；截止時間若也這樣轉，會提早一整天截止。
  */
-import { diffDays } from '@/lib/datetime';
+import { diffDays, formatShortDate } from '@/lib/datetime';
 import { toHalfWidth } from '@/lib/halfWidth';
 
 export const YEAR_MIN = 2000;
@@ -107,6 +107,16 @@ export function parseDateInput(raw: string, today: string): DateParse {
   }
   if (!isValidYmd(y, m, d)) return { ok: false, error: `沒有這一天（${y} 年 ${m} 月 ${d} 日）` };
   return { ok: true, value: ymd(y, m, d), yearInferred };
+}
+
+/**
+ * 日期格底下的說明：「＝ 2027/1/10（日）」，沒寫年份時加「（沒寫年份，當成 2027 年）」；看不懂或空白回傳 null。
+ * 猜錯一年就差一整年：整理後的完整日期一定要寫出來讓人確認。
+ */
+export function dateParseHint(p: DateParse): string | null {
+  if (!p.ok || !p.value) return null;
+  const year = p.value.slice(0, 4);
+  return `＝ ${year}/${formatShortDate(p.value)}${p.yearInferred ? `（沒寫年份，當成 ${year} 年）` : ''}`;
 }
 
 /** 「下午5時」的時段 → 24 小時制的小時；不合理的組合（上午12時、晚上3點）回傳 null，請人改寫 */

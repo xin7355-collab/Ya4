@@ -17,8 +17,15 @@
  * - 可信度、確認時間、來源、場地、版本不在表單裡：由伺服器決定。
  */
 import { charCount, evidenceUrlError, isSafeHttpsUrl, type ConfirmMethod } from '@/lib/adminVenue';
-import { parseClockInput, parseDateInput, taipeiDateTimeIso, type ClockParse, type DateParse } from '@/lib/dateInput';
-import { addDays, diffDays, formatShortDate, isDateOnly, taipeiToday, toTaipei } from '@/lib/datetime';
+import {
+  dateParseHint,
+  parseClockInput,
+  parseDateInput,
+  taipeiDateTimeIso,
+  type ClockParse,
+  type DateParse,
+} from '@/lib/dateInput';
+import { addDays, diffDays, isDateOnly, taipeiToday, toTaipei } from '@/lib/datetime';
 import { toHalfWidth } from '@/lib/halfWidth';
 import { effectiveRecruitmentStatus } from '@/lib/recruitment';
 import type {
@@ -437,13 +444,15 @@ export function validateRecruitmentForm(
 
 /** 日期格底下的說明：「＝ 2027/1/10（日）」，沒寫年份時加「（沒寫年份，當成 2027 年）」；看不懂或空白回傳 null */
 export function dateInputHint(raw: string, now: Date): string | null {
-  const p = parseDateInput(raw, taipeiToday(now));
-  if (!p.ok || !p.value) return null;
-  const year = p.value.slice(0, 4);
-  return `＝ ${year}/${formatShortDate(p.value)}${p.yearInferred ? `（沒寫年份，當成 ${year} 年）` : ''}`;
+  return dateParseHint(parseDateInput(raw, taipeiToday(now)));
 }
 
 const MOBILE_RE = /09\d{2}[-\s]?\d{3}[-\s]?\d{3}/;
+
+/** 文字裡有沒有手機號碼（全形數字也算）：公開的說明只寫管理或主辦單位的電話，不放個人攤商的手機（CLAUDE.md §8） */
+export function hasMobileNumber(text: string): boolean {
+  return MOBILE_RE.test(toHalfWidth(text));
+}
 
 /**
  * 送出前的提醒（不擋送出）：期限已過卻選「招商中」、招商中卻沒有結束日、日期在一年以後（年份打錯）、
@@ -473,7 +482,7 @@ export function recruitmentWarnings(form: RecruitmentForm, now: Date): string[] 
   if (form.applyMethod === 'online_form' && !form.applyUrl.trim()) {
     warnings.push('報名方式是線上表單，但沒有報名網址：有網址的話貼上，攤販才找得到表單。');
   }
-  if (MOBILE_RE.test(toHalfWidth(form.contactNote))) {
+  if (hasMobileNumber(form.contactNote)) {
     warnings.push('聯絡說明裡有手機號碼：請確認是主辦或管理單位公開的聯絡電話（不能放個人攤商的電話）。');
   }
   return warnings;
