@@ -141,20 +141,23 @@ export default function DistrictScreen() {
     </View>
   );
 
-  const empty = venues.isPending ? (
-    <ListSkeleton rows={3} />
-  ) : venues.isError ? (
-    <ErrorState error={venues.error} onRetry={() => venues.refetch()} />
-  ) : (
-    <EmptyState
-      title={tile ? `這一區還沒有「${SESSION_TYPES[tile].label}」` : '這一區還沒有收錄場地'}
-      message="資料建置中，歡迎投稿。只收錄有管理單位或合法招商的地點。"
-      action={<Button label="我要投稿" variant="outline" onPress={() => router.push('/submit')} />}
-    />
-  );
+  // 先看資料，再看錯誤（ADR-0016）：手上有（離線快取的）清單就照常顯示，重新整理失敗交給上方的網路橫幅；
+  // 完全沒有資料才用全頁錯誤（離線時 ErrorState 會改說「目前離線」）
+  const empty =
+    venues.data !== undefined ? (
+      <EmptyState
+        title={tile ? `這一區還沒有「${SESSION_TYPES[tile].label}」` : '這一區還沒有收錄場地'}
+        message="資料建置中，歡迎投稿。只收錄有管理單位或合法招商的地點。"
+        action={<Button label="我要投稿" variant="outline" onPress={() => router.push('/submit')} />}
+      />
+    ) : venues.isError ? (
+      <ErrorState error={venues.error} onRetry={() => venues.refetch()} />
+    ) : (
+      <ListSkeleton rows={3} />
+    );
 
   return (
-    <Screen scroll={false}>
+    <Screen scroll={false} networkQueries={[counts, venues]}>
       <Stack.Screen options={{ title: `${district.countyName}${district.name}` }} />
       <FlashList
         data={mode === 'list' ? list : []}

@@ -90,11 +90,13 @@ export function useMapVenues(countyCode: string | undefined, sessionTypes: reado
     enabled: Boolean(countyCode),
     placeholderData: keepPreviousData,
   });
-  const { hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData } = query;
+  const { hasNextPage, isFetchingNextPage, fetchNextPage, isPlaceholderData, isError } = query;
   useEffect(() => {
-    // 一次只載下一頁（不並行），載完再判斷要不要繼續；切換條件時 key 改變，舊的不會再往下載
-    if (hasNextPage && !isFetchingNextPage && !isPlaceholderData) void fetchNextPage();
-  }, [hasNextPage, isFetchingNextPage, isPlaceholderData, fetchNextPage]);
+    // 一次只載下一頁（不並行），載完再判斷要不要繼續；切換條件時 key 改變，舊的不會再往下載。
+    // 失敗了就停（isError）：下一頁一失敗 isFetchingNextPage 變回 false，不擋的話馬上又載，
+    // 離線時請求立刻失敗（ADR-0016 不重試）就變成無限迴圈打 API。恢復連線時 refetchOnReconnect 從第一頁重抓，成功後再往下載
+    if (hasNextPage && !isFetchingNextPage && !isPlaceholderData && !isError) void fetchNextPage();
+  }, [hasNextPage, isFetchingNextPage, isPlaceholderData, isError, fetchNextPage]);
   const all = useMemo(() => query.data?.pages.flat() ?? [], [query.data]);
   const venues = useMemo(() => all.slice(0, MAX_MAP_MARKERS), [all]);
   return {
@@ -102,8 +104,8 @@ export function useMapVenues(countyCode: string | undefined, sessionTypes: reado
     venues,
     /** 還有沒畫出來的場地（超過上限）：畫面提示改用清單 */
     truncated: all.length > MAX_MAP_MARKERS || (!hasNextPage && all.length >= MAX_MAP_MARKERS),
-    /** 還在往下載（標記尚未完整） */
-    loadingMore: Boolean(hasNextPage) || isFetchingNextPage,
+    /** 還在往下載（標記尚未完整）；失敗停下來時不算（不然一直顯示「載入中」，失敗交給網路橫幅說明） */
+    loadingMore: (Boolean(hasNextPage) && !isError) || isFetchingNextPage,
   };
 }
 

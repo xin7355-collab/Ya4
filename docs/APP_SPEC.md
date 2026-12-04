@@ -212,7 +212,7 @@ flowchart TD
 
 ### 3.4 共通規則（每一頁都適用）
 - **載入**：骨架畫面（skeleton），不用全頁轉圈。
-- **離線／Supabase 暫停**：顯示快取資料＋橫幅（離線：「目前離線，顯示上次儲存的資料（更新於 {時間}）」；伺服器暫停或錯誤：「資料暫時無法更新，顯示上次儲存的資料」）＋「重試」。快取保留 7 天，只存公開資料（query key 白名單：`venue`、`district-venues`、`county-counts`、`find-venues`，且 `meta.persist === true`）。
+- **離線／Supabase 暫停**：顯示快取資料＋橫幅（離線：「目前離線，顯示上次儲存的資料（更新於 {時間}）」；伺服器暫停或錯誤：「資料暫時無法更新，顯示上次儲存的資料」）＋「重試」。快取保留 7 天，只存公開資料（query key 白名單：`venue`、`district-venues`、`county-counts`、`find-venues`，且 `meta.persist === true`）。實作與取捨見 [ADR-0016](./adr/0016-offline-banner.md)：離線時查詢立刻失敗、不重試；沒有資料時全頁「目前離線」不放按鈕（用橫幅的「重試」）。
 - **錯誤重試與訊息**：依回應 body 的 `code`（再看 HTTP 狀態）分類（`src/lib/apiError.ts`，對照見 [DATABASE.md §5.7](./DATABASE.md)）。只有**網路錯誤與 5xx** 重試，最多 3 次指數退避（上限 30 秒）；限流（`PT429`）、找不到（`PT404`）、衝突（`PT409`）與其他 4xx 不重試。訊息用白話中文，不顯示技術代碼：限流一律「**操作太頻繁，請稍後再試**」、網路錯誤「請檢查網路連線後再試一次。」、找不到「找不到這筆資料，可能已下架或合併。」；畫面可依情境改寫（例：搜尋頁的參數錯誤改說「關鍵字太長…」）。
 - **示意資料**：`is_demo=true` 一律顯示「示意」標籤；Mock 模式（未設定 Supabase）頂端常駐「目前顯示示意資料」。
 - **節流**：全域併發 2（`src/lib/requestQueue.ts`）；搜尋 debounce 350ms；地圖 bbox debounce 400ms、bbox 量化到小數 2 位當 query key、同時只一個 bbox 請求；換查詢就取消舊請求。

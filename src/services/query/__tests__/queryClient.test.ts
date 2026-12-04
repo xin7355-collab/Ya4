@@ -1,5 +1,5 @@
-import { describe, expect, it } from '@jest/globals';
-import type { Query } from '@tanstack/react-query';
+import { afterEach, describe, expect, it } from '@jest/globals';
+import { onlineManager, type Query } from '@tanstack/react-query';
 
 import { RATE_LIMIT_MESSAGE, userErrorMessage } from '@/lib/apiError';
 import {
@@ -9,7 +9,9 @@ import {
   createQueryClient,
   persistOptions,
   persistedQueryOptions,
+  refetchOnReconnect,
   retryDelay,
+  retryQuery,
   shouldPersistQuery,
   shouldRetry,
 } from '@/services/query/queryClient';
@@ -154,9 +156,9 @@ describe('QueryClient 預設值實際套用重試規則', () => {
     return calls;
   }
 
-  it('預設選項就是 shouldRetry／retryDelay；寫入不自動重送', () => {
+  it('預設選項就是 retryQuery（有網路時＝shouldRetry）／retryDelay；寫入不自動重送', () => {
     const d = createQueryClient().getDefaultOptions();
-    expect(d.queries?.retry).toBe(shouldRetry);
+    expect(d.queries?.retry).toBe(retryQuery);
     expect(d.queries?.retryDelay).toBe(retryDelay);
     expect(d.mutations?.retry).toBe(false);
   });
@@ -171,5 +173,79 @@ describe('QueryClient 預設值實際套用重試規則', () => {
     expect(await attemptsFor(new RepositoryError('gone', 404, 'PT404'))).toBe(1);
     expect(await attemptsFor(new RepositoryError('stale', 409, 'PT409'))).toBe(1);
     expect(await attemptsFor(new RepositoryError('bad', 400, '22023'))).toBe(1);
+  });
+});
+
+describe('離線（ADR-0016）', () => {
+  // onlineManager 是全 App 共用的：每個測試結束都改回有網路，不影響其他測試
+  afterEach(() => onlineManager.setOnline(true));
+
+  it('retryQuery：有網路時與 shouldRetry 完全相同', () => {
+    onlineManager.setOnline(true);
+    const errors = [
+      new RepositoryError('offline', 0, null),
+      new RepositoryError('down', 503, null),
+      new RepositoryError('busy', 429, 'PT429'),
+      new RepositoryError('gone', 404, 'PT404'),
+      new Error('bug'),
+    ];
+    for (const e of errors) {
+      for (const n of [0, 1, 2, 3]) expect(retryQuery(n, e)).toBe(shouldRetry(n, e));
+    }
+  });
+
+  it('retryQuery：離線時一律不重試（連網路錯誤、5xx 也不重試）', () => {
+    onlineManager.setOnline(false);
+    expect(retryQuery(0, new RepositoryError('offline', 0, null))).toBe(false);
+    expect(retryQuery(0, new RepositoryError('down', 503, null))).toBe(false);
+  });
+
+  it('離線時查詢照樣送出一次、立刻失敗，不停在「暫停」（畫面不會一直轉圈）', async () => {
+    onlineManager.setOnline(false);
+    const client = createQueryClient();
+    let calls = 0;
+    const result = await client
+      .query({
+        queryKey: ['offline-test', String(Math.random())],
+        queryFn: async () => {
+          calls += 1;
+          throw new RepositoryError('Network request failed', 0, null);
+        },
+      })
+      .then(
+        () => 'resolved',
+        () => 'rejected',
+      );
+    expect(result).toBe('rejected');
+    expect(calls).toBe(1);
+    client.clear();
+  });
+
+  it('恢復連線：失敗過的查詢一律重抓，其他照舊（過期才抓）', () => {
+    const state = (status: 'pending' | 'error' | 'success') => ({ state: { status } }) as unknown as Pick<Query, 'state'>;
+    expect(refetchOnReconnect(state('error'))).toBe('always');
+    expect(refetchOnReconnect(state('success'))).toBe(true);
+    expect(refetchOnReconnect(state('pending'))).toBe(true);
+    expect(createQueryClient().getDefaultOptions().queries?.refetchOnReconnect).toBe(refetchOnReconnect);
+  });
+
+  it('查詢與寫入都是 networkMode always：寫入離線時立刻失敗，不排隊等連線後自動送出', async () => {
+    const client = createQueryClient();
+    const d = client.getDefaultOptions();
+    expect(d.queries?.networkMode).toBe('always');
+    expect(d.mutations?.networkMode).toBe('always');
+
+    onlineManager.setOnline(false);
+    let calls = 0;
+    const mutation = client.getMutationCache().build(client, {
+      mutationFn: async () => {
+        calls += 1;
+        throw new RepositoryError('Network request failed', 0, null);
+      },
+    });
+    await expect(mutation.execute(undefined)).rejects.toBeInstanceOf(RepositoryError);
+    expect(calls).toBe(1);
+    expect(mutation.state.isPaused).toBe(false);
+    client.clear();
   });
 });

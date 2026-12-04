@@ -55,7 +55,8 @@ export default function HomeScreen() {
   const [category, setCategory] = useState<SessionType | null>(null);
   const [selection, setSelection] = useState<Selection>(null);
   const [cardHeight, setCardHeight] = useState(0);
-  const { counts } = useCountyCounts();
+  const countyCounts = useCountyCounts();
+  const { counts } = countyCounts;
   const nearby = useNearby();
 
   // 分時段件數：篩選時段或打開縣市卡時才查（各區件數 view；與縣市頁共用快取）
@@ -131,7 +132,8 @@ export default function HomeScreen() {
         }
         venues={top.data}
         venuesLoading={top.isPending}
-        venuesError={top.isError}
+        // 先看資料，再看錯誤（ADR-0016）：手上有清單時重新整理失敗不另外說，交給網路橫幅
+        venuesError={top.isError && top.data === undefined}
         onRetry={() => void top.refetch()}
         onOpenVenue={openVenue}
         onOpenCounty={() => {
@@ -147,7 +149,7 @@ export default function HomeScreen() {
         message={nearby.message}
         venues={nearby.query.data}
         loading={nearby.status === 'ready' && nearby.query.isPending}
-        error={nearby.query.isError}
+        error={nearby.query.isError && nearby.query.data === undefined}
         radiusKm={NEARBY_RADIUS_M / 1000}
         onRetry={() => void nearby.query.refetch()}
         onOpenVenue={openVenue}
@@ -157,16 +159,15 @@ export default function HomeScreen() {
     ) : null;
 
   if (mode === 'list') {
+    // 清單模式整頁由 HomeVenueList 畫（網路橫幅要用清單的查詢）
     return (
-      <Screen edges={['top']} scroll={false}>
-        <HomeVenueList
-          filters={listFilters}
-          category={category}
-          header={header}
-          onOpenVenue={openVenue}
-          onShowMap={() => changeMode('map')}
-        />
-      </Screen>
+      <HomeVenueList
+        filters={listFilters}
+        category={category}
+        header={header}
+        onOpenVenue={openVenue}
+        onShowMap={() => changeMode('map')}
+      />
     );
   }
 
@@ -174,7 +175,10 @@ export default function HomeScreen() {
 
   return (
     <View style={styles.root}>
-      <Screen edges={['top']} contentStyle={cardHeight > 0 ? { paddingBottom: cardHeight + Spacing.lg } : undefined}>
+      <Screen
+        edges={['top']}
+        contentStyle={cardHeight > 0 ? { paddingBottom: cardHeight + Spacing.lg } : undefined}
+        networkQueries={[countyCounts]}>
         {header}
 
         <View style={styles.mapWrap}>

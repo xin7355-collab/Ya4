@@ -10,6 +10,7 @@
  * - recruitment_status 是實際狀態（open 但已過截止 → closed）
  * - countsByCounty ＝ v_county_venue_counts；countsByDistrict ＝ v_district_venue_totals＋v_district_venue_counts
  * - inBBox 的 limit 夾在 1–300；search 的 q 去空白並截到 100 字
+ * - 離線（isOnline 回 false）：等完延遲後回「連不上伺服器」（status 0），和 Supabase 版離線時一樣（ADR-0016 §4）
  */
 import { GOODS_BY_CODE } from '@/data/demo/goods';
 import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
@@ -44,6 +45,7 @@ import type {
 } from '@/types/domain';
 
 import {
+  RepositoryError,
   RequestAbortedError,
   type BBoxOptions,
   type NearbyOptions,
@@ -58,6 +60,12 @@ export interface MockRepositoryOptions {
   /** 計算時效用的「現在」；預設為呼叫當下 */
   now?: () => Date;
   venues?: readonly DemoVenueRecord[];
+  /**
+   * 目前有沒有網路；預設一律有（單元測試不受影響）。
+   * App 由 src/services/repositories/index.ts 傳入 onlineManager：網頁預覽關掉網路時，示意資料也讀不到，
+   * 才看得到離線畫面、e2e 才測得到（ADR-0016 §4）。
+   */
+  isOnline?: () => boolean;
 }
 
 /** 取方案中「目前有效且最新」的一筆（validFrom 最新者） */
@@ -197,11 +205,19 @@ export class MockVenueRepository implements VenueRepository {
   private readonly latencyMs: number;
   private readonly now: () => Date;
   private readonly records: readonly DemoVenueRecord[];
+  private readonly isOnline: () => boolean;
 
   constructor(opts: MockRepositoryOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 120;
     this.now = opts.now ?? (() => new Date());
     this.records = opts.venues ?? DEMO_VENUES;
+    this.isOnline = opts.isOnline ?? (() => true);
+  }
+
+  /** 模擬一次網路往返：等延遲（可取消），離線時和真的 fetch 一樣失敗（supabase-js 離線時回 status 0） */
+  private async roundTrip(signal?: AbortSignal): Promise<void> {
+    await sleep(this.latencyMs, signal);
+    if (!this.isOnline()) throw new RepositoryError('TypeError: Network request failed', 0, null);
   }
 
   /** 匿名者讀得到的全部（營業中、暫停營業、已歇業）：場地詳情與收藏查狀態用 */
@@ -220,7 +236,7 @@ export class MockVenueRepository implements VenueRepository {
     sessionType?: SessionType,
     opts?: RequestOptions,
   ): Promise<VenueCard[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     return this.all()
       .filter((v) => v.districtCode === districtCode)
       .filter((v) => !sessionType || v.sessionTypes.includes(sessionType))
@@ -230,7 +246,7 @@ export class MockVenueRepository implements VenueRepository {
 
   /** 模擬 v_county_venue_counts：各縣市 published 場地數，只列 > 0 */
   async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     const counts = new Map<string, number>();
     for (const v of this.all()) counts.set(v.countyCode, (counts.get(v.countyCode) ?? 0) + 1);
     return Array.from(counts, ([countyCode, venueCount]) => ({ countyCode, venueCount }));
@@ -241,7 +257,7 @@ export class MockVenueRepository implements VenueRepository {
    * ＋ v_district_venue_counts（bySession：只算尚未結束的時段，同一場地多種時段分別計入）
    */
   async countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     const map = new Map<string, DistrictVenueCount>();
     for (const v of this.all()) {
       if (v.countyCode !== countyCode) continue;
@@ -254,13 +270,13 @@ export class MockVenueRepository implements VenueRepository {
   }
 
   async getVenue(id: string, opts?: RequestOptions): Promise<VenueDetail | null> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     // 不篩營業狀態：已收藏的暫停／歇業場地也要打得開，看到狀態（與 Supabase 版相同）
     return this.visible().find((v) => v.id === id || v.shortId === id) ?? null;
   }
 
   async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     // 與 Supabase 版相同：去空白並截到 100 字再比對
     const needle = normalizeZh(clampSearchQuery(q));
     if (!needle) return [];
@@ -295,7 +311,7 @@ export class MockVenueRepository implements VenueRepository {
     radiusM: number,
     opts?: NearbyOptions,
   ): Promise<NearbyVenue[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     // 與 Supabase 版相同：座標先四捨五入到小數 3 位
     const qLng = roundCoord(lng);
     const qLat = roundCoord(lat);
@@ -307,7 +323,7 @@ export class MockVenueRepository implements VenueRepository {
   }
 
   async inBBox(bbox: BBox, opts?: BBoxOptions): Promise<VenuePin[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     const types = opts?.sessionTypes;
     return this.all()
       .filter(
@@ -320,7 +336,7 @@ export class MockVenueRepository implements VenueRepository {
   }
 
   async recentFeePlans(limit: number, opts?: RequestOptions): Promise<StallFeePlanSummary[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     const rows: StallFeePlanSummary[] = [];
     for (const v of this.all()) {
       const recurrences = v.sessions.map((s) => s.recurrence);
@@ -360,13 +376,17 @@ export class MockVenueRepository implements VenueRepository {
     page?: FindVenuesPage,
     opts?: RequestOptions,
   ): Promise<FoundVenue[]> {
-    await sleep(this.latencyMs, opts?.signal);
+    await this.roundTrip(opts?.signal);
     return findVenues(this.all(), filters, page, this.now());
   }
 
-  /** 模擬 v_venue_cards 依 id 批次查狀態：查得到的才有狀態，其餘＝讀不到（已下架）；示意資料不會查詢失敗 */
+  /**
+   * 模擬 v_venue_cards 依 id 批次查狀態：查得到的才有狀態，其餘＝讀不到（已下架）。
+   * 離線時與 Supabase 版相同：不丟錯，全部算沒讀到（failed），收藏分頁說「幾個沒讀到」並可重新讀取。
+   */
   async venueStatuses(ids: readonly string[], opts?: RequestOptions): Promise<VenueStatusLookup> {
     await sleep(this.latencyMs, opts?.signal);
+    if (!this.isOnline()) return { checked: new Set(), statuses: new Map(), failed: normalizeVenueIds(ids).length };
     const byId = new Map(this.visible().map((v) => [v.id.toLowerCase(), v.status]));
     const checked = new Set<string>();
     const statuses = new Map<string, VenueStatus>();

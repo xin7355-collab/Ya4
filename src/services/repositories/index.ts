@@ -1,6 +1,9 @@
 /**
  * Repository 選擇器：設定了 EXPO_PUBLIC_SUPABASE_URL（與 ANON_KEY）就用 Supabase，否則用示意資料。
+ * 示意資料也看連線狀態（onlineManager，ADR-0016 §4）：網頁預覽離線時一樣讀不到，畫面與 e2e 才看得到離線狀態。
  */
+import { onlineManager } from '@tanstack/react-query';
+
 import { getSupabase, isSupabaseConfigured } from '@/services/supabase/client';
 import type { DataMode } from '@/types/domain';
 
@@ -15,7 +18,9 @@ let instance: VenueRepository | null = null;
 export function getVenueRepository(): VenueRepository {
   if (!instance) {
     const sb = getSupabase();
-    instance = sb ? new SupabaseVenueRepository(sb) : new MockVenueRepository();
+    instance = sb
+      ? new SupabaseVenueRepository(sb)
+      : new MockVenueRepository({ isOnline: () => onlineManager.isOnline() });
   }
   return instance;
 }

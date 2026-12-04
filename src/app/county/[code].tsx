@@ -200,7 +200,9 @@ export default function CountyScreen() {
   };
   return (
     <View style={styles.root}>
-      <Screen contentStyle={cardHeight > 0 ? { paddingBottom: cardHeight + Spacing.lg } : undefined}>
+      <Screen
+        contentStyle={cardHeight > 0 ? { paddingBottom: cardHeight + Spacing.lg } : undefined}
+        networkQueries={[counts, mapVenues]}>
         <Stack.Screen options={{ title: county.name }} />
         {header}
 
@@ -228,7 +230,8 @@ export default function CountyScreen() {
           tile={tile}
           count={mapVenues.venues.length}
           isPending={mapVenues.isPending}
-          isError={mapVenues.isError}
+          // 手上有標記時重新整理失敗不蓋掉狀態文字（網路橫幅會說明）
+          isError={mapVenues.isError && mapVenues.data === undefined}
           error={mapVenues.error}
           loadingMore={mapVenues.loadingMore}
           truncated={mapVenues.truncated}
@@ -236,7 +239,10 @@ export default function CountyScreen() {
           onRetry={() => void mapVenues.refetch()}
         />
 
-        {counts.isError ? <ErrorState error={counts.error} onRetry={() => counts.refetch()} /> : null}
+        {/* 先看資料，再看錯誤（ADR-0016）：手上有（離線快取的）件數就照常顯示，重新整理失敗交給上方的網路橫幅 */}
+        {counts.isError && counts.data === undefined ? (
+          <ErrorState error={counts.error} onRetry={() => counts.refetch()} />
+        ) : null}
 
         {hasData ? (
           <View style={styles.section}>

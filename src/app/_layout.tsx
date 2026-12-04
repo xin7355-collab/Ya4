@@ -1,6 +1,7 @@
 /**
  * 根 Stack＋Providers：GestureHandlerRootView、SafeAreaProvider、
  * PersistQueryClientProvider（SQLite kv，白名單查詢保留 7 天）、ThemeProvider（深淺色）。
+ * 連線狀態（ADR-0016）在模組載入時就開始監聽：第一個查詢送出前 onlineManager 就要接上 expo-network。
  */
 import { focusManager } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
@@ -13,8 +14,10 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useAnalyticsLifecycle } from '@/services/analytics/hooks';
+import { startNetworkMonitoring } from '@/services/network';
 import { createQueryClient, persistOptions } from '@/services/query/queryClient';
 
+startNetworkMonitoring();
 const queryClient = createQueryClient();
 
 /**

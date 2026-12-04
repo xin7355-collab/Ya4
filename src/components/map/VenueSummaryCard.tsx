@@ -21,8 +21,10 @@ import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
+import { useIsOnline } from '@/hooks/useIsOnline';
 import { taipeiToday } from '@/lib/datetime';
 import { cardFeeDisplay } from '@/lib/fee';
+import { isOfflineError } from '@/lib/networkBanner';
 import { formatRecurrence, formatTimeRange, publicSessions } from '@/lib/schedule';
 import type { FoundVenue } from '@/types/domain';
 
@@ -38,6 +40,7 @@ interface VenueSummaryCardProps {
 
 function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<typeof useVenue> }) {
   const { isDark } = useAppTheme();
+  const online = useIsOnline();
   // 換日時更新（共用時鐘）：卡片開著過了午夜，昨天結束的時段要拿掉
   const today = taipeiToday(useClock('day'));
   // 與 v_venue_cards.session_types、場地頁相同：只列尚未結束的時段（上界不含）；未來才開始、或之後要結束的寫出期間，
@@ -56,7 +59,10 @@ function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<
       </View>
     );
   }
-  if (detail.isError || !detail.data) {
+  // 先看資料，再看錯誤（ADR-0016）：手上有（離線快取的）詳情就照常顯示，重新整理失敗不蓋掉
+  if (!detail.data) {
+    // 離線：不放重試（按了立刻失敗、看起來沒反應）；畫面上方的網路橫幅有重試，連上網路後也會自動重抓
+    const offline = isOfflineError(detail.error, online);
     return (
       <View style={styles.sessions}>
         <View style={styles.badges}>
@@ -66,9 +72,9 @@ function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<
         </View>
         <View style={styles.inline}>
           <AppText variant="caption" color="textSecondary" style={styles.flex}>
-            營業時間載入失敗，可以重試或到詳情頁查看。
+            {offline ? '目前離線，營業時間要連上網路才能載入。' : '營業時間載入失敗，可以重試或到詳情頁查看。'}
           </AppText>
-          <Button label="重試" variant="outline" onPress={() => void detail.refetch()} />
+          {offline ? null : <Button label="重試" variant="outline" onPress={() => void detail.refetch()} />}
         </View>
       </View>
     );

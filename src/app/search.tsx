@@ -5,6 +5,8 @@
  * 關鍵字先去空白並截到 100 字（DB 對更長的字回 22023）；查詢失敗顯示白話訊息（src/lib/apiError.ts）。
  * 匿名使用統計（ADR-0008）：一次搜尋結束（點了結果或離開畫面）送一筆 search_performed，
  * 只有結果數、選了哪一類、是否被截斷；**不送搜尋字與字數**。
+ * 離線（ADR-0016）：縣市與鄉鎮市區照常可搜（本機地圖資料）；「場地」區說明要連上網路，不顯示載入骨架或錯誤，
+ * 連上網路後失敗過的查詢會自動重抓。
  */
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
 import {
@@ -30,8 +32,10 @@ import { searchLocalPlaces } from '@/features/search/localPlaces';
 import { useVenueSearch } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
+import { useIsOnline } from '@/hooks/useIsOnline';
 import { buildSearchPerformedProps, type SearchSelected } from '@/lib/analyticsEvents';
 import { userErrorMessage } from '@/lib/apiError';
+import { SEARCH_OFFLINE_TEXT } from '@/lib/networkBanner';
 import { SEARCH_QUERY_MAX_CHARS, clampSearchQuery, isSearchQueryTooLong } from '@/lib/searchQuery';
 import { noteVenueSource, track } from '@/services/analytics';
 import type { SearchResult } from '@/types/domain';
@@ -72,15 +76,21 @@ export default function SearchScreen() {
   const local = useMemo(() => searchLocalPlaces(q, 40), [q]);
   const districtsShown = showAllDistricts ? local.districts : local.districts.slice(0, DISTRICT_PREVIEW);
   const venues = useVenueSearch(q);
+  const online = useIsOnline();
+  // 離線、這個關鍵字還沒有結果：不轉圈、不說「載入失敗」，直接說明場地要連上網路才能搜尋。
+  // 上一個關鍵字的暫時結果（keepPreviousData）也不算：那不是這個關鍵字的結果
+  const venuesOffline = !online && (venues.data === undefined || venues.isPlaceholderData);
+  // 畫面與統計用的場地結果（離線時上一個關鍵字的暫時結果不算）
+  const venueResults = venuesOffline ? undefined : venues.data;
   const hasQuery = q.length > 0;
-  const total = local.counties.length + local.districts.length + (venues.data?.length ?? 0);
+  const total = local.counties.length + local.districts.length + (venueResults?.length ?? 0);
 
   // 這次搜尋的摘要（每次 render 後更新）：結束時只送結果數與選擇，不送字
   const summary = useRef({ hasQuery: false, placeResults: 0, venueResults: 0, rawText: '', done: false });
   useEffect(() => {
     summary.current.hasQuery = hasQuery;
     summary.current.placeResults = local.counties.length + local.districts.length;
-    summary.current.venueResults = venues.data?.length ?? 0;
+    summary.current.venueResults = venueResults?.length ?? 0;
     summary.current.rawText = text;
   });
   const finishSearch = (selected: SearchSelected) => {
@@ -108,7 +118,7 @@ export default function SearchScreen() {
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
   return (
-    <Screen>
+    <Screen networkQueries={[venues]}>
       <Stack.Screen
         options={{
           headerRight: () => (
@@ -211,14 +221,19 @@ export default function SearchScreen() {
       {hasQuery ? (
         <View style={styles.group}>
           <SectionHeader title="場地" />
-          {venues.isPending ? <ListSkeleton rows={2} /> : null}
-          {venues.isError ? (
+          {venuesOffline ? (
+            <AppText variant="body" color="textSecondary" accessibilityLiveRegion="polite">
+              {SEARCH_OFFLINE_TEXT}
+            </AppText>
+          ) : null}
+          {venues.isPending && !venuesOffline ? <ListSkeleton rows={2} /> : null}
+          {venues.isError && !venuesOffline && venues.data === undefined ? (
             <ErrorState
               message={userErrorMessage(venues.error, SEARCH_ERROR_OVERRIDES)}
               onRetry={() => venues.refetch()}
             />
           ) : null}
-          {venues.data?.map((r) => (
+          {venueResults?.map((r) => (
             <ListRow
               key={r.id}
               icon={Store}
@@ -228,7 +243,7 @@ export default function SearchScreen() {
               onPress={() => go(r)}
             />
           ))}
-          {!venues.isPending && !venues.isError && venues.data?.length === 0 ? (
+          {!venues.isPending && !venues.isError && venueResults?.length === 0 ? (
             <AppText variant="caption" color="textSecondary">
               沒有符合的場地。
             </AppText>
@@ -236,7 +251,8 @@ export default function SearchScreen() {
         </View>
       ) : null}
 
-      {hasQuery && !venues.isPending && !venues.isError && total === 0 ? (
+      {/* 離線時不知道有沒有場地，不說「找不到結果」 */}
+      {hasQuery && !venuesOffline && !venues.isPending && !venues.isError && total === 0 ? (
         <EmptyState title="找不到結果" message="換個關鍵字試試，例如只輸入區名或市場名稱的一部分。" />
       ) : null}
     </Screen>

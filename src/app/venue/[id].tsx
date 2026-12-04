@@ -71,7 +71,10 @@ export default function VenueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
   const { colors, isDark } = useAppTheme();
-  const { data: venue, isPending, isError, error, refetch } = useVenue(id);
+  const venueQuery = useVenue(id);
+  const { data: venue, isPending, isError, error, refetch } = venueQuery;
+  // 網路橫幅（ADR-0016）：離線時說這份資料是幾點讀到的，有網路但重新整理失敗時說「資料暫時無法更新」
+  const networkQueries = [venueQuery];
   const viewSource = useMemo(() => peekVenueSource(id), [id]);
   // 營業中、今天有效的時段、招商截止、行動列的「報名」都用同一個「現在」（每分鐘、回到前景時更新；src/lib/clock.ts）
   const now = useClock('minute');
@@ -83,14 +86,14 @@ export default function VenueScreen() {
   // 背景重新整理失敗但手上已有（離線快取的）資料時，照常顯示資料，不整頁換成錯誤。
   if (isError && !venue) {
     return (
-      <Screen>
+      <Screen networkQueries={networkQueries}>
         <ErrorState error={error} onRetry={() => refetch()} />
       </Screen>
     );
   }
   if (id && isPending) {
     return (
-      <Screen>
+      <Screen networkQueries={networkQueries}>
         <View style={styles.loading}>
           <SkeletonBlock height={30} width="80%" />
           <SkeletonBlock height={16} width="50%" />
@@ -101,7 +104,7 @@ export default function VenueScreen() {
   }
   if (!venue) {
     return (
-      <Screen>
+      <Screen networkQueries={networkQueries}>
         <Stack.Screen options={{ title: '找不到場地' }} />
         <EmptyState
           title="找不到這個場地"
@@ -127,7 +130,7 @@ export default function VenueScreen() {
   const socialUrl = isHttpsLink(venue.socialUrl) ? venue.socialUrl : null;
 
   return (
-    <Screen footer={<VenueActionBar venue={venue} now={now} />}>
+    <Screen footer={<VenueActionBar venue={venue} now={now} />} networkQueries={networkQueries}>
       <Stack.Screen options={{ title: venue.name.replace('【示意】', '') }} />
 
       {closure ? <VenueClosureBanner notice={closure} verifiedAt={venue.verifiedAt} /> : null}

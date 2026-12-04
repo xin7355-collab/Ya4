@@ -94,6 +94,8 @@ export { default as User } from 'lucide-react-native/icons/user';
 // 社群專頁（場地頁的按鈕；lucide 不收品牌圖示，用「社群」的意思）
 export { default as Users } from 'lucide-react-native/icons/users';
 export { default as Wallet } from 'lucide-react-native/icons/wallet';
+// 離線（DESIGN §5.10 網路橫幅、全頁「目前離線」）
+export { default as WifiOff } from 'lucide-react-native/icons/wifi-off';
 export { default as Wrench } from 'lucide-react-native/icons/wrench';
 export { default as X } from 'lucide-react-native/icons/x';
 export { default as Zap } from 'lucide-react-native/icons/zap';

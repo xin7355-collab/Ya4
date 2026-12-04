@@ -25,7 +25,7 @@
 
 | 鍵 | 項目 | 門檻 | 檢查方式 | 何時執行 | 為什麼是這個數字 |
 |---|---|---|---|---|---|
-| `jest.tests.min` | Jest 單元測試總數 | ≥ 2837 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
+| `jest.tests.min` | Jest 單元測試總數 | ≥ 2899 | `npm test -- --ci --json` 的結果交給 floor-guard | CI、`npm run quality:floors` | 量測當下的數量並守住（ratchet）：只准變多，刪測試要寫理由 |
 | `jest.skipped.max` | Jest 被跳過或待辦（pending、todo）的測試 | ≤ 0 | 同上 | CI、本機 | 跳過的測試等於沒有測試 |
 | `tests.skipOrOnly.max` | `src/`、`e2e/` 裡的 skip／only／fixme 寫法 | ≤ 0 | floor-guard 全庫掃描 | CI、本機 | 固定為零，不可調高；`only` 會讓其他測試默默不跑 |
 | `contrast.tests.min` | 色票對比度測試（通過的案例數） | ≥ 151 | `src/lib/__tests__/contrast.test.ts` 的 Jest 結果 | CI、本機 | 量測後守住；WCAG AA 對比是外部標準，新增色票時一併加測試 |
@@ -33,7 +33,7 @@
 | `sql.asserts.min` | SQL 測試裡的 `assert` 行數 | ≥ 2028 | floor-guard 計數 | CI、本機 | 量測後守住，防止測試檔還在但斷言被掏空 |
 | `tsc.errors.max` | TypeScript 錯誤 | ≤ 0 | `npm run typecheck`（`tsc --noEmit`，tsconfig 必須 `strict`） | 每次改完、CI | CLAUDE.md 規定必須零錯誤；floor-guard 也檢查型別檢查設定沒被放寬 |
 | `eslint.errors.max` | ESLint 錯誤（`eslint.config.js`＝Expo 官方 `eslint-config-expo`，檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外） | ≤ 0 | `npm run lint`（`expo lint .`）；floor-guard 另跑 `eslint . --format json` 計數 | 每次改完、CI（app job 的 lint 步驟＋floor-guard） | Phase 0 第 7 項上線時量測為 0；錯誤代表 Hook 用錯、未定義變數這類真的會壞的問題，零容忍 |
-| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 426 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
+| `eslint.files.min` | ESLint 實際檢查的檔案數 | ≥ 436 | floor-guard 計算 `eslint . --format json` 的結果筆數（＝repo 內所有該檢查的檔案；gitignore 的 `expo-env.d.ts` 不算，本機與 CI 數字才會一樣） | CI、本機 | 量測當下的數量並守住：防止把整個資料夾加進 ignores 讓 lint 變綠；合併或刪檔讓數字變少時寫理由 |
 | `suppressions.max` | 壓制註解總數（`src/`、`e2e/`、`scripts/`，以及根目錄的 `app.config.ts`、`jest.setup.ts`、`playwright.config.ts`、`eslint.config.js`） | ≤ 1 | floor-guard 計數 | CI、本機 | 量測當下只有一處（地圖元件的 hooks 相依），只准變少 |
 | `guardrails.errors.max` | 防禦準則審計「必修」 | ≤ 0 | guardrails 審計腳本（`npm run quality:guardrails`） | CI、本機 | 必修代表會外洩或當機，零容忍 |
 | `web.jsBytes.max` | web 打包後 JS 合計位元組 | ≤ 3983704 | `expo export --platform web` 的輸出交給 floor-guard | CI、本機 | 量測值加一成五緩衝（計算見下方）；超過代表有人把大套件拉進網頁 |
@@ -142,6 +142,8 @@ web JS 合計 3620719 bytes（比上次 3617263 多 3456 bytes；修改畫面與
 2026-12-04 調嚴（場地頁底部固定行動列：導航｜電話｜報名／官網／社群｜收藏；「回報錯誤」移到頁面最下面、按了在按鈕下方說明）：Jest 2802 個測試（75 個檔案，全部通過、0 跳過；新增 `venueActions` 一個檔案（33 個：哪些按鈕、招商截止與報名期間的台灣時間邊界、暫停營業／已歇業、只開 https://、電話的無障礙名稱），`presentation` 多 1 個（行動列上方的讀取失敗說明與收藏按鈕同一句）；既有測試的斷言沒有拿掉或放寬）、ESLint 檢查 421 個檔案（多 6 個：`venueActions` 與它的測試檔、`VenueActionBar`、`actionBarStyles`、`ReportErrorButton`、`e2e/venue-action-bar.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：沿用既有色票）；e2e 154 個（多 12 個：行動列 5 個＋行動列的統計 1 個，兩種寬度）。刻意把行動列改成疊在內容上面（position: absolute）重打包，「最後的回報錯誤在行動列上方」那一項會失敗，證明這項檢查有效。web JS 合計 3,661,890 bytes（多 6,546 bytes：行動列、按鈕取捨規則、回報說明），`web.jsBytes.max` 不調整。
 
 2026-12-04 調嚴（畫面上的時間會自己更新：共用時鐘 `useClock` 取代畫面裡的 `new Date()`，ADR-0015）：Jest 2837 個測試（77 個檔案，全部通過、0 跳過；新增 `clock`（14 個：整分鐘、台灣換日、計時器早到、回到前景、取消訂閱）與 `renderClock`（21 個：9 個抓得到＋10 個不誤抓的對照組，再掃整個 `src`）兩個檔案；`src/lib` 的 `now` 預設值拿掉後，`filters`、`recruitment`、`adminTakedown`、`feeInput`、`feeReplace`、`recruitmentInput`、`sessionReplace` 的測試只補上明確的時間參數，預期值一個都沒改）、ESLint 檢查 426 個檔案（多 5 個：`clock`、`useClock` 與兩個測試檔、`e2e/live-clock.spec.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變）；e2e 158 個（多 4 個：場地頁跨過招商截止、找攤位隔天回到前景，兩種寬度）。刻意在畫面裡加回 `new Date()`，`renderClock` 會失敗並指出檔案與行號；刻意拿掉時鐘的通知重打包，兩個 e2e 都會失敗，證明這兩項檢查有效。web JS 合計 3,665,686 bytes（多 3,796 bytes：共用時鐘與各畫面改傳時間），`web.jsBytes.max` 不調整。
+
+2026-12-04 調嚴（離線橫幅：expo-network 接 TanStack 的 `onlineManager`，查詢與寫入改 `networkMode: 'always'`、離線不重試，每個 `Screen` 一條網路橫幅，ADR-0016）：Jest 2899 個測試（80 個檔案，全部通過、0 跳過；新增 `connectivity`（17 個）、`networkBanner`（30 個）、`network`（4 個，模擬 `expo-network`）三個檔案，`queryClient` 多 5 個（離線不重試、離線查詢照送一次立刻失敗、恢復連線重抓失敗過的查詢、寫入不排隊）、Mock 資料層多 5 個（離線時 9 個讀取方法回連不上伺服器、營業狀態回「查不到」、恢復、離線中取消）、`icons` 多一個 `wifi-off`；既有測試的斷言沒有拿掉或放寬：`queryClient` 原本檢查預設 `retry` 就是 `shouldRetry`，現在預設值換成包一層的 `retryQuery`，斷言改成 `toBe(retryQuery)`，另加一個測試逐一比對有網路時 `retryQuery` 與 `shouldRetry` 在 5 種錯誤 × 4 次的結果完全相同）、ESLint 檢查 436 個檔案（多 10 個：`connectivity`、`networkBanner`、`src/services/network/index.ts`、`useIsOnline`、`NetworkBanner` 與三個測試檔、`e2e/offline.spec.ts`、`e2e/pages/NetworkBanner.ts`）、0 錯誤、0 警告、tsc 0 錯誤、壓制註解 1 處（不變）、guardrails 必修 0／建議修 0；對比度 151 個案例（不變：橫幅沿用 `warningBg`／`warningText`）；e2e 168 個（多 10 個：離線 5 個，兩種寬度；重跑 4 輪 40 個全過）。web JS 合計 3,679,616 bytes（多 13,930 bytes：expo-network 網頁版、連線狀態、橫幅與各畫面的離線說明），`web.jsBytes.max` 不調整。
 
 ## 量測但不擋（只看方向）
 

@@ -12,9 +12,17 @@
  *   · 草稿場地（status = 'draft'，只有管理員讀得到）一律不持久化
  *   · 登出或換帳號時清空記憶體快取並刪除持久化快取（bindCacheToAuth，createQueryClient 自動綁定）
  * - 逾時：supabase client 的 db.timeout（15 秒）逾時會被視為網路錯誤並重試（ADV-02，見 repositories/supabase.ts unwrap）
+ * - 離線（ADR-0016；連線狀態由 src/services/network 交給 onlineManager）：查詢照樣送、立刻失敗，不暫停、不重試；
+ *   連線回來時失敗過的查詢一律重抓。寫入離線時立刻失敗，不排隊。
  */
 import { createAsyncStoragePersister } from '@tanstack/query-async-storage-persister';
-import { QueryClient, defaultShouldDehydrateQuery, type Query, type QueryKey } from '@tanstack/react-query';
+import {
+  QueryClient,
+  defaultShouldDehydrateQuery,
+  onlineManager,
+  type Query,
+  type QueryKey,
+} from '@tanstack/react-query';
 import Constants from 'expo-constants';
 
 import { MAX_QUERY_RETRIES, MAX_RETRY_DELAY_MS, isRetryableError, retryDelayMs } from '@/lib/apiError';
@@ -65,6 +73,22 @@ export function retryDelay(attemptIndex: number): number {
 export function shouldRetry(failureCount: number, error: unknown): boolean {
   if (!isRetryableError(error)) return false;
   return failureCount < MAX_QUERY_RETRIES;
+}
+
+/**
+ * 查詢的預設 retry（ADR-0016）：離線時不重試，有網路時照 shouldRetry。
+ * 離線還重試只會讓畫面多轉 7 秒才說失敗；連線回來時由 refetchOnReconnect 重抓。
+ */
+export function retryQuery(failureCount: number, error: unknown): boolean {
+  return onlineManager.isOnline() && shouldRetry(failureCount, error);
+}
+
+/**
+ * 恢復連線時要不要重抓（ADR-0016）：失敗過的查詢一律重抓（即使資料還沒過期），其他照舊（過期才抓）。
+ * 不然離線時按過「重試」的頁面，回到有網路後還會掛著「資料暫時無法更新」。
+ */
+export function refetchOnReconnect(query: Pick<Query, 'state'>): boolean | 'always' {
+  return query.state.status === 'error' ? 'always' : true;
 }
 
 /** 目前是否有登入 session（由 bindCacheToAuth 維護）；有的話不持久化任何查詢 */
@@ -165,12 +189,16 @@ export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryCli
       queries: {
         staleTime: STALE_TIME_MS,
         gcTime: GC_TIME_MS,
-        retry: shouldRetry,
+        retry: retryQuery,
         retryDelay,
         refetchOnWindowFocus: false,
+        refetchOnReconnect,
+        // 離線時照樣送出第一次請求、立刻失敗，不停在「暫停」（畫面會一直轉圈）；偵測錯了請求照樣成功（ADR-0016）
+        networkMode: 'always',
       },
-      // 寫入（P1b 投稿等）不自動重送：PT429／PT409 必須交給使用者決定
-      mutations: { retry: false },
+      // 寫入（P1b 投稿等）不自動重送：PT429／PT409 必須交給使用者決定。
+      // 離線時立刻失敗，不排隊等連線後自動送出（管理員以為沒送出、之後卻被送出，ADR-0016）
+      mutations: { retry: false, networkMode: 'always' },
     },
   });
   const auth = opts.auth === undefined ? (getSupabase()?.auth ?? null) : opts.auth;

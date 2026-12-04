@@ -373,6 +373,7 @@ flowchart LR
 | 地圖 bbox | 同時只 1 個、新的取消舊的；`onRegionChangeComplete` 後 400ms；bbox 四捨五入到小數 2 位當 query key | `createLatestOnly()`、`VenueMap.native.tsx` |
 | 搜尋 | 停止輸入 350ms 後才查；空字串不送 | `src/hooks/useDebouncedValue.ts`、`src/app/search.tsx` |
 | 重試 | 最多 3 次、1s→2s→4s…上限 30 秒；**只重試網路錯誤與 5xx**；`PT429`／429、`PT404`、`PT409` 與其他 4xx、取消的請求都不重試；supabase-js 內建重試已關閉（`db: { retry: false }`） | `src/lib/apiError.ts`（`isRetryableError`、`retryDelayMs`）、`src/services/query/queryClient.ts`、`src/services/supabase/client.ts` |
+| 離線（[ADR-0016](./adr/0016-offline-banner.md)） | expo-network 接 TanStack 的 `onlineManager`（App 啟動時開始）；查詢與寫入都是 `networkMode: 'always'`：離線時照送一次、立刻失敗，不暫停、不排隊；**離線不重試**；恢復連線時失敗過的查詢一律重抓；無限捲動的下一頁失敗時不自動再抓 | `src/services/network/`、`src/lib/connectivity.ts`、`queryClient.ts`（`retryQuery`、`refetchOnReconnect`）、`src/features/map/useMapData.ts` |
 | 公開 RPC 輸入 | 搜尋字去空白並截到 100 字（DB 超過回 `22023`）；`venues_in_bbox` 的 `p_limit` ≤ 300；`search_places` 的 `p_limit` ≤ 50 | `src/lib/searchQuery.ts`、`src/lib/geo.ts`（`clampBBoxLimit`）、`src/services/repositories/supabase.ts` |
 | 取消 | 每個查詢把 `signal` 傳給 repository；離開畫面就取消 | repository `abortable()` |
 | 使用者座標 | 送出前四捨五入到小數 3 位（約 100 公尺）；query key 用同一值 | `src/lib/geo.ts`（`roundLngLat`） |

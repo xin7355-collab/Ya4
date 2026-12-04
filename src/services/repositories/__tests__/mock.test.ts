@@ -1,7 +1,9 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { DEMO_VENUES } from '@/data/demo/venues';
+import { classifyApiError } from '@/lib/apiError';
 import { MockVenueRepository } from '@/services/repositories/mock';
+import { RepositoryError } from '@/services/repositories/types';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { summarizeFeePlan } from '@/lib/fee';
 import type { Freshness } from '@/types/domain';
@@ -378,6 +380,64 @@ describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () =>
     const slow = new MockVenueRepository({ latencyMs: 50 });
     const ctrl = new AbortController();
     const p = slow.venueStatuses([WURI_PAUSED.id], { signal: ctrl.signal });
+    ctrl.abort();
+    await expect(p).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
+
+describe('離線（ADR-0016 §4：示意資料也要看得到離線畫面）', () => {
+  it('預設一律有網路（沒傳 isOnline 的既有測試不受影響）', async () => {
+    const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
+    expect((await r.countsByCounty()).length).toBeGreaterThan(0);
+  });
+
+  it('離線時每一種讀取都回「連不上伺服器」（status 0、分類 network，和 Supabase 版一樣）', async () => {
+    const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, isOnline: () => false });
+    const id = DEMO_VENUES[0].id;
+    const calls: [string, () => Promise<unknown>][] = [
+      ['listByDistrict', () => r.listByDistrict(DEMO_VENUES[0].districtCode)],
+      ['countsByCounty', () => r.countsByCounty()],
+      ['countsByDistrict', () => r.countsByDistrict(DEMO_VENUES[0].districtCode.slice(0, 5))],
+      ['getVenue', () => r.getVenue(id)],
+      ['search', () => r.search('市場')],
+      ['nearby', () => r.nearby(120.68, 24.14, 5000)],
+      ['inBBox', () => r.inBBox({ minLng: 120, minLat: 23.9, maxLng: 121.5, maxLat: 24.5 })],
+      ['recentFeePlans', () => r.recentFeePlans(10)],
+      ['findVenues', () => r.findVenues({})],
+    ];
+    for (const [name, call] of calls) {
+      let caught: unknown = null;
+      try {
+        await call();
+      } catch (e) {
+        caught = e;
+      }
+      expect([name, caught instanceof RepositoryError]).toEqual([name, true]);
+      expect([name, (caught as RepositoryError).status]).toEqual([name, 0]);
+      expect([name, classifyApiError(caught)]).toEqual([name, 'network']);
+    }
+  });
+
+  it('venueStatuses 離線時和 Supabase 版一樣不丟錯：全部算沒讀到（failed），不會被當成已下架', async () => {
+    const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, isOnline: () => false });
+    const lookup = await r.venueStatuses([DEMO_VENUES[0].id, DEMO_VENUES[1].id, 'tc-e01']);
+    expect(lookup.failed).toBe(2);
+    expect(lookup.checked.size).toBe(0);
+    expect(lookup.statuses.size).toBe(0);
+  });
+
+  it('每次請求當下才看連線：恢復連線後同一個 repository 就讀得到', async () => {
+    let online = false;
+    const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, isOnline: () => online });
+    await expect(r.getVenue(DEMO_VENUES[0].id)).rejects.toBeInstanceOf(RepositoryError);
+    online = true;
+    expect((await r.getVenue(DEMO_VENUES[0].id))?.id).toBe(DEMO_VENUES[0].id);
+  });
+
+  it('離線時取消請求：一樣是取消（AbortError），不是連線錯誤', async () => {
+    const r = new MockVenueRepository({ latencyMs: 50, isOnline: () => false });
+    const ctrl = new AbortController();
+    const p = r.countsByCounty({ signal: ctrl.signal });
     ctrl.abort();
     await expect(p).rejects.toMatchObject({ name: 'AbortError' });
   });

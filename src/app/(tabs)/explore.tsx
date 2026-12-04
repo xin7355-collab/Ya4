@@ -9,6 +9,7 @@
  * - P1 沒有距離條件時固定臺中市；預設排除合法性未查證
  * - 匿名使用統計（ADR-0008）：新的篩選組合第一頁結果回來時記 find_filter_applied（只記 chip 的選擇與筆數，
  *   不記位置）；翻頁、背景重新整理不記
+ * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
  */
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
@@ -21,6 +22,7 @@ import { AppText } from '@/components/common/AppText';
 import { DemoBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { ListFilter } from '@/components/common/icons';
+import { NetworkBanner } from '@/components/common/NetworkBanner';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FindFilterBar } from '@/components/find/FindFilterBar';
@@ -34,6 +36,8 @@ import { getCounty } from '@/features/map/adminAreas';
 import { useFindVenues } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
+import { useIsOnline } from '@/hooks/useIsOnline';
+import { OFFLINE_EMPTY_TITLE, isOfflineError } from '@/lib/networkBanner';
 import { noteVenueSource } from '@/services/analytics';
 import { useTrackFindFilterApplied } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
@@ -67,13 +71,18 @@ export default function FindScreen() {
   const venues = result.venues;
   // 上一組條件的暫時資料（keepPreviousData）不算這一組的結果
   useTrackFindFilterApplied(filters, result.isPlaceholderData ? undefined : result.data?.pages[0]);
+  const online = useIsOnline();
   const byDistance = result.filters.near !== null;
   const scope = result.filters.radiusKm ? `${result.filters.radiusKm} 公里內` : '臺中市（試點）';
-  const statusText = result.isPending
-    ? '搜尋中…'
+  // 先看資料，再看錯誤：手上有（上一次讀到的）結果就照常說幾筆，重新整理失敗由網路橫幅說明
+  const hasResult = result.data !== undefined;
+  const statusText = hasResult
+    ? `${scope}・依${byDistance ? '距離' : '名稱'}排序・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`
     : result.isError
-      ? '查詢失敗，請稍後再試'
-      : `${scope}・依${byDistance ? '距離' : '名稱'}排序・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`;
+      ? isOfflineError(result.error, online)
+        ? OFFLINE_EMPTY_TITLE
+        : '查詢失敗，請稍後再試'
+      : '搜尋中…';
 
   const openVenue = (id: string) => {
     noteVenueSource(id, 'find');
@@ -116,17 +125,17 @@ export default function FindScreen() {
     </View>
   );
 
-  const empty = result.isPending ? (
-    <ListSkeleton rows={4} />
-  ) : result.isError ? (
-    <ErrorState error={result.error} onRetry={() => result.refetch()} />
-  ) : (
+  const empty = hasResult ? (
     <EmptyState
       icon={ListFilter}
       title="沒有符合條件的場地"
       message="放寬一個條件再找找看。目前只收錄臺中市。"
       action={<Button label="放寬條件" onPress={relax} />}
     />
+  ) : result.isError ? (
+    <ErrorState error={result.error} onRetry={() => result.refetch()} />
+  ) : (
+    <ListSkeleton rows={4} />
   );
 
   const mapCenter = location.coords ?? {
@@ -136,6 +145,7 @@ export default function FindScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
+      <NetworkBanner queries={[result]} />
       <View style={styles.titleRow}>
         <View style={styles.flex}>
           <AppText variant="display" accessibilityRole="header">
@@ -162,7 +172,8 @@ export default function FindScreen() {
             ListFooterComponent={footer}
             ListEmptyComponent={empty}
             onEndReached={() => {
-              if (result.hasNextPage && !result.isFetchingNextPage) void result.fetchNextPage();
+              // 失敗時不自動再載（離線時立刻失敗、頁尾變化又觸發 onEndReached，會一直重送）；「載入更多」可手動再試
+              if (result.hasNextPage && !result.isFetchingNextPage && !result.isError) void result.fetchNextPage();
             }}
             onEndReachedThreshold={0.5}
             contentContainerStyle={styles.listContent}

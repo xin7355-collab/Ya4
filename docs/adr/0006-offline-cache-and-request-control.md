@@ -89,6 +89,7 @@ flowchart LR
 
 - 有快取：顯示快取資料＋離線 banner（含「更新於 {時間}」），恢復連線自動重抓（[DESIGN.md](../DESIGN.md) §5.10）。
 - 沒有快取：全頁錯誤＋重試。
+- 實作（2026-12-04，[ADR-0016](./0016-offline-banner.md)）：連線狀態用 expo-network 接 TanStack 的 `onlineManager`；離線時查詢立刻失敗、不重試，寫入也不排隊。沒有快取又確定離線時，全頁改說「目前離線」、不放按鈕，重試用橫幅的。
 - 首頁與縣市 SVG 地圖是打包資產，永遠可用（[ADR-0001](./0001-map-stack.md)）。
 - 未設定 Supabase 環境變數時改用 `MockVenueRepository`（示意資料），Expo Go 直接可測。
 
