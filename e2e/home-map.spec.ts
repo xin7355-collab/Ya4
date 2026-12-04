@@ -12,6 +12,7 @@ import path from 'node:path';
 
 import type { Locator, Page } from '@playwright/test';
 
+import { MAP_ATTRIBUTION_SHORT } from '../src/constants/attribution';
 import { expect, test } from './fixtures';
 import { DAJIA_TEMPLE, PILOT } from './support/demo';
 
@@ -344,7 +345,8 @@ test.describe('首頁縣市清單與出處', () => {
   });
 
   test('地圖出處：首頁與縣市頁的地圖下方都有，11pt，不被「附近」按鈕擋住', async ({ page, home, county }) => {
-    const text = '行政區界：內政部國土測繪中心（政府資料開放授權條款第1版）';
+    // 與 src/constants/attribution.ts 完全一致（APP_SPEC §4.9；常數本身由 jest attribution.test.ts 釘住）
+    const text = MAP_ATTRIBUTION_SHORT;
     await home.goto();
     const attribution = page.getByText(text, { exact: true });
     await attribution.scrollIntoViewIfNeeded();

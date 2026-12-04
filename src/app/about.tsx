@@ -1,6 +1,9 @@
 /**
- * 關於：資料來源與授權、免責聲明。
+ * 關於（APP_SPEC §4.9）：行政區界圖資出處＋授權條款連結、場地資料來源、排序與贊助政策、免責聲明、版本。
+ * 圖資出處的文字一律用 src/constants/attribution.ts（e2e `about.spec.ts` 比對畫面與常數完全一致）。
+ * 隱私權政策、內容政策與聯絡窗口等頁面建好、聯絡方式確定後再加（ROADMAP「法務與量測」）。
  */
+import Constants from 'expo-constants';
 import {
   ExternalLink,
 } from '@/components/common/icons';
@@ -9,6 +12,7 @@ import { Linking } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
+import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import {
@@ -19,6 +23,8 @@ import {
   OGDL_LICENSE_NAME,
   OGDL_LICENSE_URL,
 } from '@/constants/attribution';
+import { SORTING_POLICY } from '@/constants/policies';
+import { appVersionLabel } from '@/lib/appVersion';
 
 export default function AboutScreen() {
   return (
@@ -51,6 +57,15 @@ export default function AboutScreen() {
       </Card>
 
       <Card>
+        <SectionHeader title="排序與贊助" />
+        {SORTING_POLICY.map((p) => (
+          <AppText key={p} variant="body">
+            {p}
+          </AppText>
+        ))}
+      </Card>
+
+      <Card>
         <SectionHeader title="免責聲明" />
         {DISCLAIMER_FULL.map((p) => (
           <AppText key={p} variant="body">
@@ -58,6 +73,8 @@ export default function AboutScreen() {
           </AppText>
         ))}
       </Card>
+
+      <ListRow title="版本" subtitle={appVersionLabel(Constants.expoConfig?.version)} />
     </Screen>
   );
 }

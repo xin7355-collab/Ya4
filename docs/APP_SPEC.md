@@ -578,7 +578,10 @@ flowchart LR
 ### 4.9 我的（我的分頁 `profile`）
 **主要元件**
 - **資料模式**：「正式資料」或「示意資料（未連接資料庫）」；最後成功更新時間。
+  - 最後成功更新（2026-12-04 實作）：這支手機最近一次成功讀到場地資料的時間＝快取裡最新的一份（管理員查詢不算；從手機讀回的快取保留當初讀到的時間，不會因為重開 App 變成「現在」）。清除快取後是「還沒有讀過場地資料」；開 App 讀回快取的期間是「讀取中…」，不先說「還沒有」。時間格式同離線橫幅：今天／昨天 HH:MM、M/D HH:MM、不同年寫年份；過午夜自動從「今天」換「昨天」（共用時鐘，ADR-0015）。
+  - 程式：卡片 `src/components/profile/DataModeCard.tsx`、規則 `src/lib/lastDataUpdate.ts`、跟著快取更新 `src/features/profile/useLastDataUpdate.ts`。
 - **關於**（`about`）：App 用途；圖資出處「行政區界：內政部國土測繪中心（政府資料開放授權條款第1版）」＋授權條款連結；資料來源政策；免責全文（`DISCLAIMER_FULL`）；排序與贊助政策；版本號。
+  - 排序與贊助政策、版本號 2026-12-04 補上：政策文字在 `src/constants/policies.ts`，寫的是 P1 **實際**的排序方式（檔頭列出每個排序在哪裡），改任何排序都要一起改；版本號讀 `app.json` 的 version，顯示「攤販人生 1.0.0（P1）」（`src/lib/appVersion.ts`，「我的」底部同一行字）。
 - **政策連結**：隱私權政策（外部網址，上架前必備）、內容政策、使用條款（P1b）。
 - **聯絡窗口**：一般聯絡、著作權與個資下架（Email，待確認）。
 - **本機資料**：
@@ -589,6 +592,7 @@ flowchart LR
     - 清除收藏：寫出數量（「清除這支手機上的 3 個收藏，清除後不能復原。」、確認按鈕「清除 3 個收藏」）；沒有收藏、讀取中、讀取失敗時不能按並說明原因（讀取失敗不說成「沒有收藏」）。寫入失敗：收藏全部放回，那一列說「收藏沒有清除成功，收藏都還在，請再按一次。」，收藏分頁不會再跳一次「沒有存成功」。
   - 程式：卡片 `src/components/profile/LocalDataCard.tsx`（統計設定 `AnalyticsSettings.tsx`、確認列 `ConfirmActionRow.tsx`）、文字與能不能按 `src/lib/localData.ts`、動作 `src/features/profile/useClearLocalData.ts`、清除快取 `clearQueryCache`（`src/services/query/queryClient.ts`）；設定存在本機 kv。
 - **管理員入口**：頁面最底部的小字「管理員登入」（不在主要動線，[ADR-0003](./adr/0003-admin-in-app.md)）；隱藏 UI 不是安全機制，安全靠 RLS＋MFA。
+  - 完成登入與兩步驟驗證的**管理員**，「關於」卡片多一列「管理模式」；其他角色（例如 P1b 的審核員）不顯示。所有管理畫面共用同一個門檻 `src/lib/adminAccess.ts`（`AdminGate` 與管理首頁 `AdminHome`）：只有「有雲端資料庫＋兩步驟驗證完成＋`my_roles()` 讀到且是管理員」才顯示內容；讀權限失敗給「重新載入」，不說成「不是管理員」。
 - P1b 增加：登入／登出、我的回報、封鎖名單、**刪除帳號**。
 
 **資料來源**：本機設定；`src/constants/attribution.ts`。
@@ -596,11 +600,13 @@ flowchart LR
 **空狀態／錯誤狀態**：外部網址打不開 → 系統瀏覽器錯誤即可；資料模式查不到 → 顯示「未知」。
 
 **驗收**
-- [ ] 圖資標示文字與 `attribution.ts` 完全一致
+- [x] 圖資標示文字與 `attribution.ts` 完全一致（jest `src/constants/__tests__/attribution.test.ts` 釘住文字與授權網址；網頁 e2e `e2e/about.spec.ts`、`e2e/home-map.spec.ts` 直接匯入 `attribution.ts` 和畫面比對，授權按鈕開的是 `OGDL_LICENSE_URL`）
 - [x] 清除快取不會清掉收藏；清除後手機上的快取不會被寫回舊資料；兩個清除各自確認、取消不會清（jest `src/services/query/__tests__/clearCache.test.ts`、`src/lib/__tests__/localData.test.ts`；網頁 e2e `e2e/local-data.spec.ts`；iPhone 實機待驗收）
-- [ ] 「管理員登入」只在頁面最底部，登入後非管理員看不到任何管理畫面
-- [ ] 隱私權政策連結可開啟（頁面尚未建立；內容要涵蓋匿名使用統計）
-- [ ] 關閉「分享匿名使用統計」後不再送出、待送事件清空、重開仍關閉；「重設統計 ID」後送出的是新 ID（網頁 e2e `e2e/analytics.spec.ts` 已驗證；iPhone 實機待驗收）
+- [x] 「管理員登入」只在頁面最底部，登入後非管理員看不到任何管理畫面（jest `src/features/account/__tests__/staffAccess.test.ts` 檢查程式結構：「我的」最後一個元件是登入入口、只有它和管理畫面連到 `/staff`、每個管理畫面外層都是 `AdminGate`；`src/lib/__tests__/adminAccess.test.ts` 窮舉所有登入／權限組合只有一種會顯示；資料庫 SQL 測試 45 與 81–98：不是管理員、或沒完成兩步驟驗證，呼叫管理 RPC 都被拒；網頁 e2e `e2e/admin-web.spec.ts`；iPhone 實機待驗收）
+- [ ] 隱私權政策連結可開啟（頁面尚未建立；內容要涵蓋匿名使用統計；等創辦人決定聯絡 Email 與政策頁放哪裡）
+- [x] 關閉「分享匿名使用統計」後不再送出、待送事件清空、重開仍關閉；「重設統計 ID」後送出的是新 ID（jest `src/services/analytics/__tests__/tracker.test.ts`；網頁 e2e `e2e/analytics.spec.ts`；iPhone 實機待驗收）
+- [x] 資料模式顯示最後成功更新時間：先讀地圖、再讀找攤位會換成較新的時間；重開 App 保留原本時間；清除快取後變「還沒有讀過場地資料」、再讀一次又有時間（jest `src/lib/__tests__/lastDataUpdate.test.ts`；網頁 e2e `e2e/about.spec.ts` 用假時鐘逐步驗證；iPhone 實機待驗收）
+- [x] 關於頁有排序與贊助政策（寫的是實際排序）與版本號（網頁 e2e `e2e/about.spec.ts`，政策文字直接匯入 `policies.ts` 比對）
 
 ### 4.10 App 內管理模式（僅管理員）
 **目的**：創辦人用 iPhone 單手維護資料，讓「30 天內確認 ≥ 80%」做得到。
@@ -898,7 +904,7 @@ UI 徽章：`staff_verified` 顯示為「近期確認」；`community_reported` 
 - 贊助存獨立表 `sponsorships`；**自然排序與篩選結果永不 join 贊助**。
 - 贊助只出現在固定、明確標「贊助」的版位。
 - 可信度與驗證等級只能由審核流程變更，付費不能買「官方確認」。
-- App 內公開「排序與贊助政策」；P1 排序只有「距離」或「名稱」。
+- App 內公開「排序與贊助政策」（關於頁，文字 `src/constants/policies.ts`）。P1 的排序只看資料本身：找攤位依距離（沒開定位依名稱）、鄉鎮市區的場地清單依名稱、縣市頁的鄉鎮市區依場地數（§4.2）、搜尋依名稱相符的程度（§4.6）；沒有任何付費排序。（2026-12-04 更正：原本寫「P1 排序只有距離或名稱」，和 §4.2、§4.6 的排序不一致。）
 
 ---
 

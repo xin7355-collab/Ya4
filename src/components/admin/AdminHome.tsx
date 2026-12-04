@@ -24,6 +24,7 @@ import {
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { rolesAccess } from '@/lib/adminAccess';
 import type { MyRoles } from '@/lib/staffAuth';
 
 interface Props {
@@ -59,8 +60,10 @@ export function AdminHome({
   const { colors } = useAppTheme();
   const signOut = <Button label="登出" icon={LogOut} variant="outline" loading={signingOut} onPress={onSignOut} />;
 
-  if (loading) return <ListSkeleton rows={2} />;
-  if (error || !roles) {
+  // 只有 rolesAccess 說是管理員才顯示管理功能（src/lib/adminAccess.ts，jest 有測）；非管理員只看到說明、重新檢查與登出
+  const access = rolesAccess({ pending: loading, failed: error !== null, roles });
+  if (access === 'checking') return <ListSkeleton rows={2} />;
+  if (access === 'roles-error') {
     return (
       <Card>
         <View style={styles.box}>
@@ -74,7 +77,7 @@ export function AdminHome({
     );
   }
 
-  if (!roles.isAdmin) {
+  if (access === 'not-admin') {
     return (
       <Card>
         <View style={styles.box}>

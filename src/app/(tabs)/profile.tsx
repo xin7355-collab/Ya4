@@ -1,12 +1,12 @@
 /**
- * 我的：資料模式、本機資料（匿名使用統計開關、重設統計 ID（ADR-0008）、清除快取、清除收藏）、關於/授權、免責聲明、版本；
- * 最底部的小字「管理員登入」只在 iOS／Android 出現（StaffEntry，ADR-0003）；完成登入與兩步驟驗證的管理員
- * 會在「關於」多一列「管理模式」。
+ * 我的：資料模式（含最後成功更新時間）、本機資料（匿名使用統計開關、重設統計 ID（ADR-0008）、清除快取、清除收藏）、
+ * 關於/授權、免責聲明、版本；最底部的小字「管理員登入」只在 iOS／Android 出現（StaffEntry，ADR-0003）；
+ * 完成登入與兩步驟驗證的管理員會在「關於」多一列「管理模式」。
+ * StaffEntry 一定是最後一個（APP_SPEC §4.9「只在頁面最底部」）：src/features/account/__tests__/staffAccess.test.ts 會擋。
  */
 import Constants from 'expo-constants';
 import { useRouter } from 'expo-router';
 import {
-  Database,
   Info,
   Wrench,
 } from '@/components/common/icons';
@@ -18,16 +18,16 @@ import { Card } from '@/components/common/Card';
 import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
+import { DataModeCard } from '@/components/profile/DataModeCard';
 import { LocalDataCard } from '@/components/profile/LocalDataCard';
 import { DISCLAIMER_FULL } from '@/constants/attribution';
 import { Spacing } from '@/constants/theme';
 import { useUserRole } from '@/features/account/useUserRole';
-import { dataMode } from '@/services/repositories';
+import { appVersionLabel } from '@/lib/appVersion';
 
 export default function ProfileScreen() {
   const router = useRouter();
   const role = useUserRole();
-  const version = Constants.expoConfig?.version ?? '—';
 
   return (
     <Screen edges={['top']}>
@@ -35,30 +35,24 @@ export default function ProfileScreen() {
         我的
       </AppText>
 
-      <Card>
-        <SectionHeader title="資料模式" />
-        <ListRow
-          icon={Database}
-          title={dataMode === 'mock' ? '示意資料' : '正式資料'}
-          subtitleLines={0}
-          subtitle={
-            dataMode === 'mock'
-              ? '尚未設定雲端資料庫，顯示內建的【示意】資料（虛構，僅供介面展示）。'
-              : '已連線雲端資料庫，只顯示已發佈的資料。'
-          }
-        />
-      </Card>
+      <DataModeCard />
 
       <LocalDataCard />
 
       <Card>
         <SectionHeader title="關於" />
-        <ListRow icon={Info} title="資料來源與授權" subtitle="行政區界、資料來源、免責聲明" onPress={() => router.push('/about')} />
-        {role ? (
+        <ListRow
+          icon={Info}
+          title="資料來源與授權"
+          subtitle="行政區界、資料來源、排序與贊助、免責聲明"
+          onPress={() => router.push('/about')}
+        />
+        {/* 只給管理員：審核員（P1b）不是管理員，不出現「管理模式」（APP_SPEC §4.9「非管理員看不到任何管理畫面」） */}
+        {role === 'admin' ? (
           <ListRow
             icon={Wrench}
             title="管理模式"
-            subtitle="已登入管理員；管理功能下一階段開放"
+            subtitle="新增與管理場地、待更新清單、CSV 匯入匯出"
             onPress={() => router.push('/staff')}
           />
         ) : null}
@@ -73,7 +67,7 @@ export default function ProfileScreen() {
         ))}
       </Card>
 
-      <ListRow title="版本" subtitle={`攤販人生 ${version}（P1）`} />
+      <ListRow title="版本" subtitle={appVersionLabel(Constants.expoConfig?.version)} />
       <StaffEntry />
     </Screen>
   );
