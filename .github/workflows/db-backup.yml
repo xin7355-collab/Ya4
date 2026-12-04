@@ -4,7 +4,8 @@
 # 為什麼用密碼加密、還原演練怎麼做：docs/adr/0012-backup-passphrase.md。
 #
 # 三種模式：
-#   backup        每天台灣時間 03:17 自動：dump → 加密 → 上傳私有 R2 的 daily/ → 刪除 35 天前的舊檔（至少留 7 份）
+#   backup        每天台灣時間 03:17 自動：dump → 加密 → 上傳私有 R2 的 daily/ → 刪除 35 天前的舊檔（至少留 7 份）；
+#                 接著第二個 job 清理過期的使用統計（原始紀錄 90 天，隱私權政策寫的「每天的例行清理」）
 #   rehearsal     手動：在 GitHub 上完整演練「dump → 加密 → 解密 → 還原到暫時資料庫 → 逐表核對」，不上傳、不需要 R2
 #   restore-drill 每季自動（1、4、7、10 月 2 日台灣時間 03:41），也可手動：從 R2 下載最新備份 → 解密 → 還原 → 逐表核對
 #
@@ -20,11 +21,17 @@
 #   R2_ACCESS_KEY_ID、R2_SECRET_ACCESS_KEY   R2 API token：權限 Object Read & Write，只套用到 vendorlife-backup
 # R2 bucket 名稱固定為 vendorlife-backup（不是秘密，所以寫在下面的 R2_BUCKET）。
 # 缺少 Secrets 時「跳過」而不是失敗：還沒設定＝安靜等待；真的壞掉才紅燈。
+#
+# 使用統計清理（maintenance job）為什麼放在這裡、而且備份失敗也照跑：
+#   隱私權政策寫「原始紀錄保存 90 天，超過的在每天的例行清理時刪除」。資料庫裡的清理原本只在 App 送統計時順手做，
+#   沒流量就不會刪；Supabase 免費方案能不能用 pg_cron 沒有官方確認（ADR-0008 實作紀錄）。這個 workflow 本來就每天跑、
+#   有資料庫連線，所以由它每天叫一次。排在備份之後（萬一清錯，剛好有一份清理前的備份），但備份失敗或 R2 還沒設定時
+#   照樣清理：刪除過期個資不能卡在備份正不正常。只需要 SUPABASE_DB_URL＋SUPABASE_DB_PASSWORD。
 name: DB Backup
 
 on:
   schedule:
-    - cron: '17 19 * * *' # 每日台灣時間 03:17：備份
+    - cron: '17 19 * * *' # 每日台灣時間 03:17：備份，之後清理過期的使用統計
     - cron: '41 19 1 1,4,7,10 *' # 每季：從 R2 還原演練
   workflow_dispatch:
     inputs:
@@ -41,12 +48,15 @@ concurrency:
   group: db-backup
   cancel-in-progress: false
 
+env:
+  # 這次跑哪一種模式（兩個 job 共用同一個判斷；使用統計清理只在 backup 模式做）
+  MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '41 19 1 1,4,7,10 *' && 'restore-drill' || 'backup') }}
+
 jobs:
   backup:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
-      MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '41 19 1 1,4,7,10 *' && 'restore-drill' || 'backup') }}
       SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -144,3 +154,47 @@ jobs:
       - name: 還原演練（暫時資料庫，逐表核對列數）
         if: steps.gate.outputs.ready == 'true' && env.MODE != 'backup'
         run: bash scripts/backup/restore-drill.sh "$BACKUP_FILE"
+
+  maintenance:
+    name: 使用統計例行清理（刪除超過 90 天的原始紀錄）
+    needs: backup
+    # 備份失敗也照跑（見檔頭）；只有整個 workflow 被取消才不跑
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      PGSSLMODE: require
+    steps:
+      - name: 檢查是否要清理
+        id: gate
+        run: |
+          if [ "$MODE" != backup ]; then
+            echo "這次是 $MODE：只演練備份與還原，不動正式資料庫的使用統計。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$SUPABASE_DB_PASSWORD" ]; then
+            echo "::notice title=使用統計清理還沒設定::缺少 GitHub Secrets SUPABASE_DB_URL 或 SUPABASE_DB_PASSWORD。設定前會自動跳過，不算失敗。"
+            echo "ready=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v1
+        if: steps.gate.outputs.ready == 'true'
+        with:
+          version: 3.4.0 # 與備份、部署相同版本
+
+      - name: 準備資料庫連線（Session pooler）
+        if: steps.gate.outputs.ready == 'true'
+        run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
+
+      - name: 清理過期的使用統計（紀錄只印筆數）
+        if: steps.gate.outputs.ready == 'true'
+        run: bash scripts/ops/analytics-maintenance.sh "$RUNNER_TEMP/db-url"

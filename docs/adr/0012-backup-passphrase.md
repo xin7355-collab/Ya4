@@ -50,6 +50,7 @@
 - 正式 `backup`：加密檔 442,150 位元組上傳 R2 `daily/`，上傳後確認存在且大小一致；`restore-drill`：從 R2 下載、用創辦人設定的 `BACKUP_PASSPHRASE` 解密，還原 28 張表 886 列逐表一致；兩次執行都沒有 artifact。
 - 「刪除 35 天前舊檔」只在離線測試驗證過（R2 上目前只有 1 份），第一次真的刪除會在 35 天後；屆時看一次 `backup` 的清理摘要。
 - 2026-12-04：隱私權政策草稿（`public/privacy/index.html`）揭露每日加密備份、存放在 Cloudflare R2、每份 35 天、備份中斷時多留最近 7 份；jest `privacyPolicy.test.ts` 讀 `prune-plan.sh` 的預設值與 `r2.sh` 的呼叫方式比對。**改保存天數或份數時，政策要一起改**（不然測試失敗）。
+- 2026-12-04：`db-backup.yml` 加第二個 job「使用統計例行清理」（`scripts/ops/analytics-maintenance.sh`）：只在 `backup` 模式、排在備份 job 之後（萬一清錯，有一份清理前的備份）；**備份失敗或 R2 沒設定也照跑**，只需要 `SUPABASE_DB_URL`、`SUPABASE_DB_PASSWORD`。`MODE` 改成 workflow 層級的 `env`，兩個 job 共用同一個判斷。為什麼放這裡見 [ADR-0008](./0008-analytics.md) 文末「2026-12-04 每日清理」。
 
 ## 何時重新檢討
 

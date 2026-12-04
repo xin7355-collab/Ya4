@@ -417,7 +417,7 @@ flowchart LR
   ```
   週報：App 管理員（aal2）呼叫 `admin_analytics_weekly(12)`；SQL Editor 可直接 `select * from private.v_analytics_weekly_ns;`。
 - 一直收到 `PT429`：先看是同一安裝每小時 600 筆、全站每分鐘 6,000 筆，還是資料量斷路器（原始事件表超過 150 MB）；斷路器跳開時看 §11「`PT429`」。
-- 手動彙總與清理（例如 pg_cron 還沒設定、很久沒人用）：`select private.analytics_maintenance(null);`（每次最多刪 5,000 筆，可重複執行）。
+- 彙總與清理每天自動做：`db-backup.yml` 的「使用統計例行清理」job（§9.3），不靠 App 流量。要手動補跑：Actions → DB Backup → Run workflow 選 `backup`（會先備份再清理），或 SQL Editor `select private.analytics_maintenance(null);`（每次最多刪 5,000 筆，可重複執行）。
 - 本機交叉驗證北極星：先 `npm run db:test`，再 `TEST_DB=vendor_life_test bash scripts/db/analytics-crosscheck.sh`（交易內建合成資料、比對 `metrics_calculator.py`，最後 rollback）。
 
 ---
@@ -668,6 +668,7 @@ const { chromium, devices } = require('playwright');
 | `restore-drill` | 每季自動（1、4、7、10 月 2 日 03:41），也可手動 | 從 R2 下載最新備份還原並逐表核對（[§9.4](#94-還原演練每季自動)） |
 
 - 缺 Secrets 時「跳過」而不是失敗——**所以沒設好時不會有紅燈**；設定後手動跑一次 `backup` 確認。
+- **同一個 workflow 的第二個 job「使用統計例行清理」**：`backup` 模式在備份 job 之後執行 [`scripts/ops/analytics-maintenance.sh`](../scripts/ops/analytics-maintenance.sh)，重複呼叫 `private.analytics_maintenance(null)` 到沒事可做為止（最多 20 次，清不完黃燈、隔天接著清）。只需要前 2 個 Secret，**備份失敗或 R2 沒設定也照跑**——隱私權政策寫「原始紀錄 90 天，每天的例行清理時刪除」，不能卡在備份（[ADR-0008](./adr/0008-analytics.md) 文末）。紀錄與執行摘要只印筆數與週的日期。`rehearsal`、`restore-drill` 不清理。
 - 明文 dump 只存在 runner 暫存目錄，腳本結束（成功或失敗）就刪除；**絕不**用 artifact、絕不 commit。紀錄只印檔名、大小、表數與列數。
 - Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；升級時改版本號後先手動跑一次 `rehearsal`。
 - dump 時 PostgreSQL 會警告 `venues`、`goods_categories` 有循環外鍵：正常。還原時以 `session_replication_role = replica` 匯入（官方步驟），已實測。
@@ -692,6 +693,7 @@ const { chromium, devices } = require('playwright');
 **驗收**
 - [ ] Actions → DB Backup → Run workflow 選 `backup` 成功；R2 出現 `daily/vendorlife-…tar.gz.gpg`
 - [ ] 接著選 `restore-drill` 成功（證明 R2 上的檔案解得開、還原得回來）
+- [ ] `backup` 那次的「使用統計例行清理」job 也是綠燈，執行摘要寫著「使用統計例行清理完成」與刪了幾筆
 - [ ] Actions 頁面、artifact 都沒有 dump
 - [ ] 每週看一次最近一次執行是否成功；公開 repo 60 天沒有活動，排程會被 GitHub 自動停用（待確認），每月檢查
 

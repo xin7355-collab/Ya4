@@ -234,7 +234,7 @@ flowchart LR
 - [ ] **隱私權政策頁**（必要，App Store 5.1.1(i)）＋內容政策＋排序與贊助政策＋著作權／個資窗口；放 Cloudflare Pages 靜態頁
   - 驗收：網址可公開開啟；「我的」可連過去；內容涵蓋定位、匿名埋點、本機收藏、聯絡窗口
   - 進度（2026-12-04）：**隱私權政策草稿**上線在 GitHub Pages `https://xin7355-collab.github.io/Ya4/privacy/`（`public/privacy/index.html`，隨網頁預覽發佈；[ADR-0003](./adr/0003-admin-in-app.md) §2 允許政策靜態頁放 GitHub Pages，上面寫的 Cloudflare Pages 以 ADR 為準；換自己的網域時改 `src/constants/policies.ts` 的 `PRIVACY_POLICY_URL` 與 App Store Connect）。排序與贊助政策 2026-12-04 已在 App 的關於頁（§4.9）
-    - ✅ 「我的 → 關於」的「隱私權政策」開這個網址（e2e `about.spec.ts`）；每次網頁部署後 `pages.yml` 的 `verify` job 實際讀政策網址（200、noindex、標題、和 App 的網址一致）；✅ 內容涵蓋定位、匿名使用統計、本機收藏與快取、連線紀錄（Supabase 免費方案保存 1 天、GitHub Pages、Expo 更新服務）、每日加密備份（Cloudflare R2、35 天）、保存期限、提供給誰、你的權利；頁面寫的天數、精度、按鈕名稱由 jest `privacyPolicy.test.ts` 對照程式與 SQL；✅ 390／320 寬、淺色深色對比、只載入頁面本身、noindex（e2e `privacy-policy.spec.ts`；`inject-noindex` 改成連子資料夾的頁面一起處理，離線自我測試進 CI）
+    - ✅ 「我的 → 關於」的「隱私權政策」開這個網址（e2e `about.spec.ts`）；每次網頁部署後 `pages.yml` 的 `verify` job 實際讀政策網址（200、noindex、標題、和 App 的網址一致）；✅ 內容涵蓋定位、匿名使用統計、本機收藏與快取、連線紀錄（Supabase 免費方案保存 1 天、GitHub Pages、Expo 更新服務）、每日加密備份（Cloudflare R2、35 天）、保存期限（原始統計 90 天：2026-12-04 起每天清理，不靠 App 流量，jest 綁住政策文字與 workflow 的清理 job）、提供給誰、你的權利；頁面寫的天數、精度、按鈕名稱由 jest `privacyPolicy.test.ts` 對照程式與 SQL；✅ 390／320 寬、淺色深色對比、只載入頁面本身、noindex（e2e `privacy-policy.spec.ts`；`inject-noindex` 改成連子資料夾的頁面一起處理，離線自我測試進 CI）
     - ❌ 聯絡窗口：營運者名稱與聯絡 Email 在頁面上標「待補」（「決策待辦」第 7 項）；律師確認前頁首標「草稿」；內容政策、著作權／個資窗口還沒做
     - 政策寫的「聯絡信件處理完成後保存 1 年」是先訂的做法，創辦人可改（改了要同步改頁面）
 - [ ] **埋點與北極星**：程式已完成，[ADR-0008](./adr/0008-analytics.md) 狀態「已核准、已實作，尚未採用」（驗收 5 項過 4 項）（[APP_SPEC §2.3](./APP_SPEC.md)）
@@ -244,7 +244,7 @@ flowchart LR
   - [x] 驗收：事件不含座標與搜尋字串（jest＋e2e 檢查實際送出的內容）；排隊批次送出；可算出每週不重複點擊安裝數（北極星 SQL 與 `metrics_calculator.py` 交叉驗證一致，`scripts/db/analytics-crosscheck.sh`）
   - [ ] 隱私權政策寫入匿名統計（2026-12-04 草稿已寫入：蒐集什麼、匿名編號 90 天換新、原始 90 天／週彙總 400 天、存放在日本東京、怎麼關閉與重設；定稿後勾）；App Store 隱私標示上架前填寫。兩者完成才把 ADR-0008 改成「已採用」
   - [x] 撥電話按鈕（2026-12-04：場地頁「打電話」，撥號前記 `contact_phone`；e2e 驗證撥號網址不含分機、送出的內容沒有電話號碼、沒有電話的場地不顯示；[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充十六）
-  - 待確認（保持可見）：預設開啟是否需要事前同意（律師）；App Store「與身分連結」先保守申報「是」；~~Supabase API gateway 保留 IP 的天數~~（2026-12-04 查證：免費方案的 API 紀錄保存 1 天，Supabase 定價頁與 Logs 文件；政策已揭露，升級方案時要跟著改）；免費方案能否用 pg_cron（目前由 `track_events` 以 1/200 機率順手彙總與清理）；各輸入指標門檻仍是建議值
+  - 待確認（保持可見）：預設開啟是否需要事前同意（律師）；App Store「與身分連結」先保守申報「是」；~~Supabase API gateway 保留 IP 的天數~~（2026-12-04 查證：免費方案的 API 紀錄保存 1 天，Supabase 定價頁與 Logs 文件；政策已揭露，升級方案時要跟著改）；免費方案能否用 pg_cron（不再依賴：2026-12-04 起每天由 GitHub Actions `db-backup.yml` 的「使用統計例行清理」job 呼叫，備份失敗也照跑，不靠 App 流量；`track_events` 的 1/200 順手清理留著當第二道保險）；各輸入指標門檻仍是建議值
 
 **品質與發布**
 - [x] **畫面上的時間會自己更新**（2026-12-04，[ADR-0015](./adr/0015-live-clock.md)）：React Compiler 會把畫面裡的 `new Date()` 記成常數。畫面開著、或 App 從背景回來時，「今天」「營業中」「招商截止」都停在打開的那一刻，找攤位的「今天」還會查成前一天的星期。修法：

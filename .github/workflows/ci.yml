@@ -1,5 +1,5 @@
 # 攤販人生 CI：每次 push / PR 自動檢查
-#  - App：金鑰掃描、防禦準則審計、部署／備份／公開金鑰／保活／網頁發佈腳本自我測試、相依套件漏洞、ESLint、TypeScript 型別、Jest 單元測試、Web 打包、品質底線（CONSTRAINTS.md）
+#  - App：金鑰掃描、防禦準則審計、部署／備份／公開金鑰／保活／使用統計清理／網頁發佈腳本自我測試、相依套件漏洞、ESLint、TypeScript 型別、Jest 單元測試、Web 打包、品質底線（CONSTRAINTS.md）
 #  - DB ：在全新的 PostGIS 資料庫套用所有 migration + seed，並執行 SQL 測試（含 RLS 檢查）
 # 不需要任何 secret；不連線正式 Supabase。
 #
@@ -84,6 +84,9 @@ jobs:
 
       - name: 保活腳本自我測試（重試與退避、金鑰只在標頭、公開 log 不印網址；離線、假的 curl）
         run: bash scripts/ops/keepalive.test.sh
+
+      - name: 使用統計每日清理的自我測試（清到沒事可做、別人在清就等、清不完黃燈、看不懂紅燈；離線、假的 supabase）
+        run: bash scripts/ops/analytics-maintenance.test.sh
 
       - name: 網頁 noindex 後處理自我測試（子資料夾的靜態頁也要有，例如隱私權政策；離線、不需 secret）
         run: bash scripts/quality/inject-noindex.test.sh

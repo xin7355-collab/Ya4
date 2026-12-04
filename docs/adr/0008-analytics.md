@@ -270,7 +270,7 @@ order by 1;
 - **禁止的鍵＝整筆略過，不是整批拒收**：照 §3 與驗收「未知事件或未知鍵只略過那一筆」。用戶端白名單先擋（不合格的事件不進佇列，並用 console.warn 說明，不印內容），伺服器再擋一次。
 - **計算視圖**：§5 的三個視圖都有，但指標只定義在一個函式 `private.analytics_compute(from, to)`，視圖與週彙總都呼叫它，避免兩份 SQL 算出不同數字。北極星與 §8 的 SQL 結果相同（SQL 測試有比對）。
 - **週彙總**：`analytics_weekly` 多一列 `metric = 'aggregated'` 當「這週已彙總」的標記（值＝事件數，不含 install_id）；分群週 C 的 W4 在彙總 C＋5 週那一週時寫入（那時第 28–34 天都已結束）。另有 `ns_suspect`（單週點擊 > 200 次的 ID 數，`analytics_limits.suspect_clicks_per_week`），**仍計入北極星**，只供人判斷。
-- **排程**：pg_cron 在免費方案能否使用仍待確認，所以 migration 不建排程，只做 §7 的後備：`track_events` 以 1/200 的機率執行 `private.analytics_maintenance()`（先彙總最舊一個已結束未彙總的週，最多往前 11 週；再清理，三張表合計每次 ≤ 5,000 筆；失敗只記 WARNING，不影響寫入）。確定可用 pg_cron 時，每天排 `select private.analytics_maintenance(null)` 即可（週一 01:10 台灣＝週日 17:10 UTC）。
+- **排程**：pg_cron 在免費方案能否使用仍待確認，所以 migration 不建排程，只做 §7 的後備：`track_events` 以 1/200 的機率執行 `private.analytics_maintenance()`（先彙總最舊一個已結束未彙總的週，最多往前 11 週；再清理，三張表合計每次 ≤ 5,000 筆；失敗只記 WARNING，不影響寫入）。確定可用 pg_cron 時，每天排 `select private.analytics_maintenance(null)` 即可（週一 01:10 台灣＝週日 17:10 UTC）。2026-12-04 起改由 GitHub Actions 每天呼叫（文末「2026-12-04 每日清理」），順手維護留著當第二道保險。
 - **管理員週報** `admin_analytics_weekly`：回傳 `(week_start, metric, dim, value, is_final)`；還沒彙總的週（含本週）即時計算，`is_final = false`。
 - **匯出** `admin_analytics_export`：`p_kind` 只有 `funnel`（`user_id, stage`）與 `retention`（`user_id, cohort_date, activity_date`）；日期是台灣日期、含頭尾。
 - **場地頁來源 `source`**：清單在導覽前留一個記憶體內的提示（60 秒內、同一個路由 id 才算），不放進網址：分享出去的連結不會把收到的人算成「從找攤位來的」，也不改既有網址。沒有提示＝`link`。
@@ -294,7 +294,7 @@ order by 1;
 - **App Store「與身分連結」**：保守做法先申報「是」，待確認。
 - ~~**Supabase API gateway 保留 IP 的天數**：隱私權政策要揭露，待確認。~~ → 2026-12-04 查證：免費方案的 API 與資料庫紀錄保存 1 天
   （[Supabase 定價頁](https://supabase.com/pricing)、[Logs 文件](https://supabase.com/docs/guides/observability/logs)）；政策草稿照寫「以我們目前使用的方案保存 1 天」。升級方案時保存天數會變，政策要跟著改。
-- **pg_cron 在免費方案能否使用**：待確認；目前靠 `track_events` 內順手維護。
+- **pg_cron 在免費方案能否使用**：待確認（官方文件沒有寫免費方案不能用，也沒有寫可以；第三方文章說可以）。2026-12-04 起不再依賴它：每天由 GitHub Actions 呼叫清理（文末「2026-12-04 每日清理」）。日後確認可用，可以改回資料庫內排程（少一個外部依賴），但不急。
 - **各輸入指標的門檻**（轉換率 ≥ 25%、零結果率等）：仍是建議值，待創辦人確認。
 
 
@@ -305,5 +305,13 @@ order by 1;
 - 頁面上的天數不是抄的：jest `src/constants/__tests__/privacyPolicy.test.ts` 讀**最新一支定義 `private.analytics_maintenance` 的 migration** 取出 90／400，和頁面、「我的」的說明文字比對；改保留天數而沒改政策，CI 會失敗。
 - 連線紀錄（政策第三段第 5 項）：Supabase 免費方案的 API 紀錄保存 1 天（上面「待確認」已查證）；GitHub Pages 會為了安全記錄造訪者 IP（[GitHub Pages 文件](https://docs.github.com/en/pages/getting-started-with-github-pages/what-is-github-pages)）；App 更新檔由 Expo 的 EAS Update 提供。
 - 資料庫備份（政策第四、五、八段，同日補上）：每日加密備份存放在 Cloudflare R2，每份 35 天、備份中斷時多留最近 7 份（[ADR-0012](./0012-backup-passphrase.md)）。所以超過 90 天被刪掉的統計，仍可能留在備份裡到那份備份刪除為止，政策照實寫出。
-- **已知落差**：「原始紀錄 90 天」靠 `track_events` 以 1/200 機率順手清理（§7 的後備）。很久沒有人用 App 時清理不會發生，超過 90 天的紀錄要等下一次有人送統計才刪。政策寫的是「超過的在例行清理時刪除」；要讓 90 天不受流量影響，需要每天固定排程（§7：確定能用 pg_cron 就排 `private.analytics_maintenance(null)`）。
+- ~~**已知落差**：「原始紀錄 90 天」靠 `track_events` 以 1/200 機率順手清理（§7 的後備）。很久沒有人用 App 時清理不會發生，超過 90 天的紀錄要等下一次有人送統計才刪。~~ → 同日解決：每天由 GitHub Actions 清理，政策改成「超過的在每天的例行清理時刪除」（下一節）。
 - 還沒有：營運者名稱與聯絡 Email（ROADMAP「決策待辦」第 7 項，頁面標「待補」）、律師確認（頁首標「草稿」）、App Store 隱私標示（上架前）。
+
+### 2026-12-04 每日清理（不靠 App 流量）
+
+- **問題**：政策寫「原始紀錄保存 90 天」，但清理只在 `track_events` 以 1/200 機率順手執行；沒人用 App 的期間一次都不會跑，政策就不成立。pg_cron 在免費方案能否使用沒有官方確認，不能靠它。
+- **做法**：[`.github/workflows/db-backup.yml`](../../.github/workflows/db-backup.yml) 加第二個 job「使用統計例行清理」，每天備份 job 之後執行 [`scripts/ops/analytics-maintenance.sh`](../../scripts/ops/analytics-maintenance.sh)：先唯讀確認清理函式存在（還沒部署＝安靜略過），再重複呼叫 `private.analytics_maintenance(null)` 到某一次什麼都沒做為止（每次彙總 1 週＋刪 ≤ 5,000 筆，最多 20 次；清不完黃燈、明天接著清）；遇到順手維護正在跑（`skipped`）就等 5 秒再試，連續 3 次就交給它。
+- **為什麼放在備份 workflow**：它本來就每天跑、有資料庫連線（不用新的 Secret，只需要 `SUPABASE_DB_URL`、`SUPABASE_DB_PASSWORD`）；排在備份之後，萬一清理出錯，剛好有一份清理前的備份。**備份失敗或 R2 沒設定也照跑**（`needs: backup` ＋ `if: !cancelled()`）：刪除過期個資不能卡在備份正不正常。`rehearsal`／`restore-drill` 不清理。
+- **實際保存多久**：資料庫裡最多約 90 天＋1 天（每天清一次；GitHub 的排程常會延遲，2026-12-03 那次晚了約 50 分鐘）。備份裡再多 35 天（備份中斷時多留最近 7 份），政策第四段已寫。共同弱點：公開 repo 60 天沒有活動，GitHub 會停用排程（DEVELOPMENT §9.3、ROADMAP 例行檢查每月看一次）。
+- **驗證**：離線測試 78 項（假的 supabase 指令：清到沒事可做、字串格式的 jsonb、還沒部署、CLI 失敗翻成下一步並說明已完成多少、別人在清、清不完、8 種看不懂的回應、log 不出現連線字串與密碼），20 個突變全部抓到；本機 PostgreSQL 16 實跑（塞 12,000 筆 100 天前的事件、30 筆舊去重紀錄、1 筆 420 天前的週彙總）：分 3 次刪光、近期 60 筆與 48 小時內的去重紀錄保留、7 週完成彙總，第二次執行 1 次就結束。jest `privacyPolicy.test.ts` 綁住政策文字「每天的例行清理」與 workflow 的清理 job（排在備份後、不因備份失敗跳過、呼叫這支腳本）。正式資料庫要等合併後第一次每日排程才會實際執行（Actions → DB Backup 的執行摘要會寫刪了幾筆）。

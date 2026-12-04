@@ -104,6 +104,24 @@ describe('政策寫的事實＝程式與資料庫實際的行為', () => {
     expect(TEXT).toContain(squash(`每週彙總的數字（不含匿名編號）保存 ${weeklyDays} 天`));
   });
 
+  it('「每天的例行清理」：每日排程的 workflow 有清理 job，備份失敗也照跑，不靠 App 流量', () => {
+    expect(TEXT).toContain(squash(`原始紀錄保存 ${rawDays} 天，超過的在每天的例行清理時刪除`));
+    const yml = read('.github', 'workflows', 'db-backup.yml');
+    expect(yml).toMatch(/cron:\s*'\d+ \d+ \* \* \*'/); // 每天都跑的排程
+    // maintenance job：排在備份之後，但不因備份失敗而跳過（只有取消才不跑）
+    const job = /\n {2}maintenance:\n([\s\S]*?)(?=\n {2}[a-z][\w-]*:\n|$)/.exec(yml)?.[1] ?? '';
+    expect(job).toMatch(/\n {4}needs: backup\n/);
+    expect(job).toMatch(/\n {4}if: \$\{\{ !cancelled\(\) \}\}\n/);
+    expect(job).toContain('run: bash scripts/ops/analytics-maintenance.sh "$RUNNER_TEMP/db-url"');
+    // 每天的排程走 backup 模式，清理 job 只在 backup 模式做事
+    expect(yml).toMatch(/\n {2}MODE: .*'restore-drill' \|\| 'backup'\) \}\}\n/);
+    expect(job).toContain('if [ "$MODE" != backup ]; then');
+    // 腳本呼叫的就是定義保存天數的那個清理函式
+    expect(read('scripts', 'ops', 'analytics-maintenance.sh')).toContain(
+      '"select private.analytics_maintenance(null) as r"',
+    );
+  });
+
   it('匿名編號的輪替天數＝程式；「我的」頁開關下的說明也一樣', () => {
     expect(TEXT).toContain(squash(`匿名編號使用滿 ${INSTALL_ID_ROTATE_AFTER_DAYS} 天後會自動換新`));
     const settings = squash(read('src', 'components', 'profile', 'AnalyticsSettings.tsx'));

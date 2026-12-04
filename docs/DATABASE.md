@@ -925,7 +925,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 
 1. **整批檢查**（不合格整批拒收 `PT400`，App 丟棄不重試）：`batch_id`、`install_id` 必填；`platform` ∈ ios／android／web；`app_version` 為 x.y.z 且 ≤ 20 字；`schema_version = 1`；`p_events` 是陣列、≤ 50 筆、整批 ≤ 16 KB（16,384 bytes）。空陣列回 0。
 2. **資料量斷路器**：`private.analytics_events`（含索引）超過 `max_table_mb`（預設 150 MB）就 `PT429`。install_id 可以偽造，攻擊者壓著全站天花板每小時約可寫入 87 MB；斷路器讓最壞情況停在「統計暫停」，不會塞滿免費方案的 500 MB。代價：被灌滿後統計會停到資料過期或人工刪除為止。
-3. **順手維護**（沒有 pg_cron 時的後備）：以 1/`cleanup_one_in`（預設 1/200）的機率呼叫 `private.analytics_maintenance()`；失敗只記 WARNING，不影響寫入。
+3. **順手維護**（後備）：以 1/`cleanup_one_in`（預設 1/200）的機率呼叫 `private.analytics_maintenance()`；失敗只記 WARNING，不影響寫入。主要的清理是每天由 GitHub Actions 呼叫（下方「彙總與清理」）。
 4. **去重**：同一個 `batch_id` 第二次送來回 0（App 遇到 5xx／網路錯誤會用同一個 `batch_id` 重送）。
 5. **逐筆白名單**（`private.analytics_clean_event`）：事件物件只能有 `event`、`occurred_at`、`props`；事件名、屬性鍵、型別、列舉值、範圍都要符合 ADR-0008 §2–§3。**不合格的那一筆略過、其餘照寫**（未知鍵、`lat`／`lng`、`query`／`q`／`text`、`email`／`phone`／`url`、`user_id` 都會讓那一筆被略過）。`occurred_at` 夾在 [now() − 24 小時, now()]。`venue_id` 從 `props` 抽出存成欄位，其餘 `props` ≤ 512 bytes。
 6. **限流**（**先取 `pg_advisory_xact_lock` 再計數**，順序固定：同一安裝 → 全站）：同一 `install_id` 每小時 ≤ 600 筆；全站每分鐘 ≤ 6,000 筆（每一筆都不合格的批次也算 1 筆額度，免得有人用垃圾批次灌爆去重表；空陣列在第 1 步就回 0，不計數也不寫去重表）。超過 `PT429`，App 丟棄並暫停 10 分鐘。
@@ -944,7 +944,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 | `ns_suspect` | 單週點擊 > `suspect_clicks_per_week`（預設 200）的 install_id 數；**仍計入 `ns`**，只供人判斷 |
 | `w4_cohort`／`w4_retained` | 以首次開啟的台灣週分群；第 28–34 天（含）有 `app_open` 算留存；分群週一＋41 天 ≤ 台灣今天才輸出 |
 
-**彙總與清理**（`private.analytics_maintenance(p_max_rows)`，同時只跑一個，搶不到鎖就跳過）：先彙總最舊一個「已結束、還沒彙總」的週（最多往前 11 週，再舊的原始事件可能已被清掉），同時補寫 5 週前分群的 W4；再清理過期列（原始 90 天 → 去重 48 小時 → 週彙總 400 天），三張表合計每次最多 5,000 筆。確定免費方案可用 pg_cron 時，每天排 `select private.analytics_maintenance(null)` 即可（週一 01:10 台灣＝週日 17:10 UTC）。
+**彙總與清理**（`private.analytics_maintenance(p_max_rows)`，同時只跑一個，搶不到鎖就跳過）：先彙總最舊一個「已結束、還沒彙總」的週（最多往前 11 週，再舊的原始事件可能已被清掉），同時補寫 5 週前分群的 W4；再清理過期列（原始 90 天 → 去重 48 小時 → 週彙總 400 天），三張表合計每次最多 5,000 筆。**每天執行**：2026-12-04 起由 `.github/workflows/db-backup.yml` 的「使用統計例行清理」job（每日備份之後，備份失敗也照跑）用 `scripts/ops/analytics-maintenance.sh` 重複呼叫到沒事可做為止，不靠 App 流量（[ADR-0008](./adr/0008-analytics.md) 文末）。免費方案能否用 pg_cron 仍沒有官方確認；確認可用時可以改成資料庫內排程。
 
 **交叉驗證**：先跑過 `npm run db:test`，再 `TEST_DB=<測試庫> bash scripts/db/analytics-crosscheck.sh`：在交易內建 300 個合成安裝，比對北極星 SQL 與 `metrics_calculator.py funnel` 的結果，最後 rollback。
 
@@ -1324,7 +1324,7 @@ erDiagram
 | 14 | `delete_my_account()` 本身就會刪 `auth.users`；Storage 實體檔 SQL 刪不掉 | P1b Edge Function 先刪 Storage 檔、撤銷 Apple token，再呼叫 RPC，之後**不再** `auth.admin.deleteUser`（§6.12、[ADR-0004](./adr/0004-auth-and-roles.md) §4） |
 | 15 | admin 上傳照片時不能在 INSERT 直接設 `moderation_status`（核准是 UPDATE） | P1b 上傳流程：先新增（pending），再以 UPDATE 核准（核准的列必須在 `photos-public/<venue_id>/`） |
 | 16 | 匿名使用統計的 `install_id` 可以偽造，限流只能擋「同一個 ID」與全站總量 | 北極星只當趨勢參考；`ns_suspect` 標出單週點擊異常多的 ID；資料量斷路器（150 MB）讓最壞情況停在「統計暫停」（§6.13）。被灌滿後要等資料過期或人工刪除才恢復 |
-| 17 | 沒有排程時，統計的彙總與清理靠 `track_events` 以 1/200 機率順手執行 | 沒人使用的那幾週不會彙總（管理員週報會即時計算、`is_final = false`）；超過 11 週沒彙總的週不再補（原始事件可能已清掉）。確定可用 pg_cron 後改成每天排程 |
+| 17 | ~~沒有排程時，統計的彙總與清理靠 `track_events` 以 1/200 機率順手執行~~（2026-12-04 已解決） | 每天由 GitHub Actions 呼叫清理（`db-backup.yml` 的「使用統計例行清理」job）；順手維護留著當第二道保險。剩下的弱點：公開 repo 60 天沒有活動，GitHub 會停用排程（每月檢查，DEVELOPMENT §9.3） |
 | 18 | 沒有租金項目的方案（抽成＋清潔費、只有管理費）仍照其他定期費用估算 | 估算可能偏低；卡片以「另有抽成」提醒。是否也改成不給估算，列在 [ADR-0010](./adr/0010-fee-estimate-rule.md)「待確認」 |
 | 19 | `approve_submission` 原地更新整列：只改屬性（`note`、`size_note`…）的投稿，核准後整列的可信度變 community_reported、確認時間變現在（來源不變） | 舊租金看起來像剛確認過。所以有電／有水／限制不開放投稿（§3.9）。P1b 開放投稿前，核准流程要分「屬性」與「事實」：只改屬性時不動可信度與確認時間（或改成新增一列），做完再用新 migration 把三欄加進白名單（[ROADMAP](./ROADMAP.md) P1b 前置條件） |
 | 20 | ~~CSV 匯入不取場地的 advisory lock，方案名稱也不去空白~~（20261204000002 已解決） | 時段、攤位費的匯入改走 App 表單同一套：取同一把場地鎖、方案名稱去頭尾空白（含全形）後才比對與寫入（§6.7）。在這之前匯入、名稱帶空白的舊方案（例：「固定攤　」）還在資料庫裡；新增或匯入同名方案時會被當成重複，不會再多一筆 |
