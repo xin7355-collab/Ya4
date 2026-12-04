@@ -40,6 +40,13 @@
 
 **不持久化**：登入 session（另用 LargeSecureStore 加密保存：管理員 P1 起、一般使用者 P1b 起，[ADR-0004](./0004-auth-and-roles.md)）、管理員查詢、投稿內容、搜尋關鍵字、精確位置。
 
+**清除快取**（「我的 → 本機資料」，APP_SPEC §4.9；2026-12-04）：`clearQueryCache`（`src/services/query/queryClient.ts`）
+- **連記憶體一起清，而且先清記憶體**：persister 每次快取變動都把「整個記憶體快取」寫回手機（節流 1 秒，寫最後一份快照）。只刪持久化那份，下一次變動就原樣寫回去（`src/services/query/__tests__/clearCache.test.ts` 的對照組、網頁 e2e `e2e/local-data.spec.ts` 都會抓到）。先 `resetQueries`（同步；也會取消還在讀的舊請求），之後產生的快照（包括已經排隊的那份）就不含舊資料，再 `removeClient`。
+- 管理員查詢（queryKey 第一段 `'staff'`，`STAFF_QUERY_ROOT`）不動：本來就不存進手機，重設會打斷匯入進度等管理流程。
+- 不等重新讀取完成（沒有網路時會一直等）；讀不到由各畫面顯示讀取失敗，不算清除失敗。
+- 從手機讀回快取的期間（`useIsRestoring()`）不給按：讀完會把舊資料放回記憶體。
+- 收藏存在另一張表（[ADR-0009](./0009-favorites-storage.md)），不受影響。
+
 ### 3. 查詢預設值（TanStack Query）
 
 - `staleTime` 5 分鐘。
@@ -114,4 +121,5 @@ flowchart LR
 ## 修訂紀錄
 
 - 2026-11-30：事實更正（不改決策）——重試規則與程式一致：429 也不重試；以 `code` 分類；關閉 supabase-js 內建重試。
+- 2026-12-04：§2 補「清除快取」的做法（先重設記憶體再刪持久化快取、管理員查詢不動、讀回快取期間不給按）。決策不變。
 - 2026-12-01：§1「收藏（Zustand persist）也寫同一個 SQLite kv」已不正確，改寫成指向 [ADR-0009](./0009-favorites-storage.md)（收藏改存獨立 `favorites` 表）；狀態加註該條由 0009 取代；寫入失敗「放棄寫入」一句加註只適用快取。快取本身的決策不變。

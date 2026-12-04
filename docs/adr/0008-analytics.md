@@ -261,7 +261,7 @@ order by 1;
 ## 實作紀錄（2026-12-01）
 
 實作位置：`supabase/migrations/20261201000003_analytics.sql`、`supabase/tests/95_analytics.sql`、`src/lib/analyticsEvents.ts`、
-`src/lib/analyticsInstallId.ts`、`src/services/analytics/`、「我的」的 `src/components/profile/AnalyticsSettingsCard.tsx`、
+`src/lib/analyticsInstallId.ts`、`src/services/analytics/`、「我的」的 `src/components/profile/AnalyticsSettings.tsx`（2026-12-04 由 `AnalyticsSettingsCard.tsx` 改名，卡片改由 `LocalDataCard.tsx` 組合）、
 `e2e/analytics.spec.ts`、`scripts/db/analytics-crosscheck.sh`。
 
 ### 照本 ADR 做、但細節要知道的地方
