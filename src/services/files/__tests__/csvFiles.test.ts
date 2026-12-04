@@ -1,13 +1,15 @@
 /**
  * 選 CSV 檔與分享 CSV：用假的 expo-file-system 驗證大小先檢查、讀不到的說明、編碼問題的說明，
- * 以及 iOS 分享檔案（加 BOM、不帶文字）／Android 分享文字。
+ * iOS 分享檔案（加 BOM、不帶文字）／Android 分享文字，以及 CSV 匯出的一頁一頁寫檔（iOS 接在檔案後面、
+ * Android 超過上限停下來）。
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { Platform, Share } from 'react-native';
 
+import { EXPORT_PROBLEM_MESSAGES, ExportProblem } from '@/lib/adminExport';
 import { CSV_FILE_MESSAGES, CSV_MAX_BYTES } from '@/lib/csvFile';
 import { CSV_READ_FAILED_MESSAGE, pickCsvFile } from '@/services/files/csvPicker';
-import { shareCsv } from '@/services/files/shareCsv';
+import { ANDROID_SHARE_MAX_CHARS, createCsvExportFile, shareCsv } from '@/services/files/shareCsv';
 
 interface FakeFile {
   name: string;
@@ -20,7 +22,11 @@ const mockFs = {
   pickResult: { canceled: true, result: null } as { canceled: boolean; result: FakeFile | null },
   pickOptions: [] as unknown[],
   bytesCalls: 0,
-  written: [] as { path: string; content: string }[],
+  written: [] as { path: string; content: string; append?: boolean }[],
+  /** 假的檔案內容（write 覆蓋或接在後面） */
+  files: new Map<string, string>(),
+  /** 第幾次 write 起失敗（手機空間不夠）；null＝不失敗 */
+  failFromWrite: null as number | null,
 };
 
 jest.mock('expo-file-system', () => {
@@ -29,8 +35,13 @@ jest.mock('expo-file-system', () => {
     constructor(...parts: (string | { uri: string })[]) {
       this.uri = parts.map((p) => (typeof p === 'string' ? p : p.uri)).join('/');
     }
-    async write(content: string) {
-      mockFs.written.push({ path: this.uri, content });
+    async write(content: string, options?: { append?: boolean }) {
+      if (mockFs.failFromWrite !== null && mockFs.written.length + 1 >= mockFs.failFromWrite) {
+        throw new Error('No space left on device');
+      }
+      mockFs.written.push(options ? { path: this.uri, content, append: options.append } : { path: this.uri, content });
+      const before = options?.append ? (mockFs.files.get(this.uri) ?? '') : '';
+      mockFs.files.set(this.uri, before + content);
     }
     static async pickFileAsync(options: unknown) {
       mockFs.pickOptions.push(options);
@@ -62,6 +73,8 @@ beforeEach(() => {
   mockFs.pickOptions = [];
   mockFs.bytesCalls = 0;
   mockFs.written = [];
+  mockFs.files = new Map();
+  mockFs.failFromWrite = null;
 });
 
 describe('pickCsvFile', () => {
@@ -142,5 +155,78 @@ describe('shareCsv', () => {
     }
     expect(mockFs.written).toEqual([]);
     expect(share).toHaveBeenCalledWith({ message: '列號,名稱,原因\r\n' });
+  });
+});
+
+describe('createCsvExportFile（CSV 匯出）', () => {
+  const share = jest.spyOn(Share, 'share').mockResolvedValue({ action: 'sharedAction', activityType: undefined });
+  const original = Platform.OS;
+  const setOS = (os: typeof Platform.OS) => Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+
+  beforeEach(() => {
+    share.mockClear();
+  });
+
+  async function onPlatform<T>(os: typeof Platform.OS, fn: () => Promise<T>): Promise<T> {
+    setOS(os);
+    try {
+      return await fn();
+    } finally {
+      setOS(original);
+    }
+  }
+
+  it('iOS：標題列蓋掉上一次的檔案（加 BOM），每一頁接在後面（整份資料不留在記憶體）；分享檔案，可以再分享一次', async () => {
+    mockFs.files.set('file:///cache/venues-2026-12-04.csv', '上一次匯出的舊內容');
+    await onPlatform('ios', async () => {
+      const file = createCsvExportFile('venues-2026-12-04.csv');
+      await file.begin('名稱,類型\r\n');
+      await file.append('第一市場,公有市場\r\n');
+      await file.append('第二市場,夜市\r\n');
+      await file.share();
+      await file.share();
+    });
+    expect(mockFs.written.map((w) => w.append)).toEqual([false, true, true]);
+    expect(mockFs.files.get('file:///cache/venues-2026-12-04.csv')).toBe(
+      '\uFEFF名稱,類型\r\n第一市場,公有市場\r\n第二市場,夜市\r\n',
+    );
+    expect(share).toHaveBeenCalledTimes(2);
+    expect(share).toHaveBeenCalledWith({ url: 'file:///cache/venues-2026-12-04.csv' });
+  });
+
+  it('iOS：寫檔失敗（空間不夠）→ ExportProblem writeFailed', async () => {
+    mockFs.failFromWrite = 2;
+    const e = await onPlatform('ios', async () => {
+      const file = createCsvExportFile('fees-2026-12-04.csv');
+      await file.begin('方案\r\n');
+      return file.append('固定攤\r\n').then(
+        () => null,
+        (err: unknown) => err,
+      );
+    });
+    expect(e).toBeInstanceOf(ExportProblem);
+    expect((e as ExportProblem).message).toBe(EXPORT_PROBLEM_MESSAGES.writeFailed);
+    expect(share).not.toHaveBeenCalled();
+  });
+
+  it('Android：累積成文字分享（不寫檔）；超過上限 → 停下來請他用 iPhone', async () => {
+    await onPlatform('android', async () => {
+      const file = createCsvExportFile('sessions-2026-12-04.csv');
+      await file.begin('場地代碼\r\n');
+      await file.append('k7m2q9xa\r\n');
+      await file.share();
+    });
+    expect(mockFs.written).toEqual([]);
+    expect(share).toHaveBeenCalledWith({ message: '場地代碼\r\nk7m2q9xa\r\n' });
+
+    const e = await onPlatform('android', async () => {
+      const file = createCsvExportFile('sessions-2026-12-04.csv');
+      await file.begin('場地代碼\r\n');
+      return file.append('x'.repeat(ANDROID_SHARE_MAX_CHARS)).then(
+        () => null,
+        (err: unknown) => err,
+      );
+    });
+    expect((e as ExportProblem).reason).toBe('tooLargeForText');
   });
 });

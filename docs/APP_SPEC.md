@@ -594,7 +594,7 @@ flowchart LR
 ### 4.10 App 內管理模式（僅管理員）
 **目的**：創辦人用 iPhone 單手維護資料，讓「30 天內確認 ≥ 80%」做得到。
 
-**階段**：P1＝核心維護（下表 1–7）；P1b＝加上「審核回報」（8）。只在 iOS／Android，Web 顯示「請使用 App」。
+**階段**：P1＝核心維護（下表 1–7、9）；P1b＝加上「審核回報」（8）。只在 iOS／Android，Web 顯示「請使用 App」。
 
 **進入與權限**
 - 管理員帳號由 Supabase Dashboard 建立，**App 不提供註冊**。
@@ -613,6 +613,7 @@ flowchart LR
 | 6 | 拖曳 pin | 地圖上拖標記定位（`location_method='pin'`）；存檔後顯示自動判定的區，`needs_review` 時提示（2026-12-03 實作：「改位置」`admin_update_venue_location`、「位置沒錯」`admin_accept_venue_location`，見下「改位置」） | P1 |
 | 7 | CSV 匯入 | 見下 | P1 |
 | 8 | 審核回報 | 待審清單、新舊差異、證據連結；一鍵核准／退回（附原因）／需要補充；版本衝突顯示差異；處理檢舉。**不能審核自己的回報**；把可信度設為官方確認／本站確認、設定合法性只限管理員 | P1b |
+| 9 | CSV 匯出 | 場地、營業時段、攤位費各一個 CSV UTF-8 檔，內部備份與用 Excel 核對（2026-12-04 實作，`admin_export_venues`／`admin_export_sessions`／`admin_export_fee_plans`，見下「CSV 匯出」；V1.0 對照 [SPEC_V1_RECONCILIATION §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)） | P1 |
 
 場地的名稱、類型、合法性、地址、管理單位、網址在 App 內「修改基本資料」，位置在「改位置」，發佈／改回草稿在場地管理頁（見下）；臨時大量修改用 Supabase Dashboard。
 
@@ -724,11 +725,22 @@ flowchart LR
 6. 座標系統可選 WGS84／TWD97 TM2（3826／外島 3825）等，伺服器端轉換。實作：看數字大小自動分辨經緯度或 TWD97 3826（原樣送伺服器換算）；外島 3825 和本島的數字範圍重疊分不出來，App 先不支援。
 7. 匯出錯誤列時，以 `= + - @` 開頭的儲存格前面加 `'`（防公式注入）。實作：「分享不會匯入的列」「分享沒有匯入的列」（列號、名稱、原因）；iOS 分享成檔案（加 UTF-8 BOM），Android 分享成文字。
 
-**資料來源**：`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_add_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_replace_fee_plan`、`admin_stale_facts`、`admin_replace_session`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location`（2026-12-03 已實作；Dashboard 改位置用 `admin_set_venue_location`）、CSV 匯入 `admin_start_import`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_list_import_batches`、`admin_cancel_import_batch`（2026-12-03 已實作）、`approve_submission`、`reject_submission`。還沒做的（CSV 匯出）若現有 RPC／視圖不足，**新增管理 RPC**（名稱以 [DATABASE.md](./DATABASE.md) 為準，每支 RPC 需有成功與拒絕兩種 SQL 測試）。
+**CSV 匯出**（2026-12-04 實作，路由 `/manage/export`，管理首頁「CSV 匯出（備份、用 Excel 核對）」；決策見 [ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充十四）
+1. 三種資料各一個檔案，一次匯出一種；只給管理員（admin＋`aal2`），一般使用者不能下載（很多來源不能原樣轉載）。
+   - 場地（18 欄）：名稱、類型、合法性、地址、管理或主辦單位、經度、緯度、別名、官方網站、社群專頁（前 10 欄＝匯入範本，同樣的欄名與寫法），再加代碼、縣市、行政區、狀態、可信度、最後確認、資料來源、來源網址。
+   - 營業時段（15 欄）：場地代碼、場地名稱、行政區、時段、營業日（和場地頁一樣的文字）、開始時間、結束時間（24 小時制，結束早於開始＝隔天收攤）、備註、適用起日、適用迄日、狀態，再加可信度、最後確認、資料來源、來源網址。
+   - 攤位費（25 欄）：一個費用項目一列，方案的欄位每一列都重複；場地代碼、場地名稱、行政區、方案、品項、費用項目、最低、最高、單位、退還（只有押金）、項目備註、攤位寬與深（公尺）、尺寸說明、有電、有水、擺攤限制、方案備註、適用起日、適用迄日、狀態，再加可信度、最後確認、資料來源、來源網址。
+2. 包含草稿、暫停營業、已歇業、已結束的時段與方案（看「狀態」欄）；不含示意資料、已刪除與已合併的場地（連同它們的時段、攤位費）、內部欄位（建立者、刪除原因、來源的內部備註）。
+3. 每一格以 `= + - @`（前面可以有空白）、Tab、CR 開頭時加 `'`（防公式注入）；「CSV 匯入場地」讀檔時拿掉。日期是台灣日期，「適用迄日」＝最後一天；狀態（現行／已結束／還沒開始）用匯出當天判斷；空白格＝沒有資料（有電、有水空白＝不知道）。合法性未查證寫「未查證」。
+4. 一頁一頁讀、一頁一頁寫（每頁 500 筆，攤位費 200 個方案，經 `requestQueue`）；顯示「已讀 1,200／4,500 個場地」與「停止匯出」；每一頁的網路錯誤自動重試 3 次；螢幕不自動鎖定；匯出中不能滑動返回，按返回先確認（離開＝停止，不產生檔案）。
+5. 完成後打開分享選單：iPhone 是檔案（`venues-2026-12-04.csv`；開頭有 UTF-8 BOM，Excel 打開中文不亂碼）→「儲存到檔案」；Android 是 CSV 文字（超過 20 萬字請改用 iPhone）。之後可以「再分享一次」，不用重新讀。
+6. 場地檔可以直接拿去「CSV 匯入場地」，但匯入只會新增：已經有的場地會被列為疑似重複（還不能用檔案批次修改既有資料）；營業時段、攤位費的檔案 App 還不能匯入。
 
-**空狀態**：待更新清單空 →「全部都在期限內確認過」（篩選某一類時「營業時段都在期限內確認過」，2026-12-03 實作）；匯入無資料列 →「檔案沒有資料」；沒有可以匯入的列 →「共 N 列，沒有可以匯入的列（原因列在下面）」，不出現開始按鈕；還沒匯入過 →「還沒有匯入過。」（2026-12-03 實作）。
+**資料來源**：`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_add_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_replace_fee_plan`、`admin_stale_facts`、`admin_replace_session`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location`（2026-12-03 已實作；Dashboard 改位置用 `admin_set_venue_location`）、CSV 匯入 `admin_start_import`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_list_import_batches`、`admin_cancel_import_batch`（2026-12-03 已實作）、CSV 匯出 `admin_export_venues`、`admin_export_sessions`、`admin_export_fee_plans`（2026-12-04 已實作）、`approve_submission`、`reject_submission`。之後的功能若現有 RPC／視圖不足，**新增管理 RPC**（名稱以 [DATABASE.md](./DATABASE.md) 為準，每支 RPC 需有成功與拒絕兩種 SQL 測試）。
 
-**錯誤狀態**：未通過 MFA →「需要兩步驟驗證」；RPC 權限錯誤 →「沒有管理權限…請重新登入」＋「重新登入」按鈕（按了才登出，不因一次錯誤自動登出）；App 比雲端資料庫新（RPC 還沒部署）→「雲端資料庫還沒更新到這個功能，請 Claude 執行資料庫部署」；匯入中斷 → 可從剩餘列繼續（批次狀態保存在伺服器）。
+**空狀態**：待更新清單空 →「全部都在期限內確認過」（篩選某一類時「營業時段都在期限內確認過」，2026-12-03 實作）；匯入無資料列 →「檔案沒有資料」；沒有可以匯入的列 →「共 N 列，沒有可以匯入的列（原因列在下面）」，不出現開始按鈕；還沒匯入過 →「還沒有匯入過。」（2026-12-03 實作）；匯出沒有資料 →「沒有可以匯出的營業時段（示意資料不匯出）。」（2026-12-04 實作）。
+
+**錯誤狀態**：未通過 MFA →「需要兩步驟驗證」；RPC 權限錯誤 →「沒有管理權限…請重新登入」＋「重新登入」按鈕（按了才登出，不因一次錯誤自動登出）；App 比雲端資料庫新（RPC 還沒部署）→「雲端資料庫還沒更新到這個功能，請 Claude 執行資料庫部署」；匯入中斷 → 可從剩餘列繼續（批次狀態保存在伺服器）；匯出時連不上伺服器 → 每一頁自動重試 3 次，還是不行才說明「請檢查網路後再匯出一次（匯出只讀資料，重來不會改到任何東西）」；自己按停止 →「已停止匯出，沒有產生檔案。」，不算錯誤（2026-12-04 實作）。
 
 **驗收**
 - [ ] 沒有 admin 角色或沒有 `aal2` 時，所有管理寫入（RPC 與直接寫表）被拒（SQL 測試）
@@ -747,6 +759,7 @@ flowchart LR
 - [x] 只改錯字：剛好三個欄位（名稱、地址、管理單位），多送類型、合法性、網址、狀態、可信度被擋；地址與管理單位不能新增或清空（含只有空白的舊資料）；來源、可信度（官方確認不會降成近期確認）、確認時間都不變、不留下來源；內容沒改、同區同名、版本號不符（含連按兩次）、已刪除或合併都不寫入（SQL 測試 93）；先選修改方式、每條檢查與邊界、存不了的修改與「改回原本的」、送出內容、回傳的確認時間可以是 null（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗
 - [x] 下架：暫停營業、已歇業、恢復營業三種狀態互換，草稿不能用、狀態沒變、合法性未查證恢復營業被擋；來源與可信度依確認方式、確認時間＝現在、其他欄位不變；刪除原因必填且去頭尾空白後 ≤ 200 字，還有公開子場地或合併來源被擋並說出是哪一個；版本號不符（含連按兩次）、已刪除或合併都不寫入；刪掉之後地圖、清單、找攤位都不列，暫停與歇業的場地用 id 讀得到（SQL 測試 94）；能做哪些、合法性未查證不列恢復營業、每條檢查與邊界（全形空白、200 個罕用字）、送出內容、確認文案與回傳解析（Jest）；場地頁橫幅與徽章、不標營業中、已歇業不顯示報名按鈕、鄉鎮清單與搜尋不列、收藏狀態標示、網頁版導回首頁（Playwright）。iPhone 實機待驗
 - [x] 新增攤位費：沒有 admin 角色或沒有 `aal2` 時被拒；約 70 種格式錯誤（含百分比帶單位、只有空白的名稱、第 13 項）都不寫入、也不留下來源；同名同品項的現行或未來方案被擋；費用項目依送出順序存、固定金額不變成範圍（SQL 測試 87）；表單檢查、預覽與伺服器回傳解析（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗
+- [x] CSV 匯出：沒有 admin 角色或沒有 `aal2` 時匯不出來；不含內部欄位與示意、已刪除、已合併的資料；排序鍵分頁接著讀與一次讀完完全相同（SQL 測試 98）；場地 round trip（匯出 → 匯入的解碼與檢查 → 和原本的資料一樣）、`= + - @` 加 `'` 與匯入時還原、每一格的寫法、分頁、重試與停止、寫檔失敗（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗（分享選單存到「檔案」、Excel 打開）
 - [x] 待更新清單：各類的線與邊界（剛好等於線不列）、已結束的時段與方案不列、招商看實際狀態、只剩已截止／已額滿時只列最近一筆且超過 30 天才列、草稿／示意／其他縣市不列、分頁接起來不重複不遺漏、首頁待更新數＝清單數量、按「仍正確」後消失（SQL 測試 81）；回傳解析與每列文字（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗
 
 ---

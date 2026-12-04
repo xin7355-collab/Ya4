@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { DashboardFormatError } from '@/lib/adminDashboard';
 import { ADMIN_ERROR_MESSAGES, AdminApiError, adminErrorInfo } from '@/lib/adminError';
+import { ExportFormatError, exportErrorInfo } from '@/lib/adminExport';
 import {
   IMPORT_APPLY_ROWS,
   IMPORT_ERROR_LIMIT,
@@ -46,6 +47,7 @@ import {
   confirmFacts,
   createVenue,
   fetchDashboardStats,
+  fetchExportPage,
   fixVenueTypo,
   getImportBatch,
   importRows,
@@ -1488,5 +1490,81 @@ describe('CSV 匯入', () => {
     );
     mockFake.res = pgErr('PT403', '需要管理員權限', 403);
     expect(adminErrorInfo(await caught(cancelImportBatch(BATCH_ID)), 'cancel_import').signOut).toBe(true);
+  });
+});
+
+describe('CSV 匯出（fetchExportPage）', () => {
+  const VENUE_ROW = {
+    short_id: 'k7m2q9xa',
+    name: '臺中測試市場',
+    venue_kind: 'public_market',
+    legal_basis: 'public_market',
+    address: null,
+    manager_org: null,
+    lng: 120.69786,
+    lat: 24.13716,
+    aliases: [],
+    website_url: null,
+    social_url: null,
+    county_name: '臺中市',
+    district_name: '東區',
+    status: 'draft',
+    verification_level: 'unverified',
+    verified_on: null,
+    source_title: null,
+    source_url: null,
+  };
+
+  it('三種資料各叫自己的函式；第一頁 p_after 是 null，之後帶上一頁的 next；每頁筆數不超過伺服器上限；帶取消訊號', async () => {
+    mockFake.res = { data: { rows: [VENUE_ROW], next: '66000020:k7m2q9xa', total: 2 }, error: null, status: 200 };
+    const first = await fetchExportPage('venues', null, new AbortController().signal);
+    expect(first).toMatchObject({ kind: 'venues', total: 2, next: '66000020:k7m2q9xa' });
+    expect(first.rows[0]).toMatchObject({ shortId: 'k7m2q9xa', status: 'draft' });
+
+    mockFake.res = { data: { rows: [], next: null, total: 0 }, error: null, status: 200 };
+    await fetchExportPage('sessions', '66000020:k7m2q9xa:17:00:03:id');
+    await fetchExportPage('fees', null);
+    expect(mockFake.calls).toEqual([
+      { fn: 'admin_export_venues', args: { p_after: null, p_limit: 500 }, signal: true },
+      { fn: 'admin_export_sessions', args: { p_after: '66000020:k7m2q9xa:17:00:03:id', p_limit: 500 }, signal: false },
+      { fn: 'admin_export_fee_plans', args: { p_after: null, p_limit: 200 }, signal: false },
+    ]);
+  });
+
+  it('沒有 admin 角色或沒有 aal2（PT403）→ 要求重新登入', async () => {
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    const e = await caught(fetchExportPage('venues', null));
+    expect(e).toBeInstanceOf(AdminApiError);
+    expect(exportErrorInfo(e)).toEqual({ message: ADMIN_ERROR_MESSAGES.forbidden, signOut: true });
+  });
+
+  it('還沒部署匯出的 migration（PGRST202）→ 說要部署；網路錯誤 → 說明再匯出一次', async () => {
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(exportErrorInfo(await caught(fetchExportPage('fees', null))).message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(exportErrorInfo(await caught(fetchExportPage('fees', null))).message).toBe(ADMIN_ERROR_MESSAGES.networkExport);
+  });
+
+  it('參數錯誤（PT400）→ 照伺服器的中文說明', async () => {
+    mockFake.res = { data: null, error: { message: '分頁位置的格式不對，請重新匯出', code: 'PT400' }, status: 400 };
+    expect(exportErrorInfo(await caught(fetchExportPage('venues', 'x'))).message).toBe('分頁位置的格式不對，請重新匯出');
+  });
+
+  it('已經停止 → QueueAbortError，不發請求；回傳格式不對 → ExportFormatError', async () => {
+    const ctl = new AbortController();
+    ctl.abort();
+    expect(await caught(fetchExportPage('venues', null, ctl.signal))).toBeInstanceOf(QueueAbortError);
+    expect(mockFake.calls).toEqual([]);
+    mockFake.res = { data: { rows: [{ ...VENUE_ROW, lng: null }], next: null, total: 1 }, error: null, status: 200 };
+    expect(await caught(fetchExportPage('venues', null))).toBeInstanceOf(ExportFormatError);
+  });
+
+  it('請求進行中停止（連線被中斷）→ QueueAbortError，不當成網路錯誤', async () => {
+    const ctl = new AbortController();
+    mockFake.resFor = () => {
+      ctl.abort();
+      return { data: null, error: { message: 'AbortError: The operation was aborted', code: '' }, status: 0 };
+    };
+    expect(await caught(fetchExportPage('sessions', null, ctl.signal))).toBeInstanceOf(QueueAbortError);
   });
 });

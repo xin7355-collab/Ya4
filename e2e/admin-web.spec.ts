@@ -32,11 +32,12 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
   });
 
   // 場地清單、待更新清單、場地管理頁、新增／修改營業時段、新增／修改攤位費、新增／更新招商、確認資料仍正確、
-  // 修改基本資料、下架、改位置、CSV 匯入（features/admin/screens）：網頁版一律導回首頁
+  // 修改基本資料、下架、改位置、CSV 匯入、CSV 匯出（features/admin/screens）：網頁版一律導回首頁
   for (const path of [
     '/manage',
     '/manage/stale',
     '/manage/import',
+    '/manage/export',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/new-session',
     '/manage/8a6e0f6c-0000-4000-8000-000000000011/edit-session?sid=8a6e0f6c-0000-4000-8000-000000000021',
@@ -78,6 +79,9 @@ test.describe('網頁版沒有管理員登入（ADR-0003）', () => {
       await expect(page.getByText('新的位置', { exact: false })).toHaveCount(0);
       await expect(page.getByText('社群專頁', { exact: true })).toHaveCount(0);
       await expect(page.getByRole('checkbox')).toHaveCount(0);
+      await expect(page.getByText('CSV 檔怎麼準備', { exact: true })).toHaveCount(0);
+      await expect(page.getByText('匯出前先看', { exact: true })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^匯出/ })).toHaveCount(0);
     });
   }
 });

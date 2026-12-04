@@ -39,6 +39,8 @@ export { default as ExternalLink } from 'lucide-react-native/icons/external-link
 // 發佈／改回草稿（管理員）：發佈 Eye（所有人都看得到）、改回草稿 EyeOff（只有管理員看得到）
 export { default as Eye } from 'lucide-react-native/icons/eye';
 export { default as EyeOff } from 'lucide-react-native/icons/eye-off';
+// CSV 匯出（管理員）：匯出 FileDown；分享檔案用 iOS 分享選單的樣子（方框加向上箭頭）
+export { default as FileDown } from 'lucide-react-native/icons/file-down';
 export { default as Flag } from 'lucide-react-native/icons/flag';
 export { default as Globe } from 'lucide-react-native/icons/globe';
 export { default as Inbox } from 'lucide-react-native/icons/inbox';
@@ -64,6 +66,7 @@ export { default as Plus } from 'lucide-react-native/icons/plus';
 export { default as RotateCcw } from 'lucide-react-native/icons/rotate-ccw';
 export { default as Scale } from 'lucide-react-native/icons/scale';
 export { default as Search } from 'lucide-react-native/icons/search';
+export { default as Share } from 'lucide-react-native/icons/share';
 export { default as ShieldAlert } from 'lucide-react-native/icons/shield-exclamation-point';
 export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check';
 export { default as ShieldQuestion } from 'lucide-react-native/icons/shield-question-mark';

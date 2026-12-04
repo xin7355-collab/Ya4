@@ -7,7 +7,8 @@
  * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
  * 刪除建錯的場地（admin_delete_venue）與改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
  * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
- * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）。
+ * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）、
+ * CSV 匯出（admin_export_venues／admin_export_sessions／admin_export_fee_plans，一次讀一頁）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
@@ -16,11 +17,13 @@
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
  * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、發佈／改回草稿、
  *   下架（含刪除）、改位置（含「位置沒錯」）與 CSV 匯入的每一步不自動重試
- *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）
+ *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）。
+ *   CSV 匯出只讀資料，每一頁的重試由 src/lib/adminExport.ts 的 runExport 負責（這裡不重試，免得重試疊重試）
  * - 權限由資料庫把關（is_admin()＝admin 角色＋aal2）；App 只負責顯示
  */
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
 import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
+import { EXPORT_KINDS, parseExportPage, type ExportKind, type ExportPage } from '@/lib/adminExport';
 import {
   IMPORT_APPLY_ROWS,
   IMPORT_ERROR_LIMIT,
@@ -551,4 +554,24 @@ export async function cancelImportBatch(batchId: string): Promise<CancelResult> 
     return unwrapRpc('放棄匯入', res);
   });
   return parseCancelResult(data);
+}
+
+const EXPORT_RPC: Readonly<Record<ExportKind, string>> = {
+  venues: 'admin_export_venues',
+  sessions: 'admin_export_sessions',
+  fees: 'admin_export_fee_plans',
+};
+
+/**
+ * CSV 匯出的一頁：after＝上一頁回傳的 next（第一頁 null）。只讀、經 requestQueue；可取消（停止匯出、離開畫面）。
+ * 示意資料、已刪除與已合併的場地伺服器不回；沒有 admin 角色或沒有 aal2 → PT403。
+ */
+export async function fetchExportPage(kind: ExportKind, after: string | null, signal?: AbortSignal): Promise<ExportPage> {
+  const c = client();
+  const data = await requestQueue.run(async (s) => {
+    const q = c.rpc(EXPORT_RPC[kind], { p_after: after, p_limit: EXPORT_KINDS[kind].pageSize });
+    const res = (await (s ? q.abortSignal(s) : q)) as RpcResponse;
+    return unwrapRpc(`匯出${EXPORT_KINDS[kind].label}`, res, s);
+  }, signal);
+  return parseExportPage(kind, data);
 }

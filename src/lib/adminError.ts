@@ -16,6 +16,7 @@
  *   下架（暫停營業／已歇業／恢復營業）也靠版本號：剛才其實已經改好的話，再按一次會出現「被改過了」；
  *   刪除剛才其實已經成功的話，再按一次會出現「找不到這個場地」。
  *   改位置與「位置沒錯」也靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」。
+ * - CSV 匯出只讀資料：每一頁自動重試過了還是連不上，才請他再匯出一次（重來不會改到任何東西）。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
 
@@ -55,7 +56,8 @@ export type AdminAction =
   | 'confirm'
   | 'start_import'
   | 'import'
-  | 'cancel_import';
+  | 'cancel_import'
+  | 'export';
 
 export interface AdminErrorInfo {
   message: string;
@@ -100,6 +102,8 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後按「繼續匯入」：會從斷掉的地方接著做，已經匯入的列不會重複。',
   networkCancelImport:
     '連不上伺服器，請檢查網路後再試一次。如果出現「找不到這個匯入」或「這個匯入已經結束了」，代表剛才其實已經放棄（停止）了。',
+  networkExport:
+    '連不上伺服器（已經自動重試 3 次），請檢查網路後再匯出一次。匯出只讀資料，重來不會改到任何東西。',
   networkLoad: '連不上伺服器，請檢查網路後再試一次。',
   invalid: '送出的資料格式不對，請檢查後再試。',
   conflict: '資料已經有變動，請重新整理後再試。',
@@ -126,6 +130,7 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   start_import: ADMIN_ERROR_MESSAGES.networkStartImport,
   import: ADMIN_ERROR_MESSAGES.networkImport,
   cancel_import: ADMIN_ERROR_MESSAGES.networkCancelImport,
+  export: ADMIN_ERROR_MESSAGES.networkExport,
 };
 
 export function adminErrorInfo(error: unknown, action: AdminAction): AdminErrorInfo {

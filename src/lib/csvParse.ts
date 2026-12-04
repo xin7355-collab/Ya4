@@ -11,8 +11,12 @@
  *   但手打的 CSV 可能有）；只有引號沒有結尾（檔案被截斷）才算錯，否則後面整個檔案都會被吃進同一格
  * - 一列最多 100 欄：防止一整行逗號（例：2 MB 的 ",,,,"）變成上百萬個空字串吃光記憶體
  *
- * 輸出（csvCell、toCsvText）：給「分享不會匯入的列」「分享沒有匯入的列」與範本檔用。以 = + - @ 開頭（前面可以有空白）或以 Tab、CR 開頭的格子
+ * 輸出（csvCell、toCsvText）：給「分享不會匯入的列」「分享沒有匯入的列」、範本檔與 CSV 匯出用。以 = + - @ 開頭（前面可以有空白）或以 Tab、CR 開頭的格子
  * 前面加 '，避免對方用 Excel 打開時被當成公式執行（CSV injection，APP_SPEC §4.10 匯入流程第 7 點）。
+ *
+ * 還原（restoreCsvCell，parseCsv 每一格都會做）：匯出時加的 ' 在匯入時拿掉，匯出的檔案不改任何值再匯入，內容才會一樣
+ * （ROADMAP「CSV 匯出」驗收）。只拿掉「後面接著會被當成公式的字」的那一個 '，所以一般的 'abc 不受影響；
+ * 本來就以 ' 開頭、後面接著公式字元的值（例：'=1），輸出時會再多加一個 '（''=1），還原後仍是 '=1，不會少掉。
  */
 
 export const CSV_MAX_COLUMNS = 100;
@@ -86,7 +90,7 @@ export function parseCsv(text: string, maxDataRows: number): CsvParseResult {
       value = text.slice(pos, end);
       pos = end;
     }
-    cells.push(value);
+    cells.push(restoreCsvCell(value));
     if (cells.length > CSV_MAX_COLUMNS) {
       return { ok: false, problem: 'tooManyColumns', rowNo: rowNo + 1, max: CSV_MAX_COLUMNS };
     }
@@ -130,13 +134,23 @@ export function csvParseProblemMessage(r: Exclude<CsvParseResult, { ok: true }>)
   }
 }
 
-/** 可能被試算表當成公式的開頭（OWASP CSV injection） */
-const FORMULA_START_RE = /^(?:[\t\r]|\s*[=+\-@])/;
+/**
+ * 可能被試算表當成公式的開頭（OWASP CSV injection）。前面已經有 ' 的也算（'=1 輸出成 ''=1）：
+ * 還原時只拿掉一個 '，這樣本來就是 '=1 的值不會在匯出再匯入後變成 =1。
+ */
+const FORMULA_START_RE = /^'*(?:[\t\r]|\s*[=+\-@])/;
+/** 匯出時加過 ' 的格子：一個以上的 '，後面接著公式的開頭 */
+const GUARDED_RE = /^'+(?:[\t\r]|\s*[=+\-@])/;
 
 /** 一格輸出成 CSV：防公式注入，再視需要加雙引號 */
 export function csvCell(value: string): string {
   const v = FORMULA_START_RE.test(value) ? `'${value}` : value;
   return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/** csvCell 的反向：拿掉匯出時為了防公式加的那一個 '（其他的值原樣） */
+export function restoreCsvCell(value: string): string {
+  return GUARDED_RE.test(value) ? value.slice(1) : value;
 }
 
 /** 多列輸出成 CSV 文字（CRLF 換行，Excel 的預設） */
