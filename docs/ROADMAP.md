@@ -391,10 +391,10 @@ flowchart LR
 
 | 頻率 | 工作 | 誰 |
 |---|---|---|
-| 每日（自動） | 03:17 加密備份到 R2；11:43、23:43 保活（紅燈＝可能被暫停或金鑰失效，紀錄寫明下一步） | GitHub Actions（Cloudflare Worker 選用） |
-| 每週 | 處理待更新清單（管理首頁 →「待更新清單」：時段、攤費 30 天、招商 14 天、場地基本資料 365 天到期，最久的在前）；確認最近一次備份成功 | 創辦人 |
-| 每月 | 檢查免費額度使用率；Security Advisor 三項為 0；若 repo 公開，確認排程未被 GitHub 停用（60 天無活動會停，待確認） | 創辦人＋Claude Code |
-| **每季** | **備份還原演練**：`DB Backup` 的 `restore-drill` 每季自動執行（從 R2 下載最新備份 → 解密 → 還原到暫時資料庫 → 逐表核對列數，[DEVELOPMENT.md §9.4](./DEVELOPMENT.md)）；只要確認那次執行是綠燈，紅燈就把紀錄給 Claude 看 | Claude Code 協助 |
+| 每日（自動） | 03:17 加密備份到 R2（GitHub 排程晚了或被略過時 09:47、15:47 補跑，當天已有備份就跳過，[ADR-0012](./adr/0012-backup-passphrase.md) 補充）；11:43、23:43 保活（紅燈＝可能被暫停或金鑰失效，紀錄寫明下一步） | GitHub Actions（Cloudflare Worker 選用） |
+| 每週 | 處理待更新清單（管理首頁 →「待更新清單」：時段、攤費 30 天、招商 14 天、場地基本資料 365 天到期，最久的在前）；看最近一次 DB Backup 的摘要「最近的備份」是「✓ 最近 7 天（台灣日期）每天都有備份」（黃燈會列出沒有備份的日期） | 創辦人 |
+| 每月 | 檢查免費額度使用率；Security Advisor 三項為 0；若 repo 公開，確認排程未被 GitHub 停用（60 天沒有任何活動會停，[官方文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)） | 創辦人＋Claude Code |
+| **每季** | **備份還原演練**：`DB Backup` 的 `restore-drill` 每季自動執行（從 R2 下載最新備份 → 解密 → 還原到暫時資料庫 → 逐表核對列數，[DEVELOPMENT.md §9.4](./DEVELOPMENT.md)）；只要確認那次執行是綠燈，紅燈就把紀錄給 Claude 看；那個月 2 日沒有執行紀錄（GitHub 偶爾會略過排程）就請 Claude 手動跑一次 | Claude Code 協助 |
 | **Expo SDK 發布後 2 週內** | 升級 SDK（`EXPO_OFFLINE=1 npx expo install --fix`）→ typecheck／test／web export → iPhone Expo Go 實測（App Store 版 Expo Go 只支援最新 SDK） | Claude Code |
 | **每年 11 月（P3 起）** | 產生下一年度活動預估場次；抽查中央氣象署曆象表；匯入下一年國定假日 | Claude Code＋創辦人 |
 | 每年 | Apple Developer、網域續約；檢視隱私權政策與內容政策 | 創辦人 |

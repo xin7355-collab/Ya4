@@ -4,6 +4,8 @@
 #   bash scripts/backup/r2.sh upload <加密備份檔>   上傳到 daily/，再確認檔案在上面、大小一致
 #   bash scripts/backup/r2.sh prune                 刪除超過 35 天的舊備份（至少留 7 份，規則見 prune-plan.sh）
 #   bash scripts/backup/r2.sh latest <存到哪>       下載最新一份（還原演練用）
+#   bash scripts/backup/r2.sh today                 印出今天（台灣日期）已有幾份備份（排程補跑判斷要不要再做一份）
+#   bash scripts/backup/r2.sh coverage              寫出最近 7 天（台灣日期）哪幾天沒有備份（黃燈，不算失敗）
 #
 # 為什麼用 AWS CLI 而不是 rclone：Ubuntu 套件庫的 rclone 1.60 上傳後會用 HEAD ?versionId= 讀回檔案資訊，
 # R2 不支援而回 501，rclone 就把成功的上傳當成失敗（2026-12-02 實測：PUT 200、HEAD ?versionId 501）。
@@ -141,8 +143,34 @@ case "$cmd" in
     aws_ok s3api get-object --bucket "$bucket" --key "daily/$name" "$dest" >/dev/null
     echo "✓ 下載最新備份：daily/$name（$(du -h "$dest" | cut -f1)）"
     ;;
+  today)
+    # GitHub 的排程會晚好幾個小時、也會整次略過，備份一天排 3 次；補跑時今天已經有備份就不再做一份（規則見 backup-days.sh）
+    n="$(backups | bash "$here/backup-days.sh" "$(date -u +%s)" 1 | cut -f2)"
+    echo "${n:-0}"
+    ;;
+  coverage)
+    # 每次備份都寫一次：被 GitHub 略過、三次都沒跑成的日子原本是無聲無息的（全部綠燈），這裡讓它變成黃燈
+    days="$(backups | bash "$here/backup-days.sh" "$(date -u +%s)" 7)"
+    if [ -z "$days" ]; then
+      msg="R2 裡還沒有備份。"
+      echo "::warning title=R2 裡還沒有備份::daily/ 底下沒有任何備份檔。請把這次的 Actions 紀錄給 Claude 看。"
+    else
+      total="$(printf '%s\n' "$days" | grep -c .)"
+      # 用 awk 串日期：paste -d 的分隔字只認單一位元組，「、」會被拆壞
+      missing="$(printf '%s\n' "$days" | awk -F '\t' '$2 == 0 { out = out (out == "" ? "" : "、") $1 } END { print out }')"
+      if [ -z "$missing" ]; then
+        msg="✓ 最近 $total 天（台灣日期）每天都有備份"
+      else
+        gap="$(printf '%s\n' "$days" | awk -F '\t' '$2 == 0' | grep -c .)"
+        msg="最近 $total 天（台灣日期）有 $gap 天沒有備份：$missing"
+        echo "::warning title=有 $gap 天沒有備份::$missing（台灣日期）沒有備份，多半是 GitHub 略過了排程，不用處理（同一個日期會在這裡列 7 天）。有連著 2 天以上沒有備份，請把這次的紀錄給 Claude 看。"
+      fi
+    fi
+    echo "$msg"
+    if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then printf '### 最近的備份\n\n%s\n' "$msg" >>"$GITHUB_STEP_SUMMARY"; fi
+    ;;
   *)
-    echo "用法：r2.sh check [read]｜upload <檔案>｜prune｜latest <存到哪>" >&2
+    echo "用法：r2.sh check [read]｜upload <檔案>｜prune｜latest <存到哪>｜today｜coverage" >&2
     exit 2
     ;;
 esac

@@ -4,7 +4,8 @@
 # 為什麼用密碼加密、還原演練怎麼做：docs/adr/0012-backup-passphrase.md。
 #
 # 三種模式：
-#   backup        每天台灣時間 03:17 自動：dump → 加密 → 上傳私有 R2 的 daily/ → 刪除 35 天前的舊檔（至少留 7 份）；
+#   backup        每天台灣時間 03:17 自動（晚了或被略過時 09:47、15:47 補跑，見下面「一天排 3 次」）：
+#                 dump → 加密 → 上傳私有 R2 的 daily/ → 刪除 35 天前的舊檔（至少留 7 份）→ 寫出最近 7 天有沒有漏；
 #                 接著第二個 job 清理過期的使用統計（原始紀錄 90 天，隱私權政策寫的「每天的例行清理」）
 #   rehearsal     手動：在 GitHub 上完整演練「dump → 加密 → 解密 → 還原到暫時資料庫 → 逐表核對」，不上傳、不需要 R2
 #   restore-drill 每季自動（1、4、7、10 月 2 日台灣時間 03:41），也可手動：從 R2 下載最新備份 → 解密 → 還原 → 逐表核對
@@ -27,11 +28,21 @@
 #   沒流量就不會刪；Supabase 免費方案能不能用 pg_cron 沒有官方確認（ADR-0008 實作紀錄）。這個 workflow 本來就每天跑、
 #   有資料庫連線，所以由它每天叫一次。排在備份之後（萬一清錯，剛好有一份清理前的備份），但備份失敗或 R2 還沒設定時
 #   照樣清理：刪除過期個資不能卡在備份正不正常。只需要 SUPABASE_DB_URL＋SUPABASE_DB_PASSWORD。
+#
+# 一天排 3 次（03:17，09:47、15:47 補跑）：
+#   GitHub 的排程是「盡力而為」，會晚好幾個小時，也會整次略過，而且都是綠燈、沒有人會知道。2026-12-04 查紀錄：
+#   03:17 的備份實際在 12/2 23:37（晚了約 20 小時）、12/4 04:10 才跑，台灣日期 12/3 整天沒有備份。
+#   補跑時今天（台灣日期）已經有備份就跳過備份、只做清理（多清幾次沒關係：清理本來就是刪到沒事可做為止）；
+#   每次執行的摘要寫出最近 7 天哪幾天沒有備份（黃燈），每週看一次就知道有沒有漏（規則見 scripts/backup/backup-days.sh）。
+#   每季的還原演練沒有補跑：那個月 2 日沒看到執行紀錄，就請 Claude 手動跑一次 restore-drill。
 name: DB Backup
 
 on:
   schedule:
     - cron: '17 19 * * *' # 每日台灣時間 03:17：備份，之後清理過期的使用統計
+    # GitHub 的排程會晚好幾個小時、也會整次略過（見檔頭）：同一天（台灣日期）再排兩次，今天已經有備份就只做清理
+    - cron: '47 1 * * *' # 台灣時間 09:47 補跑
+    - cron: '47 7 * * *' # 台灣時間 15:47 補跑
     - cron: '41 19 1 1,4,7,10 *' # 每季：從 R2 還原演練
   workflow_dispatch:
     inputs:
@@ -49,7 +60,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # 這次跑哪一種模式（兩個 job 共用同一個判斷；使用統計清理只在 backup 模式做）
+  # 這次跑哪一種模式（兩個 job 共用同一個判斷；使用統計清理只在 backup 模式做）。補跑的兩個排程也是 backup
   MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '41 19 1 1,4,7,10 *' && 'restore-drill' || 'backup') }}
 
 jobs:
@@ -128,22 +139,41 @@ jobs:
         run: |
           if [ "$MODE" = backup ]; then bash scripts/backup/r2.sh check; else bash scripts/backup/r2.sh check read; fi
 
+      # 排程一天 3 次（檔頭）：今天（台灣日期）已經有備份就不再做一份，免得同一天三份、35 天清理留的天數變少。
+      # 只看排程；手動執行一律照做（想在改資料庫之前多留一份時用）。讀不到 R2 時這一步失敗（紅燈），不會當成「還沒備份」。
+      - name: 今天已經備份過就跳過（排程補跑）
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'backup' && github.event_name == 'schedule'
+        run: |
+          n="$(bash scripts/backup/r2.sh today)"
+          if [ "$n" -gt 0 ]; then
+            echo "今天（台灣日期）R2 上已經有 $n 份備份：這次排程不再重做，只做使用統計清理。"
+            printf '### 備份\n\n今天（台灣日期）已經有備份，這次排程沒有再做一份。\n' >>"$GITHUB_STEP_SUMMARY"
+            echo "SKIP_BACKUP=true" >>"$GITHUB_ENV"
+          else
+            echo "今天（台灣日期）還沒有備份，照常備份。"
+          fi
+
       - name: 準備資料庫連線（Session pooler）
-        if: steps.gate.outputs.ready == 'true' && env.MODE != 'restore-drill'
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'restore-drill' && env.SKIP_BACKUP != 'true'
         run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
 
       - name: 產生加密備份（dump → 加密 → 試解）
-        if: steps.gate.outputs.ready == 'true' && env.MODE != 'restore-drill'
+        if: steps.gate.outputs.ready == 'true' && env.MODE != 'restore-drill' && env.SKIP_BACKUP != 'true'
         run: |
           file="$RUNNER_TEMP/vendorlife-$(date -u +%Y%m%dT%H%M%SZ).tar.gz.gpg"
           bash scripts/backup/make-backup.sh "$RUNNER_TEMP/db-url" "$file"
           echo "BACKUP_FILE=$file" >> "$GITHUB_ENV"
 
       - name: 上傳到私有 R2，清除 35 天前的舊備份
-        if: steps.gate.outputs.ready == 'true' && env.MODE == 'backup'
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'backup' && env.SKIP_BACKUP != 'true'
         run: |
           bash scripts/backup/r2.sh upload "$BACKUP_FILE"
           bash scripts/backup/r2.sh prune
+
+      # 每次都寫出最近 7 天（台灣日期）哪幾天沒有備份：三次排程都被略過的日子是黃燈，不再無聲無息。每週看最近一次執行的摘要就好
+      - name: 最近 7 天的備份
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'backup'
+        run: bash scripts/backup/r2.sh coverage
 
       - name: 從 R2 下載最新備份
         if: steps.gate.outputs.ready == 'true' && env.MODE == 'restore-drill'

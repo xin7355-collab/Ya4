@@ -664,11 +664,12 @@ const { chromium, devices } = require('playwright');
 
 | 模式 | 什麼時候 | 做什麼 |
 |---|---|---|
-| `backup` | 每天台灣時間 03:17 自動 | `supabase db dump` 三段（角色、結構、資料）＋ manifest → **用 `BACKUP_PASSPHRASE` 加密**（GnuPG AES-256）→ 試解確認 → 上傳**私有** R2 `vendorlife-backup/daily/` → 刪除 35 天前的舊檔（至少留 7 份） |
+| `backup` | 每天台灣時間 03:17 自動（GitHub 晚了或略過時 09:47、15:47 補跑；今天已經有備份就跳過） | `supabase db dump` 三段（角色、結構、資料）＋ manifest → **用 `BACKUP_PASSPHRASE` 加密**（GnuPG AES-256）→ 試解確認 → 上傳**私有** R2 `vendorlife-backup/daily/` → 刪除 35 天前的舊檔（至少留 7 份）→ 摘要寫出最近 7 天有沒有漏 |
 | `rehearsal` | 手動 | 完整演練「dump → 加密 → 解密 → 還原到暫時資料庫 → 逐表核對」，**不上傳、不需要 R2**；改備份腳本或升級 CLI 後先跑這個 |
 | `restore-drill` | 每季自動（1、4、7、10 月 2 日 03:41），也可手動 | 從 R2 下載最新備份還原並逐表核對（[§9.4](#94-還原演練每季自動)） |
 
 - 缺 Secrets 時「跳過」而不是失敗——**所以沒設好時不會有紅燈**；設定後手動跑一次 `backup` 確認。
+- **一天排 3 次**（[ADR-0012](./adr/0012-backup-passphrase.md) 補充）：GitHub 官方文件寫明排程負載高時會延遲、排隊中的工作可能被丟掉；2026-12-04 查到台灣日期 12/3 整天沒有備份，而且全是綠燈。補跑（09:47、15:47）時 R2 上已有今天（台灣日期）的備份就只做清理；手動執行一律照做。每次 `backup` 執行的摘要有一段「最近的備份」：「✓ 最近 7 天（台灣日期）每天都有備份」，有漏的日子是黃燈並列出日期（規則：[`backup-days.sh`](../scripts/backup/backup-days.sh)）。
 - **同一個 workflow 的第二個 job「使用統計例行清理」**：`backup` 模式在備份 job 之後執行 [`scripts/ops/analytics-maintenance.sh`](../scripts/ops/analytics-maintenance.sh)，重複呼叫 `private.analytics_maintenance(null)` 到沒事可做為止（最多 20 次，清不完黃燈、隔天接著清）。只需要前 2 個 Secret，**備份失敗或 R2 沒設定也照跑**——隱私權政策寫「原始紀錄 90 天，每天的例行清理時刪除」，不能卡在備份（[ADR-0008](./adr/0008-analytics.md) 文末）。紀錄與執行摘要只印筆數與週的日期。`rehearsal`、`restore-drill` 不清理。
 - 明文 dump 只存在 runner 暫存目錄，腳本結束（成功或失敗）就刪除；**絕不**用 artifact、絕不 commit。紀錄只印檔名、大小、表數與列數。
 - Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；升級時改版本號後先手動跑一次 `rehearsal`。
@@ -696,7 +697,7 @@ const { chromium, devices } = require('playwright');
 - [ ] 接著選 `restore-drill` 成功（證明 R2 上的檔案解得開、還原得回來）
 - [ ] `backup` 那次的「使用統計例行清理」job 也是綠燈，執行摘要寫著「使用統計例行清理完成」與刪了幾筆
 - [ ] Actions 頁面、artifact 都沒有 dump
-- [ ] 每週看一次最近一次執行是否成功；公開 repo 60 天沒有活動，排程會被 GitHub 自動停用（待確認），每月檢查
+- [ ] 每週看一次最近一次 `backup` 執行的摘要「最近的備份」是「✓ 最近 7 天（台灣日期）每天都有備份」；公開 repo 60 天沒有任何活動，排程會被 GitHub 自動停用（[官方文件](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)），每月檢查
 
 **限制**：`pg_dump` 不含 Storage 照片；有照片後另加 R2 同步備份（待建置，[ADR-0002](./adr/0002-backend-supabase.md) §7）。
 

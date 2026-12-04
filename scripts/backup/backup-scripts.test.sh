@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 備份腳本的離線自我測試：不連網路、不需要 Supabase、Docker 或 R2。
-# 涵蓋 copy-blocks.awk（計數、過濾）、prune-plan.sh、r2-endpoint.sh、crypt.sh、compare-counts.sh、
+# 涵蓋 copy-blocks.awk（計數、過濾）、prune-plan.sh、backup-days.sh、r2-endpoint.sh、crypt.sh、compare-counts.sh、
 # make-backup.sh（用假的 supabase 指令）。restore-drill.sh 需要 Docker，由 GitHub 上的備份演練驗證。
 # 執行：bash scripts/backup/backup-scripts.test.sh（CI 的 app job 也會跑）
 set -uo pipefail
@@ -22,6 +22,14 @@ check() { # check <說明> <條件成立時為 0 的指令…>
 has() { grep -qF -- "$1" "$tmp/out"; }
 lacks() { ! grep -qF -- "$1" "$tmp/out"; }
 same() { [ "$(cat "$tmp/out")" = "$1" ]; }
+# code_is <結束碼> [另一個條件…]：上一個指令的結束碼（$code）相符，而且另一個條件也成立。
+# check 只計分它收到的那一個指令；寫成「check … [ "$code" -eq 0 ] && same 1」時，&& 後面的條件不成立也不會算失敗。
+code_is() {
+  local want="$1"
+  shift
+  [ "$code" -eq "$want" ] || return 1
+  [ $# -eq 0 ] || "$@"
+}
 
 # ---- copy-blocks.awk ----
 # 仿 pg_dump --data-only --use-copy --quote-all-identifier 的輸出；資料列以 tab 分欄
@@ -99,10 +107,46 @@ check "不認得的檔名一律不碰" lacks "notes.txt"
 check "舊格式（.age）不碰" lacks ".age"
 printf '' | bash "$here/prune-plan.sh" "$now" >"$tmp/out" 2>&1
 code=$?
-check "沒有任何檔案：結束碼 0、不輸出" [ "$code" -eq 0 ] && [ ! -s "$tmp/out" ]
+check "沒有任何檔案：結束碼 0、不輸出" code_is 0 [ ! -s "$tmp/out" ]
 bash "$here/prune-plan.sh" abc </dev/null >"$tmp/out" 2>&1
 code=$?
 check "參數不是數字：結束碼 2" [ "$code" -eq 2 ]
+
+# ---- backup-days.sh（依台灣日期整理每日備份）----
+# 「現在」＝台灣 12/5 03:17（UTC 12/4 19:17）；檔名用 UTC 時間
+now="$(date -u -d '2026-12-04 19:17:00' +%s)"
+bk() { printf 'vendorlife-%s.tar.gz.gpg\n' "$@"; }
+# 實際的紀錄（2026-12-04 查到的）：台灣 12/2 12:19、12/2 23:37、12/4 04:10、12/5 00:32，12/3 整天沒有
+bk 20261202T041943Z 20261202T153744Z 20261203T201050Z 20261204T163212Z |
+  bash "$here/backup-days.sh" "$now" >"$tmp/out" 2>&1
+check "最近 7 天：從第一份備份那天開始列、台灣日期、漏掉的那天是 0" same "$(printf '2026-12-02\t2\n2026-12-03\t0\n2026-12-04\t1\n2026-12-05\t1')"
+bk 20261202T041943Z 20261202T153744Z 20261203T201050Z 20261204T163212Z |
+  bash "$here/backup-days.sh" "$now" 1 >"$tmp/out" 2>&1
+check "只看今天：UTC 12/4 16:32 是台灣 12/5" same "$(printf '2026-12-05\t1')"
+bk 20261204T155959Z | bash "$here/backup-days.sh" "$now" 2 >"$tmp/out" 2>&1
+check "台灣 23:59:59 的備份算前一天" same "$(printf '2026-12-04\t1\n2026-12-05\t0')"
+bk 20261204T155959Z 20261204T160000Z | bash "$here/backup-days.sh" "$now" 1 >"$tmp/out" 2>&1
+check "台灣 00:00:00 的備份算當天" same "$(printf '2026-12-05\t1')"
+bk 20261204T191700Z 20261204T191800Z 29991231T000000Z | bash "$here/backup-days.sh" "$now" 1 >"$tmp/out" 2>&1
+check "比現在晚的檔名不算（剛好等於現在的算）" same "$(printf '2026-12-05\t1')"
+bk 20261204T191800Z 29991231T000000Z | bash "$here/backup-days.sh" "$now" 1 >"$tmp/out" 2>&1
+code=$?
+check "只有比現在晚的怪檔：當作還沒有備份（不會讓補跑一直跳過）" code_is 0 [ ! -s "$tmp/out" ]
+{ bk 20261204T170000Z; printf '%s\n' notes.txt vendorlife-20261204T170000Z.tar.gz.age vendorlife-bad.tar.gz.gpg; } |
+  bash "$here/backup-days.sh" "$now" 1 >"$tmp/out" 2>&1
+check "不認得的檔名一律不算（舊格式 .age 同一時刻也不算）" same "$(printf '2026-12-05\t1')"
+for d in $(seq 1 20); do date -u -d "@$((now - d * 86400))" +'vendorlife-%Y%m%dT%H%M%SZ.tar.gz.gpg'; done |
+  bash "$here/backup-days.sh" "$now" >"$tmp/out" 2>&1
+check "備份很久了、只有今天還沒做：列滿 7 天、今天 0" same "$(printf '2026-11-29\t1\n2026-11-30\t1\n2026-12-01\t1\n2026-12-02\t1\n2026-12-03\t1\n2026-12-04\t1\n2026-12-05\t0')"
+printf '' | bash "$here/backup-days.sh" "$now" >"$tmp/out" 2>&1
+code=$?
+check "沒有任何備份：結束碼 0、不輸出" code_is 0 [ ! -s "$tmp/out" ]
+bash "$here/backup-days.sh" abc </dev/null >"$tmp/out" 2>&1
+code=$?
+check "現在不是數字：結束碼 2" [ "$code" -eq 2 ]
+bash "$here/backup-days.sh" "$now" 0 </dev/null >"$tmp/out" 2>&1
+code=$?
+check "天數是 0：結束碼 2" [ "$code" -eq 2 ]
 
 # ---- r2-endpoint.sh ----
 ID=0123456789abcdef0123456789abcdef
@@ -270,6 +314,33 @@ check "清理：不碰 daily/ 以外的檔案" grep -q '^checks/write-check-old'
 : >"$tmp/state"
 r2 prune
 check "清理：沒有任何備份也不出錯" has "✓ R2 上原有 0 份備份，刪除 0 份超過 35 天的舊檔，剩 0 份"
+
+# today／coverage：r2.sh 用真實時間判斷，這裡也用真實時間產生檔名（每天一份，時刻＝現在，所以剛好落在最近 10 個台灣日期）
+tw_day() { date -u -d "@$((real_now + 28800 - $1 * 86400))" +%F; } # 第幾天前的台灣日期
+for d in $(seq 0 9); do date -u -d "@$((real_now - d * 86400))" +'vendorlife-%Y%m%dT%H%M%SZ.tar.gz.gpg'; done | daily >"$tmp/state"
+r2 today
+check "今天有備份：印 1" code_is 0 same 1
+GITHUB_STEP_SUMMARY="$tmp/summary" r2 coverage
+check "最近 7 天都有：綠燈說明" code_is 0 has "✓ 最近 7 天（台灣日期）每天都有備份"
+check "最近 7 天都有：沒有黃燈" lacks "::warning"
+check "最近 7 天都有：寫進執行摘要" grep -qF "✓ 最近 7 天（台灣日期）每天都有備份" "$tmp/summary"
+for d in 1 3 4 5 6 7 8 9; do date -u -d "@$((real_now - d * 86400))" +'vendorlife-%Y%m%dT%H%M%SZ.tar.gz.gpg'; done | daily >"$tmp/state"
+printf 'daily/vendorlife-29991231T000000Z.tar.gz.gpg\t100\n' >>"$tmp/state"
+r2 today
+check "今天還沒有（比現在晚的怪檔不算）：印 0" code_is 0 same 0
+r2 coverage
+check "漏了 2 天：還是成功（不算失敗）" [ "$code" -eq 0 ]
+check "漏了 2 天：黃燈寫出哪幾天（由舊到新、頓號分開）" has "::warning title=有 2 天沒有備份::$(tw_day 2)、$(tw_day 0)（台灣日期）沒有備份"
+check "漏了 2 天：摘要" has "最近 7 天（台灣日期）有 2 天沒有備份：$(tw_day 2)、$(tw_day 0)"
+: >"$tmp/state"
+r2 today
+check "R2 還沒有備份：今天印 0" code_is 0 same 0
+r2 coverage
+check "R2 還沒有備份：黃燈" code_is 0 has "::warning title=R2 裡還沒有備份::"
+FAKE_ERR="AccessDenied" r2 today
+check "讀不到 R2：today 擋下（不會當成「還沒備份」再做一份）" code_is 1 has "::error title=R2 金鑰沒有權限::"
+FAKE_ERR="AccessDenied" r2 coverage
+check "讀不到 R2：coverage 擋下" [ "$code" -eq 1 ]
 
 { names_for 3 5; printf '%s\n' notes.txt vendorlife-29991231T000000Z.tar.gz.age; } | daily >"$tmp/state"
 r2 latest "$tmp/latest.gpg"

@@ -63,7 +63,7 @@ PostgREST 不能做空間過濾，前端也不得撈全表再過濾。只透過�
 
 ### 7. 備份：`.github/workflows/db-backup.yml`（已建立）
 
-- 每日台灣時間 03:17（cron `17 19 * * *` UTC）執行 `supabase db dump` 三段（角色、結構、資料）；Supabase CLI **固定版本 3.4.0**（升級時手動改並先手動觸發一次驗證）。
+- 每日台灣時間 03:17（cron `17 19 * * *` UTC；GitHub 排程晚了或被略過時同一天 09:47、15:47 補跑，當天已有備份就跳過，見 ADR-0012 補充）執行 `supabase db dump` 三段（角色、結構、資料）；Supabase CLI **固定版本 3.4.0**（升級時手動改並先手動觸發一次驗證）。
 - 連線字串用 **Session pooler**（GitHub runner 只有 IPv4，直連位址是 IPv6）。
 - ~~先用 **age 公鑰加密**再用 rclone 上傳到**私有** Cloudflare R2（`daily/`；R2 lifecycle 保留 35 天；帶 `--s3-no-check-bucket`，讓只限單一 bucket 的 token 也能上傳）。age 私鑰只在創辦人的密碼管理器。~~ **已由 [ADR-0012](./0012-backup-passphrase.md) 取代**：創辦人只有 iPhone，改用「密碼」App 產生的備份密碼加密；舊檔由 workflow 依檔名時間清理（35 天、至少留 7 份）。
 - 絕不使用 `actions/upload-artifact`、絕不 commit dump。secrets 缺任何一個時跳過而非失敗。
