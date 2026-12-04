@@ -10,6 +10,7 @@ import { FAVORITES_LIMIT, FAVORITES_MESSAGES } from '@/constants/favorites';
 import {
   FAVORITES_FLASH_MS,
   favoriteButtonView,
+  favoritesLoadMessage,
   favoritesScreenView,
   flashFor,
 } from '@/features/favorites/presentation';
@@ -83,6 +84,17 @@ describe('favoriteButtonView：收藏按鈕', () => {
       accessibilityLabel: '取消收藏',
       text: '已收藏',
     });
+  });
+});
+
+describe('favoritesLoadMessage：行動列上方的讀取失敗說明', () => {
+  it('只有讀取失敗才有，而且和收藏按鈕的說明是同一句', () => {
+    expect(favoritesLoadMessage('error')).toBe('收藏暫時無法讀取，請稍後再試。');
+    expect(favoritesLoadMessage('loading')).toBeNull();
+    expect(favoritesLoadMessage('ready')).toBeNull();
+    for (const status of ['loading', 'error', 'ready'] as const) {
+      expect(favoritesLoadMessage(status)).toBe(favoriteButtonView(status, false).statusMessage);
+    }
   });
 });
 

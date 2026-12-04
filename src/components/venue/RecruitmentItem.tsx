@@ -23,13 +23,11 @@ import { RECRUITMENT_STATUS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { formatDateRange, formatDeadline, formatTaipeiDateTime } from '@/lib/datetime';
 import { APPLY_METHOD_LABEL, SELECTION_LABEL, effectiveRecruitmentStatus, isAutoClosed } from '@/lib/recruitment';
+import { isHttpsLink } from '@/lib/venueActions';
 import { trackOutboundClick } from '@/services/analytics';
 import type { Recruitment } from '@/types/domain';
 
 import { CredibilityBadge } from './CredibilityBadge';
-
-/** 只開 https:// 連結（CLAUDE.md §6） */
-const isHttps = (url: string | null): url is string => typeof url === 'string' && /^https:\/\//i.test(url);
 
 function Line({
   label,
@@ -88,7 +86,7 @@ export function RecruitmentItem({
       <Line label="食安要求" value={r.foodSafetyReq} />
       <Line label="應備文件" value={r.requiredDocuments.length ? r.requiredDocuments.join('、') : null} />
       <Line label="聯絡說明" value={r.contactNote} />
-      {!hideApply && isHttps(r.applyUrl) ? (
+      {!hideApply && isHttpsLink(r.applyUrl) ? (
         <Button
           label="前往報名頁面"
           icon={ExternalLink}

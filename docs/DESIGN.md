@@ -208,7 +208,7 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 - 最小 13pt。例外只有兩個：底部分頁標籤（用系統預設）、地圖出處標示（可 11pt）。
 - 不用 `fontWeight` < 400。
 - 金額、日期、距離、件數一律 `fontVariant: ['tabular-nums']`。
-- **動態字級**：不關 `allowFontScaling`；文字容器不寫死高度；最大字級下卡片改為上下排列、可換行，但**金額與可信度不得被截斷**。只有分頁標籤與 chip 可設 `maxFontSizeMultiplier`（≥ 1.5）。
+- **動態字級**：不關 `allowFontScaling`；文字容器不寫死高度；最大字級下卡片改為上下排列、可換行，但**金額與可信度不得被截斷**。只有分頁標籤、chip 與場地頁底部行動列（§5.12）可設 `maxFontSizeMultiplier`（≥ 1.5）。
 - 字型：iOS 系統字（PingFang TC）；web 的字型堆疊見 theme.ts `FontFamily`。
 
 ### 3.2 間距（theme.ts `Spacing`，4pt 網格）
@@ -469,7 +469,14 @@ P1 只開放臺中，地圖只用「試點／非試點／選取」三態（§6.1
 
 - 固定在詳情頁底部：**導航**（Navigation，開 Apple 地圖網址）、**電話**（Phone，只撥組織電話）、**報名／官網**（ExternalLink，只開 `https://`）、**收藏**。
 - 這些點擊就是北極星指標「可行動點擊」，見 [ROADMAP.md](./ROADMAP.md)。
-- 目前實作（2026-12-04）：還沒有固定在底部的行動列。導航（Apple／Google 地圖）、打電話、官方網站、社群專頁在「地點與聯絡」卡片裡，報名在招商模組；沒有資料的按鈕不顯示。
+- 目前實作（2026-12-04，`src/components/venue/VenueActionBar.tsx`；放哪些按鈕由 `src/lib/venueActions.ts` 決定，jest 測邊界）：
+  - **版面**：`Screen` 的 `footer`，放在捲動區下面、不疊在內容上（最後一張卡片捲得到，不必量行動列高度）；背景 `card`、上緣 hairline `border`；按鈕列最寬 `MaxContentWidth` 置中、左右 8pt；底部安全區（Home 指示條）算在行動列裡。
+  - **按鈕**：等寬並排，圖示 22pt 在上、`captionStrong` 字在下，每格 56pt 高、至少 44pt 寬（iPhone SE 四格約 73pt 寬）；按下底色 `surfaceMuted`。字級上限 `maxFontSizeMultiplier` 1.5（同一個動作在頁面內容裡都有跟著系統字級放大的完整按鈕）。
+  - **收藏**：只在行動列；已收藏整格 `secondary` 底＋`onSecondary` 字、BookmarkCheck 圖示＋「已收藏」（不只靠顏色）；彈跳動畫照 §7 第 4 項。
+  - **順序與取捨**：導航｜電話｜報名或官網或社群｜收藏，沒有資料的不放（不放灰掉的按鈕）。導航 iOS 開 Apple 地圖、其他平台開 Google 地圖；「報名」只在目前能報名時出現，否則依序換成「官網」「社群」；暫停營業不放「報名」，已歇業不放「導航」與「報名」。圖示與頁面裡同一個動作相同（報名 ExternalLink、官網 Globe、社群 Users）。
+  - **提示**：按鈕列上方整條寬度——撥號的分機提示（15 秒後消失）、不能撥號的說明（含完整號碼、可長按複製）、收藏讀取失敗＋「重試」、收藏沒存成功；用 `role="alert"`／live region 念出，不用 `Alert.alert`（網頁版沒有作用）。
+  - **無障礙**：按鈕列 `accessibilityRole="toolbar"`、名稱「常用操作」；按鈕名稱以畫面上的字開頭（電話念「電話 04-2222-3333，接通後轉分機 123」），和頁面裡的「打電話 04-…」「官方網站」「前往報名頁面」不同名。
+  - 導航（Apple／Google 地圖）、打電話、官方網站、社群專頁仍在「地點與聯絡」卡片裡，報名仍在招商模組（行動列只是捷徑）。
 
 ---
 

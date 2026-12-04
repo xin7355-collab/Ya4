@@ -302,6 +302,56 @@ test.describe('匿名使用統計', () => {
     });
   });
 
+  test('底部行動列：導航（網頁開 Google 地圖）、報名、電話都在開啟「之前」記下 outbound_click；送出的內容沒有網址、座標與電話', async ({
+    page,
+    venue,
+  }) => {
+    // 西屯市集的招商 12/10 17:00 截止：從截止前開始走時間，行動列才會有「報名」
+    await page.clock.install({ time: XITUN_FAIR.beforeDeadline });
+    await installHook(page);
+    const dialed: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().startsWith('tel:')) dialed.push(r.url());
+    });
+    await page.goto(`/venue/${XITUN_FAIR.id}`);
+    await expect(venue.heading(XITUN_FAIR.name)).toBeVisible();
+    await expect.poll(() => accepted(page)).toBeGreaterThan(0);
+
+    const before = await accepted(page);
+    await test.step('導航、報名：開對的網址，開的當下這次點擊已經記下', async () => {
+      await venue.barButton('導航').tap();
+      await venue.barButton('報名').tap();
+      const opened = await openedLinks(page);
+      expect(opened.map((o) => o.url)).toEqual([XITUN_FAIR.googleMapsUrl, XITUN_FAIR.applyUrl]);
+      expect(opened.map((o) => o.accepted)).toEqual([before + 1, before + 2]);
+    });
+
+    await test.step('電話：撥主號碼（不含分機）、留在場地頁，行動列上方提示分機', async () => {
+      await venue.barButton(/^電話 /).tap();
+      await expect.poll(() => dialed).toEqual([XITUN_FAIR.phone.telUrl]);
+      await expect.poll(() => accepted(page)).toBe(before + 3);
+      expect(new URL(page.url()).pathname).toBe(`/venue/${XITUN_FAIR.id}`);
+      await expect(page.getByRole('alert').filter({ hasText: `接通後請轉分機 ${XITUN_FAIR.phone.ext}` })).toBeVisible();
+      await expect(page.getByText(/不能直接撥號/)).toHaveCount(0);
+    });
+
+    await test.step('送出的是 navigate_google、apply_url、contact_phone（surface 都是 venue_detail），沒有網址、座標與電話', async () => {
+      await page.clock.fastForward('00:31');
+      await expect.poll(async () => (await snapshot(page))?.queued).toBe(0);
+      const payloads = await sentPayloads(page);
+      const clicks = payloads.flatMap((p) => p.p_events).filter((e) => e.event === 'outbound_click');
+      expect(clicks.map((e) => [e.props.target_type, e.props.venue_id, e.props.surface])).toEqual([
+        ['navigate_google', XITUN_FAIR.id, 'venue_detail'],
+        ['apply_url', XITUN_FAIR.id, 'venue_detail'],
+        ['contact_phone', XITUN_FAIR.id, 'venue_detail'],
+      ]);
+      const json = JSON.stringify(payloads);
+      for (const s of ['example.com', 'google.com', '24.1818', '120.6282', 'tel:', XITUN_FAIR.phone.number, '0400000000']) {
+        expect(json, `送出的內容不應出現「${s}」`).not.toContain(s);
+      }
+    });
+  });
+
   test('關閉「分享匿名使用統計」：清空待送、不再送出、重開後仍是關閉；打開後恢復', async ({ page, home, find }) => {
     await page.clock.install();
     await installHook(page);

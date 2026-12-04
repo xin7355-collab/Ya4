@@ -55,7 +55,7 @@ NS(週 w) = 台灣時間週一 00:00 到下週一 00:00（不含）之間，
 |---|---|---|---|
 | `app_open` | App 回到前景，或冷啟動後第一次畫面出現（同一次前景只送一次） | `first_open`（boolean：這個 ID 第一次開啟）、`id_rotated`（boolean：輪替後的第一次開啟） | 週活躍、W4 留存的分群起點 |
 | `venue_viewed` | 場地詳情頁資料成功顯示（含離線快取）；同一場地 30 分鐘內只送一次 | `venue_id`、`source`：`map`／`district_list`／`find`／`search`／`favorites`／`link`／`other` | 轉換率分母 |
-| `outbound_click` | 使用者按下外部動作，在呼叫 `Linking.openURL` **之前**送出（打不開也算「意圖」） | `venue_id`、`target_type`：`contact_phone`／`apply_url`／`website`／`navigate_apple`／`navigate_google`（另保留 `social`，目前 UI 沒有官方社群按鈕）、`surface`：`venue_detail`／`venue_card`／`map_callout` | **北極星** |
+| `outbound_click` | 使用者按下外部動作，在呼叫 `Linking.openURL` **之前**送出（打不開也算「意圖」） | `venue_id`、`target_type`：`contact_phone`／`apply_url`／`website`／`navigate_apple`／`navigate_google`／`social`（社群專頁，2026-12-03 起場地頁有按鈕）、`surface`：`venue_detail`（場地頁，含 2026-12-04 加的底部行動列）／`venue_card`／`map_callout` | **北極星** |
 | `find_filter_applied` | 找攤位**新的篩選組合**第一頁結果回來時（翻頁不送；同一組合 60 秒內不重送） | `filters`：`weekday`（1–7 或 `today`）、`radius_km`（5／15／30／50）、`max_daily_fee`（500／1000／2000）、`goods`（第一層分類代碼，最多 10 個）、`session_tiles`（最多 4 個）、`recruiting_only`、`include_unknown_legal`；`result_count_first_page`（0–20）、`has_more` | 找攤位零結果率、常用篩選 |
 | `favorite_added` | 加入收藏成功（本機寫入成功後） | `venue_id` | 收藏使用率（輔助） |
 | `search_performed` | 一次搜尋結束時送**一筆**：使用者點了某個結果，或離開搜尋畫面（不是每次打字都送） | `place_results`（本機縣市＋鄉鎮結果數，0–50）、`venue_results`（0–20）、`selected`：`none`／`county`／`district`／`venue`、`truncated`（是否超過 100 字被截斷） | 搜尋零結果率 |

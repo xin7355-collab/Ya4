@@ -32,7 +32,9 @@ export const DAJIA_TEMPLE = {
 
 /**
  * 有官方網站、社群專頁與主辦單位電話（示意號碼，含分機）的假日市集：場地頁三個外部按鈕都要出現、
- * 點了都要記 outbound_click；撥號網址只有號碼（分機不能放進 tel:，改在按鈕下方提示）
+ * 點了都要記 outbound_click；撥號網址只有號碼（分機不能放進 tel:，改在按鈕下方提示）。
+ * 招商「招商中」到 2026-12-10 17:00 截止：底部行動列在截止前放「報名」、截止後換成「官網」，測試要固定瀏覽器時間。
+ * 導航在網頁版開 Google 地圖（場地座標 24.1818, 120.6282）。
  */
 export const XITUN_FAIR = {
   id: '7b1c4a10-0003-4000-8000-000000000003',
@@ -40,6 +42,11 @@ export const XITUN_FAIR = {
   websiteUrl: 'https://example.com/demo-market',
   socialUrl: 'https://example.com/demo-social',
   phone: { number: '04-0000-0000', ext: '123', telUrl: 'tel:0400000000' },
+  applyUrl: 'https://example.com/demo-apply',
+  googleMapsUrl: 'https://www.google.com/maps/search/?api=1&query=24.1818,120.6282',
+  /** 招商截止前、後各一個台灣時間（截止 2026-12-10 17:00） */
+  beforeDeadline: new Date('2026-12-04T12:00:00+08:00'),
+  afterDeadline: new Date('2026-12-11T09:00:00+08:00'),
 } as const;
 
 /** 只在週一、四營業的夜市：篩「週六」時一定不能出現 */

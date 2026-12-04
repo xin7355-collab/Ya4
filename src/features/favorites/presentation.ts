@@ -33,8 +33,16 @@ export function favoriteButtonView(status: FavoritesStatus, isFavorite: boolean)
     busy: status === 'loading',
     accessibilityLabel: isFavorite ? '取消收藏' : '加入收藏',
     text: isFavorite ? '已收藏' : '收藏',
-    statusMessage: status === 'error' ? FAVORITES_MESSAGES.load_failed : null,
+    statusMessage: favoritesLoadMessage(status),
   };
+}
+
+/**
+ * 收藏讀取失敗的固定說明（旁邊附「重試」）；其他狀態回 null。
+ * 場地頁的收藏按鈕在底部行動列裡、放不下說明，由行動列顯示在按鈕列上方（FavoriteNotices），和按鈕用同一句話。
+ */
+export function favoritesLoadMessage(status: FavoritesStatus): string | null {
+  return status === 'error' ? FAVORITES_MESSAGES.load_failed : null;
 }
 
 export type FavoritesScreenView = 'loading' | 'error' | 'empty' | 'list';

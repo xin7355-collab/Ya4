@@ -1,10 +1,12 @@
 /**
  * 場地頁：名稱、類型、區、示意徽章、合法性徽章、可信度＋時效、營業時段、攤位費模組、
- * 招商、商品分類、地址＋外部地圖、來源與確認日期、收藏、回報錯誤（P1b）。
+ * 招商、商品分類、地址＋外部地圖、來源與確認日期、回報錯誤（P1b），底部固定行動列（APP_SPEC §4.4 版面順序）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
+ * 底部行動列（VenueActionBar）：導航｜電話｜報名／官網／社群｜收藏，捲到哪裡都按得到；收藏只在行動列。
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
  * 導航／打電話／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
- * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url）。
+ * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url），
+ * 畫面上再用 isHttpsLink 擋一次（APP_SPEC §4.4 驗收：非 https:// 的網址不顯示為連結）。
  * 「打電話」只撥管理或主辦單位的電話（ContactPhoneButton；看不懂的舊值不顯示）。
  *
  * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：最上面橫幅＋標題列徽章、不標營業中／非營業時間、
@@ -12,13 +14,12 @@
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Flag,
   Globe,
   MapPin,
   Users,
 } from '@/components/common/icons';
 import { useMemo } from 'react';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Badge, DemoBadge } from '@/components/common/Badge';
@@ -31,12 +32,13 @@ import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { CredibilityBadge } from '@/components/venue/CredibilityBadge';
 import { ContactPhoneButton } from '@/components/venue/ContactPhoneButton';
 import { ExternalMapLinks } from '@/components/venue/ExternalMapLinks';
-import { FavoriteButton } from '@/components/venue/FavoriteButton';
 import { FeeModule } from '@/components/venue/FeeModule';
 import { GoodsChips } from '@/components/venue/GoodsChips';
 import { LegalBadge } from '@/components/venue/LegalBadge';
 import { RecruitmentSection } from '@/components/venue/RecruitmentSection';
+import { ReportErrorButton } from '@/components/venue/ReportErrorButton';
 import { SessionList } from '@/components/venue/SessionList';
+import { VenueActionBar } from '@/components/venue/VenueActionBar';
 import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
 import { VenueClosureBanner } from '@/components/venue/VenueClosureBanner';
 import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
@@ -46,8 +48,9 @@ import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { computeFreshness, credibilityLabel, formatDateTw, FRESHNESS_TEXT } from '@/lib/freshness';
 import { isOpenNow, isSessionValidOn, toTaipeiClock } from '@/lib/schedule';
+import { isHttpsLink } from '@/lib/venueActions';
 import { venueClosureNotice } from '@/lib/venueStatus';
-import { peekVenueSource, trackOutboundClick, trackReportOpened } from '@/services/analytics';
+import { peekVenueSource, trackOutboundClick } from '@/services/analytics';
 import { useTrackVenueViewed } from '@/services/analytics/hooks';
 
 const SOURCE_KIND_LABEL: Record<string, string> = {
@@ -110,24 +113,19 @@ export default function VenueScreen() {
   const KindIcon = kind.icon;
   const freshness = computeFreshness(venue.verifiedAt, 'venue_core');
   const cred = CREDIBILITY[credibilityLabel(venue.verificationLevel, freshness)];
-  // 每營業日估算只用目前有效的時段（與 DB 估算相同）
-  const today = toTaipeiClock(new Date()).date;
+  // 每營業日估算只用目前有效的時段（與 DB 估算相同）；行動列判斷招商截止也用同一個「現在」
+  const now = new Date();
+  const today = toTaipeiClock(now).date;
   const recurrences = venue.sessions.filter((s) => isSessionValidOn(s, today)).map((s) => s.recurrence);
   // 暫停營業、已歇業：照時段算出的「營業中」是錯的，不算
   const closure = venueClosureNotice(venue.status);
   const openNow = closure ? null : isOpenNow(venue.sessions);
 
-  const reportError = () => {
-    trackReportOpened(venue.id, 'venue_detail');
-    Alert.alert(
-      '回報錯誤（即將推出）',
-      '回報與投稿功能將在下一版開放，屆時需要登入。現在可以先把錯誤內容記下來，開放後再回報。',
-      [{ text: '好' }],
-    );
-  };
+  const websiteUrl = isHttpsLink(venue.websiteUrl) ? venue.websiteUrl : null;
+  const socialUrl = isHttpsLink(venue.socialUrl) ? venue.socialUrl : null;
 
   return (
-    <Screen>
+    <Screen footer={<VenueActionBar venue={venue} now={now} />}>
       <Stack.Screen options={{ title: venue.name.replace('【示意】', '') }} />
 
       {closure ? <VenueClosureBanner notice={closure} verifiedAt={venue.verifiedAt} /> : null}
@@ -161,23 +159,6 @@ export default function VenueScreen() {
         </Card>
       ) : null}
 
-      <View style={styles.actions}>
-        <View style={styles.flex}>
-          <FavoriteButton
-            venue={{
-              id: venue.id,
-              name: venue.name,
-              countyName: venue.countyName,
-              districtName: venue.districtName,
-              isDemo: venue.isDemo,
-            }}
-          />
-        </View>
-        <View style={styles.flex}>
-          <Button label="回報錯誤" icon={Flag} variant="outline" onPress={reportError} />
-        </View>
-      </View>
-
       {venue.description ? <AppText variant="body">{venue.description}</AppText> : null}
 
       <Card>
@@ -192,7 +173,7 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="招商" />
-        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} closure={closure} />
+        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} now={now} closure={closure} />
       </Card>
 
       <Card>
@@ -215,25 +196,25 @@ export default function VenueScreen() {
         ) : null}
         <ExternalMapLinks lat={venue.lat} lng={venue.lng} label={venue.name} venueId={venue.id} surface="venue_detail" />
         <ContactPhoneButton venueId={venue.id} phone={venue.contactPhone} />
-        {venue.websiteUrl ? (
+        {websiteUrl ? (
           <Button
             label="官方網站"
             icon={Globe}
             variant="outline"
             onPress={() => {
               trackOutboundClick(venue.id, 'website', 'venue_detail');
-              Linking.openURL(venue.websiteUrl as string).catch(() => undefined);
+              Linking.openURL(websiteUrl).catch(() => undefined);
             }}
           />
         ) : null}
-        {venue.socialUrl ? (
+        {socialUrl ? (
           <Button
             label="社群專頁"
             icon={Users}
             variant="outline"
             onPress={() => {
               trackOutboundClick(venue.id, 'social', 'venue_detail');
-              Linking.openURL(venue.socialUrl as string).catch(() => undefined);
+              Linking.openURL(socialUrl).catch(() => undefined);
             }}
           />
         ) : null}
@@ -256,6 +237,7 @@ export default function VenueScreen() {
           {DISCLAIMER_SHORT}
         </AppText>
         <Button label="資料來源與授權說明" variant="outline" onPress={() => router.push('/about')} />
+        <ReportErrorButton venueId={venue.id} />
       </Card>
     </Screen>
   );
@@ -265,7 +247,6 @@ const styles = StyleSheet.create({
   loading: { gap: Spacing.md, paddingTop: Spacing.lg },
   hero: { gap: Spacing.xs, paddingTop: Spacing.sm },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
-  actions: { flexDirection: 'row', gap: Spacing.sm },
   flex: { flex: 1 },
   addressRow: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'flex-start' },
 });
