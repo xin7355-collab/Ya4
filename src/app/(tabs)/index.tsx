@@ -7,6 +7,8 @@
  * - 清單模式：同一組條件的場地，依縣市／鄉鎮市區分組（HomeVenueList，FlashList）
  * - 區域 chip 移到縣市清單上方（仍會淡化地圖上區域外的縣市），讓 320pt 寬時地圖不被篩選列往下擠
  * - 從標記或摘要卡打開場地頁，統計來源記為 'map'（ADR-0008 既有的值）
+ * - 地圖下方是出處標示（CLAUDE.md §8）；件數查不到時說明文字說「未取得」，不說「沒有」（src/lib/homeMap.ts）
+ * - 縣市 chip：試點縣市醒目（不是「已選取」）＋件數（≥ 10 才顯示），其他縣市顯示「建置中」（APP_SPEC §4.1）
  */
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -19,6 +21,7 @@ import { LocateFixed } from '@/components/common/icons';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { CountySummaryCard } from '@/components/map/CountySummaryCard';
+import { MapAttribution } from '@/components/map/MapAttribution';
 import { MapLegend } from '@/components/map/MapLegend';
 import { NearbyCard } from '@/components/map/NearbyCard';
 import { TaiwanMap } from '@/components/map/TaiwanMap';
@@ -35,6 +38,7 @@ import { NEARBY_RADIUS_M, useNearby } from '@/features/map/useNearby';
 import { useCountyCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
+import { countyChipView, homeMapCaption, sessionCountsKnown } from '@/lib/homeMap';
 import { buildCountyMarkers, countyCountsForSession, sumSessionCounts } from '@/lib/mapMarkers';
 import { projectToMap } from '@/lib/mapProjection';
 import { noteVenueSource } from '@/services/analytics';
@@ -103,15 +107,14 @@ export default function HomeScreen() {
   };
 
   const sessionLabel = category ? SESSION_TYPES[category].label : null;
-  const waitingCounts = category !== null && sessionRows.isPending;
-  const modeCaption =
-    mode === 'list'
-      ? `清單：${sessionLabel ? `「${sessionLabel}」` : '全部時段'}的場地，依縣市、鄉鎮市區分組`
-      : waitingCounts
-        ? '地圖標記載入中…'
-        : markers.length > 0
-          ? `地圖標記：有收錄${sessionLabel ? `「${sessionLabel}」` : '場地'}的縣市，點標記看摘要`
-          : `目前沒有收錄${sessionLabel ? `「${sessionLabel}」` : '場地'}的縣市`;
+  const modeCaption = homeMapCaption({
+    mode,
+    sessionLabel,
+    waiting: category !== null && sessionRows.isPending,
+    // 先看資料，再看錯誤（ADR-0016）：手上有件數就算已知；沒有件數時不能說「沒有收錄」
+    countsKnown: sessionCountsKnown(countyCounts.data !== undefined, category !== null, codesWithData, sessionRows.rowsByCounty),
+    markerCount: markers.length,
+  });
   const header = (
     <HomeHeader mode={mode} onModeChange={changeMode} category={category} onCategoryChange={setCategory} modeCaption={modeCaption} />
   );
@@ -204,6 +207,7 @@ export default function HomeScreen() {
             />
           </View>
         </View>
+        <MapAttribution />
         <MapLegend markerColor={tone.background} />
 
         <View style={styles.section}>
@@ -235,18 +239,21 @@ export default function HomeScreen() {
                 {r.label}
               </AppText>
               <View style={styles.countyChips}>
-                {countiesInRegion(r.key).map((c) => (
-                  <Chip
-                    key={c.code}
-                    label={c.name}
-                    // 件數 < 10 不顯示（避免「3 筆」讓人以為資料很完整）；非試點縣市一律不顯示
-                    count={c.code === PILOT_COUNTY_CODE ? displayCount(counts[c.code]) : null}
-                    selected={c.code === PILOT_COUNTY_CODE}
-                    onPress={() => openCounty(c.code)}
-                    accessibilityLabel={countyAccessibilityLabel(c.name, c.code === PILOT_COUNTY_CODE, counts[c.code])}
-                    accessibilityHint={`查看${c.name}的鄉鎮市區`}
-                  />
-                ))}
+                {countiesInRegion(r.key).map((c) => {
+                  const isPilot = c.code === PILOT_COUNTY_CODE;
+                  return (
+                    <Chip
+                      key={c.code}
+                      label={c.name}
+                      // 件數 < 10 不顯示（避免「3 筆」讓人以為資料很完整）；非試點縣市不顯示件數、顯示「建置中」；
+                      // 試點縣市只是醒目，不是篩選的「已選取」（VoiceOver 不唸「已選取」）
+                      {...countyChipView(isPilot, displayCount(counts[c.code]))}
+                      onPress={() => openCounty(c.code)}
+                      accessibilityLabel={countyAccessibilityLabel(c.name, isPilot, counts[c.code])}
+                      accessibilityHint={`查看${c.name}的鄉鎮市區`}
+                    />
+                  );
+                })}
               </View>
             </View>
           ))}

@@ -10,6 +10,8 @@
  * - 標記是疊在 SVG 上的 44pt 按鈕；距離 < 44pt 的合成群聚（顯示件數），點群聚 → 地圖放大到那一帶，
  *   放大到上限仍分不開（同一棟建物）才交給呼叫端列清單（onSelectCluster）
  * - 被標記蓋住的鄉鎮市區名稱不畫（標記優先；完整名稱在下方清單）
+ * - 名稱的點擊範圍：名稱常比自己的區寬（窄長的區、海線），點到字的邊緣會落到隔壁區；
+ *   每個畫出來的名稱上面疊一個同樣大小的透明框，點到字就進那個區（DESIGN §6.1，src/lib/mapHitAreas.ts）
  * - 放大後地圖下方有「看全縣市」（不放在地圖上，避免蓋住標記）；換縣市時回到全圖
  */
 import { useMemo, useState } from 'react';
@@ -18,12 +20,12 @@ import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { AppText } from '@/components/common/AppText';
 import { RotateCcw } from '@/components/common/icons';
-import { MAP_ATTRIBUTION_SHORT } from '@/constants/attribution';
 import { SESSION_TYPES, type DistrictTileType } from '@/constants/kinds';
 import { MIN_TOUCH, Radius, Spacing, shadowFor } from '@/constants/theme';
 import { getCounty, getCountyMap } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { mapLabelColors } from '@/lib/mapColors';
+import { labelBox } from '@/lib/mapHitAreas';
 import {
   TILE_SESSION_TYPES,
   clusterAccessibilityLabel,
@@ -37,10 +39,13 @@ import { pathBBox, placeLabels, type SvgBox } from '@/lib/svgPath';
 import type { SessionType } from '@/types/domain';
 import type { SvgPoint } from '@/types/map';
 
+import { MapAttribution } from './MapAttribution';
 import { ClusterMarker, MARKER_HIT, VENUE_DOT, VenueMarker } from './MapMarkers';
 
 /** 標籤目標字級（pt） */
 const LABEL_PT = 11;
+/** 名稱框高度＝字級 × 1.1（名稱避讓與名稱點擊範圍用同一個框） */
+const LABEL_BOX_HEIGHT = 1.1;
 /** 相對整張縣市圖的最大放大倍率（再大，簡化過的邊界會明顯失真） */
 export const MAX_COUNTY_ZOOM = 8;
 
@@ -152,7 +157,7 @@ export function CountyMap({
         x: d.labelPoint[0],
         y: d.labelPoint[1],
         width: d.name.length * fontSize,
-        height: fontSize * 1.1,
+        height: fontSize * LABEL_BOX_HEIGHT,
         priority: d.box.width * d.box.height,
       })),
       fontSize * 0.2,
@@ -244,6 +249,7 @@ export function CountyMap({
                   onPressIn={() => setPressedCode(d.code)}
                   onPressOut={() => setPressedCode(null)}
                   onPress={() => onSelectDistrict(d.code)}
+                  accessibilityLabel={d.name}
                 />
               );
             })}
@@ -276,6 +282,21 @@ export function CountyMap({
                   ];
                 })}
             </G>
+            {/* 名稱的點擊範圍（透明）：點到字就進那個區 */}
+            {districts
+              .filter((d) => labelled.has(d.code))
+              .map((d) => (
+                <Rect
+                  key={`label-hit-${d.code}`}
+                  {...labelBox(d.labelPoint, d.name.length, fontSize, LABEL_BOX_HEIGHT)}
+                  fill="#000000"
+                  fillOpacity={0.001}
+                  onPressIn={() => setPressedCode(d.code)}
+                  onPressOut={() => setPressedCode(null)}
+                  onPress={() => onSelectDistrict(d.code)}
+                  accessibilityLabel={d.name}
+                />
+              ))}
           </Svg>
         </View>
 
@@ -343,15 +364,12 @@ export function CountyMap({
           </Pressable>
         </View>
       ) : null}
-      <AppText variant="caption" color="textSecondary" style={styles.attribution}>
-        {MAP_ATTRIBUTION_SHORT}
-      </AppText>
+      <MapAttribution />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  attribution: { fontSize: 11, lineHeight: 16, marginTop: Spacing.xs, textAlign: 'right' },
   flex: { flex: 1 },
   zoomRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs },
   reset: {

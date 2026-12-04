@@ -34,10 +34,10 @@ test.describe(`非試點縣市（${NON_PILOT.name}）`, () => {
     });
   });
 
-  test('首頁縣市清單：非試點縣市不顯示件數', async ({ page, home }) => {
+  test('首頁縣市清單：非試點縣市不顯示件數，只顯示「建置中」', async ({ page, home }) => {
     await home.goto();
     const chip = page.getByRole('button', { name: `${NON_PILOT.name}，資料建置中`, exact: true });
     await expect(chip).toBeVisible();
-    await expect(chip).toHaveText(NON_PILOT.name);
+    await expect(chip).toHaveText(`${NON_PILOT.name}建置中`);
   });
 });

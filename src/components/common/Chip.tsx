@@ -1,5 +1,8 @@
 /**
  * 可點選的 pill（觸控高度 ≥ 44pt）。
+ * - selected：篩選類 chip 的「已選」（VoiceOver 會唸「已選取」）
+ * - emphasized：只是外觀醒目、不是選取（例：首頁的試點縣市 chip；用 selected 會讓 VoiceOver 唸「已選取」，像是篩選條件）
+ * - count／note：標籤後面的件數或狀態字（例：「建置中」），note 用次要文字色
  */
 import type { LucideIcon } from '@/components/common/icons';
 import { Pressable, StyleSheet } from 'react-native';
@@ -21,6 +24,10 @@ interface ChipProps {
   accessibilityLabel?: string;
   /** 顯示在標籤後的件數（呼叫端負責「< 10 不顯示」規則） */
   count?: number | null;
+  /** 和選取一樣醒目，但不是選取狀態 */
+  emphasized?: boolean;
+  /** 顯示在標籤後的狀態字（次要文字色），例：「建置中」 */
+  note?: string | null;
 }
 
 export function Chip({
@@ -32,10 +39,13 @@ export function Chip({
   accessibilityHint,
   accessibilityLabel,
   count,
+  emphasized = false,
+  note,
 }: ChipProps) {
   const { colors } = useAppTheme();
-  const bg = selected ? (selectedColor ?? colors.secondary) : colors.card;
-  const fg = selected ? (selectedColor ? '#FFFFFF' : colors.onSecondary) : colors.text;
+  const filled = selected || emphasized;
+  const bg = filled ? (selectedColor ?? colors.secondary) : colors.card;
+  const fg = filled ? (selectedColor ? '#FFFFFF' : colors.onSecondary) : colors.text;
   return (
     <Pressable
       accessibilityRole="button"
@@ -46,13 +56,18 @@ export function Chip({
       onFocus={revealOnFocus}
       style={({ pressed }) => [
         styles.chip,
-        { backgroundColor: bg, borderColor: selected ? bg : colors.border, opacity: pressed ? 0.75 : 1 },
+        { backgroundColor: bg, borderColor: filled ? bg : colors.border, opacity: pressed ? 0.75 : 1 },
       ]}>
       {Icon ? <Icon size={16} color={fg} /> : null}
       <AppText variant="captionStrong" color={fg} numberOfLines={1} maxFontSizeMultiplier={1.5} tabular>
         {label}
         {count != null ? ` ${count}` : ''}
       </AppText>
+      {note ? (
+        <AppText variant="caption" color={filled ? fg : 'textSecondary'} numberOfLines={1} maxFontSizeMultiplier={1.5}>
+          {note}
+        </AppText>
+      ) : null}
     </Pressable>
   );
 }

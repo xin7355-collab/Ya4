@@ -117,10 +117,126 @@ const bbox4 = (f) => {
 };
 const lngLat = (p) => [round(p[0]), round(p[1])];
 
-/** 依 path 長度取「視覺中心」：用投影後 bbox 中心，若不在多邊形內則退回 centroid。 */
+/**
+ * 標籤代表點＝投影後形狀裡「離邊界最遠的點」（pole of inaccessibility）。
+ * 以前用重心（path.centroid）：有洞或凹進去的行政區，重心會落在洞裡或別人身上——
+ * 嘉義縣的重心緊貼嘉義市（「嘉義縣」三個字整個蓋住嘉義市）、新北市的重心在臺北市裡、
+ * 臺中市大甲區的重心在大安區；名稱畫在別人身上，點名稱也會進錯的縣市／區。
+ * App 的名稱、縣市標記、小縣市放大點擊區都以這個點為中心（src/lib/mapHitAreas.ts）。
+ */
 function labelPoint(path, feature) {
-  const c = path.centroid(feature);
-  return [round(c[0], 1), round(c[1], 1)];
+  const p = poleOfInaccessibility(pathRings(path(feature)), LABEL_PRECISION);
+  return [round(p[0], 1), round(p[1], 1)];
+}
+
+/** 標籤代表點的精度（SVG 單位；全台圖與縣市圖長邊都約 1000 單位） */
+const LABEL_PRECISION = 0.5;
+
+/** 把 d3 產生的 path（只有絕對座標 M/L/Z）拆成環 */
+function pathRings(d) {
+  const rings = [];
+  for (const part of d.split('M').slice(1)) {
+    const ring = part
+      .replace(/Z/g, '')
+      .split('L')
+      .map((pt) => pt.split(',').map(Number))
+      .filter((pt) => pt.length === 2 && pt.every(Number.isFinite));
+    if (ring.length >= 3) rings.push(ring);
+  }
+  return rings;
+}
+
+/** 點到形狀邊界的距離：在形狀裡為正、外面為負（even-odd；外環、洞、離島一起算） */
+function signedDistance(x, y, rings) {
+  let inside = false;
+  let minSq = Infinity;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
+      const [ax, ay] = ring[i];
+      const [bx, by] = ring[j];
+      if (ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax) inside = !inside;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const len = dx * dx + dy * dy;
+      const t = len > 0 ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0;
+      const ex = ax + t * dx - x;
+      const ey = ay + t * dy - y;
+      minSq = Math.min(minSq, ex * ex + ey * ey);
+    }
+  }
+  return (inside ? 1 : -1) * Math.sqrt(minSq);
+}
+
+/**
+ * 格網＋優先佇列逐步細分（Agafonkin 2016「polylabel」的演算法，這裡自行實作，不加相依套件）：
+ * 每個方格的上限＝中心距離＋半對角線，上限不可能贏過目前最佳解的方格就不再細分。
+ */
+function poleOfInaccessibility(rings, precision) {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const ring of rings) {
+    for (const [x, y] of ring) {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    }
+  }
+  if (!Number.isFinite(minX)) throw new Error('labelPoint：path 沒有任何環');
+  const size = Math.min(maxX - minX, maxY - minY);
+  if (size <= 0) return [minX, minY];
+  const cell = (x, y, h) => {
+    const d = signedDistance(x, y, rings);
+    return { x, y, h, d, max: d + h * Math.SQRT2 };
+  };
+  // 二元堆積（max-heap，依 max 排序）
+  const heap = [];
+  const push = (c) => {
+    heap.push(c);
+    let i = heap.length - 1;
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (heap[parent].max >= heap[i].max) break;
+      [heap[parent], heap[i]] = [heap[i], heap[parent]];
+      i = parent;
+    }
+  };
+  const pop = () => {
+    const top = heap[0];
+    const last = heap.pop();
+    if (heap.length > 0) {
+      heap[0] = last;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < heap.length && heap[l].max > heap[m].max) m = l;
+        if (r < heap.length && heap[r].max > heap[m].max) m = r;
+        if (m === i) break;
+        [heap[m], heap[i]] = [heap[i], heap[m]];
+        i = m;
+      }
+    }
+    return top;
+  };
+  const h0 = size / 2;
+  for (let x = minX; x < maxX; x += size) for (let y = minY; y < maxY; y += size) push(cell(x + h0, y + h0, h0));
+  let best = cell((minX + maxX) / 2, (minY + maxY) / 2, 0);
+  while (heap.length > 0) {
+    const c = pop();
+    if (c.d > best.d) best = c;
+    if (c.max - best.d <= precision) continue;
+    const h = c.h / 2;
+    push(cell(c.x - h, c.y - h, h));
+    push(cell(c.x + h, c.y - h, h));
+    push(cell(c.x - h, c.y + h, h));
+    push(cell(c.x + h, c.y + h, h));
+  }
+  if (best.d <= 0) throw new Error('labelPoint：找不到形狀內部的點');
+  return [best.x, best.y];
 }
 
 function projectGroup(features, extent) {

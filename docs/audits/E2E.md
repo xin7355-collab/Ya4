@@ -72,7 +72,7 @@ npx playwright show-report   # 打開 HTML 報告（playwright-report/）
 - **不寫固定等待**：`e2e/` 裡沒有 `waitForTimeout`／`sleep`，一律等待具體條件：`expect(...).toBeVisible()`、`toHaveCount`、`toHaveAccessibleName`、`expect.poll`。找攤位的狀態文字會先顯示舊筆數再更新，所以用 `expect.poll` 等到筆數真的改變，再等「更新中…」消失。
 - **只有 CI 重試**：`retries: CI ? 2 : 0`，所以本機一跑就看得出不穩定的測試。
 - **失敗才留產物**：截圖 `only-on-failure`、影片 `retain-on-failure`；trace 本機用 `retain-on-failure`，CI 用 `on-first-retry`。CI 只在失敗時上傳 `playwright-report/`，保留 14 天。
-- **靜態伺服器** `e2e/serve.mjs`：只用 Node 內建模組，只聽 127.0.0.1。路徑沒有副檔名時回 `index.html`（SPA 後備，深層連結重新整理仍可用）。缺少的 `.js` 回 404，不會回成 HTML。`../` 和編碼過的 `..%2f` 都無法跳出根目錄（已用 `curl --path-as-is` 驗證）。
+- **靜態伺服器** `e2e/serve.mjs`：只用 Node 內建模組，只聽 127.0.0.1。路徑沒有副檔名時回 `index.html`（SPA 後備，深層連結重新整理仍可用）。缺少的 `.js` 回 404，不會回成 HTML。`../` 和編碼過的 `..%2f` 都無法跳出根目錄（已用 `curl --path-as-is` 驗證）。2026-12-04 起檔名含內容雜湊的檔案（`back-icon.<32 碼>.png`、`[code]-<32 碼>.js`）回長快取，其他（`index.html`）維持 no-store：離線 e2e 才測得到 App 的行為（手機 App 的圖檔打包在 App 裡），不會因為斷網後重抓返回鍵圖示而出現 console 錯誤；每個測試是新的瀏覽器 context，快取不會跨測試。
 - **CI job `e2e`**：`npm ci --ignore-scripts`（與 app job 相同）→ `npx playwright install --with-deps chromium` → `npm run e2e:build` → `npx playwright test` → 失敗才上傳報告。不需要任何 secret，也不連後端。已用 js-yaml 與 PyYAML 解析 `ci.yml`，jobs 依序是 app、e2e、database。
 
 ## 與其他檢查的相容性
