@@ -831,6 +831,15 @@ begin
   assert (v ->> 'needs_review')::boolean, '海邊的點要標「位置要確認」：' || v::text;
   v := vltest.a46_step('位置沒錯', format($q$select public.admin_accept_venue_location(%L, %s)$q$,
     v3, (select version from public.venues where id = v3)));
+  -- 改行政區：人工指定附近的另一區（清掉位置要確認）、改回依位置自動判定（又歸到最近的區、標位置要確認）
+  v := vltest.a46_step('改行政區（人工指定）', format($q$select public.admin_set_venue_district(%L, %s, %L)$q$,
+    v3, (select version from public.venues where id = v3),
+    (select c ->> 'code' from jsonb_array_elements(public.admin_venue_district_options(v3) -> 'candidates') c
+      where c ->> 'code' <> (select district_code from public.venues where id = v3) limit 1)));
+  assert v ->> 'district_source' = 'manual', '改行政區要真的寫入人工指定：' || v::text;
+  v := vltest.a46_step('改行政區（改回自動判定）', format($q$select public.admin_set_venue_district(%L, %s, null)$q$,
+    v3, (select version from public.venues where id = v3)));
+  assert v ->> 'district_source' = 'nearest' and (v ->> 'needs_review')::boolean, '改回自動判定：又歸到最近的區：' || v::text;
 
   -- 刪除（建錯了）：軟刪除
   v := vltest.a46_step('刪除草稿', format($q$select public.admin_delete_venue(%L, %s, '重複建立')$q$,
