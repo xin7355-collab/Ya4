@@ -11,11 +11,15 @@
  * - 攤位費上限：用每營業日估算的最低值（各目前有效方案取最小）；設定上限時，無法估算者排除
  *   （估算規則在 src/lib/fee.ts：任一租金無法換算每營業日——按檔、一次性、按度、按燈、按營業額——該方案就是 null，
  *    不會只用清潔費算出很低的數字而被「≤ NT$100」篩進來；與 DB 共用案例 fixtures/fee_cases.json）
- * - 可擺類別：場地的分類代碼或其父分類代碼命中任一所選代碼
+ * - 可擺類別：場地的分類代碼命中所選代碼、場地分類的上層命中（選大類含其子類），或場地標的正是所選子類的上層
+ *   （選「炸物」也列出只標「小吃美食」的場地）；上層查 src/constants/goodsCategories.ts（＝seed 的 goods_categories）
  * - 只看招商中：實際狀態（src/lib/recruitment.ts，open 但已過截止時刻／報名期間 → closed）為 open 或 always_open
- * - 有座標時依距離（haversine）排序、可設半徑；否則依名稱（字碼順序）；最後以 id 穩定排序
+ * - 有座標時依距離（haversine）排序、可設半徑（上限 300 公里）；否則依名稱（字碼順序）；最後以 id 穩定排序
+ *   （DB 用 PostGIS 橢球距離，與 haversine 最多差約 0.4%：只有剛好落在半徑邊界、或兩個場地距離幾乎相同時，
+ *    兩邊的結果才可能不同；共用案例 fixtures/find_cases.json 刻意避開這兩種情況）
  * - limit 預設 20、上限 50
  */
+import { GOODS_BY_CODE } from '@/constants/goodsCategories';
 import { planHasCommission, summarizeFeePlan } from '@/lib/fee';
 import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
@@ -40,6 +44,8 @@ import type {
 
 export const FIND_PAGE_SIZE = 20;
 export const FIND_MAX_LIMIT = 50;
+/** 半徑上限（公里）：與 SQL find_venues 相同，查詢時超過的一律當 300 公里（送出的參數照原樣，由伺服器限制） */
+export const FIND_MAX_RADIUS_KM = 300;
 
 /** DB enum session_type 的宣告順序（array_agg(distinct … order by session_type) 的結果順序） */
 export const SESSION_TYPE_ENUM_ORDER: readonly SessionType[] = [
@@ -179,6 +185,11 @@ export function findVenues(
   const f = normalizeFindFilters(filters);
   const { limit, offset } = normalizePage(page);
   const today = taipeiToday(now);
+  const radiusM = f.radiusKm != null ? Math.min(f.radiusKm, FIND_MAX_RADIUS_KM) * 1000 : null;
+  // 所選子類的上層（選「炸物」→ 小吃美食）：只標上層的場地也算符合（SQL 查 goods_categories 的同一條件）
+  const wantedParents = new Set(
+    (f.goods ?? []).map((code) => GOODS_BY_CODE.get(code)?.parentCode).filter((p): p is string => p != null),
+  );
   const rows: FoundVenue[] = [];
 
   for (const v of source) {
@@ -205,7 +216,10 @@ export function findVenues(
     if (f.goods) {
       const wanted = f.goods;
       const ok = v.goods.some(
-        (g) => wanted.includes(g.code) || (g.parentCode != null && wanted.includes(g.parentCode)),
+        (g) =>
+          wanted.includes(g.code) ||
+          (g.parentCode != null && wanted.includes(g.parentCode)) ||
+          wantedParents.has(g.code),
       );
       if (!ok) continue;
     }
@@ -216,7 +230,7 @@ export function findVenues(
     let distanceM: number | null = null;
     if (f.near) {
       distanceM = Math.round(haversineMeters(f.near.lng, f.near.lat, v.lng, v.lat));
-      if (f.radiusKm != null && distanceM > f.radiusKm * 1000) continue;
+      if (radiusM != null && distanceM > radiusM) continue;
     }
 
     const sessionTypes = SESSION_TYPE_ENUM_ORDER.filter((t) => active.some((s) => s.sessionType === t));

@@ -315,11 +315,11 @@ docs/             規格與決策
 | `src/features/` | 依功能分的 TanStack Query hooks 與功能元件 | 繞過 repository 直連 Supabase | `find/`（篩選、定位）、`map/`、`search/`、`venues/hooks.ts`、`account/useUserRole.ts`、`admin/`（管理模式 hooks；`screens/` 是管理畫面：`XScreen.native.tsx`＝手機、`XScreen.tsx`＝網頁導回首頁）、`favorites/`（空） |
 | `src/services/` | `supabase/client.ts`；`repositories/`（`VenueRepository` 介面＋Mock＋Supabase 兩實作＋mapper）；`query/queryClient.ts`；`storage/kv.ts`（SQLite）／`kv.web.ts`（localStorage）／`kvCore.ts`；`location/` | 放 secret；`select('*')` | 全部已存在 |
 | `src/lib/` | 純函式：`normalizeZh`、`freshness`、`fee`（含卡片攤費 `cardFeeDisplay`）、`schedule`、`datetime`、`recruitment`（招商實際狀態）、`findVenues`、`requestQueue`、`retry`、`apiError`（錯誤分類與白話訊息）、`searchQuery`（搜尋字截斷）、`geo` 等 | import React Native 或 Expo（要能在 Node 直接測） | `__tests__/` 已有 13 個測試檔 |
-| `src/constants/` | `theme.ts`、`kinds.ts`（場次／場地類型註冊表）、`regions.ts`、`attribution.ts`（固定文字） | 在畫面裡寫死文案或色碼 | 全部已存在 |
+| `src/constants/` | `theme.ts`、`kinds.ts`（場次／場地類型註冊表）、`regions.ts`、`attribution.ts`（固定文字）、`goodsCategories.ts`（商品分類，與 seed 02 一字不差，Jest 直接讀 seed 比對） | 在畫面裡寫死文案或色碼 | 全部已存在 |
 | `src/types/` | `domain.ts`、`map.ts` | — | 已存在；Supabase 產生型別尚未建立（[§6.5](#65-型別產生)） |
 | `src/store/` | Zustand：`favorites.ts`、`find.ts`、`ui.ts` | 存伺服器資料（那是 TanStack Query 的事） | 已存在 |
 | `src/hooks/` | `useAppTheme.ts`、`useDebouncedValue.ts` | — | 已存在 |
-| `src/data/demo/` | 示意場地、商品分類 | 沒標「示意」就顯示 | 上線前移除 |
+| `src/data/demo/` | 示意場地（商品分類不在這裡：正式畫面的篩選要用，放 `src/constants/goodsCategories.ts`） | 沒標「示意」就顯示 | 上線前移除 |
 | `assets/maps/` | `taiwan.json`、`counties/*.json`（22 檔）、`index.ts` | **手改** | 由 `npm run map:build` 產生 |
 | `supabase/` | `migrations/`（只增不改）、`seed/` 01／02／03、`tests/` | 改已合併的 migration；03 載入正式環境 | 見 [supabase/README.md](../supabase/README.md) |
 | `scripts/` | `map/build-map-assets.mjs`、`db/test-local.sh` | — | 已存在 |

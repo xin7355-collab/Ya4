@@ -82,6 +82,7 @@
     "db:gen-normalize": "node scripts/db/gen-normalize-cases.mjs",
     "db:gen-fee": "node scripts/db/gen-fee-cases.mjs",
     "db:gen-phone": "node scripts/db/gen-phone-cases.mjs",
+    "db:gen-find": "node scripts/db/gen-find-cases.mjs",
     "web:export": "expo export --platform web",
     "check": "npm run typecheck && npm run test -- --ci",
     "quality:floors": "node scripts/quality/floor-guard.mjs --tsc",

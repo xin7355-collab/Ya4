@@ -12,7 +12,7 @@
  * - inBBox 的 limit 夾在 1–300；search 的 q 去空白並截到 100 字
  * - 離線（isOnline 回 false）：等完延遲後回「連不上伺服器」（status 0），和 Supabase 版離線時一樣（ADR-0016 §4）
  */
-import { GOODS_BY_CODE } from '@/data/demo/goods';
+import { GOODS_BY_CODE } from '@/constants/goodsCategories';
 import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
 import { taipeiToday } from '@/lib/datetime';

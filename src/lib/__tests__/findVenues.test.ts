@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   FIND_MAX_LIMIT,
+  FIND_MAX_RADIUS_KM,
   findVenues,
   normalizeFindFilters,
   normalizePage,
@@ -237,6 +238,15 @@ describe('距離（haversine）', () => {
     expect(findVenues([far, mid, near], { radiusKm: 1 }, {}, NOW)).toHaveLength(3);
   });
 
+  it('半徑上限 300 公里（與 SQL 相同）：查詢時超過的一律當 300 公里，送出的參數照原樣', () => {
+    expect(FIND_MAX_RADIUS_KM).toBe(300);
+    expect(normalizeFindFilters({ near: origin, radiusKm: 1000 }).radiusKm).toBe(1000);
+    // 往北約 333 公里（緯度 +3°）：半徑 1000 也找不到；不設半徑就找得到
+    const veryFar = venue({ name: '很遠', lng: 120.6982, lat: 27.1381 });
+    expect(names(findVenues([near, veryFar], { near: origin, radiusKm: 1000 }, {}, NOW))).toEqual(['近']);
+    expect(names(findVenues([near, veryFar], { near: origin }, {}, NOW))).toEqual(['近', '很遠']);
+  });
+
   it('距離相同時依名稱排序', () => {
     const a = venue({ name: '乙', lng: 120.7, lat: 24.2 });
     const b = venue({ name: '甲', lng: 120.7, lat: 24.2 });
@@ -347,23 +357,33 @@ describe('攤位費上限（每營業日估算的最低值）', () => {
   });
 });
 
-describe('可擺類別', () => {
-  const food = venue({ name: '炸物攤', goods: [{ code: 'fried', parentCode: 'food' }] });
-  const crafts = venue({ name: '文創', goods: [{ code: 'creative', parentCode: 'crafts' }] });
+describe('可擺類別（代碼＝seed 的 goods_categories）', () => {
+  const food = venue({ name: '炸物攤', goods: [{ code: 'food_fried', parentCode: 'food' }] });
+  const crafts = venue({ name: '文創', goods: [{ code: 'crafts_creative', parentCode: 'crafts' }] });
+  const foodOnly = venue({ name: '只標小吃美食', goods: [{ code: 'food', parentCode: null }] });
   const none = venue({ name: '未提供類別', goods: [] });
+  const all = [food, crafts, foodOnly, none];
 
-  it('選第一層（food）涵蓋其子類別', () => {
-    expect(names(findVenues([food, crafts, none], { goods: ['food'] }, {}, NOW))).toEqual(['炸物攤']);
+  it('選第一層（food）涵蓋其子類別與只標第一層的場地', () => {
+    expect(names(findVenues(all, { goods: ['food'] }, {}, NOW)).sort()).toEqual(['只標小吃美食', '炸物攤'].sort());
   });
 
   it('直接選子類別也可以；多選為「任一符合」', () => {
-    expect(names(findVenues([food, crafts, none], { goods: ['creative', 'fried'] }, {}, NOW)).sort()).toEqual(
-      ['炸物攤', '文創'].sort(),
+    expect(names(findVenues(all, { goods: ['crafts_creative', 'food_fried'] }, {}, NOW)).sort()).toEqual(
+      ['只標小吃美食', '炸物攤', '文創'].sort(),
     );
   });
 
-  it('沒有命中就排除', () => {
-    expect(findVenues([food, crafts, none], { goods: ['apparel'] }, {}, NOW)).toEqual([]);
+  it('選子類別時，只標它上層的場地也符合（SQL：場地分類＝所選子類的上層）；標其他子類的不符合', () => {
+    const grill = venue({ name: '燒烤攤', goods: [{ code: 'food_grill', parentCode: 'food' }] });
+    expect(names(findVenues([...all, grill], { goods: ['food_fried'] }, {}, NOW)).sort()).toEqual(
+      ['只標小吃美食', '炸物攤'].sort(),
+    );
+  });
+
+  it('沒有命中就排除；不認得的代碼不會連帶命中任何上層', () => {
+    expect(findVenues(all, { goods: ['apparel'] }, {}, NOW)).toEqual([]);
+    expect(findVenues(all, { goods: ['no_such_code'] }, {}, NOW)).toEqual([]);
   });
 });
 

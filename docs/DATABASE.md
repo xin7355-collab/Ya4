@@ -445,7 +445,7 @@ public.find_venues(
 |---|---|
 | 範圍 | 只回 `published`、未刪除；`legal_basis = 'unknown'` 預設排除（`p_include_unknown_legal = true` 才含） |
 | `p_lng`／`p_lat` | 兩個要一起給；WGS84 範圍內（不限臺灣）；給了就依距離排序，`distance_m` 為公尺 |
-| `p_radius_km` | 需要座標、須 > 0、上限 300 km；不給半徑＝不限距離但仍依距離排序 |
+| `p_radius_km` | 需要座標、須 > 0；超過 300 km 一律當 300 km（不報錯，Mock 的 `findVenues` 同樣限制）；不給半徑＝不限距離但仍依距離排序 |
 | `p_weekday` | 有「目前或未來有效」時段在該日營業：weekly 的 `byday` 含該日；daily 且 `except_byday` 不含該日。**農曆、不定期不算** |
 | `p_session_types` | 時段類型；**與星期必須落在同一個時段**（例「週日的夜市」）。空陣列＝不篩 |
 | `p_max_daily_fee` | 比對場地現行方案每營業日估算的 **min** ≤ 上限；無法估算者排除（§6.3；含租金按檔等無法換算的場地） |
@@ -454,7 +454,7 @@ public.find_venues(
 | `p_county_code`／`p_district_code` | 行政區篩選（P1 沒定位時 App 固定送 `66000`）；必須是 5／8 碼數字，否則 `22023` |
 | 陣列參數上限 | `p_session_types`、`p_goods` 各 ≤ 50 個值、每個 ≤ 64 字（`assert_text_array_param`），否則 `22023` |
 | `p_limit`／`p_offset` | limit 夾在 1–50；offset 夾在 0–10000 |
-| 排序 | 有座標：距離 → 名稱 → id；沒座標：名稱 → id |
+| 排序 | 有座標：距離 → 名稱 → id；沒座標：名稱 → id。名稱固定用 Unicode 字碼順序（`collate "C"`，[20261204000006](../supabase/migrations/20261204000006_find_venues_name_order.sql)）：資料庫預設排序規則因主機而異（en_US 會忽略空白、大小寫不分），與 App 的 Mock 排序對不起來 |
 | 回傳 | `weekdays`＝weekly∪daily 推得的營業星期（農曆／不定期不列）；`daily_fee_*`＝現行方案估算的 min 的最小值／max 的最大值（無法估算的方案略過，全部無法估算＝null；§6.3）；`has_commission`＝任一現行方案有**以百分比計價**的 `commission`（`pct_min` 有值；金額計價的 commission 不算，[ADR-0010](./adr/0010-fee-estimate-rule.md)）；`recruitment_status`＝實際狀態（優先序同 §5.6）；`freshness` 用 `venue_core` |
 | 錯誤 `22023` | lng／lat 只給一個、座標超出 WGS84、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0、代碼格式錯、陣列超過上限 |
 | 費用篩選的成本（已知、P1 接受） | 有 `p_max_daily_fee` 時對每個候選場地逐一以 plpgsql 估算（O(候選數)）。本機實測 3,000 個 published 場地（anon）：不篩費用約 40–55 ms、篩費用約 0.65–0.80 s（約 15–20 倍）、加 5 km 半徑仍約 0.55 s。臺中試點數十筆可忽略；**全國擴充前**改成預先計算（venues 加 `daily_fee_min／max`、`has_commission`，由攤位費與時段 trigger 維護，或每日 refresh 的 materialized view）；在那之前 limit／offset／半徑上限不可放寬 |

@@ -279,7 +279,7 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
     expect(row.dailyFeeMax).toBe(est?.max);
   });
 
-  it('只看招商中＋可擺類別（飲品第一層涵蓋茶飲）', async () => {
+  it('只看招商中＋可擺類別（飲料第一層涵蓋茶飲）', async () => {
     const rows = await repo.findVenues({ recruitingOnly: true, goods: ['drink'] });
     expect(nameSet(rows)).toEqual(['北屯週間夜市']);
   });

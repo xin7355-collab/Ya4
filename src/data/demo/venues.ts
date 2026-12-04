@@ -286,7 +286,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verificationLevel: 'official_confirmed',
       }),
     ],
-    goods: ['produce', 'staple', 'snack', 'daily_goods'],
+    goods: ['agri_produce', 'food_staple', 'food_snack', 'daily_goods'],
   },
   {
     id: V.eastFarmers,
@@ -325,7 +325,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         goodsRestrictions: '限自產農產品與手作商品',
       }),
     ],
-    goods: ['produce', 'flowers', 'handmade'],
+    goods: ['agri_produce', 'agri_flowers', 'crafts_handmade'],
   },
   {
     id: V.northNight,
@@ -373,7 +373,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-10-01T10:00:00+08:00',
       }),
     ],
-    goods: ['fried', 'grill', 'snack', 'tea', 'games'],
+    goods: ['food_fried', 'food_grill', 'food_snack', 'drink_tea', 'games'],
   },
   {
     id: V.xitunFair,
@@ -435,7 +435,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-11-25T10:00:00+08:00',
       }),
     ],
-    goods: ['creative', 'handmade', 'accessories'],
+    goods: ['crafts_creative', 'crafts_handmade', 'apparel_accessories'],
   },
   {
     id: V.nantunEvening,
@@ -469,7 +469,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
       }),
     ],
     recruitments: [],
-    goods: ['produce', 'snack'],
+    goods: ['agri_produce', 'food_snack'],
   },
   {
     id: V.fengyuanDistrict,
@@ -510,7 +510,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2024-05-01T10:00:00+08:00',
       }),
     ],
-    goods: ['snack', 'dessert', 'tea'],
+    goods: ['food_snack', 'food_dessert', 'drink_tea'],
   },
   {
     id: V.dajiaTemple,
@@ -545,7 +545,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-08-15T10:00:00+08:00',
       }),
     ],
-    goods: ['snack', 'games', 'other'],
+    goods: ['food_snack', 'games', 'other'],
   },
   {
     id: V.taipingMorning,
@@ -572,7 +572,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
       }),
     ],
     recruitments: [],
-    goods: ['produce', 'staple'],
+    goods: ['agri_produce', 'food_staple'],
   },
   {
     id: V.daliNight,
@@ -616,7 +616,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-11-18T10:00:00+08:00',
       }),
     ],
-    goods: ['fried', 'grill', 'games', 'clothing'],
+    goods: ['food_fried', 'food_grill', 'games', 'apparel_clothing'],
   },
   {
     id: V.shaluEvening,
@@ -646,7 +646,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
       ),
     ],
     recruitments: [],
-    goods: ['produce', 'snack', 'staple'],
+    goods: ['agri_produce', 'food_snack', 'food_staple'],
   },
   {
     id: V.centralCraft,
@@ -698,7 +698,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-11-28T10:00:00+08:00',
       }),
     ],
-    goods: ['creative', 'handmade', 'accessories'],
+    goods: ['crafts_creative', 'crafts_handmade', 'apparel_accessories'],
   },
   {
     id: V.wufengMarket,
@@ -725,7 +725,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
       }),
     ],
     recruitments: [],
-    goods: ['produce', 'staple', 'daily_goods'],
+    goods: ['agri_produce', 'food_staple', 'daily_goods'],
   },
   {
     id: V.beitunNight,
@@ -768,7 +768,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-11-05T10:00:00+08:00',
       }),
     ],
-    goods: ['fried', 'snack', 'drink', 'games'],
+    goods: ['food_fried', 'food_snack', 'drink', 'games'],
   },
   // ---- 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：地圖、搜尋、找攤位、各區數量都不列，
   //      只有從收藏或連結用 id 打得開。招商附報名網址：暫停營業保留「前往報名頁面」但加提醒，
@@ -807,7 +807,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-10-01T10:00:00+08:00',
       }),
     ],
-    goods: ['snack', 'drink', 'handmade'],
+    goods: ['food_snack', 'drink', 'crafts_handmade'],
   },
   {
     id: V.qingshuiClosed,
@@ -848,6 +848,6 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         verifiedAt: '2026-09-01T10:00:00+08:00',
       }),
     ],
-    goods: ['fried', 'snack', 'drink'],
+    goods: ['food_fried', 'food_snack', 'drink'],
   },
 ];

@@ -1,0 +1,300 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
+import { GOODS_BY_CODE } from '@/constants/goodsCategories';
+import { findVenues, type FindVenueSource } from '@/lib/findVenues';
+import { mapFeeComponent, mapRecurrence, toFindVenuesRpcParams } from '@/services/repositories/supabaseMappers';
+import type {
+  FindVenuesFilters,
+  FindVenuesPage,
+  IsoWeekday,
+  LegalBasis,
+  RecruitmentStatus,
+  SessionType,
+  VenueStatus,
+} from '@/types/domain';
+
+/**
+ * 找攤位查詢：前端與 DB 共用的案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」）。
+ * 同一份 JSON 也嵌在 supabase/tests/69_find_shared.sql，由 `npm run db:test` 對 find_venues 跑一次。
+ * 改 JSON 後執行 `npm run db:gen-find`。
+ *
+ * 這裡檢查：
+ * 1. 案例的參數就是 App 會送出的參數：把案例參數還原成畫面的篩選條件，toFindVenuesRpcParams 要得到同一組（含預設值）
+ *    → SQL 那邊測到的，就是正式版會收到的請求
+ * 2. 示意資料模式（findVenues）依序回傳的場地＝expected；距離與 approx_m 相差 ≤ 1%（DB 橢球距離、這裡 haversine）
+ * 3. 每個已發佈場地的彙整欄位（時段類型、營業星期、招商狀態、每營業日攤位費）＝expected
+ * 4. 案例本身還留著這次要防的情況（排序規則會對調的名稱、同名同點、子類找上層、半徑上限…），以免日後改案例時刪掉
+ */
+// 讀測試資料檔：與 feeShared.test.ts 相同，不載入 @types/node，只宣告用到的最小介面
+declare const __dirname: string;
+const { readFileSync } = jest.requireActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs');
+const join = (...parts: string[]) => parts.join('/');
+const FIXTURE_PATH = join(__dirname, 'fixtures', 'find_cases.json');
+const SQL_TEST_PATH = join(__dirname, '..', '..', '..', 'supabase', 'tests', '69_find_shared.sql');
+const fixtureText = readFileSync(FIXTURE_PATH, 'utf8').replace(/\r\n/g, '\n').trim();
+
+interface FixtureVenue {
+  key: string;
+  id: string;
+  name: string;
+  district_code: string;
+  lng: number;
+  lat: number;
+  approx_m: number;
+  legal_basis: LegalBasis;
+  status: VenueStatus;
+  sessions: { session_type: SessionType; recurrence: unknown; valid_from?: string; valid_until?: string }[];
+  plans: { valid_from?: string; valid_until?: string; components: Record<string, unknown>[] }[];
+  goods: string[];
+  recruitments: { status: RecruitmentStatus; apply_from?: string; apply_until?: string; deadline_at?: string }[];
+  expected?: {
+    session_types: SessionType[];
+    weekdays: IsoWeekday[];
+    recruitment_status: RecruitmentStatus | null;
+    daily_fee_min: number | null;
+    daily_fee_max: number | null;
+  };
+}
+interface FixtureParams {
+  p_lng?: number;
+  p_lat?: number;
+  p_radius_km?: number;
+  p_weekday?: IsoWeekday;
+  p_session_types?: SessionType[];
+  p_max_daily_fee?: number;
+  p_goods?: string[];
+  p_recruiting_only?: boolean;
+  p_county_code?: string;
+  p_district_code?: string;
+  p_include_unknown_legal?: boolean;
+  p_limit?: number;
+  p_offset?: number;
+}
+interface FixtureQuery {
+  name: string;
+  params: FixtureParams;
+  expected: string[];
+}
+const shared = JSON.parse(fixtureText) as {
+  origin: { lng: number; lat: number };
+  venues: FixtureVenue[];
+  queries: FixtureQuery[];
+};
+
+/** App 沒設定時送出的值（toFindVenuesRpcParams）；SQL 測試沒寫的參數也用這組（第 1 段的 coalesce） */
+const DEFAULT_PARAMS = {
+  p_lng: null,
+  p_lat: null,
+  p_radius_km: null,
+  p_weekday: null,
+  p_session_types: null,
+  p_max_daily_fee: null,
+  p_goods: null,
+  p_recruiting_only: false,
+  p_county_code: null,
+  p_district_code: null,
+  p_include_unknown_legal: false,
+  p_limit: 20,
+  p_offset: 0,
+};
+
+// 案例的日期都在 2020-01-01 以前或 2099-01-01 以後（gen-find-cases.mjs 會擋），用真正的現在與 SQL 一致
+const NOW = new Date();
+
+function toSource(v: FixtureVenue): FindVenueSource {
+  return {
+    id: v.id,
+    shortId: null,
+    name: v.name,
+    venueKind: 'other',
+    legalBasis: v.legal_basis,
+    status: v.status,
+    isDemo: false,
+    districtCode: v.district_code,
+    districtName: v.district_code,
+    // 內政部代碼：鄉鎮市區 8 碼的前 5 碼就是縣市（DB 由 districts.county_code 取得）
+    countyCode: v.district_code.slice(0, 5),
+    countyName: v.district_code.slice(0, 5),
+    lng: v.lng,
+    lat: v.lat,
+    sessions: v.sessions.map((s) => ({
+      sessionType: s.session_type,
+      recurrence: mapRecurrence(s.recurrence),
+      validFrom: s.valid_from ?? null,
+      validUntil: s.valid_until ?? null,
+    })),
+    feePlans: v.plans.map((p, j) => ({
+      components: p.components.map((x, k) => mapFeeComponent({ id: `${v.key}-${j}-${k}`, ...x })),
+      validFrom: p.valid_from ?? null,
+      validUntil: p.valid_until ?? null,
+    })),
+    // 與正式模式相同：場地的分類帶著上層代碼（DB 由 goods_categories 取得）
+    goods: v.goods.map((code) => {
+      const g = GOODS_BY_CODE.get(code);
+      if (!g) throw new Error(`案例「${v.key}」的分類代碼 ${code} 不在 goods_categories`);
+      return { code, parentCode: g.parentCode };
+    }),
+    recruitments: v.recruitments.map((r) => ({
+      status: r.status,
+      deadlineAt: r.deadline_at ?? null,
+      applyUntil: r.apply_until ?? null,
+    })),
+    verificationLevel: 'staff_verified',
+    verifiedAt: null,
+    freshness: 'fresh',
+  };
+}
+
+/** 案例參數（DB 名稱）→ 畫面的篩選條件與分頁 */
+function toFilters(p: FixtureParams): { filters: FindVenuesFilters; page: FindVenuesPage } {
+  return {
+    filters: {
+      near: p.p_lng !== undefined && p.p_lat !== undefined ? { lng: p.p_lng, lat: p.p_lat } : null,
+      radiusKm: p.p_radius_km ?? null,
+      weekday: p.p_weekday ?? null,
+      sessionTypes: p.p_session_types ?? null,
+      maxDailyFee: p.p_max_daily_fee ?? null,
+      goods: p.p_goods ?? null,
+      recruitingOnly: p.p_recruiting_only ?? false,
+      countyCode: p.p_county_code ?? null,
+      districtCode: p.p_district_code ?? null,
+      includeUnknownLegal: p.p_include_unknown_legal ?? false,
+    },
+    page: { limit: p.p_limit, offset: p.p_offset },
+  };
+}
+
+const sources = shared.venues.map(toSource);
+const keyById = new Map(shared.venues.map((v) => [v.id, v.key]));
+const venueByKey = new Map(shared.venues.map((v) => [v.key, v]));
+const queries = shared.queries.map((q) => [q.name, q] as const);
+
+describe('與 DB 共用的找攤位案例（find_cases.json）：每個查詢', () => {
+  it.each(queries)('%s', (_name, q) => {
+    const { filters, page } = toFilters(q.params);
+    // 1. App 送出的參數＝案例的參數（沒寫的是預設值）
+    expect(toFindVenuesRpcParams(filters, page)).toEqual({ ...DEFAULT_PARAMS, ...q.params });
+
+    // 2. 示意資料模式回傳的場地與順序
+    const rows = findVenues(sources, filters, page, NOW);
+    expect(rows.map((r) => keyById.get(r.id))).toEqual(q.expected);
+    for (const r of rows) {
+      const v = venueByKey.get(keyById.get(r.id) ?? '') as FixtureVenue;
+      if (q.params.p_lng === undefined) {
+        expect({ key: v.key, distanceM: r.distanceM }).toEqual({ key: v.key, distanceM: null });
+      } else {
+        const off = Math.abs((r.distanceM ?? Number.NaN) - v.approx_m);
+        expect({ key: v.key, withinOnePercent: off <= Math.max(v.approx_m * 0.01, 1) }).toEqual({
+          key: v.key,
+          withinOnePercent: true,
+        });
+      }
+    }
+  });
+});
+
+describe('與 DB 共用的找攤位案例（find_cases.json）：每個已發佈場地的彙整欄位', () => {
+  const all = findVenues(sources, { includeUnknownLegal: true }, { limit: 50 }, NOW);
+  const published = shared.venues.filter((v) => v.status === 'published');
+
+  it('已發佈的都出現（含未查證）、未發佈的都不出現', () => {
+    expect(all.map((r) => keyById.get(r.id)).sort()).toEqual(published.map((v) => v.key).sort());
+  });
+
+  it.each(published.map((v) => [v.key, v] as const))('%s', (_key, v) => {
+    const row = all.find((r) => r.id === v.id);
+    expect(row).toBeDefined();
+    expect({
+      session_types: row?.sessionTypes,
+      weekdays: row?.weekdays,
+      recruitment_status: row?.recruitmentStatus,
+      daily_fee_min: row?.dailyFeeMin,
+      daily_fee_max: row?.dailyFeeMax,
+    }).toEqual(v.expected);
+  });
+});
+
+describe('共用案例本身', () => {
+  const published = shared.venues.filter((v) => v.status === 'published');
+  const names = published.map((v) => v.name);
+  const pairs = names.flatMap((a) => names.map((b) => [a, b] as const)).filter(([a, b]) => a < b);
+
+  it('留著排序規則會對調的名稱：忽略空白（glibc en_US）與不分大小寫（ICU、en_US）時順序相反', () => {
+    const noSpace = (s: string) => s.replace(/ /g, '');
+    expect(pairs.some(([a, b]) => noSpace(a) > noSpace(b))).toBe(true);
+    expect(pairs.some(([a, b]) => a.toLowerCase() > b.toLowerCase())).toBe(true);
+  });
+
+  it('留著「同名同位置」（只能靠 id 排）與「同一點不同名」（靠名稱排）', () => {
+    const at = (v: FixtureVenue) => `${v.lng},${v.lat}`;
+    expect(published.some((a) => published.some((b) => a !== b && a.name === b.name && at(a) === at(b)))).toBe(true);
+    expect(published.some((a) => published.some((b) => a !== b && a.name !== b.name && at(a) === at(b)))).toBe(true);
+  });
+
+  it('留著「選子類，也列出只標上層的場地」與「半徑超過 300 公里」的查詢', () => {
+    const childPicked = shared.queries.some((q) =>
+      (q.params.p_goods ?? []).some((code) => {
+        const parent = GOODS_BY_CODE.get(code)?.parentCode;
+        return (
+          parent != null &&
+          q.expected.some((k) => {
+            const goods = venueByKey.get(k)?.goods ?? [];
+            return goods.includes(parent) && !goods.includes(code);
+          })
+        );
+      }),
+    );
+    expect(childPicked).toBe(true);
+    const capped = shared.queries.find((q) => (q.params.p_radius_km ?? 0) > 300);
+    expect(capped).toBeDefined();
+    // 300 公里外的場地確實存在，且沒被列出
+    const beyond = published.filter((v) => v.approx_m > 300_000).map((v) => v.key);
+    expect(beyond.length).toBeGreaterThan(0);
+    expect(capped?.expected.filter((k) => beyond.includes(k))).toEqual([]);
+  });
+
+  it('13 個參數都有用到；每一種營業規則、未發佈狀態、未查證、已結束與未開始的時段都有', () => {
+    const used = new Set(shared.queries.flatMap((q) => Object.keys(q.params)));
+    expect([...used].sort()).toEqual(Object.keys(DEFAULT_PARAMS).sort());
+    const kinds = new Set(shared.venues.flatMap((v) => v.sessions.map((s) => (s.recurrence as { kind: string }).kind)));
+    expect([...kinds].sort()).toEqual(['daily', 'irregular', 'lunar_monthly', 'weekly']);
+    expect(shared.venues.some((v) => v.status === 'draft')).toBe(true);
+    expect(shared.venues.some((v) => v.status === 'temporarily_closed')).toBe(true);
+    expect(published.some((v) => v.legal_basis === 'unknown')).toBe(true);
+    expect(shared.venues.some((v) => v.sessions.some((s) => s.valid_until !== undefined))).toBe(true);
+    expect(shared.venues.some((v) => v.sessions.some((s) => s.valid_from !== undefined))).toBe(true);
+  });
+
+  it('分頁的頁與頁接得起來：每頁 6 筆的三頁合起來＝不分頁的結果', () => {
+    const full = shared.queries.find((q) => q.name.startsWith('不篩選'))?.expected ?? [];
+    const pages = shared.queries
+      .filter((q) => q.name.startsWith('分頁（每頁 6 筆）'))
+      .sort((a, b) => (a.params.p_offset ?? 0) - (b.params.p_offset ?? 0))
+      .flatMap((q) => q.expected);
+    expect(full.length).toBeGreaterThan(6);
+    expect(pages).toEqual(full);
+  });
+
+  it('SQL 測試嵌入的內容與 JSON 原文一致（沒忘記執行 npm run db:gen-find）', () => {
+    const sql = readFileSync(SQL_TEST_PATH, 'utf8').replace(/\r\n/g, '\n');
+    const m = /^-- >>> find_cases\.json\n[\s\S]*?\nselect \$cases\$\n([\s\S]*?)\n\$cases\$::jsonb as doc;\n-- <<< find_cases\.json$/m.exec(sql);
+    expect(m).not.toBeNull();
+    expect((m as RegExpExecArray)[1]).toBe(fixtureText);
+  });
+
+  it('SQL 測試沒寫的參數用的預設值與 App 相同（每頁 20、從 0 開始、布林 false）', () => {
+    const sql = readFileSync(SQL_TEST_PATH, 'utf8');
+    const def = (name: string) => new RegExp(`${name} => coalesce\\(\\(q\\.params ->> '${name}'\\)::\\w+, (\\w+)\\)`).exec(sql)?.[1];
+    expect({
+      p_limit: Number(def('p_limit')),
+      p_offset: Number(def('p_offset')),
+      p_recruiting_only: def('p_recruiting_only'),
+      p_include_unknown_legal: def('p_include_unknown_legal'),
+    }).toEqual({
+      p_limit: DEFAULT_PARAMS.p_limit,
+      p_offset: DEFAULT_PARAMS.p_offset,
+      p_recruiting_only: String(DEFAULT_PARAMS.p_recruiting_only),
+      p_include_unknown_legal: String(DEFAULT_PARAMS.p_include_unknown_legal),
+    });
+  });
+});

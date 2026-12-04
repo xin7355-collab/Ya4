@@ -407,7 +407,7 @@ export interface FindVenuesFilters {
   sessionTypes?: SessionType[] | null;
   /** 每營業日攤位費上限（新台幣元）；有值時排除無法估算者 */
   maxDailyFee?: number | null;
-  /** 可擺類別代碼（goods_categories；第一層代碼也涵蓋其子類別） */
+  /** 可擺類別代碼（goods_categories；第一層代碼也涵蓋其子類別，選子類也符合只標其上層的場地） */
   goods?: string[] | null;
   /** 只看招商中（open／always_open） */
   recruitingOnly?: boolean;

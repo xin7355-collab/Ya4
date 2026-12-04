@@ -11,7 +11,7 @@ import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'reac
 
 import { AppText } from '@/components/common/AppText';
 import { LocateFixed, MapPinOff, RotateCcw } from '@/components/common/icons';
-import { GOODS_CATEGORIES } from '@/data/demo/goods';
+import { TOP_GOODS_CATEGORIES } from '@/constants/goodsCategories';
 import {
   DAY_OPTIONS,
   DISTANCE_OPTIONS_KM,
@@ -35,9 +35,8 @@ import { FilterChip } from './FilterChip';
 import { FilterSheet } from './FilterSheet';
 import { ViewToggle } from './ViewToggle';
 
-/** 可擺類別只列第一層（APP_SPEC §4.5） */
-const TOP_GOODS = GOODS_CATEGORIES.filter((g) => g.parentCode === null);
-const GOODS_NAME = new Map(TOP_GOODS.map((g) => [g.code, g.name]));
+/** 可擺類別只列第一層（APP_SPEC §4.5）；名稱與資料庫 goods_categories 相同 */
+const GOODS_NAME = new Map(TOP_GOODS_CATEGORIES.map((g) => [g.code, g.name]));
 
 type SheetKey = 'day' | 'radiusKm' | 'maxDailyFee' | 'goods' | 'sessionTiles';
 
@@ -217,7 +216,7 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
         title="可擺類別（可多選）"
         description="符合任一類別即顯示；大類包含其下的細項。"
         multi
-        options={TOP_GOODS.map((g) => ({ value: g.code, label: g.name }))}
+        options={TOP_GOODS_CATEGORIES.map((g) => ({ value: g.code, label: g.name }))}
         selected={filters.goods}
         onChange={(v) => setFilter('goods', v)}
         onClose={close}
