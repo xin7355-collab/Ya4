@@ -1,6 +1,6 @@
 /**
  * TanStack Query 設定（ADR-0006 §2–§3）：
- * - staleTime 5 分鐘
+ * - staleTime 5 分鐘；App 回到前景時重抓已過期的資料（refetchOnWindowFocus，畫面上伺服器算好的招商狀態才不會停在過去）
  * - 重試只針對網路錯誤與 5xx（src/lib/apiError.ts 分類）：最多 3 次、指數退避（1s、2s、4s…上限 30s）。
  *   不重試：取消的請求、PT429／429 限流（顯示「操作太頻繁，請稍後再試」，不自動重送）、
  *   PT404／PT409 與其他 4xx、P0002／55000 等語意上的用戶端錯誤（PostgREST 雖回 500）。
@@ -191,7 +191,10 @@ export function createQueryClient(opts: CreateQueryClientOptions = {}): QueryCli
         gcTime: GC_TIME_MS,
         retry: retryQuery,
         retryDelay,
-        refetchOnWindowFocus: false,
+        // App 回到前景（手機是 AppState，_layout.tsx 交給 focusManager；網頁是分頁切回來）時重抓「已過期」的資料。
+        // 清單卡片的招商狀態是伺服器讀取當下算的：以前這裡是 false，App 放在背景跨過截止時刻，回來後卡片一直是
+        // 「招商中」，點進去場地頁（用共用時鐘當場算）卻是「已截止」。只重抓超過 staleTime（5 分鐘）的，不會每次切回來都送請求。
+        refetchOnWindowFocus: true,
         refetchOnReconnect,
         // 離線時照樣送出第一次請求、立刻失敗，不停在「暫停」（畫面會一直轉圈）；偵測錯了請求照樣成功（ADR-0016）
         networkMode: 'always',

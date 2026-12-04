@@ -5,6 +5,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 
 /** 攤位費與招商頁固定顯示的免責聲明開頭（CLAUDE.md §8） */
 export const FEE_DISCLAIMER = '資訊僅供參考，擺攤前請向主管機關或管理單位確認';
+/** 攤位費與招商區塊固定顯示的整段免責（APP_SPEC §6.3，逐字；src/constants/attribution.ts 的 DISCLAIMER_FEE_RECRUITMENT） */
+export const FEE_RECRUITMENT_DISCLAIMER = `${FEE_DISCLAIMER}。本平台不經手報名與金流，請勿先匯款。`;
 
 export class VenuePage {
   readonly page: Page;
@@ -26,6 +28,17 @@ export class VenuePage {
   readonly actionBar: Locator;
   /** 頁面最下面的「回報錯誤」 */
   readonly reportButton: Locator;
+  /** 攤位費與招商區塊的免責（整塊是一個無障礙元素，名稱「注意：資訊僅供參考…」） */
+  readonly disclaimers: Locator;
+  /** 招商「招商中」但報名期限已過時，狀態下面的說明 */
+  readonly autoClosedNote: Locator;
+  /** 標題下方的合法性徽章（已查證「合法性：活動許可」；未查證「合法性未查證。…」） */
+  readonly legalBadge: Locator;
+  /** 標題下方的場地可信度徽章（頁面上第一個可信度徽章；各模組另有自己的） */
+  readonly venueCredibility: Locator;
+  /** 「地點與聯絡」卡片的官方網站、社群專頁 */
+  readonly websiteButton: Locator;
+  readonly socialButton: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -45,6 +58,30 @@ export class VenuePage {
     this.callButton = page.getByRole('button', { name: /^打電話 / });
     this.actionBar = page.getByRole('toolbar', { name: '常用操作' });
     this.reportButton = page.getByRole('button', { name: '回報錯誤', exact: true });
+    this.disclaimers = page.getByLabel(`注意：${FEE_RECRUITMENT_DISCLAIMER}`, { exact: true });
+    this.autoClosedNote = page.getByText(
+      '報名期限已過（台灣時間），視為已截止；如主辦單位延長報名，請以最新公告為準。',
+      { exact: true },
+    );
+    this.legalBadge = page.getByLabel(/^合法性(：|未查證。)/);
+    this.venueCredibility = page.getByLabel(/^(官方確認|近期確認|待驗證|資料可能過時)，/).first();
+    this.websiteButton = page.getByRole('button', { name: '官方網站', exact: true });
+    this.socialButton = page.getByRole('button', { name: '社群專頁', exact: true });
+  }
+
+  /** 區塊標題（「營業時段」「攤位費」「招商」「常見攤販種類」「地點與聯絡」「資料來源」） */
+  sectionHeading(title: string): Locator {
+    return this.page.getByRole('heading', { name: title, exact: true });
+  }
+
+  /** 攤位費方案卡裡的一組費用（「定期費用」「押金／保證金（另列）」「抽成（另列）」「一次性費用」）：組標題的上一層就是那一組 */
+  feeGroup(title: string): Locator {
+    return this.feeSection.getByText(title, { exact: true }).locator('xpath=..');
+  }
+
+  /** 招商狀態徽章（無障礙名稱「招商狀態：已截止」） */
+  recruitmentStatus(label: '招商中' | '常態招商' | '尚未公告' | '已額滿' | '已截止'): Locator {
+    return this.page.getByLabel(`招商狀態：${label}`, { exact: true });
   }
 
   /** 行動列裡的按鈕（只找行動列，不會找到頁面裡同名的按鈕） */

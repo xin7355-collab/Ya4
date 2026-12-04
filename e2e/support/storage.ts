@@ -29,6 +29,26 @@ export async function queryCacheTimestamp(page: Page): Promise<number> {
   }, WEB_QUERY_CACHE_KEY);
 }
 
+/**
+ * 改寫手機上那份查詢快取的內容（逐一把 from 換成 to，每一組都必須至少出現一次）。
+ * 用來模擬「手機裡存的是舊版或壞掉的資料」，例如網址不是 https://。回傳每一組換掉幾處。
+ */
+export async function rewriteQueryCache(page: Page, pairs: readonly (readonly [string, string])[]): Promise<number[]> {
+  return page.evaluate(
+    ([key, list]) => {
+      let raw = window.localStorage.getItem(key) ?? '';
+      const counts = list.map(([from, to]) => {
+        const n = raw.split(from).length - 1;
+        raw = raw.split(from).join(to);
+        return n;
+      });
+      window.localStorage.setItem(key, raw);
+      return counts;
+    },
+    [WEB_QUERY_CACHE_KEY, pairs] as const,
+  );
+}
+
 /** 每次載入頁面前把收藏內容弄壞（JSON 解析失敗 → store 的 status 變成 error） */
 export async function corruptFavoritesOnLoad(page: Page) {
   await page.addInitScript((key) => {

@@ -34,6 +34,8 @@ export const DAJIA_TEMPLE = {
   name: '【示意】大甲宮前廟會市集',
   district: { code: '66000110', name: '大甲區' },
   rawRent: '按檔 NT$1,500／檔',
+  /** 營業時段列（週期與時間之間是全形空白） */
+  scheduleText: '農曆每月初一、十五\u300008:00–17:00',
 } as const;
 
 /**
@@ -45,6 +47,10 @@ export const DAJIA_TEMPLE = {
 export const XITUN_FAIR = {
   id: '7b1c4a10-0003-4000-8000-000000000003',
   name: '【示意】西屯假日創意市集',
+  district: { code: '66000060', name: '西屯區' },
+  address: '臺中市西屯區示意大道二段廣場',
+  /** 日租 NT$600；抽成 5–8% 與報名費 NT$200（一次）另列，不算進估算 */
+  estimate: '約 NT$600／營業日',
   websiteUrl: 'https://example.com/demo-market',
   socialUrl: 'https://example.com/demo-social',
   phone: { number: '04-0000-0000', ext: '123', telUrl: 'tel:0400000000' },
@@ -53,6 +59,35 @@ export const XITUN_FAIR = {
   /** 招商截止前、後各一個台灣時間（截止 2026-12-10 17:00） */
   beforeDeadline: new Date('2026-12-04T12:00:00+08:00'),
   afterDeadline: new Date('2026-12-11T09:00:00+08:00'),
+  /** 截止時間那一行：截止前（12/04 中午）與截止後 */
+  deadlineBefore: '12/10（四）17:00 截止，還剩 6 天',
+  deadlineAfter: '12/10（四）17:00 截止（已截止）',
+} as const;
+
+/**
+ * 跨午夜的夜市：每週三、六 17:30–翌日00:30。週四 00:20 還是週三那一場（營業中），週五 00:20 不是（週四沒開）。
+ * 一般攤位日租 NT$700–900＋押金 NT$5,000（可退還）：押金另列，估算只算日租（算進去會變成好幾千）。
+ */
+export const DALI_NIGHT = {
+  id: '7b1c4a10-0008-4000-8000-000000000008',
+  name: '【示意】大里週三週六夜市',
+  scheduleText: '每週三、六\u300017:30–翌日00:30',
+  estimate: '約 NT$700–900／營業日',
+} as const;
+
+/** 沒有招商資料的早市：招商區塊寫「尚無招商資訊。」，免責文字照樣要有 */
+export const TAIPING_MORNING = {
+  id: '7b1c4a10-0007-4000-8000-000000000007',
+  name: '【示意】太平早市',
+} as const;
+
+/**
+ * 合法性未查證、待驗證、2024-05-01 之後沒再確認的商圈：合法性是灰色的「合法性未查證」；
+ * 場地資料 730 天以上沒確認（新鮮度「可能過時」），可信度是橘色的「資料可能過時」（APP_SPEC §5.3、§5.4）
+ */
+export const FENGYUAN_DISTRICT = {
+  id: '7b1c4a10-0005-4000-8000-000000000005',
+  name: '【示意】豐原廟東商圈',
 } as const;
 
 /** 只在週一、四營業的夜市：篩「週六」時一定不能出現 */

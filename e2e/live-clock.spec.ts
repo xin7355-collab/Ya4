@@ -7,20 +7,10 @@
  *   react-native-web 的 AppState 用的就是它。
  * 時間由 Playwright 的假時鐘控制：先讓頁面照常載入，再暫停（pauseAt）。之後只有測試推進時間或切回前景，畫面才會更新。
  */
-import type { Page } from '@playwright/test';
-
 import { expect, test } from './fixtures';
+import { setVisibility } from './support/appLifecycle';
 import { BEITUN_WEEKDAY_NIGHT, XITUN_FAIR } from './support/demo';
 import { escapeRegExp } from './support/text';
-
-/** 模擬切到背景／切回前景：改 document.visibilityState 並送出 visibilitychange（瀏覽器切分頁時就是這樣） */
-async function setVisibility(page: Page, state: 'hidden' | 'visible') {
-  await page.evaluate((s) => {
-    Object.defineProperty(document, 'visibilityState', { value: s, configurable: true });
-    Object.defineProperty(document, 'hidden', { value: s === 'hidden', configurable: true });
-    document.dispatchEvent(new Event('visibilitychange'));
-  }, state);
-}
 
 test.describe('畫面上的時間會自己更新', () => {
   test('場地頁開著跨過招商截止（12/10 17:00）：不用重新整理，「報名」換成「官網」、招商顯示已截止', async ({

@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from '@jest/globals';
-import { onlineManager, type Query } from '@tanstack/react-query';
+import { QueryObserver, focusManager, onlineManager, type Query } from '@tanstack/react-query';
 
 import { RATE_LIMIT_MESSAGE, userErrorMessage } from '@/lib/apiError';
 import {
   MAX_QUERY_RETRIES,
   PERSIST_MAX_AGE_MS,
   QUERY_CACHE_BUSTER,
+  STALE_TIME_MS,
   createQueryClient,
   persistOptions,
   persistedQueryOptions,
@@ -173,6 +174,48 @@ describe('QueryClient 預設值實際套用重試規則', () => {
     expect(await attemptsFor(new RepositoryError('gone', 404, 'PT404'))).toBe(1);
     expect(await attemptsFor(new RepositoryError('stale', 409, 'PT409'))).toBe(1);
     expect(await attemptsFor(new RepositoryError('bad', 400, '22023'))).toBe(1);
+  });
+});
+
+describe('App 回到前景：重抓已過期的資料', () => {
+  // focusManager 是全 App 共用的：每個測試結束都交還給預設（看畫面是否可見）
+  afterEach(() => focusManager.setFocused(undefined));
+
+  /**
+   * 畫面上有一份放了 ageMs 的資料，App 從背景回到前景，查詢被重抓幾次。
+   * refetchOnMount 關掉：只看「回到前景」這件事，不讓掛上畫面時的重抓混進來。
+   */
+  async function refetchesOnForeground(ageMs: number): Promise<number> {
+    const client = createQueryClient();
+    client.mount();
+    const queryKey = ['foreground-test', String(Math.random())];
+    client.setQueryData(queryKey, 'old', { updatedAt: Date.now() - ageMs });
+    let calls = 0;
+    const observer = new QueryObserver(client, {
+      queryKey,
+      queryFn: async () => {
+        calls += 1;
+        return 'new';
+      },
+      refetchOnMount: false,
+    });
+    const unsubscribe = observer.subscribe(() => undefined);
+    focusManager.setFocused(false);
+    focusManager.setFocused(true);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    unsubscribe();
+    client.unmount();
+    client.clear();
+    return calls;
+  }
+
+  it('超過 5 分鐘的資料：回到前景重抓一次（清單的招商狀態才不會停在截止前）', async () => {
+    expect(createQueryClient().getDefaultOptions().queries?.refetchOnWindowFocus).toBe(true);
+    expect(await refetchesOnForeground(STALE_TIME_MS + 60_000)).toBe(1);
+  });
+
+  it('5 分鐘內的資料：回到前景不重抓（不會每次切回來都送請求）', async () => {
+    expect(await refetchesOnForeground(60_000)).toBe(0);
   });
 });
 

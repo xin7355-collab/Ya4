@@ -50,6 +50,8 @@
 ### 3. 查詢預設值（TanStack Query）
 
 - `staleTime` 5 分鐘。
+- App 回到前景時重抓超過 `staleTime` 的資料（`refetchOnWindowFocus: true`；手機由 `src/app/_layout.tsx` 把 AppState 交給 `focusManager`，網頁是分頁切回來的 `visibilitychange`）。5 分鐘內的資料不重抓，不會每次切回來都送請求。
+  - 2026-12-04 修訂：原本設成 `false`，`_layout.tsx` 的接線等於沒用，回到前景從來不重抓。清單卡片的招商狀態是伺服器讀取當下算的，App 放到背景跨過截止，回來後卡片一直是「招商中」、場地頁卻是「已截止」（APP_SPEC §4.4 驗收時發現；`queryClient.test.ts` 與 e2e `venue-detail.spec.ts` 會擋回歸）。
 - `retry` 最多 3 次，指數退避（1s → 2s → 4s…），上限 30 秒；**只重試網路錯誤與 5xx**。分類先看回應 body 的 `code`、再看 HTTP 狀態（`src/lib/apiError.ts`）：限流（`PT429`／429）、`PT404`、`PT409` 與其他 4xx **都不重試**（限流顯示「操作太頻繁，請稍後再試」）；取消的請求不重試。
 - supabase-js 內建的 PostgREST 重試關閉（`db: { retry: false }`），重試只由 TanStack Query 決定，避免兩層相乘。
 - 每個查詢把 `signal`（AbortSignal）傳給 repository，畫面離開或條件改變時取消舊請求。

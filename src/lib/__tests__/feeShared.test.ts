@@ -101,6 +101,8 @@ describe('與 DB 共用的攤位費案例（fee_cases.json）：每個方案', (
         plan: j + 1,
         hasCommission: p.expected.has_commission,
       });
+      // 估算（或無法估算）一定附「怎麼算的」說明（APP_SPEC §4.4 驗收）：詳情頁估算區下面至少一行
+      expect({ plan: j + 1, hasAssumption: s.assumptions.length > 0 }).toEqual({ plan: j + 1, hasAssumption: true });
       if (p.expected.reason) {
         // 說明文字與 DB estimate_assumptions.reason 一字不差（畫面上的假設說明以它開頭）
         expect({ plan: j + 1, assumption: s.assumptions[0] }).toEqual({
