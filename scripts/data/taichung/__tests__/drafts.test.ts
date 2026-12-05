@@ -18,6 +18,7 @@ import {
   DATASETS,
   DRAFT_FOLDERS,
   INPUT_FILES,
+  MANUAL_LIST_FILE_NAME,
   MAX_BASE_SPREAD_M,
   SESSION_CSV_HEADER,
   TAICHUNG_DISTRICTS,
@@ -28,6 +29,7 @@ import {
   convertSession,
   coordText,
   createDoorplateMatcher,
+  csvFilesWithUnreadableText,
   csvRecords,
   derivedAliases,
   distanceM,
@@ -50,6 +52,7 @@ import {
   parseHours,
   readAwards,
   readCommissioned,
+  readDatasets,
   readNightMarkets,
   readPublicMarkets,
   readTouristSpots,
@@ -98,7 +101,7 @@ function award(over: Partial<AwardVenue>): AwardVenue {
     hours: '07:00 - 13:00',
     days: '每週一休市',
     closed: false,
-    broken: false,
+    sessionUnreadable: false,
     ...over,
   };
 }
@@ -330,7 +333,11 @@ describe('營業時段', () => {
     expect(morningLate.ok && morningLate.warnings.join()).toContain('日間市場');
     const nightEarly = convertSession(award({ nature: '夜市', hours: '06:00 - 13:00', days: '每日營業' }));
     expect(nightEarly.ok && nightEarly.warnings.join()).toContain('比較像早市');
-    expect(convertSession(award({ broken: true })).ok).toBe(false);
+    // 營業時間有壞掉的字：原因要講壞掉的字，不能把亂碼當成「看不懂」印出來
+    const unreadable = convertSession(award({ days: '每週一休\uFFFD', sessionUnreadable: true }));
+    expect(unreadable.ok).toBe(false);
+    expect(!unreadable.ok && unreadable.reason).toContain('壞掉的字');
+    expect(!unreadable.ok && unreadable.reason).not.toContain('\uFFFD');
     expect(convertSession(award({ days: '' })).ok).toBe(false);
     expect(convertSession(award({ nature: '' })).ok).toBe(false);
   });
@@ -388,19 +395,21 @@ describe('名稱比對與別名', () => {
 });
 
 describe('讀資料集：只取用得到的欄位、不讀個資', () => {
-  it('優良市集每個市場只留年度最新的一列，已停業、壞掉的字標起來', () => {
+  it('優良市集每個市場只留年度最新的一列，已停業、營業時間壞掉的標起來', () => {
     const records = csvRecords(
       '﻿縣市別代碼,區,市場名稱,年度,獲獎類別,優良市集星等,市場性質,市場地址,營運時間,營業/休市日\r\n' +
         '66000,西區,第五公有零售市場,110,優良市集,2,早市,舊地址,"06:00 - 12:00",每週一休市\r\n' +
         '66000,西區,第五公有零售市場,113,優良市集,3,早市,臺中市西區大明街 9 號,"07:00 - 13:00",每週一休市\r\n' +
         '66000,北屯區,太原觀光夜市攤販集中區,109,優良市集,2,夜市,,已停業,\r\n' +
-        '66000,霧峰區,霧峰公有零售市場,104,優良市集,3,早市,臺中市霧峰區中正路958-6號,"07:00 - 13:00",每週一休�',
+        '66000,霧峰區,霧峰公有零售市場,104,優良市集,3,早市,臺中市霧峰區中正路958-6號,"07:00 - 13:00",每週一休\uFFFD',
     );
-    const awards = readAwards(records);
+    const { items: awards, unreadable } = readAwards(records);
     expect(awards).toHaveLength(3);
     expect(awards.find((a) => a.name === '第五公有零售市場')).toMatchObject({ year: 113, address: '臺中市西區大明街 9 號' });
     expect(awards.find((a) => a.name.startsWith('太原'))?.closed).toBe(true);
-    expect(awards.find((a) => a.name.startsWith('霧峰'))?.broken).toBe(true);
+    // 市府的檔案最後一列被截斷：壞掉的字在營業日，場地照樣用、營業時段不轉
+    expect(awards.find((a) => a.name.startsWith('霧峰'))?.sessionUnreadable).toBe(true);
+    expect(unreadable).toEqual([]);
   });
 
   it('委託經營清冊：只留「○○市場」，承租人姓名不讀、也不會出現在任何輸出', () => {
@@ -410,7 +419,8 @@ describe('讀資料集：只取用得到的欄位、不讀個資', () => {
         '2,66000,春社市場,南屯區,春社里忠勇路23之12號,陳大華,全部,100,108/8/1,111/7/31\n' +
         '3,66000,臺中市建國公有零售市場停車空間,東區,泉源里建成路500號,林小美,全部,100,108/6/12,111/6/11',
     );
-    const out = readCommissioned(records);
+    const { items: out, unreadable } = readCommissioned(records);
+    expect(unreadable).toEqual([]);
     expect(out).toEqual([
       { name: '春社市場', district: '南屯區', address: '臺中市南屯區春社里忠勇路23之12號', leaseEnd: '111/7/31' },
     ]);
@@ -427,16 +437,152 @@ describe('讀資料集：只取用得到的欄位、不讀個資', () => {
         '臺中公園,中區,公園路,ChIJyyyy,24.14,120.68\n' +
         '某市場,中區,某路,ChIJzzzz,,',
     );
-    const spots = readTouristSpots(records);
+    const spots = readTouristSpots(records).items;
     expect(spots).toEqual([{ name: '逢甲觀光夜市', district: '西屯區', lng: 120.64632, lat: 24.17951 }]);
     expect(JSON.stringify(spots)).not.toContain('ChIJ');
   });
 
   it('公有市場、列管夜市：空白列略過', () => {
-    expect(readPublicMarkets([{ 市場名稱: '', 行政區: '東區', 地址: '', 電話: '' }])).toEqual([]);
-    expect(readNightMarkets([{ 名稱: '昌平夜市攤販集中區', 行政區: '北屯區' }])).toEqual([
+    expect(readPublicMarkets([{ 市場名稱: '', 行政區: '東區', 地址: '', 電話: '' }])).toEqual({ items: [], unreadable: [] });
+    expect(readNightMarkets([{ 名稱: '昌平夜市攤販集中區', 行政區: '北屯區' }]).items).toEqual([
       { name: '昌平夜市攤販集中區', district: '北屯區' },
     ]);
+  });
+});
+
+describe('原始資料有壞掉的字（U+FFFD）：不進匯入檔、列在審核頁', () => {
+  const AWARD_HEADER = '縣市別代碼,區,市場名稱,年度,獲獎類別,優良市集星等,市場性質,市場地址,營運時間,營業/休市日';
+
+  it('優良市集：最新一列的地址壞掉→用前一年的、列出來；比用到的年度舊的不列；名稱或年度壞掉一律列', () => {
+    const { items, unreadable } = readAwards(
+      csvRecords(
+        `${AWARD_HEADER}\n` +
+          '66000,西區,第五公有零售市場,110,優良市集,2,早市,臺中市西區大明\uFFFD 9 號,"06:00 - 12:00",每週一休市\n' +
+          '66000,西區,第五公有零售市場,113,優良市集,3,早市,臺中市西區大明街 9 號,"07:00 - 13:00",每週一休市\n' +
+          '66000,東區,建國公有零售市場,113,優良市集,3,早市,臺中市東區建成路500號,"06:00 - 13:00",每週一休市\n' +
+          '66000,東區,建國公有零售市場,114,優良市集,3,早市,臺中市東區建成路5\uFFFD0號,"06:00 - 13:00",每週一休市\n' +
+          '66000,中區,第二公有零售\uFFFD場,113,優良市集,3,早市,臺中市中區三民路二段87號,"06:00 - 13:00",每週一休市\n',
+      ),
+    );
+    expect(items.map((a) => [a.name, a.year])).toEqual([
+      ['第五公有零售市場', 113],
+      ['建國公有零售市場', 113],
+    ]);
+    expect(items.every((a) => !a.address.includes('\uFFFD'))).toBe(true);
+    expect(unreadable.map((u) => [u.index, u.name, u.columns])).toEqual([
+      [4, '建國公有零售市場', ['市場地址']],
+      [5, '第二公有零售\uFFFD場', ['市場名稱']],
+    ]);
+  });
+
+  // 5 份資料集各放幾筆壞掉的字，照市府檔案實際會壞的位置（被截斷的最後一個字、亂碼夾在中間）
+  const records = {
+    public_markets: csvRecords(
+      '市場名稱,行政區,地址,電話\n' +
+        '建國市場,東區,臺中市東區建成路500號,(04)22241440\n' +
+        '第二市\uFFFD,中區,臺中市中區三民路二段87號,(04)22225290\n' +
+        '東勢市場,東勢區,臺中市東勢區三民街88號,(04)2577\uFFFD660\n' +
+        '南屯市場,南屯區,臺中市南屯區南屯路二段\uFFFD號,(04)23893383\n',
+    ),
+    awards: csvRecords(
+      `${AWARD_HEADER}\n` +
+        '66000,東區,建國公有零售市場,113,優良市集,3,早市,臺中市東區建成路500號,"06:00 - 13:00",每週一休市\n' +
+        '66000,東區,建國公有零售市場,114,優良市集,3,早市,臺中市東區建成路5\uFFFD0號,"06:00 - 13:00",每週一休市\n' +
+        '66000,霧峰區,霧峰公有零售市場,114,優良市集,3,早市,臺中市霧峰區中正路958-6號,"07:00 - 13:00",每週一休市\n' +
+        '66000,霧峰區,霧峰公有零售市場,104,優良市集,3,早市,臺中市霧峰區中正路958-6號,"07:00 - 13:00",每週一休\uFFFD\n' +
+        '66000,西屯區,逢甲觀光夜市攤販集中區,114,優良市集,3,夜市,臺中市西屯區文華路,"17:00 - 01:00",每日營\uFFFD\n' +
+        '66000,大甲區,大甲第二公有零售市場,11\uFFFD,優良市集,3,早市,臺中市大甲區光明路20號,"06:00 - 13:00",每週一休市\n',
+    ),
+    commissioned: csvRecords(
+      '序號,縣市別代碼,市場名稱,區,地址,承租人姓名,出租範圍,出租面積_平方公尺,租賃起日,租賃迄日\n' +
+        '1,66000,大益超市,西區,忠誠里精誠23街30號,王小明,全部,100,104/9/3,107/9/2\n' +
+        '2,66000,春社市\uFFFD,南屯區,春社里忠勇路23之12號,陳大華,全部,100,108/8/1,111/7/31\n' +
+        '3,66000,上景興市場,北屯區,松竹里河北路3段111號,林小美,全部,100,108/1/7,110/1/6\n',
+    ),
+    night_markets: csvRecords('名稱,行政區\n逢甲觀光夜市攤販集中區,西屯區\n中華路觀光夜市攤販集\uFFFD,中區\n'),
+    tourist_spots: csvRecords(
+      '名稱,鄉鎮,地址,谷歌地點ID,地理座標（緯度）,地理座標（經度）\n' +
+        '逢甲觀光夜市,西屯區,文華路,ChIJxxxx,24.17951,120.64632\n' +
+        '臺中公\uFFFD,中區,公園路,ChIJyyyy,24.14,120.68\n' +
+        '忠信市場,西區,五權西路一段,ChIJzzzz,24.14\uFFFD,120.66\n',
+    ),
+  };
+  const { input, unreadable } = readDatasets(records);
+  const merged = mergeVenues(input);
+  const scan = scanOf(doorplateTargets(merged.venues), [
+    DOORPLATE_HEADER,
+    plate('6600200', '建成路', '５００號', 120.695437, 24.134452),
+    plate('6601000', '三民街', '８８號', 120.830765, 24.253371),
+    plate('6600800', '河北路三段', '１１１號', 120.683697, 24.179436),
+  ]);
+  const build = buildDrafts(merged, scan, unreadable);
+  const review = (n: string) => [...build.reviews, ...build.manual].find((r) => r.venue.name === n);
+
+  it('名稱、行政區、地址（觀光景點加座標）壞掉的那一筆不用、列出來；看得出用不到的不列', () => {
+    expect(build.unreadable.map((u) => [u.source, u.index, u.name, u.district, u.columns])).toEqual([
+      ['public_markets', 2, '第二市\uFFFD', '中區', ['市場名稱']],
+      ['public_markets', 4, '南屯市場', '南屯區', ['地址']],
+      ['awards', 2, '建國公有零售市場', '東區', ['市場地址']],
+      ['awards', 6, '大甲第二公有零售市場', '大甲區', ['年度']],
+      // 名稱被截斷就看不出是不是市場：委託經營清冊一律列出
+      ['commissioned', 2, '春社市\uFFFD', '南屯區', ['市場名稱']],
+      ['night_markets', 2, '中華路觀光夜市攤販集\uFFFD', '中區', ['名稱']],
+      ['tourist_spots', 3, '忠信市場', '西區', ['地理座標（緯度）']],
+    ]);
+    expect(merged.venues.map((v) => v.name).sort()).toEqual(
+      ['上景興市場', '建國市場', '東勢市場', '逢甲觀光夜市攤販集中區', '霧峰公有零售市場'].sort(),
+    );
+  });
+
+  it('沒有任何一個輸出的 CSV 有壞掉的字；匯入檔讓 App 的匯入檢查全部通過', () => {
+    expect(csvFilesWithUnreadableText(build)).toEqual([]);
+    expect(JSON.stringify([build.files, build.manualRows])).not.toContain('\uFFFD');
+    expect(build.files.map((f) => [f.folder, f.kind, f.rows.length - 1])).toEqual([
+      [DRAFT_FOLDERS.venues, 'venues', 2],
+      [DRAFT_FOLDERS.venues, 'venues', 1],
+      [DRAFT_FOLDERS.venues, 'venues', 1],
+      [DRAFT_FOLDERS.sessions, 'sessions', 1],
+      [DRAFT_FOLDERS.manualSessions, 'sessions', 1],
+    ]);
+    for (const f of build.files) {
+      const text = decodeLikeApp(toCsvFile(f.rows));
+      const plan = f.kind === 'venues' ? prepareVenueImport(text) : prepareSessionImport(text, TODAY);
+      expect(plan.ok).toBe(true);
+      if (plan.ok) expect(plan.plan.issues).toEqual([]);
+    }
+  });
+
+  it('只有電話或營業時間壞掉：場地照樣匯入，壞掉的那一項不放、審核頁說明', () => {
+    expect(review('東勢市場')?.venue.phone).toBeNull();
+    expect(review('東勢市場')?.flags.join()).toContain('看不懂，沒有放進 CSV');
+    const fengjia = review('逢甲觀光夜市攤販集中區');
+    expect(fengjia?.located?.method).toBe('tourist_spot');
+    expect(fengjia?.session?.ok).toBe(false);
+    expect(fengjia?.flags.join()).toContain('壞掉的字');
+    expect(build.stats.unreadableSessions).toBe(1);
+    // 最新一年壞掉、用前一年的：審核頁標「不是最新年度」
+    expect(review('建國市場')?.venue.award?.year).toBe(113);
+    expect(review('建國市場')?.flags.join()).toContain('113 年的資料（名單最新是 114 年）');
+    // 霧峰 104 年那列（截斷在營業日）已經被 114 年取代：營業時段照 114 年的轉
+    expect(review('霧峰公有零售市場')?.session?.ok).toBe(true);
+  });
+
+  it('審核頁列出沒有用的資料（資料集名稱＋第幾筆＋哪一欄），摘要也提到', () => {
+    const html = renderReviewHtml(build, META);
+    expect(html).toContain('原始資料有壞掉的字、沒有用的（7 筆）');
+    expect(html).toContain('原始資料有壞掉的字、沒有用：7 筆');
+    expect(html).toContain(`「${DATASETS.public_markets.title}」第 4 筆：南屯市場（南屯區），地址有壞掉的字`);
+    expect(html).toContain(`「${DATASETS.awards.title}」第 6 筆：大甲第二公有零售市場（大甲區），年度有壞掉的字`);
+  });
+
+  it('最後一道檢查：CSV 裡有壞掉的字就說是哪個檔案（命令列看到就停，不寫出檔案）', () => {
+    const first = build.files[0]!;
+    const tampered = {
+      ...build,
+      files: build.files.map((f) => (f === first ? { ...f, rows: [...f.rows, ['壞\uFFFD']] } : f)),
+      manualRows: [...build.manualRows, ['\uFFFD']],
+    };
+    expect(csvFilesWithUnreadableText(tampered)).toEqual([`${first.folder}／${first.fileName}`, MANUAL_LIST_FILE_NAME]);
   });
 });
 

@@ -68,30 +68,28 @@ if (existsSync(outDir) && readdirSync(outDir).length > 0) {
 // 壞掉的字超過這個數量，多半是整份不是 UTF-8（例如 Big5）；少量通常是市府的檔案在最後被截斷（優良市集那份就是）
 const MAX_BROKEN_CHARS = 20;
 const warnings = [];
+let brokenChars = 0;
+const countBroken = (text) => text.split(d.REPLACEMENT_CHAR).length - 1;
 
 /** 讀一份資料集：UTF-8（開頭的 BOM 會被拿掉）；壞掉的位元組變成 U+FFFD，數量太多就停 */
 function readDataset(key) {
   const file = join(inDir, d.INPUT_FILES[key]);
   if (!existsSync(file)) fail(`找不到 ${file}（${d.DATASETS[key].title}，下載方法見 docs/DATA_SOURCES.md）`);
   const text = new TextDecoder('utf-8').decode(readFileSync(file));
-  const broken = (text.match(/�/g) ?? []).length;
+  const broken = countBroken(text);
   if (broken > MAX_BROKEN_CHARS) {
     fail(`${basename(file)} 有 ${broken} 個讀不懂的字，看起來不是 UTF-8（可能是 Big5）。請下載 UTF-8 的 CSV。`);
   }
-  if (broken > 0) warnings.push(`${basename(file)} 有 ${broken} 個壞掉的字（市府的原始檔就是這樣），那幾列會在審核清單標出來`);
+  if (broken > 0) warnings.push(`${basename(file)} 有 ${broken} 個壞掉的字（市府的原始檔就是這樣）`);
+  brokenChars += broken;
   const records = d.csvRecords(text);
   if (records.length === 0) fail(`${basename(file)} 沒有資料列`);
   return records;
 }
 
-const awardsRecords = readDataset('awards');
-const input = {
-  publicMarkets: d.readPublicMarkets(readDataset('public_markets')),
-  awards: d.readAwards(awardsRecords),
-  commissioned: d.readCommissioned(readDataset('commissioned')),
-  nightMarkets: d.readNightMarkets(readDataset('night_markets')),
-  touristSpots: d.readTouristSpots(readDataset('tourist_spots')),
-};
+const { input, unreadable } = d.readDatasets(
+  Object.fromEntries(Object.keys(d.INPUT_FILES).map((key) => [key, readDataset(key)])),
+);
 const merged = d.mergeVenues(input);
 
 if (!existsSync(doorplateFile) || !statSync(doorplateFile).isFile()) fail(`找不到門牌檔 ${doorplateFile}`);
@@ -99,7 +97,7 @@ const matcher = d.createDoorplateMatcher(d.doorplateTargets(merged.venues));
 let brokenLines = 0;
 const rl = createInterface({ input: createReadStream(doorplateFile, { encoding: 'utf8' }), crlfDelay: Infinity });
 for await (const line of rl) {
-  if (line.includes('�')) brokenLines += 1;
+  if (line.includes(d.REPLACEMENT_CHAR)) brokenLines += 1;
   if (!matcher.consume(line)) break;
 }
 const scan = matcher.result();
@@ -110,7 +108,23 @@ if (brokenLines > scan.rows / 100) {
 }
 if (scan.skipped > 0) warnings.push(`門牌檔有 ${scan.skipped.toLocaleString('en-US')} 列略過（沒有號碼、不是臺中市或座標不是數字）`);
 
-const build = d.buildDrafts(merged, scan);
+const build = d.buildDrafts(merged, scan, unreadable);
+const s = build.stats;
+// 壞掉的字到底影響了什麼，要講清楚：「有幾個」不代表匯入檔有問題（優良市集那個在已被新年度取代的列）
+if (build.unreadable.length > 0) {
+  warnings.push(`${build.unreadable.length} 筆資料的名稱、行政區或地址有壞掉的字，沒有用（審核清單最後有列出）`);
+}
+if (s.unreadableSessions > 0) {
+  warnings.push(`${s.unreadableSessions} 個場地的營業時間有壞掉的字，沒有轉營業時段（審核清單有標出來）`);
+}
+if (brokenChars > 0 && build.unreadable.length === 0 && s.unreadableSessions === 0) {
+  warnings.push('壞掉的字都在用不到的欄位或已被新年度取代的資料裡，不影響匯入檔');
+}
+// 最後一道檢查：匯入檔有壞掉的字 App 會整份拒收，寧可停下來也不要交出去
+const unreadableCsvs = d.csvFilesWithUnreadableText(build);
+if (unreadableCsvs.length > 0) {
+  fail(`${unreadableCsvs.join('、')} 裡有壞掉的字，App 匯入時會整份拒收。這是轉檔程式的問題（drafts.ts 讀資料集時漏擋了某個欄位），沒有寫出任何檔案。`);
+}
 const generatedOn = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Taipei' }).format(new Date());
 
 mkdirSync(outDir, { recursive: true });
@@ -133,7 +147,6 @@ write(
   }),
 );
 
-const s = build.stats;
 console.log(`場地 ${s.venues} 個：有座標 ${s.located}（門牌完全相符 ${s.byMethod.doorplate_exact}、主號相符 ${s.byMethod.doorplate_base}、觀光景點 ${s.byMethod.tourist_spot}），要手動新增 ${s.manual}`);
 console.log(`營業時段 ${s.sessions} 筆可匯入、${s.sessionsForManual} 筆等手動新增場地後匯入、${s.sessionProblems} 個場地的時間看不懂`);
 console.log(`沒有放進來 ${build.excluded.length} 個；門牌檔讀了 ${scan.rows.toLocaleString('en-US')} 列`);

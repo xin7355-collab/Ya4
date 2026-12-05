@@ -563,6 +563,69 @@ export function createDoorplateMatcher(targets: Iterable<AddressParts>): Doorpla
 // 各資料集 → 候選場地（只取用得到的欄位）
 // ---------------------------------------------------------------------------
 
+/**
+ * 解碼時讀不懂的位元組會變成 U+FFFD（市府的檔案被截斷、或夾著不是 UTF-8 的位元組；優良市集那份最後一列就是）。
+ * App 匯入時有這個字的檔案會整份拒收，錯字也不該進正式資料：名稱、行政區、地址這種會原樣進匯入檔、
+ * 或決定「是哪個場地」的欄位有這個字，那一筆就不用，列在審核頁讓人判斷要不要手動新增。
+ */
+export const REPLACEMENT_CHAR = '\uFFFD';
+
+/** 原始資料裡讀不懂、沒有用的一筆（審核頁列出） */
+export interface UnreadableRow {
+  source: SourceKey;
+  /** 第幾筆資料（標題列不算，從 1 算） */
+  index: number;
+  /** 名稱原文（可能夾著 U+FFFD；只給人看，不進匯入檔） */
+  name: string;
+  district: string | null;
+  /** 哪些欄位有讀不懂的字 */
+  columns: string[];
+}
+
+/** 讀一份資料集的結果：用得到的資料＋讀不懂、沒有用的 */
+export interface ReadResult<T> {
+  items: T[];
+  unreadable: UnreadableRow[];
+}
+
+/** 這幾欄裡有讀不懂的字的（欄位名稱） */
+function unreadableColumns(r: Readonly<Record<string, string>>, columns: readonly string[]): string[] {
+  return columns.filter((c) => (r[c] ?? '').includes(REPLACEMENT_CHAR));
+}
+
+interface RowSpec {
+  source: SourceKey;
+  nameColumn: string;
+  districtColumn: string;
+  /** 會原樣進匯入檔、或決定是哪個場地的欄位：有讀不懂的字就不用那一筆 */
+  keyColumns: readonly string[];
+  /** 名稱看得出用不到的（委託經營清冊的超市、觀光景點的公園）直接略過，讀不懂也不列，免得審核頁一堆無關的 */
+  relevant: (name: string) => boolean;
+}
+
+/** 逐筆讀：名稱空白、用不到的略過；keyColumns 有讀不懂的字的不用、記下來；toItem 回傳 null 的略過（例：沒有座標） */
+function readRows<T>(
+  records: readonly Record<string, string>[],
+  spec: RowSpec,
+  toItem: (r: Readonly<Record<string, string>>, name: string, district: string | null) => T | null,
+): ReadResult<T> {
+  const items: T[] = [];
+  const unreadable: UnreadableRow[] = [];
+  records.forEach((r, i) => {
+    const name = cleanText(r[spec.nameColumn] ?? '');
+    if (!name || !spec.relevant(name)) return;
+    const district = parseDistrict(r[spec.districtColumn] ?? '');
+    const columns = unreadableColumns(r, spec.keyColumns);
+    if (columns.length > 0) {
+      unreadable.push({ source: spec.source, index: i + 1, name, district, columns });
+      return;
+    }
+    const item = toItem(r, name, district);
+    if (item !== null) items.push(item);
+  });
+  return { items, unreadable };
+}
+
 export interface AwardVenue {
   name: string;
   district: string | null;
@@ -574,34 +637,57 @@ export interface AwardVenue {
   hours: string;
   days: string;
   closed: boolean;
-  /** 這一列有壞掉的字（U+FFFD） */
-  broken: boolean;
+  /** 營業時段用的欄位（市場性質、營運時間、營業/休市日）有讀不懂的字：場地照樣用，營業時段不轉 */
+  sessionUnreadable: boolean;
 }
 
-/** 優良市集：每個市場只留年度最新的一列；已停業的標起來（不匯入，審核頁列出） */
-export function readAwards(records: readonly Record<string, string>[]): AwardVenue[] {
+/** 優良市集決定「是哪個場地、用哪一年」的欄位 */
+const AWARD_KEY_COLUMNS = ['市場名稱', '區', '年度', '市場地址'] as const;
+const AWARD_SESSION_COLUMNS = ['市場性質', '營運時間', '營業/休市日'] as const;
+
+/**
+ * 優良市集：每個市場只留年度最新的一列；已停業的標起來（不匯入，審核頁列出）。
+ * 名稱、區、年度、地址讀不懂的那一筆不用，改用同一個市場前一年的（審核頁會標「不是最新年度」）；
+ * 讀不懂的那一筆比用到的那一年還舊的就不列出來（本來就用不到）。
+ */
+export function readAwards(records: readonly Record<string, string>[]): ReadResult<AwardVenue> {
   const latest = new Map<string, AwardVenue>();
-  for (const r of records) {
+  const skipped: { row: UnreadableRow; year: number | null }[] = [];
+  records.forEach((r, i) => {
     const name = cleanText(r['市場名稱'] ?? '');
-    if (!name) continue;
+    if (!name) return;
     const year = Number(normalizeText(r['年度'] ?? '').replace(/\D/g, '')) || 0;
+    const district = parseDistrict(r['區'] ?? '');
+    const columns = unreadableColumns(r, AWARD_KEY_COLUMNS);
+    if (columns.length > 0) {
+      // 名稱或年度讀不懂就不知道是哪個市場、哪一年，一律列出
+      const known = !columns.includes('市場名稱') && !columns.includes('年度');
+      skipped.push({ row: { source: 'awards', index: i + 1, name, district, columns }, year: known ? year : null });
+      return;
+    }
     const hours = cleanText(r['營運時間'] ?? '');
     const days = cleanText(r['營業/休市日'] ?? '');
     const v: AwardVenue = {
       name,
-      district: parseDistrict(r['區'] ?? ''),
+      district,
       year,
       nature: normalizeText(r['市場性質'] ?? ''),
       address: cleanText(r['市場地址'] ?? ''),
       hours,
       days,
       closed: /停業/.test(hours + days),
-      broken: Object.values(r).some((c) => c.includes('�')),
+      sessionUnreadable: unreadableColumns(r, AWARD_SESSION_COLUMNS).length > 0,
     };
     const prev = latest.get(name);
     if (!prev || year >= prev.year) latest.set(name, v);
-  }
-  return [...latest.values()];
+  });
+  const unreadable = skipped
+    .filter(({ row, year }) => {
+      const used = latest.get(row.name);
+      return !(used && year !== null && year < used.year);
+    })
+    .map(({ row }) => row);
+  return { items: [...latest.values()], unreadable };
 }
 
 export interface PublicMarket {
@@ -611,15 +697,19 @@ export interface PublicMarket {
   phone: string;
 }
 
-export function readPublicMarkets(records: readonly Record<string, string>[]): PublicMarket[] {
-  return records
-    .map((r) => ({
-      name: cleanText(r['市場名稱'] ?? ''),
-      district: parseDistrict(r['行政區'] ?? ''),
-      address: cleanText(r['地址'] ?? ''),
-      phone: cleanText(r['電話'] ?? ''),
-    }))
-    .filter((r) => r.name !== '');
+/** 公有市場名冊：名稱、行政區、地址讀不懂的那一筆不用（電話讀不懂只是不放進 CSV，審核頁標出） */
+export function readPublicMarkets(records: readonly Record<string, string>[]): ReadResult<PublicMarket> {
+  return readRows(
+    records,
+    {
+      source: 'public_markets',
+      nameColumn: '市場名稱',
+      districtColumn: '行政區',
+      keyColumns: ['市場名稱', '行政區', '地址'],
+      relevant: () => true,
+    },
+    (r, name, district) => ({ name, district, address: cleanText(r['地址'] ?? ''), phone: cleanText(r['電話'] ?? '') }),
+  );
 }
 
 export interface CommissionedMarket {
@@ -633,22 +723,28 @@ export interface CommissionedMarket {
 /**
  * 委託經營清冊：只留「○○市場」（超市、建物、停車空間不是擺攤場地），只取名稱、區、地址、租約迄日。
  * 「承租人姓名」欄刻意不讀：有些是公司，但不能保證不是自然人（CLAUDE.md §8）。
+ * 名稱讀不懂就看不出是不是市場，一律列在審核頁（這份只有幾十筆，而且只在這份出現的市場會新增成場地）。
  */
-export function readCommissioned(records: readonly Record<string, string>[]): CommissionedMarket[] {
-  const out: CommissionedMarket[] = [];
-  for (const r of records) {
-    const name = cleanText(r['市場名稱'] ?? '');
-    if (!/市場$/.test(name) || /停車/.test(name)) continue;
-    const district = parseDistrict(r['區'] ?? '');
-    const addr = cleanText(r['地址'] ?? '');
-    out.push({
-      name,
-      district,
-      address: addr && district && !normalizeText(addr).startsWith('臺中市') ? `臺中市${district}${addr}` : addr,
-      leaseEnd: normalizeText(r['租賃迄日'] ?? ''),
-    });
-  }
-  return out;
+export function readCommissioned(records: readonly Record<string, string>[]): ReadResult<CommissionedMarket> {
+  return readRows(
+    records,
+    {
+      source: 'commissioned',
+      nameColumn: '市場名稱',
+      districtColumn: '區',
+      keyColumns: ['市場名稱', '區', '地址'],
+      relevant: (name) => name.includes(REPLACEMENT_CHAR) || (/市場$/.test(name) && !/停車/.test(name)),
+    },
+    (r, name, district) => {
+      const addr = cleanText(r['地址'] ?? '');
+      return {
+        name,
+        district,
+        address: addr && district && !normalizeText(addr).startsWith('臺中市') ? `臺中市${district}${addr}` : addr,
+        leaseEnd: normalizeText(r['租賃迄日'] ?? ''),
+      };
+    },
+  );
 }
 
 export interface NamedPlace {
@@ -656,10 +752,13 @@ export interface NamedPlace {
   district: string | null;
 }
 
-export function readNightMarkets(records: readonly Record<string, string>[]): NamedPlace[] {
-  return records
-    .map((r) => ({ name: cleanText(r['名稱'] ?? ''), district: parseDistrict(r['行政區'] ?? '') }))
-    .filter((r) => r.name !== '');
+/** 列管夜市（只拿來核對名單、補別名） */
+export function readNightMarkets(records: readonly Record<string, string>[]): ReadResult<NamedPlace> {
+  return readRows(
+    records,
+    { source: 'night_markets', nameColumn: '名稱', districtColumn: '行政區', keyColumns: ['名稱', '行政區'], relevant: () => true },
+    (_r, name, district) => ({ name, district }),
+  );
 }
 
 export interface TouristSpot extends NamedPlace {
@@ -667,18 +766,46 @@ export interface TouristSpot extends NamedPlace {
   lat: number;
 }
 
-/** 觀光景點：只留名稱像市場、夜市、市集，而且有座標的；只取名稱、行政區、經緯度 */
-export function readTouristSpots(records: readonly Record<string, string>[]): TouristSpot[] {
-  const out: TouristSpot[] = [];
-  for (const r of records) {
-    const name = cleanText(r['名稱'] ?? '');
-    if (!/夜市|市場|市集/.test(name)) continue;
-    const lat = Number(normalizeText(r['地理座標（緯度）'] ?? r['地理座標(緯度)'] ?? ''));
-    const lng = Number(normalizeText(r['地理座標（經度）'] ?? r['地理座標(經度)'] ?? ''));
-    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) continue;
-    out.push({ name, district: parseDistrict(r['鄉鎮'] ?? ''), lng, lat });
-  }
-  return out;
+const LAT_COLUMNS = ['地理座標（緯度）', '地理座標(緯度)'] as const;
+const LNG_COLUMNS = ['地理座標（經度）', '地理座標(經度)'] as const;
+
+/**
+ * 觀光景點：只留名稱像市場、夜市、市集，而且有座標的；只取名稱、行政區、經緯度。
+ * 名稱讀不懂、看不出是市場的直接略過：觀光景點只用來補座標與別名，不會新增場地，列出來只是一堆無關的景點。
+ */
+export function readTouristSpots(records: readonly Record<string, string>[]): ReadResult<TouristSpot> {
+  return readRows(
+    records,
+    {
+      source: 'tourist_spots',
+      nameColumn: '名稱',
+      districtColumn: '鄉鎮',
+      keyColumns: ['名稱', '鄉鎮', ...LAT_COLUMNS, ...LNG_COLUMNS],
+      relevant: (name) => /夜市|市場|市集/.test(name),
+    },
+    (r, name, district) => {
+      const lat = Number(normalizeText(r[LAT_COLUMNS[0]] ?? r[LAT_COLUMNS[1]] ?? ''));
+      const lng = Number(normalizeText(r[LNG_COLUMNS[0]] ?? r[LNG_COLUMNS[1]] ?? ''));
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) return null;
+      return { name, district, lng, lat };
+    },
+  );
+}
+
+/** 5 份資料集的原始資料（csvRecords 的結果） */
+export type DatasetRecords = Readonly<Record<SourceKey, readonly Record<string, string>[]>>;
+
+/** 讀 5 份資料集：合併用的資料＋讀不懂、沒有用的（依資料集順序） */
+export function readDatasets(records: DatasetRecords): { input: MergeInput; unreadable: UnreadableRow[] } {
+  const pm = readPublicMarkets(records.public_markets);
+  const aw = readAwards(records.awards);
+  const cm = readCommissioned(records.commissioned);
+  const nm = readNightMarkets(records.night_markets);
+  const ts = readTouristSpots(records.tourist_spots);
+  return {
+    input: { publicMarkets: pm.items, awards: aw.items, commissioned: cm.items, nightMarkets: nm.items, touristSpots: ts.items },
+    unreadable: [...pm.unreadable, ...aw.unreadable, ...cm.unreadable, ...nm.unreadable, ...ts.unreadable],
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1118,9 +1245,15 @@ export function parseDays(raw: string): { days: Set<number>; extra: string; simp
 
 /** 開放資料的時段寫法（市場性質、營運時間、營業/休市日）→ App 的營業時段；轉不了說明原因 */
 export function convertSession(a: AwardVenue): SessionConversion {
+  // 先看這個：壞掉的字夾在原文裡，下面「看不懂」的訊息會把亂碼印出來，看不出真正的原因
+  if (a.sessionUnreadable) {
+    return {
+      ok: false,
+      reason: '市場性質或營業時間的原始資料有壞掉的字（市府的檔案就是這樣），請電話確認後在場地管理頁「新增營業時段」',
+    };
+  }
   const sessionType = NATURE_TO_SESSION[a.nature];
   if (!sessionType) return { ok: false, reason: `市場性質「${a.nature || '空白'}」對不到 App 的時段` };
-  if (a.broken) return { ok: false, reason: '這一列的原始資料有壞掉的字，請電話確認後手動新增' };
   const days = parseDays(a.days);
   if (!days) return { ok: false, reason: `營業日「${a.days || '空白'}」看不懂，請電話確認後手動新增` };
   const recurrence = formatWeekdays(days.days);
@@ -1306,6 +1439,8 @@ export interface DraftBuild {
   /** 「要手動釘點的場地」清單（不是匯入檔：新增場地時照著填） */
   manualRows: string[][];
   excluded: MergeResult['excluded'];
+  /** 原始資料讀不懂、沒有用的（審核頁列出） */
+  unreadable: UnreadableRow[];
   /** 優良市集名單裡最新的年度（民國） */
   latestAwardYear: number;
   stats: {
@@ -1316,6 +1451,8 @@ export interface DraftBuild {
     sessions: number;
     sessionsForManual: number;
     sessionProblems: number;
+    /** 其中營業時間的原始資料有壞掉的字、沒有轉的場地數 */
+    unreadableSessions: number;
   };
 }
 
@@ -1397,8 +1534,15 @@ function flagsOf(
   return flags;
 }
 
-/** 合併後的場地＋門牌比對結果 → 要輸出的檔案與審核資料 */
-export function buildDrafts(merged: MergeResult, scan: Pick<DoorplateScanResult, 'exact' | 'base'>): DraftBuild {
+/**
+ * 合併後的場地＋門牌比對結果 → 要輸出的檔案與審核資料。
+ * unreadable：讀資料集時讀不懂、沒有用的（readDatasets），原樣交給審核頁列出。
+ */
+export function buildDrafts(
+  merged: MergeResult,
+  scan: Pick<DoorplateScanResult, 'exact' | 'base'>,
+  unreadable: readonly UnreadableRow[] = [],
+): DraftBuild {
   const reviews: VenueReview[] = [];
   const manual: VenueReview[] = [];
   const byMethod: Record<LocateMethod, number> = { doorplate_exact: 0, doorplate_base: 0, tourist_spot: 0 };
@@ -1406,6 +1550,7 @@ export function buildDrafts(merged: MergeResult, scan: Pick<DoorplateScanResult,
   const sessionRows: { rows: string[][]; ids: string[] } = { rows: [], ids: [] };
   const manualSessionRows: { rows: string[][]; ids: string[] } = { rows: [], ids: [] };
   let sessionProblems = 0;
+  let unreadableSessions = 0;
   const latestAwardYear = merged.venues.reduce((m, v) => Math.max(m, v.award?.year ?? 0), 0);
 
   for (const v of merged.venues) {
@@ -1418,6 +1563,7 @@ export function buildDrafts(merged: MergeResult, scan: Pick<DoorplateScanResult,
     const sessionText = session?.ok ? sessionSummary(session.session) : null;
     const review: VenueReview = { venue: v, located, locateLabel, sessionText, address, session, flags };
     if (session && !session.ok) sessionProblems += 1;
+    if (v.award?.sessionUnreadable) unreadableSessions += 1;
 
     if (located) {
       byMethod[located.method] += 1;
@@ -1482,6 +1628,7 @@ export function buildDrafts(merged: MergeResult, scan: Pick<DoorplateScanResult,
     manual,
     manualRows: [[...MANUAL_CSV_HEADER], ...manual.map(manualCsvRow)],
     excluded: merged.excluded,
+    unreadable: [...unreadable],
     latestAwardYear,
     stats: {
       venues: merged.venues.length,
@@ -1491,6 +1638,19 @@ export function buildDrafts(merged: MergeResult, scan: Pick<DoorplateScanResult,
       sessions: sessionRows.rows.length,
       sessionsForManual: manualSessionRows.rows.length,
       sessionProblems,
+      unreadableSessions,
     },
   };
+}
+
+/**
+ * 最後一道檢查：輸出的 CSV 裡夾著 U+FFFD 的檔案（「資料夾／檔名」）。App 匯入時會整份拒收。
+ * 正常不會有（讀資料集時就擋掉了）；有的話是讀取規則漏了某個欄位，命令列會停下來、一個檔案都不寫。
+ */
+export function csvFilesWithUnreadableText(build: DraftBuild): string[] {
+  const csvs = [
+    ...build.files.map((f) => ({ path: `${f.folder}／${f.fileName}`, rows: f.rows })),
+    { path: MANUAL_LIST_FILE_NAME, rows: build.manualRows },
+  ];
+  return csvs.filter((c) => c.rows.some((r) => r.some((cell) => cell.includes(REPLACEMENT_CHAR)))).map((c) => c.path);
 }

@@ -124,6 +124,9 @@ export function renderReviewHtml(build: DraftBuild, meta: ReviewMeta): string {
       `<li>營業時段：${s.sessions} 筆可以匯入${s.sessionsForManual > 0 ? `，另 ${s.sessionsForManual} 筆等手動新增場地後再匯入` : ''}${s.sessionProblems > 0 ? `；${s.sessionProblems} 個場地的營業時間看不懂，沒有放進去` : ''}</li>` +
       `<li>有 ${flagged} 個可以匯入的場地有「要看的地方」（黃底），匯入前請先看過</li>` +
       (build.excluded.length > 0 ? `<li>沒有放進來：${build.excluded.length} 個（已停業，見最後）</li>` : '') +
+      (build.unreadable.length > 0
+        ? `<li>原始資料有壞掉的字、沒有用：${build.unreadable.length} 筆（見最後，要看同一個場地是不是已經在清單裡）</li>`
+        : '') +
       `</ul></div>`,
   );
 
@@ -173,6 +176,22 @@ export function renderReviewHtml(build: DraftBuild, meta: ReviewMeta): string {
       `<h2>沒有放進來的（${build.excluded.length} 個）</h2><ul>${build.excluded
         .map((x) => `<li>${e(x.name)}（${e(x.district ?? '行政區不明')}）：${e(x.reason)}</li>`)
         .join('')}</ul>`,
+    );
+  }
+
+  if (build.unreadable.length > 0) {
+    // 名稱照原文顯示（壞掉的字在 iPhone 上是一個黑色菱形問號），讓人看得出是哪個場地、哪裡壞掉
+    const title = (k: string) => meta.datasets.find((d) => d.key === k)?.title ?? k;
+    parts.push(
+      `<h2>原始資料有壞掉的字、沒有用的（${build.unreadable.length} 筆）</h2>` +
+        '<p class="muted">市府的檔案裡這幾筆有讀不懂的字（檔案被截斷或有亂碼）。為了不讓錯字進 App，這幾筆沒有用。' +
+        '同一個場地如果已經在上面的清單裡（別的資料集或別的年度有它），就不用管；不在的話，請電話確認後用「新增場地」建立。</p>' +
+        `<ul>${build.unreadable
+          .map(
+            (u) =>
+              `<li>「${e(title(u.source))}」第 ${u.index} 筆：${e(u.name)}（${e(u.district ?? '行政區不明')}），${e(u.columns.join('、'))}有壞掉的字</li>`,
+          )
+          .join('')}</ul>`,
     );
   }
 
