@@ -600,11 +600,13 @@ begin
   assert (v_res ->> 'limit')::int = 30 and (v_res ->> 'offset')::int = 0, '預設每頁 30 筆、從 0 開始';
   assert vltest.names(v_res) = v_all, '順序：' || vltest.names(v_res)::text;
 
-  -- 每筆只有清單需要的欄位（不回傳 created_by、內部備註、座標）
+  -- 每筆只有清單需要的欄位（不回傳 created_by、內部備註、座標）；version 是一次發佈要送回去比對的（20261205000001）
   v_item := v_res -> 'items' -> 0;
   assert (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(v_item) k)
          = array['district_name', 'fee', 'id', 'legal_basis', 'name', 'needs_review', 'recruitment', 'session',
-                 'short_id', 'status', 'updated_at'], '欄位：' || v_item::text;
+                 'short_id', 'status', 'updated_at', 'version'], '欄位：' || v_item::text;
+  assert (v_item ->> 'version')::int = (vltest.row_of('public.venues', v_a) ->> 'version')::int
+         and pg_catalog.jsonb_typeof(v_item -> 'version') = 'number', '版本號是數字、和資料表一樣：' || v_item::text;
   assert (v_item ->> 'id')::uuid = v_a and v_item ->> 'status' = 'published' and v_item ->> 'district_name' = '東區'
          and v_item ->> 'legal_basis' = 'public_market' and not (v_item ->> 'needs_review')::boolean, '甲的內容：' || v_item::text;
   assert v_item ->> 'short_id' = vltest.row_of('public.venues', v_a) ->> 'short_id', '短代碼';

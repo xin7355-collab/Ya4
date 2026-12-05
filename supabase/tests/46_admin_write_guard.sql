@@ -813,6 +813,12 @@ begin
     v2, (select version from public.venues where id = v2)));
   v := vltest.a46_step('發佈', format($q$select public.admin_set_venue_status(%L, %s, 'published')$q$,
     v2, (select version from public.venues where id = v2)));
+  -- 一次發佈（同一套稽核：每個場地一筆，只記狀態與版本號）
+  v := vltest.a46_step('改回草稿（一次發佈前）', format($q$select public.admin_set_venue_status(%L, %s, 'draft')$q$,
+    v2, (select version from public.venues where id = v2)));
+  v := vltest.a46_step('一次發佈', format($q$select public.admin_publish_venues(%L)$q$,
+    jsonb_build_array(jsonb_build_object('id', v2, 'version', (select version from public.venues where id = v2)))));
+  assert (v ->> 'published')::int = 1, '一次發佈：' || v::text;
   v := vltest.a46_step('暫停營業', format($q$select public.admin_set_venue_operating_status(%L, %s, 'temporarily_closed', 'phone')$q$,
     v2, (select version from public.venues where id = v2)));
   v := vltest.a46_step('恢復營業', format($q$select public.admin_set_venue_operating_status(%L, %s, 'published', 'onsite')$q$,
