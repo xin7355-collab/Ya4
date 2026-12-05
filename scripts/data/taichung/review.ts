@@ -132,10 +132,14 @@ export function renderReviewHtml(build: DraftBuild, meta: ReviewMeta): string {
 
   const steps: string[] = [];
   steps.push(
-    `<li>管理首頁 →「CSV 匯入」→ 選「場地」，依序選下面${venueFiles.length > 1 ? ` ${venueFiles.length} ` : ''}個檔案匯入。資料來源照下面填（每個檔案的資料名稱都會自動帶檔名，就是正確的名稱，不用改）：<ul>${venueFiles.map(fileBlock).join('')}</ul></li>`,
+    // 資料來源由 App 認檔名自動填好（src/constants/openDataSources.ts，2026-12-06 起）；下面照樣列出，讓創辦人對得起來
+    `<li>管理首頁 →「CSV 匯入」→ 選「場地」，依序選下面${venueFiles.length > 1 ? ` ${venueFiles.length} ` : ''}個檔案匯入。資料來源 App 會自動填好（畫面寫「已經自動填好」，內容和下面一樣），直接按「開始匯入」：<ul>${venueFiles.map(fileBlock).join('')}</ul></li>`,
   );
   if (mainSessionFiles.length > 0) {
-    steps.push(`<li>場地都匯入後，選「營業時段」匯入：<ul>${mainSessionFiles.map(fileBlock).join('')}</ul></li>`);
+    // 2026-12-06 創辦人先匯入營業時段，場地還沒建立，全部「找不到場地」
+    steps.push(
+      `<li>場地${venueFiles.length > 1 ? '檔全部' : ''}匯入完成後，才選「營業時段」匯入（營業時段是用場地名稱對到場地，場地還沒匯入會全部失敗）：<ul>${mainSessionFiles.map(fileBlock).join('')}</ul></li>`,
+    );
   }
   if (build.manual.length > 0) {
     // 「新增場地」表單沒有別名欄、而且一定要選確認方式（src/components/admin/NewVenueFormView.tsx）：

@@ -10,10 +10,16 @@ import { StyleSheet, View } from 'react-native';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleCheck, Clock, ExternalLink, Eye, List, RotateCcw } from '@/components/common/icons';
+import { CircleCheck, Clock, ExternalLink, Eye, Info, List, RotateCcw } from '@/components/common/icons';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { IMPORT_ERROR_LIMIT, importOutcomeSummary, outcomeIssues, type ImportOutcome } from '@/lib/adminImport';
+import {
+  IMPORT_ERROR_LIMIT,
+  importOutcomeSummary,
+  missingVenueHint,
+  outcomeIssues,
+  type ImportOutcome,
+} from '@/lib/adminImport';
 import { IMPORT_KINDS } from '@/lib/importKinds';
 
 import { ImportIssueList, SHARE_RESULT_ISSUES_LABEL } from './ImportIssueList';
@@ -34,6 +40,7 @@ export function ImportResultView({ outcome, onOpenVenue, onShareIssues, onNext, 
   const kind = IMPORT_KINDS[outcome.entityType];
   const problems = [...outcome.blockedBefore, ...outcome.failed].sort((a, b) => a.rowNo - b.rowNo);
   const hasIssues = outcomeIssues(outcome).length > 0;
+  const venueHint = missingVenueHint(outcome);
   return (
     <View style={styles.box}>
       <Card>
@@ -46,6 +53,14 @@ export function ImportResultView({ outcome, onOpenVenue, onShareIssues, onNext, 
         <AppText variant="body" accessibilityRole="summary">
           {importOutcomeSummary(outcome)}。
         </AppText>
+        {venueHint ? (
+          <View style={styles.hintRow}>
+            <Info size={18} color={colors.warningText} style={styles.hintIcon} />
+            <AppText variant="body" color="warningText" style={styles.flex}>
+              {venueHint}
+            </AppText>
+          </View>
+        ) : null}
         {outcome.added > 0 ? (
           <AppText variant="caption" color="textSecondary">
             {kind.addedNote}
@@ -96,5 +111,8 @@ export function ImportResultView({ outcome, onOpenVenue, onShareIssues, onNext, 
 const styles = StyleSheet.create({
   box: { gap: Spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  // 好幾行的說明：圖示對齊第一行（置中會落在段落中間，看起來像是另一段）
+  hintRow: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.sm },
+  hintIcon: { marginTop: 3 },
   flex: { flex: 1 },
 });

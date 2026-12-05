@@ -16,11 +16,14 @@
  * - App 被關掉：上傳到一半的批次（uploaded）只能放棄後重新匯入（不知道檔案傳了多少）；
  *   開始套用的批次（applying）上傳一定已經完成，可以從「最近的匯入」繼續或停止。
  */
+import { OGDL_LICENSE_NAME } from '@/constants/attribution';
+import { KNOWN_OPEN_DATASETS, type KnownOpenDataset } from '@/constants/openDataSources';
 import { AdminApiError, adminErrorInfo, type AdminErrorInfo } from '@/lib/adminError';
 import { charCount, isSafeHttpsUrl } from '@/lib/adminVenue';
 import { toCsvText } from '@/lib/csvParse';
 import { formatTaipeiDateTime } from '@/lib/datetime';
 import { issueRowsText, type ImportIssue } from '@/lib/importCsvShared';
+import { normalizeZh } from '@/lib/normalizeZh';
 
 // ---------------------------------------------------------------------------
 // 資料來源
@@ -121,6 +124,42 @@ export function sourceTitleFromFileName(name: string | null | undefined): string
   const cleaned = importFileName(name);
   if (!cleaned) return '';
   return cleaned.replace(/\.(csv|txt)$/i, '').trim();
+}
+
+/**
+ * 檔名比資料集名稱多出來的複本編號（normalizeZh 之後只剩數字）：iPhone「檔案」App 遇到同名檔案會存成
+ * 「… 2.csv」，電腦常見「…(1).csv」「…-1.csv」。同一個資料集，照樣認得。
+ */
+const COPY_NUMBER = /^\d{1,3}$/;
+
+/**
+ * 選到的檔案是不是核對過的政府開放資料集（src/constants/openDataSources.ts）：檔名去掉 .csv 等於資料集名稱，
+ * 臺／台、全半形、空白、標點不拘（normalizeZh），後面多了複本編號也算。不是回傳 null。
+ * 只看檔名：轉檔程式產生的匯入檔，檔名一律是資料集名稱（docs/DATA_SOURCES.md「轉檔」）。
+ */
+export function knownImportSource(fileName: string | null | undefined): KnownOpenDataset | null {
+  const base = normalizeZh(sourceTitleFromFileName(fileName));
+  if (!base) return null;
+  for (const d of KNOWN_OPEN_DATASETS) {
+    const title = normalizeZh(d.title);
+    if (base === title || (base.startsWith(title) && COPY_NUMBER.test(base.slice(title.length)))) return d;
+  }
+  return null;
+}
+
+/**
+ * 資料來源表單的初始內容：核對過的資料集整個填好（類型、名稱、發布機關、網址，選檔後直接按「開始匯入」）；
+ * 其他檔案只帶資料名稱（檔名），其餘讓管理員選、填
+ */
+export function initialImportSourceForm(fileName: string | null | undefined): ImportSourceForm {
+  const known = knownImportSource(fileName);
+  if (known) return { kind: 'gov_open_data', title: known.title, publisher: known.publisher, url: known.url };
+  return { ...emptyImportSourceForm(), title: sourceTitleFromFileName(fileName) };
+}
+
+/** 政府開放資料的出處文字（場地頁顯示；與伺服器 admin_start_import 組的 attribution_text 相同） */
+export function openDataAttribution(publisher: string, title: string): string {
+  return `${publisher}「${title}」，依${OGDL_LICENSE_NAME}提供`;
 }
 
 // ---------------------------------------------------------------------------
@@ -690,6 +729,28 @@ export function importOutcomeSummary(o: ImportOutcome): string {
   if (skipped.length > 0) parts.push(`${skipped.join('、')}沒有匯入`);
   if (o.pending > 0) parts.push(`還有 ${o.pending} ${w.rowUnit}沒處理完，請到「最近的匯入」繼續`);
   return parts.join('；');
+}
+
+/**
+ * 伺服器「用名稱找不到場地」的錯誤訊息開頭（private.import_resolve_venue，migration 20261204000002；
+ * src/lib/__tests__/adminImport.test.ts 檢查最新的定義還是這樣寫）。用代碼找不到的不算：多半是代碼打錯，不是場地還沒建。
+ */
+export const VENUE_NOT_FOUND_PREFIX = '找不到名稱或別名是「';
+
+/**
+ * 營業時段、攤位費有幾列用名稱找不到場地時，結果最上面的說明（場地、沒有這種錯誤回傳 null）。
+ * 為什麼：每一列的錯誤只說「找不到、請確認名稱」，看不出是場地根本還沒匯入。2026-12-06 創辦人先匯入營業時段，
+ * 33 列全部找不到，只看到「新增 0」。
+ */
+export function missingVenueHint(o: ImportOutcome): string | null {
+  if (o.entityType === 'venues') return null;
+  const count = o.failed.filter((i) => i.message.startsWith(VENUE_NOT_FOUND_PREFIX)).length;
+  if (count === 0) return null;
+  const what = o.entityType === 'venue_sessions' ? '營業時段' : '攤位費';
+  return (
+    `${n(count)} ${ENTITY_WORDS[o.entityType].rowUnit}找不到場地：${what}是用「場地名稱＋行政區」對到已經建立的場地（草稿也算），` +
+    '場地要先匯入，或用「新增場地」建立（名稱要一字不差）。建好之後重新匯入這個檔案就好，已經新增的不會重複新增。'
+  );
 }
 
 /** 所有沒匯入的列（依列號）：畫面清單與「分享沒有匯入的列」共用 */

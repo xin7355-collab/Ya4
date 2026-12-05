@@ -7,7 +7,8 @@
  */
 import { describe, expect, it, jest } from '@jest/globals';
 
-import { sourceTitleFromFileName } from '@/lib/adminImport';
+import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
+import { initialImportSourceForm, sourceTitleFromFileName } from '@/lib/adminImport';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { decodeCsvBytes } from '@/lib/csvFile';
 import { toCsvText } from '@/lib/csvParse';
@@ -700,11 +701,27 @@ describe('合併去重、換座標、輸出', () => {
     ]);
     // App 的「資料名稱」預設＝檔名去掉 .csv：每個檔案都要正好是它的資料集名稱
     for (const f of build.files) expect(sourceTitleFromFileName(f.fileName)).toBe(f.dataset.title);
+    // App 認得每一個匯入檔，資料來源整個自動填好，而且和這裡核對過的資料集一字不差（src/constants/openDataSources.ts）
+    for (const f of build.files) {
+      expect(initialImportSourceForm(f.fileName)).toEqual({
+        kind: 'gov_open_data',
+        title: f.dataset.title,
+        publisher: f.dataset.publisher,
+        url: f.dataset.url,
+      });
+    }
     expect(new Set(build.files.map((f) => `${f.folder}/${f.fileName}`)).size).toBe(build.files.length);
     // 審核頁寫的匯入檔一定連資料夾一起（只寫檔名分不出是哪一份）
     const html = renderReviewHtml(build, META);
     for (const f of build.files) expect(html).toContain(`${f.folder}／${f.fileName}`);
     expect(Object.values(INPUT_FILES)).toEqual(['85003.csv', '146991.csv', '84958.csv', '85028.csv', '85008.csv']);
+  });
+
+  it('App 的「核對過的資料集」清單＝會變成匯入檔的資料集（不多不少、內容相同）', () => {
+    const used = new Map(build.files.map((f) => [f.dataset.key, f.dataset]));
+    expect(
+      [...used.values()].map(({ title, publisher, url }) => ({ title, publisher, url })),
+    ).toEqual(KNOWN_OPEN_DATASETS);
   });
 
   it('場地 CSV 讓 App 的匯入檢查全部通過，內容照我們給的', () => {

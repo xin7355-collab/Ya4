@@ -1,5 +1,6 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
+import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { ADMIN_ERROR_MESSAGES, AdminApiError } from '@/lib/adminError';
 import {
   IMPORT_APPLY_ROWS,
@@ -20,6 +21,10 @@ import {
   importFileName,
   importIssuesCsv,
   importOutcome,
+  initialImportSourceForm,
+  knownImportSource,
+  missingVenueHint,
+  openDataAttribution,
   importOutcomeSummary,
   importPhase,
   importProgressRatio,
@@ -41,6 +46,7 @@ import {
   sourceTitleFromFileName,
   stopImportLabel,
   validateImportSource,
+  VENUE_NOT_FOUND_PREFIX,
   type ApplyResult,
   type ImportBatchStatus,
   type ImportBatchSummary,
@@ -49,6 +55,14 @@ import {
   type ImportSourceForm,
 } from '@/lib/adminImport';
 import { chunkRows } from '@/lib/importCsvShared';
+
+// __dirname 由 jest 的 CommonJS 包裝提供。
+declare const __dirname: string;
+const fs = jest.requireActual<{
+  readFileSync(path: string, encoding: 'utf8'): string;
+  readdirSync(path: string): string[];
+}>('node:fs');
+const MIGRATIONS = [__dirname, '..', '..', '..', 'supabase/migrations'].join('/');
 
 const BATCH = '11111111-1111-4111-8111-111111111111';
 const SOURCE = '22222222-2222-4222-8222-222222222222';
@@ -178,6 +192,71 @@ describe('sourceTitleFromFileName：資料名稱的預設值', () => {
     expect(sourceTitleFromFileName(null)).toBe('');
     expect(sourceTitleFromFileName('.csv')).toBe('');
     expect(sourceTitleFromFileName('公有\n市場 .csv')).toBe('公有 市場');
+  });
+});
+
+
+describe('核對過的政府開放資料集：資料來源自動填好', () => {
+  const awards = KNOWN_OPEN_DATASETS.find((d) => d.title === '臺中市優良市集獲獎名單');
+
+  it('轉檔程式產生的三種檔名都認得（檔名＝資料集名稱）', () => {
+    expect(KNOWN_OPEN_DATASETS.map((d) => knownImportSource(`${d.title}.csv`))).toEqual(KNOWN_OPEN_DATASETS);
+    expect(awards).toBeDefined();
+  });
+  it('臺／台、全形、空白、大寫副檔名、複本編號（iPhone 的「 2」、電腦的「(1)」「-1」）都算同一個資料集', () => {
+    for (const name of [
+      '台中市優良市集獲獎名單.csv',
+      '臺中市優良市集獲獎名單 .CSV',
+      '臺中市　優良市集獲獎名單.csv',
+      '臺中市優良市集獲獎名單 2.csv',
+      '臺中市優良市集獲獎名單(1).csv',
+      '臺中市優良市集獲獎名單（２）.csv',
+      '臺中市優良市集獲獎名單-1.csv',
+      '臺中市優良市集獲獎名單.txt',
+    ]) {
+      expect(knownImportSource(name)).toBe(awards);
+    }
+  });
+  it('名稱多了別的字、只有一部分、複本編號太長、別的副檔名、沒有檔名 → 不是（照原本的方式自己選、填）', () => {
+    for (const name of [
+      '臺中市優良市集獲獎名單備份.csv',
+      '臺中市優良市集獲獎名單 2 修改.csv',
+      '優良市集獲獎名單.csv',
+      '臺中市優良市集獲獎名單1234.csv',
+      '臺中市優良市集獲獎名單.xlsx',
+      '公有零售市場一覽表.csv',
+      '.csv',
+      '',
+      null,
+      undefined,
+    ]) {
+      expect(knownImportSource(name)).toBeNull();
+    }
+  });
+  it('認得的檔案：類型、正式名稱、發布機關、網址都填好，而且一定通過檢查（和伺服器相同的規則）', () => {
+    for (const d of KNOWN_OPEN_DATASETS) {
+      const form = initialImportSourceForm(`${d.title} 2.csv`);
+      expect(form).toEqual({ kind: 'gov_open_data', title: d.title, publisher: d.publisher, url: d.url });
+      expect(validateImportSource(form)).toEqual({
+        ok: true,
+        source: { kind: 'gov_open_data', title: d.title, publisher: d.publisher, url: d.url },
+      });
+    }
+  });
+  it('資料集頁都在 data.gov.tw（https）；名稱不重複', () => {
+    for (const d of KNOWN_OPEN_DATASETS) expect(d.url).toMatch(/^https:\/\/data\.gov\.tw\/dataset\/\d+$/);
+    expect(new Set(KNOWN_OPEN_DATASETS.map((d) => d.title)).size).toBe(KNOWN_OPEN_DATASETS.length);
+  });
+  it('其他檔案：和原本一樣只帶資料名稱（檔名），類型讓管理員選', () => {
+    expect(initialImportSourceForm('自己整理的夜市.csv')).toEqual({ ...emptyImportSourceForm(), title: '自己整理的夜市' });
+    expect(initialImportSourceForm(null)).toEqual(emptyImportSourceForm());
+  });
+  it('出處文字和伺服器 admin_start_import 組的相同（場地頁公開的那一句）', () => {
+    expect(openDataAttribution('臺中市政府經濟發展局', '臺中市優良市集獲獎名單')).toBe(
+      '臺中市政府經濟發展局「臺中市優良市集獲獎名單」，依政府資料開放授權條款第1版提供',
+    );
+    const sql = fs.readFileSync(`${MIGRATIONS}/20261203000014_admin_import_app.sql`, 'utf8');
+    expect(sql).toContain("pg_catalog.format('%s「%s」，依政府資料開放授權條款第1版提供', v_publisher, v_title)");
   });
 });
 
@@ -862,6 +941,64 @@ describe('匯入結果', () => {
 // ---------------------------------------------------------------------------
 // 最近的匯入
 // ---------------------------------------------------------------------------
+
+describe('missingVenueHint：營業時段、攤位費找不到場地 → 說場地要先建立', () => {
+  const notFound = (name: string) =>
+    `${VENUE_NOT_FOUND_PREFIX}${name}」的場地（已刪除、已合併的不算）；請確認名稱，或改填場地代碼`;
+  const base = parseImportBatchDetail(detailRaw);
+  const outcomeOf = (entityType: 'venues' | 'venue_sessions' | 'stall_fee_plans', errors: string[]) =>
+    importOutcome(
+      {
+        ...base,
+        entityType,
+        totalRows: errors.length,
+        appliedRows: 0,
+        errorRows: errors.length,
+        errors: errors.map((error, i) => ({ rowNo: i + 2, matchVenueId: null, error })),
+      },
+      new Map(),
+      [],
+    );
+
+  it('2026-12-06 創辦人先匯入營業時段：33 列都找不到 → 說明場地要先匯入，重新匯入不會重複新增', () => {
+    const o = outcomeOf('venue_sessions', Array.from({ length: 33 }, (_, i) => notFound(`市場${i}`)));
+    expect(missingVenueHint(o)).toBe(
+      '33 列找不到場地：營業時段是用「場地名稱＋行政區」對到已經建立的場地（草稿也算），' +
+        '場地要先匯入，或用「新增場地」建立（名稱要一字不差）。建好之後重新匯入這個檔案就好，已經新增的不會重複新增。',
+    );
+  });
+  it('只算用名稱找不到的：代碼找不到（多半打錯）、同名不只一個、已經有、時間格式錯都不算', () => {
+    const o = outcomeOf('venue_sessions', [
+      notFound('第一市場'),
+      '找不到場地代碼「abc123」：可能打錯了，或場地已經刪除',
+      '「中區」裡名稱是「第一市場」的場地有 2 個（代碼 a、b），請改填場地代碼',
+      '開始時間要是 HH:MM',
+    ]);
+    expect(missingVenueHint(o)).toMatch(/^1 列找不到場地：營業時段是用/);
+  });
+  it('攤位費：單位是「個方案」', () => {
+    expect(missingVenueHint(outcomeOf('stall_fee_plans', [notFound('第一市場'), notFound('第二市場')]))).toMatch(
+      /^2 個方案找不到場地：攤位費是用「場地名稱＋行政區」對到已經建立的場地/,
+    );
+  });
+  it('場地匯入（不會用名稱找場地）、沒有找不到的列 → 不顯示', () => {
+    expect(missingVenueHint(outcomeOf('venues', [notFound('第一市場')]))).toBeNull();
+    expect(missingVenueHint(outcomeOf('venue_sessions', ['開始時間要是 HH:MM']))).toBeNull();
+    expect(missingVenueHint(outcomeOf('venue_sessions', []))).toBeNull();
+  });
+  it('錯誤訊息的開頭和伺服器最新的 private.import_resolve_venue 相同（伺服器改了說法，這裡要跟著改）', () => {
+    const files = fs
+      .readdirSync(MIGRATIONS)
+      .filter((f) => f.endsWith('.sql'))
+      .sort();
+    const defining = files.filter((f) =>
+      fs.readFileSync(`${MIGRATIONS}/${f}`, 'utf8').includes('function private.import_resolve_venue('),
+    );
+    expect(defining.length).toBeGreaterThan(0);
+    const latest = fs.readFileSync(`${MIGRATIONS}/${defining[defining.length - 1]}`, 'utf8');
+    expect(latest).toContain(`'${VENUE_NOT_FOUND_PREFIX}%」的場地`);
+  });
+});
 
 describe('最近的匯入', () => {
   it('狀態：上傳到一半只能放棄；套用到一半可以繼續或停止；結束的不能動', () => {

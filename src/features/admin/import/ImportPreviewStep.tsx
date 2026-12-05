@@ -2,7 +2,9 @@
  * CSV 匯入第 2 步：預覽（摘要、地圖、前 20 項、不會匯入的列）＋資料來源＋「開始匯入」。
  * 場地、營業時段、攤位費共用；不同的說法在 src/lib/importKinds.ts，每批幾列在 IMPORT_BATCH_ROWS。
  *
- * - 資料名稱預設用檔名（去掉 .csv），可以改
+ * - 資料名稱預設用檔名（去掉 .csv），可以改；檔名是核對過的政府開放資料集（轉檔程式產生的匯入檔）時，
+ *   類型、發布機關、網址也自動填好，只顯示摘要與「修改資料來源」（knownImportSource；2026-12-06 創辦人嫌每個檔案都要
+ *   打網址，改選別的類型跳過，出處就少了授權標示）
  * - 「開始匯入」先檢查資料來源（與伺服器相同的規則），再跳確認對話框（寫出要匯入幾個什麼、新增後是什麼狀態）；
  *   對話框還開著時再按不會再跳一個（asking），連按兩下不會建出兩個批次
  * - 開始匯入不自動重試：斷線時可能已經建好一個沒有資料的匯入，錯誤訊息說明到「最近的匯入」放棄
@@ -14,6 +16,7 @@ import { Alert, StyleSheet, View } from 'react-native';
 import { SHARE_PLAN_ISSUES_LABEL } from '@/components/admin/ImportIssueList';
 import { ImportPreviewView } from '@/components/admin/ImportPreviewView';
 import { ImportSourceFields } from '@/components/admin/ImportSourceFields';
+import { ImportSourceSummary } from '@/components/admin/ImportSourceSummary';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
@@ -23,12 +26,12 @@ import { Spacing } from '@/constants/theme';
 import { ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { useStartImport } from '@/features/admin/useAdminImport';
 import {
-  emptyImportSourceForm,
   importFileName,
   importIssuesCsv,
   IMPORT_BATCH_ROWS,
+  initialImportSourceForm,
+  knownImportSource,
   newImportRun,
-  sourceTitleFromFileName,
   validateImportSource,
   type ImportRowPayload,
   type ImportRun,
@@ -59,16 +62,17 @@ export function ImportPreviewStep({ fileName, prepared, notice, picking, onPickA
   const start = useStartImport();
   const kind = IMPORT_KINDS[prepared.type];
   const [mapPoints] = useState(() => (prepared.type === 'venues' ? importMapPoints(prepared.plan) : []));
-  const [form, setForm] = useState<ImportSourceForm>(() => ({
-    ...emptyImportSourceForm(),
-    title: sourceTitleFromFileName(fileName),
-  }));
+  const [form, setForm] = useState<ImportSourceForm>(() => initialImportSourceForm(fileName));
+  const [autoFilled] = useState(() => knownImportSource(fileName) !== null);
+  const [editingSource, setEditingSource] = useState(false);
   const [showErrors, setShowErrors] = useState(false);
   const [shareError, setShareError] = useState<string | null>(null);
   const asking = useRef(false);
 
   const validation = validateImportSource(form);
   const errors = validation.ok ? {} : validation.errors;
+  // 自動填好的內容一定通過檢查（adminImport.test.ts）；萬一沒通過就攤開表單，不讓錯誤藏在摘要後面
+  const showSummary = autoFilled && !editingSource && validation.ok;
   const errorInfo = start.error ? adminErrorInfo(start.error, 'start_import') : null;
   const rows = preparedRows(prepared);
   const count = rows.length;
@@ -133,7 +137,11 @@ export function ImportPreviewStep({ fileName, prepared, notice, picking, onPickA
       {count > 0 ? (
         <Card>
           <SectionHeader title="資料來源" subtitle={kind.sourceSubtitle} />
-          <ImportSourceFields form={form} onChange={change} errors={errors} showErrors={showErrors} />
+          {showSummary ? (
+            <ImportSourceSummary form={form} onEdit={() => setEditingSource(true)} />
+          ) : (
+            <ImportSourceFields form={form} onChange={change} errors={errors} showErrors={showErrors} />
+          )}
         </Card>
       ) : null}
       {showErrors && !validation.ok ? (
