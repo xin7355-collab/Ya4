@@ -154,7 +154,7 @@ esac
 EOF
 chmod +x "$tmp/vbin/supabase"
 
-GOOD_ROWS='[{"counties":22,"districts":368,"taichung":29,"boundaries":390,"freshness_policies":4,"goods_categories":24,"field_whitelist":44,"demo_venues":0,"tables_without_rls":0,"anon_private":false,"authenticated_private":false}]'
+GOOD_ROWS='[{"counties":22,"districts":368,"taichung":29,"boundaries":390,"freshness_policies":4,"goods_categories":24,"field_whitelist":44,"demo_venues":0,"published_venues":0,"draft_venues":0,"closed_venues":0,"tables_without_rls":0,"anon_private":false,"authenticated_private":false}]'
 NO_ADV='{"message":"db advisors","results":[],"target":{}}'
 GOOD_STAFF='[{"admins":1,"moderators":0,"staff":1,"staff_with_totp":1}]'
 staff_json=$GOOD_STAFF staff_code=0
@@ -207,6 +207,12 @@ check "還沒部署：不做後續檢查" lacks "✓"
 
 verify "$(rows_with '.counties = "22" | .districts = "368" | .taichung = "29" | .boundaries = "390"')" "$NO_ADV"
 check "數字以字串回傳也能判斷" [ "$code" -eq 0 ]
+
+check "還沒有正式場地：照樣列出 0，不算錯" has "・正式場地（不含示意資料與已刪除）：公開 0 個、草稿 0 個、暫停營業或已歇業 0 個"
+verify "$(rows_with '.published_venues = "12" | .draft_venues = 54 | .closed_venues = 1')" "$NO_ADV"
+check "有正式場地：列出公開、草稿、暫停或歇業的數量" has "・正式場地（不含示意資料與已刪除）：公開 12 個、草稿 54 個、暫停營業或已歇業 1 個"
+check "有正式場地：只報數字，結束碼 0" [ "$code" -eq 0 ]
+check "有正式場地：不亮燈" lacks "::"
 
 expect_fail "縣市少一個" "行政區數量不對" "$(rows_with '.counties = 21')" "$NO_ADV"
 expect_fail "行政區界少了" "行政區數量不對" "$(rows_with '.boundaries = 389')" "$NO_ADV"

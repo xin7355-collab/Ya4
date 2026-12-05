@@ -437,7 +437,7 @@ flowchart LR
 
 - `--include-seed` 只會執行 `supabase/config.toml` 列出的 01、02；**絕不可**把 03 示意資料加進清單（03 本身也需要 `app.allow_demo_seed=on` 才能載入）。
 - ⚠ **絕不**對正式專案執行 `supabase db reset`（會清空資料庫）。
-- 套用後 workflow 會自動跑唯讀健康檢查（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)），其中 Supabase 安全檢查的三項（RLS 未開、security definer view、search_path 可變）必須為 0，其他提醒只顯示黃燈；工作人員有人還沒完成兩步驟驗證時也只亮黃燈（沒完成的人沒有任何管理權限）。Auth 設定類的提醒（例如密碼外洩保護）只在 Dashboard → Advisors → Security 看得到，需要人工看一次。
+- 套用後 workflow 會自動跑唯讀健康檢查（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)），其中 Supabase 安全檢查的三項（RLS 未開、security definer view、search_path 可變）必須為 0，其他提醒只顯示黃燈；工作人員有人還沒完成兩步驟驗證時也只亮黃燈（沒完成的人沒有任何管理權限）。另外有一行「正式場地」列出公開、草稿、暫停營業或已歇業各幾個（不含示意資料與已刪除）：只報數字不判對錯；App 上看不到資料時，先跑一次 `dry-run` 看這行，分得出是還沒匯入、匯入了還是草稿，還是真的有公開卻看不到。Auth 設定類的提醒（例如密碼外洩保護）只在 Dashboard → Advisors → Security 看得到，需要人工看一次。
 
 ### 6.3 新增 migration 檢查清單
 

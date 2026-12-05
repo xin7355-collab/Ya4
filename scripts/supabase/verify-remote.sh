@@ -68,6 +68,10 @@ else
   bad "正式資料庫有示意資料" "找到 $demo 筆示意場地（is_demo）。示意資料不得出現在正式環境：先不要對外分享 App，$ask_claude"
 fi
 
+# 只報數字、不算對錯（0 個場地是資料還沒建，不是壞掉）。草稿只有管理模式看得到，公開的 App 不顯示
+pub="$(v published_venues)" draft="$(v draft_venues)" closed="$(v closed_venues)"
+echo "・正式場地（不含示意資料與已刪除）：公開 $pub 個、草稿 $draft 個、暫停營業或已歇業 $closed 個"
+
 no_rls="$(v tables_without_rls)"
 if [ "$no_rls" = 0 ]; then
   echo "✓ public 的資料表全部開啟列層級權限（RLS）"
