@@ -110,12 +110,12 @@ jobs:
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.gate.outputs.ready == 'true'
         with:
           persist-credentials: false
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: steps.gate.outputs.ready == 'true'
         with:
           version: 3.4.0 # 與部署相同版本；升級時先手動跑一次 rehearsal
@@ -211,12 +211,12 @@ jobs:
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.gate.outputs.ready == 'true'
         with:
           persist-credentials: false
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: steps.gate.outputs.ready == 'true'
         with:
           version: 3.4.0 # 與備份、部署相同版本

@@ -522,6 +522,10 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 **ESLint**：設定檔 `eslint.config.js` 只沿用官方 `eslint-config-expo`，不在裡面關規則（floor-guard 會擋新增的 `off`／`warn`）；eslint 與 eslint-config-expo 都沒有 install 腳本，`npm ci --ignore-scripts` 後可直接跑。
 - commit 訊息含 `[skip ci]` 會跳過 CI，只用在 checkpoint，不可用在要合併的提交。
 
+**Actions 版本（所有 workflow 共用，2026-12-05）**：`actions/checkout@v7`、`actions/setup-node@v7`、`actions/upload-artifact@v7`、`actions/upload-pages-artifact@v5`、`actions/deploy-pages@v5`、`supabase/setup-cli@v3`，都跑在 Node 24（或是組合式 action，本身不帶 Node）。
+- 為什麼要跟上：舊版跑在 Node 20，GitHub 已經強制改用 Node 24 執行，每次執行都會留下一個「Node.js 20 is deprecated」黃燈，跟備份摘要的「有 N 天沒有備份」黃燈混在一起。看到新的這種黃燈，就請 Claude 升級。
+- 升級前先讀各 action 的 release notes。這次查過不影響我們用法的改動：checkout v7 會拒絕在 `workflow_run` 抓「來自 fork 的 PR」程式碼（App Preview 只接 push 觸發的 CI，不受影響；所有 checkout 都已經 `persist-credentials: false`）；upload-pages-artifact v4 起不上傳「.」開頭的檔案（網頁打包結果沒有這種檔案，2026-12-05 打包確認）；setup-cli v3 改從 npm 安裝 CLI。
+
 ### 7.4 Web 匯出驗證
 
 ```bash
@@ -672,7 +676,7 @@ const { chromium, devices } = require('playwright');
 - **一天排 3 次**（[ADR-0012](./adr/0012-backup-passphrase.md) 補充）：GitHub 官方文件寫明排程負載高時會延遲、排隊中的工作可能被丟掉；2026-12-04 查到台灣日期 12/3 整天沒有備份，而且全是綠燈。補跑（09:47、15:47）時 R2 上已有今天（台灣日期）的備份就只做清理；手動執行一律照做。每次 `backup` 執行的摘要有一段「最近的備份」：「✓ 最近 7 天（台灣日期）每天都有備份」，有漏的日子是黃燈並列出日期（規則：[`backup-days.sh`](../scripts/backup/backup-days.sh)）。
 - **同一個 workflow 的第二個 job「使用統計例行清理」**：`backup` 模式在備份 job 之後執行 [`scripts/ops/analytics-maintenance.sh`](../scripts/ops/analytics-maintenance.sh)，重複呼叫 `private.analytics_maintenance(null)` 到沒事可做為止（最多 20 次，清不完黃燈、隔天接著清）。只需要前 2 個 Secret，**備份失敗或 R2 沒設定也照跑**——隱私權政策寫「原始紀錄 90 天，每天的例行清理時刪除」，不能卡在備份（[ADR-0008](./adr/0008-analytics.md) 文末）。紀錄與執行摘要只印筆數與週的日期。`rehearsal`、`restore-drill` 不清理。
 - 明文 dump 只存在 runner 暫存目錄，腳本結束（成功或失敗）就刪除；**絕不**用 artifact、絕不 commit。紀錄只印檔名、大小、表數與列數。
-- Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；升級時改版本號後先手動跑一次 `rehearsal`。
+- Supabase CLI **固定 3.4.0**（`supabase/setup-cli` 的 `version`）；升級時改版本號後先手動跑一次 `rehearsal`。`setup-cli` 從 v3 起改成從 npm 安裝 CLI（會先裝 Bun），所以備份、部署多依賴 npm registry：npm 暫時連不上時這一步會失敗（紅燈），備份當天還有補跑。
 - dump 時 PostgreSQL 會警告 `venues`、`goods_categories` 有循環外鍵：正常。還原時以 `session_replication_role = replica` 匯入（官方步驟），已實測。
 
 **GitHub → Settings → Secrets and variables → Actions，共 6 個（前 2 個與部署共用，設過就不用再設）：**

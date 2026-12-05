@@ -92,12 +92,12 @@ jobs:
           case "$DEPLOY_MODE" in dry-run|apply|grant-first-admin) ;; *) echo "::error::未知的 mode"; exit 1;; esac
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.gate.outputs.ready == 'true'
         with:
           persist-credentials: false
 
-      - uses: supabase/setup-cli@v1
+      - uses: supabase/setup-cli@v3
         if: steps.gate.outputs.ready == 'true'
         with:
           version: 3.4.0 # 與本機演練相同版本；升級時先試跑

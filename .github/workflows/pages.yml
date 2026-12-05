@@ -65,10 +65,10 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -85,7 +85,7 @@ jobs:
           fi
       - name: 加入 noindex 並建立 404.html（深層連結）
         run: node scripts/quality/inject-noindex.mjs dist-pages --spa-404
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: dist-pages
 
@@ -104,7 +104,7 @@ jobs:
       page_url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
 
   # 部署後從 GitHub 的機器實際讀網站：只需要讀 repo（拿檢查腳本與 App 的網址設定），不給 Pages 寫入權限
   verify:
@@ -115,7 +115,7 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - name: 實際讀首頁、隱私權政策頁與內容政策頁（網址要和 App 的 policies.ts 一致）
