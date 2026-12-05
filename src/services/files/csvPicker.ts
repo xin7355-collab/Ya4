@@ -2,7 +2,7 @@
  * 選一個 CSV 檔並讀成文字（CSV 匯入，APP_SPEC §4.10 第 7 項）。只給 iOS／Android 的管理畫面使用。
  *
  * - 選檔器接受所有檔案：iPhone 的「檔案」App 對 CSV 的類型判斷不一定準（Numbers 匯出的、從 LINE 存的常被當成
- *   別的類型），限制類型反而選不到；選錯的（Excel 活頁簿、Big5、亂碼）由 decodeCsvBytes 說明怎麼改
+ *   別的類型），限制類型反而選不到；選錯的（壓縮檔、Excel 活頁簿、Numbers、Big5、亂碼）由 decodeCsvBytes 說明怎麼改
  * - 先看檔案大小，超過 2 MB 不讀（不把大檔整個讀進記憶體，CLAUDE.md 低記憶體原則）；
  *   大小是 0 可能是讀不到（expo-file-system 讀不到也回 0），讀完再由 decodeCsvBytes 檢查
  * - 不刪選到的檔案：iOS 給的是暫存複本（系統會清），Android 可能就是原本的檔案

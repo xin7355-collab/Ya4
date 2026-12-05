@@ -53,6 +53,12 @@ jest.mock('expo-file-system', () => {
 
 const enc = (s: string) => new TextEncoder().encode(s);
 
+// 真實工具做的 zip／Excel 檔（說明見 src/lib/__tests__/zipDirectory.test.ts；不載入 @types/node）
+declare const __dirname: string;
+const { readFileSync } = jest.requireActual<{ readFileSync(path: string): Uint8Array }>('node:fs');
+const fixture = (name: string) =>
+  new Uint8Array(readFileSync(`${__dirname}/../../../lib/__tests__/fixtures/zip/${name}`));
+
 function picked(bytes: Uint8Array | Error, size: number = bytes instanceof Error ? 10 : bytes.length, name = '公有市場.csv') {
   mockFs.pickResult = {
     canceled: false,
@@ -111,8 +117,15 @@ describe('pickCsvFile', () => {
     expect(await pickCsvFile()).toEqual({ status: 'problem', message: CSV_READ_FAILED_MESSAGE });
   });
 
-  it('Excel 活頁簿、Big5 → 說明怎麼另存（含只有手機的做法）', async () => {
-    picked(Uint8Array.from([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00]), 6, '市場.xlsx');
+  it('選錯檔（壓縮檔、Excel 活頁簿、Big5）→ 說明怎麼改（含只有手機的做法）', async () => {
+    // 壓縮檔：說明裡列出裡面的 CSV（2026-12-06 創辦人選到壓縮檔，原本被說成 Excel）
+    const zip = fixture('info-zip.zip');
+    picked(zip, zip.length, '臺中市場地草稿.zip');
+    const fromZip = await pickCsvFile();
+    expect(fromZip.status).toBe('problem');
+    expect(fromZip.status === 'problem' ? fromZip.message : '').toContain('・匯入 › 1 場地 › 公有市場.csv');
+    const xlsx = fixture('libreoffice.xlsx');
+    picked(xlsx, xlsx.length, '市場.xlsx');
     expect(await pickCsvFile()).toEqual({ status: 'problem', message: CSV_FILE_MESSAGES.xlsx });
     picked(Uint8Array.from([0xa6, 0x57, 0xba, 0xd9, 0x0d, 0x0a]));
     expect(await pickCsvFile()).toEqual({ status: 'problem', message: CSV_FILE_MESSAGES.notUtf8 });

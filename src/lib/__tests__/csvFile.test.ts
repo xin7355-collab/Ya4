@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { describe, expect, it, jest } from '@jest/globals';
 
 import {
   CSV_FILE_MESSAGES,
@@ -11,6 +11,11 @@ import {
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 const bytes = (...b: number[]) => Uint8Array.from(b);
+
+// 真實工具做的檔案（說明見 zipDirectory.test.ts；作法同 contactPhone.test.ts，不載入 @types/node）
+declare const __dirname: string;
+const { readFileSync } = jest.requireActual<{ readFileSync(path: string): Uint8Array }>('node:fs');
+const fixture = (name: string) => new Uint8Array(readFileSync(`${__dirname}/fixtures/zip/${name}`));
 
 describe('csvSizeProblem：讀檔前先看大小', () => {
   it('拿不到大小 → 先不擋（讀完再檢查）', () => {
@@ -129,8 +134,11 @@ describe('decodeCsvBytes', () => {
   it('超過 2 MB → 太大（不解碼）', () => {
     expect(problem(new Uint8Array(CSV_MAX_BYTES + 1))).toBe('tooLarge');
   });
-  it('Excel 活頁簿（zip，PK）與舊版 .xls（OLE2）', () => {
-    expect(problem(bytes(0x50, 0x4b, 0x03, 0x04, 0x14, 0x00))).toBe('xlsx');
+  it('開頭是 PK 的 zip 格式看目錄分辨（細節在 zipDirectory.test.ts）；舊版 .xls（OLE2）', () => {
+    expect(problem(fixture('libreoffice.xlsx'))).toBe('xlsx');
+    expect(problem(fixture('info-zip.zip'))).toBe('zip');
+    // 只有開頭、讀不到目錄：不再一律說是 Excel（2026-12-06 創辦人選到壓縮檔時被叫去用 Numbers 匯出）
+    expect(problem(bytes(0x50, 0x4b, 0x03, 0x04, 0x14, 0x00))).toBe('zipUnknown');
     expect(problem(bytes(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0x00))).toBe('xls');
     // 開頭像但不完整的簽章不算
     expect(problem(utf8('PK,name\n'))).toBeNull();
@@ -145,10 +153,13 @@ describe('decodeCsvBytes', () => {
     expect(CSV_FILE_MESSAGES.notUtf8).toContain('CSV UTF-8');
     expect(CSV_FILE_MESSAGES.notUtf8).toContain('Big5');
     // 創辦人只用 iPhone：每個「存錯格式」的說明都要有手機做得到的做法
-    for (const p of ['xlsx', 'xls', 'utf16', 'notUtf8', 'garbled'] as const) {
+    for (const p of ['zipUnknown', 'xlsx', 'numbers', 'xls', 'utf16', 'notUtf8', 'garbled'] as const) {
       expect(CSV_FILE_MESSAGES[p]).toContain('只有手機');
     }
     expect(CSV_FILE_MESSAGES.xlsx).toContain('Numbers');
+    expect(CSV_FILE_MESSAGES.numbers).toContain('Numbers');
+    // 壓縮檔只有一種做法（在「檔案」App 解壓縮），手機就做得到
+    expect(CSV_FILE_MESSAGES.zip).toContain('「檔案」App');
   });
   it('有控制字元（二進位檔、沒有 BOM 的 UTF-16）→ 不是文字檔', () => {
     expect(problem(utf8('name\u0000\n'))).toBe('binary');

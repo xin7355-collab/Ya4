@@ -3,7 +3,9 @@
  *
  * 只收「CSV UTF-8」（APP_SPEC §4.10 匯入流程第 1、2 點）。Excel 在臺灣預設的「CSV（逗號分隔）」是 Big5，
  * 用 UTF-8 讀會變成亂碼寫進資料庫；所以遇到不是合法 UTF-8 的位元組就整個擋下，不猜編碼、不「盡量解」。
- * 也擋下常見的選錯檔：Excel 活頁簿（.xlsx 是 zip，開頭 PK）、舊版 .xls（OLE2）、UTF-16（Excel 的「Unicode 文字」）。
+ * 也擋下常見的選錯檔：舊版 .xls（OLE2）、UTF-16（Excel 的「Unicode 文字」），以及開頭是 PK 的 zip 格式——
+ * 壓縮檔（.zip）、Excel 活頁簿（.xlsx）、Numbers 試算表都是 zip，看目錄裡的檔名分辨（zipDirectory.ts），
+ * 各給各的做法；壓縮檔還列出裡面有哪些 CSV。2026-12-06 以前一律當成 Excel，創辦人選到壓縮檔時被叫去用 Numbers 匯出，照做也不會好。
  *
  * 不用 TextDecoder：手機的 JS 引擎（Hermes）不一定有，而且 Jest（Node）有，測試會過、手機卻壞掉。
  * 自己寫的解碼器照 RFC 3629 擋下過長編碼、代理字元與超過 U+10FFFF 的值，行為在哪裡跑都一樣。
@@ -12,9 +14,23 @@
  * 先用檔案大小擋（csvSizeProblem），不把大檔整個讀進記憶體（CLAUDE.md 低記憶體原則）。
  */
 
+import { readZipEntryNames } from './zipDirectory';
+
 export const CSV_MAX_BYTES = 2 * 1024 * 1024;
 
-export type CsvFileProblem = 'empty' | 'tooLarge' | 'xlsx' | 'xls' | 'utf16' | 'notUtf8' | 'binary' | 'garbled';
+export type CsvFileProblem =
+  | 'empty'
+  | 'tooLarge'
+  | 'zip'
+  | 'zipNoCsv'
+  | 'zipUnknown'
+  | 'xlsx'
+  | 'numbers'
+  | 'xls'
+  | 'utf16'
+  | 'notUtf8'
+  | 'binary'
+  | 'garbled';
 
 // 說明分「用電腦」與「只有手機」兩種做法：創辦人只用 iPhone（CLAUDE.md §0.1）。
 // iPhone 的 Numbers 可以打開 Excel 檔再匯出成 CSV（UTF-8）；Big5／UTF-16 的 CSV 在手機上沒有可靠的轉法，請 Claude 轉。
@@ -23,10 +39,47 @@ const SAVE_AS_UTF8 = '用電腦：在 Excel 選「另存新檔」，存檔類型
 const NUMBERS_EXPORT = '只有手機：用 Numbers 打開這個檔案，點「⋯」→「匯出」→「CSV」，存到「檔案」App 後再選它。';
 const ASK_CLAUDE = '只有手機：把檔案傳給 Claude，請它轉成 CSV UTF-8。';
 
+// 壓縮檔：iOS 的「檔案」App 點一下 .zip 就會在同一個位置解壓縮成資料夾（Apple 支援文章 102532）。
+// 選檔畫面裡點檔案是「選取」、不會解壓縮，所以要先到「檔案」App。App 自己不解壓縮：要多打包解壓縮函式庫，
+// 而且一次只匯入一個 CSV（每種資料分開選），解開後照樣要一個一個選。
+const ZIP_HEAD = '這是壓縮檔（.zip），不是 CSV。App 沒辦法直接讀壓縮檔裡面的檔案，要先解壓縮。';
+const ZIP_STEPS =
+  '怎麼做：先到「檔案」App 點一下這個壓縮檔，同一個位置會多出一個資料夾，裡面就是這些檔案；' +
+  '再回來按下面的按鈕，打開那個資料夾，一次選一個 CSV 檔。';
+
+/** 壓縮檔裡的 CSV 最多列幾個（再多只說還有幾個，訊息才不會長到要捲很久） */
+export const ZIP_CSV_LIST_MAX = 8;
+
+/**
+ * 壓縮檔的說明：列出裡面的 CSV（依路徑排序，資料夾用「›」隔開，跟在「檔案」App 裡一層一層點進去的順序一樣）。
+ * shown：解得出來的檔名；csvCount：CSV 總數（含檔名解不出來的，例如 Windows 舊版用 Big5 存檔名）。
+ */
+export function zipCsvMessage(shown: readonly string[], csvCount: number): string {
+  const lines = [ZIP_HEAD];
+  if (csvCount > 0) {
+    // 用字碼比大小、不用 localeCompare：Hermes 與 Node 的語系排序不一定一樣，測試過了手機上順序卻不同
+    const listed = [...shown].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)).slice(0, ZIP_CSV_LIST_MAX);
+    lines.push(listed.length > 0 ? `裡面有 ${csvCount} 個 CSV 檔：` : `裡面有 ${csvCount} 個 CSV 檔。`);
+    for (const name of listed) lines.push(`・${name}`);
+    if (listed.length > 0 && csvCount > listed.length) lines.push(`…還有 ${csvCount - listed.length} 個`);
+  }
+  lines.push(ZIP_STEPS);
+  return lines.join('\n');
+}
+
 export const CSV_FILE_MESSAGES: Readonly<Record<CsvFileProblem, string>> = {
   empty: '檔案沒有資料。',
   tooLarge: '檔案超過 2 MB。一次最多匯入 1,000 列，請把資料分成幾個檔案。',
+  // 實際顯示的會再列出壓縮檔裡的 CSV（zipCsvMessage）；這裡是不列清單的版本
+  zip: zipCsvMessage([], 0),
+  zipNoCsv: '這不是 CSV 檔：它是壓縮格式的檔案（例如 .zip 壓縮檔或 Word 文件），裡面也沒有 CSV 檔。請確認選的是 CSV 檔。',
+  zipUnknown:
+    '這不是 CSV 檔：它是壓縮格式的檔案（.zip 壓縮檔、Excel 活頁簿、Numbers 試算表都是），App 讀不出裡面有什麼。\n' +
+    '如果是壓縮檔：先到「檔案」App 點一下它，同一個位置會多出一個資料夾，再選裡面的 CSV 檔。\n' +
+    '如果是 Excel 或 Numbers：只有手機就用 Numbers 打開它，點「⋯」→「匯出」→「CSV」；' +
+    '用電腦就在 Excel 選「另存新檔」，存檔類型選「CSV UTF-8（逗號分隔）」。',
   xlsx: `這是 Excel 活頁簿（.xlsx），不是 CSV。\n${SAVE_AS_UTF8}\n${NUMBERS_EXPORT}`,
+  numbers: `這是 Numbers 試算表（或其他 Apple iWork 檔案），不是 CSV。\n用電腦：在 Numbers 把它輸出成 CSV。\n${NUMBERS_EXPORT}`,
   xls: `這是舊版 Excel 檔（.xls），不是 CSV。\n${SAVE_AS_UTF8}\n${NUMBERS_EXPORT}`,
   utf16: `這個檔案是 UTF-16 編碼（Excel 的「Unicode 文字」）。\n${SAVE_AS_UTF8}\n${ASK_CLAUDE}`,
   notUtf8: `檔案不是 UTF-8 編碼（多半是 Excel 預設的 Big5，中文會變亂碼）。\n${SAVE_AS_UTF8}\n${ASK_CLAUDE}`,
@@ -131,14 +184,92 @@ export function hasControlChar(text: string): boolean {
   return false;
 }
 
+/** b 從位置 at 起是不是這幾個 ASCII 字（lowerCase：英文字母不分大小寫，ascii 要寫小寫） */
+function asciiAt(b: Uint8Array, at: number, ascii: string, lowerCase = false): boolean {
+  if (at < 0 || at + ascii.length > b.length) return false;
+  for (let k = 0; k < ascii.length; k += 1) {
+    const c = b[at + k];
+    const folded = lowerCase && c >= 0x41 && c <= 0x5a ? c + 0x20 : c;
+    if (folded !== ascii.charCodeAt(k)) return false;
+  }
+  return true;
+}
+
+const isName = (b: Uint8Array, ascii: string) => b.length === ascii.length && asciiAt(b, 0, ascii);
+const endsWithAscii = (b: Uint8Array, ascii: string, lowerCase = false) =>
+  asciiAt(b, b.length - ascii.length, ascii, lowerCase);
+
+/** 最後一個「/」後面（檔名）從哪裡開始 */
+function baseNameStart(b: Uint8Array): number {
+  for (let i = b.length - 1; i >= 0; i -= 1) if (b[i] === 0x2f) return i + 1;
+  return 0;
+}
+
 /**
- * 檔案位元組 → 文字。先認出常見的選錯檔（xlsx、xls、UTF-16），再嚴格解 UTF-8（開頭的 BOM 拿掉）。
+ * 壓縮檔裡的 CSV：副檔名 .csv（不分大小寫）。資料夾（結尾是 /）自然不算；「._」開頭的也不算——
+ * Mac 壓縮時附帶的 __MACOSX/ 資料夾裡全是這種檔案（裡面是檔案屬性，不是 CSV，列出來只會讓人選錯）。
+ * 用位元組判斷，不先解碼：檔名用 Big5 存的（Windows 舊版內建壓縮）也認得出副檔名，只是列不出名字。
+ */
+function isCsvEntry(name: Uint8Array): boolean {
+  return endsWithAscii(name, '.csv', true) && !asciiAt(name, baseNameStart(name), '._');
+}
+
+/** 列出的路徑超過這麼多字只留結尾（檔名在結尾比較有用；壞掉或惡意的檔案可能有好幾萬字的檔名） */
+const ZIP_NAME_MAX_CHARS = 80;
+
+/** 壓縮檔裡的路徑 → 要列出來的樣子；不是 UTF-8、有控制字元（含換行、Tab）或 U+FFFD 就不列，只算數量 */
+function zipDisplayName(name: Uint8Array): string | null {
+  const text = decodeUtf8Strict(name);
+  if (text === null || hasControlChar(text) || /[\t\n\r]/.test(text) || text.includes('\uFFFD')) return null;
+  const chars = Array.from(
+    text
+      .split('/')
+      .filter((part) => part !== '' && part !== '.')
+      .join(' › '),
+  );
+  return chars.length > ZIP_NAME_MAX_CHARS ? `…${chars.slice(1 - ZIP_NAME_MAX_CHARS).join('')}` : chars.join('');
+}
+
+/**
+ * 開頭是 PK（zip 格式）的檔案：看目錄裡的檔名分辨是哪一種，各給各的做法。
+ * - Excel 活頁簿：一定有 [Content_Types].xml 和 xl/ 資料夾（Office Open XML；Word 是 word/，所以兩個都要有）
+ * - Numbers（Pages、Keynote 也一樣）：有 Index/ 底下的 .iwa；iCloud 的版本是 Index.zip
+ * - 其他就是一般的壓縮檔：有 CSV 就列出來並說明怎麼解壓縮，沒有就說裡面沒有 CSV
+ * 目錄讀不出來（壞掉、只有一部分、ZIP64）：說明涵蓋壓縮檔與 Excel／Numbers 兩種做法
+ */
+function zipProblem(bytes: Uint8Array): CsvDecodeResult {
+  const names = readZipEntryNames(bytes);
+  if (names === null) return fail('zipUnknown');
+  let contentTypes = false;
+  let excelFolder = false;
+  let iwork = false;
+  let csvCount = 0;
+  const shown: string[] = [];
+  for (const name of names) {
+    if (isName(name, '[Content_Types].xml')) contentTypes = true;
+    if (asciiAt(name, 0, 'xl/')) excelFolder = true;
+    if (isName(name, 'Index.zip') || (asciiAt(name, 0, 'Index/') && endsWithAscii(name, '.iwa'))) iwork = true;
+    if (isCsvEntry(name)) {
+      csvCount += 1;
+      const display = zipDisplayName(name);
+      if (display !== null) shown.push(display);
+    }
+  }
+  if (contentTypes && excelFolder) return fail('xlsx');
+  if (iwork) return fail('numbers');
+  if (csvCount === 0) return fail('zipNoCsv');
+  return { ok: false, problem: 'zip', message: zipCsvMessage(shown, csvCount) };
+}
+
+/**
+ * 檔案位元組 → 文字。先認出常見的選錯檔（zip 格式的壓縮檔／Excel／Numbers、舊版 .xls、UTF-16），
+ * 再嚴格解 UTF-8（開頭的 BOM 拿掉）。
  * 解出來有控制字元（二進位檔、沒有 BOM 的 UTF-16）或已經有 U+FFFD（之前轉碼時壞掉）也擋下。
  */
 export function decodeCsvBytes(bytes: Uint8Array): CsvDecodeResult {
   if (bytes.length === 0) return fail('empty');
   if (bytes.length > CSV_MAX_BYTES) return fail('tooLarge');
-  if (startsWith(bytes, ZIP_SIG)) return fail('xlsx');
+  if (startsWith(bytes, ZIP_SIG)) return zipProblem(bytes);
   if (startsWith(bytes, OLE2_SIG)) return fail('xls');
   if (startsWith(bytes, [0xff, 0xfe]) || startsWith(bytes, [0xfe, 0xff])) return fail('utf16');
   const text = decodeUtf8Strict(bytes, startsWith(bytes, UTF8_BOM) ? UTF8_BOM.length : 0);
