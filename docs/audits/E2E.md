@@ -71,9 +71,9 @@ npx playwright show-report   # 打開 HTML 報告（playwright-report/）
 - **穩定定位器**：只用 `getByRole`／`getByText`／無障礙名稱，不用 CSS class（react-native-web 的 class 是雜湊值）。唯一的結構定位是「同時包含『攤位費』標題與估算文字的最內層 div」，用來把免責聲明的檢查限定在攤位費卡片內。
 - **不寫固定等待**：`e2e/` 裡沒有 `waitForTimeout`／`sleep`，一律等待具體條件：`expect(...).toBeVisible()`、`toHaveCount`、`toHaveAccessibleName`、`expect.poll`。找攤位的狀態文字會先顯示舊筆數再更新，所以用 `expect.poll` 等到筆數真的改變，再等「更新中…」消失。
 - **只有 CI 重試**：`retries: CI ? 2 : 0`，所以本機一跑就看得出不穩定的測試。
-- **失敗才留產物**：截圖 `only-on-failure`、影片 `retain-on-failure`；trace 本機用 `retain-on-failure`，CI 用 `on-first-retry`。CI 只在失敗時上傳 `playwright-report/`，保留 14 天。
+- **失敗才留產物**：截圖 `only-on-failure`、影片 `retain-on-failure`；trace 本機用 `retain-on-failure`，CI 用 `on-first-retry`。CI 在失敗、或有測試重跑才過（flaky）時上傳 `playwright-report/`，保留 14 天：重跑才過時 Playwright 仍算成功，2026-12-05 以前那次失敗的截圖與影片會跟著成功的 job 消失，查不出原因。CI 另寫 `test-results/e2e-summary.json`（json reporter），workflow 讀 `stats.flaky` 決定要不要上傳，並出現黃燈「有 N 個 E2E 測試重跑才過」；摘要不見或看不懂時出黃燈「讀不到 E2E 摘要」並照樣上傳（偵測壞了不能當成 0 個）。
 - **靜態伺服器** `e2e/serve.mjs`：只用 Node 內建模組，只聽 127.0.0.1。路徑沒有副檔名時回 `index.html`（SPA 後備，深層連結重新整理仍可用）。缺少的 `.js` 回 404，不會回成 HTML。`../` 和編碼過的 `..%2f` 都無法跳出根目錄（已用 `curl --path-as-is` 驗證）。2026-12-04 起檔名含內容雜湊的檔案（`back-icon.<32 碼>.png`、`[code]-<32 碼>.js`）回長快取，其他（`index.html`）維持 no-store：離線 e2e 才測得到 App 的行為（手機 App 的圖檔打包在 App 裡），不會因為斷網後重抓返回鍵圖示而出現 console 錯誤；每個測試是新的瀏覽器 context，快取不會跨測試。
-- **CI job `e2e`**：`npm ci --ignore-scripts`（與 app job 相同）→ `npx playwright install --with-deps chromium` → `npm run e2e:build` → `npx playwright test` → 失敗才上傳報告。不需要任何 secret，也不連後端。已用 js-yaml 與 PyYAML 解析 `ci.yml`，jobs 依序是 app、e2e、database。
+- **CI job `e2e`**：`npm ci --ignore-scripts`（與 app job 相同）→ `npx playwright install --with-deps chromium` → `npm run e2e:build` → `npx playwright test` → 算「重跑才過」幾個 → 失敗或有測試重跑才過時上傳報告。不需要任何 secret，也不連後端。已用 js-yaml 與 PyYAML 解析 `ci.yml`，jobs 依序是 app、e2e、database。
 
 ## 與其他檢查的相容性
 

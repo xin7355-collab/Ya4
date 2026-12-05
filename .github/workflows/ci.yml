@@ -133,7 +133,7 @@ jobs:
         run: node scripts/quality/floor-guard.mjs --ci --jest-json "$RUNNER_TEMP/jest-results.json" --web-dist dist-ci
 
   # E2E：網頁版在手機尺寸（iPhone 13 與 320px 寬 iPhone SE）跑主要流程（設定在 playwright.config.ts、測試在 e2e/）。
-  # 用示意資料打包（EXPO_NO_DOTENV），不連任何後端、不需要 secret。CI 才重試（最多 2 次），失敗才上傳報告。
+  # 用示意資料打包（EXPO_NO_DOTENV），不連任何後端、不需要 secret。CI 才重試（最多 2 次），失敗或有測試重跑才過時上傳報告。
   e2e:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -158,8 +158,29 @@ jobs:
       - name: 執行 E2E（iphone-13、iphone-se-320）
         run: npx playwright test
 
-      - name: 上傳 Playwright 報告（只在失敗時；含截圖、影片、trace）
-        if: failure()
+      # 重跑才過（flaky）時 Playwright 仍算成功；沒有這一步，那次失敗的截圖與影片會跟著成功的 job 消失、查不出原因
+      #（2026-12-05 兩次 CI 各有 1 個，本機重複 30 次都重現不了）。摘要由 playwright.config.ts 的 json reporter 寫出
+      - name: 有沒有重跑才過的測試
+        id: flaky
+        run: |
+          n="$(jq '.stats.flaky // 0' test-results/e2e-summary.json 2>/dev/null || true)"
+          case "$n" in
+            ''|*[!0-9]*)
+              # 摘要不見或看不懂＝這個偵測壞了，不能當成 0 個默默過去：黃燈＋照樣上傳報告
+              echo "count=unknown" >>"$GITHUB_OUTPUT"
+              echo "::warning title=讀不到 E2E 摘要::看不出有沒有測試重跑才過，已照樣上傳 playwright-report。請 Claude 檢查 playwright.config.ts 的 json reporter。"
+              ;;
+            *)
+              echo "count=$n" >>"$GITHUB_OUTPUT"
+              if [ "$n" -gt 0 ]; then
+                echo "::warning title=有 $n 個 E2E 測試重跑才過::已上傳 playwright-report（含那次失敗的截圖與影片），請 Claude 查原因。"
+              fi
+              ;;
+          esac
+
+      # success() 要寫出來：條件裡有 failure() 時 GitHub 不會自動加 success()，工作被取消（新推送取代）時也會上傳
+      - name: 上傳 Playwright 報告（失敗、或有測試重跑才過時；含截圖、影片、trace）
+        if: failure() || (success() && steps.flaky.outputs.count != '0')
         uses: actions/upload-artifact@v7
         with:
           name: playwright-report
