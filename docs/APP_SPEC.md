@@ -594,6 +594,7 @@ flowchart LR
   - 最後成功更新（2026-12-04 實作）：這支手機最近一次成功讀到場地資料的時間＝快取裡最新的一份（管理員查詢不算；從手機讀回的快取保留當初讀到的時間，不會因為重開 App 變成「現在」）。清除快取後是「還沒有讀過場地資料」；開 App 讀回快取的期間是「讀取中…」，不先說「還沒有」。時間格式同離線橫幅：今天／昨天 HH:MM、M/D HH:MM、不同年寫年份；過午夜自動從「今天」換「昨天」（共用時鐘，ADR-0015）。
   - 程式：卡片 `src/components/profile/DataModeCard.tsx`、規則 `src/lib/lastDataUpdate.ts`、跟著快取更新 `src/features/profile/useLastDataUpdate.ts`。
 - **關於**（`about`）：App 用途；圖資出處「行政區界：內政部國土測繪中心（政府資料開放授權條款第1版）」＋授權條款連結；資料來源政策；免責全文（`DISCLAIMER_FULL`）；排序與贊助政策；版本號。
+  - 場地座標的出處（2026-12-06 補上）：CSV 匯入的臺中場地，經緯度用臺中市政府數位發展局「臺中市115年1月至各月份GIS門牌資料」、臺中市政府觀光旅遊局「臺中市觀光景點」換算（[DATA_SOURCES.md「座標」](./DATA_SOURCES.md)）；「場地資料來源」卡片標示 `COORDINATE_SOURCES_ATTRIBUTION`（提供機關、資料名稱、條款版本），資料名稱和轉檔程式由 jest `drafts.test.ts` 檢查一致。
   - 排序與贊助政策、版本號 2026-12-04 補上：政策文字在 `src/constants/policies.ts`，寫的是 P1 **實際**的排序方式（檔頭列出每個排序在哪裡），改任何排序都要一起改；版本號讀 `app.json` 的 version，顯示「攤販人生 1.0.0（P1）」（`src/lib/appVersion.ts`，「我的」底部同一行字）。
 - **政策連結**：隱私權政策（外部網址，上架前必備）、內容政策、使用條款（P1b）。
   - 隱私權政策（2026-12-04 草稿）：「關於」卡片的「隱私權政策」列（右邊是外部連結圖示），用系統瀏覽器開 `PRIVACY_POLICY_URL`（`src/constants/policies.ts`）＝`https://xin7355-collab.github.io/Ya4/privacy/`。頁面是 `public/privacy/index.html`：`expo export` 把 `public/` 原樣複製進網頁輸出，隨網頁預覽發佈到 GitHub Pages（[ADR-0003](./adr/0003-admin-in-app.md) §2 允許政策靜態頁放 GitHub Pages；ROADMAP 原寫 Cloudflare Pages，以 ADR 為準；之後換自己的網域時改這個常數與 App Store Connect）。
@@ -619,7 +620,7 @@ flowchart LR
 **空狀態／錯誤狀態**：外部網址打不開 → 系統瀏覽器錯誤即可；資料模式查不到 → 顯示「未知」。
 
 **驗收**
-- [x] 圖資標示文字與 `attribution.ts` 完全一致（jest `src/constants/__tests__/attribution.test.ts` 釘住文字與授權網址；網頁 e2e `e2e/about.spec.ts`、`e2e/home-map.spec.ts` 直接匯入 `attribution.ts` 和畫面比對，授權按鈕開的是 `OGDL_LICENSE_URL`）
+- [x] 圖資標示文字與 `attribution.ts` 完全一致（2026-12-06 加上場地座標換算資料的出處，同樣比對；jest `src/constants/__tests__/attribution.test.ts` 釘住文字與授權網址；網頁 e2e `e2e/about.spec.ts`、`e2e/home-map.spec.ts` 直接匯入 `attribution.ts` 和畫面比對，授權按鈕開的是 `OGDL_LICENSE_URL`）
 - [x] 清除快取不會清掉收藏；清除後手機上的快取不會被寫回舊資料；兩個清除各自確認、取消不會清（jest `src/services/query/__tests__/clearCache.test.ts`、`src/lib/__tests__/localData.test.ts`；網頁 e2e `e2e/local-data.spec.ts`；iPhone 實機待驗收）
 - [x] 「管理員登入」只在頁面最底部，登入後非管理員看不到任何管理畫面（jest `src/features/account/__tests__/staffAccess.test.ts` 檢查程式結構：「我的」最後一個元件是登入入口、只有它和管理畫面連到 `/staff`、每個管理畫面外層都是 `AdminGate`；`src/lib/__tests__/adminAccess.test.ts` 窮舉所有登入／權限組合只有一種會顯示；資料庫 SQL 測試 45 與 81–98：不是管理員、或沒完成兩步驟驗證，呼叫管理 RPC 都被拒；網頁 e2e `e2e/admin-web.spec.ts`；iPhone 實機待驗收）
 - [ ] 隱私權政策連結可開啟（2026-12-04 草稿頁與連結完成：網頁 e2e `e2e/about.spec.ts` 驗證「我的」那一列開的就是 `PRIVACY_POLICY_URL`、`e2e/privacy-policy.spec.ts` 驗證頁面 390／320 寬不用左右捲、十段都在、noindex、只載入頁面本身、淺色深色對比達 AA；jest `privacyPolicy.test.ts` 對照程式；`scripts/quality/inject-noindex.test.sh` 驗證子資料夾的頁面也補 noindex。**不勾的原因**：營運者名稱與聯絡 Email 還是「待補」、內容待律師確認；iPhone 實機待驗收）

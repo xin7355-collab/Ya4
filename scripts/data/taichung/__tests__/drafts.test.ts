@@ -7,6 +7,7 @@
  */
 import { describe, expect, it, jest } from '@jest/globals';
 
+import { COORDINATE_SOURCE_DATASETS } from '@/constants/attribution';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { initialImportSourceForm, sourceTitleFromFileName } from '@/lib/adminImport';
 import { parseContactPhone } from '@/lib/contactPhone';
@@ -17,6 +18,7 @@ import { VENUE_IMPORT_TEMPLATE_HEADER, prepareVenueImport } from '@/lib/importVe
 
 import {
   DATASETS,
+  DOORPLATE_DATASET,
   DRAFT_FOLDERS,
   INPUT_FILES,
   MANUAL_LIST_FILE_NAME,
@@ -715,6 +717,15 @@ describe('合併去重、換座標、輸出', () => {
     const html = renderReviewHtml(build, META);
     for (const f of build.files) expect(html).toContain(`${f.folder}／${f.fileName}`);
     expect(Object.values(INPUT_FILES)).toEqual(['85003.csv', '146991.csv', '84958.csv', '85028.csv', '85008.csv']);
+  });
+
+  it('App「關於」頁標示的座標資料＝這裡換座標用的資料集（門牌、觀光景點）', () => {
+    // 換出來的座標公開在地圖與場地頁，出處標在「關於」頁（src/constants/attribution.ts）；這裡改了資料集，那邊要一起改
+    expect(DATASETS.tourist_spots.role).toContain('座標');
+    expect(COORDINATE_SOURCE_DATASETS).toEqual([
+      { publisher: DOORPLATE_DATASET.publisher, title: DOORPLATE_DATASET.title },
+      { publisher: DATASETS.tourist_spots.publisher, title: DATASETS.tourist_spots.title },
+    ]);
   });
 
   it('App 的「核對過的資料集」清單＝會變成匯入檔的資料集（不多不少、內容相同）', () => {

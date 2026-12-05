@@ -14,6 +14,22 @@ export const MAP_SOURCE_PACKAGE: string = taiwanMap.source.package;
 export const OGDL_LICENSE_NAME = '政府資料開放授權條款第1版';
 export const OGDL_LICENSE_URL = 'https://data.gov.tw/license';
 
+/**
+ * 場地座標換算用的政府開放資料（「關於」頁「場地資料來源」）。
+ * CSV 匯入的臺中場地，經緯度是轉檔程式用這兩份換算的（scripts/data/taichung、docs/DATA_SOURCES.md「座標」）。
+ * 它們不是場地資料本身的出處（場地頁的「資料來源」只列場地資料），但換出來的座標公開在地圖與場地頁，
+ * 政府資料開放授權條款要求標示提供機關與資料名稱，所以統一標在「關於」頁。
+ * 名稱、發布機關和轉檔程式相同（scripts/data/taichung/__tests__/drafts.test.ts 檢查）；改字前先到資料集頁核對。
+ */
+export const COORDINATE_SOURCE_DATASETS: readonly { publisher: string; title: string }[] = [
+  { publisher: '臺中市政府數位發展局', title: '臺中市115年1月至各月份GIS門牌資料' },
+  { publisher: '臺中市政府觀光旅遊局', title: '臺中市觀光景點' },
+];
+
+export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用${COORDINATE_SOURCE_DATASETS.map(
+  (d) => `${d.publisher}「${d.title}」`,
+).join('、')}換算，依${OGDL_LICENSE_NAME}提供。`;
+
 export const DISCLAIMER_SHORT = '資訊僅供參考，實際以主辦／管理單位公告為準。';
 
 /**

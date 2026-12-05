@@ -13,6 +13,7 @@
 import type { Page } from '@playwright/test';
 
 import {
+  COORDINATE_SOURCES_ATTRIBUTION,
   DISCLAIMER_FULL,
   MAP_ATTRIBUTION_FULL,
   MAP_ATTRIBUTION_SHORT,
@@ -65,6 +66,10 @@ test.describe('關於（APP_SPEC §4.9）', () => {
 
     await page.getByRole('button', { name: OGDL_LICENSE_NAME, exact: true }).tap();
     await expect.poll(() => openedUrls(page)).toEqual([OGDL_LICENSE_URL]);
+
+    // 場地座標換算用的門牌、觀光景點資料（換出來的座標公開在地圖與場地頁，出處標在這裡）
+    await expect(page.getByRole('heading', { name: '場地資料來源', exact: true })).toBeVisible();
+    await expect(shown(COORDINATE_SOURCES_ATTRIBUTION)).toBeVisible();
 
     await expect(page.getByRole('heading', { name: '排序與贊助', exact: true })).toBeVisible();
     for (const paragraph of SORTING_POLICY) await expect(shown(paragraph)).toBeVisible();
