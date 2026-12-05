@@ -122,15 +122,20 @@ export interface ThresholdItem {
   progress: number;
 }
 
+/** 提醒下方的按鈕要打開哪裡：篩選好的場地清單，或「一次發佈草稿」 */
+export type DashboardLink =
+  | { label: string; to: 'venue_list'; filters: VenueListLink }
+  | { label: string; to: 'bulk_publish' };
+
 export interface DashboardAlert {
-  key: 'unknown_legal' | 'demo' | 'needs_review' | 'missing_source';
+  key: 'unknown_legal' | 'demo' | 'needs_review' | 'missing_source' | 'drafts';
   tone: 'danger' | 'warning';
   text: string;
   /**
-   * 提醒下方的按鈕：直接打開篩選好的場地清單（文字裡說「按「label」」，兩邊要一致）。
+   * 提醒下方的按鈕（文字裡說「按「label」」，兩邊要一致）。
    * 示意資料、來源 App 還改不了，那兩則沒有按鈕
    */
-  link?: { label: string; filters: VenueListLink };
+  link?: DashboardLink;
 }
 
 export interface DashboardView {
@@ -216,7 +221,7 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
       // 伺服器沒有「合法性未查證」的篩選：清單只先篩「已發佈」，未查證的要從列上的標示找。
       // 示意資料、來源 App 還改不了，那兩則才說「請 Claude 處理」，不叫創辦人去找不存在的按鈕
       text: `${s.publishedUnknownLegal} 個已發佈的場地還沒查證合法性，不算進上線門檻：按「${label}」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。`,
-      link: { label, filters: { status: 'published' } },
+      link: { label, to: 'venue_list', filters: { status: 'published' } },
     });
   }
   if (s.demoVenues > 0) {
@@ -233,11 +238,21 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
       tone: 'warning',
       // 清單的「位置要確認」篩選與這個數字是同一群場地（migration 20261204000010），按鈕打開就只剩這些
       text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：按「${label}」一個一個打開，在「位置」按「位置沒錯」、「改位置」或「改行政區」。`,
-      link: { label, filters: { needs: 'location' } },
+      link: { label, to: 'venue_list', filters: { needs: 'location' } },
     });
   }
   if (missingSource > 0) {
     alerts.push({ key: 'missing_source', tone: 'warning', text: `${missingSource} 個場地沒有來源，上線前要補上（請 Claude 處理）。` });
+  }
+  if (s.drafts > 0) {
+    // 匯入的場地都是草稿：創辦人在公開的地圖上看不到、以為沒有資料（2026-12-05）。說清楚為什麼看不到、按哪裡發佈
+    const label = `一次發佈草稿（${s.drafts} 個）`;
+    alerts.push({
+      key: 'drafts',
+      tone: 'warning',
+      text: `草稿只有管理員看得到，攤販在地圖、搜尋都看不到：按「${label}」，勾選要公開的場地。`,
+      link: { label, to: 'bulk_publish' },
+    });
   }
 
   const dataReady = venuesMet && completeMet && sourcesMet;

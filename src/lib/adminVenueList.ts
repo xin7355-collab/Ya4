@@ -8,6 +8,8 @@
  *   改這裡的規則要一起改 SQL（admin_list_venues、admin_dashboard_stats），測試裡有同樣的邊界案例。
  * - 「要處理」篩選（缺資料、位置要確認）在伺服器做（分頁之前），不在手機上篩：手機只拿到一頁，篩完總數會錯。
  *   「位置要確認」與管理首頁提醒數的是同一群場地（migration 20261204000010），首頁提醒的按鈕直接帶到這個篩選。
+ * - 每個場地帶版本號（migration 20261205000001）：「一次發佈草稿」把清單上的版本號送回去比對，
+ *   列出清單之後被改過的那一個不發佈（src/lib/adminBulkPublish.ts）。
  */
 import { toTaipeiClock } from '@/lib/schedule';
 import type { LegalBasis, VenueDetail, VenueStatus } from '@/types/domain';
@@ -69,6 +71,8 @@ export interface AdminVenueListItem {
   /** 位置在行政區界外，系統先歸到最近的區 */
   needsReview: boolean;
   updatedAt: string;
+  /** 場地的版本號（一次發佈時送回去比對；被改過＝伺服器擋下那一個） */
+  version: number;
   session: FactState;
   fee: FactState;
   recruitment: FactState;
@@ -101,6 +105,7 @@ const LEGAL_SET: Readonly<Record<LegalBasis, true>> = {
 const isKey = <T extends string>(set: Readonly<Record<T, unknown>>, v: unknown): v is T =>
   typeof v === 'string' && Object.prototype.hasOwnProperty.call(set, v);
 const nonNegInt = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
+const isVersion = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function parseItem(raw: unknown): AdminVenueListItem {
@@ -116,6 +121,7 @@ function parseItem(raw: unknown): AdminVenueListItem {
     !isKey(LEGAL_SET, r.legal_basis) ||
     typeof r.needs_review !== 'boolean' ||
     typeof r.updated_at !== 'string' ||
+    !isVersion(r.version) ||
     !isKey(FACT_STATE_SET, r.session) ||
     !isKey(FACT_STATE_SET, r.fee) ||
     !isKey(FACT_STATE_SET, r.recruitment)
@@ -131,6 +137,7 @@ function parseItem(raw: unknown): AdminVenueListItem {
     legalBasis: r.legal_basis,
     needsReview: r.needs_review,
     updatedAt: r.updated_at,
+    version: r.version,
     session: r.session,
     fee: r.fee,
     recruitment: r.recruitment,

@@ -161,22 +161,28 @@ describe('buildDashboardView', () => {
       ['unknown_legal', 'danger'],
       ['needs_review', 'warning'],
       ['missing_source', 'warning'],
+      ['drafts', 'warning'],
     ]);
     // 合法性在 App 就能補（修改基本資料）或收回（改回草稿）：說出在哪裡按，不叫創辦人找 Claude。
     // 伺服器沒有「合法性未查證」的篩選：按鈕只先篩「已發佈」，未查證的從列上的標示找
     expect(v.alerts[0].text).toBe(
       '2 個已發佈的場地還沒查證合法性，不算進上線門檻：按「看已發佈的場地」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。',
     );
-    expect(v.alerts[0].link).toEqual({ label: '看已發佈的場地', filters: { status: 'published' } });
+    expect(v.alerts[0].link).toEqual({ label: '看已發佈的場地', to: 'venue_list', filters: { status: 'published' } });
     // 位置在 App 就能確認或修改：按鈕打開清單的「位置要確認」篩選（與這個數字同一群場地，migration 20261204000010），
     // 再說出管理頁的兩個按鈕（字要和 VenueLocationCard 對得上）
     expect(v.alerts[1].text).toBe(
       '1 個場地的位置在行政區界外，系統先歸到最近的區：按「看位置要確認的場地」一個一個打開，在「位置」按「位置沒錯」、「改位置」或「改行政區」。',
     );
-    expect(v.alerts[1].link).toEqual({ label: '看位置要確認的場地', filters: { needs: 'location' } });
+    expect(v.alerts[1].link).toEqual({ label: '看位置要確認的場地', to: 'venue_list', filters: { needs: 'location' } });
     // 來源 App 還改不了：提醒要說「請 Claude 處理」，不能叫創辦人找不存在的按鈕；也不給按鈕
     expect(v.alerts[2].text).toBe('2 個場地沒有來源，上線前要補上（請 Claude 處理）。');
     expect(v.alerts[2].link).toBeUndefined();
+    // 匯入的場地都是草稿，公開的地圖看不到（創辦人以為沒有資料）：說為什麼看不到，按鈕打開「一次發佈草稿」
+    expect(v.alerts[3].text).toBe(
+      '草稿只有管理員看得到，攤販在地圖、搜尋都看不到：按「一次發佈草稿（5 個）」，勾選要公開的場地。',
+    );
+    expect(v.alerts[3].link).toEqual({ label: '一次發佈草稿（5 個）', to: 'bulk_publish' });
     expect(v.counts[2]).toEqual({
       key: 'to_update',
       label: '待更新',
@@ -209,14 +215,19 @@ describe('buildDashboardView', () => {
 
   it('有按鈕的提醒：文字裡說的按鈕名稱與按鈕一致，篩選條件場地清單看得懂', () => {
     const v = buildDashboardView(
-      stats({ publishedUnknownLegal: 3, demoVenues: 1, needsReview: 2, targetVenues: 5, withSource: 4 }),
+      stats({ publishedUnknownLegal: 3, demoVenues: 1, needsReview: 2, targetVenues: 5, withSource: 4, drafts: 45 }),
     );
-    expect(v.alerts.map((a) => a.key)).toEqual(['unknown_legal', 'demo', 'needs_review', 'missing_source']);
+    expect(v.alerts.map((a) => a.key)).toEqual(['unknown_legal', 'demo', 'needs_review', 'missing_source', 'drafts']);
     const linked = v.alerts.filter((a) => a.link);
-    expect(linked.map((a) => a.key)).toEqual(['unknown_legal', 'needs_review']);
+    expect(linked.map((a) => [a.key, a.link?.to])).toEqual([
+      ['unknown_legal', 'venue_list'],
+      ['needs_review', 'venue_list'],
+      ['drafts', 'bulk_publish'],
+    ]);
     for (const a of linked) {
       const link = a.link!;
       expect(a.text).toContain(`按「${link.label}」`);
+      if (link.to !== 'venue_list') continue;
       // 與場地清單讀網址參數同一個函式：清單看不懂的話會變成「全部」，按了等於沒篩
       expect(venueListFiltersFromParams(link.filters)).toEqual({
         status: link.filters.status ?? null,
@@ -226,7 +237,7 @@ describe('buildDashboardView', () => {
   });
 
   it('數字是 0 就沒有那一則提醒（也就沒有按鈕）', () => {
-    const v = buildDashboardView(stats({ publishedUnknownLegal: 0, needsReview: 0 }));
+    const v = buildDashboardView(stats({ publishedUnknownLegal: 0, needsReview: 0, drafts: 0 }));
     expect(v.alerts).toEqual([]);
   });
 

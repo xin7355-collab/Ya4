@@ -1,14 +1,14 @@
 /**
  * 管理首頁的上線門檻進度（數字與文字由 src/lib/adminDashboard.ts 的 buildDashboardView 算好）。
  * 進度條用 progressbar 角色並帶數值，VoiceOver 會唸出百分比；達標與否同時用文字與圖示表示，不只靠顏色。
- * 提醒有 link 的，下方多一顆按鈕直接打開篩選好的場地清單（要去哪裡由呼叫端決定，這裡不碰路由）。
+ * 提醒有 link 的，下方多一顆按鈕：打開篩選好的場地清單，或「一次發佈草稿」（要怎麼去由呼叫端決定，這裡不碰路由）。
  */
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleAlert, CircleCheck, Clock, ListFilter } from '@/components/common/icons';
+import { CircleAlert, CircleCheck, Clock, Eye, ListFilter } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -55,9 +55,11 @@ interface Props {
   view: DashboardView;
   /** 提醒下方的按鈕：打開篩選好的場地清單 */
   onOpenVenueList: (filters: VenueListLink) => void;
+  /** 草稿提醒下方的按鈕：打開「一次發佈草稿」 */
+  onOpenBulkPublish: () => void;
 }
 
-export function DashboardPanel({ view, onOpenVenueList }: Props) {
+export function DashboardPanel({ view, onOpenVenueList, onOpenBulkPublish }: Props) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.box}>
@@ -87,9 +89,9 @@ export function DashboardPanel({ view, onOpenVenueList }: Props) {
                 {link ? (
                   <Button
                     label={link.label}
-                    icon={ListFilter}
+                    icon={link.to === 'bulk_publish' ? Eye : ListFilter}
                     variant="outline"
-                    onPress={() => onOpenVenueList(link.filters)}
+                    onPress={() => (link.to === 'bulk_publish' ? onOpenBulkPublish() : onOpenVenueList(link.filters))}
                   />
                 ) : null}
               </View>

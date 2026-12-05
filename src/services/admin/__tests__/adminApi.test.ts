@@ -3,6 +3,7 @@
  */
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
 
+import { BulkPublishFormatError, bulkPublishErrorInfo, type PublishItemRequest } from '@/lib/adminBulkPublish';
 import { ClosureResultFormatError, type AddClosureRequest } from '@/lib/adminClosure';
 import { DashboardFormatError } from '@/lib/adminDashboard';
 import { DeleteFactResultFormatError, type DeleteFactRequest } from '@/lib/adminDeleteFact';
@@ -62,6 +63,7 @@ import {
   listImportBatches,
   listStaleFacts,
   listVenues,
+  publishVenues,
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
@@ -264,6 +266,7 @@ const LIST_ITEM = {
   legal_basis: 'unknown',
   needs_review: false,
   updated_at: '2026-12-03T02:00:00+00:00',
+  version: 2,
   session: 'missing',
   fee: 'stale',
   recruitment: 'ok',
@@ -287,7 +290,7 @@ describe('listVenues', () => {
         signal: true,
       },
     ]);
-    expect(page.items[0]).toMatchObject({ shortId: 'k7m2q9xa', session: 'missing', fee: 'stale', recruitment: 'ok' });
+    expect(page.items[0]).toMatchObject({ shortId: 'k7m2q9xa', version: 2, session: 'missing', fee: 'stale', recruitment: 'ok' });
 
     mockFake.calls = [];
     await listVenues({ status: null, needs: null, query: '   ', offset: 30 });
@@ -1473,6 +1476,70 @@ describe('setVenueStatus（發佈／改回草稿）', () => {
       status: 200,
     };
     expect(await caught(setVenueStatus(PUBLISH))).toBeInstanceOf(VenueStatusFormatError);
+  });
+});
+
+const BULK: PublishItemRequest[] = [
+  { id: '8a6e0f6c-0000-4000-8000-000000000011', version: 2 },
+  { id: '8a6e0f6c-0000-4000-8000-000000000012', version: 5 },
+];
+
+describe('publishVenues（一次發佈草稿）', () => {
+  it('一次請求送出全部的 id 與版本號（照順序、不帶多的欄位、不帶取消訊號）；各自的結果照順序回來', async () => {
+    mockFake.res = {
+      data: {
+        published: 1,
+        failed: 1,
+        results: [
+          { id: BULK[0]!.id, short_id: 'k7m2q9xa', name: '臺中測試市場', version: 3, status: 'published', ok: true },
+          { id: BULK[1]!.id, ok: false, code: 'PT409', message: '合法性還沒查證的場地不能發佈；請先在「修改基本資料」選合法性依據' },
+        ],
+      },
+      error: null,
+      status: 200,
+    };
+    const r = await publishVenues(BULK.map((b) => ({ ...b, name: '多的欄位' })));
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'admin_publish_venues',
+        args: { p_items: [{ id: BULK[0]!.id, version: 2 }, { id: BULK[1]!.id, version: 5 }] },
+        signal: false,
+      },
+    ]);
+    expect(r.published).toBe(1);
+    expect(r.results[1]).toEqual({
+      id: BULK[1]!.id,
+      ok: false,
+      code: 'PT409',
+      message: '合法性還沒查證的場地不能發佈；請先在「修改基本資料」選合法性依據',
+    });
+  });
+
+  it('整批的錯誤：超過上限顯示伺服器的中文、沒權限要重新登入、網路斷線說不確定、還沒部署說要部署', async () => {
+    const tooMany = '一次最多發佈 50 個場地（這次選了 51 個）';
+    mockFake.res = { data: null, error: { message: tooMany, code: 'PT400' }, status: 400 };
+    expect(bulkPublishErrorInfo(await caught(publishVenues(BULK))).message).toBe(tooMany);
+    mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
+    expect(bulkPublishErrorInfo(await caught(publishVenues(BULK))).signOut).toBe(true);
+    mockFake.res = { data: null, error: { message: 'TypeError: Network request failed', code: '' }, status: 0 };
+    expect(bulkPublishErrorInfo(await caught(publishVenues(BULK))).message).toBe(ADMIN_ERROR_MESSAGES.networkPublishVenues);
+    mockFake.res = { data: null, error: { message: 'AbortError: signal is aborted without reason', code: '' }, status: 0 };
+    expect(bulkPublishErrorInfo(await caught(publishVenues(BULK))).message).toBe(ADMIN_ERROR_MESSAGES.networkPublishVenues);
+    mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
+    expect(bulkPublishErrorInfo(await caught(publishVenues(BULK))).message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
+  });
+
+  it('回傳少了一個 → BulkPublishFormatError（伺服器可能已經做了：畫面說不確定、請重新整理）', async () => {
+    mockFake.res = {
+      data: {
+        published: 1,
+        failed: 0,
+        results: [{ id: BULK[0]!.id, short_id: 'k7m2q9xa', name: '臺中測試市場', version: 3, status: 'published', ok: true }],
+      },
+      error: null,
+      status: 200,
+    };
+    expect(await caught(publishVenues(BULK))).toBeInstanceOf(BulkPublishFormatError);
   });
 });
 

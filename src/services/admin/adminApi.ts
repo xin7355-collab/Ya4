@@ -5,7 +5,8 @@
  * 新增與更新招商資訊（admin_add_recruitment、admin_update_recruitment）、「仍正確」（admin_confirm_fact）、
  * 待更新清單（admin_stale_facts）、修改場地基本資料（admin_update_venue；只改錯字 admin_fix_venue_typo）、
  * 別名與簡介（admin_update_venue_about）、
- * 發佈／改回草稿（admin_set_venue_status）、下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
+ * 發佈／改回草稿（admin_set_venue_status）、一次發佈草稿（admin_publish_venues）、
+ * 下架：暫停營業／已歇業／恢復營業（admin_set_venue_operating_status）、
  * 刪除建錯的場地（admin_delete_venue）、刪除建錯的營業時段／攤位費方案／招商（admin_delete_fact）、
  * 休市（新增 admin_add_closure、取消 admin_delete_closure）、改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
  * 改行政區（讀 admin_venue_district_options、寫 admin_set_venue_district）、
@@ -19,7 +20,7 @@
  *   畫面用 adminErrorInfo 翻成下一步；英文原文不進畫面
  * - 逾時（client 的 db.timeout 以 AbortError 中止）視為網路錯誤（status 0）
  * - 新增場地、時段、攤位費、招商、修改時段與攤位費、更新招商、「仍正確」、修改基本資料（含只改錯字）、別名與簡介、
- *   發佈／改回草稿、
+ *   發佈／改回草稿、一次發佈草稿、
  *   下架（含刪除）、刪除建錯的時段／方案／招商、新增與取消休市、改位置（含「位置沒錯」）、改行政區與 CSV 匯入的每一步不自動重試
  *   （不是冪等操作；重送靠資料庫的重複檢查與版本號擋下，見 adminError.ts）。
  *   CSV 匯出只讀資料，每一頁的重試由 src/lib/adminExport.ts 的 runExport 負責（這裡不重試，免得重試疊重試）
@@ -32,6 +33,11 @@ import {
   type AddedClosure,
   type DeletedClosure,
 } from '@/lib/adminClosure';
+import {
+  parseBulkPublishResult,
+  type BulkPublishResult,
+  type PublishItemRequest,
+} from '@/lib/adminBulkPublish';
 import { parseDashboardStats, type DashboardStats } from '@/lib/adminDashboard';
 import { parseDeletedFact, type DeleteFactRequest, type DeletedFact } from '@/lib/adminDeleteFact';
 import { AdminApiError, isOwnClientErrorCode } from '@/lib/adminError';
@@ -429,6 +435,23 @@ export async function setVenueStatus(req: SetVenueStatusRequest): Promise<VenueS
     return unwrapRpc(req.status === 'published' ? '發佈場地' : '改回草稿', res);
   });
   return parseVenueStatusResult(data);
+}
+
+/**
+ * 一次發佈草稿（最多 50 個，ADR-0014 補充二十二）：每個場地帶清單上讀到的版本號，伺服器逐個做「發佈這個場地」
+ * 同一套檢查，各自成功或失敗、照送出的順序回傳。一次請求做完（不在手機上一個一個送：切到背景或斷線不會停在一半）。
+ * 不自動重試：斷線時不知道伺服器做了沒，請他重新整理清單（見 adminError.ts）。
+ */
+export async function publishVenues(items: readonly PublishItemRequest[]): Promise<BulkPublishResult> {
+  const c = client();
+  const data = await requestQueue.run(async () => {
+    const res = (await c.rpc('admin_publish_venues', {
+      // 只送 id 與版本號（伺服器看到多的欄位不會用，但不送就不會誤會）
+      p_items: items.map((i) => ({ id: i.id, version: i.version })),
+    })) as RpcResponse;
+    return unwrapRpc('一次發佈', res);
+  });
+  return parseBulkPublishResult(data, items);
 }
 
 /**

@@ -61,6 +61,7 @@ export function ImportResultStep({ batchId, prepared, onImportAnother }: Props) 
             ? router.push({ pathname: '/manage', params: { status: 'draft' } })
             : router.push('/manage/stale')
         }
+        onPublishDrafts={() => router.push('/manage/publish')}
         onImportAnother={onImportAnother}
       />
       {shareError ? (

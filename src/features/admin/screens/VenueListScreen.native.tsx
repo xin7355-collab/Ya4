@@ -6,6 +6,7 @@
  * 每列顯示營業時段／攤位費／招商是否在 30 天內確認過；點進去補資料。
  * - 網址參數 status、needs：打開時先篩好（CSV 匯入結果的「看草稿」、管理首頁提醒的「看位置要確認的場地」）；
  *   之後照手動選的篩選。看不懂的值當成沒帶（venueListFiltersFromParams）
+ * - 篩「草稿」時清單上方多一顆「一次發佈草稿」（勾選後一次發佈，ADR-0014 補充二十二）
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -15,7 +16,7 @@ import { AdminVenueRow } from '@/components/admin/AdminVenueRow';
 import { ChoiceChips, type ChoiceOption } from '@/components/admin/ChoiceChips';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
-import { CirclePlus, Search } from '@/components/common/icons';
+import { CirclePlus, Eye, Search } from '@/components/common/icons';
 import { Screen } from '@/components/common/Screen';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
@@ -102,6 +103,15 @@ function VenueListContent() {
         </AppText>
         {list.isRefetchError ? (
           <AdminErrorCard error={list.error} action="load" onRetry={() => void list.refetch()} />
+        ) : null}
+        {filters.status === 'draft' ? (
+          <Button
+            label="一次發佈草稿"
+            icon={Eye}
+            variant="outline"
+            accessibilityHint="勾選要公開的草稿，一次發佈最多 50 個"
+            onPress={() => router.push('/manage/publish')}
+          />
         ) : null}
         {list.items.map((item) => (
           <AdminVenueRow

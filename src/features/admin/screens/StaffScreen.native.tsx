@@ -116,6 +116,7 @@ export default function StaffScreen() {
               onReLogin={() => actions.signOut.mutate()}
               reLoggingIn={actions.signOut.isPending}
               onOpenVenueList={(filters) => router.push({ pathname: '/manage', params: { ...filters } })}
+              onOpenBulkPublish={() => router.push('/manage/publish')}
             />
           ) : null
         }

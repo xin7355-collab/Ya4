@@ -130,7 +130,8 @@ export const IMPORT_KINDS: Readonly<Record<ImportEntityType, ImportKind>> = {
     previewTitle: (n) => `前 ${n} 列`,
     previewSubtitle: ROW_PREVIEW_SUBTITLE,
     issuesSubtitle: '改好檔案再重新選，或先匯入其他列，這幾列之後再補',
-    addedNote: '新增的場地都是草稿，公開頁看不到：到「場地清單」篩選「草稿」，確認內容、補上營業時段與攤位費後再發佈。',
+    addedNote:
+      '新增的場地都是草稿，公開頁看不到：在「場地清單」確認內容、補上營業時段與攤位費，再按「一次發佈草稿」勾選要公開的場地。',
     duplicatesTitle: (n) => `疑似重複（${n} 列，沒有匯入）`,
     duplicatesSubtitle: '是同一個地方就不用匯入；不是的話改名稱（例如加上區名）再重新匯入',
     openVenueLabel: '看現有的場地',

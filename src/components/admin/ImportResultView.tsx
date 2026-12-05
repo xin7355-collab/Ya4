@@ -3,13 +3,14 @@
  * 數字以伺服器的統計為準（admin_get_import_batch），不用手機上的進度加總。
  * 說法跟著伺服器記的資料種類（從「最近的匯入」打開時沒有檔案，也知道是哪一種）；文字在 src/lib/importKinds.ts。
  * 重複的那一筆可以打開那個場地；所有沒匯入的列可以分享成 CSV（列號、名稱、原因），改好再重新匯入。
+ * 場地有新增時多一顆「一次發佈草稿」（匯入的場地都是草稿，公開頁看不到，ADR-0014 補充二十二）。
  */
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
-import { CircleCheck, Clock, ExternalLink, List, RotateCcw } from '@/components/common/icons';
+import { CircleCheck, Clock, ExternalLink, Eye, List, RotateCcw } from '@/components/common/icons';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { IMPORT_ERROR_LIMIT, importOutcomeSummary, outcomeIssues, type ImportOutcome } from '@/lib/adminImport';
@@ -23,10 +24,12 @@ interface Props {
   onShareIssues: () => void;
   /** 下一步（場地：場地清單的草稿；時段、攤位費：待更新清單） */
   onNext: () => void;
+  /** 場地：打開「一次發佈草稿」 */
+  onPublishDrafts: () => void;
   onImportAnother: () => void;
 }
 
-export function ImportResultView({ outcome, onOpenVenue, onShareIssues, onNext, onImportAnother }: Props) {
+export function ImportResultView({ outcome, onOpenVenue, onShareIssues, onNext, onPublishDrafts, onImportAnother }: Props) {
   const { colors } = useAppTheme();
   const kind = IMPORT_KINDS[outcome.entityType];
   const problems = [...outcome.blockedBefore, ...outcome.failed].sort((a, b) => a.rowNo - b.rowNo);
@@ -76,6 +79,15 @@ export function ImportResultView({ outcome, onOpenVenue, onShareIssues, onNext, 
         <Button label={SHARE_RESULT_ISSUES_LABEL} icon={ExternalLink} variant="outline" onPress={onShareIssues} />
       ) : null}
       <Button label={kind.nextLabel} icon={kind.nextStep === 'draftVenues' ? List : Clock} onPress={onNext} />
+      {kind.nextStep === 'draftVenues' && outcome.added > 0 ? (
+        <Button
+          label="一次發佈草稿"
+          icon={Eye}
+          variant="outline"
+          accessibilityHint="勾選要公開的草稿，一次發佈最多 50 個"
+          onPress={onPublishDrafts}
+        />
+      ) : null}
       <Button label="再匯入一個檔案" icon={RotateCcw} variant="outline" onPress={onImportAnother} />
     </View>
   );

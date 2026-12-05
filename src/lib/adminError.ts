@@ -19,6 +19,8 @@
  *   新增休市靠重疊檢查：剛才其實已經新增好的話，再按一次會出現「和已經登錄的休市重疊」（重疊的就是剛才那一段）；
  *   取消休市剛才其實已經成功的話，再按一次會出現「找不到這段休市（可能已經取消了）」。
  *   改位置與「位置沒錯」也靠版本號：剛才其實已經存好的話，再按一次會出現「被改過了」；改行政區同理。
+ *   一次發佈草稿：不知道伺服器做了沒，請他重新整理清單（發佈了的不會再出現在草稿裡；清單沒重新整理就再送，
+ *   已經發佈的會被擋下、寫在那個場地的原因裡，不會重複發佈）。
  * - CSV 匯出只讀資料：每一頁自動重試過了還是連不上，才請他再匯出一次（重來不會改到任何東西）。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from '@/lib/apiError';
@@ -52,6 +54,7 @@ export type AdminAction =
   | 'update_recruitment'
   | 'update_venue'
   | 'set_venue_status'
+  | 'publish_venues'
   | 'set_operating_status'
   | 'delete_venue'
   | 'delete_fact'
@@ -93,6 +96,8 @@ export const ADMIN_ERROR_MESSAGES = {
     '連不上伺服器，請檢查網路後再按一次「儲存修改」。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新內容。',
   networkSetVenueStatus:
     '連不上伺服器，請檢查網路後再試一次。如果出現「被改過了」，可能是剛才其實已經改好了：下拉重新整理，看最新的狀態。',
+  networkPublishVenues:
+    '連不上伺服器，不確定有沒有發佈。請檢查網路後下拉重新整理清單：發佈了的不會再出現在草稿裡，還在的再勾選發佈。',
   networkSetOperatingStatus:
     '連不上伺服器，請檢查網路後再按一次。如果出現「被改過了」，可能是剛才其實已經改好了：請回場地管理頁看最新的狀態。',
   networkDeleteVenue:
@@ -137,6 +142,7 @@ const NETWORK_MESSAGES: Readonly<Record<AdminAction, string>> = {
   update_recruitment: ADMIN_ERROR_MESSAGES.networkUpdateRecruitment,
   update_venue: ADMIN_ERROR_MESSAGES.networkUpdateVenue,
   set_venue_status: ADMIN_ERROR_MESSAGES.networkSetVenueStatus,
+  publish_venues: ADMIN_ERROR_MESSAGES.networkPublishVenues,
   set_operating_status: ADMIN_ERROR_MESSAGES.networkSetOperatingStatus,
   delete_venue: ADMIN_ERROR_MESSAGES.networkDeleteVenue,
   delete_fact: ADMIN_ERROR_MESSAGES.networkDeleteFact,

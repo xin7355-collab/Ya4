@@ -20,6 +20,7 @@ import type * as TS from 'typescript';
 import { DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { DISTANCE_OPTIONS_KM, dayLabel } from '@/features/find/filters';
 import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
+import { bulkPublishConfirmCopy, summarizeBulkPublish, type PublishPick } from '@/lib/adminBulkPublish';
 import { closureDateHints, emptyClosureForm } from '@/lib/adminClosure';
 import { deleteFactSubmitLabel, deletedFactDone, type DeleteTarget } from '@/lib/adminDeleteFact';
 import { EXPORT_HEADERS, EXPORT_KINDS } from '@/lib/adminExport';
@@ -239,6 +240,16 @@ const C20_BACK_TO_AUTO: VenueDistrictResult = {
 };
 const c20Rows = (o: VenueDistrictOptions) => districtChoices(o, TAICHUNG_COUNTY_CODE).rows;
 
+/** C21：一次發佈時只勾 B（C3、C4、C5 補過時段、攤位費、招商；位置沒有在區界外） */
+const C21_PICK_B: PublishPick = {
+  id: '00000000-0000-4000-8000-0000000000b0',
+  version: 30,
+  name: '【測試】驗收用 B',
+  shortId: 'k7p2x9qb',
+  missingFacts: false,
+  needsReview: false,
+};
+
 const outcome = (o: Pick<ImportOutcome, 'entityType' | 'added'>): ImportOutcome => ({
   duplicates: [],
   failed: [],
@@ -359,7 +370,12 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
     fn: () => districtChoices(C20_MANUAL, TAICHUNG_COUNTY_CODE).auto?.detail ?? '',
   },
   '行政區：臺中市中區 → 臺中市東區（依位置自動判定）': { fn: () => districtDone(C20_BACK_TO_AUTO).changeLine },
-  // C22：只改錯字的成功畫面（前一天確認過）
+  // C21：一次發佈草稿（管理首頁提醒的按鈕、底部的發佈按鈕、確認視窗、結果）
+  '一次發佈草稿（N 個）': { template: '一次發佈草稿（{} 個）', value: '3' },
+  '發佈 1 個場地': { template: '發佈 {} 個場地', value: '1' },
+  '發佈 1 個場地？': { fn: () => bulkPublishConfirmCopy([C21_PICK_B]).title },
+  '已發佈 1 個場地': { fn: () => summarizeBulkPublish({ published: 1, failed: 0 }).title },
+  // C23：只改錯字的成功畫面（前一天確認過）
   '不算重新確認…（1 天前確認）': {
     fn: () =>
       updatedVenueTrustLine(

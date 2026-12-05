@@ -149,6 +149,17 @@ describe('adminErrorInfo', () => {
     }
   });
 
+  it('網路錯誤：一次發佈草稿，說不確定有沒有發佈、怎麼確認（重新整理清單，不叫人直接再送）', () => {
+    const info = adminErrorInfo(pg(0, null), 'publish_venues');
+    expect(info).toEqual({ message: ADMIN_ERROR_MESSAGES.networkPublishVenues, signOut: false });
+    expect(info.message).toContain('不確定有沒有發佈');
+    expect(info.message).toContain('下拉重新整理');
+    // 整批的錯誤（格式不對、沒有權限）照一般規則：PT400 顯示伺服器的中文、PT403 要重新登入
+    const tooMany = '一次最多發佈 50 個場地（這次選了 51 個）';
+    expect(adminErrorInfo(pg(400, 'PT400', tooMany), 'publish_venues')).toEqual({ message: tooMany, signOut: false });
+    expect(adminErrorInfo(pg(403, 'PT403', '需要管理員權限（並完成兩步驟驗證）'), 'publish_venues').signOut).toBe(true);
+  });
+
   it('網路錯誤：下架說明再按一次會看到的伺服器訊息（字要對得上，migration 20261203000012）', () => {
     const status = adminErrorInfo(pg(0, null), 'set_operating_status');
     expect(status).toEqual({ message: ADMIN_ERROR_MESSAGES.networkSetOperatingStatus, signOut: false });

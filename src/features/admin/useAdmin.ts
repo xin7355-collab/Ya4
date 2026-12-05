@@ -1,7 +1,7 @@
 /**
  * 管理模式的資料（TanStack Query）：管理首頁統計、新增場地、場地清單、場地管理頁、新增與修改營業時段、
  * 新增與修改攤位費、新增與更新招商資訊、「仍正確」、待更新清單、修改場地基本資料、別名與簡介、發佈／改回草稿、
- * 下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）、刪除建錯的營業時段／攤位費方案／招商、改位置（含「位置沒錯」）、
+ * 一次發佈草稿（草稿清單＋送出）、下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）、刪除建錯的營業時段／攤位費方案／招商、改位置（含「位置沒錯」）、
  * 改行政區。
  * 只給 iOS／Android 的管理畫面使用。
  *
@@ -9,7 +9,7 @@
  *   一起清掉（useStaffActions 的 signOut、queryClient 的 bindCacheToAuth）
  * - 讀取：30 秒內回到畫面不重抓；重試沿用 queryClient 的共用規則（只重試網路錯誤與 5xx、指數退避）
  * - 新增（場地、時段、攤位費、招商）、修改（時段、攤位費、場地基本資料、別名與簡介、位置、行政區）、更新招商、「仍正確」、
- *   發佈／改回草稿、
+ *   發佈／改回草稿、一次發佈草稿、
  *   下架與刪除建錯的資料：不重試（不是冪等操作）；
  *   成功後重新整理管理模式的資料（首頁統計、清單、
  *   待更新清單、管理頁）
@@ -28,6 +28,7 @@ import {
 import { useMemo } from 'react';
 
 import { STAFF_QUERY_KEY } from '@/features/account/useStaff';
+import { BULK_PUBLISH_PAGE_SIZE, type PublishItemRequest } from '@/lib/adminBulkPublish';
 import type { AddClosureRequest } from '@/lib/adminClosure';
 import type { DeleteFactRequest } from '@/lib/adminDeleteFact';
 import { mergeStaleFactsPages, nextStaleFactsOffset, type StaleFilter } from '@/lib/adminStaleFacts';
@@ -65,6 +66,7 @@ import {
   getVenueDistrictOptions,
   listStaleFacts,
   listVenues,
+  publishVenues,
   replaceFeePlan,
   replaceSession,
   saveRecruitment,
@@ -101,6 +103,11 @@ export function venueListQueryKey(f: VenueListFilters) {
     f.needs ?? 'all',
     f.query.trim(),
   ] as const;
+}
+
+/** 一次發佈的草稿清單（一頁 50 個，和場地清單的 30 個分開存：分頁的位置才不會混在一起） */
+export function publishDraftsQueryKey(countyCode: string = TAICHUNG_COUNTY_CODE) {
+  return [...ADMIN_QUERY_KEY, 'publish-drafts', countyCode] as const;
 }
 
 export function staleFactsQueryKey(factType: StaleFilter, countyCode: string = TAICHUNG_COUNTY_CODE) {
@@ -152,6 +159,28 @@ export function useAdminVenueList(enabled: boolean, filters: VenueListFilters) {
           query: filters.query,
           offset: pageParam,
         },
+        signal,
+      ),
+    initialPageParam: 0,
+    getNextPageParam: nextVenueListOffset,
+    enabled: enabled && isSupabaseConfigured,
+    staleTime: 30_000,
+  });
+  const items = useMemo(() => mergeVenueListPages(query.data?.pages ?? []), [query.data]);
+  const total = query.data?.pages[0]?.total ?? null;
+  return { ...query, items, total };
+}
+
+/**
+ * 一次發佈的草稿清單：場地清單的草稿篩選，一次 50 個（一次最多發佈 50 個，全選一頁剛好送得完）。
+ * key 在 ADMIN_QUERY_KEY 底下：發佈（不管成功失敗）、在場地管理頁改過之後都會重讀，發佈了的就不在清單上了。
+ */
+export function useDraftVenues(enabled: boolean, countyCode: string = TAICHUNG_COUNTY_CODE) {
+  const query = useInfiniteQuery({
+    queryKey: publishDraftsQueryKey(countyCode),
+    queryFn: ({ pageParam, signal }) =>
+      listVenues(
+        { countyCode, status: 'draft', needs: null, query: '', offset: pageParam, limit: BULK_PUBLISH_PAGE_SIZE },
         signal,
       ),
     initialPageParam: 0,
@@ -310,6 +339,19 @@ export function useSetVenueStatus() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (req: SetVenueStatusRequest) => setVenueStatus(req),
+    retry: false,
+    onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 一次發佈草稿。不自動重試（斷線時不知道伺服器做了沒，見 adminError.ts）。不管結果如何都重新整理（onSettled）：
+ * 發佈了的要從草稿清單消失、出現在公開的地圖與搜尋；沒發佈的版本號可能也變了，下一次勾選才會帶對的版本號。
+ */
+export function usePublishVenues() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (items: readonly PublishItemRequest[]) => publishVenues(items),
     retry: false,
     onSettled: () => invalidateAfterWrite(queryClient),
   });
