@@ -49,6 +49,36 @@ export class HomePage {
     return this.bottomCard.getByRole('heading').first();
   }
 
+  /** 摘要卡標題現在的 y（找不到時 NaN，讓 expect.poll 繼續等） */
+  async cardHeadingY(): Promise<number> {
+    return (await this.cardHeading().boundingBox())?.y ?? Number.NaN;
+  }
+
+  /**
+   * 摘要卡停好之後的標題位置；要拿座標去拖曳、比位置之前先呼叫這個。
+   * 卡片打開有 240ms 的滑入動畫（往上 48pt），toBeVisible 在動畫一開始就成立：
+   * 動畫中量到的標題比停好時低 13～18px，拖曳範圍（抓取條＋標題列）只到標題中心往下約 26px，
+   * 機器一忙量得更早，起點就落到下面的內容區，拖了沒反應（2026-12-05 CI 偶發失敗，本機用過期座標重現過）。
+   * 連續 3 次（間隔 100ms）量到同一個位置才算停好：動畫只有 240ms，200ms 內幾乎不動就表示已經停了，不用固定等待。
+   */
+  async cardHeadingRestingBox(): Promise<{ x: number; y: number; width: number; height: number }> {
+    const ys: number[] = [];
+    let box: { x: number; y: number; width: number; height: number } | null = null;
+    await expect
+      .poll(
+        async () => {
+          box = await this.cardHeading().boundingBox();
+          ys.push(box?.y ?? Number.NaN);
+          const recent = ys.slice(-3);
+          return recent.length === 3 && Math.max(...recent) - Math.min(...recent) < 0.5;
+        },
+        { message: '摘要卡一直在動，停不下來', intervals: [100] },
+      )
+      .toBe(true);
+    if (!box) throw new Error('找不到摘要卡標題');
+    return box;
+  }
+
   async goto() {
     await this.page.goto('/');
     await expect(this.title).toBeVisible();

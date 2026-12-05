@@ -72,15 +72,19 @@ test.describe('首頁：縣市標記與摘要卡', () => {
     await test.step('抓取條往下拖曳也能關閉（拖不到 80pt 會彈回）', async () => {
       await marker.tap();
       await expect(home.bottomCard).toBeVisible();
-      const heading = await home.cardHeading().boundingBox();
-      if (!heading) throw new Error('找不到摘要卡標題');
-      const x = heading.x + 20;
-      const y = heading.y + heading.height / 2;
+      // 等滑入動畫停了才量拖曳起點（原因見 cardHeadingRestingBox）
+      const rest = await home.cardHeadingRestingBox();
+      const x = rest.x + 20;
+      const y = rest.y + rest.height / 2;
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x, y + 30, { steps: 5 });
+      // 卡片跟著手指往下：確定抓到的是抓取條＋標題列（起點落在內容區時，原本這一步拖了沒反應也照樣通過）
+      await expect.poll(() => home.cardHeadingY()).toBeGreaterThan(rest.y + 10);
       await page.mouse.up();
       await expect(home.bottomCard).toBeVisible();
+      // 拖不到 80pt：彈回原位，再開始下一次拖曳
+      await expect.poll(() => home.cardHeadingY()).toBeCloseTo(rest.y, 0);
       await page.mouse.move(x, y);
       await page.mouse.down();
       await page.mouse.move(x, y + 160, { steps: 10 });
