@@ -180,6 +180,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `npm run db:gen-normalize` | 把 `src/lib/__tests__/fixtures/normalize_cases.json`（前後端共用的正規化測試字串）嵌進 `supabase/tests/25_normalize_shared.sql`；加 `-- --check` 只檢查是否同步 | 改了那份 JSON 之後（jest 會檢查有沒有忘記） |
 | `npm run db:gen-fee` | 把 `src/lib/__tests__/fixtures/fee_cases.json`（前後端共用的攤位費估算案例，[ADR-0010](./adr/0010-fee-estimate-rule.md)）嵌進 `supabase/tests/65_fee_shared.sql`；加 `-- --check` 只檢查是否同步 | 改了攤位費規則或那份 JSON 之後（順序：JSON → `src/lib/fee.ts` → 新 migration → 本指令；jest 會檢查有沒有忘記） |
 | `npm run map:build` | 重新產生地圖資產與 `seed/01_admin_areas.sql` | 行政區或產生器變動時（[§8](#8-地圖資產更新)） |
+| `npm run data:taichung -- --in <資料夾> --doorplate <門牌檔> --out <資料夾>` | 臺中市開放資料＋GIS 門牌 → App「CSV 匯入」用的草稿與 iPhone 審核頁（`scripts/data/taichung/`）；不連資料庫、不上網，輸出到專案外的空資料夾 | 重新整理臺中場地草稿時（[DATA_SOURCES.md「轉檔」](./DATA_SOURCES.md#轉檔2026-12-05)） |
 | `npm run web:export` | `expo export --platform web` → `dist/` | 動到地圖或平台檔時（[§7.4](#74-web-匯出驗證)）；CI 每次都會跑一次 |
 | `npm run lint` | `expo lint .`：用 `eslint.config.js`（Expo 官方 `eslint-config-expo`）檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外；**必須 0 錯誤** | 每次完成工作前；CI 每次都跑。要修的是程式：不在設定檔關規則、不加 `eslint-disable`（[CONSTRAINTS.md](../CONSTRAINTS.md)） |
 

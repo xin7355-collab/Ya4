@@ -1,0 +1,1496 @@
+/**
+ * 臺中市政府開放資料 → App「CSV 匯入」用的草稿（純函式；讀檔、寫檔、逐行讀門牌檔在 build-drafts.mjs）。
+ *
+ * 為什麼有這支程式（docs/DATA_SOURCES.md「你決定之後的步驟」，創辦人 2026-12-05 同意）：
+ *   市場類開放資料只有名稱、地址、電話、營業時間，沒有座標；臺中市 GIS 門牌檔（每月一份、約 134 萬筆）有每個門牌的
+ *   經緯度。這裡把幾份資料合併去重、用門牌換座標，產生 App 匯入範本格式的 CSV。匯入後一律是草稿、待驗證
+ *   （伺服器決定），創辦人電話確認後才發佈。這支程式不連任何資料庫。
+ *
+ * 刻意不做的事：
+ *   - 不讀自然人的姓名電話：委託經營清冊的「承租人姓名」、七處集中區的自治會長（CLAUDE.md §8）。讀檔時只取用得到的欄位，
+ *     七處集中區那份整份不讀。
+ *   - 不用觀光景點資料的 Google 地點 ID（ROADMAP「建資料」禁止 Google Places）。
+ *   - 門牌對不到就不給座標：不猜相鄰門牌、不用路段中點，列進「要手動釘點」。錯的座標比沒有座標更難發現。
+ *   - 不寫死年份：優良市集同一個市場有很多年的紀錄，用年度最新的那一列。
+ *
+ * 只用 Node 內建的型別剝除就能執行（node build-drafts.mjs）：所以這個檔案不 import 任何東西、不用 enum。
+ * 輸出格式和 App 的匯入檢查一致，由 __tests__/drafts.test.ts 用 App 自己的 prepareVenueImport、prepareSessionImport 驗證。
+ */
+
+// ---------------------------------------------------------------------------
+// 資料集
+// ---------------------------------------------------------------------------
+
+export type SourceKey = 'public_markets' | 'awards' | 'commissioned' | 'night_markets' | 'tourist_spots';
+
+export interface DatasetInfo {
+  key: SourceKey;
+  /** 資料集名稱（匯入時填在「資料名稱」） */
+  title: string;
+  /** 發布機關（匯入時填在「發布單位」，場地頁的出處會寫） */
+  publisher: string;
+  url: string;
+  /** 在這支程式裡拿來做什麼（審核頁顯示） */
+  role: string;
+}
+
+/**
+ * 資料集名稱、發布機關、授權（政府資料開放授權條款-第1版）都和 data.gov.tw 的資料集頁核對過（2026-12-05）。
+ * 匯入後會變成場地頁公開的出處，改之前先到網址確認。
+ */
+export const DATASETS: Readonly<Record<SourceKey, DatasetInfo>> = {
+  public_markets: {
+    key: 'public_markets',
+    title: '臺中市公有零售市場地址及聯絡電話',
+    publisher: '臺中市政府經濟發展局',
+    url: 'https://data.gov.tw/dataset/85003',
+    role: '場地：名稱、地址、電話',
+  },
+  awards: {
+    key: 'awards',
+    title: '臺中市優良市集獲獎名單',
+    publisher: '臺中市政府經濟發展局',
+    url: 'https://data.gov.tw/dataset/146991',
+    role: '場地與營業時段（用每個市場年度最新的一列）',
+  },
+  commissioned: {
+    key: 'commissioned',
+    title: '臺中市公有市場委託經營清冊',
+    publisher: '臺中市政府經濟發展局',
+    url: 'https://data.gov.tw/dataset/84958',
+    role: '補名單：只取市場名稱與地址（承租人姓名不讀）',
+  },
+  night_markets: {
+    key: 'night_markets',
+    title: '臺中市列管夜市',
+    publisher: '臺中市政府經濟發展局',
+    url: 'https://data.gov.tw/dataset/85028',
+    role: '核對名單、補別名',
+  },
+  tourist_spots: {
+    key: 'tourist_spots',
+    title: '臺中市觀光景點',
+    publisher: '臺中市政府觀光旅遊局',
+    url: 'https://data.gov.tw/dataset/85008',
+    role: '門牌對不到時的座標（只取名稱、行政區、經緯度）',
+  },
+};
+
+/** 輸入資料夾裡各資料集的檔名＝data.gov.tw 的資料集代號（下載方法見 docs/DATA_SOURCES.md） */
+export const INPUT_FILES: Readonly<Record<SourceKey, string>> = {
+  public_markets: '85003.csv',
+  awards: '146991.csv',
+  commissioned: '84958.csv',
+  night_markets: '85028.csv',
+  tourist_spots: '85008.csv',
+};
+
+/** 名稱、發布機關和臺中市資料開放平臺的資料集頁核對過（2026-12-05）；門牌只用來換座標，不會變成場地的出處 */
+export const DOORPLATE_DATASET = {
+  title: '臺中市115年1月至各月份GIS門牌資料',
+  publisher: '臺中市政府數位發展局',
+  url: 'https://opendata.taichung.gov.tw/search/5020689c-1667-4e2d-ab3f-8ffba6da4803',
+} as const;
+
+export const OPEN_DATA_LICENSE = '政府資料開放授權條款第1版';
+
+// ---------------------------------------------------------------------------
+// 行政區
+// ---------------------------------------------------------------------------
+
+/** 內政部代碼順序（66000010 中區 … 66000290 和平區）；門牌檔的 6600100 是第 1 個 */
+export const TAICHUNG_DISTRICTS = [
+  '中區',
+  '東區',
+  '南區',
+  '西區',
+  '北區',
+  '西屯區',
+  '南屯區',
+  '北屯區',
+  '豐原區',
+  '東勢區',
+  '大甲區',
+  '清水區',
+  '沙鹿區',
+  '梧棲區',
+  '后里區',
+  '神岡區',
+  '潭子區',
+  '大雅區',
+  '新社區',
+  '石岡區',
+  '外埔區',
+  '大安區',
+  '烏日區',
+  '大肚區',
+  '龍井區',
+  '霧峰區',
+  '太平區',
+  '大里區',
+  '和平區',
+] as const;
+
+/** 長的先比（「南屯區」不會被當成「南區」開頭） */
+const DISTRICTS_LONGEST_FIRST = [...TAICHUNG_DISTRICTS].sort((a, b) => b.length - a.length);
+
+/** 門牌檔的鄉鎮市區代碼（例：6600100）→ 區名；不是臺中市的代碼回傳 null */
+export function districtFromDoorplateCode(code: string): string | null {
+  const m = /^66(\d{3})00$/.exec(code.trim());
+  if (!m) return null;
+  return TAICHUNG_DISTRICTS[Number(m[1]) - 1] ?? null;
+}
+
+/** 區名 → App 資料庫用的內政部 8 碼（66000010）；不是臺中市的區回傳 null */
+export function districtCode(district: string): string | null {
+  const i = (TAICHUNG_DISTRICTS as readonly string[]).indexOf(district);
+  return i < 0 ? null : `66000${String((i + 1) * 10).padStart(3, '0')}`;
+}
+
+/** 開放資料的區欄位（「西屯區」「西屯」「臺中市西屯區」）→ 區名；看不懂回傳 null */
+export function parseDistrict(raw: string): string | null {
+  const t = normalizeText(raw).replace(/^臺中市/, '');
+  for (const d of DISTRICTS_LONGEST_FIRST) {
+    if (t === d || t === d.replace(/區$/, '')) return d;
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// 文字正規化（只用在比對用的鍵；輸出的地址、名稱保留原文）
+// ---------------------------------------------------------------------------
+
+/**
+ * 看不到的格式字元（零寬空白、左右方向標記…）。觀光景點資料的地址就夾著 U+200E；
+ * App 匯入時會擋有控制字元的格子（整列不匯入），所以輸出前一律拿掉。
+ */
+const INVISIBLE_RE = /[­​-‏‪-‮⁠-⁤﻿]/g;
+
+/** 輸出用：去掉看不到的字元與頭尾空白，連續空白合成一個（名稱、別名、地址都用這個） */
+export function cleanText(s: string): string {
+  return s.replace(INVISIBLE_RE, '').replace(/\s+/g, ' ').trim();
+}
+
+/** 全形英數轉半形（NFKC）、台→臺、去掉看不到的字元與所有空白 */
+export function normalizeText(s: string): string {
+  return s.normalize('NFKC').replace(INVISIBLE_RE, '').replace(/台/g, '臺').replace(/\s+/g, '');
+}
+
+const ZH_DIGITS: Readonly<Record<string, number>> = {
+  零: 0,
+  〇: 0,
+  一: 1,
+  二: 2,
+  三: 3,
+  四: 4,
+  五: 5,
+  六: 6,
+  七: 7,
+  八: 8,
+  九: 9,
+};
+const ZH_UNITS: Readonly<Record<string, number>> = { 十: 10, 百: 100 };
+
+/** 一段國字數字（十一、二十、一百零五）→ 數值；不是數字回傳 null */
+export function zhNumberValue(run: string): number | null {
+  if (!run) return null;
+  let total = 0;
+  let digit = -1;
+  for (const ch of run) {
+    const d = ZH_DIGITS[ch];
+    if (d !== undefined) {
+      digit = digit < 0 ? d : digit * 10 + d;
+      continue;
+    }
+    const u = ZH_UNITS[ch];
+    if (u === undefined) return null;
+    total += (digit < 0 ? 1 : digit) * u;
+    digit = -1;
+  }
+  return digit < 0 ? total : total + digit;
+}
+
+/**
+ * 字串裡的國字數字都換成阿拉伯數字（「三民路二段」→「3民路2段」、「大墩十一街」→「大墩11街」）。
+ * 門牌檔的路名一律寫國字，市場資料常寫阿拉伯數字（大墩11街、三民路2段）；兩邊都換過才比得到。
+ * 路名本身的字（三民、五權）也會被換掉，但兩邊換法一樣，只影響比對用的鍵，不影響輸出。
+ */
+export function zhNumeralsToDigits(s: string): string {
+  return s.replace(/[零〇一二三四五六七八九十百]+/g, (run) => {
+    const v = zhNumberValue(run);
+    return v === null ? run : String(v);
+  });
+}
+
+/** 比對用的鍵：半形、台→臺、去空白、國字數字換成阿拉伯數字 */
+export function keyText(s: string): string {
+  return zhNumeralsToDigits(normalizeText(s));
+}
+
+// ---------------------------------------------------------------------------
+// 地址 → 門牌
+// ---------------------------------------------------------------------------
+
+export interface AddressParts {
+  district: string | null;
+  /** 街路段（比對用的鍵，例：3民路2段） */
+  street: string;
+  /** 沒有號碼的巷名（門牌檔的「地區」欄，例：福上巷）；沒有是空字串 */
+  area: string;
+  /** 巷（數字）；沒有是空字串 */
+  lane: string;
+  /** 弄（例：50之2）；沒有是空字串 */
+  alley: string;
+  /** 號（例：50之2）；沒有號碼是空字串（只寫路段、地號的地址） */
+  number: string;
+}
+
+const STREET_RE = /^(.+?(?:路|街|大道))(\d+段)?/;
+const NEIGHBORHOOD_RE = /^[\d零〇一二三四五六七八九十百]+鄰/;
+// 里名可以有「街」「路」（頂街里、新路里），所以這裡只排除數字與巷弄號段；真正的檢查是拿掉後還有像樣的路名
+const VILLAGE_NAME_RE = /^[^\d\s巷弄號段()]+$/;
+
+/** 像樣的路名：路、街、大道前面至少兩個字（「大里路」不能被拆成「大里」里＋「路」） */
+function hasStreet(t: string): boolean {
+  const m = STREET_RE.exec(zhNumeralsToDigits(t));
+  return Boolean(m && m[1] && m[1].replace(/(?:路|街|大道)$/, '').length >= 2);
+}
+
+/**
+ * 拿掉開頭的「○○里」「○鄰」（市場資料常寫，門牌檔把村里、鄰放在別的欄位）。
+ * 里名從長的試到短的，拿掉後還要有像樣的路名才算：「后里里復興街」的里名是「后里」不是「后」，
+ * 「大里路100號」根本沒有里名。要在國字數字換成阿拉伯數字之前做（「三民里」的「三」不是門牌數字）。
+ */
+export function dropVillage(t: string): string {
+  for (let n = 4; n >= 1; n -= 1) {
+    if (t[n] !== '里' || !VILLAGE_NAME_RE.test(t.slice(0, n))) continue;
+    const remain = t.slice(n + 1).replace(NEIGHBORHOOD_RE, '');
+    if (hasStreet(remain)) return remain;
+  }
+  return t.replace(NEIGHBORHOOD_RE, '');
+}
+
+/**
+ * 地址 → 門牌各段。看不出路名回傳 null。
+ * districtHint：地址沒寫區時用（委託經營清冊的地址從里開始寫，區在另一欄）。
+ */
+export function parseAddress(raw: string, districtHint: string | null = null): AddressParts | null {
+  let t = normalizeText(raw)
+    .replace(/\([^)]*\)/g, '')
+    .replace(/(\d)[-‐‑–—―−](\d)/g, '$1之$2')
+    .replace(/^臺中[市縣]/, '');
+  let district: string | null = null;
+  for (const d of DISTRICTS_LONGEST_FIRST) {
+    if (t.startsWith(d)) {
+      district = d;
+      t = t.slice(d.length);
+      break;
+    }
+  }
+  if (!district) district = districtHint ? parseDistrict(districtHint) : null;
+  t = zhNumeralsToDigits(dropVillage(t));
+
+  const street = STREET_RE.exec(t);
+  if (!street || !street[1]) return null;
+  let rest = t.slice(street[0].length);
+  const parts: AddressParts = {
+    district,
+    street: street[1] + (street[2] ?? ''),
+    area: '',
+    lane: '',
+    alley: '',
+    number: '',
+  };
+  const area = /^([^\d巷弄號]+巷)/.exec(rest);
+  if (area && area[1]) {
+    parts.area = area[1];
+    rest = rest.slice(area[1].length);
+  }
+  const lane = /^(\d+(?:之\d+)?)巷/.exec(rest);
+  if (lane && lane[1]) {
+    parts.lane = lane[1];
+    rest = rest.slice(lane[0].length);
+  }
+  const alley = /^(\d+(?:之\d+)?)弄/.exec(rest);
+  if (alley && alley[1]) {
+    parts.alley = alley[1];
+    rest = rest.slice(alley[0].length);
+  }
+  // 「124、125號」這種一次寫好幾個號碼的，用第一個
+  const num = /^(\d+(?:之\d+)*)(?:[、,]\d+(?:之\d+)*)*號/.exec(rest);
+  if (num && num[1]) parts.number = num[1];
+  return parts;
+}
+
+/** 號碼的主號（「50之2」→「50」）：門牌檔沒有那個「之」號時，退一步用主號的位置 */
+export function baseNumber(n: string): string {
+  return n.split('之')[0] ?? '';
+}
+
+/** 門牌比對的鍵（沒有號碼回傳 null）；base＝號碼只取主號 */
+export function doorplateKey(p: AddressParts, base = false): string | null {
+  if (!p.district || !p.number) return null;
+  const n = base ? baseNumber(p.number) : p.number;
+  return [p.district, p.street, p.area, p.lane, p.alley, n].join('|');
+}
+
+// ---------------------------------------------------------------------------
+// CSV 讀寫（RFC 4180；寫法和 App 的 csvParse.ts 相同）
+// ---------------------------------------------------------------------------
+
+/** CSV 文字 → 列（開頭的 BOM 拿掉；引號裡可以有逗號、換行、兩個雙引號） */
+export function parseCsvText(text: string): string[][] {
+  const s = text.replace(/^﻿+/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < s.length; i += 1) {
+    const ch = s[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (s[i + 1] === '"') {
+          cell += '"';
+          i += 1;
+        } else quoted = false;
+      } else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') {
+      row.push(cell);
+      cell = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && s[i + 1] === '\n') i += 1;
+      row.push(cell);
+      rows.push(row);
+      row = [];
+      cell = '';
+    } else cell += ch;
+  }
+  if (cell !== '' || row.length > 0) {
+    row.push(cell);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((c) => c.trim() !== ''));
+}
+
+/** 列 → 以標題為鍵的物件（標題去 BOM 與空白、每格去頭尾空白） */
+export function csvRecords(text: string): Record<string, string>[] {
+  const [header, ...body] = parseCsvText(text);
+  if (!header) return [];
+  const keys = header.map((h) => h.replace(/^﻿+/, '').trim());
+  return body.map((r) => Object.fromEntries(keys.map((k, i) => [k, (r[i] ?? '').trim()])));
+}
+
+/** 和 App 的 csvParse.ts 一樣：防公式注入（= + - @ 開頭加 '），需要時加雙引號 */
+const FORMULA_START_RE = /^'*(?:[\t\r]|\s*[=+\-@])/;
+export function csvCell(value: string): string {
+  const v = FORMULA_START_RE.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v;
+}
+
+/** 多列 → CSV 文字（CRLF 換行、開頭加 BOM：iPhone 的 Numbers、Excel 打開中文才不會亂碼） */
+export function toCsvFile(rows: readonly (readonly string[])[]): string {
+  return '﻿' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
+// ---------------------------------------------------------------------------
+// 門牌檔（逐行比對；不整份載入）
+// ---------------------------------------------------------------------------
+
+export interface DoorplateHit {
+  lng: number;
+  lat: number;
+  /** 同一個鍵有幾筆門牌（同一棟的各樓層、之號） */
+  count: number;
+  /** 同一個鍵的門牌離第一筆最遠幾公尺（太遠表示鍵不夠精確） */
+  maxSpreadM: number;
+}
+
+export interface DoorplateScanResult {
+  exact: Map<string, DoorplateHit>;
+  base: Map<string, DoorplateHit>;
+  /** 讀過的資料列數 */
+  rows: number;
+  /** 讀不懂而略過的列數（座標不是數字、不是臺中市的區、沒有號） */
+  skipped: number;
+  /** 找不到需要的欄位時的說明；正常是 null */
+  headerProblem: string | null;
+}
+
+export interface DoorplateMatcher {
+  /** 餵一行（第一行是標題）；回傳 false 表示標題看不懂，後面不用再餵 */
+  consume(line: string): boolean;
+  result(): DoorplateScanResult;
+}
+
+/** 兩點距離（公尺；Haversine） */
+export function distanceM(a: { lng: number; lat: number }, b: { lng: number; lat: number }): number {
+  const R = 6371008.8;
+  const rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad;
+  const dLng = (b.lng - a.lng) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
+}
+
+const DOORPLATE_COLUMNS = {
+  districtCode: '鄉鎮市區代碼',
+  street: '街、路段',
+  area: '地區',
+  lane: '巷',
+  alley: '弄',
+  number: '號',
+  lng: 'WGS84經度',
+  lat: 'WGS84緯度',
+} as const;
+
+type DoorplateColumn = keyof typeof DOORPLATE_COLUMNS;
+
+/** 門牌檔的「巷」「弄」格子（「３９巷」「５０之２弄」）→ 數字部分；空白回傳空字串 */
+function laneValue(cell: string, suffix: '巷' | '弄'): string {
+  return keyText(cell).replace(new RegExp(`${suffix}$`), '');
+}
+
+/** 門牌檔的「號」格子（「５１號十樓之１」「２之３之２號」）→ 號碼（樓層不要）；沒有「號」回傳 null */
+export function doorplateNumber(cell: string): string | null {
+  const m = /^(\d+(?:之\d+)*)號/.exec(keyText(cell));
+  return m && m[1] ? m[1] : null;
+}
+
+/** 門牌檔一列 → 比對用的門牌各段；讀不懂回傳 null */
+export function doorplateParts(get: (c: DoorplateColumn) => string): AddressParts | null {
+  const district = districtFromDoorplateCode(get('districtCode'));
+  const number = doorplateNumber(get('number'));
+  const street = keyText(get('street'));
+  if (!district || !number || !street) return null;
+  return {
+    district,
+    street,
+    area: keyText(get('area')),
+    lane: laneValue(get('lane'), '巷'),
+    alley: laneValue(get('alley'), '弄'),
+    number,
+  };
+}
+
+/** 單行 CSV（門牌檔目前沒有引號；萬一有，用完整的解析） */
+function splitLine(line: string): string[] {
+  return line.includes('"') ? (parseCsvText(line)[0] ?? []) : line.split(',');
+}
+
+/**
+ * 建立門牌比對器：只記下要找的那些地址（targets），其他門牌讀過就丟，記憶體用量和門牌檔大小無關。
+ * 同一個鍵有很多筆（各樓層）時用第一筆的座標，並記下最遠差幾公尺。
+ */
+export function createDoorplateMatcher(targets: Iterable<AddressParts>): DoorplateMatcher {
+  const wantExact = new Set<string>();
+  const wantBase = new Set<string>();
+  for (const p of targets) {
+    const e = doorplateKey(p);
+    const b = doorplateKey(p, true);
+    if (e) wantExact.add(e);
+    if (b) wantBase.add(b);
+  }
+  const exact = new Map<string, DoorplateHit>();
+  const base = new Map<string, DoorplateHit>();
+  let index: Record<DoorplateColumn, number> | null = null;
+  let headerProblem: string | null = null;
+  let rows = 0;
+  let skipped = 0;
+
+  // 主號對照（找不到 50之2號、改用 50號）時，座標要用「50號」那一筆，不是剛好先讀到的「50之1號」
+  const baseFromMain = new Set<string>();
+  const record = (map: Map<string, DoorplateHit>, key: string, pt: { lng: number; lat: number }, main = false) => {
+    const hit = map.get(key);
+    if (!hit) {
+      map.set(key, { lng: pt.lng, lat: pt.lat, count: 1, maxSpreadM: 0 });
+      if (main) baseFromMain.add(key);
+      return;
+    }
+    hit.count += 1;
+    hit.maxSpreadM = Math.max(hit.maxSpreadM, distanceM(hit, pt));
+    if (main && !baseFromMain.has(key)) {
+      hit.lng = pt.lng;
+      hit.lat = pt.lat;
+      baseFromMain.add(key);
+    }
+  };
+
+  return {
+    consume(line: string): boolean {
+      if (headerProblem) return false;
+      if (!index) {
+        const header = splitLine(line.replace(/^﻿+/, '')).map((h) => h.trim());
+        const found: Partial<Record<DoorplateColumn, number>> = {};
+        const missing: string[] = [];
+        for (const [k, label] of Object.entries(DOORPLATE_COLUMNS) as [DoorplateColumn, string][]) {
+          const i = header.indexOf(label);
+          if (i < 0) missing.push(label);
+          else found[k] = i;
+        }
+        if (missing.length > 0) {
+          headerProblem = `門牌檔找不到這些欄位：${missing.join('、')}（可能是臺中市改了格式，請看第一列）`;
+          return false;
+        }
+        index = found as Record<DoorplateColumn, number>;
+        return true;
+      }
+      if (line.trim() === '') return true;
+      rows += 1;
+      const cells = splitLine(line);
+      const idx = index;
+      const get = (c: DoorplateColumn) => (cells[idx[c]] ?? '').trim();
+      const parts = doorplateParts(get);
+      const lng = Number(get('lng'));
+      const lat = Number(get('lat'));
+      if (!parts || !Number.isFinite(lng) || !Number.isFinite(lat) || get('lng') === '' || get('lat') === '') {
+        skipped += 1;
+        return true;
+      }
+      const e = doorplateKey(parts);
+      const b = doorplateKey(parts, true);
+      if (e && wantExact.has(e)) record(exact, e, { lng, lat });
+      if (b && wantBase.has(b)) record(base, b, { lng, lat }, !parts.number.includes('之'));
+      return true;
+    },
+    result(): DoorplateScanResult {
+      return { exact, base, rows, skipped, headerProblem };
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 各資料集 → 候選場地（只取用得到的欄位）
+// ---------------------------------------------------------------------------
+
+export interface AwardVenue {
+  name: string;
+  district: string | null;
+  /** 民國年 */
+  year: number;
+  /** 市場性質：早市、夜市、黃昏市場、全日 */
+  nature: string;
+  address: string;
+  hours: string;
+  days: string;
+  closed: boolean;
+  /** 這一列有壞掉的字（U+FFFD） */
+  broken: boolean;
+}
+
+/** 優良市集：每個市場只留年度最新的一列；已停業的標起來（不匯入，審核頁列出） */
+export function readAwards(records: readonly Record<string, string>[]): AwardVenue[] {
+  const latest = new Map<string, AwardVenue>();
+  for (const r of records) {
+    const name = cleanText(r['市場名稱'] ?? '');
+    if (!name) continue;
+    const year = Number(normalizeText(r['年度'] ?? '').replace(/\D/g, '')) || 0;
+    const hours = cleanText(r['營運時間'] ?? '');
+    const days = cleanText(r['營業/休市日'] ?? '');
+    const v: AwardVenue = {
+      name,
+      district: parseDistrict(r['區'] ?? ''),
+      year,
+      nature: normalizeText(r['市場性質'] ?? ''),
+      address: cleanText(r['市場地址'] ?? ''),
+      hours,
+      days,
+      closed: /停業/.test(hours + days),
+      broken: Object.values(r).some((c) => c.includes('�')),
+    };
+    const prev = latest.get(name);
+    if (!prev || year >= prev.year) latest.set(name, v);
+  }
+  return [...latest.values()];
+}
+
+export interface PublicMarket {
+  name: string;
+  district: string | null;
+  address: string;
+  phone: string;
+}
+
+export function readPublicMarkets(records: readonly Record<string, string>[]): PublicMarket[] {
+  return records
+    .map((r) => ({
+      name: cleanText(r['市場名稱'] ?? ''),
+      district: parseDistrict(r['行政區'] ?? ''),
+      address: cleanText(r['地址'] ?? ''),
+      phone: cleanText(r['電話'] ?? ''),
+    }))
+    .filter((r) => r.name !== '');
+}
+
+export interface CommissionedMarket {
+  name: string;
+  district: string | null;
+  address: string;
+  /** 租約迄日（民國，原文） */
+  leaseEnd: string;
+}
+
+/**
+ * 委託經營清冊：只留「○○市場」（超市、建物、停車空間不是擺攤場地），只取名稱、區、地址、租約迄日。
+ * 「承租人姓名」欄刻意不讀：有些是公司，但不能保證不是自然人（CLAUDE.md §8）。
+ */
+export function readCommissioned(records: readonly Record<string, string>[]): CommissionedMarket[] {
+  const out: CommissionedMarket[] = [];
+  for (const r of records) {
+    const name = cleanText(r['市場名稱'] ?? '');
+    if (!/市場$/.test(name) || /停車/.test(name)) continue;
+    const district = parseDistrict(r['區'] ?? '');
+    const addr = cleanText(r['地址'] ?? '');
+    out.push({
+      name,
+      district,
+      address: addr && district && !normalizeText(addr).startsWith('臺中市') ? `臺中市${district}${addr}` : addr,
+      leaseEnd: normalizeText(r['租賃迄日'] ?? ''),
+    });
+  }
+  return out;
+}
+
+export interface NamedPlace {
+  name: string;
+  district: string | null;
+}
+
+export function readNightMarkets(records: readonly Record<string, string>[]): NamedPlace[] {
+  return records
+    .map((r) => ({ name: cleanText(r['名稱'] ?? ''), district: parseDistrict(r['行政區'] ?? '') }))
+    .filter((r) => r.name !== '');
+}
+
+export interface TouristSpot extends NamedPlace {
+  lng: number;
+  lat: number;
+}
+
+/** 觀光景點：只留名稱像市場、夜市、市集，而且有座標的；只取名稱、行政區、經緯度 */
+export function readTouristSpots(records: readonly Record<string, string>[]): TouristSpot[] {
+  const out: TouristSpot[] = [];
+  for (const r of records) {
+    const name = cleanText(r['名稱'] ?? '');
+    if (!/夜市|市場|市集/.test(name)) continue;
+    const lat = Number(normalizeText(r['地理座標（緯度）'] ?? r['地理座標(緯度)'] ?? ''));
+    const lng = Number(normalizeText(r['地理座標（經度）'] ?? r['地理座標(經度)'] ?? ''));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat === 0 || lng === 0) continue;
+    out.push({ name, district: parseDistrict(r['鄉鎮'] ?? ''), lng, lat });
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------
+// 合併去重
+// ---------------------------------------------------------------------------
+
+/**
+ * 名稱比對用的鍵（同一區內）：「大甲第二公有零售市場」「大甲第二市場」→「第二市場」；
+ * 「中華路觀光夜市攤販集中區」「中華路夜市」→「中華路夜市」。開頭的區名只有兩個字以上才拿掉（「中華路」不是中區）。
+ */
+export function nameKey(name: string, district: string | null): string {
+  let n = normalizeText(name).replace(/^臺中市/, '');
+  if (district) {
+    const short = district.replace(/區$/, '');
+    if (n.startsWith(district)) n = n.slice(district.length);
+    else if (short.length >= 2 && n.startsWith(short) && n.length > short.length) n = n.slice(short.length);
+  }
+  n = n
+    .replace(/公有零售市場$/, '市場')
+    .replace(/零售市場$/, '市場')
+    .replace(/攤販集中區$/, '')
+    .replace(/觀光/g, '');
+  return `${district ?? ''}|${n}`;
+}
+
+export type VenueKindLabel = '公有市場' | '夜市' | '市集場地' | '其他';
+export type LegalLabel = '公有市場' | '攤販集中區';
+
+export interface CandidateAddress {
+  text: string;
+  source: SourceKey;
+}
+
+export interface MergedVenue {
+  /** 審核頁用的編號（V01…） */
+  id: string;
+  name: string;
+  aliases: string[];
+  district: string | null;
+  venueKind: VenueKindLabel;
+  legalBasis: LegalLabel | null;
+  /** 這個場地要放進哪一份匯入檔（一份匯入檔＝一個資料來源） */
+  primarySource: 'public_markets' | 'awards' | 'commissioned';
+  /** 出現在哪些資料集 */
+  sources: SourceKey[];
+  /** 依可信順序（公有市場、優良市集、委託經營） */
+  addresses: CandidateAddress[];
+  /** 統一寫法；沒有是 null */
+  phone: string | null;
+  /** 電話是市府總機轉分機（可以用，但不是市場自己的電話） */
+  phoneSwitchboard: boolean;
+  /** 原始電話看不懂（不放進 CSV，審核頁列出） */
+  phoneRaw: string | null;
+  award: AwardVenue | null;
+  commissioned: CommissionedMarket | null;
+  tourist: TouristSpot | null;
+}
+
+export interface MergeInput {
+  publicMarkets: readonly PublicMarket[];
+  awards: readonly AwardVenue[];
+  commissioned: readonly CommissionedMarket[];
+  nightMarkets: readonly NamedPlace[];
+  touristSpots: readonly TouristSpot[];
+}
+
+export interface MergeResult {
+  venues: MergedVenue[];
+  /** 不匯入的（已停業）：審核頁列出 */
+  excluded: { name: string; district: string | null; reason: string }[];
+}
+
+type Member =
+  | { kind: 'public_markets'; v: PublicMarket }
+  | { kind: 'awards'; v: AwardVenue }
+  | { kind: 'commissioned'; v: CommissionedMarket };
+
+const PHONE_SWITCHBOARD = '0422289111';
+
+/**
+ * 臺中市話（含分機）→ App 電話欄的統一寫法（04-2222-3333、04-2222-3333 轉 123）；看不懂回傳 null。
+ * 只處理開放資料裡出現的寫法：(04)22241440、(04)22289111分機31537、(04)22289111轉31546。
+ * 輸出必須和 App 的 parseContactPhone 一字不差（測試裡比對），匯入時才不會整列被擋。
+ */
+export function normalizeTaichungPhone(raw: string): { text: string; switchboard: boolean } | null {
+  const t = normalizeText(raw);
+  if (!t) return null;
+  const m = /^(.*?)(?:(?:分機|轉|#|ext\.?)(\d{1,6}))?$/i.exec(t);
+  if (!m) return null;
+  const main = (m[1] ?? '').replace(/[()\-.]/g, '');
+  if (!/^\d+$/.test(main)) return null;
+  let text: string;
+  if (/^04\d{8}$/.test(main)) text = `04-${main.slice(2, 6)}-${main.slice(6)}`;
+  else if (/^04\d{7}$/.test(main)) text = `04-${main.slice(2, 5)}-${main.slice(5)}`;
+  else return null;
+  if (m[2]) text += ` 轉 ${m[2]}`;
+  return { text, switchboard: main === PHONE_SWITCHBOARD };
+}
+
+/** 優良市集的名稱 → 類型、合法性 */
+function awardKind(a: AwardVenue): { kind: VenueKindLabel; legal: LegalLabel | null } {
+  if (/公有零售市場|市場$/.test(a.name)) return { kind: '公有市場', legal: '公有市場' };
+  if (/攤販集中區$/.test(a.name)) return { kind: a.nature === '夜市' ? '夜市' : '市集場地', legal: '攤販集中區' };
+  return { kind: '其他', legal: null };
+}
+
+/** 名稱的常見叫法（只拿來當別名，方便搜尋）：「逢甲觀光夜市攤販集中區」→「逢甲觀光夜市」「逢甲夜市」 */
+export function derivedAliases(name: string): string[] {
+  const out: string[] = [];
+  const zone = name.replace(/攤販集中區$/, '');
+  if (zone !== name && zone.length >= 2) {
+    out.push(zone);
+    if (zone.includes('觀光夜市')) out.push(zone.replace('觀光夜市', '夜市'));
+  }
+  const market = name.replace(/公有零售市場$/, '市場');
+  if (market !== name) out.push(market);
+  return out;
+}
+
+/** 地址比對的鍵（到完整號碼）：「50之1號」和「50之3號」是不同的地方，不能只比主號 */
+function addressKeyOf(text: string, district: string | null): string | null {
+  const p = parseAddress(text, district);
+  return p ? doorplateKey(p) : null;
+}
+
+/**
+ * 合併：同一區內名稱鍵相同、或地址（到主號）相同的算同一個場地。
+ * 名稱、電話以「公有零售市場地址及聯絡電話」為準（市府的正式名冊、名稱是平常的叫法：建國市場），
+ * 營業時段只有優良市集有；委託經營清冊只補前兩份都沒有的市場。
+ */
+export function mergeVenues(input: MergeInput): MergeResult {
+  const excluded: MergeResult['excluded'] = [];
+  const members: Member[] = [
+    ...input.publicMarkets.map((v) => ({ kind: 'public_markets' as const, v })),
+    ...input.awards
+      .filter((v) => {
+        if (!v.closed) return true;
+        // 環中夜市：優良市集名單寫已停業，列管夜市名單卻還列著（兩份資料更新時間不同），要人確認
+        const nk = nameKey(v.name, v.district);
+        const listed = input.nightMarkets.some((n) => nameKey(n.name, n.district ?? v.district) === nk);
+        excluded.push({
+          name: v.name,
+          district: v.district,
+          reason: `優良市集名單寫「已停業」（${v.year} 年）${listed ? '；但列管夜市名單還列著，請電話確認是不是恢復營業' : ''}`,
+        });
+        return false;
+      })
+      .map((v) => ({ kind: 'awards' as const, v })),
+    ...input.commissioned.map((v) => ({ kind: 'commissioned' as const, v })),
+  ];
+
+  // union-find
+  const parent = members.map((_, i) => i);
+  const find = (i: number): number => {
+    let r = i;
+    while (parent[r] !== r) r = parent[r] ?? r;
+    let c = i;
+    while (parent[c] !== r) {
+      const next = parent[c] ?? r;
+      parent[c] = r;
+      c = next;
+    }
+    return r;
+  };
+  const union = (a: number, b: number) => {
+    const ra = find(a);
+    const rb = find(b);
+    if (ra !== rb) parent[Math.max(ra, rb)] = Math.min(ra, rb);
+  };
+  const byKey = new Map<string, number>();
+  members.forEach((m, i) => {
+    const keys = [`n:${nameKey(m.v.name, m.v.district)}`];
+    const a = addressKeyOf(m.v.address, m.v.district);
+    if (a) keys.push(`a:${a}`);
+    for (const k of keys) {
+      const j = byKey.get(k);
+      if (j === undefined) byKey.set(k, i);
+      else union(i, j);
+    }
+  });
+
+  const groups = new Map<number, Member[]>();
+  members.forEach((m, i) => {
+    const r = find(i);
+    const g = groups.get(r) ?? [];
+    g.push(m);
+    groups.set(r, g);
+  });
+
+  const venues: MergedVenue[] = [];
+  for (const g of groups.values()) {
+    const pm = g.find((m): m is Extract<Member, { kind: 'public_markets' }> => m.kind === 'public_markets')?.v ?? null;
+    const aw = g.find((m): m is Extract<Member, { kind: 'awards' }> => m.kind === 'awards')?.v ?? null;
+    const cm = g.find((m): m is Extract<Member, { kind: 'commissioned' }> => m.kind === 'commissioned')?.v ?? null;
+    const main = pm ?? aw ?? cm;
+    if (!main) continue;
+    const district = pm?.district ?? aw?.district ?? cm?.district ?? null;
+    const primarySource: MergedVenue['primarySource'] = pm ? 'public_markets' : aw ? 'awards' : 'commissioned';
+
+    let venueKind: VenueKindLabel = '公有市場';
+    let legalBasis: LegalLabel | null = '公有市場';
+    if (!pm && aw) {
+      const k = awardKind(aw);
+      venueKind = k.kind;
+      legalBasis = k.legal;
+    }
+
+    const sources = new Set<SourceKey>(g.map((m) => m.kind));
+    const nk = nameKey(main.name, district);
+    const nightMarket = input.nightMarkets.find((n) => nameKey(n.name, n.district ?? district) === nk) ?? null;
+    if (nightMarket) sources.add('night_markets');
+    const tourist =
+      input.touristSpots.find((t) => (t.district ?? district) === district && nameKey(t.name, district) === nk) ?? null;
+    if (tourist) sources.add('tourist_spots');
+
+    const aliasPool = [
+      ...g.map((m) => m.v.name),
+      ...derivedAliases(main.name),
+      ...(aw && aw !== main ? derivedAliases(aw.name) : []),
+      ...(nightMarket ? [nightMarket.name] : []),
+      ...(tourist ? [tourist.name] : []),
+    ];
+    const seen = new Set([normalizeText(main.name)]);
+    const aliases: string[] = [];
+    for (const a of aliasPool) {
+      const k = normalizeText(a);
+      if (!a || seen.has(k)) continue;
+      seen.add(k);
+      aliases.push(a);
+    }
+
+    const addresses: CandidateAddress[] = [];
+    if (pm?.address) addresses.push({ text: pm.address, source: 'public_markets' });
+    if (aw?.address) addresses.push({ text: aw.address, source: 'awards' });
+    if (cm?.address) addresses.push({ text: cm.address, source: 'commissioned' });
+
+    const phone = pm?.phone ? normalizeTaichungPhone(pm.phone) : null;
+    venues.push({
+      id: '',
+      name: main.name,
+      aliases: aliases.slice(0, 20),
+      district,
+      venueKind,
+      legalBasis,
+      primarySource,
+      sources: [...sources],
+      addresses,
+      phone: phone?.text ?? null,
+      phoneSwitchboard: phone?.switchboard ?? false,
+      phoneRaw: pm?.phone && !phone ? pm.phone : null,
+      award: aw,
+      commissioned: cm,
+      tourist,
+    });
+  }
+
+  venues.sort(
+    (a, b) =>
+      districtOrder(a.district) - districtOrder(b.district) ||
+      a.name.localeCompare(b.name, 'zh-Hant-TW'),
+  );
+  venues.forEach((v, i) => {
+    v.id = `V${String(i + 1).padStart(2, '0')}`;
+  });
+  return { venues, excluded };
+}
+
+function districtOrder(d: string | null): number {
+  const i = d ? (TAICHUNG_DISTRICTS as readonly string[]).indexOf(d) : -1;
+  return i < 0 ? 99 : i;
+}
+
+// ---------------------------------------------------------------------------
+// 座標
+// ---------------------------------------------------------------------------
+
+export type LocateMethod = 'doorplate_exact' | 'doorplate_base' | 'tourist_spot';
+
+export interface Located {
+  lng: number;
+  lat: number;
+  method: LocateMethod;
+  /** 用哪一個地址換到的（觀光景點是 null） */
+  address: CandidateAddress | null;
+  /** 同一個門牌鍵最遠差幾公尺 */
+  spreadM: number;
+}
+
+/** 所有候選地址的門牌各段（給 createDoorplateMatcher） */
+export function doorplateTargets(venues: readonly MergedVenue[]): AddressParts[] {
+  const out: AddressParts[] = [];
+  for (const v of venues) {
+    for (const a of v.addresses) {
+      const p = parseAddress(a.text, v.district);
+      if (p && p.number) out.push(p);
+    }
+  }
+  return out;
+}
+
+/**
+ * 換座標：照地址順序先找完全相同的門牌，再找主號相同的，最後才用觀光景點的座標。
+ * 都沒有回傳 null（要手動釘點）。
+ */
+/** 主號對照時，同一個主號的門牌最遠可以差幾公尺（超過就當作對不到，要手動釘點） */
+export const MAX_BASE_SPREAD_M = 100;
+
+export function locateVenue(v: MergedVenue, scan: Pick<DoorplateScanResult, 'exact' | 'base'>): Located | null {
+  for (const base of [false, true]) {
+    for (const a of v.addresses) {
+      const p = parseAddress(a.text, v.district);
+      const key = p ? doorplateKey(p, base) : null;
+      const hit = key ? (base ? scan.base : scan.exact).get(key) : undefined;
+      // 主號對照：同一個主號的「之」號分散太廣（巷子裡的 23之12號離 23號可能好幾百公尺），換出來的位置不可靠
+      if (hit && base && hit.maxSpreadM > MAX_BASE_SPREAD_M) continue;
+      if (hit) {
+        return {
+          lng: hit.lng,
+          lat: hit.lat,
+          method: base ? 'doorplate_base' : 'doorplate_exact',
+          address: a,
+          spreadM: hit.maxSpreadM,
+        };
+      }
+    }
+  }
+  if (v.tourist) return { lng: v.tourist.lng, lat: v.tourist.lat, method: 'tourist_spot', address: null, spreadM: 0 };
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// 營業時段（只有優良市集有）
+// ---------------------------------------------------------------------------
+
+export interface SessionDraft {
+  /** App 的時段名稱：早市、夜市、黃昏市場、日間市場 */
+  sessionType: string;
+  /** App 讀得懂的營業日寫法：每天、每天（週一公休）、每週三、五、六、日 */
+  recurrence: string;
+  opensAt: string;
+  closesAt: string;
+  note: string;
+}
+
+export type SessionConversion =
+  | { ok: true; session: SessionDraft; warnings: string[] }
+  | { ok: false; reason: string };
+
+const WEEKDAY_ZH = ['一', '二', '三', '四', '五', '六', '日'] as const;
+const NATURE_TO_SESSION: Readonly<Record<string, string>> = {
+  早市: '早市',
+  夜市: '夜市',
+  黃昏市場: '黃昏市場',
+  全日: '日間市場',
+};
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+function hhmm(h: string, m: string): string | null {
+  const hh = Number(h);
+  const mm = Number(m);
+  if (!Number.isInteger(hh) || !Number.isInteger(mm) || hh > 24 || mm > 59 || (hh === 24 && mm !== 0)) return null;
+  return `${pad2(hh === 24 ? 0 : hh)}:${pad2(mm)}`;
+}
+
+const RANGE_RE = /(\d{1,2}):(\d{2})[-~～至到](\d{1,2}):(\d{2})/;
+
+/** 營運時間 → 開始、結束（「16:00 - 01:00」結束比開始早＝隔天收攤，App 會自己判斷） */
+export function parseHours(raw: string): { opensAt: string; closesAt: string; simple: boolean } | null {
+  const t = normalizeText(raw);
+  const simple = new RegExp(`^${RANGE_RE.source}$`).exec(t);
+  // 「攤位:06:00~12:00(飲食攤位10:00~19:30) 鋪位:06:00~21:00」：擺攤看的是攤位的時間，其他寫進備註
+  const m = simple ?? /攤位[:：](\d{1,2}):(\d{2})[-~～至到](\d{1,2}):(\d{2})/.exec(t) ?? RANGE_RE.exec(t);
+  if (!m || !m[1] || !m[2] || !m[3] || !m[4]) return null;
+  const opensAt = hhmm(m[1], m[2]);
+  const closesAt = hhmm(m[3], m[4]);
+  if (!opensAt || !closesAt) return null;
+  return { opensAt, closesAt, simple: simple !== null };
+}
+
+function weekdayIndex(ch: string): number {
+  return (WEEKDAY_ZH as readonly string[]).indexOf(ch);
+}
+
+/** 星期幾的集合 → App 的營業日寫法 */
+export function formatWeekdays(days: ReadonlySet<number>): string | null {
+  const sorted = [...days].filter((d) => d >= 0 && d < 7).sort((a, b) => a - b);
+  if (sorted.length === 0) return null;
+  if (sorted.length === 7) return '每天';
+  if (sorted.length === 6) {
+    const off = [0, 1, 2, 3, 4, 5, 6].find((d) => !days.has(d)) ?? 0;
+    return `每天（週${WEEKDAY_ZH[off]}公休）`;
+  }
+  return `每週${sorted.map((d) => WEEKDAY_ZH[d]).join('、')}`;
+}
+
+/** 營業/休市日 → 星期幾的集合（0＝週一）＋括號裡的補充；看不懂回傳 null */
+export function parseDays(raw: string): { days: Set<number>; extra: string; simple: boolean } | null {
+  const t = normalizeText(raw).replace(/星期|禮拜|周/g, '週');
+  const all = () => new Set([0, 1, 2, 3, 4, 5, 6]);
+  const paren = /\(([^)]*)\)/.exec(t);
+  const extra = paren?.[1]?.trim() ?? '';
+  const body = t.replace(/\([^)]*\)/g, '');
+
+  let m = /^每週([一二三四五六日])休市$/.exec(body);
+  if (m && m[1]) {
+    const d = all();
+    d.delete(weekdayIndex(m[1]));
+    return { days: d, extra, simple: true };
+  }
+  if (/^每日營業$/.test(body)) return { days: all(), extra, simple: true };
+  m = /^週([一二三四五六日、]+)營業$/.exec(body);
+  if (m && m[1]) {
+    const d = new Set([...m[1].replace(/、/g, '')].map(weekdayIndex).filter((i) => i >= 0));
+    return d.size > 0 ? { days: d, extra, simple: true } : null;
+  }
+  m = /^週([一二三四五六日])至週([一二三四五六日])$/.exec(body);
+  if (m && m[1] && m[2]) {
+    const from = weekdayIndex(m[1]);
+    const to = weekdayIndex(m[2]);
+    const d = new Set<number>();
+    for (let i = from; ; i = (i + 1) % 7) {
+      d.add(i);
+      if (i === to || d.size >= 7) break;
+    }
+    return { days: d, extra: '', simple: true };
+  }
+  // 「攤位:每週一休市鋪位:每週日休市」：用攤位的休市日，原文寫進備註
+  m = /攤位[:：]每週([一二三四五六日])休市/.exec(body);
+  if (m && m[1]) {
+    const d = all();
+    d.delete(weekdayIndex(m[1]));
+    return { days: d, extra: '', simple: false };
+  }
+  return null;
+}
+
+/** 開放資料的時段寫法（市場性質、營運時間、營業/休市日）→ App 的營業時段；轉不了說明原因 */
+export function convertSession(a: AwardVenue): SessionConversion {
+  const sessionType = NATURE_TO_SESSION[a.nature];
+  if (!sessionType) return { ok: false, reason: `市場性質「${a.nature || '空白'}」對不到 App 的時段` };
+  if (a.broken) return { ok: false, reason: '這一列的原始資料有壞掉的字，請電話確認後手動新增' };
+  const days = parseDays(a.days);
+  if (!days) return { ok: false, reason: `營業日「${a.days || '空白'}」看不懂，請電話確認後手動新增` };
+  const recurrence = formatWeekdays(days.days);
+  if (!recurrence) return { ok: false, reason: `營業日「${a.days}」看不懂，請電話確認後手動新增` };
+  const hours = parseHours(a.hours);
+  const warnings: string[] = [];
+  const notes: string[] = [];
+  if (days.extra && days.extra !== a.nature && days.extra !== sessionType) notes.push(days.extra);
+  if (!hours || !hours.simple || !days.simple) {
+    notes.push(`開放資料原文：${a.hours}；${a.days}`.slice(0, 200));
+    warnings.push('營業時間的寫法比較複雜，只轉了攤位的時間，原文放在備註');
+  }
+  if (!hours) warnings.push('營運時間看不懂，開始、結束時間留空白');
+  if (hours) {
+    const openH = Number(hours.opensAt.slice(0, 2));
+    if (sessionType === '夜市' && openH < 12) warnings.push(`市場性質是「夜市」，但 ${hours.opensAt} 開始，比較像早市，請確認`);
+    if (sessionType === '早市' && openH >= 14) warnings.push(`市場性質是「早市」，但 ${hours.opensAt} 才開始，請確認`);
+    // 「HH:MM」字串可以直接比大小；結束比開始早＝隔天收攤，那種不是這個問題
+    if (sessionType === '早市' && hours.closesAt > hours.opensAt && Number(hours.closesAt.slice(0, 2)) >= 17) {
+      warnings.push(`市場性質是「早市」，但營業到 ${hours.closesAt}，時段可能要改成「日間市場」，請確認`);
+    }
+  }
+  return {
+    ok: true,
+    session: {
+      sessionType,
+      recurrence,
+      opensAt: hours?.opensAt ?? '',
+      closesAt: hours?.closesAt ?? '',
+      note: notes.join('；').slice(0, 200),
+    },
+    warnings,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// 輸出
+// ---------------------------------------------------------------------------
+
+/** 和 App 的 VENUE_IMPORT_COLUMNS 標題一樣（測試裡比對） */
+export const VENUE_CSV_HEADER = [
+  '名稱',
+  '類型',
+  '合法性',
+  '地址',
+  '管理或主辦單位',
+  '電話',
+  '經度',
+  '緯度',
+  '別名',
+  '官方網站',
+  '社群專頁',
+] as const;
+
+/** 和 App 的 SESSION_IMPORT_COLUMNS 標題一樣（測試裡比對） */
+export const SESSION_CSV_HEADER = ['場地代碼', '場地名稱', '行政區', '時段', '營業日', '開始時間', '結束時間', '備註'] as const;
+
+/**
+ * 輸出用的地址：全形英數轉半形、去掉里與鄰、拿掉中文與數字之間的空白（「東山路一段 383 號」→「東山路一段383號」），
+ * 補上「臺中市」與區名。地址裡已經寫了區就照地址的，不硬塞欄位上的區（避免變成「西屯區南屯區…」）。
+ */
+export function cleanAddress(text: string, district: string | null): string {
+  let t = cleanText(text.normalize('NFKC'))
+    .replace(/\s*([()])\s*/g, '$1')
+    .replace(/(?<=[㐀-鿿\d])\s+(?=[㐀-鿿\d])/g, '')
+    .replace(/^[臺台]中[市縣]/, '');
+  const inText = DISTRICTS_LONGEST_FIRST.find((d) => t.startsWith(d)) ?? null;
+  if (inText) t = t.slice(inText.length);
+  return `臺中市${inText ?? district ?? ''}${dropVillage(t)}`;
+}
+
+export interface VenueRowOut {
+  venue: MergedVenue;
+  located: Located;
+  address: string;
+}
+
+/** 一個場地 → 場地 CSV 的一列 */
+/**
+ * 座標文字：最多 6 位小數（App 存到小數 6 位，ADR-0014），但不補零。觀光景點的座標如果只有 3 位小數，
+ * 補成「24.143000」會讓 App 以為很精確、不提醒確認位置（App 看小數位數判斷，不到 4 位會提醒）。
+ */
+export function coordText(n: number): string {
+  const s = String(n);
+  const decimals = s.split('.')[1]?.length ?? 0;
+  return decimals > 6 ? n.toFixed(6) : s;
+}
+
+export function venueCsvRow(r: VenueRowOut): string[] {
+  const v = r.venue;
+  return [
+    v.name,
+    v.venueKind,
+    v.legalBasis ?? '',
+    r.address,
+    '',
+    v.phone ?? '',
+    coordText(r.located.lng),
+    coordText(r.located.lat),
+    v.aliases.join('、'),
+    '',
+    '',
+  ];
+}
+
+/** 一個場地的營業時段 → 時段 CSV 的一列 */
+export function sessionCsvRow(v: MergedVenue, s: SessionDraft): string[] {
+  return ['', v.name, v.district ?? '', s.sessionType, s.recurrence, s.opensAt, s.closesAt, s.note];
+}
+
+/** 營業時段的一行摘要（審核頁、手動清單）：早市・每天（週一公休）・07:00–13:00 */
+export function sessionSummary(s: SessionDraft): string {
+  const time = s.opensAt || s.closesAt ? `${s.opensAt || '?'}–${s.closesAt || '?'}` : '時間不明';
+  return `${s.sessionType}・${s.recurrence}・${time}`;
+}
+
+/** 「要手動釘點的場地」清單的標題：新增場地表單要填的欄位＋為什麼要手動 */
+export const MANUAL_CSV_HEADER = [
+  '編號',
+  '名稱',
+  '類型',
+  '合法性',
+  '行政區',
+  '地址',
+  '電話',
+  '別名',
+  '為什麼要手動',
+  '營業時段（新增場地後匯入）',
+] as const;
+
+/** 要手動釘點的場地 → 清單的一列 */
+export function manualCsvRow(r: VenueReview): string[] {
+  const v = r.venue;
+  const why = r.flags.find((f) => f.includes('釘點')) ?? '';
+  return [
+    v.id,
+    v.name,
+    v.venueKind,
+    v.legalBasis ?? '未查證',
+    v.district ?? '',
+    r.address,
+    v.phone ?? '',
+    v.aliases.join('、'),
+    why,
+    r.sessionText ?? '',
+  ];
+}
+
+export interface VenueReview {
+  venue: MergedVenue;
+  located: Located | null;
+  /** 座標怎麼來的（白話；沒有座標是 null） */
+  locateLabel: string | null;
+  /** 營業時段的一行摘要（沒有或轉不了是 null） */
+  sessionText: string | null;
+  /** 輸出的地址 */
+  address: string;
+  session: SessionConversion | null;
+  /** 要人看的地方（審核頁） */
+  flags: string[];
+}
+
+export interface DraftFile {
+  /** 放在哪個資料夾（DRAFT_FOLDERS；資料夾的編號＝匯入順序） */
+  folder: string;
+  /** 一律是「資料集名稱.csv」 */
+  fileName: string;
+  /** 匯入時選「場地」還是「營業時段」 */
+  kind: 'venues' | 'sessions';
+  /** 要等手動新增的場地建好才能匯入（營業時段對不到場地會整列失敗） */
+  afterManual: boolean;
+  /** 匯入時選的資料來源；營業時段的「要先手動新增場地」那份也是優良市集 */
+  dataset: DatasetInfo;
+  rows: string[][];
+  /** 這份檔案裡的場地編號（審核頁連結用） */
+  venueIds: string[];
+}
+
+export interface DraftBuild {
+  files: DraftFile[];
+  reviews: VenueReview[];
+  manual: VenueReview[];
+  /** 「要手動釘點的場地」清單（不是匯入檔：新增場地時照著填） */
+  manualRows: string[][];
+  excluded: MergeResult['excluded'];
+  /** 優良市集名單裡最新的年度（民國） */
+  latestAwardYear: number;
+  stats: {
+    venues: number;
+    located: number;
+    byMethod: Record<LocateMethod, number>;
+    manual: number;
+    sessions: number;
+    sessionsForManual: number;
+    sessionProblems: number;
+  };
+}
+
+const FILE_ORDER: readonly MergedVenue['primarySource'][] = ['public_markets', 'awards', 'commissioned'];
+
+/**
+ * 匯入檔的檔名＝資料集名稱，不加任何說明：App 匯入時「資料名稱」預設帶檔名（去掉 .csv），場地頁公開的出處
+ * 就是這個名稱；檔名若是「1-場地-…」或「…（營業時段）」，沒改就原樣變成出處。
+ * 優良市集名單同時是場地和營業時段的來源，三份同名的檔案只能靠資料夾分開（資料夾編號＝匯入順序）。
+ * 交給創辦人時整包壓成 zip：一個一個存到 iPhone，同名的檔案會被改成「… 2.csv」，資料名稱就錯了。
+ */
+export const DRAFT_FOLDERS = {
+  venues: '1 場地',
+  sessions: '2 營業時段',
+  manualSessions: '3 手動新增場地之後的營業時段',
+} as const;
+export const MANUAL_LIST_FILE_NAME = '要手動新增的場地.csv';
+export const REVIEW_FILE_NAME = '審核清單.html';
+
+const METHOD_LABEL: Readonly<Record<LocateMethod, string>> = {
+  doorplate_exact: '門牌完全相符',
+  doorplate_base: '門牌主號相符（「之」號或樓層不同）',
+  tourist_spot: '觀光景點資料的座標',
+};
+
+/** 換不到座標的原因（白話） */
+export function manualReason(v: MergedVenue, scan: Pick<DoorplateScanResult, 'exact' | 'base'>): string {
+  const parts = v.addresses.map((a) => parseAddress(a.text, v.district)).filter((p) => p?.number);
+  if (parts.length === 0) return '地址只寫路段或地號、沒有門牌號碼';
+  const spread = parts
+    .map((p) => (p ? doorplateKey(p, true) : null))
+    .map((k) => (k ? scan.base.get(k) : undefined))
+    .find((h) => h !== undefined);
+  if (spread) {
+    return `門牌只對到主號，而且同一個主號的門牌分散在 ${Math.round(spread.maxSpreadM)} 公尺內，換出來的位置不可靠`;
+  }
+  return '門牌資料裡沒有這個地址（市場的建物常常沒有登記門牌）';
+}
+
+/** 審核時要看的地方（每個場地） */
+function flagsOf(
+  v: MergedVenue,
+  located: Located | null,
+  session: SessionConversion | null,
+  latestAwardYear: number,
+  scan: Pick<DoorplateScanResult, 'exact' | 'base'>,
+): string[] {
+  const flags: string[] = [];
+  const keys = new Set(v.addresses.map((a) => addressKeyOf(a.text, v.district) ?? `x:${normalizeText(a.text)}`));
+  if (keys.size > 1) {
+    flags.push(`各資料集的地址不一樣：${v.addresses.map((a) => `${a.text}（${DATASETS[a.source].title}）`).join('／')}`);
+  }
+  if (!located) {
+    flags.push(`${manualReason(v, scan)}，請在 App 用「新增場地」在地圖上釘點`);
+  } else {
+    if (located.method === 'doorplate_base') flags.push('門牌只對到主號（例：50之2號對到 50號），位置可能差幾公尺');
+    if (located.method === 'tourist_spot') flags.push('座標來自觀光景點資料（不是門牌），請確認標記位置');
+    if (located.spreadM > 50) flags.push(`同一個門牌有好幾筆，最遠差 ${Math.round(located.spreadM)} 公尺，請確認標記位置`);
+    if (located.method !== 'tourist_spot' && v.tourist) {
+      const d = distanceM(located, v.tourist);
+      if (d > 300) flags.push(`門牌位置和觀光景點資料差 ${Math.round(d)} 公尺，請確認`);
+    }
+  }
+  if (v.phoneSwitchboard) flags.push('電話是市府總機轉分機（可以用，但不是市場自己的電話）');
+  if (v.phoneRaw) flags.push(`電話「${v.phoneRaw}」看不懂，沒有放進 CSV`);
+  // 優良市集名單逐年累積：這個市場最新的一列比名單裡最新的年度舊，表示之後沒再得獎、時間沒人更新
+  if (v.award && v.award.year > 0 && v.award.year < latestAwardYear) {
+    flags.push(`營業時間是 ${v.award.year} 年的資料（名單最新是 ${latestAwardYear} 年），可能已經改了`);
+  }
+  if (session && !session.ok) flags.push(`營業時段沒有放進 CSV：${session.reason}`);
+  if (session && session.ok) flags.push(...session.warnings);
+  if (v.primarySource === 'commissioned' && v.commissioned) {
+    flags.push(
+      `只出現在委託經營清冊，租約到 ${v.commissioned.leaseEnd || '（沒寫）'} 已過期：請先確認還有沒有在營業`,
+    );
+  }
+  if (v.venueKind === '市集場地') flags.push('類型先填「市集場地」（攤販集中區，不是夜市），請依實際情況確認');
+  if (!v.legalBasis) flags.push('看不出合法性（名稱不是公有零售市場或攤販集中區），合法性留空白＝未查證');
+  return flags;
+}
+
+/** 合併後的場地＋門牌比對結果 → 要輸出的檔案與審核資料 */
+export function buildDrafts(merged: MergeResult, scan: Pick<DoorplateScanResult, 'exact' | 'base'>): DraftBuild {
+  const reviews: VenueReview[] = [];
+  const manual: VenueReview[] = [];
+  const byMethod: Record<LocateMethod, number> = { doorplate_exact: 0, doorplate_base: 0, tourist_spot: 0 };
+  const venueRows = new Map<MergedVenue['primarySource'], { rows: string[][]; ids: string[] }>();
+  const sessionRows: { rows: string[][]; ids: string[] } = { rows: [], ids: [] };
+  const manualSessionRows: { rows: string[][]; ids: string[] } = { rows: [], ids: [] };
+  let sessionProblems = 0;
+  const latestAwardYear = merged.venues.reduce((m, v) => Math.max(m, v.award?.year ?? 0), 0);
+
+  for (const v of merged.venues) {
+    const located = locateVenue(v, scan);
+    const chosen = located?.address ?? v.addresses[0] ?? null;
+    const address = chosen ? cleanAddress(chosen.text, v.district) : '';
+    const session = v.award ? convertSession(v.award) : null;
+    const flags = flagsOf(v, located, session, latestAwardYear, scan);
+    const locateLabel = located ? METHOD_LABEL[located.method] : null;
+    const sessionText = session?.ok ? sessionSummary(session.session) : null;
+    const review: VenueReview = { venue: v, located, locateLabel, sessionText, address, session, flags };
+    if (session && !session.ok) sessionProblems += 1;
+
+    if (located) {
+      byMethod[located.method] += 1;
+      reviews.push(review);
+      const bucket = venueRows.get(v.primarySource) ?? { rows: [], ids: [] };
+      bucket.rows.push(venueCsvRow({ venue: v, located, address }));
+      bucket.ids.push(v.id);
+      venueRows.set(v.primarySource, bucket);
+      if (session?.ok) {
+        sessionRows.rows.push(sessionCsvRow(v, session.session));
+        sessionRows.ids.push(v.id);
+      }
+    } else {
+      manual.push(review);
+      if (session?.ok) {
+        manualSessionRows.rows.push(sessionCsvRow(v, session.session));
+        manualSessionRows.ids.push(v.id);
+      }
+    }
+  }
+
+  const files: DraftFile[] = [];
+  for (const src of FILE_ORDER) {
+    const b = venueRows.get(src);
+    if (!b || b.rows.length === 0) continue;
+    files.push({
+      folder: DRAFT_FOLDERS.venues,
+      fileName: `${DATASETS[src].title}.csv`,
+      kind: 'venues',
+      afterManual: false,
+      dataset: DATASETS[src],
+      rows: [[...VENUE_CSV_HEADER], ...b.rows],
+      venueIds: b.ids,
+    });
+  }
+  if (sessionRows.rows.length > 0) {
+    files.push({
+      folder: DRAFT_FOLDERS.sessions,
+      fileName: `${DATASETS.awards.title}.csv`,
+      kind: 'sessions',
+      afterManual: false,
+      dataset: DATASETS.awards,
+      rows: [[...SESSION_CSV_HEADER], ...sessionRows.rows],
+      venueIds: sessionRows.ids,
+    });
+  }
+  if (manualSessionRows.rows.length > 0) {
+    files.push({
+      folder: DRAFT_FOLDERS.manualSessions,
+      fileName: `${DATASETS.awards.title}.csv`,
+      kind: 'sessions',
+      afterManual: true,
+      dataset: DATASETS.awards,
+      rows: [[...SESSION_CSV_HEADER], ...manualSessionRows.rows],
+      venueIds: manualSessionRows.ids,
+    });
+  }
+
+  return {
+    files,
+    reviews,
+    manual,
+    manualRows: [[...MANUAL_CSV_HEADER], ...manual.map(manualCsvRow)],
+    excluded: merged.excluded,
+    latestAwardYear,
+    stats: {
+      venues: merged.venues.length,
+      located: reviews.length,
+      byMethod,
+      manual: manual.length,
+      sessions: sessionRows.rows.length,
+      sessionsForManual: manualSessionRows.rows.length,
+      sessionProblems,
+    },
+  };
+}

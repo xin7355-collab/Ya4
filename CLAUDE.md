@@ -53,6 +53,7 @@ npm test                  # Jest 單元測試（src/lib、src/features、src/ser
 npm run check             # typecheck + jest（CI 同款）
 npm run db:test           # 在本機 PostGIS 套用全部 migration + seed 並跑 SQL 測試（含 RLS）
 npm run map:build         # 重新產生地圖資產與行政區 seed
+npm run data:taichung     # 臺中開放資料→匯入草稿（輸出到專案外，不 commit；docs/DATA_SOURCES.md）
 npm run web:export        # 驗證 web 打包（react-native-maps 不得被打包進 web）
 ```
 **完成任何工作前**：`npm run typecheck`、`npm test` 必須通過；動到 `supabase/` 時 `npm run db:test` 必須通過。失敗先修，不要帶著錯誤往下做。
@@ -73,7 +74,7 @@ assets/maps/        產生的地圖資產（禁止手改）
 supabase/migrations 資料庫 migration（只增不改）
 supabase/seed/      01 行政區（產生）/ 02 參考資料 / 03 示意資料（禁止載入正式環境）
 supabase/tests/     SQL 測試
-scripts/            地圖產生器、資料庫測試腳本
+scripts/            地圖產生器、資料庫測試腳本、開放資料轉檔（data/）
 docs/               規格與決策
 ```
 不要把程式塞進單一檔案；畫面檔超過約 300 行就拆元件。
