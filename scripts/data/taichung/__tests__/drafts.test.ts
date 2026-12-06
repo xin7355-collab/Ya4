@@ -13,16 +13,30 @@ import { initialImportSourceForm, sourceTitleFromFileName } from '@/lib/adminImp
 import { parseContactPhone } from '@/lib/contactPhone';
 import { decodeCsvBytes } from '@/lib/csvFile';
 import { toCsvText } from '@/lib/csvParse';
+import { mapHeader } from '@/lib/importCsvShared';
 import { SESSION_IMPORT_TEMPLATE_HEADER, prepareSessionImport } from '@/lib/importSessionCsv';
-import { VENUE_IMPORT_TEMPLATE_HEADER, prepareVenueImport } from '@/lib/importVenueCsv';
+import {
+  ESTIMATE_ERROR_MAX_M as APP_ESTIMATE_ERROR_MAX_M,
+  VENUE_ESTIMATE_COLUMNS,
+  VENUE_IMPORT_COLUMNS,
+  VENUE_IMPORT_TEMPLATE_HEADER,
+  prepareVenueImport,
+} from '@/lib/importVenueCsv';
 
 import {
+  COARSE_ESTIMATE_M,
   DATASETS,
   DOORPLATE_DATASET,
   DRAFT_FOLDERS,
+  ESTIMATED_VENUE_CSV_HEADER,
+  ESTIMATE_ERROR_MAX_M,
+  ESTIMATE_METHOD_LABEL,
   INPUT_FILES,
   MANUAL_LIST_FILE_NAME,
   MAX_BASE_SPREAD_M,
+  MAX_INTERSECTION_GAP_M,
+  MAX_NEIGHBOR_NUMBER_GAP,
+  MAX_NEIGHBOR_SPAN_M,
   SESSION_CSV_HEADER,
   TAICHUNG_DISTRICTS,
   VENUE_CSV_HEADER,
@@ -32,6 +46,7 @@ import {
   convertSession,
   coordText,
   createDoorplateMatcher,
+  createEstimateCollector,
   csvFilesWithUnreadableText,
   csvRecords,
   derivedAliases,
@@ -42,6 +57,12 @@ import {
   doorplateNumber,
   doorplateTargets,
   dropVillage,
+  errorMeters,
+  estimateFromPlan,
+  estimatePlan,
+  estimateTargets,
+  estimateTargetsFor,
+  estimateVenue,
   formatWeekdays,
   locateVenue,
   mergeVenues,
@@ -64,6 +85,8 @@ import {
   zhNumeralsToDigits,
   type AwardVenue,
   type DoorplateScanResult,
+  type EstimatePlan,
+  type EstimateScan,
   type MergeInput,
 } from '../drafts';
 import { appleMapsPinUrl, appleMapsSearchUrl, escapeHtml, renderReviewHtml } from '../review';
@@ -86,6 +109,9 @@ function scanOf(targets: Parameters<typeof createDoorplateMatcher>[0], lines: re
   for (const line of lines) if (!m.consume(line)) break;
   return m.result();
 }
+
+/** 沒有估計用的門牌（第二次沒有讀）：對不到門牌的場地全部是「要手動新增」 */
+const noEstimates = (): EstimateScan => createEstimateCollector({ streets: new Set(), villages: new Set() }).result();
 
 /** 用 App 的讀檔流程讀轉出的 CSV（BOM、UTF-8 嚴格檢查） */
 function decodeLikeApp(text: string): string {
@@ -428,7 +454,7 @@ describe('讀資料集：只取用得到的欄位、不讀個資', () => {
       { name: '春社市場', district: '南屯區', address: '臺中市南屯區春社里忠勇路23之12號', leaseEnd: '111/7/31' },
     ]);
     const merged = mergeVenues({ ...EMPTY_INPUT, commissioned: out });
-    const build = buildDrafts(merged, { exact: new Map(), base: new Map() });
+    const build = buildDrafts(merged, { exact: new Map(), base: new Map() }, noEstimates());
     const everything = JSON.stringify(build) + renderReviewHtml(build, META);
     for (const name of ['王小明', '陳大華', '林小美']) expect(everything).not.toContain(name);
   });
@@ -518,7 +544,7 @@ describe('原始資料有壞掉的字（U+FFFD）：不進匯入檔、列在審�
     plate('6601000', '三民街', '８８號', 120.830765, 24.253371),
     plate('6600800', '河北路三段', '１１１號', 120.683697, 24.179436),
   ]);
-  const build = buildDrafts(merged, scan, unreadable);
+  const build = buildDrafts(merged, scan, noEstimates(), unreadable);
   const review = (n: string) => [...build.reviews, ...build.manual].find((r) => r.venue.name === n);
 
   it('名稱、行政區、地址（觀光景點加座標）壞掉的那一筆不用、列出來；看得出用不到的不列', () => {
@@ -595,6 +621,8 @@ const META = {
   doorplate: { title: '門牌', publisher: '臺中市政府數位發展局', url: 'https://example.gov.tw/doorplate', fileName: 'gis.csv', rows: 3 },
   license: '政府資料開放授權條款第1版',
   manualListFileName: '要手動新增的場地.csv',
+  estimateMethodLabels: ESTIMATE_METHOD_LABEL,
+  coarseEstimateM: COARSE_ESTIMATE_M,
 };
 
 describe('合併去重、換座標、輸出', () => {
@@ -644,7 +672,7 @@ describe('合併去重、換座標、輸出', () => {
     plate('6600700', '大墩十一街', '６６號', 120.652624, 24.148917),
     plate('6600800', '河北路三段', '１１１號', 120.683697, 24.179436),
   ]);
-  const build = buildDrafts(merged, scan);
+  const build = buildDrafts(merged, scan, noEstimates());
 
   it('名稱相同或地址相同的合成一個；名稱用公有零售市場名冊的叫法', () => {
     expect(merged.venues.map((v) => v.name).sort()).toEqual(
@@ -694,12 +722,12 @@ describe('合併去重、換座標、輸出', () => {
   it('輸出檔：檔名＝資料集名稱（匯入時資料名稱自動帶對）、同名的檔案分資料夾、標題和 App 範本一樣', () => {
     expect(VENUE_CSV_HEADER.join(',')).toBe(VENUE_IMPORT_TEMPLATE_HEADER);
     expect(SESSION_CSV_HEADER.join(',')).toBe(SESSION_IMPORT_TEMPLATE_HEADER);
-    expect(build.files.map((f) => [f.folder, f.fileName, f.kind, f.afterManual, f.rows.length - 1])).toEqual([
-      [DRAFT_FOLDERS.venues, `${DATASETS.public_markets.title}.csv`, 'venues', false, 3],
-      [DRAFT_FOLDERS.venues, `${DATASETS.awards.title}.csv`, 'venues', false, 1],
-      [DRAFT_FOLDERS.venues, `${DATASETS.commissioned.title}.csv`, 'venues', false, 1],
-      [DRAFT_FOLDERS.sessions, `${DATASETS.awards.title}.csv`, 'sessions', false, 3],
-      [DRAFT_FOLDERS.manualSessions, `${DATASETS.awards.title}.csv`, 'sessions', true, 1],
+    expect(build.files.map((f) => [f.folder, f.fileName, f.kind, f.group, f.rows.length - 1])).toEqual([
+      [DRAFT_FOLDERS.venues, `${DATASETS.public_markets.title}.csv`, 'venues', 'located', 3],
+      [DRAFT_FOLDERS.venues, `${DATASETS.awards.title}.csv`, 'venues', 'located', 1],
+      [DRAFT_FOLDERS.venues, `${DATASETS.commissioned.title}.csv`, 'venues', 'located', 1],
+      [DRAFT_FOLDERS.sessions, `${DATASETS.awards.title}.csv`, 'sessions', 'located', 3],
+      [DRAFT_FOLDERS.manualSessions, `${DATASETS.awards.title}.csv`, 'sessions', 'manual', 1],
     ]);
     // App 的「資料名稱」預設＝檔名去掉 .csv：每個檔案都要正好是它的資料集名稱
     for (const f of build.files) expect(sourceTitleFromFileName(f.fileName)).toBe(f.dataset.title);
@@ -770,6 +798,472 @@ describe('合併去重、換座標、輸出', () => {
   });
 });
 
+describe('估計的位置（門牌對不到時；ADR-0014 補充二十四）', () => {
+  const COS = Math.cos((24.15 * Math.PI) / 180);
+  /** 從原點往東 x 公尺、往北 y 公尺（測試用的平面近似；距離一律用 drafts 的 distanceM 量） */
+  const at = (x: number, y: number) => ({ lng: 120.6 + x / (111_320 * COS), lat: 24.15 + y / 110_574 });
+  /** 門牌檔的鄉鎮市區代碼（東區＝6600200） */
+  const dp = (district: string) => `66${String((TAICHUNG_DISTRICTS as readonly string[]).indexOf(district) + 1).padStart(3, '0')}00`;
+  /** 估計用的門牌檔一列 */
+  function row(
+    district: string,
+    street: string,
+    no: string,
+    p: { lng: number; lat: number },
+    o: { village?: string; area?: string; lane?: string; alley?: string } = {},
+  ): string {
+    return ['66', dp(district), o.village ?? '某里', '001', street, o.area ?? '', o.lane ?? '', o.alley ?? '', no, '0', '0', String(p.lng), String(p.lat)].join(',');
+  }
+  const planOf = (address: string): EstimatePlan => {
+    const p = estimatePlan(address);
+    if (!p) throw new Error(`看不出估計的方式：${address}`);
+    return p;
+  };
+  function collect(plans: readonly EstimatePlan[], lines: readonly string[]): EstimateScan {
+    const c = createEstimateCollector(estimateTargets(plans));
+    for (const line of [DOORPLATE_HEADER, ...lines]) if (!c.consume(line)) break;
+    return c.result();
+  }
+  /** 照地址估計（地址→計畫→只收這個計畫要的門牌→估計） */
+  function estimateOf(address: string, lines: readonly string[]) {
+    const plan = planOf(address);
+    return estimateFromPlan(plan, collect([plan], lines));
+  }
+  const near = (p: { lng: number; lat: number }, q: { lng: number; lat: number }) => distanceM(p, q) < 1;
+  // 寧漢街（南北向）和漢口路二段（東西向）在 (12.5, 200) 附近交叉：最近的一對是 6號和 3號（相距 25 公尺）
+  const crossing = [
+    row('西屯區', '寧漢街', '2號', at(5, 100)),
+    row('西屯區', '寧漢街', '4號', at(5, 150)),
+    row('西屯區', '寧漢街', '6號', at(5, 190)),
+    row('西屯區', '漢口路二段', '1號', at(-60, 210)),
+    row('西屯區', '漢口路二段', '3號', at(20, 210)),
+    row('西屯區', '漢口路二段', '5號', at(100, 210)),
+  ];
+
+  describe('地址 → 估計的方式', () => {
+    it.each([
+      ['臺中市東區復興路五段與自由一街口', { kind: 'intersection', a: { label: '復興路五段' }, b: { label: '自由一街' } }],
+      [
+        '臺中市南區民意街(和平街至信義南街段)',
+        { kind: 'segment', on: { label: '民意街' }, from: { label: '和平街' }, to: { label: '信義南街' } },
+      ],
+      ['臺中市西屯區寧漢街 (漢口路二段旁)', { kind: 'intersection', a: { label: '寧漢街' }, b: { label: '漢口路二段' } }],
+      ['臺中市北屯區敦富路、敦富一街口', { kind: 'intersection', a: { label: '敦富路' }, b: { label: '敦富一街' } }],
+      [
+        '臺中市沙鹿區星輝路、中山路田尾巷口',
+        { kind: 'intersection', b: { label: '中山路田尾巷', parts: { street: '中山路', area: '田尾巷' } } },
+      ],
+      [
+        '臺中市南屯區春社里忠勇路23之12號',
+        { kind: 'numbered', street: { label: '忠勇路', parts: { street: '忠勇路', number: '23之12' } }, village: '春社里' },
+      ],
+      [
+        '臺中市大肚區沙田路一段428巷12號',
+        { kind: 'numbered', street: { label: '沙田路一段428巷', parts: { street: '沙田路1段', lane: '428', number: '12' } } },
+      ],
+      // 同一條路的兩個號碼：頓號後面是數字就不拆開，顯示的路名也不帶號碼
+      ['臺中市西區某路124、125號', { kind: 'numbered', street: { label: '某路', parts: { number: '124' } } }],
+      // 括號裡是地標（不是路、也不是 A 至 B 段）：不用
+      ['臺中市和平區中正路(梨山賓館前)', { kind: 'street', street: { label: '中正路' } }],
+      ['臺中市北屯區昌平路二段金谷巷', { kind: 'street', street: { parts: { street: '昌平路2段', area: '金谷巷' } } }],
+      ['臺中市大甲區孟春里中山段467地號', { kind: 'village', district: '大甲區', village: '孟春里' }],
+      // 「大里路」的「里」後面是「路」：不是里名
+      ['臺中市大里區大里路100號', { kind: 'numbered', street: { parts: { street: '大里路', number: '100' } }, village: null }],
+    ])('%s', (address, expected) => {
+      expect(estimatePlan(address)).toMatchObject(expected);
+    });
+
+    it('不知道是哪一區、看不出路名也看不出里名：null（只能手動新增）', () => {
+      expect(estimatePlan('寧漢街')).toBeNull();
+      expect(estimatePlan('寧漢街', '西屯區')).toMatchObject({ kind: 'street', street: { parts: { district: '西屯區' } } });
+      expect(estimatePlan('臺中市西屯區')).toBeNull();
+      expect(estimatePlan('臺中市西屯區明道中學旁')).toBeNull();
+    });
+  });
+
+  describe('第二次讀門牌檔', () => {
+    it('只記要的路、要的里（別區的同名路不算）；有名字的巷記在「巷」欄也讀得到；沒有號碼的不算路上的門牌', () => {
+      const lane = planOf('臺中市北屯區昌平路二段金谷巷');
+      const village = planOf('臺中市大甲區孟春里中山段467地號');
+      const scan = collect(
+        [lane, village],
+        [
+          row('北屯區', '昌平路二段', '5號', at(0, 0), { lane: '金谷巷' }),
+          row('北屯區', '昌平路二段', '７號', at(10, 0)),
+          row('北屯區', '昌平路二段', '', at(20, 0)),
+          row('北屯區', '北平路四段', '1號', at(0, 0)),
+          row('東區', '昌平路二段', '1號', at(0, 0)),
+          row('北屯區', '昌平路二段', '9號', { lng: Number.NaN, lat: 24.15 }),
+          row('大甲區', '中山路', '3號', at(0, 500), { village: '孟春里' }),
+          row('大甲區', '中山路', '', at(0, 600), { village: '孟春里' }),
+          row('大甲區', '中山路', '5號', at(0, 700), { village: '日南里' }),
+          '',
+        ],
+      );
+      expect(scan.rows).toBe(9);
+      expect([...scan.streets.keys()]).toEqual(['北屯區|昌平路2段']);
+      expect(scan.streets.get('北屯區|昌平路2段')?.map((p) => [p.area, p.lane, p.number])).toEqual([
+        ['', '金谷', '5'],
+        ['', '', '7'],
+      ]);
+      expect([...scan.villages.keys()]).toEqual(['大甲區|孟春里']);
+      expect(scan.villages.get('大甲區|孟春里')).toHaveLength(2);
+      expect(scan).toMatchObject({ noVillageColumn: false, headerProblem: null });
+    });
+
+    it('門牌檔少了欄位：說少了哪幾欄、不再讀；沒有「村里」欄照樣估計路（只是不能用里）', () => {
+      const broken = createEstimateCollector({ streets: new Set(['東區|建成路']), villages: new Set() });
+      expect(broken.consume('省市縣市代碼,鄉鎮市區代碼,街、路段,號,WGS84經度,WGS84緯度')).toBe(false);
+      expect(broken.result().headerProblem).toBe('門牌檔找不到這些欄位：地區、巷、弄（可能是臺中市改了格式，請看第一列）');
+      expect(broken.consume(row('東區', '建成路', '500號', at(0, 0)))).toBe(false);
+
+      const noVillage = createEstimateCollector({ streets: new Set(['東區|建成路']), villages: new Set(['東區|泉源里']) });
+      noVillage.consume(DOORPLATE_HEADER.replace('村里,', ''));
+      noVillage.consume(['66', dp('東區'), '001', '建成路', '', '', '', '500號', '0', '0', '120.69', '24.13'].join(','));
+      expect(noVillage.result()).toMatchObject({ noVillageColumn: true, rows: 1, headerProblem: null });
+      expect(noVillage.result().streets.get('東區|建成路')).toHaveLength(1);
+      expect(noVillage.result().villages.size).toBe(0);
+    });
+
+    it('第一次比對已經有座標的場地不收：都有座標就是空的（命令列不用再讀一次）', () => {
+      const merged = mergeVenues({
+        ...EMPTY_INPUT,
+        publicMarkets: [
+          { name: '建國市場', district: '東區', address: '臺中市東區建成路500號', phone: '' },
+          { name: '華美市場', district: '西屯區', address: '臺中市西屯區寧漢街(漢口路二段旁)', phone: '' },
+        ],
+      });
+      const scan = scanOf(doorplateTargets(merged.venues), [DOORPLATE_HEADER, plate('6600200', '建成路', '５００號', 120.69, 24.13)]);
+      expect(estimateTargetsFor(merged.venues, scan)).toEqual({
+        streets: new Set(['西屯區|寧漢街', '西屯區|漢口路2段']),
+        villages: new Set(),
+      });
+      const onlyLocated = mergeVenues({
+        ...EMPTY_INPUT,
+        publicMarkets: [{ name: '建國市場', district: '東區', address: '臺中市東區建成路500號', phone: '' }],
+      });
+      const t = estimateTargetsFor(onlyLocated.venues, scan);
+      expect(t.streets.size + t.villages.size).toBe(0);
+    });
+  });
+
+  describe('估計（由準到粗）', () => {
+    // 測試路：雙號在北邊（y=10），單號在南邊（y=-10）
+    const street = [
+      row('東區', '測試路', '2號', at(0, 10)),
+      row('東區', '測試路', '3號', at(20, -10)),
+      row('東區', '測試路', '6號', at(40, 10)),
+      row('東區', '測試路', '8號', at(62, 10)),
+      row('東區', '測試路', '10號', at(80, 10)),
+    ];
+
+    it('附近的門牌：同一邊前後兩個照號碼內插，誤差＝兩點距離的一半（至少 30 公尺）；不用對面的單號', () => {
+      const e = estimateOf('臺中市東區測試路4號', street);
+      expect(e).toMatchObject({ method: 'neighbor', errorM: 30, basis: '門牌資料沒有測試路4號；用同一邊的 2號、6號 估計' });
+      expect(near(e!, at(20, 10))).toBe(true);
+    });
+
+    it('只有一邊：用號碼最近的那一個，誤差照那一邊的門牌間距推算', () => {
+      // 10號和 8號差 18 公尺＝每號 9 公尺；14號離 10號 4 號＝36 公尺，加門牌點不在路上的 30 公尺＝66，進位到 70
+      const e = estimateOf('臺中市東區測試路14號', street);
+      expect(e).toMatchObject({ method: 'neighbor', errorM: 70, basis: '門牌資料沒有測試路14號；用同一邊的 10號 估計' });
+      expect(near(e!, at(80, 10))).toBe(true);
+    });
+
+    it(`前後兩個相距超過 ${MAX_NEIGHBOR_SPAN_M} 公尺不內插；號碼差超過 ${MAX_NEIGHBOR_NUMBER_GAP} 號不算附近（改用整條路）`, () => {
+      const long = [row('東區', '長路', '2號', at(0, 0)), row('東區', '長路', '40號', at(1000, 0))];
+      const e = estimateOf('臺中市東區長路20號', long);
+      expect(e).toMatchObject({ method: 'neighbor', errorM: 210, basis: '門牌資料沒有長路20號；用同一邊的 2號 估計' });
+      expect(near(e!, at(0, 0))).toBe(true);
+      expect(estimateOf('臺中市東區測試路200號', street)?.method).toBe('street');
+    });
+
+    it('「之」號：用同一個主號的其他之號（巷子裡的之號離主號可能很遠）', () => {
+      const e = estimateOf('臺中市南屯區忠勇路23之12號', [
+        row('南屯區', '忠勇路', '23號', at(0, 0)),
+        row('南屯區', '忠勇路', '23之9號', at(100, 50)),
+        row('南屯區', '忠勇路', '23之15號', at(100, 100)),
+      ]);
+      expect(e).toMatchObject({ method: 'neighbor', errorM: 30, basis: '門牌資料沒有忠勇路23之12號；用同一個主號的 23之9號、23之15號 估計' });
+      expect(near(e!, at(100, 75))).toBe(true);
+    });
+
+    it('巷子裡：只用同一條巷的門牌；巷子裡沒有門牌就用巷口（誤差加 200 公尺）', () => {
+      const mainStreet = [
+        row('大肚區', '沙田路一段', '426號', at(-10, 0)),
+        row('大肚區', '沙田路一段', '428號', at(0, 0)),
+        row('大肚區', '沙田路一段', '10號', at(500, 0)),
+        row('大肚區', '沙田路一段', '14號', at(540, 0)),
+      ];
+      const entrance = estimateOf('臺中市大肚區沙田路一段428巷12號', mainStreet);
+      expect(entrance).toMatchObject({ method: 'lane_entrance', errorM: 200, basis: '428巷裡沒有可以用的門牌；用巷口（428號）估計' });
+      expect(near(entrance!, at(0, 0))).toBe(true);
+
+      const inLane = estimateOf('臺中市大肚區沙田路一段428巷12號', [
+        ...mainStreet,
+        row('大肚區', '沙田路一段', '10號', at(0, 50), { lane: '428巷' }),
+        row('大肚區', '沙田路一段', '14號', at(0, 90), { lane: '４２８巷' }),
+      ]);
+      expect(inLane).toMatchObject({ method: 'neighbor', errorM: 30, basis: '門牌資料沒有沙田路一段428巷12號；用同一邊的 10號、14號 估計' });
+      expect(near(inLane!, at(0, 70))).toBe(true);
+    });
+
+    it('有名字的巷：門牌檔記在「巷」欄（金谷巷）或「地區」欄（福上巷）都只用那條巷的門牌', () => {
+      const far = [row('北屯區', '昌平路二段', '1號', at(3000, 0)), row('北屯區', '昌平路二段', '3號', at(3100, 0))];
+      const inLaneColumn = estimateOf('臺中市北屯區昌平路二段金谷巷', [
+        ...far,
+        row('北屯區', '昌平路二段', '1號', at(0, 0), { lane: '金谷巷' }),
+        row('北屯區', '昌平路二段', '2號', at(0, 45), { lane: '金谷巷' }),
+        row('北屯區', '昌平路二段', '3號', at(0, 90), { lane: '金谷巷' }),
+      ]);
+      expect(inLaneColumn).toMatchObject({
+        method: 'street',
+        errorM: 50,
+        basis: '只知道在昌平路二段金谷巷：用這條路 3 個門牌的中間估計（95% 的門牌在 45 公尺 內）',
+      });
+      expect(near(inLaneColumn!, at(0, 45))).toBe(true);
+
+      const inAreaColumn = estimateOf('臺中市北屯區昌平路二段福上巷', [
+        ...far,
+        row('北屯區', '昌平路二段', '1號', at(0, 0), { area: '福上巷' }),
+        row('北屯區', '昌平路二段', '2號', at(0, 45), { area: '福上巷' }),
+        row('北屯區', '昌平路二段', '3號', at(0, 90), { area: '福上巷' }),
+      ]);
+      expect(inAreaColumn).toMatchObject({ method: 'street', errorM: 50 });
+      expect(near(inAreaColumn!, at(0, 45))).toBe(true);
+    });
+
+    it('路口：兩條路彼此最近的一對門牌的中點；誤差＝那一對距離的一半＋30 公尺', () => {
+      const e = estimateOf('臺中市西屯區寧漢街(漢口路二段旁)', crossing);
+      const gap = distanceM(at(5, 190), at(20, 210));
+      expect(e).toMatchObject({
+        method: 'intersection',
+        errorM: errorMeters(gap / 2 + 30),
+        basis: `寧漢街和漢口路二段的路口：兩條路最近的兩個門牌相距 ${Math.round(gap)} 公尺，用中間點`,
+      });
+      expect(near(e!, at(12.5, 200))).toBe(true);
+    });
+
+    it(`路口附近沒有門牌（最近的一對超過 ${MAX_INTERSECTION_GAP_M} 公尺）：不用路口，退到整條路`, () => {
+      const farCrossing = [...crossing.slice(0, 3), row('西屯區', '漢口路二段', '1號', at(0, 400))];
+      expect(estimateOf('臺中市西屯區寧漢街(漢口路二段旁)', farCrossing)).toMatchObject({ method: 'street', basis: expect.stringContaining('只知道在寧漢街') });
+      // 第一條路沒有門牌：用第二條路
+      expect(estimateOf('臺中市西屯區寧漢街(漢口路二段旁)', crossing.slice(3))).toMatchObject({
+        method: 'street',
+        basis: expect.stringContaining('只知道在漢口路二段'),
+      });
+    });
+
+    it('路段：兩個路口的中點；只對到一個路口就用那個路口', () => {
+      const lines = [
+        row('南區', '民意街', '1號', at(5, 8)),
+        row('南區', '民意街', '3號', at(100, 8)),
+        row('南區', '民意街', '5號', at(195, 8)),
+        row('南區', '和平街', '2號', at(-8, 20)),
+        row('南區', '信義南街', '2號', at(208, 20)),
+      ];
+      const e = estimateOf('臺中市南區民意街(和平街至信義南街段)', lines);
+      const x = { lng: (at(5, 8).lng + at(-8, 20).lng) / 2, lat: (at(5, 8).lat + at(-8, 20).lat) / 2 };
+      const y = { lng: (at(195, 8).lng + at(208, 20).lng) / 2, lat: (at(195, 8).lat + at(208, 20).lat) / 2 };
+      const gap = Math.max(distanceM(at(5, 8), at(-8, 20)), distanceM(at(195, 8), at(208, 20)));
+      expect(e).toMatchObject({
+        method: 'segment',
+        errorM: errorMeters(distanceM(x, y) / 2 + gap / 2 + 30),
+        basis: expect.stringContaining('民意街在和平街和信義南街兩個路口之間'),
+      });
+      expect(near(e!, { lng: (x.lng + y.lng) / 2, lat: (x.lat + y.lat) / 2 })).toBe(true);
+      expect(estimateOf('臺中市南區民意街(和平街至信義南街段)', lines.slice(0, 4))?.method).toBe('intersection');
+    });
+
+    it('里：整個里的門牌裡最靠近中心的那一個（不用平均點），誤差＝95% 的門牌離它多遠', () => {
+      const e = estimateOf('臺中市大甲區孟春里中山段467地號', [
+        row('大甲區', '中山路', '1號', at(0, 0), { village: '孟春里' }),
+        row('大甲區', '中山路', '3號', at(100, 0), { village: '孟春里' }),
+        row('大甲區', '中山路', '5號', at(0, 100), { village: '孟春里' }),
+        row('大甲區', '中山路', '7號', at(100, 100), { village: '孟春里' }),
+        row('大甲區', '中山路', '9號', at(50, 50), { village: '孟春里' }),
+        row('大甲區', '中山路', '2號', at(5000, 5000), { village: '日南里' }),
+      ]);
+      expect(e).toMatchObject({ method: 'village', errorM: 80, basis: '只知道在孟春里：用這個里 5 個門牌的中間估計（95% 的門牌在 71 公尺 內）' });
+      expect(near(e!, at(50, 50))).toBe(true);
+    });
+
+    it('路上沒有門牌但寫了里：用里；什麼都沒有：null（只能手動新增）', () => {
+      const village = [row('南屯區', '其他路', '1號', at(0, 0), { village: '春社里' })];
+      expect(estimateOf('臺中市南屯區春社里忠勇路23之12號', village)?.method).toBe('village');
+      expect(estimateOf('臺中市南屯區春社里忠勇路23之12號', [])).toBeNull();
+      expect(estimateOf('臺中市東區測試路4號', [row('東區', '別的路', '4號', at(0, 0))])).toBeNull();
+    });
+
+    it(`誤差：無條件進位到 10 公尺、至少 30 公尺、最多 ${ESTIMATE_ERROR_MAX_M} 公尺（App 與伺服器的上限）`, () => {
+      expect([errorMeters(0), errorMeters(31), errorMeters(40), errorMeters(10 ** 9)]).toEqual([30, 40, 40, ESTIMATE_ERROR_MAX_M]);
+      expect(ESTIMATE_ERROR_MAX_M).toBe(APP_ESTIMATE_ERROR_MAX_M);
+    });
+
+    it(`場地有好幾個地址：用誤差最小的；誤差超過 ${COARSE_ESTIMATE_M} 公尺標「只知道大概在哪一帶」`, () => {
+      const merged = mergeVenues({
+        ...EMPTY_INPUT,
+        publicMarkets: [{ name: '春社市場', district: '南屯區', address: '臺中市南屯區春社里某路1號', phone: '' }],
+        commissioned: [{ name: '春社市場', district: '南屯區', address: '臺中市南屯區春社里忠勇路23之12號', leaseEnd: '111/7/31' }],
+      });
+      const v = merged.venues[0]!;
+      expect(v.addresses).toHaveLength(2);
+      const plans = v.addresses.map((a) => planOf(a.text));
+      const lines = [
+        row('南屯區', '忠勇路', '23之9號', at(100, 50), { village: '春社里' }),
+        row('南屯區', '忠勇路', '23之15號', at(100, 100), { village: '春社里' }),
+        row('南屯區', '其他路', '1號', at(3000, 0), { village: '春社里' }),
+      ];
+      const best = estimateVenue(v, collect(plans, lines));
+      expect(best).toMatchObject({ method: 'neighbor', errorM: 30, coarse: false, address: { source: 'commissioned' } });
+      // 只剩里可以用（三個門牌分散好幾公里）：誤差很大，標出來
+      const coarse = estimateVenue(v, collect(plans, lines.slice(2).concat(row('南屯區', '其他路', '3號', at(0, 3000), { village: '春社里' }))));
+      expect(coarse?.method).toBe('village');
+      expect(coarse?.coarse).toBe(true);
+      expect(coarse!.errorM).toBeGreaterThan(COARSE_ESTIMATE_M);
+    });
+  });
+
+  describe('輸出：估計位置的場地另外一個資料夾，App 匯入成「位置要確認」', () => {
+    const merged = mergeVenues({
+      ...EMPTY_INPUT,
+      publicMarkets: [{ name: '建國市場', district: '東區', address: '臺中市東區建成路500號', phone: '' }],
+      awards: [
+        award({
+          name: '華美市集攤販集中區',
+          district: '西屯區',
+          nature: '黃昏市場',
+          address: '臺中市西屯區寧漢街 (漢口路二段旁)',
+          hours: '14:30 - 19:30',
+          days: '每日營業 (黃昏市場)',
+        }),
+        award({
+          name: '日南觀光夜市攤販集中區',
+          district: '大甲區',
+          nature: '夜市',
+          address: '臺中市大甲區孟春里中山段467地號',
+          hours: '17:00 - 23:00',
+          days: '週二、五營業',
+        }),
+        award({ name: '無門牌市集攤販集中區', district: '西屯區', nature: '夜市', address: '臺中市西屯區無門牌街', hours: '17:00 - 23:00', days: '週六營業' }),
+      ],
+    });
+    const scan = scanOf(doorplateTargets(merged.venues), [DOORPLATE_HEADER, plate('6600200', '建成路', '５００號', 120.695437, 24.134452)]);
+    const targets = estimateTargetsFor(merged.venues, scan);
+    const c = createEstimateCollector(targets);
+    for (const line of [
+      DOORPLATE_HEADER,
+      ...crossing,
+      row('大甲區', '中山路', '1號', at(0, 0), { village: '孟春里' }),
+      row('大甲區', '中山路', '3號', at(2000, 0), { village: '孟春里' }),
+      row('大甲區', '中山路', '5號', at(0, 2000), { village: '孟春里' }),
+    ]) {
+      c.consume(line);
+    }
+    const build = buildDrafts(merged, scan, c.result());
+    const byName = (n: string) => [...build.reviews, ...build.estimated, ...build.manual].find((r) => r.venue.name === n);
+    const estimatedFiles = build.files.filter((f) => f.group === 'estimated');
+
+    it('三群場地各自的資料夾（編號＝匯入順序）；1、2 不受影響', () => {
+      expect(build.files.map((f) => [f.folder, f.fileName, f.kind, f.group, f.rows.length - 1])).toEqual([
+        [DRAFT_FOLDERS.venues, `${DATASETS.public_markets.title}.csv`, 'venues', 'located', 1],
+        [DRAFT_FOLDERS.estimatedVenues, `${DATASETS.awards.title}.csv`, 'venues', 'estimated', 2],
+        [DRAFT_FOLDERS.estimatedSessions, `${DATASETS.awards.title}.csv`, 'sessions', 'estimated', 2],
+        [DRAFT_FOLDERS.manualSessions, `${DATASETS.awards.title}.csv`, 'sessions', 'manual', 1],
+      ]);
+      expect(Object.values(DRAFT_FOLDERS)).toEqual([
+        '1 場地',
+        '2 營業時段',
+        '3 估計位置的場地',
+        '4 估計位置場地的營業時段',
+        '5 手動新增場地之後的營業時段',
+      ]);
+      expect(build.stats).toMatchObject({
+        located: 1,
+        estimated: 2,
+        byEstimateMethod: { intersection: 1, village: 1, neighbor: 0 },
+        coarseEstimates: 1,
+        manual: 1,
+        sessions: 0,
+        sessionsForEstimated: 2,
+        sessionsForManual: 1,
+      });
+      expect(build.manualRows.slice(1).map((r) => r[1])).toEqual(['無門牌市集攤販集中區']);
+      for (const f of build.files) expect(initialImportSourceForm(f.fileName)).toMatchObject({ title: f.dataset.title });
+    });
+
+    it('估計位置的 CSV：標題＝App 的估計經緯度欄（不能有經度、緯度欄），App 的匯入檢查全部通過、每一列都是估計的', () => {
+      const labels = VENUE_ESTIMATE_COLUMNS.map((col) => col.label);
+      expect([...ESTIMATED_VENUE_CSV_HEADER]).toEqual(
+        VENUE_CSV_HEADER.flatMap((h) => (h === '經度' ? labels : h === '緯度' ? [] : [h])),
+      );
+      expect(estimatedFiles[0]!.rows[0]).toEqual([...ESTIMATED_VENUE_CSV_HEADER]);
+      const f = estimatedFiles[0]!;
+      const plan = prepareVenueImport(decodeLikeApp(toCsvFile(f.rows)));
+      expect(plan.ok).toBe(true);
+      if (!plan.ok) return;
+      expect(plan.plan.issues).toEqual([]);
+      expect(plan.plan.estimatedRows).toBe(2);
+      const huamei = byName('華美市集攤販集中區')!.estimate!;
+      expect(plan.plan.rows.find((r) => r.raw.name === '華美市集攤販集中區')?.raw).toMatchObject({
+        location_estimated: true,
+        location_accuracy_m: huamei.errorM,
+        lng: Number(coordText(huamei.lng)),
+        lat: Number(coordText(huamei.lat)),
+      });
+      for (const s of build.files.filter((x) => x.kind === 'sessions')) {
+        const sp = prepareSessionImport(decodeLikeApp(toCsvFile(s.rows)), TODAY);
+        expect(sp.ok).toBe(true);
+        if (sp.ok) expect(sp.plan.issues).toEqual([]);
+      }
+    });
+
+    it('舊版 App（不認得估計經緯度欄）整份拒收：不會把估計的位置當成確切的位置匯入', () => {
+      const old = mapHeader(estimatedFiles[0]!.rows[0]!, VENUE_IMPORT_COLUMNS);
+      expect(old.index.lng).toBeUndefined();
+      expect(old.index.lat).toBeUndefined();
+    });
+
+    it('要看的地方：怎麼確認位置；誤差很大的要求一定要改位置', () => {
+      const huamei = byName('華美市集攤販集中區')!;
+      expect(huamei.locateLabel).toBe('估計的位置（用路口）');
+      expect(huamei.flags.join()).toContain('位置是用門牌資料估計的：匯入後標「位置要確認」，確認之前不能發佈');
+      expect(huamei.flags.join()).not.toContain('估計的範圍很大');
+      const rinan = byName('日南觀光夜市攤販集中區')!;
+      expect(rinan.estimate?.coarse).toBe(true);
+      expect(rinan.flags.join()).toContain('估計的範圍很大');
+      expect(byName('無門牌市集攤販集中區')!.flags.join()).toContain('請在 App 用「新增場地」在地圖上釘點');
+    });
+
+    it('審核頁：估計位置的步驟與卡片（怎麼估的、誤差、看位置與搜尋按鈕），誤差很大的列在摘要', () => {
+      const html = renderReviewHtml(build, META);
+      const est = byName('華美市集攤販集中區')!.estimate!;
+      expect(html).toContain(`${DRAFT_FOLDERS.estimatedVenues}／${DATASETS.awards.title}.csv`);
+      expect(html).toContain(`${DRAFT_FOLDERS.estimatedSessions}／${DATASETS.awards.title}.csv`);
+      expect(html).toContain('門牌對不到、位置是估計的：2 個（用路口 1、整個里的中間 1）');
+      expect(html).toContain(`其中 1 個只知道大概在哪一帶（誤差超過 ${COARSE_ESTIMATE_M} 公尺）`);
+      expect(html).toContain(`href="#${byName('日南觀光夜市攤販集中區')!.venue.id}"`);
+      expect(html).toContain('「看位置要確認的場地」');
+      expect(html).toContain('已經照之前的審核清單匯入過「1 場地」的話');
+      expect(html).toContain(escapeHtml(est.basis));
+      expect(html).toContain(escapeHtml(appleMapsPinUrl(est.lat, est.lng, '華美市集攤販集中區')));
+      expect(html).toContain(escapeHtml(appleMapsSearchUrl('臺中市西屯區 華美市集攤販集中區')));
+      expect(html).toContain('要手動新增的場地（1 個）');
+      // 分享地點拷貝到的可能是沒有座標的短網址，貼上會失敗：審核頁只教在地圖上點
+      expect(html).not.toContain('分享');
+    });
+
+    it('匯入前的檢查一個檔案做一次：寫那個檔案的列數，不寫全部估計位置的場地數', () => {
+      expect(renderReviewHtml(build, META)).toContain('匯入前的檢查會寫「2 列的位置是估計的」，這是正常的');
+      const first = estimatedFiles.find((f) => f.kind === 'venues')!;
+      const smaller = { ...first, fileName: `${DATASETS.public_markets.title}.csv`, rows: first.rows.slice(0, 2) };
+      const html = renderReviewHtml({ ...build, files: [smaller, ...build.files] }, META);
+      expect(html).toContain('匯入前的檢查會寫「1 列的位置是估計的」這類提醒（數字和檔名後面的場地數一樣）');
+      expect(html).not.toContain(`「${build.stats.estimated} 列的位置是估計的」`);
+    });
+  });
+});
+
 describe('座標文字', () => {
   it('最多 6 位小數、不補零（3 位小數的座標要讓 App 提醒確認位置）', () => {
     expect(coordText(120.678601565596)).toBe('120.678602');
@@ -800,7 +1294,7 @@ describe('審核頁', () => {
       ...EMPTY_INPUT,
       publicMarkets: [{ name: '<script>alert(1)</script>市場', district: '東區', address: '臺中市東區建成路500號', phone: '' }],
     });
-    const html = renderReviewHtml(buildDrafts(merged, { exact: new Map(), base: new Map() }), META);
+    const html = renderReviewHtml(buildDrafts(merged, { exact: new Map(), base: new Map() }, noEstimates()), META);
     expect(html).not.toContain('<script');
     expect(html).toContain('&lt;script&gt;');
     expect(html).toContain('<meta name="robots" content="noindex, nofollow">');

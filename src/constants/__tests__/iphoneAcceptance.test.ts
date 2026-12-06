@@ -376,7 +376,9 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '發佈 1 個場地': { template: '發佈 {} 個場地', value: '1' },
   '發佈 1 個場地？': { fn: () => bulkPublishConfirmCopy([C21_PICK_B]).title },
   '已發佈 1 個場地': { fn: () => summarizeBulkPublish({ published: 1, failed: 0 }).title },
-  // C23：只改錯字的成功畫面（前一天確認過）
+  // C22：估計位置的場地，匯入前的檢查（下面「CSV」確認這個檔案真的是 1 列、位置是估計的）
+  '1 列的位置是估計的：匯入後標「位置要確認」…': { template: '{} 列的位置是估計的：匯入後標「位置要確認」，', value: '1' },
+  // C24：只改錯字的成功畫面（前一天確認過）
   '不算重新確認…（1 天前確認）': {
     fn: () =>
       updatedVenueTrustLine(
@@ -413,6 +415,7 @@ const NOT_APP_TEXT: Readonly<Record<string, { what: string; file?: string }>> = 
   '【測試】驗收用 A': { what: '驗收時自己取的場地名稱' },
   '【測試】驗收用 B': { what: '驗收時自己取的場地名稱' },
   '【測試】驗收用 C': { what: '驗收時自己取的場地名稱' },
+  '【測試】驗收用 D': { what: '驗收時自己取的場地名稱' },
   '每週六': { what: '驗收時填的營業日（下面「CSV」確認可以匯入）' },
   '每月第二個週六': { what: '驗收時故意填錯的營業日（下面「CSV」確認會被擋下）' },
   '驗收測試': { what: '驗收時自己寫的刪除原因' },
@@ -533,7 +536,7 @@ function csv(header: string, rows: readonly Readonly<Record<string, string>>[]):
   return [cols.join(','), ...rows.map((r) => cols.map((c) => r[c] ?? '').join(','))].join('\r\n') + '\r\n';
 }
 
-describe('CSV（C10–C12）', () => {
+describe('CSV（C10–C12、C22）', () => {
   it('C10：匯出的場地檔 19 欄；拿去匯入時其中 8 欄不會匯入', () => {
     expect(EXPORT_HEADERS.venues).toHaveLength(19);
     const mapped = mapVenueHeader(EXPORT_HEADERS.venues);
@@ -579,6 +582,19 @@ describe('CSV（C10–C12）', () => {
     expect(r.plan.issues).toEqual([]);
     expect(r.plan.rows).toHaveLength(1);
     expect(r.plan.rows[0].raw.components.map((c) => c.component)).toEqual(['rent', 'cleaning']);
+  });
+
+  it('C22：C11 的檔案把標題的「經度」「緯度」改成「估計經度」「估計緯度」、合法性填「公有市場」→ 1 列、位置是估計的', () => {
+    const header = VENUE_IMPORT_TEMPLATE_HEADER.split(',')
+      .map((h) => (h === '經度' ? '估計經度' : h === '緯度' ? '估計緯度' : h))
+      .join(',');
+    const row = { 名稱: '【測試】驗收用 D', 合法性: '公有市場', 電話: '04-0000-0000', 估計經度: '120.6847', 估計緯度: '24.1477' };
+    const r = prepareVenueImport(csv(header, [row]));
+    if (!r.ok) throw new Error(r.message);
+    expect(r.plan.issues).toEqual([]);
+    expect(r.plan.estimatedRows).toBe(1);
+    // 合法性要是已查證的類別：不然「公開狀態」先寫合法性的原因，看不到位置的原因（伺服器先擋合法性、再擋位置）
+    expect(r.plan.rows[0].raw).toMatchObject({ location_estimated: true, legal_basis: 'public_market' });
   });
 });
 

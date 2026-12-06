@@ -7,7 +7,8 @@
 //   <資料夾>：5 份資料集的 CSV，檔名用 data.gov.tw 的資料集代號（85003.csv、146991.csv、84958.csv、
 //            85028.csv、85008.csv；drafts.ts 的 INPUT_FILES）。
 //   <門牌檔>：臺中市 GIS 門牌（約 134 萬筆、160MB）。逐行讀，只記下要找的那幾十個地址，記憶體用量和檔案大小無關
-//            （整份讀進來在 1GB 的機器上會 OOM）。
+//            （整份讀進來在 1GB 的機器上會 OOM）。對不到門牌的場地，再逐行讀第二次，只記下那幾條路、那幾個里的門牌，
+//            用來估計位置（drafts.ts「估計的位置」；第一次讀完才知道要哪幾條路）。
 //   <輸出資料夾>：不能在專案裡面（草稿只給創辦人審核、從 App 匯入，不 commit；正式資料庫只透過 App 匯入），
 //            而且要是空的（舊的匯入檔混在裡面，可能被拿去匯入）。匯入檔分在「1 場地」等資料夾，交給創辦人時整包壓成 zip。
 //
@@ -93,13 +94,23 @@ const { input, unreadable } = d.readDatasets(
 const merged = d.mergeVenues(input);
 
 if (!existsSync(doorplateFile) || !statSync(doorplateFile).isFile()) fail(`找不到門牌檔 ${doorplateFile}`);
+/** 逐行讀門牌檔（不整份載入）；consume 回傳 false 就停（提早停也關掉檔案，第二次讀之前不留著） */
+async function eachDoorplateLine(consume) {
+  const input = createReadStream(doorplateFile, { encoding: 'utf8' });
+  const rl = createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) if (!consume(line)) break;
+  } finally {
+    rl.close();
+    input.destroy();
+  }
+}
 const matcher = d.createDoorplateMatcher(d.doorplateTargets(merged.venues));
 let brokenLines = 0;
-const rl = createInterface({ input: createReadStream(doorplateFile, { encoding: 'utf8' }), crlfDelay: Infinity });
-for await (const line of rl) {
+await eachDoorplateLine((line) => {
   if (line.includes(d.REPLACEMENT_CHAR)) brokenLines += 1;
-  if (!matcher.consume(line)) break;
-}
+  return matcher.consume(line);
+});
 const scan = matcher.result();
 if (scan.headerProblem) fail(scan.headerProblem);
 if (scan.rows === 0) fail('門牌檔沒有資料列');
@@ -108,7 +119,17 @@ if (brokenLines > scan.rows / 100) {
 }
 if (scan.skipped > 0) warnings.push(`門牌檔有 ${scan.skipped.toLocaleString('en-US')} 列略過（沒有號碼、不是臺中市或座標不是數字）`);
 
-const build = d.buildDrafts(merged, scan, unreadable);
+// 第二次：還沒有座標的場地，收集估計位置要用的門牌（都有座標就不讀，collector 給空的結果）
+const estimateTargets = d.estimateTargetsFor(merged.venues, scan);
+const collector = d.createEstimateCollector(estimateTargets);
+if (estimateTargets.streets.size + estimateTargets.villages.size > 0) await eachDoorplateLine((line) => collector.consume(line));
+const estimates = collector.result();
+if (estimates.headerProblem) fail(estimates.headerProblem);
+if (estimates.noVillageColumn && estimateTargets.villages.size > 0) {
+  warnings.push('門牌檔沒有「村里」欄：只寫了里名的地址估計不出位置（列進要手動新增）');
+}
+
+const build = d.buildDrafts(merged, scan, estimates, unreadable);
 const s = build.stats;
 // 壞掉的字到底影響了什麼，要講清楚：「有幾個」不代表匯入檔有問題（優良市集那個在已被新年度取代的列）
 if (build.unreadable.length > 0) {
@@ -144,12 +165,18 @@ write(
     doorplate: { ...d.DOORPLATE_DATASET, fileName: basename(doorplateFile), rows: scan.rows },
     license: d.OPEN_DATA_LICENSE,
     manualListFileName: d.MANUAL_LIST_FILE_NAME,
+    estimateMethodLabels: d.ESTIMATE_METHOD_LABEL,
+    coarseEstimateM: d.COARSE_ESTIMATE_M,
   }),
 );
 
-console.log(`場地 ${s.venues} 個：有座標 ${s.located}（門牌完全相符 ${s.byMethod.doorplate_exact}、主號相符 ${s.byMethod.doorplate_base}、觀光景點 ${s.byMethod.tourist_spot}），要手動新增 ${s.manual}`);
-console.log(`營業時段 ${s.sessions} 筆可匯入、${s.sessionsForManual} 筆等手動新增場地後匯入、${s.sessionProblems} 個場地的時間看不懂`);
-console.log(`沒有放進來 ${build.excluded.length} 個；門牌檔讀了 ${scan.rows.toLocaleString('en-US')} 列`);
+const estimateMethods = Object.entries(s.byEstimateMethod)
+  .filter(([, n]) => n > 0)
+  .map(([k, n]) => `${d.ESTIMATE_METHOD_LABEL[k]} ${n}`)
+  .join('、');
+console.log(`場地 ${s.venues} 個：有座標 ${s.located}（門牌完全相符 ${s.byMethod.doorplate_exact}、主號相符 ${s.byMethod.doorplate_base}、觀光景點 ${s.byMethod.tourist_spot}），位置是估計的 ${s.estimated}${s.estimated > 0 ? `（${estimateMethods}；誤差超過 ${d.COARSE_ESTIMATE_M} 公尺的 ${s.coarseEstimates}）` : ''}，要手動新增 ${s.manual}`);
+console.log(`營業時段 ${s.sessions} 筆可匯入、${s.sessionsForEstimated} 筆是估計位置場地的、${s.sessionsForManual} 筆等手動新增場地後匯入、${s.sessionProblems} 個場地的時間看不懂`);
+console.log(`沒有放進來 ${build.excluded.length} 個；門牌檔讀了 ${scan.rows.toLocaleString('en-US')} 列${estimates.rows > 0 ? '（估計位置時又讀了一次）' : ''}`);
 for (const w of warnings) console.log(`注意：${w}`);
 console.log(`輸出到 ${outDir}：`);
 for (const name of written) console.log(`  ${name}`);

@@ -10,7 +10,9 @@
  *   - 不讀自然人的姓名電話：委託經營清冊的「承租人姓名」、七處集中區的自治會長（CLAUDE.md §8）。讀檔時只取用得到的欄位，
  *     七處集中區那份整份不讀。
  *   - 不用觀光景點資料的 Google 地點 ID（ROADMAP「建資料」禁止 Google Places）。
- *   - 門牌對不到就不給座標：不猜相鄰門牌、不用路段中點，列進「要手動釘點」。錯的座標比沒有座標更難發現。
+ *   - 門牌對不到的，不當成確切的位置：用附近的門牌估計（「估計的位置」一節），另外輸出成填「估計經度」「估計緯度」
+ *     的匯入檔；匯入後是「位置要確認」，確認之前伺服器不讓發佈（ADR-0014 補充二十四）。估計也做不到的才列進「要手動新增」。
+ *     錯的座標混在確切的位置裡，比沒有座標更難發現，所以兩種永遠分開輸出。
  *   - 不寫死年份：優良市集同一個市場有很多年的紀錄，用年度最新的那一列。
  *
  * 只用 Node 內建的型別剝除就能執行（node build-drafts.mjs）：所以這個檔案不 import 任何東西、不用 enum。
@@ -1106,13 +1108,13 @@ export function doorplateTargets(venues: readonly MergedVenue[]): AddressParts[]
   return out;
 }
 
-/**
- * 換座標：照地址順序先找完全相同的門牌，再找主號相同的，最後才用觀光景點的座標。
- * 都沒有回傳 null（要手動釘點）。
- */
-/** 主號對照時，同一個主號的門牌最遠可以差幾公尺（超過就當作對不到，要手動釘點） */
+/** 主號對照時，同一個主號的門牌最遠可以差幾公尺（超過就當作對不到，改用估計的位置） */
 export const MAX_BASE_SPREAD_M = 100;
 
+/**
+ * 換座標：照地址順序先找完全相同的門牌，再找主號相同的，最後才用觀光景點的座標。
+ * 都沒有回傳 null（改用估計的位置，見下一節）。
+ */
 export function locateVenue(v: MergedVenue, scan: Pick<DoorplateScanResult, 'exact' | 'base'>): Located | null {
   for (const base of [false, true]) {
     for (const a of v.addresses) {
@@ -1134,6 +1136,594 @@ export function locateVenue(v: MergedVenue, scan: Pick<DoorplateScanResult, 'exa
   }
   if (v.tourist) return { lng: v.tourist.lng, lat: v.tourist.lat, method: 'tourist_spot', address: null, spreadM: 0 };
   return null;
+}
+
+// ---------------------------------------------------------------------------
+// 估計的位置（門牌對不到時；ADR-0014 補充二十四）
+// ---------------------------------------------------------------------------
+//
+// 官方清單有一些地址對不到門牌：路口（「A 路、B 街口」）、路段（「A 街（B 街至 C 街段）」）、「某路（某路旁）」、
+// 只有路名或里名、地號，或門牌檔剛好沒有那一號（市場的建物常常沒有登記門牌）。原本這些全部列進「要手動新增」，
+// 創辦人要在手機上一個一個打字、釘點（2026-12-06 問「不能先把官方全部先匯入嗎？」）。
+// 現在用同一份門牌檔裡附近的門牌估計位置，匯入成「位置是估計的」（App 的估計經度、估計緯度欄）：
+// 伺服器存成 geocode＋位置要確認，確認位置之前不能發佈，攤販不會照著估計的位置過去。
+//
+// 估計的方式（由準到粗，前一種做不到才用下一種）：
+// - neighbor：同一條路（同一巷弄）、同一邊（單雙號）前後最近的門牌，兩邊都有就照號碼內插；
+//   「之」號先找同一個主號的其他之號（巷子裡的之號會離主號很遠）。
+// - lane_entrance：巷子裡沒有門牌時，用巷口（和巷號同號的門牌）。
+// - intersection：兩條路各取一個門牌、彼此最近的那一對的中點；那一對相距太遠＝路口附近沒有門牌，不用。
+// - segment：一條路在兩個路口之間的中點。
+// - street：整條路（或那條巷）的門牌裡，最靠近中心的那一個（不用平均點：彎的路平均點可能不在路上）。
+// - village：整個里的門牌裡，最靠近中心的那一個。
+// 每個估計都附誤差（公尺）：App 的場地管理頁寫出來，審核頁也列出來，創辦人先處理誤差大的。
+
+/** 估計誤差的上限（公尺；和 App 的 ESTIMATE_ERROR_MAX_M、伺服器 admin_apply_import_batch 的檢查相同） */
+export const ESTIMATE_ERROR_MAX_M = 50000;
+/** 路口：兩條路最近的那一對門牌超過這個距離，就當成路口附近沒有門牌（不用路口估計） */
+export const MAX_INTERSECTION_GAP_M = 150;
+/** 前後的門牌相距超過這個距離就不內插（號碼跳很多、或跨過路口），改用比較近的那一個 */
+export const MAX_NEIGHBOR_SPAN_M = 600;
+/** 同一邊的門牌號碼差超過這個數，就不算「附近的門牌」 */
+export const MAX_NEIGHBOR_NUMBER_GAP = 60;
+
+export type EstimateMethod = 'neighbor' | 'lane_entrance' | 'intersection' | 'segment' | 'street' | 'village';
+
+/** 地址裡的一條路（和門牌各段一樣；號碼可以是空的） */
+export interface StreetPiece {
+  parts: AddressParts & { district: string };
+  /** 顯示用（審核頁）：原文的路名、巷名（例：復興路五段、中山路田尾巷），不含號碼 */
+  label: string;
+}
+
+/** 一個對不到門牌的地址，要怎麼估計 */
+export type EstimatePlan =
+  | { kind: 'numbered'; street: StreetPiece; village: string | null }
+  | { kind: 'intersection'; a: StreetPiece; b: StreetPiece; village: string | null }
+  | { kind: 'segment'; on: StreetPiece; from: StreetPiece; to: StreetPiece; village: string | null }
+  | { kind: 'street'; street: StreetPiece; village: string | null }
+  | { kind: 'village'; district: string; village: string };
+
+/** 拆開幾條路：頓號、逗號（後面不是數字：「124、125號」是同一條路的兩個號碼）、與、及 */
+const PIECE_SPLIT_RE = /[、,，](?![0-9零〇一二三四五六七八九十百])|與|及/;
+/** 路名後面表示位置的字：「自由一街口」「漢口路二段旁」「梨山賓館前」 */
+const PLACE_SUFFIX_RE = /(?:口|旁|前|附近|邊)$/;
+
+/**
+ * 開頭的「○○里」（後面可以接「○鄰」）。里名從長的試到短的；「大里路」的「里」後面是「路」，不是里名。
+ * 回傳里名（含「里」）與剩下的字；沒有回傳 null。
+ */
+function leadingVillage(t: string): { village: string; rest: string } | null {
+  for (let n = 4; n >= 1; n -= 1) {
+    if (t[n] !== '里' || !VILLAGE_NAME_RE.test(t.slice(0, n))) continue;
+    const rest = t.slice(n + 1);
+    if (/^(?:路|街|大道)/.test(rest)) continue;
+    return { village: t.slice(0, n + 1), rest: rest.replace(NEIGHBORHOOD_RE, '') };
+  }
+  return null;
+}
+
+/**
+ * 顯示用的路名：拿掉號碼（「沙田路一段428巷12號」→「沙田路一段428巷」、「某路124、125號」→「某路」）
+ * 與表示位置的字
+ */
+function streetLabel(piece: string): string {
+  return piece
+    .replace(/[0-9零〇一二三四五六七八九十百]+(?:[之、,，][0-9零〇一二三四五六七八九十百]+)*號.*$/, '')
+    .replace(PLACE_SUFFIX_RE, '')
+    .replace(/(?<=[路街道])段$/, '');
+}
+
+function streetPiece(text: string, district: string): StreetPiece | null {
+  const piece = text.replace(PLACE_SUFFIX_RE, '');
+  const parts = piece ? parseAddress(piece, district) : null;
+  if (!parts) return null;
+  return { parts: { ...parts, district }, label: streetLabel(piece) };
+}
+
+/**
+ * 地址 → 估計的方式。看不出路名也看不出里名、或不知道是哪一區，回傳 null（只能手動）。
+ * districtHint：地址沒寫區時用（同 parseAddress）。
+ * 括號裡是「A 至 B 段」＝路段；是一條路（「漢口路二段旁」）＝路口；其他（「明道中學旁」「梨山賓館前」）是地標，不用。
+ */
+export function estimatePlan(raw: string, districtHint: string | null = null): EstimatePlan | null {
+  let t = normalizeText(raw).replace(/^臺中[市縣]/, '');
+  let district: string | null = null;
+  for (const d of DISTRICTS_LONGEST_FIRST) {
+    if (t.startsWith(d)) {
+      district = d;
+      t = t.slice(d.length);
+      break;
+    }
+  }
+  if (!district) district = districtHint ? parseDistrict(districtHint) : null;
+  if (!district) return null;
+  const parens = [...t.matchAll(/\(([^)]*)\)/g)].map((m) => m[1] ?? '');
+  t = t.replace(/\([^)]*\)/g, '');
+  const lead = leadingVillage(t);
+  if (lead) t = lead.rest;
+  const village = lead?.village ?? null;
+  const d = district;
+
+  const pieces = t
+    .split(PIECE_SPLIT_RE)
+    .map((s) => streetPiece(s, d))
+    .filter((p): p is StreetPiece => p !== null);
+  let segment: { from: StreetPiece; to: StreetPiece } | null = null;
+  let beside: StreetPiece | null = null;
+  for (const p of parens) {
+    const ends = p.split('至');
+    if (ends.length === 2) {
+      const from = streetPiece(ends[0] ?? '', d);
+      const to = streetPiece(ends[1] ?? '', d);
+      if (from && to) segment ??= { from, to };
+    } else {
+      beside ??= streetPiece(p, d);
+    }
+  }
+
+  const [first, second] = pieces;
+  if (!first) return village ? { kind: 'village', district: d, village } : null;
+  if (segment && !second) return { kind: 'segment', on: first, from: segment.from, to: segment.to, village };
+  const other = second ?? beside;
+  if (other) return { kind: 'intersection', a: first, b: other, village };
+  if (first.parts.number) return { kind: 'numbered', street: first, village };
+  return { kind: 'street', street: first, village };
+}
+
+/** 估計要用到的門牌：哪幾條路（「區|路段」）、哪幾個里（「區|里」） */
+export interface EstimateTargets {
+  streets: Set<string>;
+  villages: Set<string>;
+}
+
+const streetKey = (district: string, street: string) => `${district}|${street}`;
+const villageKey = (district: string, village: string) => `${district}|${keyText(village)}`;
+
+function planPieces(plan: EstimatePlan): StreetPiece[] {
+  switch (plan.kind) {
+    case 'numbered':
+    case 'street':
+      return [plan.street];
+    case 'intersection':
+      return [plan.a, plan.b];
+    case 'segment':
+      return [plan.on, plan.from, plan.to];
+    case 'village':
+      return [];
+  }
+}
+
+function planVillage(plan: EstimatePlan): { district: string; village: string } | null {
+  if (plan.kind === 'village') return { district: plan.district, village: plan.village };
+  const first = planPieces(plan)[0];
+  return plan.village && first ? { district: first.parts.district, village: plan.village } : null;
+}
+
+/** 所有計畫要用到的路與里（給 createEstimateCollector） */
+export function estimateTargets(plans: Iterable<EstimatePlan>): EstimateTargets {
+  const out: EstimateTargets = { streets: new Set(), villages: new Set() };
+  for (const plan of plans) {
+    for (const p of planPieces(plan)) out.streets.add(streetKey(p.parts.district, p.parts.street));
+    const v = planVillage(plan);
+    if (v) out.villages.add(villageKey(v.district, v.village));
+  }
+  return out;
+}
+
+export interface LngLat {
+  lng: number;
+  lat: number;
+}
+
+/** 估計用的一個門牌 */
+export interface DoorplatePoint extends LngLat {
+  area: string;
+  lane: string;
+  alley: string;
+  /** 號碼（例：50之2） */
+  number: string;
+}
+
+export interface EstimateScan {
+  /** 「區|路段」→ 這條路上的門牌（只記 EstimateTargets 要的路） */
+  streets: Map<string, DoorplatePoint[]>;
+  /** 「區|里」→ 這個里的門牌座標（只記要的里） */
+  villages: Map<string, LngLat[]>;
+  rows: number;
+  /** 門牌檔沒有「村里」欄：不能用里估計（其他照常） */
+  noVillageColumn: boolean;
+  headerProblem: string | null;
+}
+
+/**
+ * 第二次逐行讀門牌檔：只記下要估計的那幾條路、那幾個里的門牌（第一次比對完才知道哪些場地對不到）。
+ * 記憶體用量和這幾條路的門牌數有關，和門牌檔大小無關。
+ */
+export function createEstimateCollector(targets: EstimateTargets): {
+  consume(line: string): boolean;
+  result(): EstimateScan;
+} {
+  const streets = new Map<string, DoorplatePoint[]>();
+  const villages = new Map<string, LngLat[]>();
+  let index: (Record<DoorplateColumn, number> & { village: number }) | null = null;
+  let headerProblem: string | null = null;
+  let rows = 0;
+  return {
+    consume(line: string): boolean {
+      if (headerProblem) return false;
+      if (!index) {
+        const header = splitLine(line.replace(/^﻿+/, '')).map((h) => h.trim());
+        const found: Partial<Record<DoorplateColumn, number>> = {};
+        const missing: string[] = [];
+        for (const [k, label] of Object.entries(DOORPLATE_COLUMNS) as [DoorplateColumn, string][]) {
+          const i = header.indexOf(label);
+          if (i < 0) missing.push(label);
+          else found[k] = i;
+        }
+        if (missing.length > 0) {
+          headerProblem = `門牌檔找不到這些欄位：${missing.join('、')}（可能是臺中市改了格式，請看第一列）`;
+          return false;
+        }
+        index = { ...(found as Record<DoorplateColumn, number>), village: header.indexOf('村里') };
+        return true;
+      }
+      if (line.trim() === '') return true;
+      rows += 1;
+      const cells = splitLine(line);
+      const idx = index;
+      const get = (c: DoorplateColumn) => (cells[idx[c]] ?? '').trim();
+      const district = districtFromDoorplateCode(get('districtCode'));
+      const lng = Number(get('lng'));
+      const lat = Number(get('lat'));
+      if (!district || get('lng') === '' || get('lat') === '' || !Number.isFinite(lng) || !Number.isFinite(lat)) return true;
+      if (idx.village >= 0 && targets.villages.size > 0) {
+        const vk = villageKey(district, (cells[idx.village] ?? '').trim());
+        if (targets.villages.has(vk)) {
+          const list = villages.get(vk) ?? [];
+          list.push({ lng, lat });
+          villages.set(vk, list);
+        }
+      }
+      const sk = streetKey(district, keyText(get('street')));
+      if (!targets.streets.has(sk)) return true;
+      const number = doorplateNumber(get('number'));
+      if (!number) return true;
+      const list = streets.get(sk) ?? [];
+      list.push({
+        area: keyText(get('area')),
+        lane: laneValue(get('lane'), '巷'),
+        alley: laneValue(get('alley'), '弄'),
+        number,
+        lng,
+        lat,
+      });
+      streets.set(sk, list);
+      return true;
+    },
+    result(): EstimateScan {
+      return { streets, villages, rows, noVillageColumn: index !== null && index.village < 0, headerProblem };
+    },
+  };
+}
+
+export interface Estimate extends LngLat {
+  method: EstimateMethod;
+  /** 估計誤差（公尺，10 的倍數，≤ ESTIMATE_ERROR_MAX_M） */
+  errorM: number;
+  /** 怎麼估的（白話，審核頁） */
+  basis: string;
+}
+
+/** 誤差：無條件進位到 10 公尺，至少 30 公尺（門牌點在建物上，不在路上），不超過上限 */
+export function errorMeters(m: number): number {
+  return Math.min(ESTIMATE_ERROR_MAX_M, Math.max(30, Math.ceil(m / 10) * 10));
+}
+
+const meters = (m: number) => `${Math.round(m).toLocaleString('en-US')} 公尺`;
+
+/** 號碼的主號與第一個之號（「23之12」→ [23, 12]；「208」→ [208, null]） */
+function numberParts(n: string): [number, number | null] {
+  const [main, sub] = n.split('之');
+  return [Number(main), sub === undefined ? null : Number(sub)];
+}
+
+/**
+ * 在 points 裡找 value 的前後最近的值（每個值取第一個門牌）。
+ * 兩邊都有、彼此不太遠：照值內插，誤差＝兩點距離的一半；只有一邊（或太遠）：用最近的那一個，
+ * 誤差照那一邊相鄰兩個門牌的間距推算（每差一號大約幾公尺）。都沒有回傳 null。
+ */
+function bracket(
+  points: readonly DoorplatePoint[],
+  valueOf: (p: DoorplatePoint) => number | null,
+  target: number,
+  maxGap: number,
+): { pt: LngLat; errorM: number; used: number[] } | null {
+  const byValue = new Map<number, DoorplatePoint>();
+  for (const p of points) {
+    const v = valueOf(p);
+    if (v === null || !Number.isFinite(v) || v === target || Math.abs(v - target) > maxGap) continue;
+    if (!byValue.has(v)) byValue.set(v, p);
+  }
+  const values = [...byValue.keys()].sort((a, b) => a - b);
+  const below = values.filter((v) => v < target);
+  const above = values.filter((v) => v > target);
+  const lo = below[below.length - 1];
+  const hi = above[0];
+  const lp = lo === undefined ? undefined : byValue.get(lo);
+  const hp = hi === undefined ? undefined : byValue.get(hi);
+  if (lo !== undefined && hi !== undefined && lp && hp) {
+    const span = distanceM(lp, hp);
+    if (span <= MAX_NEIGHBOR_SPAN_M) {
+      const f = (target - lo) / (hi - lo);
+      return {
+        pt: { lng: lp.lng + (hp.lng - lp.lng) * f, lat: lp.lat + (hp.lat - lp.lat) * f },
+        errorM: span / 2,
+        used: [lo, hi],
+      };
+    }
+  }
+  // 只有一邊、或兩邊太遠：用號碼最近的那一個
+  const near = [lo, hi]
+    .filter((v): v is number => v !== undefined)
+    .sort((a, b) => Math.abs(a - target) - Math.abs(b - target) || a - b)[0];
+  if (near === undefined) return null;
+  const np = byValue.get(near);
+  if (!np) return null;
+  // 同一邊再往外一個，算每差一號大約幾公尺；沒有就當 10 公尺
+  const side = near < target ? below : above;
+  const nextValue = near < target ? side[side.length - 2] : side[1];
+  const nextPoint = nextValue === undefined ? undefined : byValue.get(nextValue);
+  const perNumber = nextValue !== undefined && nextPoint ? distanceM(np, nextPoint) / Math.abs(near - nextValue) : 10;
+  return { pt: { lng: np.lng, lat: np.lat }, errorM: perNumber * Math.abs(target - near) + 30, used: [near] };
+}
+
+/** 一群門牌裡最靠近中心的那一個，與 95% 的門牌離它多遠 */
+function medoid(points: readonly LngLat[]): { pt: LngLat; radiusM: number } | null {
+  if (points.length === 0) return null;
+  const c = {
+    lng: points.reduce((s, p) => s + p.lng, 0) / points.length,
+    lat: points.reduce((s, p) => s + p.lat, 0) / points.length,
+  };
+  let best = points[0] as LngLat;
+  let bestD = Infinity;
+  for (const p of points) {
+    const dd = distanceM(c, p);
+    if (dd < bestD) {
+      bestD = dd;
+      best = p;
+    }
+  }
+  const ds = points.map((p) => distanceM(best, p)).sort((a, b) => a - b);
+  const radiusM = ds[Math.min(ds.length - 1, Math.floor(ds.length * 0.95))] ?? 0;
+  return { pt: { lng: best.lng, lat: best.lat }, radiusM };
+}
+
+type LanePart = Pick<AddressParts, 'area' | 'lane' | 'alley'>;
+
+/** 有名字的巷（金谷巷）→「金谷」；數字的巷 →「428」；都沒有 → 空字串 */
+function laneName(p: LanePart): string {
+  if (p.area.endsWith('巷') && p.lane === '') return p.area.slice(0, -1);
+  return p.area === '' ? p.lane : `${p.area}|${p.lane}`;
+}
+
+/**
+ * 同一條巷弄。有名字的巷，門牌檔有時記在「地區」欄（福上巷），有時記在「巷」欄（昌平路二段的金谷巷、
+ * 沙鹿中山路的田尾巷，讀進來是「金谷」「田尾」）；地址裡的寫法都拆成地區（parseAddress），兩種都要認。
+ */
+function sameLane(q: LanePart, p: LanePart): boolean {
+  return q.alley === p.alley && laneName(q) === laneName(p);
+}
+
+/** 一條路（地址有巷、弄、有名字的巷就只取那一條巷）上的門牌；巷子裡沒有門牌就回傳整條路的 */
+function piecePoints(scan: EstimateScan, s: StreetPiece): DoorplatePoint[] {
+  const all = scan.streets.get(streetKey(s.parts.district, s.parts.street)) ?? [];
+  if (!s.parts.area && !s.parts.lane && !s.parts.alley) return all;
+  const inLane = all.filter((p) => sameLane(p, s.parts));
+  return inLane.length > 0 ? inLane : all;
+}
+
+/** 兩條路彼此最近的一對門牌（太遠回傳 null） */
+function intersectionOf(scan: EstimateScan, a: StreetPiece, b: StreetPiece): { pt: LngLat; gapM: number } | null {
+  const pa = piecePoints(scan, a);
+  const pb = piecePoints(scan, b);
+  let best: { p: LngLat; q: LngLat; d: number } | null = null;
+  for (const p of pa) {
+    for (const q of pb) {
+      // 先用經緯度差粗篩（1 度約 100 公里），省掉大部分的三角函數
+      if (Math.abs(p.lat - q.lat) > 0.01 || Math.abs(p.lng - q.lng) > 0.01) continue;
+      const d = distanceM(p, q);
+      if (!best || d < best.d) best = { p, q, d };
+    }
+  }
+  if (!best || best.d > MAX_INTERSECTION_GAP_M) return null;
+  return { pt: { lng: (best.p.lng + best.q.lng) / 2, lat: (best.p.lat + best.q.lat) / 2 }, gapM: best.d };
+}
+
+function numberedEstimate(scan: EstimateScan, s: StreetPiece): Estimate | null {
+  const p = s.parts;
+  const all = scan.streets.get(streetKey(p.district, p.street)) ?? [];
+  const inLane = all.filter((q) => sameLane(q, p));
+  const [main, sub] = numberParts(p.number);
+  const where = `${s.label}${p.number}號`;
+  if (sub !== null) {
+    // 「之」號：同一個主號的其他之號（巷子裡的 23之12號離 23號可能好幾百公尺）
+    const siblings = inLane.filter((q) => numberParts(q.number)[0] === main);
+    const r = bracket(siblings, (q) => numberParts(q.number)[1], sub, MAX_NEIGHBOR_NUMBER_GAP);
+    if (r) {
+      return {
+        ...r.pt,
+        method: 'neighbor',
+        errorM: errorMeters(r.errorM),
+        basis: `門牌資料沒有${where}；用同一個主號的 ${r.used.map((v) => `${main}之${v}號`).join('、')} 估計`,
+      };
+    }
+  }
+  // 同一邊（單雙號）、沒有之號的門牌
+  const side = inLane.filter((q) => {
+    const [m, sb] = numberParts(q.number);
+    return sb === null && m % 2 === main % 2;
+  });
+  const r = bracket(side, (q) => numberParts(q.number)[0], main, MAX_NEIGHBOR_NUMBER_GAP);
+  if (r) {
+    return {
+      ...r.pt,
+      method: 'neighbor',
+      errorM: errorMeters(r.errorM),
+      basis: `門牌資料沒有${where}；用同一邊的 ${r.used.map((v) => `${v}號`).join('、')} 估計`,
+    };
+  }
+  if (p.lane) {
+    // 巷子裡沒有可以用的門牌：用巷口（和巷號同號、在大路上的門牌）。巷子多半不到 200 公尺
+    const [laneMain] = numberParts(p.lane);
+    const onStreet = all.filter((q) => sameLane(q, { area: p.area, lane: '', alley: '' }));
+    const entrance = onStreet.find((q) => q.number === String(laneMain));
+    const r2 = entrance
+      ? { pt: { lng: entrance.lng, lat: entrance.lat }, errorM: 0, used: [laneMain] }
+      : bracket(
+          onStreet.filter((q) => numberParts(q.number)[1] === null && numberParts(q.number)[0] % 2 === laneMain % 2),
+          (q) => numberParts(q.number)[0],
+          laneMain,
+          MAX_NEIGHBOR_NUMBER_GAP,
+        );
+    if (r2) {
+      return {
+        ...r2.pt,
+        method: 'lane_entrance',
+        errorM: errorMeters(r2.errorM + 200),
+        basis: `${p.lane}巷裡沒有可以用的門牌；用巷口（${r2.used.map((v) => `${v}號`).join('、')}）估計`,
+      };
+    }
+  }
+  return null;
+}
+
+function streetEstimate(scan: EstimateScan, s: StreetPiece): Estimate | null {
+  const pts = piecePoints(scan, s);
+  const m = medoid(pts);
+  if (!m) return null;
+  return {
+    ...m.pt,
+    method: 'street',
+    errorM: errorMeters(m.radiusM),
+    basis: `只知道在${s.label}：用這條路 ${pts.length} 個門牌的中間估計（95% 的門牌在 ${meters(m.radiusM)} 內）`,
+  };
+}
+
+function villageEstimate(scan: EstimateScan, district: string, village: string): Estimate | null {
+  const pts = scan.villages.get(villageKey(district, village)) ?? [];
+  const m = medoid(pts);
+  if (!m) return null;
+  return {
+    ...m.pt,
+    method: 'village',
+    errorM: errorMeters(m.radiusM),
+    basis: `只知道在${village}：用這個里 ${pts.length} 個門牌的中間估計（95% 的門牌在 ${meters(m.radiusM)} 內）`,
+  };
+}
+
+function intersectionEstimate(scan: EstimateScan, a: StreetPiece, b: StreetPiece): Estimate | null {
+  const x = intersectionOf(scan, a, b);
+  if (!x) return null;
+  return {
+    ...x.pt,
+    method: 'intersection',
+    errorM: errorMeters(x.gapM / 2 + 30),
+    basis: `${a.label}和${b.label}的路口：兩條路最近的兩個門牌相距 ${meters(x.gapM)}，用中間點`,
+  };
+}
+
+function segmentEstimate(scan: EstimateScan, on: StreetPiece, from: StreetPiece, to: StreetPiece): Estimate | null {
+  const x = intersectionOf(scan, on, from);
+  const y = intersectionOf(scan, on, to);
+  if (!x || !y) return null;
+  const span = distanceM(x.pt, y.pt);
+  return {
+    lng: (x.pt.lng + y.pt.lng) / 2,
+    lat: (x.pt.lat + y.pt.lat) / 2,
+    method: 'segment',
+    errorM: errorMeters(span / 2 + Math.max(x.gapM, y.gapM) / 2 + 30),
+    basis: `${on.label}在${from.label}和${to.label}兩個路口之間（兩個路口相距 ${meters(span)}），用中間點`,
+  };
+}
+
+/** 照計畫估計；做不到就退一步（見本節開頭的順序），都做不到回傳 null */
+export function estimateFromPlan(plan: EstimatePlan, scan: EstimateScan): Estimate | null {
+  const tries: (() => Estimate | null)[] = [];
+  switch (plan.kind) {
+    case 'numbered':
+      tries.push(() => numberedEstimate(scan, plan.street), () => streetEstimate(scan, plan.street));
+      break;
+    case 'intersection':
+      tries.push(
+        () => intersectionEstimate(scan, plan.a, plan.b),
+        () => streetEstimate(scan, plan.a),
+        () => streetEstimate(scan, plan.b),
+      );
+      break;
+    case 'segment':
+      tries.push(
+        () => segmentEstimate(scan, plan.on, plan.from, plan.to),
+        () => intersectionEstimate(scan, plan.on, plan.from),
+        () => intersectionEstimate(scan, plan.on, plan.to),
+        () => streetEstimate(scan, plan.on),
+      );
+      break;
+    case 'street':
+      tries.push(() => streetEstimate(scan, plan.street));
+      break;
+    case 'village':
+      break;
+  }
+  const v = planVillage(plan);
+  if (v) tries.push(() => villageEstimate(scan, v.district, v.village));
+  for (const t of tries) {
+    const e = t();
+    if (e) return e;
+  }
+  return null;
+}
+
+/**
+ * 誤差超過這個數的估計，只知道大概在哪一帶（整條長路、整個里）：審核頁另外列出、要求一定要改位置，
+ * 不要只看一眼地圖就按「位置沒錯」。
+ */
+export const COARSE_ESTIMATE_M = 500;
+
+export interface VenueEstimate extends Estimate {
+  /** 用哪一個地址估的 */
+  address: CandidateAddress;
+  /** 誤差超過 COARSE_ESTIMATE_M */
+  coarse: boolean;
+}
+
+/** 場地每個候選地址的估計計畫（看不懂的地址略過） */
+export function venuePlans(v: MergedVenue): { address: CandidateAddress; plan: EstimatePlan }[] {
+  return v.addresses.flatMap((address) => {
+    const plan = estimatePlan(address.text, v.district);
+    return plan ? [{ address, plan }] : [];
+  });
+}
+
+/**
+ * 第一次比對完還沒有座標的場地，估計要用到的路與里（給 createEstimateCollector）。
+ * 都有座標就是空的：命令列不用再讀一次門牌檔。
+ */
+export function estimateTargetsFor(
+  venues: readonly MergedVenue[],
+  scan: Pick<DoorplateScanResult, 'exact' | 'base'>,
+): EstimateTargets {
+  return estimateTargets(venues.filter((v) => !locateVenue(v, scan)).flatMap((v) => venuePlans(v).map((p) => p.plan)));
+}
+
+/** 場地的估計位置：每個候選地址都估一次，用誤差最小的（一樣就用比較可信的資料集，也就是前面的地址） */
+export function estimateVenue(v: MergedVenue, scan: EstimateScan): VenueEstimate | null {
+  let best: { e: Estimate; address: CandidateAddress } | null = null;
+  for (const { address, plan } of venuePlans(v)) {
+    const e = estimateFromPlan(plan, scan);
+    if (e && (!best || e.errorM < best.e.errorM)) best = { e, address };
+  }
+  return best ? { ...best.e, address: best.address, coarse: best.e.errorM > COARSE_ESTIMATE_M } : null;
 }
 
 // ---------------------------------------------------------------------------
@@ -1308,6 +1898,26 @@ export const VENUE_CSV_HEADER = [
   '社群專頁',
 ] as const;
 
+/**
+ * 估計位置的場地：座標填在「估計經度」「估計緯度」「估計誤差（公尺）」（App 的 VENUE_ESTIMATE_COLUMNS，不在範本裡），
+ * 不能有「經度」「緯度」欄：舊版 App 不認得估計的欄位，找不到經度緯度欄就整份拒收；有的話會把估計的位置當成確切的位置
+ * 匯入、可以直接發佈（測試裡用 App 的欄名對應驗證）。
+ */
+export const ESTIMATED_VENUE_CSV_HEADER = [
+  '名稱',
+  '類型',
+  '合法性',
+  '地址',
+  '管理或主辦單位',
+  '電話',
+  '估計經度',
+  '估計緯度',
+  '估計誤差（公尺）',
+  '別名',
+  '官方網站',
+  '社群專頁',
+] as const;
+
 /** 和 App 的 SESSION_IMPORT_COLUMNS 標題一樣（測試裡比對） */
 export const SESSION_CSV_HEADER = ['場地代碼', '場地名稱', '行政區', '時段', '營業日', '開始時間', '結束時間', '備註'] as const;
 
@@ -1331,7 +1941,6 @@ export interface VenueRowOut {
   address: string;
 }
 
-/** 一個場地 → 場地 CSV 的一列 */
 /**
  * 座標文字：最多 6 位小數（App 存到小數 6 位，ADR-0014），但不補零。觀光景點的座標如果只有 3 位小數，
  * 補成「24.143000」會讓 App 以為很精確、不提醒確認位置（App 看小數位數判斷，不到 4 位會提醒）。
@@ -1342,6 +1951,7 @@ export function coordText(n: number): string {
   return decimals > 6 ? n.toFixed(6) : s;
 }
 
+/** 一個場地 → 場地 CSV 的一列 */
 export function venueCsvRow(r: VenueRowOut): string[] {
   const v = r.venue;
   return [
@@ -1353,6 +1963,25 @@ export function venueCsvRow(r: VenueRowOut): string[] {
     v.phone ?? '',
     coordText(r.located.lng),
     coordText(r.located.lat),
+    v.aliases.join('、'),
+    '',
+    '',
+  ];
+}
+
+/** 一個估計位置的場地 → 估計位置的場地 CSV 的一列（ESTIMATED_VENUE_CSV_HEADER） */
+export function estimatedVenueCsvRow(r: { venue: MergedVenue; estimate: Estimate; address: string }): string[] {
+  const v = r.venue;
+  return [
+    v.name,
+    v.venueKind,
+    v.legalBasis ?? '',
+    r.address,
+    '',
+    v.phone ?? '',
+    coordText(r.estimate.lng),
+    coordText(r.estimate.lat),
+    String(r.estimate.errorM),
     v.aliases.join('、'),
     '',
     '',
@@ -1405,7 +2034,9 @@ export function manualCsvRow(r: VenueReview): string[] {
 export interface VenueReview {
   venue: MergedVenue;
   located: Located | null;
-  /** 座標怎麼來的（白話；沒有座標是 null） */
+  /** 估計的位置（有確切座標、或估計也做不到是 null） */
+  estimate: VenueEstimate | null;
+  /** 座標怎麼來的（白話；都沒有是 null） */
   locateLabel: string | null;
   /** 營業時段的一行摘要（沒有或轉不了是 null） */
   sessionText: string | null;
@@ -1416,6 +2047,13 @@ export interface VenueReview {
   flags: string[];
 }
 
+/**
+ * 場地分三群，各有自己的匯入檔（資料夾）：
+ * located＝有確切座標（門牌或觀光景點）；estimated＝位置是估計的（匯入後位置要確認、確認前不能發佈）；
+ * manual＝估計也做不到，要在 App 用「新增場地」手動建立（只有營業時段的匯入檔，場地建好才對得上）。
+ */
+export type VenueGroup = 'located' | 'estimated' | 'manual';
+
 export interface DraftFile {
   /** 放在哪個資料夾（DRAFT_FOLDERS；資料夾的編號＝匯入順序） */
   folder: string;
@@ -1423,9 +2061,9 @@ export interface DraftFile {
   fileName: string;
   /** 匯入時選「場地」還是「營業時段」 */
   kind: 'venues' | 'sessions';
-  /** 要等手動新增的場地建好才能匯入（營業時段對不到場地會整列失敗） */
-  afterManual: boolean;
-  /** 匯入時選的資料來源；營業時段的「要先手動新增場地」那份也是優良市集 */
+  /** 哪一群場地的檔案（manual 的營業時段要等手動新增的場地建好才能匯入，不然整列失敗） */
+  group: VenueGroup;
+  /** 匯入時選的資料來源；營業時段的三份都是優良市集 */
   dataset: DatasetInfo;
   rows: string[][];
   /** 這份檔案裡的場地編號（審核頁連結用） */
@@ -1434,9 +2072,13 @@ export interface DraftFile {
 
 export interface DraftBuild {
   files: DraftFile[];
+  /** 有確切座標的場地（located） */
   reviews: VenueReview[];
+  /** 位置是估計的場地（estimated） */
+  estimated: VenueReview[];
+  /** 要手動新增的場地（manual） */
   manual: VenueReview[];
-  /** 「要手動釘點的場地」清單（不是匯入檔：新增場地時照著填） */
+  /** 「要手動新增的場地」清單（不是匯入檔：新增場地時照著填） */
   manualRows: string[][];
   excluded: MergeResult['excluded'];
   /** 原始資料讀不懂、沒有用的（審核頁列出） */
@@ -1447,8 +2089,13 @@ export interface DraftBuild {
     venues: number;
     located: number;
     byMethod: Record<LocateMethod, number>;
+    estimated: number;
+    byEstimateMethod: Record<EstimateMethod, number>;
+    /** 其中誤差超過 COARSE_ESTIMATE_M 的 */
+    coarseEstimates: number;
     manual: number;
     sessions: number;
+    sessionsForEstimated: number;
     sessionsForManual: number;
     sessionProblems: number;
     /** 其中營業時間的原始資料有壞掉的字、沒有轉的場地數 */
@@ -1461,13 +2108,16 @@ const FILE_ORDER: readonly MergedVenue['primarySource'][] = ['public_markets', '
 /**
  * 匯入檔的檔名＝資料集名稱，不加任何說明：App 匯入時「資料名稱」預設帶檔名（去掉 .csv），場地頁公開的出處
  * 就是這個名稱；檔名若是「1-場地-…」或「…（營業時段）」，沒改就原樣變成出處。
- * 優良市集名單同時是場地和營業時段的來源，三份同名的檔案只能靠資料夾分開（資料夾編號＝匯入順序）。
+ * 優良市集名單同時是場地和營業時段的來源，好幾份同名的檔案只能靠資料夾分開（資料夾編號＝匯入順序）。
  * 交給創辦人時整包壓成 zip：一個一個存到 iPhone，同名的檔案會被改成「… 2.csv」，資料名稱就錯了。
+ * 1、2 和估計位置之前的版本一樣（已經匯入過的人從 3 開始）：所以估計位置的檔案接在後面，不插在中間。
  */
 export const DRAFT_FOLDERS = {
   venues: '1 場地',
   sessions: '2 營業時段',
-  manualSessions: '3 手動新增場地之後的營業時段',
+  estimatedVenues: '3 估計位置的場地',
+  estimatedSessions: '4 估計位置場地的營業時段',
+  manualSessions: '5 手動新增場地之後的營業時段',
 } as const;
 export const MANUAL_LIST_FILE_NAME = '要手動新增的場地.csv';
 export const REVIEW_FILE_NAME = '審核清單.html';
@@ -1476,6 +2126,16 @@ const METHOD_LABEL: Readonly<Record<LocateMethod, string>> = {
   doorplate_exact: '門牌完全相符',
   doorplate_base: '門牌主號相符（「之」號或樓層不同）',
   tourist_spot: '觀光景點資料的座標',
+};
+
+/** 估計的方式（白話；審核頁、命令列的統計） */
+export const ESTIMATE_METHOD_LABEL: Readonly<Record<EstimateMethod, string>> = {
+  neighbor: '附近的門牌',
+  lane_entrance: '巷口的門牌',
+  intersection: '路口',
+  segment: '路段的中間',
+  street: '整條路的中間',
+  village: '整個里的中間',
 };
 
 /** 換不到座標的原因（白話） */
@@ -1496,6 +2156,7 @@ export function manualReason(v: MergedVenue, scan: Pick<DoorplateScanResult, 'ex
 function flagsOf(
   v: MergedVenue,
   located: Located | null,
+  estimate: VenueEstimate | null,
   session: SessionConversion | null,
   latestAwardYear: number,
   scan: Pick<DoorplateScanResult, 'exact' | 'base'>,
@@ -1505,7 +2166,18 @@ function flagsOf(
   if (keys.size > 1) {
     flags.push(`各資料集的地址不一樣：${v.addresses.map((a) => `${a.text}（${DATASETS[a.source].title}）`).join('／')}`);
   }
-  if (!located) {
+  if (!located && estimate) {
+    // 按鈕名稱照 App（場地管理頁「位置」卡片的「改位置」「位置沒錯」）
+    flags.push(
+      `${manualReason(v, scan)}，位置是用門牌資料估計的：匯入後標「位置要確認」，確認之前不能發佈。` +
+        '請到 App 的場地管理頁「位置」，用「改位置」放到正確的地方；看過地圖、位置確實沒錯才按「位置沒錯」',
+    );
+    if (estimate.coarse) {
+      flags.push(
+        `估計的範圍很大（誤差約 ${meters(estimate.errorM)}），只知道大概在哪一帶：請一定要找到場地真正的位置再用「改位置」放好，不要直接按「位置沒錯」`,
+      );
+    }
+  } else if (!located) {
     flags.push(`${manualReason(v, scan)}，請在 App 用「新增場地」在地圖上釘點`);
   } else {
     if (located.method === 'doorplate_base') flags.push('門牌只對到主號（例：50之2號對到 50號），位置可能差幾公尺');
@@ -1535,108 +2207,139 @@ function flagsOf(
 }
 
 /**
- * 合併後的場地＋門牌比對結果 → 要輸出的檔案與審核資料。
+ * 合併後的場地＋門牌比對結果＋估計用的門牌 → 要輸出的檔案與審核資料。
+ * estimates：第二次讀門牌檔收集的（createEstimateCollector；都有座標時是沒讀任何一行的空結果）。
  * unreadable：讀資料集時讀不懂、沒有用的（readDatasets），原樣交給審核頁列出。
  */
 export function buildDrafts(
   merged: MergeResult,
   scan: Pick<DoorplateScanResult, 'exact' | 'base'>,
+  estimates: EstimateScan,
   unreadable: readonly UnreadableRow[] = [],
 ): DraftBuild {
-  const reviews: VenueReview[] = [];
-  const manual: VenueReview[] = [];
+  const groups: Record<VenueGroup, VenueReview[]> = { located: [], estimated: [], manual: [] };
   const byMethod: Record<LocateMethod, number> = { doorplate_exact: 0, doorplate_base: 0, tourist_spot: 0 };
-  const venueRows = new Map<MergedVenue['primarySource'], { rows: string[][]; ids: string[] }>();
-  const sessionRows: { rows: string[][]; ids: string[] } = { rows: [], ids: [] };
-  const manualSessionRows: { rows: string[][]; ids: string[] } = { rows: [], ids: [] };
+  const byEstimateMethod: Record<EstimateMethod, number> = {
+    neighbor: 0,
+    lane_entrance: 0,
+    intersection: 0,
+    segment: 0,
+    street: 0,
+    village: 0,
+  };
+  type Rows = { rows: string[][]; ids: string[] };
+  // 場地檔照資料集分（檔名＝資料集名稱）；manual 沒有場地檔（要用「新增場地」建立）
+  const venueRows: Record<'located' | 'estimated', Map<MergedVenue['primarySource'], Rows>> = {
+    located: new Map(),
+    estimated: new Map(),
+  };
+  const sessionRows: Record<VenueGroup, Rows> = {
+    located: { rows: [], ids: [] },
+    estimated: { rows: [], ids: [] },
+    manual: { rows: [], ids: [] },
+  };
   let sessionProblems = 0;
   let unreadableSessions = 0;
+  let coarseEstimates = 0;
   const latestAwardYear = merged.venues.reduce((m, v) => Math.max(m, v.award?.year ?? 0), 0);
 
   for (const v of merged.venues) {
     const located = locateVenue(v, scan);
-    const chosen = located?.address ?? v.addresses[0] ?? null;
+    const estimate = located ? null : estimateVenue(v, estimates);
+    const chosen = located?.address ?? estimate?.address ?? v.addresses[0] ?? null;
     const address = chosen ? cleanAddress(chosen.text, v.district) : '';
     const session = v.award ? convertSession(v.award) : null;
-    const flags = flagsOf(v, located, session, latestAwardYear, scan);
-    const locateLabel = located ? METHOD_LABEL[located.method] : null;
+    const flags = flagsOf(v, located, estimate, session, latestAwardYear, scan);
+    const locateLabel = located
+      ? METHOD_LABEL[located.method]
+      : estimate
+        ? `估計的位置（用${ESTIMATE_METHOD_LABEL[estimate.method]}）`
+        : null;
     const sessionText = session?.ok ? sessionSummary(session.session) : null;
-    const review: VenueReview = { venue: v, located, locateLabel, sessionText, address, session, flags };
+    const review: VenueReview = { venue: v, located, estimate, locateLabel, sessionText, address, session, flags };
     if (session && !session.ok) sessionProblems += 1;
     if (v.award?.sessionUnreadable) unreadableSessions += 1;
 
+    const group: VenueGroup = located ? 'located' : estimate ? 'estimated' : 'manual';
+    groups[group].push(review);
+    let row: string[] | null = null;
     if (located) {
       byMethod[located.method] += 1;
-      reviews.push(review);
-      const bucket = venueRows.get(v.primarySource) ?? { rows: [], ids: [] };
-      bucket.rows.push(venueCsvRow({ venue: v, located, address }));
+      row = venueCsvRow({ venue: v, located, address });
+    } else if (estimate) {
+      byEstimateMethod[estimate.method] += 1;
+      if (estimate.coarse) coarseEstimates += 1;
+      row = estimatedVenueCsvRow({ venue: v, estimate, address });
+    }
+    if (row && group !== 'manual') {
+      const bucket = venueRows[group].get(v.primarySource) ?? { rows: [], ids: [] };
+      bucket.rows.push(row);
       bucket.ids.push(v.id);
-      venueRows.set(v.primarySource, bucket);
-      if (session?.ok) {
-        sessionRows.rows.push(sessionCsvRow(v, session.session));
-        sessionRows.ids.push(v.id);
-      }
-    } else {
-      manual.push(review);
-      if (session?.ok) {
-        manualSessionRows.rows.push(sessionCsvRow(v, session.session));
-        manualSessionRows.ids.push(v.id);
-      }
+      venueRows[group].set(v.primarySource, bucket);
+    }
+    if (session?.ok) {
+      sessionRows[group].rows.push(sessionCsvRow(v, session.session));
+      sessionRows[group].ids.push(v.id);
     }
   }
 
   const files: DraftFile[] = [];
-  for (const src of FILE_ORDER) {
-    const b = venueRows.get(src);
-    if (!b || b.rows.length === 0) continue;
+  const pushVenueFiles = (group: 'located' | 'estimated') => {
+    for (const src of FILE_ORDER) {
+      const b = venueRows[group].get(src);
+      if (!b || b.rows.length === 0) continue;
+      const header = group === 'located' ? VENUE_CSV_HEADER : ESTIMATED_VENUE_CSV_HEADER;
+      files.push({
+        folder: group === 'located' ? DRAFT_FOLDERS.venues : DRAFT_FOLDERS.estimatedVenues,
+        fileName: `${DATASETS[src].title}.csv`,
+        kind: 'venues',
+        group,
+        dataset: DATASETS[src],
+        rows: [[...header], ...b.rows],
+        venueIds: b.ids,
+      });
+    }
+  };
+  const pushSessionFile = (group: VenueGroup, folder: string) => {
+    const b = sessionRows[group];
+    if (b.rows.length === 0) return;
     files.push({
-      folder: DRAFT_FOLDERS.venues,
-      fileName: `${DATASETS[src].title}.csv`,
-      kind: 'venues',
-      afterManual: false,
-      dataset: DATASETS[src],
-      rows: [[...VENUE_CSV_HEADER], ...b.rows],
+      folder,
+      fileName: `${DATASETS.awards.title}.csv`,
+      kind: 'sessions',
+      group,
+      dataset: DATASETS.awards,
+      rows: [[...SESSION_CSV_HEADER], ...b.rows],
       venueIds: b.ids,
     });
-  }
-  if (sessionRows.rows.length > 0) {
-    files.push({
-      folder: DRAFT_FOLDERS.sessions,
-      fileName: `${DATASETS.awards.title}.csv`,
-      kind: 'sessions',
-      afterManual: false,
-      dataset: DATASETS.awards,
-      rows: [[...SESSION_CSV_HEADER], ...sessionRows.rows],
-      venueIds: sessionRows.ids,
-    });
-  }
-  if (manualSessionRows.rows.length > 0) {
-    files.push({
-      folder: DRAFT_FOLDERS.manualSessions,
-      fileName: `${DATASETS.awards.title}.csv`,
-      kind: 'sessions',
-      afterManual: true,
-      dataset: DATASETS.awards,
-      rows: [[...SESSION_CSV_HEADER], ...manualSessionRows.rows],
-      venueIds: manualSessionRows.ids,
-    });
-  }
+  };
+  // 順序＝資料夾編號＝匯入順序（DRAFT_FOLDERS）
+  pushVenueFiles('located');
+  pushSessionFile('located', DRAFT_FOLDERS.sessions);
+  pushVenueFiles('estimated');
+  pushSessionFile('estimated', DRAFT_FOLDERS.estimatedSessions);
+  pushSessionFile('manual', DRAFT_FOLDERS.manualSessions);
 
   return {
     files,
-    reviews,
-    manual,
-    manualRows: [[...MANUAL_CSV_HEADER], ...manual.map(manualCsvRow)],
+    reviews: groups.located,
+    estimated: groups.estimated,
+    manual: groups.manual,
+    manualRows: [[...MANUAL_CSV_HEADER], ...groups.manual.map(manualCsvRow)],
     excluded: merged.excluded,
     unreadable: [...unreadable],
     latestAwardYear,
     stats: {
       venues: merged.venues.length,
-      located: reviews.length,
+      located: groups.located.length,
       byMethod,
-      manual: manual.length,
-      sessions: sessionRows.rows.length,
-      sessionsForManual: manualSessionRows.rows.length,
+      estimated: groups.estimated.length,
+      byEstimateMethod,
+      coarseEstimates,
+      manual: groups.manual.length,
+      sessions: sessionRows.located.rows.length,
+      sessionsForEstimated: sessionRows.estimated.rows.length,
+      sessionsForManual: sessionRows.manual.rows.length,
       sessionProblems,
       unreadableSessions,
     },
