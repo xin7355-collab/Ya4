@@ -35,6 +35,7 @@ const ITEM = {
   district_name: '東區',
   legal_basis: 'unknown',
   needs_review: true,
+  location_estimated: false,
   updated_at: '2026-12-03T02:00:00+00:00',
   version: 3,
   session: 'missing',
@@ -57,6 +58,7 @@ describe('parseVenueListPage', () => {
           districtName: '東區',
           legalBasis: 'unknown',
           needsReview: true,
+          locationEstimated: false,
           updatedAt: ITEM.updated_at,
           version: 3,
           session: 'missing',
@@ -67,6 +69,13 @@ describe('parseVenueListPage', () => {
     });
     expect(parseVenueListPage({ total: 0, limit: 30, offset: 0, items: [] }).items).toEqual([]);
     expect(parseVenueListPage({ total: 1, limit: 30, offset: 0, items: [{ ...ITEM, district_name: null }] }).items[0]?.districtName).toBeNull();
+  });
+
+  it('位置是估計的：locationEstimated；舊版伺服器沒有這一欄＝不是估計的（發佈時伺服器仍會擋）', () => {
+    const page = (item: Record<string, unknown>) => parseVenueListPage({ total: 1, limit: 30, offset: 0, items: [item] });
+    expect(page({ ...ITEM, location_estimated: true }).items[0]?.locationEstimated).toBe(true);
+    const { location_estimated: _omit, ...old } = ITEM;
+    expect(page(old).items[0]?.locationEstimated).toBe(false);
   });
 
   it.each([
@@ -90,6 +99,8 @@ describe('parseVenueListPage', () => {
     ['status', 'toString'],
     ['legal_basis', 'maybe'],
     ['needs_review', 'false'],
+    ['location_estimated', 'true'],
+    ['location_estimated', null],
     ['updated_at', null],
     // 版本號：一次發佈要送回去比對，壞掉的值不能默默送出（伺服器也會擋，但那時已經按了發佈）
     ['version', undefined],
@@ -217,7 +228,7 @@ describe('venueListEmptyText（篩選後沒有場地）', () => {
   it('只篩「位置要確認」：說處理完了、為什麼沒有，不叫人換篩選', () => {
     const expected = {
       title: '沒有位置要確認的場地',
-      message: '在行政區界外的場地，按過「位置沒錯」或改過位置，就不會再出現在這裡。',
+      message: '在行政區界外或位置是估計的場地，按過「位置沒錯」或改過位置，就不會再出現在這裡。',
     };
     expect(venueListEmptyText({ ...none, needs: 'location' })).toEqual(expected);
     // 搜尋框只有空白（含全形）不算有搜尋

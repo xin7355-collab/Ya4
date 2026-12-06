@@ -22,7 +22,7 @@ import {
   type VenueDistrictOptions,
 } from '@/lib/adminVenueDistrict';
 import { AdminApiError } from '@/lib/adminError';
-import { locationOutsideNote } from '@/lib/adminVenueLocation';
+import { estimatedAcceptConfirmCopy, locationEstimatedNote, locationOutsideNote } from '@/lib/adminVenueLocation';
 import { TAICHUNG_COUNTY_CODE } from '@/services/admin/adminApi';
 
 const VID = '5f0c7a8e-2b1d-4c3e-9a6f-1e2d3c4b5a69';
@@ -51,6 +51,7 @@ const RAW = {
   county_name: '臺中市',
   district_source: 'auto',
   needs_review: false,
+  location_estimated: false,
   radius_m: 2000,
   candidates: [cand('66000020', '東區', true, 0), cand('66000010', '中區', false, 270), cand('66000030', '南區', false, 1234)],
   auto: { code: '66000020', name: '東區', county_name: '臺中市', kind: 'covers' },
@@ -76,6 +77,7 @@ describe('parseVenueDistrictOptions（候選區的回傳）', () => {
       countyName: '臺中市',
       districtSource: 'auto',
       needsReview: false,
+      locationEstimated: false,
       radiusM: 2000,
       candidates: [
         { code: '66000020', name: '東區', countyCode: '66000', countyName: '臺中市', covers: true, distanceM: 0 },
@@ -84,6 +86,11 @@ describe('parseVenueDistrictOptions（候選區的回傳）', () => {
       ],
       auto: { code: '66000020', name: '東區', countyName: '臺中市', kind: 'covers' },
     });
+  });
+
+  it('位置是估計的、還沒確認：locationEstimated；舊版伺服器沒有這一欄＝false（不擋，伺服器仍會守住規則）', () => {
+    expect(opts({ needs_review: true, location_estimated: true }).locationEstimated).toBe(true);
+    expect(parseVenueDistrictOptions((({ location_estimated: _e, ...r }) => r)(RAW)).locationEstimated).toBe(false);
   });
 
   it('沒有場地代碼、判定不出來（auto 是 null）、附近沒有任何區（海上）都是合法的回傳', () => {
@@ -111,6 +118,8 @@ describe('parseVenueDistrictOptions（候選區的回傳）', () => {
     ['少了縣市名稱', (({ county_name: _c, ...r }) => r)(RAW)],
     ['來源不認得', { ...RAW, district_source: 'guess' }],
     ['needs_review 是字串', { ...RAW, needs_review: 'false' }],
+    ['location_estimated 是字串', { ...RAW, location_estimated: 'true' }],
+    ['location_estimated 是 null', { ...RAW, location_estimated: null }],
     ['可指定範圍是 0', { ...RAW, radius_m: 0 }],
     ['可指定範圍是負的', { ...RAW, radius_m: -1 }],
     ['可指定範圍有小數', { ...RAW, radius_m: 1999.5 }],
@@ -454,8 +463,9 @@ describe('districtSubmit（送出內容與確認對話框）', () => {
 
 describe('districtDone（成功畫面）', () => {
   it('人工指定：原本 → 新的區，說之後不跟著位置改、怎麼改回自動判定', () => {
-    expect(districtDone(parseVenueDistrictResult(SET))).toEqual({
+    expect(districtDone(parseVenueDistrictResult(SET), false)).toEqual({
       venueId: VID,
+      venueName: '改行政區測試市場',
       version: 7,
       venueLine: '場地：改行政區測試市場（代碼 k7p2x9qa）',
       changeLine: '行政區：臺中市東區 → 臺中市中區（人工指定）',
@@ -465,6 +475,7 @@ describe('districtDone（成功畫面）', () => {
       },
       trustLine: DISTRICT_TRUST_LINE,
       needsReview: false,
+      locationEstimated: false,
     });
   });
 
@@ -479,6 +490,7 @@ describe('districtDone（成功畫面）', () => {
         previous_district_source: 'manual',
         district_source: 'auto',
       }),
+      false,
     );
     expect(d.changeLine).toBe('行政區：臺中市中區 → 臺中市東區（依位置自動判定）');
     expect(d.note).toEqual({ tone: 'info', text: '之後改位置，行政區會自動跟著換。' });
@@ -493,6 +505,7 @@ describe('districtDone（成功畫面）', () => {
         previous_district_source: 'manual',
         district_source: 'auto',
       }),
+      false,
     );
     expect(d.changeLine).toBe('行政區：臺中市東區（改成依位置自動判定，區沒有變）');
   });
@@ -509,6 +522,7 @@ describe('districtDone（成功畫面）', () => {
         district_source: 'nearest',
         needs_review: true,
       }),
+      false,
     );
     expect(d.changeLine).toBe('行政區：臺中市清水區 → 臺中市梧棲區（依位置自動判定）');
     expect(d.note).toEqual({ tone: 'warning', text: locationOutsideNote('梧棲區') });
@@ -518,12 +532,15 @@ describe('districtDone（成功畫面）', () => {
   });
 
   it('沒有場地代碼：第一行只寫名稱', () => {
-    expect(districtDone(parseVenueDistrictResult({ ...SET, short_id: null })).venueLine).toBe('場地：改行政區測試市場');
+    expect(districtDone(parseVenueDistrictResult({ ...SET, short_id: null }), false).venueLine).toBe(
+      '場地：改行政區測試市場',
+    );
   });
 
   it('在成功畫面按了「位置沒錯」：版本號與說明換成伺服器回傳的，不再要確認', () => {
     const done = districtDone(
       parseVenueDistrictResult({ ...SET, district_source: 'nearest', needs_review: true, previous_district_source: 'manual' }),
+      false,
     );
     const accepted = acceptedDistrictDone(done, {
       id: VID,
@@ -542,7 +559,100 @@ describe('districtDone（成功畫面）', () => {
       version: 8,
       note: { text: '行政區：中區（位置在區界外，已確認沒錯）', tone: 'info' },
       needsReview: false,
+      locationEstimated: false,
     });
+  });
+});
+
+describe('位置是匯入時估計的、還沒確認（改行政區不清掉「位置要確認」）', () => {
+  const EST = { needs_review: true, location_estimated: true };
+  const KEEPS = '位置是估計的：改行政區不會清掉「位置要確認」，確認位置之前還是不能發佈。';
+
+  it('選區畫面：依位置判定的區旁邊說明區是照估計的位置判定的，通常該先改位置', () => {
+    const c = districtChoices(opts(EST), TC);
+    expect(c.currentNote).toBe(DISTRICT_MESSAGES.estimated);
+    expect(c.currentNote).toContain('「改位置」');
+    // 目前的區還是不能選；其他區照常可以選
+    expect(c.rows.map((r) => r.blocked)).toEqual(['目前的區', null, null]);
+    // 人工指定的：不說「會自動跟著換」（人工指定不會跟著位置換）
+    expect(districtChoices(opts({ ...EST, ...MANUAL }), TC).currentNote).toBeNull();
+  });
+
+  it('確認對話框：說「位置要確認」不會清掉、確認之前還是不能發佈（不說會一起清掉）', () => {
+    const r = districtSubmit(opts(EST), '66000010', TC);
+    expect(r.ok && r.confirm.message.split('\n')).toEqual([
+      '「改行政區測試市場」的行政區會從「臺中市東區」改成「臺中市中區」（人工指定）。',
+      '攤販要在「臺中市中區」才找得到它，「臺中市東區」的清單不會再列出。',
+      KEEPS,
+      '之後改位置，行政區不會跟著改。',
+      '位置、來源與確認時間都不會變。',
+    ]);
+    // 改回自動判定（區界外也一樣）：說同一句，不說「首頁會再提醒」
+    for (const kind of ['covers', 'nearest'] as const) {
+      const back = districtSubmit(
+        opts({ ...EST, ...MANUAL, auto: { code: '66000020', name: '東區', county_name: '臺中市', kind } }),
+        AUTO_DISTRICT,
+        TC,
+      );
+      expect(back.ok && back.confirm.message.split('\n')[1]).toBe(KEEPS);
+    }
+  });
+
+  it('成功畫面（人工指定）：警告色，說是估計的、不能發佈，也說人工指定不跟著位置改；要顯示「位置沒錯」', () => {
+    const d = districtDone(parseVenueDistrictResult({ ...SET, needs_review: true }), true);
+    expect(d.note).toEqual({
+      tone: 'warning',
+      text: `${locationEstimatedNote(null)}行政區是人工指定的，改位置之後不會跟著改。`,
+    });
+    expect(d.note.text).toContain('不能發佈');
+    expect(d.needsReview).toBe(true);
+    expect(d.locationEstimated).toBe(true);
+    expect(d.venueName).toBe('改行政區測試市場');
+  });
+
+  it('成功畫面（改回自動判定，區界外也一樣）：說是估計的，不說區界外', () => {
+    for (const source of ['auto', 'nearest'] as const) {
+      const d = districtDone(
+        parseVenueDistrictResult({ ...SET, previous_district_source: 'manual', district_source: source, needs_review: true }),
+        true,
+      );
+      expect(d.note).toEqual({ tone: 'warning', text: locationEstimatedNote(null) });
+      expect(d.locationEstimated).toBe(true);
+    }
+  });
+
+  it('伺服器回傳不用確認了（不會發生：版本號擋住中間的修改）：照實不當估計的', () => {
+    const d = districtDone(parseVenueDistrictResult(SET), true);
+    expect(d.locationEstimated).toBe(false);
+    expect(d.note.tone).toBe('info');
+  });
+
+  it('打開時不是估計的：位置要確認就是區界外那一種', () => {
+    const d = districtDone(
+      parseVenueDistrictResult({ ...SET, previous_district_source: 'manual', district_source: 'nearest', needs_review: true }),
+      false,
+    );
+    expect(d.locationEstimated).toBe(false);
+    expect(d.note).toEqual({ tone: 'warning', text: locationOutsideNote('中區') });
+  });
+
+  it('按了「位置沒錯」之後不再是估計的；確認對話框寫場地名稱', () => {
+    const done = districtDone(parseVenueDistrictResult({ ...SET, needs_review: true }), true);
+    const accepted = acceptedDistrictDone(done, {
+      id: VID,
+      shortId: 'k7p2x9qa',
+      name: '改行政區測試市場',
+      version: 8,
+      lng: 120.6882,
+      lat: 24.1376,
+      districtCode: '66000010',
+      districtName: '中區',
+      districtSource: 'manual',
+      needsReview: false,
+    });
+    expect(accepted.locationEstimated).toBe(false);
+    expect(accepted.needsReview).toBe(false);
+    expect(estimatedAcceptConfirmCopy(done.venueName, null).message).toContain('「改行政區測試市場」的位置是估計的');
   });
 });
 

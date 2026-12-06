@@ -41,9 +41,11 @@ import {
   type SessionImportRow,
 } from '@/lib/importSessionCsv';
 import {
+  VENUE_ESTIMATE_COLUMNS,
   VENUE_IMPORT_COLUMNS,
   VENUE_IMPORT_HEADER_TSV,
   VENUE_IMPORT_TEMPLATE_CSV,
+  estimatedImportRowNos,
   importRowNames,
   mapVenueHeader,
   planVenueImport,
@@ -66,8 +68,12 @@ export interface ImportKind {
   hint: string;
   /** 「CSV 檔怎麼準備」 */
   rules: readonly string[];
-  /** 「看每一欄怎麼填」 */
+  /** 「看每一欄怎麼填」（和範本、拷貝的標題列是同一份） */
   columns: readonly ImportColumn<string>[];
+  /** 範本以外也認得的欄位（場地的估計經緯度）：欄位說明列在後面，範本與拷貝的標題列不放 */
+  extraColumns: readonly ImportColumn<string>[];
+  /** extraColumns 前面的一句說明 */
+  extraColumnsNote: string | null;
   /** 「拷貝標題列」（Tab 分開，貼到試算表的第 1 列會自動分成好幾欄） */
   headerTsv: string;
   /** 「分享範本檔」：檔名與內容（只有標題列，不放範例列，免得範例被當成真的資料匯入） */
@@ -116,8 +122,11 @@ export const IMPORT_KINDS: Readonly<Record<ImportEntityType, ImportKind>> = {
       '座標用經緯度（例：120.684400、24.147700），或 TWD97 二度分帶的 X、Y（公尺，匯入時換算）。澎湖、金門、馬祖的 TWD97 座標還不支援，請改用經緯度。',
       '匯入的場地一律是草稿：在「場地清單」確認、補上營業時段與攤位費後再發佈。',
       '150 公尺內或同一區已經有同名場地的列不會匯入，會列為「疑似重複」。',
+      '只知道大概位置的場地（地址對不到門牌）：座標改填「估計經度」「估計緯度」。匯入後標「位置要確認」，確認位置之前不能發佈；3 公里內有同名場地的列會列為「疑似重複」。',
     ],
     columns: VENUE_IMPORT_COLUMNS,
+    extraColumns: VENUE_ESTIMATE_COLUMNS,
+    extraColumnsNote: '下面幾欄不在範本裡，只有位置是估計的場地才用（一列只填一組座標）：',
     headerTsv: VENUE_IMPORT_HEADER_TSV,
     templateFileName: 'venue-import-template.csv',
     templateCsv: VENUE_IMPORT_TEMPLATE_CSV,
@@ -153,6 +162,8 @@ export const IMPORT_KINDS: Readonly<Record<ImportEntityType, ImportKind>> = {
       'CSV 匯出的營業時段檔可以直接拿來改、再匯入：已結束、還沒開始的時段不會匯入。',
     ],
     columns: SESSION_IMPORT_COLUMNS,
+    extraColumns: [],
+    extraColumnsNote: null,
     headerTsv: SESSION_IMPORT_HEADER_TSV,
     templateFileName: 'session-import-template.csv',
     templateCsv: SESSION_IMPORT_TEMPLATE_CSV,
@@ -189,6 +200,8 @@ export const IMPORT_KINDS: Readonly<Record<ImportEntityType, ImportKind>> = {
       'CSV 匯出的攤位費檔可以直接拿來改、再匯入：已結束、還沒開始的方案不會匯入。',
     ],
     columns: FEE_IMPORT_COLUMNS,
+    extraColumns: [],
+    extraColumnsNote: null,
     headerTsv: FEE_IMPORT_HEADER_TSV,
     templateFileName: 'fee-import-template.csv',
     templateCsv: FEE_IMPORT_TEMPLATE_CSV,
@@ -325,6 +338,11 @@ export function preparedIssueLines(p: PreparedImport): number {
 export function preparedNames(p: PreparedImport | null): Map<number, string> {
   if (!p) return new Map();
   return p.type === 'venues' ? importRowNames(p.plan) : p.plan.names;
+}
+
+/** 匯入結果用：位置是估計的列號（只有場地有；從「最近的匯入」打開時沒有檔案，是空的） */
+export function preparedEstimatedRows(p: PreparedImport | null): ReadonlySet<number> {
+  return p?.type === 'venues' ? estimatedImportRowNos(p.plan) : new Set<number>();
 }
 
 /** 匯入結果用：攤位費的方案 → 它在檔案裡的每一列（伺服器只知道第一列）；其他種類沒有 */

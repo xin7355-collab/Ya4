@@ -15,6 +15,8 @@
  *   since 換成按的時候，重新讀到改好之後的選項才顯示清單；讀不到給錯誤，不會拿改之前的版本號送出被擋下。
  *   「位置沒錯」還在送的時候不能按「改行政區」（DistrictDoneCard）：不然可能先讀到確認之前的版本號。
  * - 送出不自動重試（retry: false）；網路斷在半路時的錯誤訊息會說明「可能已經改好了」。
+ * - 位置是匯入時估計的、還沒確認：改行政區不清掉「位置要確認」。成功畫面的「位置沒錯」先跳確認對話框
+ *   （estimatedAcceptConfirmCopy：按下去就能發佈，攤販會照這個位置找過去），對話框還開著時再按不會再跳一個。
  */
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -41,7 +43,11 @@ import {
   type DistrictPick,
   type VenueDistrictOptions,
 } from '@/lib/adminVenueDistrict';
-import { ACCEPTED_LOCATION_NOTICE } from '@/lib/adminVenueLocation';
+import {
+  ACCEPTED_ESTIMATED_LOCATION_NOTICE,
+  ACCEPTED_LOCATION_NOTICE,
+  estimatedAcceptConfirmCopy,
+} from '@/lib/adminVenueLocation';
 import { TAICHUNG_COUNTY_CODE } from '@/services/admin/adminApi';
 
 export default function VenueDistrictScreen() {
@@ -110,7 +116,7 @@ function DistrictContent() {
   );
 }
 
-/** 成功畫面＋「位置沒錯」（改回自動判定後還在區界外時） */
+/** 成功畫面＋「位置沒錯」（改回自動判定後還在區界外，或位置是估計的、還沒確認時） */
 function DistrictDoneView({
   done,
   onAccepted,
@@ -122,7 +128,49 @@ function DistrictDoneView({
 }) {
   const accept = useAcceptVenueLocation();
   const [notice, setNotice] = useState<string | null>(null);
+  const asking = useRef(false);
   const acceptError = accept.error ? adminErrorInfo(accept.error, 'accept_location') : null;
+  const send = () => {
+    // 送出當下的成功畫面（done）：估計的位置確認好之後多說一句可以發佈了
+    const estimated = done.locationEstimated;
+    accept.mutate(
+      { venueId: done.venueId, version: done.version },
+      {
+        onSuccess: (r) => {
+          onAccepted(acceptedDistrictDone(done, r));
+          setNotice(estimated ? ACCEPTED_ESTIMATED_LOCATION_NOTICE : ACCEPTED_LOCATION_NOTICE);
+        },
+      },
+    );
+  };
+  const onAccept = () => {
+    if (accept.isPending || asking.current) return;
+    if (!done.locationEstimated) {
+      send();
+      return;
+    }
+    const copy = estimatedAcceptConfirmCopy(done.venueName, null);
+    asking.current = true;
+    const close = () => {
+      asking.current = false;
+    };
+    Alert.alert(
+      copy.title,
+      copy.message,
+      [
+        { text: '取消', style: 'cancel', onPress: close },
+        {
+          text: copy.confirmLabel,
+          onPress: () => {
+            close();
+            send();
+          },
+        },
+      ],
+      // Android 點對話框外面也算取消
+      { cancelable: true, onDismiss: close },
+    );
+  };
   return (
     <Screen>
       <DistrictDoneCard
@@ -132,18 +180,7 @@ function DistrictDoneView({
           notice,
           error: acceptError?.message || null,
           errorAction: acceptError?.signOut ? <ReLoginButton /> : null,
-          onAccept: () => {
-            if (accept.isPending) return;
-            accept.mutate(
-              { venueId: done.venueId, version: done.version },
-              {
-                onSuccess: (r) => {
-                  onAccepted(acceptedDistrictDone(done, r));
-                  setNotice(ACCEPTED_LOCATION_NOTICE);
-                },
-              },
-            );
-          },
+          onAccept,
         }}
         onEditAgain={onEditAgain}
         onBackToVenue={() => router.dismissTo({ pathname: '/manage/[id]', params: { id: done.venueId } })}
@@ -189,7 +226,7 @@ function DistrictEditor({ original, onDone }: { original: VenueDistrictOptions; 
           text: confirm.confirmLabel,
           onPress: () => {
             asking.current = false;
-            update.mutate(request, { onSuccess: (r) => onDone(districtDone(r)) });
+            update.mutate(request, { onSuccess: (r) => onDone(districtDone(r, opened.locationEstimated)) });
           },
         },
       ],

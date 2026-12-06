@@ -64,6 +64,7 @@ import {
   fetchDashboardStats,
   fixVenueTypo,
   getVenueDistrictOptions,
+  getVenueLocationInfo,
   listStaleFacts,
   listVenues,
   publishVenues,
@@ -120,6 +121,10 @@ export function adminVenueQueryKey(id: string) {
 
 export function venueDistrictQueryKey(id: string) {
   return [...ADMIN_QUERY_KEY, 'venue-district', id] as const;
+}
+
+export function venueLocationInfoQueryKey(id: string, version: number | null) {
+  return [...ADMIN_QUERY_KEY, 'venue-location-info', id, version] as const;
 }
 
 /** 新增成功後：管理模式的資料全部重讀，公開資料（非 staff）標成過期 */
@@ -449,6 +454,19 @@ export function useAcceptVenueLocation() {
     mutationFn: (req: AcceptVenueLocationRequest) => acceptVenueLocation(req),
     retry: false,
     onSettled: () => invalidateAfterWrite(queryClient),
+  });
+}
+
+/**
+ * 場地的定位方式與誤差（是不是估計的位置）：只有「位置要確認」的場地才讀（其他場地用不到，不多一個請求）。
+ * 版本號放在 key 裡：改位置、「位置沒錯」、改行政區之後場地重讀、版本號變了，就讀新的。
+ */
+export function useVenueLocationInfo(id: string | undefined, version: number | null, enabled: boolean) {
+  return useQuery({
+    queryKey: venueLocationInfoQueryKey(id ?? '', version),
+    queryFn: ({ signal }) => getVenueLocationInfo(id ?? '', signal),
+    enabled: enabled && Boolean(id) && isSupabaseConfigured,
+    staleTime: 30_000,
   });
 }
 

@@ -10,6 +10,7 @@
  * 刪除建錯的場地（admin_delete_venue）、刪除建錯的營業時段／攤位費方案／招商（admin_delete_fact）、
  * 休市（新增 admin_add_closure、取消 admin_delete_closure）、改位置（admin_update_venue_location；「位置沒錯」admin_accept_venue_location）、
  * 改行政區（讀 admin_venue_district_options、寫 admin_set_venue_district）、
+ * 場地的定位方式與誤差（直接讀 venues 的兩欄：是不是估計的位置）、
  * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
  * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）、
  * CSV 匯出（admin_export_venues／admin_export_sessions／admin_export_fee_plans，一次讀一頁）。
@@ -107,10 +108,12 @@ import {
 } from '@/lib/adminVenueEdit';
 import {
   parseAcceptedLocation,
+  parseVenueLocationInfo,
   parseVenueLocationResult,
   type AcceptVenueLocationRequest,
   type AcceptedLocation,
   type UpdateVenueLocationRequest,
+  type VenueLocationInfo,
   type VenueLocationResult,
 } from '@/lib/adminVenueLocation';
 import {
@@ -596,6 +599,20 @@ export async function getVenueDistrictOptions(venueId: string, signal?: AbortSig
     return unwrapRpc('讀取行政區', res, s);
   }, signal);
   return parseVenueDistrictOptions(data);
+}
+
+/**
+ * 場地的定位方式與誤差（是不是估計的位置，ADR-0014 補充二十四）：場地詳細資料的視圖（v_venue_cards）沒有這兩欄，
+ * 直接讀 venues 的這一筆（兩欄都開放讀取；草稿只有管理員讀得到，由 RLS 把關）。只讀明列的欄位。
+ */
+export async function getVenueLocationInfo(venueId: string, signal?: AbortSignal): Promise<VenueLocationInfo | null> {
+  const c = client();
+  const data = await requestQueue.run(async (s) => {
+    const base = c.from('venues').select('location_method, location_accuracy_m').eq('id', venueId);
+    const res = (await (s ? base.abortSignal(s) : base).maybeSingle()) as RpcResponse;
+    return unwrapRpc('讀取場地的位置', res, s);
+  }, signal);
+  return parseVenueLocationInfo(data);
 }
 
 /**

@@ -31,6 +31,7 @@ import { recruitmentGateHint } from '@/lib/adminRecruitments';
 import { contactPhoneManageLine } from '@/lib/contactPhoneAdmin';
 import type { DeletableFactType } from '@/lib/adminDeleteFact';
 import type { SetVenueStatusRequest } from '@/lib/adminVenueEdit';
+import { isEstimatedLocation, type VenueLocationInfo } from '@/lib/adminVenueLocation';
 import { taipeiToday } from '@/lib/datetime';
 import type { VenueDetail } from '@/types/domain';
 
@@ -62,8 +63,10 @@ interface Props {
   onEditLocation: () => void;
   /** 「改行政區」畫面（人工指定，或改回依位置自動判定） */
   onEditDistrict: () => void;
-  /** 「位置沒錯」（位置在區界外時）的狀態與動作，由畫面管理 */
+  /** 「位置沒錯」（位置要確認時）的狀態與動作，由畫面管理（估計的位置先跳確認對話框） */
   location: LocationAcceptControl;
+  /** 定位方式與誤差（只有位置要確認的場地才讀；還沒讀到、讀不到是 undefined 或 null） */
+  locationInfo: VenueLocationInfo | null | undefined;
   onAddSession: () => void;
   /** 「修改／結束這個時段」（從某天起改、更正或結束營業） */
   onEditSession: (sessionId: string) => void;
@@ -94,6 +97,7 @@ export function VenueManageView({
   onEditLocation,
   onEditDistrict,
   location,
+  locationInfo,
   onAddSession,
   onEditSession,
   onAddClosure,
@@ -185,7 +189,13 @@ export function VenueManageView({
         </View>
       </Card>
 
-      <VenueLocationCard venue={venue} accept={location} onEditLocation={onEditLocation} onEditDistrict={onEditDistrict} />
+      <VenueLocationCard
+        venue={venue}
+        info={locationInfo}
+        accept={location}
+        onEditLocation={onEditLocation}
+        onEditDistrict={onEditDistrict}
+      />
 
       <Card>
         <View style={styles.box}>
@@ -268,6 +278,7 @@ export function VenueManageView({
 
       <VenueStatusCard
         venue={venue}
+        locationEstimated={isEstimatedLocation(venue.needsReview, locationInfo?.method)}
         busy={status.busy}
         notice={status.notice}
         error={status.error}

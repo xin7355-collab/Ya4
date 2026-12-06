@@ -3,6 +3,7 @@
  *
  * - 清單：場地清單的草稿篩選（admin_list_venues，一次 50 個）。合法性沒查證的不能勾：伺服器一定會擋
  *   （與「發佈這個場地」同一條規則，canPublish），先在清單上寫原因，讓人打開場地修改。
+ *   位置是估計的、還沒確認的也不能勾（伺服器同樣會擋，migration 20261206000001）。
  * - 勾選：一次最多 50 個（伺服器一次的上限）。預設一個都不勾：發佈＝對外公開，要自己看過、自己勾。
  * - 送出：[{id, version}]，版本號是清單上讀到的；列出之後被改過的那一個，伺服器擋下（PT409），其他照常發佈。
  * - 結果：每個場地各自成功或失敗，失敗的原因是伺服器寫的中文（原樣顯示）。
@@ -19,6 +20,8 @@ export const BULK_PUBLISH_MAX = 50;
 export const BULK_PUBLISH_PAGE_SIZE = 50;
 
 export const BULK_PUBLISH_BLOCKED_LEGAL = '合法性還沒查證，不能發佈：按「打開」，在「修改基本資料」選合法性依據。';
+export const BULK_PUBLISH_BLOCKED_ESTIMATED =
+  '位置是估計的，還沒確認，不能發佈：按「打開」，在「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」。';
 
 export interface PublishCandidate {
   item: AdminVenueListItem;
@@ -37,6 +40,7 @@ function blockedReasonOf(item: AdminVenueListItem): string | null {
     return `這個場地目前是「${VENUE_STATUS_LABELS[item.status]}」，不是草稿；下拉重新整理清單。`;
   }
   if (!canPublish(item.legalBasis)) return BULK_PUBLISH_BLOCKED_LEGAL;
+  if (item.locationEstimated) return BULK_PUBLISH_BLOCKED_ESTIMATED;
   return null;
 }
 

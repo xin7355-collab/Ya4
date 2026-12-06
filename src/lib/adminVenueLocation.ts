@@ -17,13 +17,17 @@
  *   （成功畫面與場地管理頁有「位置沒錯」可以清掉）；人工指定行政區的場地不會跟著改。
  *   位置沒錯、區不對時用「改行政區」（src/lib/adminVenueDistrict.ts）。
  * - 稽核紀錄對位置只存 md5，記不到原本的座標：成功畫面寫出原本的座標（可以選取複製），改錯了照著貼回去。
+ * - 估計的位置（CSV 匯入時用門牌估計，migration 20261206000001、ADR-0014 補充二十四）：位置要確認＋定位方式 geocode，
+ *   確認之前不能發佈。「改位置」存成地圖選點或手機定位＝確認了；「位置沒錯」先跳確認對話框（按下去就能發佈，
+ *   攤販會照這個位置導航過去），定位方式不變、只清掉位置要確認。場地詳細資料的視圖沒有定位方式，管理頁另外讀
+ *   （parseVenueLocationInfo），還沒讀到時說明用不分情況的那一句。
  */
 import type { ConfirmMethod, PickedLocationMethod } from '@/lib/adminVenue';
 import { updatedVenueTrustLine } from '@/lib/adminVenueEdit';
 import { formatLatLng, roundVenueCoord, type LngLat } from '@/lib/coordsInput';
-import { haversineMeters, isInTaiwanBounds } from '@/lib/geo';
+import { formatDistance, haversineMeters, isInTaiwanBounds } from '@/lib/geo';
 import { checkConfirmMethod } from '@/lib/sessionInput';
-import type { VerificationLevel } from '@/types/domain';
+import type { LocationMethod, VerificationLevel } from '@/types/domain';
 
 export type LocationEditMode = 'verified' | 'fix';
 
@@ -423,7 +427,124 @@ export function isLocationDoneSuperseded(done: Pick<LocationDone, 'version'>, la
 export const LOCATION_DONE_SUPERSEDED_NOTICE =
   '這個場地在這之後又改過了（例如改了行政區），上面是改位置當時的結果。最新的狀態請按「回到場地」看。';
 
-/** 場地管理頁的「位置」：座標與要不要確認（伺服器的 needs_review） */
-export function venueLocationNote(v: { districtName: string; needsReview: boolean }): LocationNote | null {
-  return v.needsReview ? { text: locationOutsideNote(v.districtName), tone: 'warning' } : null;
+// ---------------------------------------------------------------------------
+// 估計的位置（見檔頭）
+// ---------------------------------------------------------------------------
+
+/** 與伺服器 private.is_estimated_location 相同：位置要確認，而且定位方式是 geocode（匯入時用門牌估計） */
+export function isEstimatedLocation(needsReview: boolean, method: LocationMethod | null | undefined): boolean {
+  return needsReview && method === 'geocode';
+}
+
+/** 場地管理頁另外讀的定位方式與誤差（venues 的 location_method、location_accuracy_m） */
+export interface VenueLocationInfo {
+  method: LocationMethod;
+  /** 位置誤差（公尺）；沒有是 null */
+  accuracyM: number | null;
+}
+
+const LOCATION_METHODS: Readonly<Record<LocationMethod, true>> = {
+  pin: true,
+  import: true,
+  geocode: true,
+  gps: true,
+  district_centroid: true,
+};
+
+/** venues 的一列 → 定位方式與誤差；讀不到（刪除了、合併了）是 null，格式不對丟錯 */
+export function parseVenueLocationInfo(raw: unknown): VenueLocationInfo | null {
+  if (raw === null) return null;
+  if (!raw || typeof raw !== 'object') throw new VenueLocationFormatError();
+  const r = raw as Record<string, unknown>;
+  const acc = r.location_accuracy_m;
+  if (
+    !isKey(LOCATION_METHODS, r.location_method) ||
+    !(acc === null || (typeof acc === 'number' && Number.isInteger(acc) && acc >= 0))
+  ) {
+    throw new VenueLocationFormatError();
+  }
+  return { method: r.location_method, accuracyM: acc };
+}
+
+/** 「（匯入時用附近門牌推算，誤差約 300 公尺）」的括號裡面 */
+function estimateSourceText(accuracyM: number | null): string {
+  return `匯入時用附近門牌推算${accuracyM !== null ? `，誤差約 ${formatDistance(accuracyM)}` : ''}`;
+}
+
+/** 估計的位置還沒確認時的說明（場地管理頁、改行政區的成功畫面共用；說出兩個做法） */
+export function locationEstimatedNote(accuracyM: number | null): string {
+  return `位置是估計的（${estimateSourceText(accuracyM)}），還沒確認，不能發佈。用「改位置」把標記放到正確的地方；看過地圖、位置確實沒錯就按「位置沒錯」。`;
+}
+
+/** 還沒讀到是不是估計的位置（讀取中、讀不到）時的說明：兩種情況都適用的說法 */
+export const LOCATION_REVIEW_NOTE =
+  '位置要確認：位置和區都沒錯就按「位置沒錯」；位置不對就按「改位置」；位置沒錯、區不對就按「改行政區」。';
+
+/**
+ * 場地管理頁的「位置」：要不要確認（伺服器的 needs_review）、是哪一種。
+ * @param info 另外讀到的定位方式（還沒讀到、讀不到＝undefined 或 null）
+ */
+export function venueLocationNote(
+  v: { districtName: string; needsReview: boolean },
+  info: VenueLocationInfo | null | undefined,
+): LocationNote | null {
+  if (!v.needsReview) return null;
+  if (!info) return { text: LOCATION_REVIEW_NOTE, tone: 'warning' };
+  if (isEstimatedLocation(v.needsReview, info.method)) return { text: locationEstimatedNote(info.accuracyM), tone: 'warning' };
+  return { text: locationOutsideNote(v.districtName), tone: 'warning' };
+}
+
+/** 估計的位置按「位置沒錯」之前的確認對話框：按下去就能發佈，要先看過地圖 */
+export function estimatedAcceptConfirmCopy(venueName: string, accuracyM: number | null): LocationConfirmCopy {
+  return {
+    title: '位置真的沒錯？',
+    message: [
+      `「${venueName}」的位置是估計的（${estimateSourceText(accuracyM)}）。`,
+      '請先確認地圖上的標記就在場地上，例如用 Apple 地圖搜尋場地名稱或地址比對。',
+      '按「位置沒錯」之後就可以發佈，攤販會照這個位置找過去；位置不對請按「取消」，改用「改位置」。',
+    ].join('\n'),
+    confirmLabel: '位置沒錯',
+  };
+}
+
+/**
+ * 場地管理頁按「位置沒錯」之前要不要先確認：估計的位置要（按下去就能發佈）；還沒讀到是哪一種（讀取中、讀不到）
+ * 也要，因為可能是估計的；在行政區界外的不用（只清掉提醒，位置與行政區都不動，和原本一樣）。
+ */
+export function acceptLocationConfirmCopy(
+  venueName: string,
+  needsReview: boolean,
+  info: VenueLocationInfo | null | undefined,
+): LocationConfirmCopy | null {
+  if (!needsReview) return null;
+  if (!info) {
+    return {
+      title: '位置真的沒錯？',
+      message: [
+        `「${venueName}」的位置要確認。請先確認地圖上的標記就在場地上、行政區也沒錯。`,
+        '位置是匯入時估計的話，按「位置沒錯」之後就可以發佈，攤販會照這個位置找過去；位置不對請按「取消」，改用「改位置」。',
+      ].join('\n'),
+      confirmLabel: '位置沒錯',
+    };
+  }
+  return isEstimatedLocation(needsReview, info.method) ? estimatedAcceptConfirmCopy(venueName, info.accuracyM) : null;
+}
+
+export const ACCEPTED_ESTIMATED_LOCATION_NOTICE = '已確認位置沒錯：首頁不會再提醒這個場地，也可以發佈了。';
+
+/**
+ * 「改位置」畫面原本的位置的說明：估計的位置改說怎麼找到正確的位置（存好就算確認了）；
+ * 其他和場地管理頁同一句（venueLocationNote）。
+ */
+export function locationEditOriginalNote(
+  v: { districtName: string; needsReview: boolean },
+  info: VenueLocationInfo | null | undefined,
+): LocationNote | null {
+  if (info && isEstimatedLocation(v.needsReview, info.method)) {
+    return {
+      tone: 'warning',
+      text: `原本的位置是估計的（${estimateSourceText(info.accuracyM)}）。在地圖上把標記移到場地真正的位置，可以先用 Apple 地圖搜尋場地名稱或地址比對；存好之後位置就算確認了。`,
+    };
+  }
+  return venueLocationNote(v, info);
 }

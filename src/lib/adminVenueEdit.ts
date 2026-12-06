@@ -589,12 +589,25 @@ export type VenueStatusAction =
   | { kind: 'unpublish'; request: SetVenueStatusRequest }
   | { kind: 'blocked'; reason: string };
 
-export function venueStatusAction(v: Pick<VenueDetail, 'id' | 'version' | 'status' | 'legalBasis'>): VenueStatusAction {
+/** 估計的位置還沒確認時不能發佈（與伺服器 admin_set_venue_status 相同，migration 20261206000001） */
+export const PUBLISH_BLOCKED_ESTIMATED =
+  '位置是估計的，還沒確認，不能發佈：先在上面的「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」。';
+
+/**
+ * 能不能發佈／改回草稿。條件的順序與伺服器相同：合法性先擋，再擋估計的位置。
+ * @param locationEstimated 位置是估計的、還沒確認（isEstimatedLocation；還沒讀到定位方式時傳 false，伺服器仍會擋）
+ */
+export function venueStatusAction(
+  v: Pick<VenueDetail, 'id' | 'version' | 'status' | 'legalBasis'>,
+  locationEstimated: boolean,
+): VenueStatusAction {
   switch (v.status) {
     case 'draft':
-      return canPublish(v.legalBasis)
-        ? { kind: 'publish', request: { venueId: v.id, version: v.version, status: 'published' } }
-        : { kind: 'blocked', reason: '合法性還沒查證，不能發佈：先按上面的「修改基本資料」選合法性依據。' };
+      if (!canPublish(v.legalBasis)) {
+        return { kind: 'blocked', reason: '合法性還沒查證，不能發佈：先按上面的「修改基本資料」選合法性依據。' };
+      }
+      if (locationEstimated) return { kind: 'blocked', reason: PUBLISH_BLOCKED_ESTIMATED };
+      return { kind: 'publish', request: { venueId: v.id, version: v.version, status: 'published' } };
     case 'published':
       return { kind: 'unpublish', request: { venueId: v.id, version: v.version, status: 'draft' } };
     case 'merged':

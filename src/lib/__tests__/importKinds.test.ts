@@ -10,6 +10,7 @@ import {
   prepareImport,
   preparedIssueLines,
   preparedIssues,
+  preparedEstimatedRows,
   preparedNames,
   preparedPreview,
   preparedRowNos,
@@ -59,6 +60,22 @@ describe('三種資料的設定', () => {
       const filled = parseCsv(`${k.templateCsv}x\n`, 10);
       expect(filled.ok ? [filled.header, filled.rows.length] : filled).toEqual([labels, 1]);
       expect(k.about.headerExample).toBe(t === 'venues' ? '名稱,類型,地址,經度,緯度' : templates[t]);
+    }
+  });
+
+  it('範本以外也認得的欄位：只有場地有（估計經緯度），不放進範本與拷貝的標題列', () => {
+    const v = IMPORT_KINDS.venues;
+    expect(v.extraColumns.map((c) => c.label)).toEqual(['估計經度', '估計緯度', '估計誤差（公尺）']);
+    expect(v.extraColumnsNote).toContain('不在範本裡');
+    for (const c of v.extraColumns) {
+      expect(v.headerTsv).not.toContain(c.label);
+      expect(v.templateCsv).not.toContain(c.label);
+    }
+    expect(v.rules.join('')).toContain('「估計經度」「估計緯度」');
+    expect(v.rules.join('')).toContain('確認位置之前不能發佈');
+    for (const t of ['venue_sessions', 'stall_fee_plans'] as const) {
+      expect(IMPORT_KINDS[t].extraColumns).toEqual([]);
+      expect(IMPORT_KINDS[t].extraColumnsNote).toBeNull();
     }
   });
 
@@ -193,6 +210,14 @@ describe('匯入計畫：畫面用的幾個數字', () => {
   it('從「最近的匯入」打開（沒有檔案）：名稱是空的', () => {
     expect(preparedNames(null).size).toBe(0);
     expect(preparedRowNos(null)).toBeUndefined();
+    expect(preparedEstimatedRows(null).size).toBe(0);
+  });
+
+  it('估計位置的列號：只有場地、只算估計經緯度的列', () => {
+    const csv = '名稱,經度,緯度,估計經度,估計緯度\n第二市場,120.6844,24.1477,,\n西屯市集,,,120.6436,24.1782\n';
+    expect([...preparedEstimatedRows(prepared(prepareImport('venues', csv, TODAY)))]).toEqual([3]);
+    expect(preparedEstimatedRows(prepared(prepareImport('venues', VENUE_CSV, TODAY))).size).toBe(0);
+    expect(preparedEstimatedRows(prepared(prepareImport('venue_sessions', SESSION_CSV, TODAY))).size).toBe(0);
   });
 });
 

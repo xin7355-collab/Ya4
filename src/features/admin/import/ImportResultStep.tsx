@@ -13,8 +13,15 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { Spacing } from '@/constants/theme';
 import { AdminErrorCard } from '@/features/admin/AdminErrorCard';
 import { useImportBatchDetail } from '@/features/admin/useAdminImport';
-import { importIssuesCsv, importOutcome, outcomeIssues } from '@/lib/adminImport';
-import { IMPORT_KINDS, preparedIssues, preparedNames, preparedRowNos, type PreparedImport } from '@/lib/importKinds';
+import { estimatedVenueHint, importIssuesCsv, importOutcome, outcomeIssues } from '@/lib/adminImport';
+import {
+  IMPORT_KINDS,
+  preparedEstimatedRows,
+  preparedIssues,
+  preparedNames,
+  preparedRowNos,
+  type PreparedImport,
+} from '@/lib/importKinds';
 import { shareCsv } from '@/services/files/shareCsv';
 
 interface Props {
@@ -63,6 +70,8 @@ export function ImportResultStep({ batchId, prepared, onImportAnother }: Props) 
         }
         onPublishDrafts={() => router.push('/manage/publish')}
         onImportAnother={onImportAnother}
+        estimatedHint={estimatedVenueHint(outcome, preparedEstimatedRows(prepared))}
+        onOpenEstimated={() => router.push({ pathname: '/manage', params: { needs: 'location' } })}
       />
       {shareError ? (
         <AppText variant="body" color="danger" accessibilityRole="alert">

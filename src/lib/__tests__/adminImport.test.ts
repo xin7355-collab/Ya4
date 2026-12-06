@@ -24,6 +24,8 @@ import {
   initialImportSourceForm,
   knownImportSource,
   missingVenueHint,
+  estimatedVenueHint,
+  ESTIMATED_VENUES_LINK_LABEL,
   openDataAttribution,
   importOutcomeSummary,
   importPhase,
@@ -941,6 +943,34 @@ describe('匯入結果', () => {
 // ---------------------------------------------------------------------------
 // 最近的匯入
 // ---------------------------------------------------------------------------
+
+describe('estimatedVenueHint：新增的場地裡有估計的位置 → 說確認之前不能發佈、去哪裡確認', () => {
+  const base = parseImportBatchDetail(detailRaw);
+  // detailRaw：10 列、新增 7 列；第 3、9 列疑似重複，第 4 列有問題
+  const outcome = (patch: Partial<typeof base> = {}) => importOutcome({ ...base, ...patch }, new Map(), []);
+  const TAIL =
+    '標了「位置要確認」，確認之前不能發佈：按「看位置要確認的場地」一個一個打開，在「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」。';
+
+  it('數字扣掉伺服器記下錯誤的列（疑似重複、有問題）', () => {
+    expect(estimatedVenueHint(outcome(), new Set([2, 3, 4, 5]))).toBe(`新增的場地裡有 2 個位置是估計的，${TAIL}`);
+    expect(TAIL).toContain(`「${ESTIMATED_VENUES_LINK_LABEL}」`);
+  });
+
+  it('還沒處理完、按了停止、錯誤沒有全部列出：算不準，不寫數字', () => {
+    expect(estimatedVenueHint(outcome({ pendingRows: 2, appliedRows: 5 }), new Set([2]))).toBe(
+      `新增的場地裡有些位置是估計的，${TAIL}`,
+    );
+    expect(estimatedVenueHint(outcome({ appliedRows: 6 }), new Set([2]))).toMatch(/^新增的場地裡有些位置是估計的/);
+    expect(estimatedVenueHint(outcome({ errorRows: 4 }), new Set([2]))).toMatch(/^新增的場地裡有些位置是估計的/);
+  });
+
+  it('不顯示：估計的列全部沒新增、沒有估計的列、一個都沒新增、不是場地、從「最近的匯入」打開（沒有檔案）', () => {
+    expect(estimatedVenueHint(outcome(), new Set([3, 4, 9]))).toBeNull();
+    expect(estimatedVenueHint(outcome(), new Set())).toBeNull();
+    expect(estimatedVenueHint(outcome({ appliedRows: 0, totalRows: 3 }), new Set([2]))).toBeNull();
+    expect(estimatedVenueHint(outcome({ entityType: 'venue_sessions' }), new Set([2]))).toBeNull();
+  });
+});
 
 describe('missingVenueHint：營業時段、攤位費找不到場地 → 說場地要先建立', () => {
   const notFound = (name: string) =>

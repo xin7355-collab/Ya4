@@ -193,6 +193,7 @@ const C20_AUTO: VenueDistrictOptions = {
   countyName: '臺中市',
   districtSource: 'auto',
   needsReview: false,
+  locationEstimated: false,
   radiusM: 2000,
   candidates: [
     c20Candidate('66000020', '東區', 0),
@@ -365,11 +366,11 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   // 中區可以選（不能選的那幾個 blocked 有原因）
   '臺中市中區': { fn: () => c20Rows(C20_AUTO).flatMap((r) => (r.blocked ? [] : [r.title])) },
   '離區界約 270 公尺': { fn: () => c20Rows(C20_AUTO).flatMap((r) => (r.title === '臺中市中區' ? [r.detail] : [])) },
-  '行政區：臺中市東區 → 臺中市中區（人工指定）': { fn: () => districtDone(C20_SET_MANUAL).changeLine },
+  '行政區：臺中市東區 → 臺中市中區（人工指定）': { fn: () => districtDone(C20_SET_MANUAL, false).changeLine },
   '會變成「臺中市東區」（位置在這一區裡）': {
     fn: () => districtChoices(C20_MANUAL, TAICHUNG_COUNTY_CODE).auto?.detail ?? '',
   },
-  '行政區：臺中市中區 → 臺中市東區（依位置自動判定）': { fn: () => districtDone(C20_BACK_TO_AUTO).changeLine },
+  '行政區：臺中市中區 → 臺中市東區（依位置自動判定）': { fn: () => districtDone(C20_BACK_TO_AUTO, false).changeLine },
   // C21：一次發佈草稿（管理首頁提醒的按鈕、底部的發佈按鈕、確認視窗、結果）
   '一次發佈草稿（N 個）': { template: '一次發佈草稿（{} 個）', value: '3' },
   '發佈 1 個場地': { template: '發佈 {} 個場地', value: '1' },

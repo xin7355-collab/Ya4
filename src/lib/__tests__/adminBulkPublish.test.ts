@@ -5,6 +5,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  BULK_PUBLISH_BLOCKED_ESTIMATED,
   BULK_PUBLISH_BLOCKED_LEGAL,
   BULK_PUBLISH_MAX,
   BULK_PUBLISH_PAGE_SIZE,
@@ -39,6 +40,7 @@ function item(n: number, patch: Partial<AdminVenueListItem> = {}): AdminVenueLis
     districtName: '東區',
     legalBasis: 'public_market',
     needsReview: false,
+    locationEstimated: false,
     updatedAt: '2026-12-05T02:00:00+00:00',
     version: n + 1,
     session: 'ok',
@@ -64,6 +66,24 @@ describe('publishCandidates', () => {
     expect(published?.blockedReason).toContain('重新整理');
     // 不是草稿優先說：合法性的原因要等狀態對了才有意義
     expect(closed?.blockedReason).toContain('「暫停營業」');
+  });
+
+  it('位置是估計的、還沒確認：不能勾，說在哪裡確認（伺服器 admin_publish_venues 同樣會擋）', () => {
+    const [estimated, both, outside] = publishCandidates([
+      item(1, { needsReview: true, locationEstimated: true }),
+      item(2, { needsReview: true, locationEstimated: true, legalBasis: 'unknown' }),
+      item(3, { needsReview: true }),
+    ]);
+    expect(estimated?.blockedReason).toBe(BULK_PUBLISH_BLOCKED_ESTIMATED);
+    expect(BULK_PUBLISH_BLOCKED_ESTIMATED).toContain('「打開」');
+    expect(BULK_PUBLISH_BLOCKED_ESTIMATED).toContain('「改位置」');
+    expect(BULK_PUBLISH_BLOCKED_ESTIMATED).toContain('「位置沒錯」');
+    // 合法性先說（伺服器也是先檢查合法性）
+    expect(both?.blockedReason).toBe(BULK_PUBLISH_BLOCKED_LEGAL);
+    // 只在區界外（不是估計的）：照樣可以勾
+    expect(outside?.blockedReason).toBeNull();
+    // 「全選」不會選到不能勾的
+    expect(selectAllPublishable(publishCandidates([item(1, { locationEstimated: true }), item(2)]), [])).toEqual([uuid(2)]);
   });
 
   it('上限與一頁的數量都和伺服器一樣（admin_publish_venues 50 個、admin_list_venues 一頁 50 個）', () => {

@@ -14,6 +14,9 @@
  * - 從改行政區滑回這一頁時，場地已經又改過了（superseded：重新讀到的版本號比 done.version 新）：成功畫面寫的是
  *   改位置當時的結果，改成說明「之後又改過了」並收起「位置沒錯」（用舊的版本號送一定被擋下）。
  * - 送出不自動重試（retry: false）；網路斷在半路時的錯誤訊息會說明「可能已經改好了」。
+ * - 原本的位置是匯入時估計的（位置要確認＋定位方式 geocode）：說明改成怎麼找到正確的位置（locationEditOriginalNote）；
+ *   定位方式另外讀（useVenueLocationInfo），還沒讀到時用場地管理頁同一句。存好之後定位方式換成地圖選點或手機定位，
+ *   就不是估計的了，成功畫面的「位置沒錯」只會是區界外那一種（不用另外確認）。
  */
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
@@ -28,7 +31,12 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
-import { useAcceptVenueLocation, useAdminVenue, useUpdateVenueLocation } from '@/features/admin/useAdmin';
+import {
+  useAcceptVenueLocation,
+  useAdminVenue,
+  useUpdateVenueLocation,
+  useVenueLocationInfo,
+} from '@/features/admin/useAdmin';
 import { adminErrorInfo } from '@/lib/adminError';
 import {
   ACCEPTED_LOCATION_NOTICE,
@@ -37,11 +45,12 @@ import {
   isLocationDoneSuperseded,
   locationConfirmCopy,
   locationDone,
+  locationEditOriginalNote,
   validateLocationEdit,
-  venueLocationNote,
   type LocationDone,
   type LocationErrors,
   type LocationForm,
+  type VenueLocationInfo,
 } from '@/lib/adminVenueLocation';
 import type { VenueDetail } from '@/types/domain';
 
@@ -58,6 +67,8 @@ export default function LocationScreen() {
 function LocationContent() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const venue = useAdminVenue(id, true);
+  // 原本的位置是不是估計的（說明用）：只有位置要確認的場地才讀
+  const info = useVenueLocationInfo(venue.data?.id, venue.data?.version ?? null, venue.data?.needsReview === true);
   const [done, setDone] = useState<LocationDone | null>(null);
 
   if (done) {
@@ -91,7 +102,7 @@ function LocationContent() {
     );
   }
   // key：換一個場地才重新開始；同一個場地背景重新整理（版本號變了）不洗掉已經選的位置
-  return <LocationEditor key={venue.data.id} original={venue.data} onDone={setDone} />;
+  return <LocationEditor key={venue.data.id} original={venue.data} originalInfo={info.data} onDone={setDone} />;
 }
 
 /** 成功畫面＋「位置沒錯」（存好之後還在區界外時） */
@@ -138,7 +149,16 @@ function LocationDoneView({
   );
 }
 
-function LocationEditor({ original, onDone }: { original: VenueDetail; onDone: (done: LocationDone) => void }) {
+function LocationEditor({
+  original,
+  originalInfo,
+  onDone,
+}: {
+  original: VenueDetail;
+  /** 定位方式與誤差（還沒讀到、讀不到是 undefined 或 null） */
+  originalInfo: VenueLocationInfo | null | undefined;
+  onDone: (done: LocationDone) => void;
+}) {
   const update = useUpdateVenueLocation();
   // 打開畫面那一刻的場地：原本的位置、送出的版本號都跟它（見檔頭）
   const [opened] = useState(original);
@@ -196,7 +216,7 @@ function LocationEditor({ original, onDone }: { original: VenueDetail; onDone: (
         venueName={opened.name}
         original={{ lng: opened.lng, lat: opened.lat }}
         districtName={opened.districtName}
-        originalNote={venueLocationNote(opened)}
+        originalNote={locationEditOriginalNote(opened, originalInfo)}
         form={form}
         onChange={change}
         errors={errors}

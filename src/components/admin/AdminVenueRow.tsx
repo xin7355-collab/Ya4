@@ -1,5 +1,5 @@
 /**
- * 場地清單的一列：名稱、行政區、狀態、代碼、三項狀態徽章；位置要確認、合法性未查證另外標出。
+ * 場地清單的一列：名稱、行政區、狀態、代碼、三項狀態徽章；位置要確認（估計的位置另外說不能發佈）、合法性未查證另外標出。
  * 整列可點（進場地管理頁），觸控高度 ≥ 44pt；讀螢幕一次唸完整列（名稱、狀態、三項）。
  */
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -20,7 +20,8 @@ interface Props {
 
 export function adminVenueRowNotes(item: AdminVenueListItem): string[] {
   const notes: string[] = [];
-  if (item.needsReview) notes.push('位置要確認');
+  if (item.locationEstimated) notes.push('位置是估計的（確認後才能發佈）');
+  else if (item.needsReview) notes.push('位置要確認');
   if (item.legalBasis === 'unknown') notes.push('合法性未查證');
   return notes;
 }

@@ -17,11 +17,15 @@
  * - 不建來源、不改確認時間與可信度，位置與狀態都不動（確認的是場地歸哪一區，不是場地資料）。
  * - 打開畫面（或在成功畫面再按「改行政區」）一定重新讀選項，只用這一輪讀到的（districtLoadView）：
  *   快取裡的是上次打開時的，版本號與附近的區可能已經過時。
+ * - 位置是匯入時估計的、還沒確認（location_estimated，migration 20261206000001）：改行政區不清掉「位置要確認」
+ *   （改區不代表位置對了，確認位置之前還是不能發佈），確認對話框與成功畫面照實說；區是照估計的位置判定的，
+ *   通常該先改位置。成功畫面的「位置沒錯」由畫面先跳確認對話框（estimatedAcceptConfirmCopy）。
  */
 import { AdminApiError } from '@/lib/adminError';
 import {
   formatMoveDistance,
   locationDistrictNote,
+  locationEstimatedNote,
   locationOutsideNote,
   venueLineText,
   type AcceptedLocation,
@@ -71,6 +75,8 @@ export interface VenueDistrictOptions {
   countyName: string;
   districtSource: DistrictSource;
   needsReview: boolean;
+  /** 位置是匯入時估計的、還沒確認（舊版伺服器沒有這一欄＝false） */
+  locationEstimated: boolean;
   /** 可以指定的範圍（公尺） */
   radiusM: number;
   /** 依伺服器的順序：位置在區裡的 → 離得近的 → 代碼小的 */
@@ -182,6 +188,7 @@ export function parseVenueDistrictOptions(raw: unknown): VenueDistrictOptions {
     !isText(r.county_name) ||
     !isKey(SOURCES, r.district_source) ||
     typeof r.needs_review !== 'boolean' ||
+    !(r.location_estimated === undefined || typeof r.location_estimated === 'boolean') ||
     !isMeters(r.radius_m) ||
     r.radius_m === 0 ||
     !candidates ||
@@ -202,6 +209,7 @@ export function parseVenueDistrictOptions(raw: unknown): VenueDistrictOptions {
     countyName: r.county_name,
     districtSource: r.district_source,
     needsReview: r.needs_review,
+    locationEstimated: r.location_estimated === true,
     radiusM: r.radius_m,
     candidates: candidates as DistrictCandidate[],
     auto,
@@ -267,7 +275,13 @@ export const DISTRICT_MESSAGES = {
   autoBlocked: '請先回場地管理頁按「改位置」，位置改對了才能改回自動判定。',
   /** 每一區都不能選（目前的區、別的縣市）：不放送出按鈕，原因寫在每一區下面 */
   none: '沒有可以改成的區（原因寫在每一區下面）。',
+  /** 位置是估計的、還沒確認，行政區不是人工指定的 */
+  estimated:
+    '位置是匯入時估計的、還沒確認，行政區是照估計的位置判定的。位置不對的話，請先回場地管理頁按「改位置」：位置改對了，行政區會自動跟著換。',
 } as const;
+
+/** 確認對話框：估計的位置改行政區之後還是要確認位置 */
+const ESTIMATED_KEEPS_REVIEW_LINE = '位置是估計的：改行政區不會清掉「位置要確認」，確認位置之前還是不能發佈。';
 
 function currentLineOf(o: Pick<VenueDistrictOptions, 'countyName' | 'districtName' | 'districtSource' | 'needsReview'>) {
   const full = `${o.countyName}${o.districtName}`;
@@ -354,12 +368,15 @@ export function districtChoices(o: VenueDistrictOptions, listCountyCode: string)
   }
 
   const inRange = o.candidates.some((c) => c.code === o.districtCode);
+  let currentNote: string | null = null;
+  if (o.districtSource === 'manual' && !inRange) {
+    currentNote = `人工指定的「${o.countyName}${o.districtName}」離場地的位置超過 ${km(o.radiusM)} 公里，不在下面的清單裡。位置不對的話，請先回場地管理頁按「改位置」。`;
+  } else if (o.locationEstimated && o.districtSource !== 'manual') {
+    currentNote = DISTRICT_MESSAGES.estimated;
+  }
   return {
     currentLine: currentLineOf(o),
-    currentNote:
-      o.districtSource === 'manual' && !inRange
-        ? `人工指定的「${o.countyName}${o.districtName}」離場地的位置超過 ${km(o.radiusM)} 公里，不在下面的清單裡。位置不對的話，請先回場地管理頁按「改位置」。`
-        : null,
+    currentNote,
     auto,
     rows,
     rangeNote: `只列出場地位置 ${km(o.radiusM)} 公里內的行政區。要選的區不在這裡，表示場地的位置不對：請先回場地管理頁按「改位置」。`,
@@ -400,7 +417,11 @@ export function districtSubmit(o: VenueDistrictOptions, pick: DistrictPick | nul
       o.auto.code === o.districtCode
         ? `「${o.name}」的行政區還是「${autoFull}」，只是改成依位置自動判定。`
         : `「${o.name}」的行政區會從「${currentFull}」改成依位置判定的「${autoFull}」。`,
-      o.auto.kind === 'nearest' ? '位置在行政區界外，系統會歸到最近的區，首頁會再提醒「位置要確認」。' : null,
+      o.locationEstimated
+        ? ESTIMATED_KEEPS_REVIEW_LINE
+        : o.auto.kind === 'nearest'
+          ? '位置在行政區界外，系統會歸到最近的區，首頁會再提醒「位置要確認」。'
+          : null,
       '之後改位置，行政區會自動跟著換。',
       UNCHANGED_LINE,
     ];
@@ -421,7 +442,7 @@ export function districtSubmit(o: VenueDistrictOptions, pick: DistrictPick | nul
   const lines = [
     `「${o.name}」的行政區會從「${currentFull}」改成「${row.title}」（人工指定）。`,
     `攤販要在「${row.title}」才找得到它，「${currentFull}」的清單不會再列出。`,
-    o.needsReview ? '「位置要確認」的提醒會一起清掉。' : null,
+    o.locationEstimated ? ESTIMATED_KEEPS_REVIEW_LINE : o.needsReview ? '「位置要確認」的提醒會一起清掉。' : null,
     '之後改位置，行政區不會跟著改。',
     UNCHANGED_LINE,
   ];
@@ -438,6 +459,7 @@ export function districtSubmit(o: VenueDistrictOptions, pick: DistrictPick | nul
 
 export interface DistrictDone {
   venueId: string;
+  venueName: string;
   /** 「位置沒錯」要送的版本號（改好之後的） */
   version: number;
   venueLine: string;
@@ -446,42 +468,59 @@ export interface DistrictDone {
   note: LocationNote;
   trustLine: string;
   needsReview: boolean;
+  /** 位置是估計的、還沒確認：「位置沒錯」要先跳確認對話框（按下去就能發佈） */
+  locationEstimated: boolean;
 }
 
 export const DISTRICT_TRUST_LINE = '位置、來源、可信度與確認時間都沒有變。';
 
-/** 成功畫面的內容（伺服器實際存下來的，不是畫面上選的） */
-export function districtDone(r: VenueDistrictResult): DistrictDone {
+/**
+ * 成功畫面的內容（伺服器實際存下來的，不是畫面上選的）。
+ * @param wasEstimated 打開畫面時位置是估計的、還沒確認（改行政區不會改定位方式，「位置要確認」還在就還是估計的）
+ */
+export function districtDone(r: VenueDistrictResult, wasEstimated: boolean): DistrictDone {
+  const estimated = wasEstimated && r.needsReview;
   const full = `${r.countyName}${r.districtName}`;
   const prevFull = `${r.previousCountyName}${r.previousDistrictName}`;
   let changeLine: string;
   let note: LocationNote;
   if (r.districtSource === 'manual') {
     changeLine = `行政區：${prevFull} → ${full}（人工指定）`;
-    note = { tone: 'info', text: `之後改位置，行政區不會跟著改；要讓系統依位置判定，再按「改行政區」選「${AUTO_DISTRICT_TITLE}」。` };
+    note = estimated
+      ? { tone: 'warning', text: `${locationEstimatedNote(null)}行政區是人工指定的，改位置之後不會跟著改。` }
+      : { tone: 'info', text: `之後改位置，行政區不會跟著改；要讓系統依位置判定，再按「改行政區」選「${AUTO_DISTRICT_TITLE}」。` };
   } else {
     changeLine =
       r.previousDistrictCode === r.districtCode
         ? `行政區：${full}（改成依位置自動判定，區沒有變）`
         : `行政區：${prevFull} → ${full}（依位置自動判定）`;
-    note = r.needsReview
-      ? { tone: 'warning', text: locationOutsideNote(r.districtName) }
-      : { tone: 'info', text: '之後改位置，行政區會自動跟著換。' };
+    if (estimated) note = { tone: 'warning', text: locationEstimatedNote(null) };
+    else if (r.needsReview) note = { tone: 'warning', text: locationOutsideNote(r.districtName) };
+    else note = { tone: 'info', text: '之後改位置，行政區會自動跟著換。' };
   }
   return {
     venueId: r.id,
+    venueName: r.name,
     version: r.version,
     venueLine: venueLineText(r.name, r.shortId),
     changeLine,
     note,
     trustLine: DISTRICT_TRUST_LINE,
     needsReview: r.needsReview,
+    locationEstimated: estimated,
   };
 }
 
 /** 在成功畫面按了「位置沒錯」：版本號與說明換成伺服器回傳的 */
 export function acceptedDistrictDone(done: DistrictDone, r: AcceptedLocation): DistrictDone {
-  return { ...done, version: r.version, note: locationDistrictNote(r), needsReview: r.needsReview };
+  return {
+    ...done,
+    version: r.version,
+    note: locationDistrictNote(r),
+    needsReview: r.needsReview,
+    // 「位置沒錯」清掉位置要確認＝確認了（定位方式不變，但不再是「還沒確認的估計位置」）
+    locationEstimated: false,
+  };
 }
 
 // ---------------------------------------------------------------------------

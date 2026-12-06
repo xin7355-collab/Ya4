@@ -22,6 +22,11 @@ export interface DashboardStats {
   withSource: number;
   drafts: number;
   needsReview: number;
+  /**
+   * 其中位置是估計的（還沒確認，不能發佈；migration 20261206000001）。
+   * 比這支 App 舊的伺服器沒有這個欄位：當成 0（提醒照舊的說法，發佈仍由伺服器擋）
+   */
+  needsReviewEstimated: number;
   demoVenues: number;
   toUpdate: { venueCore: number; venueSession: number; stallFee: number; recruitment: number; total: number };
   latestImport: {
@@ -69,6 +74,10 @@ export function parseDashboardStats(raw: unknown): DashboardStats {
   if (typeof ratio !== 'number' || !(ratio > 0 && ratio <= 1)) throw new DashboardFormatError('targets.complete_ratio');
   const u = obj(o.to_update, 'to_update');
   const li = o.latest_import == null ? null : obj(o.latest_import, 'latest_import');
+  const needsReview = count(o, 'needs_review');
+  const needsReviewEstimated = o.needs_review_estimated === undefined ? 0 : count(o, 'needs_review_estimated');
+  // 估計的是「位置要確認」的一部分：比總數多就是伺服器算錯了，不顯示說不通的提醒
+  if (needsReviewEstimated > needsReview) throw new DashboardFormatError('needs_review_estimated');
   return {
     countyCode: text(o, 'county_code'),
     asOf: text(o, 'as_of'),
@@ -83,7 +92,8 @@ export function parseDashboardStats(raw: unknown): DashboardStats {
     completeFresh: count(o, 'complete_fresh'),
     withSource: count(o, 'with_source'),
     drafts: count(o, 'drafts'),
-    needsReview: count(o, 'needs_review'),
+    needsReview,
+    needsReviewEstimated,
     demoVenues: count(o, 'demo_venues'),
     toUpdate: {
       venueCore: count(u, 'venue_core', 'to_update.venue_core'),
@@ -104,6 +114,25 @@ export function parseDashboardStats(raw: unknown): DashboardStats {
         }
       : null,
   };
+}
+
+/**
+ * 「位置要確認」的提醒：在行政區界外（系統先歸到最近的區）與位置是估計的（匯入時用門牌推算、確認前不能發佈）
+ * 要做的事不一樣，分開說
+ */
+function needsReviewText(total: number, estimated: number, label: string): string {
+  const outside = total - estimated;
+  if (estimated === 0) {
+    return `${total} 個場地的位置在行政區界外，系統先歸到最近的區：按「${label}」一個一個打開，在「位置」按「位置沒錯」、「改位置」或「改行政區」。`;
+  }
+  const fix = '在「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」';
+  if (outside === 0) {
+    return `${estimated} 個場地的位置是估計的（匯入時用附近門牌推算），還沒確認、不能發佈：按「${label}」一個一個打開，${fix}。`;
+  }
+  return (
+    `${total} 個場地的位置要確認：${estimated} 個是估計的（還沒確認、不能發佈），${outside} 個在行政區界外（系統先歸到最近的區）。` +
+    `按「${label}」一個一個打開，${fix}；區不對的按「改行政區」。`
+  );
 }
 
 /** 0.799 → 79（無條件捨去；加極小值修正 0.29 × 100 = 28.999… 這類浮點誤差） */
@@ -237,7 +266,7 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
       key: 'needs_review',
       tone: 'warning',
       // 清單的「位置要確認」篩選與這個數字是同一群場地（migration 20261204000010），按鈕打開就只剩這些
-      text: `${s.needsReview} 個場地的位置在行政區界外，系統先歸到最近的區：按「${label}」一個一個打開，在「位置」按「位置沒錯」、「改位置」或「改行政區」。`,
+      text: needsReviewText(s.needsReview, s.needsReviewEstimated, label),
       link: { label, to: 'venue_list', filters: { needs: 'location' } },
     });
   }

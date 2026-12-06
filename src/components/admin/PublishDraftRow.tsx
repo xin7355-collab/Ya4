@@ -29,7 +29,8 @@ export function PublishDraftRow({ candidate, checked, disabled, onToggle, onOpen
   const { colors } = useAppTheme();
   const { item, blockedReason } = candidate;
   const meta = `${item.districtName ?? '未判定行政區'}・代碼 ${item.shortId}`;
-  const note = item.needsReview ? '位置要確認（在行政區界外）' : null;
+  // 估計的位置不能勾，原因寫在 blockedReason：不再重複一句
+  const note = item.needsReview && !item.locationEstimated ? '位置要確認（在行政區界外）' : null;
   const badgesA11y = factBadges({ session: item.session, fee: item.fee, recruitment: item.recruitment }).map((b) => b.a11y);
   const a11y = [item.name, meta, note, blockedReason, ...badgesA11y].filter(Boolean).join('，');
 

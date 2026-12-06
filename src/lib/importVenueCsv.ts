@@ -16,13 +16,18 @@
  * - 電話：管理或主辦單位的一支電話，規則與「新增場地」相同（src/lib/contactPhone.ts；伺服器
  *   private.import_clean_venue 用同一套 private.parse_contact_phone，migration 20261204000003），送統一寫法。
  *   2026-12-04 加的欄位；欄位用名稱對應，之前做的檔案沒有這一欄照樣可以匯入。
+ * - 估計的位置（2026-12-06，migration 20261206000001、ADR-0014 補充二十四）：地址對不到門牌、只能用附近門牌
+ *   推算位置的場地，座標填在「估計經度」「估計緯度」（可加「估計誤差（公尺）」），不填經度、緯度。
+ *   送 location_estimated: true；伺服器存成 geocode＋「位置要確認」，確認位置（改位置或「位置沒錯」）之前不能發佈，
+ *   疑似重複的範圍放寬到 3 公里。一列只能填一組座標（兩組都填看不出要用哪一個，不猜）。
+ *   這三欄不在範本裡（VENUE_ESTIMATE_COLUMNS）：一般場地用不到，轉檔程式產生的檔案才有；欄位說明裡列出來。
  */
 import { LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
 import { NEW_VENUE_LIMITS, charCount, isSafeHttpsUrl } from '@/lib/adminVenue';
 import { roundVenueCoord, type LngLat } from '@/lib/coordsInput';
 import { csvParseProblemMessage, parseCsv, toCsvText, type CsvRecord } from '@/lib/csvParse';
 import { parseContactPhone } from '@/lib/contactPhone';
-import { isInTaiwanBounds } from '@/lib/geo';
+import { formatDistance, isInTaiwanBounds } from '@/lib/geo';
 import { toHalfWidth } from '@/lib/halfWidth';
 import {
   EXTRA_CELLS_MESSAGE,
@@ -61,7 +66,10 @@ export type VenueImportField =
   | 'lat'
   | 'aliases'
   | 'websiteUrl'
-  | 'socialUrl';
+  | 'socialUrl'
+  | 'estLng'
+  | 'estLat'
+  | 'estError';
 
 export type VenueImportColumn = ImportColumn<VenueImportField>;
 
@@ -132,6 +140,34 @@ export const VENUE_IMPORT_COLUMNS: readonly VenueImportColumn[] = [
   },
 ];
 
+/**
+ * 估計的位置（見檔頭）：不在範本裡，欄位說明另外列。和經度、緯度一樣可以填 TWD97 二度分帶的 X、Y。
+ * 不設 x、y 之類的簡寫：會和「經度」「緯度」的寫法搶同一個欄名。
+ */
+export const VENUE_ESTIMATE_COLUMNS: readonly VenueImportColumn[] = [
+  {
+    field: 'estLng',
+    label: '估計經度',
+    required: false,
+    aliases: ['estimated_lng', 'estimated_longitude'],
+    hint: '只知道大概位置時填這兩欄、經度緯度留空：匯入後標「位置要確認」，確認位置之前不能發佈',
+  },
+  {
+    field: 'estLat',
+    label: '估計緯度',
+    required: false,
+    aliases: ['estimated_lat', 'estimated_latitude'],
+    hint: '和估計經度一起填；TWD97 二度分帶的 Y（公尺）也可以',
+  },
+  {
+    field: 'estError',
+    label: '估計誤差（公尺）',
+    required: false,
+    aliases: ['位置誤差', 'location_accuracy_m'],
+    hint: '選填，0 到 50000 的整數：估計的位置大概差多遠，場地管理頁會寫出來',
+  },
+];
+
 /** 範本的標題列（逗號分開，CSV 的第 1 列） */
 export const VENUE_IMPORT_TEMPLATE_HEADER = VENUE_IMPORT_COLUMNS.map((c) => c.label).join(',');
 /** 「分享範本檔」的內容：只有標題列（不放範例列，免得範例被當成真的場地匯入） */
@@ -145,15 +181,25 @@ export type VenueHeaderResult = { ok: true; map: VenueHeaderMap } | { ok: false;
 
 const TEMPLATE_EXAMPLE = `第 1 列要是欄位名稱，例：${VENUE_IMPORT_TEMPLATE_HEADER}`;
 
+const ALL_VENUE_COLUMNS: readonly VenueImportColumn[] = [...VENUE_IMPORT_COLUMNS, ...VENUE_ESTIMATE_COLUMNS];
+
 export function mapVenueHeader(header: readonly string[]): VenueHeaderResult {
-  const map = mapHeader(header, VENUE_IMPORT_COLUMNS);
+  const map = mapHeader(header, ALL_VENUE_COLUMNS);
   const { index } = map;
   if (index.name === undefined) return { ok: false, message: `找不到「名稱」欄。${TEMPLATE_EXAMPLE}` };
-  if (index.lng === undefined && index.lat === undefined) {
+  const exactCols = index.lng !== undefined || index.lat !== undefined;
+  const estCols = index.estLng !== undefined || index.estLat !== undefined;
+  if (!exactCols && !estCols) {
     return { ok: false, message: `找不到座標欄：要有「經度」「緯度」兩欄（TWD97 座標用「X」「Y」）。${TEMPLATE_EXAMPLE}` };
   }
-  if (index.lng === undefined) return { ok: false, message: '有「緯度」欄但找不到「經度」欄（TWD97 座標用「X」「Y」）。' };
-  if (index.lat === undefined) return { ok: false, message: '有「經度」欄但找不到「緯度」欄（TWD97 座標用「X」「Y」）。' };
+  if (exactCols && index.lng === undefined) {
+    return { ok: false, message: '有「緯度」欄但找不到「經度」欄（TWD97 座標用「X」「Y」）。' };
+  }
+  if (exactCols && index.lat === undefined) {
+    return { ok: false, message: '有「經度」欄但找不到「緯度」欄（TWD97 座標用「X」「Y」）。' };
+  }
+  if (estCols && index.estLng === undefined) return { ok: false, message: '有「估計緯度」欄但找不到「估計經度」欄。' };
+  if (estCols && index.estLat === undefined) return { ok: false, message: '有「估計經度」欄但找不到「估計緯度」欄。' };
   return { ok: true, map };
 }
 
@@ -173,6 +219,10 @@ export interface VenueImportRow {
     social_url?: string;
     lng?: number;
     lat?: number;
+    /** 位置是估計的（只送 true；伺服器存成 geocode＋位置要確認） */
+    location_estimated?: true;
+    /** 估計誤差（公尺，0–50000 的整數） */
+    location_accuracy_m?: number;
   };
   /** TWD97 二度分帶（本島）：伺服器用 raw_x／raw_y 換算 */
   source_crs?: 3826;
@@ -190,8 +240,12 @@ export type VenueRowCheck =
       coordKind: CoordKind;
       /** 經緯度（TWD97 要等伺服器換算，這裡是 null） */
       point: LngLat | null;
-      /** 經緯度小數不到 4 位（誤差可能超過 10 公尺）：可以匯入，提醒之後確認位置 */
+      /** 經緯度小數不到 4 位（誤差可能超過 10 公尺）：可以匯入，提醒之後確認位置（估計的位置不算） */
       coarse: boolean;
+      /** 座標填在估計經度、估計緯度 */
+      estimated: boolean;
+      /** 估計誤差（公尺）；沒填是 null */
+      accuracyM: number | null;
       /** 電話是手機號碼：可以匯入，提醒要是管理或主辦單位公開的電話（同管理表單） */
       mobilePhone: boolean;
       payload: VenueImportRow;
@@ -242,16 +296,19 @@ type CoordResult =
   | { ok: true; kind: 'twd97'; x: number; y: number }
   | { ok: false; error: string };
 
-function checkCoords(lngCell: string, latCell: string): CoordResult {
+/**
+ * 一組座標的檢查。p：欄名前面的字（估計經緯度是「估計」），錯誤訊息照檔案裡的欄名說。
+ * 兩格都空白不在這裡判斷（checkVenueRow 先看這一列填的是哪一組）。
+ */
+function checkCoords(lngCell: string, latCell: string, p: '' | '估計'): CoordResult {
   const lngText = lngCell.trim();
   const latText = latCell.trim();
-  if (!lngText && !latText) return { ok: false, error: '缺少座標（經度、緯度）' };
-  if (!lngText) return { ok: false, error: '缺少經度' };
-  if (!latText) return { ok: false, error: '缺少緯度' };
+  if (!lngText) return { ok: false, error: `缺少${p}經度` };
+  if (!latText) return { ok: false, error: `缺少${p}緯度` };
   const a = parseNumber(lngText);
   const b = parseNumber(latText);
   if (a === null || b === null) {
-    return { ok: false, error: `${a === null ? '經度' : '緯度'}要是數字（例：經度 120.684400、緯度 24.147700）` };
+    return { ok: false, error: `${p}${a === null ? '經度' : '緯度'}要是數字（例：經度 120.684400、緯度 24.147700）` };
   }
   if (isInTaiwanBounds(a, b)) {
     return {
@@ -262,15 +319,41 @@ function checkCoords(lngCell: string, latCell: string): CoordResult {
       coarse: decimalsOf(lngText) < 4 || decimalsOf(latText) < 4,
     };
   }
-  if (isInTaiwanBounds(b, a)) return { ok: false, error: '經度和緯度好像寫反了（臺灣的經度約 120、緯度約 24）' };
+  if (isInTaiwanBounds(b, a)) {
+    return { ok: false, error: `${p}經度和${p}緯度好像寫反了（臺灣的經度約 120、緯度約 24）` };
+  }
   if (looksLikeTwd97(a, b)) return { ok: true, kind: 'twd97', x: a, y: b };
   if (looksLikeTwd97(b, a)) {
-    return { ok: false, error: 'TWD97 座標的 X、Y 好像寫反了（X 約 15–35 萬填在「經度」欄，Y 約 242–280 萬填在「緯度」欄）' };
+    return {
+      ok: false,
+      error: `TWD97 座標的 X、Y 好像寫反了（X 約 15–35 萬填在「${p}經度」欄，Y 約 242–280 萬填在「${p}緯度」欄）`,
+    };
   }
   return {
     ok: false,
-    error: '座標不在臺灣：經度要在 118–122.5、緯度在 21.5–26.5 之間（或填 TWD97 二度分帶的 X、Y 公尺座標）',
+    error: `${p ? '估計的' : ''}座標不在臺灣：經度要在 118–122.5、緯度在 21.5–26.5 之間（或填 TWD97 二度分帶的 X、Y 公尺座標）`,
   };
+}
+
+/** 估計誤差的上限（公尺；與伺服器 admin_apply_import_batch 相同） */
+export const ESTIMATE_ERROR_MAX_M = 50000;
+
+export const VENUE_COORD_MESSAGES = {
+  missing: '缺少座標（經度、緯度）',
+  missingWithEstimate: '缺少座標（經度、緯度；只知道大概位置就填估計經度、估計緯度）',
+  both: '經度、緯度和估計經度、估計緯度只能填一組：知道確切位置就清空估計的兩格，只知道大概位置就清空經度、緯度',
+  errorWithoutEstimate: '估計誤差只配合估計經度、估計緯度：這一列填的是經度、緯度（確切位置），請清空估計誤差',
+  errorRange: `估計誤差要是 0 到 ${ESTIMATE_ERROR_MAX_M} 的整數（公尺）`,
+} as const;
+
+const ACCURACY_RE = /^(?:\d+|\d{1,3}(?:,\d{3})+)$/;
+
+/** 估計誤差：整數公尺（可以有千分位逗號，試算表常自動加上）；不是整數或超出範圍回傳 null */
+function parseAccuracy(cell: string): number | null {
+  const t = toHalfWidth(cell).trim();
+  if (!ACCURACY_RE.test(t)) return null;
+  const v = Number(t.replace(/,/g, ''));
+  return Number.isSafeInteger(v) && v <= ESTIMATE_ERROR_MAX_M ? v : null;
 }
 
 /** 檢查一列，回傳要送出的內容或這一列所有的問題（一次列完，不用改一個錯再跑一次） */
@@ -344,31 +427,54 @@ export function checkVenueRow(record: CsvRecord, map: VenueHeaderMap): VenueRowC
   if (phone.kind === 'ok') raw.contact_phone = phone.phone.text;
   else if (phone.kind === 'invalid') errors.push(phone.message.replace(/。$/, ''));
 
-  const coords = checkCoords(cellOf(record, map, 'lng'), cellOf(record, map, 'lat'));
+  // 座標：經度緯度（確切位置）或估計經度緯度，一列只能填一組（見檔頭）
+  const hasExact = cell('lng') !== '' || cell('lat') !== '';
+  const hasEst = cell('estLng') !== '' || cell('estLat') !== '';
+  const estimated = hasEst && !hasExact;
+  let coords: CoordResult;
+  if (hasExact && hasEst) coords = { ok: false, error: VENUE_COORD_MESSAGES.both };
+  else if (estimated) coords = checkCoords(cell('estLng'), cell('estLat'), '估計');
+  else if (hasExact) coords = checkCoords(cell('lng'), cell('lat'), '');
+  else {
+    const withEstimate = map.index.estLng !== undefined;
+    coords = { ok: false, error: withEstimate ? VENUE_COORD_MESSAGES.missingWithEstimate : VENUE_COORD_MESSAGES.missing };
+  }
   if (!coords.ok) errors.push(coords.error);
+
+  // 估計誤差：只有估計的位置才填（兩組都填、都沒填時座標的訊息已經說了，不再多一條）
+  let accuracyM: number | null = null;
+  const accuracyText = cell('estError');
+  if (accuracyText) {
+    if (estimated) {
+      accuracyM = parseAccuracy(accuracyText);
+      if (accuracyM === null) errors.push(VENUE_COORD_MESSAGES.errorRange);
+    } else if (hasExact && !hasEst) errors.push(VENUE_COORD_MESSAGES.errorWithoutEstimate);
+  }
 
   if (errors.length > 0 || !coords.ok) return { ok: false, rowNo: record.rowNo, name, errors };
 
+  if (estimated) {
+    raw.location_estimated = true;
+    if (accuracyM !== null) raw.location_accuracy_m = accuracyM;
+  }
   const payload: VenueImportRow = { row_no: record.rowNo, raw };
   const mobilePhone = phone.kind === 'ok' && phone.phone.mobile;
+  const common = { ok: true as const, rowNo: record.rowNo, name, estimated, accuracyM, mobilePhone, payload };
   if (coords.kind === 'wgs84') {
     raw.lng = coords.lng;
     raw.lat = coords.lat;
     return {
-      ok: true,
-      rowNo: record.rowNo,
-      name,
+      ...common,
       coordKind: 'wgs84',
       point: { lng: coords.lng, lat: coords.lat },
-      coarse: coords.coarse,
-      mobilePhone,
-      payload,
+      // 估計的位置本來就不準，不再提醒小數位數
+      coarse: coords.coarse && !estimated,
     };
   }
   payload.source_crs = 3826;
   payload.raw_x = coords.x;
   payload.raw_y = coords.y;
-  return { ok: true, rowNo: record.rowNo, name, coordKind: 'twd97', point: null, coarse: false, mobilePhone, payload };
+  return { ...common, coordKind: 'twd97', point: null, coarse: false };
 }
 
 export interface VenuePreviewRow extends ImportPreviewRow {
@@ -387,6 +493,8 @@ export interface VenueImportPlan {
   coarseRows: number;
   /** 電話是手機號碼的列數（會匯入，提醒要是單位公開的電話） */
   mobileRows: number;
+  /** 位置是估計的列數（會匯入成「位置要確認」，確認位置之前不能發佈） */
+  estimatedRows: number;
   wgs84Rows: number;
   twd97Rows: number;
   /** 不會匯入的欄位 */
@@ -395,11 +503,18 @@ export interface VenueImportPlan {
   preview: VenuePreviewRow[];
 }
 
+/** 「誤差約 300 公尺」「誤差約 1.5 公里」 */
+export function estimateErrorText(accuracyM: number): string {
+  return `誤差約 ${formatDistance(accuracyM)}`;
+}
+
 function previewDetail(check: Extract<VenueRowCheck, { ok: true }>): string {
   const kind = check.payload.raw.venue_kind ? VENUE_KINDS[check.payload.raw.venue_kind].label : '其他';
   const p = check.point;
-  if (!p) return `${kind}・TWD97 X ${check.payload.raw_x}、Y ${check.payload.raw_y}`;
-  return `${kind}・${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}${check.coarse ? '（座標不夠精確）' : ''}`;
+  const est = check.estimated ? '估計位置 ' : '';
+  const accuracy = check.accuracyM !== null ? `（${estimateErrorText(check.accuracyM)}）` : '';
+  if (!p) return `${kind}・${est}TWD97 X ${check.payload.raw_x}、Y ${check.payload.raw_y}${accuracy}`;
+  return `${kind}・${est}${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}${check.coarse ? '（座標不夠精確）' : accuracy}`;
 }
 
 export type VenueImportPlanResult = { ok: true; plan: VenueImportPlan } | { ok: false; message: string };
@@ -414,6 +529,7 @@ export function planVenueImport(header: readonly string[], records: readonly Csv
     issues: [],
     coarseRows: 0,
     mobileRows: 0,
+    estimatedRows: 0,
     wgs84Rows: 0,
     twd97Rows: 0,
     ignoredColumns: mapped.map.ignored,
@@ -425,6 +541,7 @@ export function planVenueImport(header: readonly string[], records: readonly Csv
       plan.rows.push(check.payload);
       if (check.coarse) plan.coarseRows += 1;
       if (check.mobilePhone) plan.mobileRows += 1;
+      if (check.estimated) plan.estimatedRows += 1;
       if (check.coordKind === 'wgs84') plan.wgs84Rows += 1;
       else plan.twd97Rows += 1;
     } else {
@@ -460,6 +577,12 @@ export function venuePlanSummary(plan: VenueImportPlan, mapPointCount: number): 
   if (plan.coarseRows > 0) {
     notes.push(`${fmtCount(plan.coarseRows)} 列的座標小數不到 4 位（誤差可能超過 10 公尺），匯入後記得在場地管理頁確認位置。`);
   }
+  if (plan.estimatedRows > 0) {
+    notes.push(
+      `${fmtCount(plan.estimatedRows)} 列的位置是估計的：匯入後標「位置要確認」，` +
+        '要在場地管理頁用「改位置」放到正確的地方（或確認沒錯後按「位置沒錯」）才能發佈。',
+    );
+  }
   if (plan.twd97Rows > 0) {
     notes.push(`${fmtCount(plan.twd97Rows)} 列是 TWD97 座標，匯入時才換算成經緯度，地圖上先畫不出來。`);
   }
@@ -471,6 +594,11 @@ export function venuePlanSummary(plan: VenueImportPlan, mapPointCount: number): 
   if (plan.ignoredColumns.length > 0) notes.push(`這些欄位不會匯入：${plan.ignoredColumns.join('、')}。`);
   if (mapPointCount < plan.wgs84Rows) notes.push(`地圖只畫前 ${fmtCount(mapPointCount)} 個場地。`);
   return { headline, notes, canImport: ok > 0 };
+}
+
+/** 位置是估計的列號（匯入結果的提醒用；從「最近的匯入」打開時沒有檔案，給 null 得到空的集合） */
+export function estimatedImportRowNos(plan: VenueImportPlan | null): ReadonlySet<number> {
+  return new Set((plan?.rows ?? []).filter((r) => r.raw.location_estimated === true).map((r) => r.row_no));
 }
 
 /** 列號 → 名稱（匯入結果用；從「最近的匯入」打開時沒有檔案，給 null 得到空的對照表） */

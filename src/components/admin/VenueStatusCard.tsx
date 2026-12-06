@@ -1,7 +1,7 @@
 /**
  * 場地管理頁的「公開狀態」：現在誰看得到、發佈或改回草稿、看公開的場地頁，以及「下架」畫面的入口。
- * 能不能發佈／改回草稿由 venueStatusAction 決定（與伺服器 admin_set_venue_status 同一套條件）：草稿且合法性已查證才能
- * 發佈。暫停營業、已歇業、恢復營業與刪除建錯的場地在「下架」畫面（/manage/[id]/takedown，入口按鈕在卡片最下面，
+ * 能不能發佈／改回草稿由 venueStatusAction 決定（與伺服器 admin_set_venue_status 同一套條件）：草稿、合法性已查證、
+ * 位置不是還沒確認的估計位置才能發佈。暫停營業、已歇業、恢復營業與刪除建錯的場地在「下架」畫面（/manage/[id]/takedown，入口按鈕在卡片最下面，
  * 文字依狀態換：takedownEntryLabel）。發佈／改回草稿按下去之前由畫面跳確認對話框（這張卡片只負責顯示）。
  * 狀態用圖示＋文字表示（Eye＝所有人都看得到、CirclePause＝暫停營業、DoorClosed＝已歇業、EyeOff＝只有管理員看得到），
  * 不只靠顏色。
@@ -48,6 +48,8 @@ const ENTRY_ICON: Partial<Record<VenueStatus, LucideIcon>> = {
 
 interface Props {
   venue: Pick<VenueDetail, 'id' | 'version' | 'status' | 'legalBasis'>;
+  /** 位置是估計的、還沒確認（不能發佈） */
+  locationEstimated: boolean;
   busy: boolean;
   /** 剛改好的那一句（「已發佈…」「已改回草稿…」） */
   notice: string | null;
@@ -60,9 +62,19 @@ interface Props {
   onTakedown: () => void;
 }
 
-export function VenueStatusCard({ venue, busy, notice, error, errorAction, onChangeStatus, onOpenPublic, onTakedown }: Props) {
+export function VenueStatusCard({
+  venue,
+  locationEstimated,
+  busy,
+  notice,
+  error,
+  errorAction,
+  onChangeStatus,
+  onOpenPublic,
+  onTakedown,
+}: Props) {
   const { colors } = useAppTheme();
-  const action = venueStatusAction(venue);
+  const action = venueStatusAction(venue, locationEstimated);
   const isPublic = venue.status !== 'draft' && venue.status !== 'merged';
   const visibility = venueVisibility(venue.status);
   const VisibilityIcon = VISIBILITY_ICON[visibility.kind];

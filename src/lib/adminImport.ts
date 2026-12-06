@@ -753,6 +753,28 @@ export function missingVenueHint(o: ImportOutcome): string | null {
   );
 }
 
+/** 估計位置的提醒裡的按鈕字（畫面與說明用同一個） */
+export const ESTIMATED_VENUES_LINK_LABEL = '看位置要確認的場地';
+
+/**
+ * 場地匯入有估計位置的列時，結果最上面的說明（其他種類、沒有估計位置、從「最近的匯入」打開時沒有檔案 → null）。
+ * 為什麼：估計的位置確認之前不能發佈（migration 20261206000001），「一次發佈草稿」也勾不了；先說下一步在哪裡。
+ * 新增了幾個：檔案裡估計位置的列，扣掉伺服器記下錯誤的（疑似重複、有問題）。還有沒處理完、按了停止、
+ * 錯誤沒有全部列出來時算不準，不寫數字。
+ */
+export function estimatedVenueHint(o: ImportOutcome, estimatedRowNos: ReadonlySet<number>): string | null {
+  if (o.entityType !== 'venues' || estimatedRowNos.size === 0 || o.added === 0) return null;
+  const errored = new Set([...o.duplicates, ...o.failed].map((i) => i.rowNo));
+  const count = [...estimatedRowNos].filter((r) => !errored.has(r)).length;
+  const exact = o.pending === 0 && o.stopped === 0 && o.moreErrors === 0;
+  if (exact && count === 0) return null;
+  const head = exact ? `新增的場地裡有 ${n(count)} 個位置是估計的` : '新增的場地裡有些位置是估計的';
+  return (
+    `${head}，標了「位置要確認」，確認之前不能發佈：按「${ESTIMATED_VENUES_LINK_LABEL}」一個一個打開，` +
+    '在「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」。'
+  );
+}
+
 /** 所有沒匯入的列（依列號）：畫面清單與「分享沒有匯入的列」共用 */
 export function outcomeIssues(o: ImportOutcome): ImportIssue[] {
   return [...o.blockedBefore, ...o.duplicates, ...o.failed]

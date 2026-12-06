@@ -10,9 +10,12 @@
  * 登出時清掉、不寫進手機的離線快取。
  * 發佈／改回草稿會改變攤販看不看得到，按下去先跳確認對話框；送出帶這一頁讀到的版本號，不管成功或失敗都重新整理
  * （useSetVenueStatus），畫面上的狀態以伺服器為準。
- * 「位置沒錯」只清掉「位置要確認」、位置與行政區都不動，不跳確認對話框；送出帶這一頁讀到的版本號。
+ * 「位置沒錯」只清掉「位置要確認」、位置與行政區都不動；送出帶這一頁讀到的版本號。在區界外的直接送；
+ * 估計的位置（CSV 匯入時用門牌估計，確認之前不能發佈）先跳確認對話框，因為按下去就能發佈、攤販會照這個位置找過去；
+ * 還沒讀到是哪一種（定位方式另外讀，useVenueLocationInfo）也先確認。對話框還開著時再按不會再跳一個（askingAccept）。
  * 按過之後（伺服器回傳的版本號不比畫面上的舊）按鈕收起來、顯示確認好的說明：重新整理之前畫面上還是舊資料，
  * 不讓人再按一次、被版本號擋下；之後位置又被改到區界外（版本號更新），按鈕會再出現。
+ * 按過之後、重新整理之前，定位方式也當作已經確認（不再說「估計的」、發佈按鈕不再擋）。
  * 「取消這段休市」整段刪除、App 裡不能復原：先跳確認對話框（紅字「取消休市」，關掉的按鈕叫「返回」），對話框還開著時
  * 再按不會再跳一個（asking）；送出中所有取消按鈕都停用。成功後的說明用伺服器回傳的那一段（不是畫面上的舊資料），
  * 不管成功失敗都重新整理（useDeleteClosure）。
@@ -29,13 +32,25 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
-import { useAcceptVenueLocation, useAdminVenue, useDeleteClosure, useSetVenueStatus } from '@/features/admin/useAdmin';
+import {
+  useAcceptVenueLocation,
+  useAdminVenue,
+  useDeleteClosure,
+  useSetVenueStatus,
+  useVenueLocationInfo,
+} from '@/features/admin/useAdmin';
 import { useClock } from '@/hooks/useClock';
 import { cancelClosureConfirmCopy, deletedClosureNotice, type ManagedClosureRow } from '@/lib/adminClosure';
 import { adminErrorInfo } from '@/lib/adminError';
 import { statusConfirmCopy, venueStatusDoneText, type SetVenueStatusRequest } from '@/lib/adminVenueEdit';
-import { ACCEPTED_LOCATION_NOTICE } from '@/lib/adminVenueLocation';
+import {
+  ACCEPTED_ESTIMATED_LOCATION_NOTICE,
+  ACCEPTED_LOCATION_NOTICE,
+  acceptLocationConfirmCopy,
+  isEstimatedLocation,
+} from '@/lib/adminVenueLocation';
 import { taipeiToday } from '@/lib/datetime';
+import type { VenueDetail } from '@/types/domain';
 
 export default function VenueManageScreen() {
   return (
@@ -51,9 +66,14 @@ function VenueManageContent() {
   const setStatus = useSetVenueStatus();
   const accept = useAcceptVenueLocation();
   const removeClosure = useDeleteClosure();
+  // 定位方式（是不是估計的位置）：只有位置要確認的場地才讀；版本號變了就讀新的
+  const info = useVenueLocationInfo(venue.data?.id, venue.data?.version ?? null, venue.data?.needsReview === true);
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [closureNotice, setClosureNotice] = useState<string | null>(null);
+  // 送出「位置沒錯」時是不是估計的位置：確認好的說明要不要多說「可以發佈了」
+  const [acceptedEstimated, setAcceptedEstimated] = useState(false);
   const askingClosure = useRef(false);
+  const askingAccept = useRef(false);
   const [pulling, setPulling] = useState(false);
   // 招商截止（到分鐘）、時段與方案結束了沒：每分鐘更新的共用時鐘
   const now = useClock('minute');
@@ -90,6 +110,39 @@ function VenueManageContent() {
         },
       ],
       // Android 點對話框外面也算關掉
+      { cancelable: true, onDismiss: done },
+    );
+  };
+  const acceptLocation = (v: VenueDetail) => {
+    if (accept.isPending || askingAccept.current) return;
+    const estimated = isEstimatedLocation(v.needsReview, info.data?.method);
+    const send = () => {
+      setAcceptedEstimated(estimated);
+      accept.mutate({ venueId: v.id, version: v.version });
+    };
+    const copy = acceptLocationConfirmCopy(v.name, v.needsReview, info.data);
+    if (!copy) {
+      send();
+      return;
+    }
+    askingAccept.current = true;
+    const done = () => {
+      askingAccept.current = false;
+    };
+    Alert.alert(
+      copy.title,
+      copy.message,
+      [
+        { text: '取消', style: 'cancel', onPress: done },
+        {
+          text: copy.confirmLabel,
+          onPress: () => {
+            done();
+            send();
+          },
+        },
+      ],
+      // Android 點對話框外面也算取消
       { cancelable: true, onDismiss: done },
     );
   };
@@ -139,6 +192,8 @@ function VenueManageContent() {
   const v = venue.data;
   // 剛按過「位置沒錯」：伺服器回傳的版本號不比畫面上的舊＝還沒有更新的修改（見檔頭）
   const accepted = accept.data != null && accept.data.id === v.id && accept.data.version >= v.version;
+  // 按過之後、重新整理之前：定位方式當作已經確認（見檔頭；null＝不再說是估計的）
+  const locationInfo = accepted ? null : info.data;
   return (
     <Screen scrollProps={{ refreshControl: <RefreshControl refreshing={pulling} onRefresh={onRefresh} /> }}>
       <Stack.Screen options={{ title: v.name }} />
@@ -152,15 +207,13 @@ function VenueManageContent() {
         onEditAbout={() => router.push({ pathname: '/manage/[id]/about', params: { id: v.id } })}
         onEditLocation={() => router.push({ pathname: '/manage/[id]/location', params: { id: v.id } })}
         onEditDistrict={() => router.push({ pathname: '/manage/[id]/district', params: { id: v.id } })}
+        locationInfo={locationInfo}
         location={{
           busy: accept.isPending,
-          notice: accepted ? ACCEPTED_LOCATION_NOTICE : null,
+          notice: accepted ? (acceptedEstimated ? ACCEPTED_ESTIMATED_LOCATION_NOTICE : ACCEPTED_LOCATION_NOTICE) : null,
           error: acceptError?.message || null,
           errorAction: acceptError?.signOut ? <ReLoginButton /> : null,
-          onAccept: () => {
-            if (accept.isPending) return;
-            accept.mutate({ venueId: v.id, version: v.version });
-          },
+          onAccept: () => acceptLocation(v),
         }}
         onAddSession={() => router.push({ pathname: '/manage/[id]/new-session', params: { id: v.id } })}
         onEditSession={(sid) => router.push({ pathname: '/manage/[id]/edit-session', params: { id: v.id, sid } })}

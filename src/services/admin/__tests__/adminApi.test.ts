@@ -59,6 +59,7 @@ import {
   fixVenueTypo,
   getImportBatch,
   getVenueDistrictOptions,
+  getVenueLocationInfo,
   importRows,
   listImportBatches,
   listStaleFacts,
@@ -101,6 +102,23 @@ jest.mock('@/services/supabase/client', () => ({
               then: (ok: (v: Res) => unknown, bad: (e: unknown) => unknown) => run().then(ok, bad),
             };
           },
+          // 直接讀表（場地的定位方式）：from(表).select(欄位).eq(欄位, 值)[.abortSignal()].maybeSingle()
+          from: (table: string) => ({
+            select: (columns: string) => ({
+              eq: (column: string, value: unknown) => {
+                const call = { fn: `from:${table}`, args: { columns, eq: [column, value] }, signal: false };
+                mockFake.calls.push(call);
+                const q = {
+                  abortSignal: () => {
+                    call.signal = true;
+                    return q;
+                  },
+                  maybeSingle: async () => mockFake.res,
+                };
+                return q;
+              },
+            }),
+          }),
         }
       : null,
 }));
@@ -1738,6 +1756,7 @@ const DISTRICT_OPTIONS = {
   county_name: '臺中市',
   district_source: 'auto',
   needs_review: false,
+  location_estimated: false,
   radius_m: 2000,
   candidates: [
     { code: '66000020', name: '東區', county_code: '66000', county_name: '臺中市', covers: true, distance_m: 0 },
@@ -1765,6 +1784,7 @@ describe('getVenueDistrictOptions（改行政區：可以選的區）', () => {
       countyName: '臺中市',
       districtSource: 'auto',
       needsReview: false,
+      locationEstimated: false,
       radiusM: 2000,
       candidates: [
         { code: '66000020', name: '東區', countyCode: '66000', countyName: '臺中市', covers: true, distanceM: 0 },
@@ -1803,6 +1823,39 @@ describe('getVenueDistrictOptions（改行政區：可以選的區）', () => {
       mockFake.res = { data, error: null, status: 200 };
       expect(await caught(getVenueDistrictOptions(MOVE.venueId))).toBeInstanceOf(VenueDistrictFormatError);
     }
+  });
+});
+
+describe('getVenueLocationInfo（場地的定位方式：是不是估計的位置）', () => {
+  it('只讀定位方式與誤差兩欄、用場地 id 篩、帶取消訊號（明列欄位，不用 select *）', async () => {
+    mockFake.res = { data: { location_method: 'geocode', location_accuracy_m: 300 }, error: null, status: 200 };
+    const r = await getVenueLocationInfo(MOVE.venueId, new AbortController().signal);
+    expect(mockFake.calls).toEqual([
+      {
+        fn: 'from:venues',
+        args: { columns: 'location_method, location_accuracy_m', eq: ['id', MOVE.venueId] },
+        signal: true,
+      },
+    ]);
+    expect(r).toEqual({ method: 'geocode', accuracyM: 300 });
+  });
+
+  it('沒給取消訊號就不掛；讀不到（刪除了、RLS 看不到）是 null', async () => {
+    mockFake.res = { data: null, error: null, status: 200 };
+    expect(await getVenueLocationInfo(MOVE.venueId)).toBeNull();
+    expect(mockFake.calls[0]?.signal).toBe(false);
+  });
+
+  it('權限錯誤 → 請重新登入；格式不對 → VenueLocationFormatError', async () => {
+    mockFake.res = { data: null, error: { message: 'permission denied for table venues', code: '42501' }, status: 403 };
+    expect(adminErrorInfo(await caught(getVenueLocationInfo(MOVE.venueId)), 'load').signOut).toBe(true);
+    mockFake.res = { data: { location_method: 'guess', location_accuracy_m: null }, error: null, status: 200 };
+    expect(await caught(getVenueLocationInfo(MOVE.venueId))).toBeInstanceOf(VenueLocationFormatError);
+  });
+
+  it('沒有設定 Supabase：丟錯（不回假資料）', async () => {
+    mockConfigured = false;
+    expect(await caught(getVenueLocationInfo(MOVE.venueId))).toBeInstanceOf(Error);
   });
 });
 

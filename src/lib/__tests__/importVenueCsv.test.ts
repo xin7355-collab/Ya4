@@ -5,12 +5,17 @@ import { CONTACT_PHONE_MOBILE_WARNING } from '@/lib/contactPhoneAdmin';
 import { parseCsv, type CsvRecord } from '@/lib/csvParse';
 import { IMPORT_MAX_ROWS, IMPORT_PREVIEW_ROWS, chunkRows, headerKey } from '@/lib/importCsvShared';
 import {
+  ESTIMATE_ERROR_MAX_M,
   IMPORT_MAP_MAX_POINTS,
+  VENUE_COORD_MESSAGES,
+  VENUE_ESTIMATE_COLUMNS,
   VENUE_IMPORT_COLUMNS,
   VENUE_IMPORT_HEADER_TSV,
   VENUE_IMPORT_TEMPLATE_CSV,
   VENUE_IMPORT_TEMPLATE_HEADER,
   checkVenueRow,
+  estimateErrorText,
+  estimatedImportRowNos,
   importMapPoints,
   importRowNames,
   mapVenueHeader,
@@ -70,9 +75,9 @@ describe('範本與欄位名稱', () => {
     expect(mapVenueHeader(VENUE_IMPORT_HEADER_TSV.split('\t'))).toMatchObject({ ok: true, map: { ignored: [] } });
     expect(VENUE_IMPORT_HEADER_TSV.split('\t')).toEqual(TEMPLATE);
   });
-  it('每種寫法只對應一個欄位（兩個欄位用到同一個寫法時，後面的會悄悄蓋掉前面的）', () => {
+  it('每種寫法只對應一個欄位（兩個欄位用到同一個寫法時，後面的會悄悄蓋掉前面的；估計位置的欄位也算）', () => {
     const seen = new Map<string, VenueImportField>();
-    for (const c of VENUE_IMPORT_COLUMNS) {
+    for (const c of [...VENUE_IMPORT_COLUMNS, ...VENUE_ESTIMATE_COLUMNS]) {
       for (const a of [c.label, ...c.aliases]) {
         const k = headerKey(a);
         expect(k).not.toBe('');
@@ -159,6 +164,8 @@ describe('checkVenueRow：可以匯入的列', () => {
       coordKind: 'wgs84',
       point: { lng: 120.6844, lat: 24.1477 },
       coarse: false,
+      estimated: false,
+      accuracyM: null,
       mobilePhone: false,
       payload: { row_no: 2, raw: { name: '臺中市第二市場', lng: 120.6844, lat: 24.1477 } },
     });
@@ -394,6 +401,8 @@ describe('checkVenueRow：座標', () => {
       coordKind: 'twd97',
       point: null,
       coarse: false,
+      estimated: false,
+      accuracyM: null,
       mobilePhone: false,
       payload: { row_no: 2, raw: { name: '第二市場' }, source_crs: 3826, raw_x: 217000.55, raw_y: 2672000.25 },
     });
@@ -432,6 +441,181 @@ describe('checkVenueRow：一列有好幾個問題', () => {
       errors: ['這一列的格子比標題多（可能某一格有逗號，卻沒有用雙引號包起來）'],
     });
     expect(checkVenueRow({ rowNo: 2, cells: [...cells, '', ' '] }, templateMap()).ok).toBe(true);
+  });
+});
+
+describe('估計的位置（估計經度、估計緯度、估計誤差；不在範本裡）', () => {
+  const EST_HEADER = [...TEMPLATE, '估計經度', '估計緯度', '估計誤差（公尺）'];
+  function estMap(): VenueHeaderMap {
+    const r = mapVenueHeader(EST_HEADER);
+    if (!r.ok) throw new Error(r.message);
+    return r.map;
+  }
+  /** 範本的欄位＋估計的三欄 */
+  function estRec(values: Values, rowNo = 2): CsvRecord {
+    return { rowNo, cells: [...FIELDS.map((f) => values[f] ?? ''), values.estLng ?? '', values.estLat ?? '', values.estError ?? ''] };
+  }
+  const estCheck = (values: Values) => checkVenueRow(estRec(values), estMap());
+  const estErrors = (values: Values) => {
+    const r = estCheck(values);
+    return r.ok ? [] : r.errors;
+  };
+  const EST: Values = { name: '西屯市集', estLng: '120.6436', estLat: '24.1782' };
+
+  it('範本不變（估計的欄位只在欄位說明裡列出來）', () => {
+    expect(VENUE_IMPORT_TEMPLATE_HEADER).not.toContain('估計');
+    expect(VENUE_ESTIMATE_COLUMNS.map((c) => c.label)).toEqual(['估計經度', '估計緯度', '估計誤差（公尺）']);
+    expect(VENUE_ESTIMATE_COLUMNS.every((c) => !c.required && c.hint)).toBe(true);
+  });
+
+  it('標題：範本加三欄都對到；只有估計的兩欄（沒有經度、緯度欄）也可以', () => {
+    const map = estMap();
+    expect(map.index).toMatchObject({ lng: 6, lat: 7, estLng: 11, estLat: 12, estError: 13 });
+    expect(map.ignored).toEqual([]);
+    expect(mapVenueHeader(['名稱', '估計經度', '估計緯度'])).toEqual({
+      ok: true,
+      map: { index: { name: 0, estLng: 1, estLat: 2 }, ignored: [], width: 3 },
+    });
+    // 其他寫法：英文欄名、「估計誤差」不寫單位
+    expect(mapVenueHeader(['name', 'estimated_longitude', 'estimated_lat', '估計誤差'])).toMatchObject({
+      ok: true,
+      map: { index: { estLng: 1, estLat: 2, estError: 3 } },
+    });
+    expect(mapVenueHeader(['名稱', 'estimated_lng', 'estimated_latitude', 'location_accuracy_m'])).toMatchObject({
+      ok: true,
+      map: { index: { estLng: 1, estLat: 2, estError: 3 } },
+    });
+  });
+
+  it('標題：估計的兩欄只有一欄、只有誤差欄 → 說要補哪一欄', () => {
+    expect(headerMessage(['名稱', '估計經度'])).toBe('有「估計經度」欄但找不到「估計緯度」欄。');
+    expect(headerMessage(['名稱', '估計緯度'])).toBe('有「估計緯度」欄但找不到「估計經度」欄。');
+    expect(headerMessage(['名稱', '經度', '緯度', '估計緯度'])).toBe('有「估計緯度」欄但找不到「估計經度」欄。');
+    expect(headerMessage(['名稱', '估計誤差（公尺）'])).toContain('找不到座標欄');
+    // 有估計的兩欄時，經度、緯度欄還是要成對
+    expect(headerMessage(['名稱', '經度', '估計經度', '估計緯度'])).toBe(
+      '有「經度」欄但找不到「緯度」欄（TWD97 座標用「X」「Y」）。',
+    );
+  });
+
+  it('只填估計的經緯度：可以匯入，送 location_estimated 與誤差；小數不到 4 位不另外提醒', () => {
+    expect(estCheck({ ...EST, estLng: '120.644', estLat: '24.178', estError: '300' })).toEqual({
+      ok: true,
+      rowNo: 2,
+      name: '西屯市集',
+      coordKind: 'wgs84',
+      point: { lng: 120.644, lat: 24.178 },
+      coarse: false,
+      estimated: true,
+      accuracyM: 300,
+      mobilePhone: false,
+      payload: {
+        row_no: 2,
+        raw: { name: '西屯市集', lng: 120.644, lat: 24.178, location_estimated: true, location_accuracy_m: 300 },
+      },
+    });
+  });
+
+  it('沒填誤差：不送 location_accuracy_m', () => {
+    const r = estCheck(EST);
+    expect(r.ok && r.payload.raw).toEqual({ name: '西屯市集', lng: 120.6436, lat: 24.1782, location_estimated: true });
+    expect(r.ok && r.accuracyM).toBeNull();
+  });
+
+  it('估計的位置也可以是 TWD97：原樣送給伺服器換算', () => {
+    const r = estCheck({ name: '西屯市集', estLng: '214000', estLat: '2672000', estError: '1,200' });
+    expect(r.ok && r.payload).toEqual({
+      row_no: 2,
+      raw: { name: '西屯市集', location_estimated: true, location_accuracy_m: 1200 },
+      source_crs: 3826,
+      raw_x: 214000,
+      raw_y: 2672000,
+    });
+  });
+
+  it('確切的經緯度照舊：不是估計的、不送 location_estimated（估計的兩格只有空白也一樣）', () => {
+    const r = estCheck({ ...BASE, estLng: '  ', estLat: ' ' });
+    expect(r.ok && r.estimated).toBe(false);
+    expect(r.ok && r.payload.raw).toEqual({ name: '臺中市第二市場', lng: 120.6844, lat: 24.1477 });
+  });
+
+  it('兩組都填 → 只能填一組（不猜要用哪一個）；誤差不再另外說', () => {
+    expect(estErrors({ ...BASE, estLng: '120.6436', estLat: '24.1782', estError: '300' })).toEqual([
+      VENUE_COORD_MESSAGES.both,
+    ]);
+    // 兩組各填一格也算兩組都填
+    expect(estErrors({ ...BASE, lat: '', estLng: '120.6436' })).toEqual([VENUE_COORD_MESSAGES.both]);
+  });
+
+  it('兩組都沒填：有估計的欄時提示也可以填估計的；沒有估計的欄時照舊', () => {
+    expect(estErrors({ name: '西屯市集', estError: '300' })).toEqual([VENUE_COORD_MESSAGES.missingWithEstimate]);
+    expect(errorsOf({ name: '西屯市集' })).toEqual([VENUE_COORD_MESSAGES.missing]);
+  });
+
+  it('估計的座標有問題：訊息照檔案裡的欄名說', () => {
+    expect(estErrors({ name: 'A', estLng: '120.6436' })).toEqual(['缺少估計緯度']);
+    expect(estErrors({ name: 'A', estLat: '24.1782' })).toEqual(['缺少估計經度']);
+    expect(estErrors({ name: 'A', estLng: '東經120', estLat: '24.1782' })).toEqual([
+      '估計經度要是數字（例：經度 120.684400、緯度 24.147700）',
+    ]);
+    expect(estErrors({ name: 'A', estLng: '24.1782', estLat: '120.6436' })).toEqual([
+      '估計經度和估計緯度好像寫反了（臺灣的經度約 120、緯度約 24）',
+    ]);
+    expect(estErrors({ name: 'A', estLng: '2672000', estLat: '214000' })).toEqual([
+      'TWD97 座標的 X、Y 好像寫反了（X 約 15–35 萬填在「估計經度」欄，Y 約 242–280 萬填在「估計緯度」欄）',
+    ]);
+    expect(estErrors({ name: 'A', estLng: '139.69', estLat: '35.68' })).toEqual([
+      '估計的座標不在臺灣：經度要在 118–122.5、緯度在 21.5–26.5 之間（或填 TWD97 二度分帶的 X、Y 公尺座標）',
+    ]);
+  });
+
+  it('估計誤差：0 到 50000 的整數（千分位逗號、全形數字可以）', () => {
+    const acc = (estError: string) => {
+      const r = estCheck({ ...EST, estError });
+      return r.ok ? r.accuracyM : r.errors;
+    };
+    expect(acc('0')).toBe(0);
+    expect(acc(String(ESTIMATE_ERROR_MAX_M))).toBe(50000);
+    expect(acc('1,200')).toBe(1200);
+    expect(acc('１２００')).toBe(1200);
+    expect(acc(' 300 ')).toBe(300);
+    for (const bad of ['50001', '-1', '1.5', '300m', '約300', '1,20', '12,0000', '1e3']) {
+      expect(acc(bad)).toEqual([VENUE_COORD_MESSAGES.errorRange]);
+    }
+  });
+
+  it('確切的經緯度又填誤差 → 請清空（誤差只配合估計的位置）；名稱也缺時兩個問題一起列', () => {
+    expect(estErrors({ ...BASE, estError: '300' })).toEqual([VENUE_COORD_MESSAGES.errorWithoutEstimate]);
+    expect(estErrors({ ...BASE, name: '', estError: '300' })).toEqual(['缺少名稱', VENUE_COORD_MESSAGES.errorWithoutEstimate]);
+  });
+
+  it('匯入計畫：估計的列數、預覽寫「估計位置」與誤差、摘要說確認之前不能發佈', () => {
+    const r = planVenueImport(EST_HEADER, [
+      estRec(BASE, 2),
+      estRec({ ...EST, estError: '300' }, 3),
+      estRec({ name: '大里市集', estLng: '214000', estLat: '2672000', estError: '1500' }, 4),
+      estRec({ name: '兩組都填', lng: '120.6844', lat: '24.1477', estLng: '120.6436', estLat: '24.1782' }, 5),
+    ]);
+    if (!r.ok) throw new Error(r.message);
+    const { plan } = r;
+    expect(plan.estimatedRows).toBe(2);
+    expect(plan.preview.map((x) => x.detail)).toEqual([
+      '其他・24.147700, 120.684400',
+      '其他・估計位置 24.178200, 120.643600（誤差約 300 公尺）',
+      '其他・估計位置 TWD97 X 214000、Y 2672000（誤差約 1.5 公里）',
+      VENUE_COORD_MESSAGES.both,
+    ]);
+    expect(venuePlanSummary(plan, 2).notes).toContain(
+      '2 列的位置是估計的：匯入後標「位置要確認」，要在場地管理頁用「改位置」放到正確的地方（或確認沒錯後按「位置沒錯」）才能發佈。',
+    );
+    expect([...estimatedImportRowNos(plan)]).toEqual([3, 4]);
+    expect(estimatedImportRowNos(null).size).toBe(0);
+  });
+
+  it('誤差的寫法：不到 1 公里寫公尺，以上寫公里', () => {
+    expect(estimateErrorText(300)).toBe('誤差約 300 公尺');
+    expect(estimateErrorText(1500)).toBe('誤差約 1.5 公里');
+    expect(estimateErrorText(12000)).toBe('誤差約 12 公里');
   });
 });
 

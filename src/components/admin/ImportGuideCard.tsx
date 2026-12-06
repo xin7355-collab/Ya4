@@ -14,6 +14,7 @@ import { Card } from '@/components/common/Card';
 import { Check, ChevronDown, ClipboardList, ExternalLink, List } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { Spacing } from '@/constants/theme';
+import type { ImportColumn } from '@/lib/importCsvShared';
 import type { ImportKind } from '@/lib/importKinds';
 
 interface Props {
@@ -45,15 +46,13 @@ export function ImportGuideCard({ kind, onCopyHeader, onShareTemplate }: Props) 
         {open ? (
           <View style={styles.columns}>
             {kind.columns.map((c) => (
-              <View key={c.field} style={styles.column}>
-                <AppText variant="bodyStrong">
-                  {c.label}
-                  {c.required ? '（必填）' : ''}
-                </AppText>
-                <AppText variant="caption" color="textSecondary">
-                  {c.hint}
-                </AppText>
-              </View>
+              <ColumnHelp key={c.field} column={c} />
+            ))}
+            {kind.extraColumnsNote && kind.extraColumns.length > 0 ? (
+              <AppText variant="body">{kind.extraColumnsNote}</AppText>
+            ) : null}
+            {kind.extraColumns.map((c) => (
+              <ColumnHelp key={c.field} column={c} />
             ))}
           </View>
         ) : null}
@@ -73,6 +72,21 @@ export function ImportGuideCard({ kind, onCopyHeader, onShareTemplate }: Props) 
         />
       </View>
     </Card>
+  );
+}
+
+/** 一欄怎麼填：欄名（必填標出來）＋說明 */
+function ColumnHelp({ column: c }: { column: ImportColumn<string> }) {
+  return (
+    <View style={styles.column}>
+      <AppText variant="bodyStrong">
+        {c.label}
+        {c.required ? '（必填）' : ''}
+      </AppText>
+      <AppText variant="caption" color="textSecondary">
+        {c.hint}
+      </AppText>
+    </View>
   );
 }
 

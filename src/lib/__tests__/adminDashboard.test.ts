@@ -22,6 +22,7 @@ const RAW = {
   with_source: 0,
   drafts: 0,
   needs_review: 0,
+  needs_review_estimated: 0,
   demo_venues: 0,
   to_update: { venue_core: 0, venue_session: 0, stall_fee: 0, recruitment: 0, total: 0 },
   latest_import: null,
@@ -42,6 +43,7 @@ describe('parseDashboardStats', () => {
       withSource: 0,
       drafts: 0,
       needsReview: 0,
+      needsReviewEstimated: 0,
       demoVenues: 0,
       toUpdate: { venueCore: 0, venueSession: 0, stallFee: 0, recruitment: 0, total: 0 },
       latestImport: null,
@@ -67,9 +69,18 @@ describe('parseDashboardStats', () => {
       createdAt: '2026-12-01T01:00:00+00:00',
     });
   });
+  it('估計的位置：舊版伺服器沒有這一欄＝0；有的話照數字', () => {
+    const { needs_review_estimated: _omit, ...old } = RAW;
+    expect(parseDashboardStats(old).needsReviewEstimated).toBe(0);
+    expect(parseDashboardStats({ ...RAW, needs_review: 5, needs_review_estimated: 3 }).needsReviewEstimated).toBe(3);
+  });
   it.each([
     ['不是物件', null, '整體'],
     ['少欄位', { ...RAW, drafts: undefined }, 'drafts'],
+    ['估計的位置是字串', { ...RAW, needs_review_estimated: '1' }, 'needs_review_estimated'],
+    ['估計的位置是 null', { ...RAW, needs_review_estimated: null }, 'needs_review_estimated'],
+    // 估計的是「位置要確認」的一部分：比總數多＝伺服器算錯，不顯示說不通的提醒
+    ['估計的比位置要確認多', { ...RAW, needs_review: 1, needs_review_estimated: 2 }, 'needs_review_estimated'],
     ['數量是字串', { ...RAW, published: '3' }, 'published'],
     ['數量是負數', { ...RAW, target_venues: -1 }, 'target_venues'],
     ['數量不是整數', { ...RAW, complete_fresh: 1.5 }, 'complete_fresh'],
@@ -189,6 +200,30 @@ describe('buildDashboardView', () => {
       value: 10,
       hint: '場地 1・時段 2・攤費 3・招商 4',
     });
+  });
+
+  it('位置要確認的提醒：估計的位置與區界外分開說（要做的事不一樣），按鈕同一個篩選', () => {
+    const text = (needsReview: number, needsReviewEstimated: number) => {
+      const a = buildDashboardView(stats({ needsReview, needsReviewEstimated })).alerts.find((x) => x.key === 'needs_review');
+      expect(a?.link).toEqual({ label: '看位置要確認的場地', to: 'venue_list', filters: { needs: 'location' } });
+      return a?.text;
+    };
+    // 全部是估計的：說是估計的、不能發佈、兩個做法
+    expect(text(3, 3)).toBe(
+      '3 個場地的位置是估計的（匯入時用附近門牌推算），還沒確認、不能發佈：按「看位置要確認的場地」一個一個打開，在「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」。',
+    );
+    // 兩種都有：各幾個、區不對的按「改行政區」
+    expect(text(5, 2)).toBe(
+      '5 個場地的位置要確認：2 個是估計的（還沒確認、不能發佈），3 個在行政區界外（系統先歸到最近的區）。按「看位置要確認的場地」一個一個打開，在「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」；區不對的按「改行政區」。',
+    );
+    // 沒有估計的：照原本的說法
+    expect(text(2, 0)).toBe(
+      '2 個場地的位置在行政區界外，系統先歸到最近的區：按「看位置要確認的場地」一個一個打開，在「位置」按「位置沒錯」、「改位置」或「改行政區」。',
+    );
+    // 沒有要確認的：沒有這個提醒
+    expect(buildDashboardView(stats({ needsReview: 0, needsReviewEstimated: 0 })).alerts.map((a) => a.key)).not.toContain(
+      'needs_review',
+    );
   });
 
   it('場地數達標但確認比例不夠', () => {

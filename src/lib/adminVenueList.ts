@@ -10,6 +10,8 @@
  *   「位置要確認」與管理首頁提醒數的是同一群場地（migration 20261204000010），首頁提醒的按鈕直接帶到這個篩選。
  * - 每個場地帶版本號（migration 20261205000001）：「一次發佈草稿」把清單上的版本號送回去比對，
  *   列出清單之後被改過的那一個不發佈（src/lib/adminBulkPublish.ts）。
+ * - 每個場地帶「位置是估計的」（location_estimated，migration 20261206000001）：CSV 匯入時用門牌估計的位置還沒確認，
+ *   不能發佈。比這支 App 舊的伺服器沒有這個欄位：沒有＝不是估計的（伺服器發佈時仍會擋，不會因此發佈出去）。
  */
 import { toTaipeiClock } from '@/lib/schedule';
 import type { LegalBasis, VenueDetail, VenueStatus } from '@/types/domain';
@@ -18,7 +20,7 @@ export type FactState = 'missing' | 'stale' | 'ok';
 export type FactKey = 'session' | 'fee' | 'recruitment';
 /**
  * 清單的「要處理」篩選：any＝三項任一項要補、session／fee／recruitment＝那一項要補、
- * location＝位置要確認（位置在行政區界外，系統先歸到最近的區；needs_review）
+ * location＝位置要確認（needs_review：位置在行政區界外、系統先歸到最近的區，或匯入時的位置是估計的）
  */
 export type NeedsFilter = 'any' | FactKey | 'location';
 export type ListStatusFilter = 'draft' | 'published';
@@ -68,8 +70,10 @@ export interface AdminVenueListItem {
   status: VenueStatus;
   districtName: string | null;
   legalBasis: LegalBasis;
-  /** 位置在行政區界外，系統先歸到最近的區 */
+  /** 位置要確認：在行政區界外（系統先歸到最近的區），或位置是估計的（locationEstimated） */
   needsReview: boolean;
+  /** 位置是估計的、還沒確認（private.is_estimated_location）：不能發佈 */
+  locationEstimated: boolean;
   updatedAt: string;
   /** 場地的版本號（一次發佈時送回去比對；被改過＝伺服器擋下那一個） */
   version: number;
@@ -124,7 +128,9 @@ function parseItem(raw: unknown): AdminVenueListItem {
     !isVersion(r.version) ||
     !isKey(FACT_STATE_SET, r.session) ||
     !isKey(FACT_STATE_SET, r.fee) ||
-    !isKey(FACT_STATE_SET, r.recruitment)
+    !isKey(FACT_STATE_SET, r.recruitment) ||
+    // 舊的伺服器沒有這個欄位（見檔頭）；有的話一定要是 true／false
+    !(r.location_estimated === undefined || typeof r.location_estimated === 'boolean')
   ) {
     throw new VenueListFormatError();
   }
@@ -136,6 +142,7 @@ function parseItem(raw: unknown): AdminVenueListItem {
     districtName: r.district_name,
     legalBasis: r.legal_basis,
     needsReview: r.needs_review,
+    locationEstimated: r.location_estimated === true,
     updatedAt: r.updated_at,
     version: r.version,
     session: r.session,
@@ -222,7 +229,7 @@ export function venueListEmptyText(filters: {
   if (filters.needs === 'location' && filters.status === null && filters.query.trim() === '') {
     return {
       title: '沒有位置要確認的場地',
-      message: '在行政區界外的場地，按過「位置沒錯」或改過位置，就不會再出現在這裡。',
+      message: '在行政區界外或位置是估計的場地，按過「位置沒錯」或改過位置，就不會再出現在這裡。',
     };
   }
   return { title: '沒有符合條件的場地', message: '換個篩選或搜尋字試試看。' };

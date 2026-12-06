@@ -1,23 +1,31 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  ACCEPTED_ESTIMATED_LOCATION_NOTICE,
   ACCEPTED_LOCATION_NOTICE,
   FAR_MOVE_M,
   LOCATION_DONE_SUPERSEDED_NOTICE,
   LOCATION_EDIT_MODE_OPTIONS,
   LOCATION_MESSAGES,
+  LOCATION_REVIEW_NOTE,
   PICKED_METHOD_LABELS,
   VenueLocationFormatError,
+  acceptLocationConfirmCopy,
   acceptedLocationDone,
   emptyLocationForm,
+  estimatedAcceptConfirmCopy,
   formatMoveDistance,
+  isEstimatedLocation,
   isLocationDoneSuperseded,
   locationConfirmCopy,
   locationDistrictNote,
   locationDone,
+  locationEditOriginalNote,
+  locationEstimatedNote,
   locationMoveWarning,
   moveDistanceM,
   parseAcceptedLocation,
+  parseVenueLocationInfo,
   parseVenueLocationResult,
   sameVenueLocation,
   validateLocationEdit,
@@ -494,14 +502,132 @@ describe('成功畫面', () => {
   });
 });
 
+const PIN_INFO = { method: 'pin', accuracyM: null } as const;
+const EST_INFO = { method: 'geocode', accuracyM: 300 } as const;
+
 describe('venueLocationNote（場地管理頁的「位置」）', () => {
-  it('要確認：警告色，說出最近的區與下一步', () => {
-    const n = venueLocationNote({ districtName: '梧棲區', needsReview: true });
+  it('在區界外（定位方式不是 geocode）：警告色，說出最近的區與下一步', () => {
+    const n = venueLocationNote({ districtName: '梧棲區', needsReview: true }, PIN_INFO);
     expect(n?.tone).toBe('warning');
     expect(n?.text).toContain('最近的梧棲區');
+    // 匯入的確切座標在區界外也是這一種（只有 geocode 才是估計的）
+    expect(venueLocationNote({ districtName: '梧棲區', needsReview: true }, { method: 'import', accuracyM: null })).toEqual(n);
   });
 
-  it('不用確認：不顯示', () => {
-    expect(venueLocationNote({ districtName: '東區', needsReview: false })).toBeNull();
+  it('估計的位置：說出是估計的、誤差、不能發佈與兩個做法，不說區界外', () => {
+    const n = venueLocationNote({ districtName: '北屯區', needsReview: true }, EST_INFO);
+    expect(n).toEqual({ tone: 'warning', text: locationEstimatedNote(300) });
+    expect(n?.text).toContain('位置是估計的（匯入時用附近門牌推算，誤差約 300 公尺）');
+    expect(n?.text).toContain('不能發佈');
+    expect(n?.text).toContain('「改位置」');
+    expect(n?.text).toContain('「位置沒錯」');
+    expect(n?.text).not.toContain('區界外');
+  });
+
+  it('還沒讀到定位方式（讀取中、讀不到）：用兩種都適用的那一句，不猜是哪一種', () => {
+    expect(venueLocationNote({ districtName: '東區', needsReview: true }, undefined)).toEqual({
+      tone: 'warning',
+      text: LOCATION_REVIEW_NOTE,
+    });
+    expect(venueLocationNote({ districtName: '東區', needsReview: true }, null)?.text).toBe(LOCATION_REVIEW_NOTE);
+    expect(LOCATION_REVIEW_NOTE).not.toContain('區界外');
+    expect(LOCATION_REVIEW_NOTE).not.toContain('估計');
+  });
+
+  it('不用確認：不顯示（定位方式是 geocode 也一樣：按過「位置沒錯」就是確認了）', () => {
+    expect(venueLocationNote({ districtName: '東區', needsReview: false }, undefined)).toBeNull();
+    expect(venueLocationNote({ districtName: '東區', needsReview: false }, EST_INFO)).toBeNull();
+  });
+});
+
+describe('isEstimatedLocation（與伺服器 private.is_estimated_location 同一個條件）', () => {
+  it('位置要確認＋geocode 才是', () => {
+    expect(isEstimatedLocation(true, 'geocode')).toBe(true);
+    expect(isEstimatedLocation(false, 'geocode')).toBe(false);
+    for (const m of ['pin', 'gps', 'import', 'district_centroid'] as const) {
+      expect(isEstimatedLocation(true, m)).toBe(false);
+    }
+    expect(isEstimatedLocation(true, null)).toBe(false);
+    expect(isEstimatedLocation(true, undefined)).toBe(false);
+  });
+});
+
+describe('parseVenueLocationInfo', () => {
+  it('定位方式與誤差', () => {
+    expect(parseVenueLocationInfo({ location_method: 'geocode', location_accuracy_m: 300 })).toEqual(EST_INFO);
+    expect(parseVenueLocationInfo({ location_method: 'pin', location_accuracy_m: null })).toEqual(PIN_INFO);
+    expect(parseVenueLocationInfo({ location_method: 'gps', location_accuracy_m: 0 })).toEqual({ method: 'gps', accuracyM: 0 });
+  });
+
+  it('讀不到（刪除了、合併了）是 null', () => {
+    expect(parseVenueLocationInfo(null)).toBeNull();
+  });
+
+  it('格式不對丟錯（不猜）', () => {
+    for (const raw of [
+      undefined,
+      'geocode',
+      [],
+      {},
+      { location_method: 'nope', location_accuracy_m: null },
+      { location_method: 'geocode' },
+      { location_method: 'geocode', location_accuracy_m: -1 },
+      { location_method: 'geocode', location_accuracy_m: 1.5 },
+      { location_method: 'geocode', location_accuracy_m: '300' },
+      { location_method: 'toString', location_accuracy_m: null },
+    ]) {
+      expect(() => parseVenueLocationInfo(raw)).toThrow(VenueLocationFormatError);
+    }
+  });
+});
+
+describe('「位置沒錯」之前的確認對話框', () => {
+  it('估計的位置：寫出場地名、誤差、按了就能發佈，確認鍵是「位置沒錯」', () => {
+    const c = estimatedAcceptConfirmCopy('西屯市集', 1200);
+    expect(c.title).toBe('位置真的沒錯？');
+    expect(c.confirmLabel).toBe('位置沒錯');
+    expect(c.message).toContain('「西屯市集」的位置是估計的（匯入時用附近門牌推算，誤差約 1.2 公里）');
+    expect(c.message).toContain('就可以發佈');
+    expect(c.message).toContain('「改位置」');
+    // 沒有誤差：不寫「誤差約」
+    expect(estimatedAcceptConfirmCopy('西屯市集', null).message).toContain('（匯入時用附近門牌推算）');
+  });
+
+  it('場地管理頁：估計的要確認、還沒讀到是哪一種也要、區界外的不用（和原本一樣直接送）', () => {
+    expect(acceptLocationConfirmCopy('A', true, EST_INFO)).toEqual(estimatedAcceptConfirmCopy('A', 300));
+    const unknown = acceptLocationConfirmCopy('A', true, undefined);
+    expect(unknown?.title).toBe('位置真的沒錯？');
+    expect(unknown?.confirmLabel).toBe('位置沒錯');
+    expect(unknown?.message).toContain('「A」的位置要確認');
+    expect(unknown?.message).toContain('就可以發佈');
+    expect(acceptLocationConfirmCopy('A', true, null)).toEqual(unknown);
+    expect(acceptLocationConfirmCopy('A', true, PIN_INFO)).toBeNull();
+    // 不用確認的場地沒有這個按鈕；保險起見也不跳
+    expect(acceptLocationConfirmCopy('A', false, undefined)).toBeNull();
+    expect(acceptLocationConfirmCopy('A', false, EST_INFO)).toBeNull();
+  });
+
+  it('確認好的說明：估計的多說一句可以發佈了', () => {
+    expect(ACCEPTED_ESTIMATED_LOCATION_NOTICE).toContain('可以發佈了');
+    expect(ACCEPTED_LOCATION_NOTICE).not.toContain('發佈');
+  });
+});
+
+describe('locationEditOriginalNote（改位置畫面的原本位置）', () => {
+  it('估計的位置：說怎麼找到正確的位置、存好就算確認了', () => {
+    const n = locationEditOriginalNote({ districtName: '北屯區', needsReview: true }, EST_INFO);
+    expect(n?.tone).toBe('warning');
+    expect(n?.text).toContain('原本的位置是估計的（匯入時用附近門牌推算，誤差約 300 公尺）');
+    expect(n?.text).toContain('Apple 地圖');
+    expect(n?.text).toContain('存好之後位置就算確認了');
+  });
+
+  it('其他情況和場地管理頁同一句', () => {
+    for (const info of [PIN_INFO, undefined, null]) {
+      expect(locationEditOriginalNote({ districtName: '梧棲區', needsReview: true }, info)).toEqual(
+        venueLocationNote({ districtName: '梧棲區', needsReview: true }, info),
+      );
+    }
+    expect(locationEditOriginalNote({ districtName: '東區', needsReview: false }, EST_INFO)).toBeNull();
   });
 });

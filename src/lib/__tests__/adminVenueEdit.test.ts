@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  PUBLISH_BLOCKED_ESTIMATED,
   UpdatedVenueFormatError,
   VENUE_EDIT_MODE_OPTIONS,
   VenueStatusFormatError,
@@ -391,38 +392,61 @@ describe('updatedVenueOutcomeLines', () => {
 
 describe('venueStatusAction', () => {
   it('草稿、合法性查證過：可以發佈（帶管理頁讀到的版本號）', () => {
-    expect(venueStatusAction(venue({ status: 'draft' }))).toEqual({
+    expect(venueStatusAction(venue({ status: 'draft' }), false)).toEqual({
       kind: 'publish',
       request: { venueId: VID, version: 7, status: 'published' },
     });
   });
 
   it('草稿、合法性未查證：不能發佈，說明下一步', () => {
-    expect(venueStatusAction(venue({ status: 'draft', legalBasis: 'unknown' }))).toEqual({
+    expect(venueStatusAction(venue({ status: 'draft', legalBasis: 'unknown' }), false)).toEqual({
       kind: 'blocked',
       reason: '合法性還沒查證，不能發佈：先按上面的「修改基本資料」選合法性依據。',
     });
   });
 
   it('已發佈：可以改回草稿', () => {
-    expect(venueStatusAction(venue())).toEqual({
+    expect(venueStatusAction(venue(), false)).toEqual({
       kind: 'unpublish',
       request: { venueId: VID, version: 7, status: 'draft' },
     });
   });
 
   it('暫停營業、已歇業、已合併：這裡不能切換；暫停與歇業指到「下架」入口（不再請找 Claude）', () => {
-    expect(venueStatusAction(venue({ status: 'temporarily_closed' }))).toEqual({
+    expect(venueStatusAction(venue({ status: 'temporarily_closed' }), false)).toEqual({
       kind: 'blocked',
       reason: '這個場地目前是「暫停營業」，不能在這裡發佈或改回草稿；要恢復營業、改營業狀態或刪除，請按最下面的按鈕。',
     });
-    expect(venueStatusAction(venue({ status: 'permanently_closed' }))).toEqual({
+    expect(venueStatusAction(venue({ status: 'permanently_closed' }), false)).toEqual({
       kind: 'blocked',
       reason: '這個場地目前是「已歇業」，不能在這裡發佈或改回草稿；要恢復營業、改營業狀態或刪除，請按最下面的按鈕。',
     });
-    expect(venueStatusAction(venue({ status: 'merged' }))).toEqual({
+    expect(venueStatusAction(venue({ status: 'merged' }), false)).toEqual({
       kind: 'blocked',
       reason: '這個場地已經合併到別的場地，不能發佈或改回草稿。',
+    });
+  });
+
+  it('草稿、位置是估計的還沒確認：不能發佈，說出兩個做法（與伺服器的 PT409 同一個條件）', () => {
+    expect(venueStatusAction(venue({ status: 'draft' }), true)).toEqual({
+      kind: 'blocked',
+      reason: PUBLISH_BLOCKED_ESTIMATED,
+    });
+    expect(PUBLISH_BLOCKED_ESTIMATED).toContain('「改位置」');
+    expect(PUBLISH_BLOCKED_ESTIMATED).toContain('「位置沒錯」');
+  });
+
+  it('合法性未查證又是估計的位置：先說合法性（伺服器也是先檢查合法性）', () => {
+    expect(venueStatusAction(venue({ status: 'draft', legalBasis: 'unknown' }), true)).toEqual({
+      kind: 'blocked',
+      reason: '合法性還沒查證，不能發佈：先按上面的「修改基本資料」選合法性依據。',
+    });
+  });
+
+  it('已發佈的場地位置是估計的（理論上不會有）：還是可以改回草稿，不擋', () => {
+    expect(venueStatusAction(venue(), true)).toEqual({
+      kind: 'unpublish',
+      request: { venueId: VID, version: 7, status: 'draft' },
     });
   });
 });
