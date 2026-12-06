@@ -93,7 +93,8 @@ begin
     '攤位費批次接受三個新鍵';
   assert pg_catalog.cardinality(private.import_allowed_keys('stall_fee_plans')) = 14,
     '攤位費批次：場地 4 個鍵＋表單的 10 個鍵（20261204000002）';
-  assert pg_catalog.cardinality(private.import_allowed_keys('venues')) = 18, '場地批次的鍵不變';
+  assert pg_catalog.cardinality(private.import_allowed_keys('venues')) = 19,
+    '場地批次：原本 18 個＋位置是估計的 location_estimated（20261206000001）';
   assert pg_catalog.cardinality(private.import_allowed_keys('venue_sessions')) = 9,
     '時段批次：場地 4 個鍵＋表單的 5 個鍵（20261204000002）';
   assert not (private.import_allowed_keys('venue_sessions') && array['power_available', 'water_available', 'restrictions']),
