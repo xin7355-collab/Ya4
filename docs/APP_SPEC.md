@@ -298,7 +298,7 @@ flowchart TD
 
 **驗收**
 - [x] `66000` 顯示 29 區，名稱與 seed 一致（e2e `county-districts.spec.ts` 讀 `supabase/seed/01_admin_areas.sql` 比對展開後的 29 列；2026-12-04 網頁版，iPhone 實機待驗）
-- [x] 沒有資料的縣市顯示空狀態，畫面上沒有任何「0」（e2e `county-empty.spec.ts` 掃整頁無障礙樹；2026-12-10 起看件數，原 `county-nonpilot.spec.ts`）
+- [x] 沒有資料的縣市顯示空狀態，畫面上沒有任何「0」（e2e `county-nonpilot.spec.ts` 掃整頁無障礙樹；2026-12-10 起看件數，檔名沿用舊名）
 - [x] 0 筆的區預設收合（Jest `countyDistricts.test.ts`；e2e：預設只列有資料的區且依場地數排序、收合列 N＋列出的區＝29、展開／再收合；離線按重試後收合與件數不變 `offline.spec.ts`）
 - [x] 點區名或地圖區塊都能進鄉鎮頁（e2e：清單點東區、展開後點新社區、地圖點和平區；0 筆的區從展開的清單或地圖都進得去）
 
