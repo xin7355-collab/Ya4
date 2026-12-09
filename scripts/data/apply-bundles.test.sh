@@ -92,7 +92,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 
 # ---- jq 先擋格式不對的寫入包（不連資料庫） ----
 bad_dir="$tmp/bad"
-for case_name in broken-json wrong-format id-mismatch no-files bad-id; do
+for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -100,12 +100,26 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id; do
     id-mismatch) bundle 20261209-y >"$bad_dir/20261209-x.json" ;;
     no-files) printf '{"format":1,"id":"20261209-x","files":[]}' >"$bad_dir/20261209-x.json" ;;
     bad-id) bundle 2026-12-09-X >"$bad_dir/2026-12-09-X.json" ;;
+    locations-not-array) printf '{"format":1,"id":"20261209-x","files":[],"locations":{"name":"a"}}' >"$bad_dir/20261209-x.json" ;;
+    # 沒有檔案也沒有位置確認（locations 是空陣列）：什麼都沒有，不送
+    empty-locations) printf '{"format":1,"id":"20261209-x","files":[],"locations":[]}' >"$bad_dir/20261209-x.json" ;;
   esac
   run apply "$bad_dir"
   check "寫入包 $case_name：結束碼 1" [ "$code" -eq 1 ]
   check "寫入包 $case_name：格式不對" has "寫入包格式不對"
   check "寫入包 $case_name：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' ]"
 done
+
+# 只有位置確認的寫入包（files 是空的）：可以送
+loc_dir="$tmp/loc"
+mkdir -p "$loc_dir"
+printf '{"format":1,"id":"20261209-pin","label":"測試","made_on":"2026-12-09","publish":true,"replace_drafts":[],"files":[],"locations":[{"name":"甲市場","district_code":"66000020","lng":120.6894,"lat":24.1425,"basis":"測試"}]}\n' \
+  >"$loc_dir/20261209-pin.json"
+FAKE_OUT='{"ok":true,"apply":false,"bundles":[],"totals":{"published":0,"closed":0,"draft":0,"draft_estimated":0,"sessions":0}}'
+run dry-run "$loc_dir"
+check "只有位置確認：通過格式檢查、有連資料庫" psql_called
+check "只有位置確認：結束碼 0" [ "$code" -eq 0 ]
+check "只有位置確認：位置確認有送出" [ "$(jq -r '.[0].locations | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # ---- psql 失敗 ----
 FAKE_EXIT=2 FAKE_ERR='psql: error: connection to server at "aws-1-ap-northeast-1.pooler.supabase.com" (1.2.3.4), port 5432 failed: FATAL:  password authentication failed for user "postgres.abcdefghijklmnopqrst"'
@@ -167,6 +181,26 @@ check "試跑：說明會退回" has "試跑結束：以上都已退回"
 check "試跑：數字標成試跑後的樣子" has "正式資料庫（試跑後的樣子）：公開 44"
 check "試跑：不說已寫入" lacks "已寫入。"
 
+# ---- 位置確認（只有位置確認的寫入包：沒有檔案那一段） ----
+loc_result='{"ok":true,"apply":true,"bundles":[
+ {"id":"20261209-pin","ok":true,"status":"written","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+  "locations":{"moved":19,"accepted":2,"already":1,"deleted":1,"errors":[]},
+  "publish":{"published":21,"failed":0,"failed_kinds":{},"kept_estimated":0,"kept_legal":0}}],
+ "totals":{"published":66,"closed":0,"draft":0,"draft_estimated":0,"sessions":50}}'
+FAKE_OUT="$(printf '%s' "$loc_result" | jq -c .)"
+run apply "$loc_dir"
+check "位置確認：結束碼 0" [ "$code" -eq 0 ]
+check "位置確認：一行說清楚改了幾個、不動幾個、發佈幾個" \
+  has "- 20261209-pin：位置確認 21（改位置 19、位置沒錯 2）（已經確認過、不動 1）（刪除了、不動 1）；發佈 21"
+check "位置確認：沒有檔案時不印空的一段" lacks "20261209-pin：；"
+check "位置確認：不印名稱與依據（公開紀錄）" lacks "甲市場"
+
+# 檔案＋位置確認同一包：檔案那一段在前
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1,"accepted":0,"already":0,"deleted":0,"errors":[]}')"
+run apply
+check "檔案＋位置確認：各段用「；」分開" \
+  has "營業時段新增 50；位置確認 1（改位置 1、位置沒錯 0）；換掉來源不對的舊草稿 2；發佈 44"
+
 # ---- 寫入成功但要留意 ----
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].publish.failed = 2 | .bundles[1].publish.failed_kinds = {"PT409":2}
   | .bundles[1].replace.kept = {"匯入後改過":1}')"
@@ -200,6 +234,17 @@ check "有列寫不進去：結束碼 1" [ "$code" -eq 1 ]
 check "有列寫不進去：標題有寫入包代碼" has "寫入包 20261210-second 有資料寫不進去"
 check "有列寫不進去：列號與原因類別" has "第 3 列（找不到場地）、第 4 列（其他）"
 check "有列寫不進去：每包一行標出寫不進去的數量" has "營業時段新增 1（寫不進去 2）"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261209-pin","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "locations":{"moved":1,"accepted":0,"already":0,"deleted":0,
+                "errors":[{"index":2,"kind":"找不到場地"},{"index":5,"kind":"行政區對不上"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$loc_dir"
+check "位置確認寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "位置確認寫不進去：第幾個與原因類別" has "第 2 個位置確認（找不到場地）、第 5 個位置確認（行政區對不上）"
+check "位置確認寫不進去：每包一行標出數量" has "位置確認 1（改位置 1、位置沒錯 0）（寫不進去 2）"
+check "位置確認寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
 run apply

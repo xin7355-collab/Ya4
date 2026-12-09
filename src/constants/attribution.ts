@@ -26,9 +26,24 @@ export const COORDINATE_SOURCE_DATASETS: readonly { publisher: string; title: st
   { publisher: '臺中市政府觀光旅遊局', title: '臺中市觀光景點' },
 ];
 
-export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用${COORDINATE_SOURCE_DATASETS.map(
-  (d) => `${d.publisher}「${d.title}」`,
-).join('、')}換算，依${OGDL_LICENSE_NAME}提供。`;
+/**
+ * 標定場地位置時對照的國土測繪中心圖資（2026-12-09 起）：門牌換不到座標、用估計位置寫入的場地，Claude 對照這兩份
+ * 圖資上的標示找到確切位置，再用寫入包的「位置確認」改好（ADR-0017 補充、docs/DATA_SOURCES.md「位置確認」）。
+ * 不是轉檔程式用的資料，所以和 COORDINATE_SOURCE_DATASETS（drafts.test.ts 會和轉檔程式比對）分開列。
+ */
+export const COORDINATE_REFERENCE_MAPS: readonly { publisher: string; title: string }[] = [
+  { publisher: '內政部國土測繪中心', title: '臺灣通用電子地圖' },
+  { publisher: '內政部國土測繪中心', title: '正射影像圖（通用版）' },
+];
+
+/** 「機關「資料名稱」」，同一個機關連續的寫在一起：內政部國土測繪中心「甲」、「乙」 */
+function citeDatasets(list: readonly { publisher: string; title: string }[]): string {
+  return list.map((d, i) => (i > 0 && list[i - 1]!.publisher === d.publisher ? '' : d.publisher) + `「${d.title}」`).join('、');
+}
+
+export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用${citeDatasets(COORDINATE_SOURCE_DATASETS)}換算，或對照${citeDatasets(
+  COORDINATE_REFERENCE_MAPS,
+)}標定，依${OGDL_LICENSE_NAME}提供。`;
 
 export const DISCLAIMER_SHORT = '資訊僅供參考，實際以主辦／管理單位公告為準。';
 

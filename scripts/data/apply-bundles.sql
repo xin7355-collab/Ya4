@@ -18,8 +18,13 @@
 --   - 其他任何一列失敗（找不到場地、欄位不對…）：整包不寫，回報列號與原因類別，讓 Claude 修寫入包。
 --   - 換掉舊草稿（replace_drafts）：只刪「同名、在這包同名場地附近、從 CSV 匯入後沒改過、資料來源不是政府開放資料、
 --     沒有任何營業時段等資料」的草稿（admin_delete_venue，軟刪除、寫原因），其他一律不動、只回報。
---   - 發佈（publish=true）：只發佈這包新建的場地；位置是估計的、合法性還沒查證的留在草稿（伺服器本來就不讓發佈）。
---     發佈失敗的不擋寫入（場地留在草稿，回報數量）。
+--   - 位置確認（locations，2026-12-09 加入）：把「位置是估計的」場地改成對照官方底圖找到的確切位置，走 App「改位置」的
+--     「只修正標記」（admin_update_venue_location，來源與確認時間不動）；座標和估計的一樣就走「位置沒錯」
+--     （admin_accept_venue_location）。創辦人已經確認或改過位置的不動、刪掉的不動（只回報數量）；
+--     找不到場地、同名不只一個、改完的行政區和寫入包說的不一樣、落在行政區界外：整包不寫。
+--     原本的座標寫進稽核紀錄（稽核 trigger 對空間欄位只存 md5，沒有這一筆就改不回去）。
+--   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的、合法性還沒查證的留在草稿
+--     （伺服器本來就不讓發佈）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
 --   - 輸出只有數字、列號與原因類別：Actions 紀錄是公開的，不印 id、名稱、錯誤全文。
 --
 -- psql 變數：bundles_file（全部寫入包合成的 JSON 陣列檔，依代碼排序）、apply（true／false）
@@ -43,6 +48,9 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_publish_venues(jsonb)') is null
     or pg_catalog.to_regprocedure('public.admin_delete_venue(uuid,integer,text)') is null
     or pg_catalog.to_regprocedure('private.is_estimated_location(boolean,public.location_method)') is null
+    or pg_catalog.to_regprocedure(
+         'public.admin_update_venue_location(uuid,integer,double precision,double precision,text,text,text,text)') is null
+    or pg_catalog.to_regprocedure('public.admin_accept_venue_location(uuid,integer)') is null
   as vl_missing \gset
 \if :vl_missing
   select pg_catalog.json_build_object('ok', false, 'apply', :'apply'::boolean, 'reason', 'not_deployed')::text
@@ -120,7 +128,8 @@ declare
   n int;
 begin
   if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
-  if (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(b) as k)
+  -- locations（位置確認）可有可無；排序用 C 定序，不受資料庫語系影響
+  if (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(b - 'locations') as k)
      is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
     return '最上層的欄位不對';
   end if;
@@ -142,7 +151,8 @@ begin
   end if;
   if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
   n := pg_catalog.jsonb_array_length(b -> 'files');
-  if n not between 1 and 100 then return '檔案要 1–100 個'; end if;
+  -- 只有位置確認的寫入包可以沒有檔案
+  if n > 100 or (n = 0 and not b ? 'locations') then return '檔案要 1–100 個'; end if;
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
     if pg_catalog.jsonb_typeof(f) is distinct from 'object'
        or (f ->> 'entity_type') is null or (f ->> 'entity_type') not in ('venues', 'venue_sessions', 'stall_fee_plans') then
@@ -158,6 +168,43 @@ begin
       return '一個檔案要 1–1000 列';
     end if;
   end loop;
+
+  -- 位置確認（bundle.ts checkLocations 的伺服器版；座標在不在臺灣由 admin_update_venue_location 判斷）
+  if b ? 'locations' then
+    if pg_catalog.jsonb_typeof(b -> 'locations') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'locations') not between 1 and 100 then
+      return '位置確認要 1–100 個';
+    end if;
+    for f in select e from pg_catalog.jsonb_array_elements(b -> 'locations') as e loop
+      if pg_catalog.jsonb_typeof(f) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+            is distinct from array['basis', 'district_code', 'lat', 'lng', 'name'] then
+        return '位置確認的欄位不對';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
+         or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
+        return '位置確認的場地名稱要 1–100 字';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'district_code') is distinct from 'string'
+         or (f ->> 'district_code') !~ '^[0-9]{8}$' then
+        return '位置確認的行政區代碼要是 8 碼';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'lng') is distinct from 'number'
+         or pg_catalog.jsonb_typeof(f -> 'lat') is distinct from 'number' then
+        return '位置確認的經緯度要是數字';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'basis') is distinct from 'string'
+         or pg_catalog.char_length(pg_catalog.btrim(f ->> 'basis')) = 0 or pg_catalog.char_length(f ->> 'basis') > 200 then
+        return '位置依據要 1–200 字';
+      end if;
+    end loop;
+    -- 同一個場地確認兩次，第二次會變成「已經確認過」，看起來像沒做
+    if (select pg_catalog.count(distinct public.normalize_zh(e ->> 'name'))
+          from pg_catalog.jsonb_array_elements(b -> 'locations') as e)
+       <> pg_catalog.jsonb_array_length(b -> 'locations') then
+      return '位置確認有重複的場地';
+    end if;
+  end if;
   return null;
 end
 $$;
@@ -321,9 +368,124 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- 發佈這包新建的場地 → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated","kept_legal"}
+-- 位置確認（見檔頭）→ {"moved","accepted","already","deleted","errors":[{"index","kind"}],"ids":[…],"log":[…]}
+--   index 從 1 開始（第幾個位置確認）；ids：這次確認了位置的場地（給發佈用，不輸出）；
+--   log：每一項的場地、名稱、原本與新的座標、行政區、依據與結果（只寫進稽核紀錄，不印到公開的 Actions 紀錄）
 -- ---------------------------------------------------------------------
-create function pg_temp.vl_publish(p_batches uuid[]) returns jsonb
+create function pg_temp.vl_apply_locations(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  l jsonb;
+  v_i int := 0;
+  v_pt extensions.geography;
+  v_live int;
+  v_gone int;
+  -- 找到的場地（用純量變數、不用 record：找不到場地時稽核紀錄也要寫得出 null，record 沒指派過會直接出錯）
+  v_vid uuid;
+  v_version int;
+  v_needs boolean;
+  v_method public.location_method;
+  v_lng float8;
+  v_lat float8;
+  v_res jsonb;
+  v_result text;
+  v_kind text;
+  v_counts jsonb := '{"moved":0,"accepted":0,"already":0,"deleted":0}'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_ids jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+begin
+  for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'locations', '[]'::jsonb)) as e loop
+    v_i := v_i + 1;
+    v_result := null;
+    v_kind := null;
+    v_vid := null;
+    v_version := null;
+    v_needs := null;
+    v_method := null;
+    v_lng := null;
+    v_lat := null;
+    v_res := null;
+    v_pt := extensions.st_setsrid(extensions.st_makepoint((l ->> 'lng')::float8, (l ->> 'lat')::float8), 4326)
+              ::extensions.geography;
+    -- 同名、在新位置 3 公里內（估計的位置可能偏很多；與匯入「疑似重複」對估計位置用的範圍相同）
+    select pg_catalog.count(*) filter (where ve.deleted_at is null and ve.status <> 'merged'),
+           pg_catalog.count(*) filter (where ve.deleted_at is not null or ve.status = 'merged')
+      into v_live, v_gone
+    from public.venues ve
+    where public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')
+      and extensions.st_dwithin(ve.location, v_pt, 3000);
+
+    if v_live = 0 and v_gone = 0 then
+      v_kind := '找不到場地';
+    elsif v_live = 0 then
+      v_result := 'deleted';             -- 創辦人刪掉或合併了：不動
+    elsif v_live > 1 then
+      v_kind := '同名場地不只一個';
+    else
+      select ve.id, ve.version, ve.needs_review, ve.location_method,
+             extensions.st_x(ve.location::extensions.geometry),
+             extensions.st_y(ve.location::extensions.geometry)
+        into v_vid, v_version, v_needs, v_method, v_lng, v_lat
+      from public.venues ve
+      where ve.deleted_at is null and ve.status <> 'merged'
+        and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')
+        and extensions.st_dwithin(ve.location, v_pt, 3000)
+      for update;
+      if not private.is_estimated_location(v_needs, v_method) then
+        v_result := 'already';           -- 創辦人已經確認或改過位置：以創辦人的為準，不動
+      else
+        -- 子交易：改完才發現行政區不對時，連同這一筆的修改一起退回（整包本來就會不寫，這裡讓回報的原因說得準）
+        begin
+          if pg_catalog.round(v_lng::numeric, 6) = pg_catalog.round((l ->> 'lng')::numeric, 6)
+             and pg_catalog.round(v_lat::numeric, 6) = pg_catalog.round((l ->> 'lat')::numeric, 6) then
+            v_res := public.admin_accept_venue_location(v_vid, v_version);
+            v_result := 'accepted';
+          else
+            v_res := public.admin_update_venue_location(
+              v_vid, v_version, (l ->> 'lng')::float8, (l ->> 'lat')::float8, 'pin', 'fix');
+            v_result := 'moved';
+          end if;
+          if (v_res ->> 'district_code') is distinct from (l ->> 'district_code') then
+            raise exception using errcode = 'VL002', message = 'district mismatch';
+          end if;
+          if (v_res ->> 'needs_review')::boolean then
+            -- 新位置在行政區界外（系統先歸到最近的區）：寫入包說的是確切位置，不該在界外，交給 Claude 再查
+            raise exception using errcode = 'VL003', message = 'outside district';
+          end if;
+        exception
+          when sqlstate 'VL002' then v_kind := '行政區對不上'; v_result := null;
+          when sqlstate 'VL003' then v_kind := '在行政區界外'; v_result := null;
+          when sqlstate 'PT409' then v_kind := '版本或同名衝突'; v_result := null;
+          when sqlstate 'PT400' then v_kind := '座標不對'; v_result := null;
+          when others then v_kind := '其他'; v_result := null;
+        end;
+      end if;
+    end if;
+
+    if v_kind is not null then
+      v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('index', v_i, 'kind', v_kind));
+    else
+      v_counts := v_counts || pg_catalog.jsonb_build_object(v_result, (v_counts ->> v_result)::int + 1);
+      if v_result in ('moved', 'accepted') then
+        v_ids := v_ids || pg_catalog.jsonb_build_array(v_vid);
+      end if;
+    end if;
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+      'lng', l -> 'lng', 'lat', l -> 'lat', 'previous_lng', v_lng, 'previous_lat', v_lat,
+      'basis', l ->> 'basis', 'result', coalesce(v_result, v_kind)));
+  end loop;
+
+  return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'ids', v_ids, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 發佈這包新建的場地與確認了位置的場地（p_extra）
+--   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated","kept_legal"}
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_publish(p_batches uuid[], p_extra uuid[]) returns jsonb
 language plpgsql as $$
 declare
   v_items jsonb;
@@ -347,12 +509,13 @@ begin
   from public.venues ve
   where ve.deleted_at is null
     and ve.status = 'draft'
-    and ve.id in (
-      select ir.match_venue_id
-      from private.import_rows ir
-      join private.import_batches ib on ib.id = ir.batch_id
-      where ir.batch_id = any (p_batches) and ib.entity_type = 'venues'
-        and ir.applied_at is not null and ir.error is null and coalesce(ir.action, 'insert') = 'insert');
+    and (ve.id = any (p_extra)
+         or ve.id in (
+           select ir.match_venue_id
+           from private.import_rows ir
+           join private.import_batches ib on ib.id = ir.batch_id
+           where ir.batch_id = any (p_batches) and ib.entity_type = 'venues'
+             and ir.applied_at is not null and ir.error is null and coalesce(ir.action, 'insert') = 'insert'));
 
   v_n := pg_catalog.jsonb_array_length(v_items);
   while v_i < v_n loop
@@ -379,8 +542,9 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- 一包 → {"id","ok","status":"written"|"already","replace":{…},"files":[…],"publish":{…}}
---   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列失敗）
+-- 一包 → {"id","ok","status":"written"|"already","replace":{…},"files":[…],"locations":{…}?,"publish":{…}}
+--   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列或位置確認失敗）
+--   locations 只在寫入包有位置確認時出現（舊的寫入包輸出不變）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
 language plpgsql as $$
@@ -393,6 +557,8 @@ declare
   v_files jsonb := '[]'::jsonb;
   v_batches uuid[] := '{}';
   v_failed boolean := false;
+  v_loc jsonb := null;
+  v_loc_ids uuid[] := '{}';
   v_publish jsonb := null;
 begin
   if v_problem is not null then
@@ -415,13 +581,24 @@ begin
       v_failed := true;
     end if;
   end loop;
+  -- 位置確認在檔案之後：同一包新建的場地也能確認（檔案有錯也照跑，一次回報所有問題）
+  if b ? 'locations' then
+    v_loc := pg_temp.vl_apply_locations(b);
+    v_loc_ids := array(select x::uuid from pg_catalog.jsonb_array_elements_text(v_loc -> 'ids') as x);
+    if pg_catalog.jsonb_array_length(v_loc -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
   if v_failed then
     return pg_catalog.jsonb_build_object(
-      'id', v_id, 'ok', false, 'reason', 'row_errors', 'replace', v_replace, 'files', v_files);
+      'id', v_id, 'ok', false, 'reason', 'row_errors', 'replace', v_replace, 'files', v_files)
+      || case when v_loc is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('locations', v_loc - 'ids' - 'log') end;
   end if;
 
-  if (b ->> 'publish')::boolean and pg_catalog.cardinality(v_batches) > 0 then
-    v_publish := pg_temp.vl_publish(v_batches);
+  if (b ->> 'publish')::boolean
+     and (pg_catalog.cardinality(v_batches) > 0 or pg_catalog.cardinality(v_loc_ids) > 0) then
+    v_publish := pg_temp.vl_publish(v_batches, v_loc_ids);
   end if;
 
   insert into private.audit_log (table_name, row_id, action, diff, actor_id)
@@ -429,11 +606,15 @@ begin
           pg_catalog.jsonb_build_object(
             'bundle', v_id, 'label', b ->> 'label', 'made_on', b ->> 'made_on',
             'via', 'Claude 直接寫入（GitHub Actions Data Sync；用第一位管理員的權限呼叫匯入 RPC）',
-            'replace', v_replace, 'files', v_files, 'publish', v_publish),
+            'replace', v_replace, 'files', v_files, 'publish', v_publish)
+          || case when v_loc is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('locations', v_loc - 'ids') end,
           null);
 
   return pg_catalog.jsonb_build_object(
-    'id', v_id, 'ok', true, 'status', 'written', 'replace', v_replace, 'files', v_files, 'publish', v_publish);
+    'id', v_id, 'ok', true, 'status', 'written', 'replace', v_replace, 'files', v_files, 'publish', v_publish)
+    || case when v_loc is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('locations', v_loc - 'ids' - 'log') end;
 end
 $$;
 

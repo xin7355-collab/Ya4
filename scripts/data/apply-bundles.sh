@@ -54,11 +54,14 @@ if [ "${#files[@]}" -eq 0 ] || [ ! -e "${files[0]}" ]; then
 fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
+  # 至少要有一個檔案或一個位置確認（只有位置確認的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
-      and (.files | type == "array" and length > 0)' "$f" >/dev/null 2>&1; then
-    echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1，或代碼和檔名不同），這次什麼都沒有寫入。$ask_claude"
+      and (.files | type == "array")
+      and ((has("locations") | not) or (.locations | type == "array"))
+      and ((.files | length) + ((.locations // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+    echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
 done
@@ -102,7 +105,9 @@ printf '%s' "$result" >"$tmp/result.json"
 j() { jq -r "$1" "$tmp/result.json"; }
 
 # ---- 3. 每一包的結果 ----
-# 一包一行，同一種資料加總：「場地新增 66（已經有 1）、營業時段新增 50；發佈 45（位置要確認、留在草稿 21）」
+# 一包一行，同一種資料加總、各段用「；」分開：
+#   「場地新增 66（已經有 1）、營業時段新增 50；發佈 45（位置要確認、留在草稿 21）」
+#   「位置確認 21（改位置 19、位置沒錯 2）；發佈 21」（只有位置確認的寫入包沒有檔案那一段）
 kind_label='{"venues":"場地","venue_sessions":"營業時段","stall_fee_plans":"攤位費方案"}'
 while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_label" '
   .bundles[]? as $b
@@ -110,21 +115,28 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
     elif ($b.ok | not) and $b.reason == "invalid" then "- 寫入包格式不對：\($b.detail)"
     else
       ("- \($b.id)："
-        + ([($b.files // []) | group_by(.entity_type)
-              | sort_by(.[0].entity_type as $t | ["venues", "venue_sessions", "stall_fee_plans"] | index($t))[]
-              | {t: .[0].entity_type, c: (map(.created) | add), d: (map(.duplicates) | add),
-                 s: (map(.skipped_deleted) | add), e: (map(.errors | length) | add)}
-              | "\($kl[.t])新增 \(.c)"
-                + (if .d > 0 then "（已經有 \(.d)）" else "" end)
-                + (if .s > 0 then "（刪除過、不重建 \(.s)）" else "" end)
-                + (if .e > 0 then "（寫不進去 \(.e)）" else "" end)]
-           | join("、"))
-        + (if ($b.replace.replaced // 0) > 0 then "；換掉來源不對的舊草稿 \($b.replace.replaced)" else "" end)
-        + (if $b.publish != null then
-             "；發佈 \($b.publish.published)"
-             + (if $b.publish.kept_estimated > 0 then "（位置要確認、留在草稿 \($b.publish.kept_estimated)）" else "" end)
-             + (if $b.publish.kept_legal > 0 then "（合法性待查、留在草稿 \($b.publish.kept_legal)）" else "" end)
-           else "" end))
+        + ([([($b.files // []) | group_by(.entity_type)
+                | sort_by(.[0].entity_type as $t | ["venues", "venue_sessions", "stall_fee_plans"] | index($t))[]
+                | {t: .[0].entity_type, c: (map(.created) | add), d: (map(.duplicates) | add),
+                   s: (map(.skipped_deleted) | add), e: (map(.errors | length) | add)}
+                | "\($kl[.t])新增 \(.c)"
+                  + (if .d > 0 then "（已經有 \(.d)）" else "" end)
+                  + (if .s > 0 then "（刪除過、不重建 \(.s)）" else "" end)
+                  + (if .e > 0 then "（寫不進去 \(.e)）" else "" end)]
+             | join("、")),
+            (if $b.locations != null then
+               ($b.locations | "位置確認 \(.moved + .accepted)（改位置 \(.moved)、位置沒錯 \(.accepted)）"
+                 + (if .already > 0 then "（已經確認過、不動 \(.already)）" else "" end)
+                 + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
+            (if ($b.replace.replaced // 0) > 0 then "換掉來源不對的舊草稿 \($b.replace.replaced)" else "" end),
+            (if $b.publish != null then
+               "發佈 \($b.publish.published)"
+               + (if $b.publish.kept_estimated > 0 then "（位置要確認、留在草稿 \($b.publish.kept_estimated)）" else "" end)
+               + (if $b.publish.kept_legal > 0 then "（合法性待查、留在草稿 \($b.publish.kept_legal)）" else "" end)
+             else "" end)]
+           | map(select(. != "")) | join("；")))
     end' "$tmp/result.json")
 
 if [ "$(j '.ok')" != true ]; then
@@ -140,11 +152,13 @@ if [ "$(j '.ok')" != true ]; then
       ;;
     bundle_failed)
       failed_id="$(jq -r '[.bundles[] | select(.ok | not)][0] | (.id // "（代碼不明）")' "$tmp/result.json")"
-      rows="$(jq -r '[.bundles[] | select(.ok | not)][0] | [.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"] | .[:20] | join("、")' "$tmp/result.json")"
+      rows="$(jq -r '[.bundles[] | select(.ok | not)][0]
+        | [(.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"), (.locations.errors[]? | "第 \(.index) 個位置確認（\(.kind)）")]
+        | .[:20] | join("、")' "$tmp/result.json")"
       if [ "$(jq -r '[.bundles[] | select(.ok | not)][0].reason' "$tmp/result.json")" = invalid ]; then
         echo "::error title=寫入包 $failed_id 格式不對::這次什麼都沒有寫入（全部退回）。$ask_claude"
       else
-        echo "::error title=寫入包 $failed_id 有資料寫不進去::整包沒有寫入（全部退回）。寫不進去的列：${rows:-（不明）}。$ask_claude"
+        echo "::error title=寫入包 $failed_id 有資料寫不進去::整包沒有寫入（全部退回）。寫不進去的：${rows:-（不明）}。$ask_claude"
       fi
       ;;
     *)

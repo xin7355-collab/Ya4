@@ -18,6 +18,7 @@ import { toCsvText } from '@/lib/csvParse';
 import { SESSION_IMPORT_COLUMNS } from '@/lib/importSessionCsv';
 import { prepareImport, preparedRows } from '@/lib/importKinds';
 import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
+import { normalizeZh } from '@/lib/normalizeZh';
 
 import {
   BUNDLE_FILE_PREFIX,
@@ -25,11 +26,13 @@ import {
   BUNDLE_ID_RE,
   BUNDLE_LIMITS,
   type BundleInputFile,
+  type BundleLocation,
   type BundleSpec,
   type WriteBundle,
   buildBundle,
   bundleCounts,
   checkBundle,
+  checkLocations,
   folderOrder,
   formatBundle,
   sortInputFiles,
@@ -105,6 +108,18 @@ function okBundle(result: ReturnType<typeof buildBundle>): WriteBundle {
 function problemsOf(result: ReturnType<typeof buildBundle>): string[] {
   if (result.ok) throw new Error('寫入包不該產生');
   return result.problems;
+}
+
+/** 位置確認的一項（中區，小數 6 位） */
+function loc(over: Partial<Record<keyof BundleLocation, unknown>> = {}): BundleLocation {
+  return {
+    name: '甲夜市',
+    district_code: '66000010',
+    lng: 120.68001,
+    lat: 24.140012,
+    basis: '國土測繪中心臺灣通用電子地圖標示「甲夜市」',
+    ...over,
+  } as BundleLocation;
 }
 
 describe('檔案順序（＝寫入順序：場地要先寫，營業時段才找得到場地）', () => {
@@ -265,6 +280,74 @@ describe('buildBundle：產生寫入包', () => {
   });
 });
 
+describe('位置確認（locations）：把估計的位置改成確切的位置', () => {
+  it('只有位置確認的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffled = { basis: '依據', lat: 24.1401, lng: 120.6801, district_code: '66000010', name: '甲夜市' };
+    const result = buildBundle(spec({ locations: [shuffled as unknown as BundleLocation, loc({ name: '乙夜市' })] }), []);
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.locations).toEqual([
+      { name: '甲夜市', district_code: '66000010', lng: 120.6801, lat: 24.1401, basis: '依據' },
+      loc({ name: '乙夜市' }),
+    ]);
+    expect(Object.keys(b.locations![0]!)).toEqual(['name', 'district_code', 'lng', 'lat', 'basis']);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['位置確認：2 個場地']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('檔案＋位置確認可以同一包；沒有位置確認就不寫 locations 這個鍵（舊的寫入包格式不變）', () => {
+    const both = okBundle(buildBundle(spec({ locations: [loc({ name: '乙夜市' })] }), [venueFile([venueLine({ name: '甲夜市' })])]));
+    expect(both.files).toHaveLength(1);
+    expect(both.locations).toHaveLength(1);
+    const none = okBundle(buildBundle(spec({ locations: [] }), [venueFile([venueLine({ name: '甲夜市' })])]));
+    expect('locations' in none).toBe(false);
+  });
+
+  it('沒有檔案也沒有位置確認：不產生', () => {
+    expect(problemsOf(buildBundle(spec({ locations: [] }), [])).join('\n')).toContain('沒有任何 CSV 檔案，也沒有位置確認');
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位（打錯字的欄位不能默默丟掉）', [{ ...loc(), note: 'x' }], '欄位要剛好是'],
+    ['少一個欄位', [{ name: '甲夜市', district_code: '66000010', lng: 120.68001, lat: 24.140012 }], '欄位要剛好是'],
+    ['名稱前後有空白（要和資料庫一字不差）', [loc({ name: ' 甲夜市' })], '前後不能有空白'],
+    ['名稱空白', [loc({ name: '' })], '.name 要是'],
+    ['名稱太長', [loc({ name: '字'.repeat(BUNDLE_LIMITS.name + 1) })], '.name 要是'],
+    ['同一個場地兩次（臺／台算同一個）', [loc({ name: '臺中夜市' }), loc({ name: '台中夜市' })], '重複了'],
+    ['行政區代碼不是 8 碼', [loc({ district_code: '6600001' })], 'district_code 要是 8 碼'],
+    ['行政區代碼是數字', [loc({ district_code: 66000010 })], 'district_code 要是 8 碼'],
+    ['經緯度是字串', [loc({ lng: '120.680010' })], '不在臺灣'],
+    ['經緯度不在臺灣', [loc({ lng: 139.6917, lat: 35.6895 })], '不在臺灣'],
+    ['經緯度對調', [loc({ lng: 24.140012, lat: 120.68001 })], '不在臺灣'],
+    ['小數只有 3 位（不夠準）', [loc({ lng: 120.68 + 0.001 })], '小數要 4–6 位'],
+    ['小數 7 位（伺服器只存 6 位）', [loc({ lat: 24.1400123 })], '小數要 4–6 位'],
+    ['沒有依據', [loc({ basis: '  ' })], 'basis 要寫位置依據'],
+    ['依據太長', [loc({ basis: '字'.repeat(BUNDLE_LIMITS.basis + 1) })], 'basis 要寫位置依據'],
+    ['不是陣列', { name: '甲夜市' }, `locations 要是 1–${BUNDLE_LIMITS.locations} 個位置確認`],
+    [
+      `超過 ${BUNDLE_LIMITS.locations} 個`,
+      Array.from({ length: BUNDLE_LIMITS.locations + 1 }, (_, i) => loc({ name: `場地${i}` })),
+      `locations 要是 1–${BUNDLE_LIMITS.locations} 個位置確認`,
+    ],
+  ])('%s：不產生', (_name, locations, expected) => {
+    const problems = problemsOf(buildBundle(spec({ locations: locations as BundleLocation[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('小數位數看的是 JSON 數字本身：24.1400 讀進來是 24.14（2 位），不能靠補 0 湊位數', () => {
+    expect(checkLocations([loc({ lat: 24.14 })]).join('\n')).toContain('小數要 4–6 位');
+  });
+
+  it('小數位數：4 位、6 位可以；科學記號當成不合格', () => {
+    expect(checkLocations([loc({ lng: 120.6801, lat: 24.1401 })])).toEqual([]);
+    expect(checkLocations([loc({ lng: 120.680011, lat: 24.140012 })])).toEqual([]);
+    // 1e-7 這種寫法的小數位數看不出來（String(…) 會變成科學記號）
+    expect(checkLocations([loc({ lng: 1.5e-7 })]).join('\n')).toContain('不在臺灣');
+    expect(checkLocations([])).toEqual([`locations 要是 1–${BUNDLE_LIMITS.locations} 個位置確認`]);
+  });
+});
+
 describe('checkBundle：寫入包的結構', () => {
   const good = (): WriteBundle =>
     okBundle(
@@ -292,6 +375,8 @@ describe('checkBundle：寫入包的結構', () => {
     ['replace_drafts 有前後空白', (b) => (b.replace_drafts = [' 甲夜市']), 'replace_drafts 每一項'],
     ['replace_drafts 不在場地裡', (b) => (b.replace_drafts = ['乙夜市']), '「乙夜市」不在這包的場地裡'],
     ['沒有檔案', (b) => (b.files = []), 'files 要是'],
+    ['locations 是空的', (b) => (b.locations = []), 'locations 要是'],
+    ['locations 有問題', (b) => (b.locations = [loc({ district_code: 'x' })]), 'district_code 要是 8 碼'],
   ])('%s', (_name, mutate, expected) => {
     const b = good() as unknown as Record<string, unknown>;
     mutate(b);
@@ -317,6 +402,13 @@ describe('checkBundle：寫入包的結構', () => {
     expect(checkBundle([], 'x')).toEqual(['不是 JSON 物件']);
     expect(checkBundle(null, 'x')).toEqual(['不是 JSON 物件']);
   });
+
+  it('只有位置確認的寫入包：files 可以是空的；沒有 locations 時不行', () => {
+    const b = okBundle(buildBundle(spec({ locations: [loc()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.locations;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
 });
 
 describe('formatBundle：固定格式', () => {
@@ -327,6 +419,24 @@ describe('formatBundle：固定格式', () => {
     expect(text.endsWith('}\n')).toBe(true);
     const rowLines = text.split('\n').filter((l) => l.startsWith('        {"row_no"'));
     expect(rowLines).toHaveLength(2);
+  });
+
+  it('位置確認：接在 files 後面、一個場地一行；沒有檔案時寫成 "files": []', () => {
+    const only = okBundle(buildBundle(spec({ locations: [loc(), loc({ name: '乙夜市' })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain('  "files": [],\n  "locations": [\n    {"name":"甲夜市",');
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
+
+    const both = okBundle(buildBundle(spec({ locations: [loc({ name: '乙夜市' })] }), [venueFile([venueLine({ name: '甲夜市' })])]));
+    expect(JSON.parse(formatBundle(both))).toEqual(both);
+  });
+
+  it('沒有位置確認：輸出和加入位置確認之前一模一樣（已經寫入的寫入包檔案不會變）', () => {
+    const b = okBundle(buildBundle(spec(), [venueFile([venueLine({ name: '甲夜市' })])]));
+    const text = formatBundle(b);
+    expect(text).not.toContain('locations');
+    expect(text).toMatch(/\n {6}\]\n {4}\}\n {2}\]\n\}\n$/);
   });
 });
 
@@ -361,6 +471,22 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
+  it('位置確認的每一個場地，都是排在前面的寫入包建立的「估計的位置」（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且還是估計的位置
+    const estimatedBefore = new Set<string>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const l of b.locations ?? []) {
+        expect(estimatedBefore.has(normalizeZh(l.name)) ? 'ok' : `${name}：「${l.name}」不是前面的寫入包建立的估計位置`).toBe('ok');
+      }
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          if (r.raw.location_estimated === true) estimatedBefore.add(normalizeZh(String(r.raw.name)));
+        }
+      }
+    }
+  });
+
   it('伺服器端腳本用同一組規則（代碼格式、匯入紀錄檔名前綴）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
@@ -371,5 +497,17 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`length(b ->> 'id') > ${BUNDLE_LIMITS.id}`);
     expect(sh).toContain(`test("${posix}")`);
     expect(sql).toContain(`'${BUNDLE_FILE_PREFIX}' || (f ->> 'file_name')`);
+  });
+
+  it('伺服器端腳本用同一組位置確認規則（欄位、數量、名稱與依據的長度）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const keys = Object.keys(loc()).sort();
+    expect(sql).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
+    expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
+    expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
+    // 只有位置確認的寫入包，jq 的格式檢查也要放行
+    expect(sh).toContain('((.files | length) + ((.locations // []) | length) > 0)');
   });
 });

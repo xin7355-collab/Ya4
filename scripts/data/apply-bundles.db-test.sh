@@ -6,13 +6,15 @@
 # 注意：會 DROP 並重建 vl_sync_* 資料庫，切勿指向正式資料庫。
 #
 # 驗證的事（任何一項不對就失敗）：
-#   1. repo 的寫入包：試跑什麼都不留下；正式寫入的數字＝寫入包的列數（場地、營業時段、發佈＝位置確切的場地）；
-#      公開的場地 anon 看得到、草稿看不到；出處有授權標示；可信度是待驗證；匯入紀錄的檔名以「Claude 寫入：」開頭；
-#      再跑一次「已經寫入過」、什麼都沒多。
+#   1. repo 的寫入包：試跑什麼都不留下；正式寫入的數字＝寫入包的列數（場地、營業時段、發佈＝位置確切的場地＋
+#      位置確認過的場地）；公開的場地 anon 看得到、草稿看不到；出處有授權標示；可信度是待驗證；匯入紀錄的檔名以
+#      「Claude 寫入：」開頭；位置確認的稽核紀錄有原本的座標與依據；再跑一次「已經寫入過」、什麼都沒多。
 #   2. 正式資料庫目前的狀況（2026-12-06 來源選錯的 2 個草稿）：寫入時換掉（軟刪除＋原因），新建的出處正確。
 #   3. 換掉舊草稿的條件：有營業時段的、匯入後改過的不換；刪除過的場地不重建；同名就近的算「已經有」。
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
 #   5. 還沒部署、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
+#   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
+#      刪掉的不動；找不到場地、行政區對不上：整包不寫（連已經改好的也退回）；公開紀錄不印名稱與依據。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -53,9 +55,10 @@ run() { # run <資料庫> <dry-run|apply> <寫入包資料夾> → 結束碼存�
   code=$?
 }
 footprint() { # 資料庫會被寫入的地方的列數（試跑、失敗之後要和之前一樣）
+  # 查詢失敗時印出每次都不一樣的字：前後兩次都失敗（都是空字串）不會被當成「一樣」而默默通過
   val "$1" "select (select count(*) from public.venues) || '/' || (select count(*) from public.venue_sessions)
     || '/' || (select count(*) from private.import_batches) || '/' || (select count(*) from public.data_sources)
-    || '/' || (select count(*) from private.audit_log)"
+    || '/' || (select count(*) from private.audit_log)" || echo "查詢失敗-$RANDOM$RANDOM"
 }
 as_admin_sql() { # as_admin_sql <資料庫> <SQL>：用管理員（aal2）的身分執行（模擬創辦人在 App 裡操作）
   q -d "$1" <<SQL >/dev/null
@@ -84,9 +87,11 @@ want_venues="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows | 
 want_estimated="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.location_estimated == true)] | length' "$data"/*.json)"
 want_sessions="$(jq -s '[.[].files[] | select(.entity_type == "venue_sessions") | .rows | length] | add // 0' "$data"/*.json)"
 want_fees="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows | length] | add // 0' "$data"/*.json)"
-want_published=$((want_venues - want_estimated))
+# 位置確認的場地都是前面的寫入包建立的估計位置（bundle.test.ts 檢查），全新的資料庫上每一個都會改好、發佈
+want_located="$(jq -s '[.[].locations[]?] | length' "$data"/*.json)"
+want_published=$((want_venues - want_estimated + want_located))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated）、營業時段 $want_sessions、攤位費方案 $want_fees"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees"
 
 DB=vl_sync_repo
 fresh $DB
@@ -102,9 +107,18 @@ check "寫入：結束碼 0" [ "$code" -eq 0 ]
 check "寫入：說已寫入" has "✓ 已寫入"
 check "寫入：場地數＝寫入包的列數" eq "$(val $DB "select count(*) from public.venues where deleted_at is null")" "$want_venues"
 check "寫入：營業時段數＝寫入包的列數" eq "$(val $DB "select count(*) from public.venue_sessions where deleted_at is null")" "$want_sessions"
-check "寫入：位置確切的都發佈了" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" "$want_published"
-check "寫入：估計的位置全部留在草稿、位置要確認" eq \
-  "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" "$want_estimated"
+check "寫入：位置確切的與確認了位置的都發佈了" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" "$want_published"
+check "寫入：沒有確認位置的估計位置留在草稿、位置要確認" eq \
+  "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" \
+  "$((want_estimated - want_located))"
+check "寫入：確認了位置的場地（地圖選點或估計的位置沒錯）都發佈了、不用再確認" eq \
+  "$(val $DB "select count(*) from public.venues where status = 'published' and not needs_review and location_method in ('pin', 'geocode')")" \
+  "$want_located"
+check "寫入：位置確認的稽核紀錄有原本的座標與依據" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'locations' -> 'log') as x
+              where a.table_name = 'data_sync' and x ->> 'result' in ('moved', 'accepted')
+                and x ->> 'previous_lng' is not null and x ->> 'previous_lat' is not null and length(x ->> 'basis') > 0")" \
+  "$want_located"
 check "寫入：anon 看得到公開的、看不到草稿（RLS）" eq \
   "$(val $DB "set role anon; select count(*) from public.venues")" "$want_published"
 check "寫入：每個場地的出處都有授權標示（政府資料開放授權條款）" eq \
@@ -252,7 +266,95 @@ jq '.files[0].source.kind = "unknown"' "$tmp/bad/20990103-test-bad.json" >"$tmp/
 run vl_sync_bad apply "$tmp/badformat"
 check "來源類型不對：伺服器擋下、結束碼 1、說全部退回" has "全部退回"
 
-for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin; do
+# ---- 6. 位置確認（測試用寫入包） ----
+DB=vl_sync_loc
+fresh $DB
+est_row() { # est_row <列號> <名稱> <經度> <緯度>：估計的位置（門牌對不到、用估計的位置匯入）
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區測試路%s號","location_estimated":true,"location_accuracy_m":300,"lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+loc() { # loc <名稱> <行政區代碼> <經度> <緯度>
+  printf '{"name":"%s","district_code":"%s","lng":%s,"lat":%s,"basis":"測試：對照底圖"}' "$1" "$2" "$3" "$4"
+}
+# 全部在中區（66000010）：己要改位置、庚估計的就對了、辛創辦人改過、壬創辦人刪掉、癸用來測行政區對不上
+mkdir -p "$tmp/est" "$tmp/pin" "$tmp/pinbad"
+cat >"$tmp/est/20990201-test-est.json" <<JSON
+{"format":1,"id":"20990201-test-est","label":"測試：估計的位置","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(est_row 2 測試己市場 120.68000 24.14000),$(est_row 3 測試庚市場 120.68380 24.13940),$(est_row 4 測試辛市場 120.67882 24.14236),$(est_row 5 測試壬市場 120.68100 24.14100),$(est_row 6 測試癸市場 120.68200 24.14200)]}]}
+JSON
+run $DB apply "$tmp/est"
+check "位置確認前：5 個估計的位置都留在草稿" eq \
+  "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" 5
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試辛市場';
+  perform public.admin_update_venue_location(v.id, v.version, 120.67900, 24.14250, 'pin', 'fix');
+  select id, version into v from public.venues where name = '測試壬市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+locsum() { # 每個場地的位置、狀態（位置確認失敗、試跑之後要和之前一樣）
+  val "$1" "select md5(string_agg(name || extensions.st_astext(location::extensions.geometry) || needs_review || location_method || status
+                                  || coalesce(deleted_at::text, ''), ',' order by id)) from public.venues" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+verified_before="$(val $DB "select verification_level || ':' || coalesce(verified_at::text, '-') || ':' || source_id from public.venues where name = '測試己市場'")"
+
+# 第 1 個改得好，第 2 個找不到、第 3 個行政區對不上 → 整包不寫（第 1 個也退回）
+cat >"$tmp/pinbad/20990202-test-pin-bad.json" <<JSON
+{"format":1,"id":"20990202-test-pin-bad","label":"測試：位置確認寫不進去","made_on":"2099-01-01","publish":true,"replace_drafts":[],"files":[],
+ "locations":[$(loc 測試己市場 66000010 120.68100 24.14050),$(loc 測試不存在市場 66000010 120.68000 24.14000),$(loc 測試癸市場 66000020 120.68250 24.14180)]}
+JSON
+before="$(footprint $DB)/$(locsum $DB)"
+run $DB apply "$tmp/pinbad"
+check "位置確認寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "位置確認寫不進去：說得出第幾個與原因類別" has "第 2 個位置確認（找不到場地）、第 3 個位置確認（行政區對不上）"
+check "位置確認寫不進去：整包沒有寫入（連改得好的第 1 個也退回）" eq "$(footprint $DB)/$(locsum $DB)" "$before"
+
+cat >"$tmp/pin/20990203-test-pin.json" <<JSON
+{"format":1,"id":"20990203-test-pin","label":"測試：位置確認","made_on":"2099-01-01","publish":true,"replace_drafts":[],"files":[],
+ "locations":[$(loc 測試己市場 66000010 120.68100 24.14050),$(loc 測試庚市場 66000010 120.68380 24.13940),$(loc 測試辛市場 66000010 120.67950 24.14260),$(loc 測試壬市場 66000010 120.68100 24.14100)]}
+JSON
+loc_line="- 20990203-test-pin：位置確認 2（改位置 1、位置沒錯 1）（已經確認過、不動 1）（刪除了、不動 1）；發佈 2"
+run $DB dry-run "$tmp/pin"
+check "位置確認試跑：結束碼 0" [ "$code" -eq 0 ]
+check "位置確認試跑：預告改幾個、不動幾個、發佈幾個" has "$loc_line"
+check "位置確認試跑：資料庫沒有改動" eq "$(footprint $DB)/$(locsum $DB)" "$before"
+run $DB apply "$tmp/pin"
+check "位置確認：結束碼 0" [ "$code" -eq 0 ]
+check "位置確認：報告" has "$loc_line"
+check "位置確認：己改到新位置、地圖選點、不用再確認、已發佈、還在中區" eq \
+  "$(val $DB "select round(extensions.st_x(location::extensions.geometry)::numeric, 5) || ',' || round(extensions.st_y(location::extensions.geometry)::numeric, 5) || ':'
+              || location_method || ':' || needs_review || ':' || status || ':' || district_code || ':' || (location_accuracy_m is null)
+              from public.venues where name = '測試己市場'")" \
+  "120.68100,24.14050:pin:false:published:66000010:true"
+check "位置確認：己只修正標記（可信度、確認時間、來源都不動）" eq \
+  "$(val $DB "select verification_level || ':' || coalesce(verified_at::text, '-') || ':' || source_id from public.venues where name = '測試己市場'")" \
+  "$verified_before"
+check "位置確認：庚估計的位置沒錯（位置不變、不用再確認、已發佈）" eq \
+  "$(val $DB "select round(extensions.st_x(location::extensions.geometry)::numeric, 5) || ',' || round(extensions.st_y(location::extensions.geometry)::numeric, 5) || ':'
+              || location_method || ':' || needs_review || ':' || status from public.venues where name = '測試庚市場'")" \
+  "120.68380,24.13940:geocode:false:published"
+check "位置確認：辛是創辦人改過的，不動（還是創辦人的位置、留在草稿）" eq \
+  "$(val $DB "select round(extensions.st_x(location::extensions.geometry)::numeric, 5) || ',' || round(extensions.st_y(location::extensions.geometry)::numeric, 5) || ':'
+              || location_method || ':' || status from public.venues where name = '測試辛市場'")" \
+  "120.67900,24.14250:pin:draft"
+check "位置確認：壬刪掉了，不動（沒有長回來）" eq \
+  "$(val $DB "select count(*) from public.venues where name = '測試壬市場' and deleted_at is null")" 0
+check "位置確認：癸沒有列在這包，還是估計的位置" eq \
+  "$(val $DB "select count(*) from public.venues where name = '測試癸市場' and needs_review and location_method = 'geocode' and status = 'draft'")" 1
+check "位置確認：稽核紀錄有每一項的結果、原本的經度與依據" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(round((x ->> 'previous_lng')::numeric, 5)::text, '-') || ':' || (x ->> 'basis'),
+                                ',' order by (x ->> 'name') collate \"C\")
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'locations' -> 'log') as x
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990203-test-pin'")" \
+  "deleted:-:測試：對照底圖,moved:120.68000:測試：對照底圖,accepted:120.68380:測試：對照底圖,already:120.67900:測試：對照底圖"
+check "位置確認：公開紀錄不印場地名稱" eval '! grep -q "測試己市場" "$tmp/stdout"'
+check "位置確認：公開紀錄不印位置依據" eval '! grep -q "對照底圖" "$tmp/stdout"'
+after="$(footprint $DB)/$(locsum $DB)"
+run $DB apply "$tmp/pin"
+check "位置確認再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "位置確認再跑一次：什麼都沒變" eq "$(footprint $DB)/$(locsum $DB)" "$after"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

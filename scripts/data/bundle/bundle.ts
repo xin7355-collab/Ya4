@@ -13,6 +13,10 @@
  *     App 不會匯入的欄位（資料會默默不見），都當成問題。
  *   - 資料來源一定要說得出來：核對過的政府開放資料集（檔名）或明確指定的來源；說不出來就不產生。
  *
+ * 位置確認（locations，2026-12-09 加入）：門牌對不到、用「估計的位置」寫入的場地，之後對照官方底圖找到確切位置時，
+ *   用同一個寫入包把位置改好（伺服器走 App「改位置」／「位置沒錯」同一組 RPC，再發佈）。不用另一套管道，
+ *   創辦人也不用在 iPhone 上一個一個拖標記。規則見 checkLocations 與 apply-bundles.sql 的 vl_apply_locations。
+ *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
 
@@ -25,7 +29,9 @@ import {
   validateImportSource,
 } from '@/lib/adminImport';
 import { decodeCsvBytes } from '@/lib/csvFile';
+import { isInTaiwanBounds } from '@/lib/geo';
 import { type PreparedImport, prepareImport, preparedIssues, preparedRows } from '@/lib/importKinds';
+import { normalizeZh } from '@/lib/normalizeZh';
 
 // ---------------------------------------------------------------------------
 // 格式
@@ -56,6 +62,10 @@ export const BUNDLE_LIMITS = {
   replaceDrafts: 50,
   /** 場地名稱（與匯入相同） */
   name: 100,
+  /** 一包最多確認幾個場地的位置 */
+  locations: 100,
+  /** 位置依據（稽核紀錄） */
+  basis: 200,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -78,13 +88,33 @@ export interface BundleFile {
   rows: BundleRow[];
 }
 
+/**
+ * 位置確認：把「位置是估計的」場地（匯入時 location_estimated，伺服器 location_method＝geocode＋needs_review）
+ * 改成對照官方底圖找到的確切位置。伺服器的做法（apply-bundles.sql vl_apply_locations）：
+ *   - 用名稱＋新位置 3 公里內找場地（估計的位置可能偏很多；和匯入「疑似重複」對估計位置用的範圍相同）；
+ *   - 位置還是估計的：座標一樣＝「位置沒錯」，不一樣＝「改位置」的「只修正標記」（來源、確認時間不動）；
+ *   - 創辦人已經確認或改過位置、或刪掉了：不動（只回報數量）；找不到、同名不只一個、改完的行政區不對：整包不寫。
+ */
+export interface BundleLocation {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 改好之後應該在的行政區（內政部 8 碼）：伺服器判定的區不一樣就整包不寫（防止點到別的地方去） */
+  district_code: string;
+  /** WGS84 經度（小數 4–6 位） */
+  lng: number;
+  /** WGS84 緯度（小數 4–6 位） */
+  lat: number;
+  /** 位置依據（例：內政部國土測繪中心通用版電子地圖標示「春社市場」）；寫進稽核紀錄，不印到公開的 Actions 紀錄 */
+  basis: string;
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
   label: string;
   /** 產生日期（台灣日期；營業時段、攤位費用來擋已結束的列） */
   made_on: string;
-  /** 寫入後發佈這包新建的場地（位置是估計的、合法性還沒查證的不發佈，留在草稿） */
+  /** 寫入後發佈這包新建的場地與確認了位置的場地（位置是估計的、合法性還沒查證的不發佈，留在草稿） */
   publish: boolean;
   /**
    * 要換掉的舊草稿（場地名稱）：同名、在這包同名場地 150 公尺內、從 CSV 匯入後沒改過、資料來源不是政府開放資料、
@@ -92,7 +122,10 @@ export interface WriteBundle {
    * 條件不符的不刪（apply-bundles.sql 檢查並回報）。
    */
   replace_drafts: string[];
+  /** 要匯入的檔案；只有位置確認的寫入包可以是空的 */
   files: BundleFile[];
+  /** 位置確認（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  locations?: BundleLocation[];
 }
 
 // ---------------------------------------------------------------------------
@@ -115,6 +148,8 @@ export interface BundleSpec {
   replaceDrafts: readonly string[];
   /** 不是核對過的政府開放資料集的檔案，要在這裡指定來源（鍵：「資料夾/檔名」或檔名） */
   sources?: Readonly<Record<string, ImportSourceForm>>;
+  /** 位置確認（BundleLocation）；空的或沒填＝沒有 */
+  locations?: readonly BundleLocation[];
 }
 
 export type BuildResult =
@@ -181,7 +216,14 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     problems.push(`說明要 1–${BUNDLE_LIMITS.label} 個字`);
   }
   if (!/^\d{4}-\d{2}-\d{2}$/.test(spec.madeOn)) problems.push(`產生日期「${spec.madeOn}」要是 YYYY-MM-DD`);
-  if (files.length === 0) problems.push('沒有任何 CSV 檔案');
+  // 位置檔是人寫的 JSON：先檢查原本的內容（多打的欄位、不是陣列都要擋），通過了才整理欄位順序
+  const rawLocations: unknown = spec.locations ?? [];
+  const hasLocations = !(Array.isArray(rawLocations) && rawLocations.length === 0);
+  const locationProblems = hasLocations ? checkLocations(rawLocations) : [];
+  problems.push(...locationProblems);
+  const locations =
+    hasLocations && locationProblems.length === 0 ? (rawLocations as BundleLocation[]).map(normalizeLocation) : [];
+  if (files.length === 0 && !hasLocations) problems.push('沒有任何 CSV 檔案，也沒有位置確認');
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
 
   const out: BundleFile[] = [];
@@ -247,6 +289,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   if (new Set(replace).size !== replace.length) problems.push('要換掉的舊草稿有重複的名稱');
 
   if (problems.length > 0) return { ok: false, problems };
+  if (locations.length > 0) lines.push(`位置確認：${locations.length} 個場地`);
   return {
     ok: true,
     bundle: {
@@ -257,9 +300,81 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       publish: spec.publish,
       replace_drafts: replace,
       files: out,
+      ...(locations.length > 0 ? { locations } : {}),
     },
     lines,
   };
+}
+
+// ---------------------------------------------------------------------------
+// 位置確認
+// ---------------------------------------------------------------------------
+
+const LOCATION_KEYS = ['name', 'district_code', 'lng', 'lat', 'basis'] as const;
+
+/** 內政部鄉鎮市區代碼（8 碼，例 66000020 臺中市東區） */
+const DISTRICT_CODE_RE = /^\d{8}$/;
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定）；前後空白不在這裡拿掉——checkLocations 會擋，名稱要和資料庫一字不差 */
+function normalizeLocation(l: BundleLocation): BundleLocation {
+  return { name: l.name, district_code: l.district_code, lng: l.lng, lat: l.lat, basis: l.basis };
+}
+
+/** JSON 數字的小數位數；科學記號（1e-7）當成不合格 */
+function decimals(n: number): number {
+  const s = String(n);
+  if (/e/i.test(s)) return Number.POSITIVE_INFINITY;
+  const dot = s.indexOf('.');
+  return dot < 0 ? 0 : s.length - dot - 1;
+}
+
+/**
+ * 位置確認的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - 座標：在臺灣範圍內（與資料庫 CHECK 相同），小數 4–6 位（不到 4 位不夠準，和 CSV 匯入的規則相同；
+ *     超過 6 位伺服器只存 6 位，「位置一樣」的判斷會和看到的數字不同）。
+ *   - 同一個場地只能出現一次（第二次會變成「已經確認過」，看起來像沒做）；伺服器用 normalize_zh 比名稱，
+ *     這裡也用同一套正規化（normalizeZh）判斷重複，「臺中」「台中」算同一個。
+ */
+export function checkLocations(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.locations) {
+    return [`locations 要是 1–${BUNDLE_LIMITS.locations} 個位置確認`];
+  }
+  const p: string[] = [];
+  const names = new Set<string>();
+  value.forEach((l: unknown, i) => {
+    const at = `locations[${i}]`;
+    if (!isObject(l) || !sameKeys(l, LOCATION_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${LOCATION_KEYS.join('、')}`);
+      return;
+    }
+    const { name, lng, lat } = l;
+    if (typeof name !== 'string' || !name || name.trim() !== name || charCount(name) > BUNDLE_LIMITS.name) {
+      p.push(`${at}.name 要是 1–${BUNDLE_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
+    } else if (names.has(normalizeZh(name))) {
+      p.push(`${at}.name「${name}」重複了（同一個場地只能確認一次）`);
+    } else {
+      names.add(normalizeZh(name));
+    }
+    if (typeof l.district_code !== 'string' || !DISTRICT_CODE_RE.test(l.district_code)) {
+      p.push(`${at}.district_code 要是 8 碼的行政區代碼`);
+    }
+    if (
+      typeof lng !== 'number' ||
+      typeof lat !== 'number' ||
+      !Number.isFinite(lng) ||
+      !Number.isFinite(lat) ||
+      !isInTaiwanBounds(lng, lat)
+    ) {
+      p.push(`${at} 的經緯度不在臺灣（經度 118–122.5、緯度 21.5–26.5）`);
+    } else if ([lng, lat].some((n) => decimals(n) < 4 || decimals(n) > 6)) {
+      p.push(`${at} 的經緯度小數要 4–6 位（不到 4 位不夠準；超過 6 位伺服器也只存 6 位）`);
+    }
+    if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
+      p.push(`${at}.basis 要寫位置依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+  });
+  return p;
 }
 
 // ---------------------------------------------------------------------------
@@ -288,7 +403,11 @@ function sameKeys(o: Record<string, unknown>, keys: readonly string[]): boolean 
 export function checkBundle(value: unknown, fileBase: string): string[] {
   const p: string[] = [];
   if (!isObject(value)) return ['不是 JSON 物件'];
-  if (!sameKeys(value, BUNDLE_KEYS)) p.push(`最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}`);
+  const hasLocations = Object.prototype.hasOwnProperty.call(value, 'locations');
+  if (!sameKeys(value, hasLocations ? [...BUNDLE_KEYS, 'locations'] : BUNDLE_KEYS)) {
+    p.push(`最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations）`);
+  }
+  if (hasLocations) p.push(...checkLocations(value.locations));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -307,8 +426,8 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   }
 
   const files = value.files;
-  if (!Array.isArray(files) || files.length === 0 || files.length > BUNDLE_LIMITS.files) {
-    p.push(`files 要是 1–${BUNDLE_LIMITS.files} 個檔案`);
+  if (!Array.isArray(files) || files.length > BUNDLE_LIMITS.files || (files.length === 0 && !hasLocations)) {
+    p.push(`files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認的寫入包可以是空的）`);
     return p;
   }
   const venueNames = new Set<string>();
@@ -379,6 +498,12 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
+  // 位置確認接在 files 後面（一個場地一行）；沒有就不寫這個鍵，舊的寫入包內容一個字都不變
+  const comma = b.locations ? ',' : '';
+  const filesBlock = b.files.length === 0 ? [`  "files": []${comma}`] : ['  "files": [', files.join(',\n'), `  ]${comma}`];
+  const locationsBlock = b.locations
+    ? ['  "locations": [', b.locations.map((l) => `    ${j(normalizeLocation(l))}`).join(',\n'), '  ]']
+    : [];
   return [
     '{',
     `  "format": ${j(b.format)},`,
@@ -387,9 +512,8 @@ export function formatBundle(b: WriteBundle): string {
     `  "made_on": ${j(b.made_on)},`,
     `  "publish": ${j(b.publish)},`,
     `  "replace_drafts": ${j(b.replace_drafts)},`,
-    '  "files": [',
-    files.join(',\n'),
-    '  ]',
+    ...filesBlock,
+    ...locationsBlock,
     '}',
     '',
   ].join('\n');

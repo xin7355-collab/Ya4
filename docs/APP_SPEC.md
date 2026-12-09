@@ -594,7 +594,7 @@ flowchart LR
   - 最後成功更新（2026-12-04 實作）：這支手機最近一次成功讀到場地資料的時間＝快取裡最新的一份（管理員查詢不算；從手機讀回的快取保留當初讀到的時間，不會因為重開 App 變成「現在」）。清除快取後是「還沒有讀過場地資料」；開 App 讀回快取的期間是「讀取中…」，不先說「還沒有」。時間格式同離線橫幅：今天／昨天 HH:MM、M/D HH:MM、不同年寫年份；過午夜自動從「今天」換「昨天」（共用時鐘，ADR-0015）。
   - 程式：卡片 `src/components/profile/DataModeCard.tsx`、規則 `src/lib/lastDataUpdate.ts`、跟著快取更新 `src/features/profile/useLastDataUpdate.ts`。
 - **關於**（`about`）：App 用途；圖資出處「行政區界：內政部國土測繪中心（政府資料開放授權條款第1版）」＋授權條款連結；資料來源政策；免責全文（`DISCLAIMER_FULL`）；排序與贊助政策；版本號。
-  - 場地座標的出處（2026-12-06 補上）：CSV 匯入的臺中場地，經緯度用臺中市政府數位發展局「臺中市115年1月至各月份GIS門牌資料」、臺中市政府觀光旅遊局「臺中市觀光景點」換算（[DATA_SOURCES.md「座標」](./DATA_SOURCES.md)）；「場地資料來源」卡片標示 `COORDINATE_SOURCES_ATTRIBUTION`（提供機關、資料名稱、條款版本），資料名稱和轉檔程式由 jest `drafts.test.ts` 檢查一致。
+  - 場地座標的出處（2026-12-06 補上）：CSV 匯入的臺中場地，經緯度用臺中市政府數位發展局「臺中市115年1月至各月份GIS門牌資料」、臺中市政府觀光旅遊局「臺中市觀光景點」換算（[DATA_SOURCES.md「座標」](./DATA_SOURCES.md)）；「場地資料來源」卡片標示 `COORDINATE_SOURCES_ATTRIBUTION`（提供機關、資料名稱、條款版本），資料名稱和轉檔程式由 jest `drafts.test.ts` 檢查一致。2026-12-09 起同一句也標示對照標定位置用的內政部國土測繪中心「臺灣通用電子地圖」、「正射影像圖（通用版）」（`COORDINATE_REFERENCE_MAPS`；ADR-0017 補充一）。
   - 排序與贊助政策、版本號 2026-12-04 補上：政策文字在 `src/constants/policies.ts`，寫的是 P1 **實際**的排序方式（檔頭列出每個排序在哪裡），改任何排序都要一起改；版本號讀 `app.json` 的 version，顯示「攤販人生 1.0.0（P1）」（`src/lib/appVersion.ts`，「我的」底部同一行字）。
 - **政策連結**：隱私權政策（外部網址，上架前必備）、內容政策、使用條款（P1b）。
   - 隱私權政策（2026-12-04 草稿）：「關於」卡片的「隱私權政策」列（右邊是外部連結圖示），用系統瀏覽器開 `PRIVACY_POLICY_URL`（`src/constants/policies.ts`）＝`https://xin7355-collab.github.io/Ya4/privacy/`。頁面是 `public/privacy/index.html`：`expo export` 把 `public/` 原樣複製進網頁輸出，隨網頁預覽發佈到 GitHub Pages（[ADR-0003](./adr/0003-admin-in-app.md) §2 允許政策靜態頁放 GitHub Pages；ROADMAP 原寫 Cloudflare Pages，以 ADR 為準；之後換自己的網域時改這個常數與 App Store Connect）。

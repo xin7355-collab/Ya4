@@ -6,8 +6,11 @@
  * 這個檔案不是測試（檔名不是 .test.ts，npm test 不會跑），只由 scripts/data/bundle/jest.config.js 執行。
  *
  * 環境變數：
- *   VL_BUNDLE_IN       轉檔程式的輸出資料夾（npm run data:taichung 的 --out；只讀有編號的子資料夾裡的 CSV）
- *   VL_BUNDLE_ID       寫入包代碼（例 20261209-taichung-open-data；也是檔名）
+ *   VL_BUNDLE_IN       轉檔程式的輸出資料夾（npm run data:taichung 的 --out；只讀有編號的子資料夾裡的 CSV）；
+ *                      只做位置確認時可以不填
+ *   VL_BUNDLE_LOCATIONS 選填，位置確認檔（JSON 陣列：[{name, district_code, lng, lat, basis}]；bundle.ts BundleLocation）
+ *   VL_BUNDLE_ID       寫入包代碼（例 20261209-taichung-open-data；也是檔名）。寫入順序＝檔名排序：
+ *                      確認位置的場地是前一包寫入的，代碼要排在那一包後面（__tests__ 會檢查）
  *   VL_BUNDLE_LABEL    說明（稽核紀錄、Actions 紀錄看得到；不要寫個人資料）
  *   VL_BUNDLE_FOLDERS  選填，只收這幾個編號的資料夾（例 1,2）；沒填＝全部
  *   VL_BUNDLE_REPLACE  選填，要換掉的舊草稿名稱（用「、」或逗號分開；bundle.ts replace_drafts）
@@ -25,7 +28,7 @@ import { type ImportSourceForm } from '@/lib/adminImport';
 import { CSV_MAX_BYTES } from '@/lib/csvFile';
 import { taipeiToday } from '@/lib/datetime';
 
-import { type BundleInputFile, buildBundle, bundleCounts, folderOrder, formatBundle } from './bundle';
+import { type BundleInputFile, type BundleLocation, buildBundle, bundleCounts, folderOrder, formatBundle } from './bundle';
 
 const ROOT = resolve(__dirname, '../../..');
 
@@ -54,7 +57,14 @@ function readInputFiles(inDir: string, only: ReadonlySet<number> | null): Bundle
 }
 
 test('產生寫入包', () => {
-  const inDir = resolve(need('VL_BUNDLE_IN'));
+  const locationsPath = process.env.VL_BUNDLE_LOCATIONS?.trim();
+  // 位置檔的內容由 buildBundle 的 checkLocations 逐項檢查（不是陣列也會被擋），這裡只負責讀
+  const locations = locationsPath
+    ? (JSON.parse(readFileSync(resolve(locationsPath), 'utf8')) as BundleLocation[])
+    : undefined;
+  const inRaw = process.env.VL_BUNDLE_IN?.trim();
+  // 只做位置確認時可以不填；兩個都沒填才請他設定 VL_BUNDLE_IN
+  const inDir = inRaw ? resolve(inRaw) : locationsPath ? null : resolve(need('VL_BUNDLE_IN'));
   const id = need('VL_BUNDLE_ID');
   const label = need('VL_BUNDLE_LABEL');
   const folders = process.env.VL_BUNDLE_FOLDERS?.trim();
@@ -74,8 +84,8 @@ test('產生寫入包', () => {
   }
 
   const result = buildBundle(
-    { id, label, madeOn, publish: process.env.VL_BUNDLE_NO_PUBLISH !== '1', replaceDrafts: replace, sources },
-    readInputFiles(inDir, only),
+    { id, label, madeOn, publish: process.env.VL_BUNDLE_NO_PUBLISH !== '1', replaceDrafts: replace, sources, locations },
+    inDir ? readInputFiles(inDir, only) : [],
   );
   if (!result.ok) {
     throw new Error(`寫入包沒有產生，有 ${result.problems.length} 個問題：\n- ${result.problems.join('\n- ')}`);
@@ -88,7 +98,7 @@ test('產生寫入包', () => {
     [
       `已產生 ${outPath}`,
       ...result.lines,
-      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}`,
+      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}、位置確認 ${result.bundle.locations?.length ?? 0}`,
       result.bundle.replace_drafts.length > 0 ? `要換掉的舊草稿：${result.bundle.replace_drafts.join('、')}` : '',
     ]
       .filter(Boolean)
