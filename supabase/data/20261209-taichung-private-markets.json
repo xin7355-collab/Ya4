@@ -1,0 +1,28 @@
+{
+  "format": 1,
+  "id": "20261209-taichung-private-markets",
+  "label": "臺中市民有零售市場：經發局 2025 年概況表的 11 處（地址用 2020 年名冊、座標用門牌）",
+  "made_on": "2026-12-09",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市民有零售市場概況表.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市民有零售市場概況表（2025 年）；地址出自臺中市民有市場名冊（2020 年）","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/89692"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大智市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市東區建新街95號","lng":120.691931,"lat":24.131724}},
+        {"row_no":3,"raw":{"name":"模範市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市西區模範街68號","lng":120.666776,"lat":24.150377}},
+        {"row_no":4,"raw":{"name":"向上市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市西區向上路一段218巷26號","lng":120.65963,"lat":24.147598}},
+        {"row_no":5,"raw":{"name":"東興市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市北區湖北街東興市場A區62號","lng":120.678004,"lat":24.152653}},
+        {"row_no":6,"raw":{"name":"竹圍市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市中區成功路359之2號","lng":120.676826,"lat":24.14598}},
+        {"row_no":7,"raw":{"name":"西屯市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市西屯區西屯路二段329號","lng":120.639068,"lat":24.179919}},
+        {"row_no":8,"raw":{"name":"水湳市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市北屯區大連北街24巷48號","lng":120.675174,"lat":24.178881}},
+        {"row_no":9,"raw":{"name":"松竹市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市北屯區松竹路二段50巷114之1號","lng":120.700696,"lat":24.183209}},
+        {"row_no":10,"raw":{"name":"北屯市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市北屯區進化北路3號","lng":120.692016,"lat":24.162442}},
+        {"row_no":11,"raw":{"name":"今日市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市豐原區中興路今日市場80號","lng":120.710712,"lat":24.244847}},
+        {"row_no":12,"raw":{"name":"豐銘市場","venue_kind":"other","legal_basis":"private_land","address":"臺中市太平區鵬儀路17號","lng":120.722749,"lat":24.119623}}
+      ]
+    }
+  ]
+}
