@@ -181,6 +181,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `npm run db:gen-fee` | 把 `src/lib/__tests__/fixtures/fee_cases.json`（前後端共用的攤位費估算案例，[ADR-0010](./adr/0010-fee-estimate-rule.md)）嵌進 `supabase/tests/65_fee_shared.sql`；加 `-- --check` 只檢查是否同步 | 改了攤位費規則或那份 JSON 之後（順序：JSON → `src/lib/fee.ts` → 新 migration → 本指令；jest 會檢查有沒有忘記） |
 | `npm run map:build` | 重新產生地圖資產與 `seed/01_admin_areas.sql` | 行政區或產生器變動時（[§8](#8-地圖資產更新)） |
 | `npm run data:taichung -- --in <資料夾> --doorplate <門牌檔> --out <資料夾>` | 臺中市開放資料＋GIS 門牌 → App「CSV 匯入」用的草稿與 iPhone 審核頁（`scripts/data/taichung/`）；不連資料庫、不上網，輸出到專案外的空資料夾 | 重新整理臺中場地草稿時（[DATA_SOURCES.md「轉檔」](./DATA_SOURCES.md#轉檔2026-12-05)） |
+| `npm run data:bundle` | 轉檔的輸出（CSV）→ 寫入包 `supabase/data/<代碼>.json`（`scripts/data/bundle/`；用 App 自己的匯入檢查、比 App 嚴格；環境變數見 `make-bundle.gen.ts` 開頭）；不連資料庫 | 要把新的資料寫進正式資料庫時（[DATA_SOURCES.md「直接寫入」](./DATA_SOURCES.md#直接寫入2026-12-09)、[ADR-0017](./adr/0017-direct-data-writes.md)） |
 | `npm run web:export` | `expo export --platform web` → `dist/` | 動到地圖或平台檔時（[§7.4](#74-web-匯出驗證)）；CI 每次都會跑一次 |
 | `npm run lint` | `expo lint .`：用 `eslint.config.js`（Expo 官方 `eslint-config-expo`）檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外；**必須 0 錯誤** | 每次完成工作前；CI 每次都跑。要修的是程式：不在設定檔關規則、不加 `eslint-disable`（[CONSTRAINTS.md](../CONSTRAINTS.md)） |
 
@@ -437,6 +438,7 @@ flowchart LR
 
 - `--include-seed` 只會執行 `supabase/config.toml` 列出的 01、02；**絕不可**把 03 示意資料加進清單（03 本身也需要 `app.allow_demo_seed=on` 才能載入）。
 - ⚠ **絕不**對正式專案執行 `supabase db reset`（會清空資料庫）。
+- **寫入資料**（[ADR-0017](./adr/0017-direct-data-writes.md)）：同一個工作流程的 `data-dry-run`（寫一次再整個退回，只看數字）→ `data-apply`（正式寫入）。寫入的是 `supabase/data/` 的寫入包，用 psql 跑 [`apply-bundles.sql`](../scripts/data/apply-bundles.sql)（同一個交易、以第一位管理員 aal2 的身分呼叫 App 匯入同一組 RPC）。不會套用 migration：有新的 migration 先跑 `apply`；缺寫入要用的 RPC 時會停下來說明，不寫任何東西。
 - 套用後 workflow 會自動跑唯讀健康檢查（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)），其中 Supabase 安全檢查的三項（RLS 未開、security definer view、search_path 可變）必須為 0，其他提醒只顯示黃燈；工作人員有人還沒完成兩步驟驗證時也只亮黃燈（沒完成的人沒有任何管理權限）。另外有一行「正式場地」列出公開、草稿、暫停營業或已歇業各幾個（不含示意資料與已刪除）：只報數字不判對錯；App 上看不到資料時，先跑一次 `dry-run` 看這行，分得出是還沒匯入、匯入了還是草稿，還是真的有公開卻看不到。Auth 設定類的提醒（例如密碼外洩保護）只在 Dashboard → Advisors → Security 看得到，需要人工看一次。
 
 ### 6.3 新增 migration 檢查清單
@@ -510,9 +512,9 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 
 | Job | 步驟 |
 |---|---|
-| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)）；另有部署、備份、公開金鑰閘門、保活、網頁 noindex、網頁部署後檢查腳本的離線自我測試（不需 secret） |
+| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)）；另有部署、直接寫入資料、備份、公開金鑰閘門、保活、網頁 noindex、網頁部署後檢查腳本的離線自我測試（不需 secret） |
 | `e2e` | `npm ci --ignore-scripts` → 安裝 Playwright Chromium → `npm run e2e:build` → `npx playwright test`（iPhone 13 與 320px 寬兩種尺寸）→ 讀 JSON 摘要算「重跑才過」幾個（有就黃燈）→ 失敗、或有測試重跑才過時上傳報告 |
-| `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查） |
+| `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查）→ `bash scripts/data/apply-bundles.db-test.sh`（`supabase/data` 的寫入包在像正式環境的資料庫實際寫一次，[ADR-0017](./adr/0017-direct-data-writes.md)） |
 
 **金鑰外洩檢查（兩道）**
 1. **關鍵字**：在 `.ts`、`.tsx`、`.js`、`.mjs`、`.json` 檔中搜尋 `sb_secret_`、`service_role`、`SUPABASE_SERVICE`、看起來像 JWT 的 `eyJhbGciOi…`；排除 `node_modules`、`.git`、`supabase/`、`docs/`。

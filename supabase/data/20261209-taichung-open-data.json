@@ -1,0 +1,182 @@
+{
+  "format": 1,
+  "id": "20261209-taichung-open-data",
+  "label": "臺中市政府開放資料：公有零售市場、優良市集、委託經營清冊（2026-12-05 下載）",
+  "made_on": "2026-12-09",
+  "publish": true,
+  "replace_drafts": ["上景興市場","烏日光日市場"],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市優良市集獲獎名單.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市優良市集獲獎名單","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/146991"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中華路觀光夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市中區中華路一段(公園路至民權路)","aliases":["中華路觀光夜市","中華路夜市"],"lng":120.67566,"lat":24.14429}},
+        {"row_no":3,"raw":{"name":"旱溪夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市東區旱溪東路一段(振興路口)","aliases":["旱溪夜市","旱溪觀光夜市"],"lng":120.700999,"lat":24.135767}},
+        {"row_no":4,"raw":{"name":"忠孝路觀光夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市南區忠孝路(台中路至國光路)","aliases":["忠孝路觀光夜市","忠孝路夜市"],"lng":120.68344,"lat":24.13018}},
+        {"row_no":5,"raw":{"name":"逢甲觀光夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市西屯區文華路段(逢甲大學原側門口至福星路)","aliases":["逢甲觀光夜市","逢甲夜市"],"lng":120.64632,"lat":24.17951}},
+        {"row_no":6,"raw":{"name":"大坑九號夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市北屯區東山路一段383號","aliases":["大坑九號夜市"],"lng":120.732835,"lat":24.177081}},
+        {"row_no":7,"raw":{"name":"大甲蔣公路觀光夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市大甲區蔣公路段(順天路至信義路)","aliases":["大甲蔣公路觀光夜市","大甲蔣公路夜市","蔣公路觀光夜市"],"lng":120.621747,"lat":24.346413}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市公有市場委託經營清冊.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市公有市場委託經營清冊","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/84958"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"上景興市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北屯區河北路3段111號","lng":120.683697,"lat":24.179436}},
+        {"row_no":3,"raw":{"name":"烏日光日市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市烏日區公園路52號","lng":120.627152,"lat":24.102052}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市公有零售市場地址及聯絡電話.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市公有零售市場地址及聯絡電話","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/85003"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"第一市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區綠川西街135號","aliases":["第一公有零售市場"],"contact_phone":"04-2225-4281","lng":120.683808,"lat":24.13939}},
+        {"row_no":3,"raw":{"name":"第二市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區三民路2段87號","aliases":["第二公有零售市場"],"contact_phone":"04-2225-4222","lng":120.67882,"lat":24.14236}},
+        {"row_no":4,"raw":{"name":"合作市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市東區進化路230號","aliases":["合作公有零售市場"],"contact_phone":"04-2360-0138","lng":120.694566,"lat":24.149798}},
+        {"row_no":5,"raw":{"name":"建國市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市東區建成路500號","aliases":["建國公有零售市場"],"contact_phone":"04-2224-1440","lng":120.695437,"lat":24.134452}},
+        {"row_no":6,"raw":{"name":"第三市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市南區臺中路90號","aliases":["第三公有零售市場"],"contact_phone":"04-2225-4230","lng":120.683215,"lat":24.133484}},
+        {"row_no":7,"raw":{"name":"第五市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市西區大明街9號","aliases":["第五公有零售市場"],"contact_phone":"04-2223-2474","lng":120.672806,"lat":24.138421}},
+        {"row_no":8,"raw":{"name":"篤行市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市西區篤行路200號","contact_phone":"04-2201-8810","lng":120.674062,"lat":24.151103}},
+        {"row_no":9,"raw":{"name":"一心市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北區錦南街50-2號","aliases":["一心公有零售市場"],"contact_phone":"04-2233-3230","lng":120.686843,"lat":24.154666}},
+        {"row_no":10,"raw":{"name":"中央市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北區五權路176號","contact_phone":"04-2201-0421","lng":120.675763,"lat":24.149171}},
+        {"row_no":11,"raw":{"name":"平等市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北區中華路2段153號","contact_phone":"04-2228-9111 轉 31545","lng":120.6809,"lat":24.149588}},
+        {"row_no":12,"raw":{"name":"中義市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市西屯區重慶路180號","aliases":["中義公有零售市場"],"contact_phone":"04-2313-1742","lng":120.657523,"lat":24.167289}},
+        {"row_no":13,"raw":{"name":"福安市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市西屯區中工3路199號","aliases":["福安公有零售市場"],"contact_phone":"04-2358-4948","lng":120.617962,"lat":24.175921}},
+        {"row_no":14,"raw":{"name":"大進市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市南屯區大墩6街161號","aliases":["大進公有零售市場"],"contact_phone":"04-2471-4446","lng":120.650241,"lat":24.142508}},
+        {"row_no":15,"raw":{"name":"大新市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市南屯區大墩11街66號","contact_phone":"04-2228-9111 轉 31537","lng":120.652624,"lat":24.148917}},
+        {"row_no":16,"raw":{"name":"小康市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市南屯區懷德街70號","aliases":["小康公有零售市場"],"contact_phone":"04-2252-1673","lng":120.63023,"lat":24.153441}},
+        {"row_no":17,"raw":{"name":"南屯市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市南屯區南屯路2段595號","aliases":["南屯公有零售市場"],"contact_phone":"04-2389-6434","lng":120.638901,"lat":24.139214}},
+        {"row_no":18,"raw":{"name":"后庄市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北屯區庄美街19號","contact_phone":"04-2228-9111 轉 31558","lng":120.661747,"lat":24.191236}},
+        {"row_no":19,"raw":{"name":"東峰市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北屯區天津路3段45號","contact_phone":"04-2228-9111 轉 31532","lng":120.681054,"lat":24.169907}},
+        {"row_no":20,"raw":{"name":"豐原第一市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市豐原區市前街88號","aliases":["豐原第一公有零售市場"],"contact_phone":"04-2522-2249","lng":120.715901,"lat":24.25024}},
+        {"row_no":21,"raw":{"name":"東勢市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市東勢區三民街88號","aliases":["東勢第一公有零售市場","東勢第一市場"],"contact_phone":"04-2577-2660","lng":120.830765,"lat":24.253371}},
+        {"row_no":22,"raw":{"name":"大甲日南市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市大甲區臨江路28號","contact_phone":"04-2688-1452","lng":120.653612,"lat":24.380003}},
+        {"row_no":23,"raw":{"name":"大甲第一市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市大甲區順天路146號","aliases":["大甲第一公有零售市場"],"contact_phone":"04-2686-5855","lng":120.622446,"lat":24.344953}},
+        {"row_no":24,"raw":{"name":"大甲第二市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市大甲區新政路38號","aliases":["大甲第二公有零售市場"],"contact_phone":"04-2688-1452","lng":120.625994,"lat":24.348362}},
+        {"row_no":25,"raw":{"name":"清水第一市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市清水區鎮北街9號","aliases":["清水第一公有零售市場"],"contact_phone":"04-2622-5784","lng":120.576047,"lat":24.267723}},
+        {"row_no":26,"raw":{"name":"清水第二市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市清水區鎮政路97號","contact_phone":"04-2627-7281","lng":120.560349,"lat":24.268229}},
+        {"row_no":27,"raw":{"name":"沙鹿市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市沙鹿區沙田路189號","aliases":["沙鹿公有零售市場"],"contact_phone":"04-2665-5776","lng":120.559569,"lat":24.2377}},
+        {"row_no":28,"raw":{"name":"梧棲第一市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市梧棲區雲集街2號","aliases":["梧棲第一公有零售市場"],"contact_phone":"04-2656-2454","lng":120.53312,"lat":24.254241}},
+        {"row_no":29,"raw":{"name":"梧棲第二市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市梧棲區自強二街76號","contact_phone":"04-2656-2454","lng":120.530226,"lat":24.241078}},
+        {"row_no":30,"raw":{"name":"后里第一市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市后里區四村路121號","aliases":["后里第一公有零售市場"],"contact_phone":"04-2558-5656","lng":120.712807,"lat":24.30613}},
+        {"row_no":31,"raw":{"name":"后里第三市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市后里區復興街99巷27號","aliases":["后里第三公有零售市場"],"contact_phone":"04-2558-5656","lng":120.720943,"lat":24.308649}},
+        {"row_no":32,"raw":{"name":"神岡市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市神岡區神岡路95號","aliases":["神岡公有零售市場"],"contact_phone":"04-2563-1455","lng":120.659663,"lat":24.257129}},
+        {"row_no":33,"raw":{"name":"大雅市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市大雅區大雅路50-3號","aliases":["大雅公有零售市場"],"contact_phone":"04-2560-1778","lng":120.649142,"lat":24.224099}},
+        {"row_no":34,"raw":{"name":"外埔市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市外埔區六分路297號","contact_phone":"04-2228-9111 轉 31515","lng":120.654554,"lat":24.331759}},
+        {"row_no":35,"raw":{"name":"烏日市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市烏日區三民街206號","aliases":["烏日公有零售市場"],"contact_phone":"04-2336-4771","lng":120.622576,"lat":24.107408}},
+        {"row_no":36,"raw":{"name":"龍泉市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市龍井區沙田路五段30巷50-2弄1號","aliases":["龍泉公有零售市場"],"contact_phone":"04-2635-3288","lng":120.547412,"lat":24.193195}},
+        {"row_no":37,"raw":{"name":"霧峰市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市霧峰區中正路958-6號","aliases":["霧峰公有零售市場"],"contact_phone":"04-2333-8319","lng":120.699169,"lat":24.065675}},
+        {"row_no":38,"raw":{"name":"太平市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市太平區太平路446號","aliases":["太平公有零售市場"],"contact_phone":"04-2276-7006","lng":120.715632,"lat":24.124833}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺中市優良市集獲獎名單.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市優良市集獲獎名單","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/146991"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中華路觀光夜市攤販集中區","district_name":"中區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"04:00"}},
+        {"row_no":3,"raw":{"venue_name":"第一市場","district_name":"中區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"22:00"}},
+        {"row_no":4,"raw":{"venue_name":"第二市場","district_name":"中區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"15:00"}},
+        {"row_no":5,"raw":{"venue_name":"合作市場","district_name":"東區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":6,"raw":{"venue_name":"旱溪夜市攤販集中區","district_name":"東區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,4,5,6]},"opens_at":"16:00","closes_at":"00:00"}},
+        {"row_no":7,"raw":{"venue_name":"建國市場","district_name":"東區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":8,"raw":{"venue_name":"忠孝路觀光夜市攤販集中區","district_name":"南區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"02:00"}},
+        {"row_no":9,"raw":{"venue_name":"第三市場","district_name":"南區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":10,"raw":{"venue_name":"第五市場","district_name":"西區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":11,"raw":{"venue_name":"一心市場","district_name":"北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"17:00"}},
+        {"row_no":12,"raw":{"venue_name":"中義市場","district_name":"西屯區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":13,"raw":{"venue_name":"逢甲觀光夜市攤販集中區","district_name":"西屯區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"13:00","closes_at":"01:00"}},
+        {"row_no":14,"raw":{"venue_name":"福安市場","district_name":"西屯區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":15,"raw":{"venue_name":"大進市場","district_name":"南屯區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"開放資料原文：攤位:06:00~12:00(飲食攤位10:00~19:30) 鋪位:06:00~21:00(有早午餐、午晚餐)；攤位:每週一休市鋪位:每週日休市"}},
+        {"row_no":16,"raw":{"venue_name":"小康市場","district_name":"南屯區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":17,"raw":{"venue_name":"南屯市場","district_name":"南屯區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":18,"raw":{"venue_name":"大坑九號夜市攤販集中區","district_name":"北屯區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5,6,7]},"opens_at":"16:00","closes_at":"01:00"}},
+        {"row_no":19,"raw":{"venue_name":"豐原第一市場","district_name":"豐原區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":20,"raw":{"venue_name":"東勢市場","district_name":"東勢區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"19:00"}},
+        {"row_no":21,"raw":{"venue_name":"大甲第一市場","district_name":"大甲區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":22,"raw":{"venue_name":"大甲第二市場","district_name":"大甲區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}},
+        {"row_no":23,"raw":{"venue_name":"大甲蔣公路觀光夜市攤販集中區","district_name":"大甲區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"12:00","closes_at":"00:00"}},
+        {"row_no":24,"raw":{"venue_name":"清水第一市場","district_name":"清水區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:30","closes_at":"13:30"}},
+        {"row_no":25,"raw":{"venue_name":"沙鹿市場","district_name":"沙鹿區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":26,"raw":{"venue_name":"梧棲第一市場","district_name":"梧棲區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":27,"raw":{"venue_name":"后里第一市場","district_name":"后里區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"12:00"}},
+        {"row_no":28,"raw":{"venue_name":"后里第三市場","district_name":"后里區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}},
+        {"row_no":29,"raw":{"venue_name":"神岡市場","district_name":"神岡區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":30,"raw":{"venue_name":"大雅市場","district_name":"大雅區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":31,"raw":{"venue_name":"烏日市場","district_name":"烏日區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":32,"raw":{"venue_name":"龍泉市場","district_name":"龍井區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":33,"raw":{"venue_name":"霧峰市場","district_name":"霧峰區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":34,"raw":{"venue_name":"太平市場","district_name":"太平區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"春節年初一休市"}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市優良市集獲獎名單.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市優良市集獲獎名單","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/146991"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"干城環保市集攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺中市東區復興路五段與自由一街口","aliases":["干城環保市集"],"location_estimated":true,"location_accuracy_m":200,"lng":120.689534,"lat":24.145427}},
+        {"row_no":3,"raw":{"name":"大慶夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市南區建國南路一段208號","aliases":["大慶夜市"],"location_estimated":true,"location_accuracy_m":80,"lng":120.655815,"lat":24.123304}},
+        {"row_no":4,"raw":{"name":"民意街文創市集攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺中市南區民意街(和平街至信義南街段)","aliases":["民意街文創市集"],"location_estimated":true,"location_accuracy_m":120,"lng":120.682912,"lat":24.13197}},
+        {"row_no":5,"raw":{"name":"華美市集攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺中市西屯區寧漢街(漢口路二段旁)","aliases":["華美市集"],"location_estimated":true,"location_accuracy_m":40,"lng":120.664108,"lat":24.165975}},
+        {"row_no":6,"raw":{"name":"昌平夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市北屯區北平路四段、昌平路一段","aliases":["昌平夜市"],"location_estimated":true,"location_accuracy_m":40,"lng":120.691501,"lat":24.170739}},
+        {"row_no":7,"raw":{"name":"金谷市集攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺中市北屯區昌平路二段金谷巷","aliases":["金谷市集"],"location_estimated":true,"location_accuracy_m":150,"lng":120.69207,"lat":24.177518}},
+        {"row_no":8,"raw":{"name":"捷運總站夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市北屯區敦富路、敦富一街口","aliases":["捷運總站夜市"],"location_estimated":true,"location_accuracy_m":40,"lng":120.707556,"lat":24.183753}},
+        {"row_no":9,"raw":{"name":"日南觀光夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市大甲區孟春里中山段467地號","aliases":["日南觀光夜市","日南夜市"],"location_estimated":true,"location_accuracy_m":900,"lng":120.651637,"lat":24.381415}},
+        {"row_no":10,"raw":{"name":"清水五權夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市清水區五權路、民有路口","aliases":["清水五權夜市"],"location_estimated":true,"location_accuracy_m":40,"lng":120.570517,"lat":24.277119}},
+        {"row_no":11,"raw":{"name":"鹿峰夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市沙鹿區星輝路、中山路田尾巷口","aliases":["鹿峰夜市"],"location_estimated":true,"location_accuracy_m":40,"lng":120.562413,"lat":24.251613}},
+        {"row_no":12,"raw":{"name":"梧棲中港觀光夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市梧棲區文昌路、文匯街口","aliases":["梧棲中港觀光夜市","梧棲中港夜市"],"location_estimated":true,"location_accuracy_m":970,"lng":120.540564,"lat":24.24422}},
+        {"row_no":13,"raw":{"name":"大雅雅潭夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市大雅區雅潭路四段311號","aliases":["大雅雅潭夜市"],"location_estimated":true,"location_accuracy_m":30,"lng":120.661095,"lat":24.219292}},
+        {"row_no":14,"raw":{"name":"明道花園城攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市烏日區興祥街(明道中學旁)","aliases":["明道花園城"],"location_estimated":true,"location_accuracy_m":350,"lng":120.638127,"lat":24.107355}},
+        {"row_no":15,"raw":{"name":"長億夜市攤販集中區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市太平區長億路、長億一街","aliases":["長億夜市"],"location_estimated":true,"location_accuracy_m":40,"lng":120.720678,"lat":24.119345}},
+        {"row_no":16,"raw":{"name":"梨山水果市集攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺中市和平區中正路(梨山賓館前)","aliases":["梨山水果市集"],"location_estimated":true,"location_accuracy_m":1010,"lng":121.255327,"lat":24.255137}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市公有市場委託經營清冊.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市公有市場委託經營清冊","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/84958"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"春社市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市南屯區忠勇路23之12號","location_estimated":true,"location_accuracy_m":50,"lng":120.611822,"lat":24.136926}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市公有零售市場地址及聯絡電話.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市公有零售市場地址及聯絡電話","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/85003"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中德市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北區太原5街4號","contact_phone":"04-2228-9111 轉 31546","location_estimated":true,"location_accuracy_m":30,"lng":120.669766,"lat":24.165493}},
+        {"row_no":3,"raw":{"name":"何厝市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市西屯區四川路120號","contact_phone":"04-2228-9111 轉 31547","location_estimated":true,"location_accuracy_m":40,"lng":120.653326,"lat":24.162649}},
+        {"row_no":4,"raw":{"name":"東光市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市北屯區北平路4段68號","aliases":["東光公有零售市場"],"contact_phone":"04-2234-3395","location_estimated":true,"location_accuracy_m":100,"lng":120.690147,"lat":24.1702}},
+        {"row_no":5,"raw":{"name":"大肚市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市大肚區沙田路二段707號","aliases":["大肚公有零售市場"],"contact_phone":"04-2699-1810","location_estimated":true,"location_accuracy_m":30,"lng":120.544755,"lat":24.152517}},
+        {"row_no":6,"raw":{"name":"大肚追分市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市大肚區沙田路一段428巷12號","contact_phone":"04-2699-1810","location_estimated":true,"location_accuracy_m":30,"lng":120.56553,"lat":24.124376}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺中市優良市集獲獎名單.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市優良市集獲獎名單","publisher":"臺中市政府經濟發展局","url":"https://data.gov.tw/dataset/146991"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"干城環保市集攤販集中區","district_name":"東區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","note":"跳蚤市場"}},
+        {"row_no":3,"raw":{"venue_name":"大慶夜市攤販集中區","district_name":"南區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5,6,7]},"opens_at":"16:00","closes_at":"00:00"}},
+        {"row_no":4,"raw":{"venue_name":"民意街文創市集攤販集中區","district_name":"南區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"20:00"}},
+        {"row_no":5,"raw":{"venue_name":"華美市集攤販集中區","district_name":"西屯區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:30","closes_at":"19:30"}},
+        {"row_no":6,"raw":{"venue_name":"昌平夜市攤販集中區","district_name":"北屯區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"01:00"}},
+        {"row_no":7,"raw":{"venue_name":"東光市場","district_name":"北屯區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":8,"raw":{"venue_name":"金谷市集攤販集中區","district_name":"北屯區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:30"}},
+        {"row_no":9,"raw":{"venue_name":"捷運總站夜市攤販集中區","district_name":"北屯區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1,3,5,6,7]},"opens_at":"16:00","closes_at":"01:00"}},
+        {"row_no":10,"raw":{"venue_name":"日南觀光夜市攤販集中區","district_name":"大甲區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,7]},"opens_at":"16:00","closes_at":"23:00"}},
+        {"row_no":11,"raw":{"venue_name":"清水五權夜市攤販集中區","district_name":"清水區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5,6,7]},"opens_at":"16:00","closes_at":"01:00"}},
+        {"row_no":12,"raw":{"venue_name":"鹿峰夜市攤販集中區","district_name":"沙鹿區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5,6]},"opens_at":"16:00","closes_at":"01:00"}},
+        {"row_no":13,"raw":{"venue_name":"梧棲中港觀光夜市攤販集中區","district_name":"梧棲區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,4,5,6]},"opens_at":"16:30","closes_at":"01:00"}},
+        {"row_no":14,"raw":{"venue_name":"大雅雅潭夜市攤販集中區","district_name":"大雅區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5,6,7]},"opens_at":"16:00","closes_at":"01:00"}},
+        {"row_no":15,"raw":{"venue_name":"明道花園城攤販集中區","district_name":"烏日區","session_type":"night_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":16,"raw":{"venue_name":"大肚市場","district_name":"大肚區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}},
+        {"row_no":17,"raw":{"venue_name":"長億夜市攤販集中區","district_name":"太平區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}},
+        {"row_no":18,"raw":{"venue_name":"梨山水果市集攤販集中區","district_name":"和平區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"17:00"}}
+      ]
+    }
+  ]
+}

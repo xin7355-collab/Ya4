@@ -1,0 +1,98 @@
+/**
+ * 產生寫入包：npm run data:bundle（docs/DATA_SOURCES.md「直接寫入」）。
+ *
+ * 為什麼用 Jest 執行：寫入包要用 App 自己的匯入檢查（@/lib/importKinds 等），那些檔案用 @/ 路徑、間接匯入
+ * React Native 的東西，一般的 node 跑不起來；Jest 的設定（jest-expo、@/ 對應）和 App 的單元測試相同。
+ * 這個檔案不是測試（檔名不是 .test.ts，npm test 不會跑），只由 scripts/data/bundle/jest.config.js 執行。
+ *
+ * 環境變數：
+ *   VL_BUNDLE_IN       轉檔程式的輸出資料夾（npm run data:taichung 的 --out；只讀有編號的子資料夾裡的 CSV）
+ *   VL_BUNDLE_ID       寫入包代碼（例 20261209-taichung-open-data；也是檔名）
+ *   VL_BUNDLE_LABEL    說明（稽核紀錄、Actions 紀錄看得到；不要寫個人資料）
+ *   VL_BUNDLE_FOLDERS  選填，只收這幾個編號的資料夾（例 1,2）；沒填＝全部
+ *   VL_BUNDLE_REPLACE  選填，要換掉的舊草稿名稱（用「、」或逗號分開；bundle.ts replace_drafts）
+ *   VL_BUNDLE_SOURCES  選填，資料來源設定檔（JSON：{"資料夾/檔名" 或 "檔名": {kind,title,publisher,url}}）
+ *   VL_BUNDLE_NO_PUBLISH=1  選填，寫入後不發佈（全部留在草稿）
+ *   VL_BUNDLE_TODAY    選填，台灣日期 YYYY-MM-DD（預設今天）
+ *   VL_BUNDLE_OUT      選填，輸出資料夾（預設 supabase/data）
+ * 輸出：<輸出資料夾>/<代碼>.json。已經有同名檔案就停下來、不覆蓋：寫入過正式資料庫的寫入包不能改，要改資料就做新的一包。
+ */
+import { expect, test } from '@jest/globals';
+import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import { type ImportSourceForm } from '@/lib/adminImport';
+import { CSV_MAX_BYTES } from '@/lib/csvFile';
+import { taipeiToday } from '@/lib/datetime';
+
+import { type BundleInputFile, buildBundle, bundleCounts, folderOrder, formatBundle } from './bundle';
+
+const ROOT = resolve(__dirname, '../../..');
+
+function need(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) throw new Error(`請設定環境變數 ${name}（用法見 scripts/data/bundle/make-bundle.gen.ts 開頭）`);
+  return v;
+}
+
+function readInputFiles(inDir: string, only: ReadonlySet<number> | null): BundleInputFile[] {
+  const files: BundleInputFile[] = [];
+  for (const folder of readdirSync(inDir)) {
+    const dir = join(inDir, folder);
+    if (!statSync(dir).isDirectory()) continue;
+    const n = folderOrder(folder);
+    if (n === Number.MAX_SAFE_INTEGER || (only && !only.has(n))) continue;
+    for (const fileName of readdirSync(dir)) {
+      if (!/\.csv$/i.test(fileName)) continue;
+      const path = join(dir, fileName);
+      const size = statSync(path).size;
+      if (size > CSV_MAX_BYTES) throw new Error(`${folder}/${fileName} 超過 ${CSV_MAX_BYTES} bytes（App 也不收）`);
+      files.push({ folder, fileName, bytes: new Uint8Array(readFileSync(path)) });
+    }
+  }
+  return files;
+}
+
+test('產生寫入包', () => {
+  const inDir = resolve(need('VL_BUNDLE_IN'));
+  const id = need('VL_BUNDLE_ID');
+  const label = need('VL_BUNDLE_LABEL');
+  const folders = process.env.VL_BUNDLE_FOLDERS?.trim();
+  const only = folders ? new Set(folders.split(',').map((s) => Number(s.trim()))) : null;
+  const replace = (process.env.VL_BUNDLE_REPLACE ?? '').split(/[、,]/).map((s) => s.trim()).filter(Boolean);
+  const sourcesPath = process.env.VL_BUNDLE_SOURCES?.trim();
+  const sources = sourcesPath
+    ? (JSON.parse(readFileSync(resolve(sourcesPath), 'utf8')) as Record<string, ImportSourceForm>)
+    : undefined;
+  const madeOn = process.env.VL_BUNDLE_TODAY?.trim() || taipeiToday(new Date());
+  const outDir = resolve(process.env.VL_BUNDLE_OUT?.trim() || join(ROOT, 'supabase/data'));
+  const outPath = join(outDir, `${id}.json`);
+  if (existsSync(outPath)) {
+    throw new Error(
+      `${outPath} 已經存在，沒有覆蓋。寫入過正式資料庫的寫入包不能改（要改資料請換一個代碼做新的一包）；還沒寫入的話，先刪掉舊檔再產生。`,
+    );
+  }
+
+  const result = buildBundle(
+    { id, label, madeOn, publish: process.env.VL_BUNDLE_NO_PUBLISH !== '1', replaceDrafts: replace, sources },
+    readInputFiles(inDir, only),
+  );
+  if (!result.ok) {
+    throw new Error(`寫入包沒有產生，有 ${result.problems.length} 個問題：\n- ${result.problems.join('\n- ')}`);
+  }
+  mkdirSync(outDir, { recursive: true });
+  writeFileSync(outPath, formatBundle(result.bundle));
+  const c = bundleCounts(result.bundle);
+  // 給執行的人看的摘要（Jest 會把 console.log 印出來）
+  console.log(
+    [
+      `已產生 ${outPath}`,
+      ...result.lines,
+      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}`,
+      result.bundle.replace_drafts.length > 0 ? `要換掉的舊草稿：${result.bundle.replace_drafts.join('、')}` : '',
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  );
+  expect(existsSync(outPath)).toBe(true);
+});

@@ -76,6 +76,9 @@ jobs:
       - name: 部署腳本自我測試（Supabase 連線字串整理與錯誤翻譯；離線、不需 secret）
         run: bash scripts/supabase/deploy-scripts.test.sh
 
+      - name: 直接寫入資料的腳本自我測試（報告、各種失敗的說明、公開紀錄不印密碼與連線錯誤；離線、假的 psql）
+        run: bash scripts/data/apply-bundles.test.sh
+
       - name: 備份腳本自我測試（加解密、COPY 計數與過濾、R2 清理規則；離線、不需 secret）
         run: bash scripts/backup/backup-scripts.test.sh
 
@@ -216,3 +219,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y postgresql-client
       - name: 套用 migration、seed 並執行 SQL 測試
         run: bash scripts/db/test-local.sh
+      # supabase/data 的寫入包在「像正式環境」的資料庫實際寫一次（試跑不留痕跡、數字對得上、重跑不重複、
+      # 換掉舊草稿的條件、有一列寫不進去整包退回）；ADR-0017
+      - name: 直接寫入資料（寫入包）的資料庫測試
+        run: bash scripts/data/apply-bundles.db-test.sh

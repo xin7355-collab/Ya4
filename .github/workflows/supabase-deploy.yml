@@ -4,6 +4,10 @@
 # 確認試跑內容沒問題後，再選 mode = apply 正式套用。
 # 另有 mode = grant-first-admin：把 Supabase 後台唯一的帳號設成第一位管理員（整個專案只做一次；
 # 條件與安全設計見 scripts/supabase/grant-first-admin.sh，紀錄裡不會出現 Email 或使用者 ID）。
+# 寫入資料（ADR-0017，Claude 直接把開放資料寫進 App）：mode = data-dry-run 先試跑（寫完整個退回，只看數字），
+# 數字對了再選 data-apply 正式寫入。寫入的是 repo 裡 supabase/data/ 的寫入包，走 App「CSV 匯入」同一組 RPC，
+# 用第一位管理員的身分、寫稽核紀錄；同一包只會寫一次。規則見 scripts/data/apply-bundles.sql 檔頭。
+# 寫入資料不會套用 migration：有新的 migration 時先跑 apply。
 #
 # 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
 #   SUPABASE_DB_URL        Session pooler 連線字串。手機打開
@@ -24,9 +28,9 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: '試跑（dry-run）、正式套用（apply），或指定第一位管理員（grant-first-admin，只做一次）'
+        description: '試跑（dry-run）、正式套用（apply）、指定第一位管理員（grant-first-admin，只做一次），或寫入資料（data-dry-run 試跑／data-apply 正式寫入）'
         type: choice
-        options: [dry-run, apply, grant-first-admin]
+        options: [dry-run, apply, grant-first-admin, data-dry-run, data-apply]
         default: dry-run
 
 permissions:
@@ -89,7 +93,7 @@ jobs:
             echo "::error title=專案代碼格式不對::SUPABASE_PROJECT_REF 應該是 20 個小寫英文字母（網址 https://<代碼>.supabase.co 中間那段），不要含 https:// 或 .supabase.co"
             exit 1
           fi
-          case "$DEPLOY_MODE" in dry-run|apply|grant-first-admin) ;; *) echo "::error::未知的 mode"; exit 1;; esac
+          case "$DEPLOY_MODE" in dry-run|apply|grant-first-admin|data-dry-run|data-apply) ;; *) echo "::error::未知的 mode"; exit 1;; esac
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v7
@@ -108,7 +112,7 @@ jobs:
         run: bash scripts/supabase/pooler-db-url.sh "$RUNNER_TEMP/db-url"
 
       - name: 試跑：列出會套用的 migration 與種子檔
-        if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE != 'grant-first-admin'
+        if: steps.gate.outputs.ready == 'true' && (env.DEPLOY_MODE == 'dry-run' || env.DEPLOY_MODE == 'apply')
         run: bash scripts/supabase/db-cli.sh "$RUNNER_TEMP/db-url" db push --include-seed --dry-run
 
       - name: 正式套用
@@ -118,6 +122,21 @@ jobs:
       - name: 部署後檢查 migration 紀錄
         if: steps.gate.outputs.ready == 'true' && env.DEPLOY_MODE == 'apply'
         run: bash scripts/supabase/db-cli.sh "$RUNNER_TEMP/db-url" migration list
+
+      # 寫入資料（data-dry-run／data-apply）：psql 跑 scripts/data/apply-bundles.sql（同一個交易，試跑最後退回）。
+      # 為什麼用 psql、不用 supabase db query：寫入要好幾個 SQL 指令在同一個交易裡，CLI 一次只能送一個指令。
+      # runner 通常已有 psql；沒有才安裝（apt 的 PostgreSQL 用戶端，不另外下載）
+      - name: 安裝 psql（寫入資料用）
+        if: steps.gate.outputs.ready == 'true' && startsWith(env.DEPLOY_MODE, 'data-')
+        run: |
+          if ! command -v psql >/dev/null 2>&1; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq postgresql-client >/dev/null
+          fi
+          psql --version
+
+      - name: 寫入資料（supabase/data 的寫入包）
+        if: steps.gate.outputs.ready == 'true' && startsWith(env.DEPLOY_MODE, 'data-')
+        run: bash scripts/data/apply-bundles.sh "$RUNNER_TEMP/db-url" "${DEPLOY_MODE#data-}"
 
       # 唯讀：行政區與參考資料數量、沒有示意資料、RLS、private schema，加上 Supabase 安全檢查；
       # 另外列出正式場地數（公開／草稿／暫停或歇業，只報數字不判對錯）

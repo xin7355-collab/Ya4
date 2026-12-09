@@ -1,0 +1,259 @@
+#!/usr/bin/env bash
+# 直接寫入（apply-bundles.sh＋apply-bundles.sql）的資料庫測試：在本機 PostGIS 建「像正式環境」的資料庫
+# （migration＋01／02 種子、沒有示意資料、一位管理員），用真的 psql 跑 repo 裡的寫入包與測試用寫入包。
+# CI 的 database job 會跑（.github/workflows/ci.yml）；本機：
+#   PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres bash scripts/data/apply-bundles.db-test.sh
+# 注意：會 DROP 並重建 vl_sync_* 資料庫，切勿指向正式資料庫。
+#
+# 驗證的事（任何一項不對就失敗）：
+#   1. repo 的寫入包：試跑什麼都不留下；正式寫入的數字＝寫入包的列數（場地、營業時段、發佈＝位置確切的場地）；
+#      公開的場地 anon 看得到、草稿看不到；出處有授權標示；可信度是待驗證；匯入紀錄的檔名以「Claude 寫入：」開頭；
+#      再跑一次「已經寫入過」、什麼都沒多。
+#   2. 正式資料庫目前的狀況（2026-12-06 來源選錯的 2 個草稿）：寫入時換掉（軟刪除＋原因），新建的出處正確。
+#   3. 換掉舊草稿的條件：有營業時段的、匯入後改過的不換；刪除過的場地不重建；同名就近的算「已經有」。
+#   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
+#   5. 還沒部署、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+here="$ROOT/scripts/data"
+export PGHOST="${PGHOST:-/var/tmp/vl-pg}"
+export PGPORT="${PGPORT:-54329}"
+export PGUSER="${PGUSER:-postgres}"
+export PGSSLMODE=disable
+# 「資料庫不存在、略過」之類的 NOTICE 不印（CI 紀錄只留測試結果與真正的警告）
+export PGOPTIONS="-c client_min_messages=warning"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+passed=0
+failed=0
+ADMIN=aaaaaaaa-0000-4000-8000-0000000000d5
+TPL=vl_sync_tpl
+
+q() { psql -X -q -v ON_ERROR_STOP=1 "$@"; }
+val() { psql -X -q -At -v ON_ERROR_STOP=1 -d "$1" -c "$2"; } # val <資料庫> <SQL> → 一個值
+check() { # check <說明> <條件成立時為 0 的指令…>
+  local name="$1"
+  shift
+  if "$@"; then passed=$((passed + 1)); else
+    failed=$((failed + 1))
+    echo "✗ $name"
+    sed 's/^/    | /' "$tmp/stdout" 2>/dev/null | head -20
+  fi
+}
+eq() { [ "$1" = "$2" ] || { echo "    期望「$2」，實際「$1」" >&2; return 1; }; }
+has() { grep -qF -- "$1" "$tmp/stdout"; }
+fresh() { # fresh <資料庫>：從範本複製一個乾淨的資料庫
+  q -d postgres -c "drop database if exists $1 with (force)" -c "create database $1 template $TPL"
+}
+run() { # run <資料庫> <dry-run|apply> <寫入包資料夾> → 結束碼存在 $code，輸出在 $tmp/stdout
+  printf 'postgresql://%s@localhost:%s/%s' "$PGUSER" "$PGPORT" "$1" >"$tmp/conn"
+  # 本機用 Unix socket 時，連線字串裡的 host 會被 PGHOST 蓋掉，兩種環境都連得到
+  bash "$here/apply-bundles.sh" "$tmp/conn" "$2" "$3" >"$tmp/stdout" 2>&1
+  code=$?
+}
+footprint() { # 資料庫會被寫入的地方的列數（試跑、失敗之後要和之前一樣）
+  val "$1" "select (select count(*) from public.venues) || '/' || (select count(*) from public.venue_sessions)
+    || '/' || (select count(*) from private.import_batches) || '/' || (select count(*) from public.data_sources)
+    || '/' || (select count(*) from private.audit_log)"
+}
+as_admin_sql() { # as_admin_sql <資料庫> <SQL>：用管理員（aal2）的身分執行（模擬創辦人在 App 裡操作）
+  q -d "$1" <<SQL >/dev/null
+begin;
+select set_config('request.jwt.claims', json_build_object('sub', '$ADMIN', 'role', 'authenticated', 'aal', 'aal2')::text, true);
+$2
+commit;
+SQL
+}
+
+# ---- 範本：像正式環境的資料庫（migration＋01／02 種子＋一位管理員） ----
+echo "▶ 建立範本資料庫 $TPL（migration＋種子 01／02，沒有示意資料）"
+q -d postgres -c "drop database if exists $TPL with (force)" -c "create database $TPL"
+q -d postgres -c "alter database $TPL set search_path = \"\$user\", public, extensions"
+q -d "$TPL" -f "$ROOT/supabase/tests/00_supabase_stubs.sql" >/dev/null
+for f in "$ROOT"/supabase/migrations/*.sql; do q -d "$TPL" -f "$f" >/dev/null || exit 1; done
+for f in "$ROOT"/supabase/seed/*.sql; do
+  case "$(basename "$f")" in 03_demo*) ;; *) q -d "$TPL" -f "$f" >/dev/null || exit 1 ;; esac
+done
+q -d "$TPL" -c "insert into auth.users (id, email, raw_user_meta_data) values ('$ADMIN', 'admin@test.invalid', '{}')" \
+  -c "insert into private.user_roles (user_id, role) values ('$ADMIN', 'admin')" >/dev/null
+
+# ---- 1. repo 的寫入包 ----
+data="$ROOT/supabase/data"
+want_venues="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows | length] | add // 0' "$data"/*.json)"
+want_estimated="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.location_estimated == true)] | length' "$data"/*.json)"
+want_sessions="$(jq -s '[.[].files[] | select(.entity_type == "venue_sessions") | .rows | length] | add // 0' "$data"/*.json)"
+want_fees="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows | length] | add // 0' "$data"/*.json)"
+want_published=$((want_venues - want_estimated))
+want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated）、營業時段 $want_sessions、攤位費方案 $want_fees"
+
+DB=vl_sync_repo
+fresh $DB
+before="$(footprint $DB)"
+run $DB dry-run "$data"
+check "試跑：結束碼 0" [ "$code" -eq 0 ]
+check "試跑：說明全部退回" has "試跑結束：以上都已退回"
+check "試跑：預告的公開場地數" has "公開 $want_published、"
+check "試跑：資料庫沒有任何改動" eq "$(footprint $DB)" "$before"
+
+run $DB apply "$data"
+check "寫入：結束碼 0" [ "$code" -eq 0 ]
+check "寫入：說已寫入" has "✓ 已寫入"
+check "寫入：場地數＝寫入包的列數" eq "$(val $DB "select count(*) from public.venues where deleted_at is null")" "$want_venues"
+check "寫入：營業時段數＝寫入包的列數" eq "$(val $DB "select count(*) from public.venue_sessions where deleted_at is null")" "$want_sessions"
+check "寫入：位置確切的都發佈了" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" "$want_published"
+check "寫入：估計的位置全部留在草稿、位置要確認" eq \
+  "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" "$want_estimated"
+check "寫入：anon 看得到公開的、看不到草稿（RLS）" eq \
+  "$(val $DB "set role anon; select count(*) from public.venues")" "$want_published"
+check "寫入：每個場地的出處都有授權標示（政府資料開放授權條款）" eq \
+  "$(val $DB "select count(*) from public.venues v join public.data_sources s on s.id = v.source_id
+              where s.kind = 'gov_open_data' and s.license = 'ogdl_tw_v1' and s.attribution_text like '%政府資料開放授權條款第1版%'")" \
+  "$want_venues"
+check "寫入：可信度一律是待驗證（電話確認後才升級）" eq \
+  "$(val $DB "select count(*) from public.venues where verification_level <> 'unverified'")" 0
+check "寫入：匯入紀錄的檔名都以「Claude 寫入：」開頭" eq \
+  "$(val $DB "select count(*) from private.import_batches where file_name not like 'Claude 寫入：%'")" 0
+check "寫入：稽核紀錄的操作者是管理員" eq \
+  "$(val $DB "select count(distinct actor_id) || ':' || min(actor_id::text) from private.audit_log where table_name = 'venues'")" "1:$ADMIN"
+check "寫入：每包一筆 data_sync 稽核紀錄" eq \
+  "$(val $DB "select count(*) from private.audit_log where table_name = 'data_sync'")" "$want_bundles"
+check "寫入：沒有留下沒處理完的匯入列" eq \
+  "$(val $DB "select count(*) from private.import_rows where applied_at is null and error is null")" 0
+after="$(footprint $DB)"
+run $DB apply "$data"
+check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
+check "再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "再跑一次：什麼都沒多" eq "$(footprint $DB)" "$after"
+
+# ---- 2. 正式資料庫目前的狀況：2026-12-06 用「管理或主辦單位提供」匯入的 2 個草稿（少了授權標示） ----
+replace_names="$(jq -s -r '[.[].replace_drafts[]] | join("、")' "$data"/*.json)"
+if [ -n "$replace_names" ]; then
+  DB=vl_sync_prod
+  fresh $DB
+  rows="$(jq -s -c '[.[].files[] | select(.entity_type == "venues") | .rows[]
+            | select(.raw.name as $n | ["'"${replace_names//、/\",\"}"'"] | index($n))]' "$data"/*.json)"
+  as_admin_sql $DB "do \$\$ declare b uuid; begin
+    b := (public.admin_start_import('venues', '臺中市公有市場委託經營清冊.csv',
+          '{\"kind\":\"organizer_notice\",\"title\":\"臺中市公有市場委託經營清冊\",\"publisher\":null,\"url\":null}'::jsonb) ->> 'batch_id')::uuid;
+    perform public.admin_import_rows(b, '$rows'::jsonb);
+    perform public.admin_apply_import_batch(b, 200);
+  end \$\$;"
+  n_old="$(jq -n --argjson r "$rows" '$r | length')"
+  check "正式狀況：先有 $n_old 個來源不對的草稿" eq \
+    "$(val $DB "select count(*) from public.venues v join public.data_sources s on s.id = v.source_id where v.status = 'draft' and s.kind = 'organizer_notice'")" "$n_old"
+  run $DB apply "$data"
+  check "正式狀況：結束碼 0" [ "$code" -eq 0 ]
+  check "正式狀況：說換掉了舊草稿" has "換掉來源不對的舊草稿 $n_old"
+  check "正式狀況：舊草稿軟刪除、寫了原因" eq \
+    "$(val $DB "select count(*) from public.venues where deleted_at is not null and deleted_reason like '改用政府開放資料重新寫入%'")" "$n_old"
+  check "正式狀況：場地數＝寫入包的列數（沒有重複）" eq \
+    "$(val $DB "select count(*) from public.venues where deleted_at is null")" "$want_venues"
+  check "正式狀況：沒有警告" eval '! grep -q "::warning" "$tmp/stdout"'
+fi
+
+# ---- 3. 換掉舊草稿的條件、刪除過不重建、已經有的不重建（測試用寫入包） ----
+DB=vl_sync_rules
+fresh $DB
+# 甲：來源不對、沒改過 → 換掉；乙：有營業時段 → 不換、新的算已經有；丙：刪除過 → 不重建；丁：匯入後改過 → 不換
+venue_row() { # venue_row <列號> <名稱> <經度> <緯度>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區測試路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+OLD="[$(venue_row 2 測試甲市場 120.68380 24.13940),$(venue_row 3 測試乙市場 120.67882 24.14236),$(venue_row 4 測試丙市場 120.68000 24.14000),$(venue_row 5 測試丁市場 120.68100 24.14100)]"
+as_admin_sql $DB "do \$\$ declare b uuid; v record; begin
+  b := (public.admin_start_import('venues', '舊的.csv', '{\"kind\":\"other\",\"title\":\"自己整理的名單\",\"publisher\":null,\"url\":null}'::jsonb) ->> 'batch_id')::uuid;
+  perform public.admin_import_rows(b, '$OLD'::jsonb);
+  perform public.admin_apply_import_batch(b, 200);
+  b := (public.admin_start_import('venue_sessions', '舊的時段.csv', '{\"kind\":\"other\",\"title\":\"自己整理的時段\",\"publisher\":null,\"url\":null}'::jsonb) ->> 'batch_id')::uuid;
+  perform public.admin_import_rows(b, '[{\"row_no\":2,\"raw\":{\"venue_name\":\"測試乙市場\",\"district_name\":\"中區\",\"session_type\":\"morning_market\",\"recurrence\":{\"kind\":\"daily\"},\"opens_at\":\"06:00\",\"closes_at\":\"12:00\"}}]'::jsonb);
+  perform public.admin_apply_import_batch(b, 200);
+  select id, version into v from public.venues where name = '測試丙市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+  select id, version into v from public.venues where name = '測試丁市場';
+  perform public.admin_update_venue_about(v.id, v.version, array['丁市場'], null);
+end \$\$;"
+check "規則：乙有營業時段" eq "$(val $DB "select count(*) from public.venue_sessions s join public.venues v on v.id = s.venue_id where v.name = '測試乙市場'")" 1
+check "規則：丁匯入後改過（版本 2）" eq "$(val $DB "select version from public.venues where name = '測試丁市場'")" 2
+mkdir -p "$tmp/rules"
+src='{"kind":"gov_open_data","title":"測試資料集","publisher":"測試機關","url":"https://data.gov.tw/dataset/1"}'
+cat >"$tmp/rules/20990101-test-rules.json" <<JSON
+{"format":1,"id":"20990101-test-rules","label":"測試：換掉舊草稿的條件","made_on":"2099-01-01","publish":true,
+ "replace_drafts":["測試甲市場","測試乙市場","測試丙市場","測試丁市場"],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,"rows":$OLD},
+          {"entity_type":"venue_sessions","file_name":"測試資料集.csv","source":$src,
+           "rows":[{"row_no":2,"raw":{"venue_name":"測試甲市場","district_name":"中區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"23:00"}}]}]}
+JSON
+run $DB apply "$tmp/rules"
+check "規則：結束碼 0" [ "$code" -eq 0 ]
+check "規則：只換掉甲（來源不對、沒改過、沒有附屬資料）" eq \
+  "$(val $DB "select string_agg(name, ',' order by name) from public.venues where deleted_reason like '改用政府開放資料重新寫入%'")" "測試甲市場"
+check "規則：新的甲已發佈、出處是開放資料" eq \
+  "$(val $DB "select v.status || ':' || s.kind from public.venues v join public.data_sources s on s.id = v.source_id where v.name = '測試甲市場' and v.deleted_at is null")" "published:gov_open_data"
+check "規則：乙、丁不換（舊的留著）、新的算已經有（沒有第二個）" eq \
+  "$(val $DB "select count(*) from public.venues where name in ('測試乙市場', '測試丁市場') and deleted_at is null")" 2
+check "規則：丙刪除過，不重建" eq "$(val $DB "select count(*) from public.venues where name = '測試丙市場' and deleted_at is null")" 0
+check "規則：報告寫已經有與刪除過不重建" has "場地新增 1（已經有 2）（刪除過、不重建 1）"
+check "規則：沒換掉的舊草稿要警告（說得出原因）" has "已經有營業時段等資料 1"
+check "規則：匯入後改過的也在警告裡" has "匯入後改過 1"
+check "規則：甲的營業時段接到新的甲" eq \
+  "$(val $DB "select count(*) from public.venue_sessions s join public.venues v on v.id = s.venue_id where v.name = '測試甲市場' and v.deleted_at is null")" 1
+
+# 全部都已經有 → 這個檔案不留匯入紀錄（不在「最近的匯入」留下空的紀錄），但寫入包記為寫過
+mkdir -p "$tmp/dup"
+jq '.id = "20990102-test-dup" | .replace_drafts = []' "$tmp/rules/20990101-test-rules.json" >"$tmp/dup/20990102-test-dup.json"
+batches="$(val $DB "select count(*) from private.import_batches")"
+run $DB apply "$tmp/dup"
+check "全部已經有：結束碼 0" [ "$code" -eq 0 ]
+check "全部已經有：沒有多出匯入紀錄" eq "$(val $DB "select count(*) from private.import_batches")" "$batches"
+check "全部已經有：寫入包記為寫過" eq "$(val $DB "select count(*) from private.audit_log where table_name = 'data_sync' and diff ->> 'bundle' = '20990102-test-dup'")" 1
+
+# ---- 4. 有一列寫不進去 → 整包不寫 ----
+DB=vl_sync_bad
+fresh $DB
+mkdir -p "$tmp/bad"
+cat >"$tmp/bad/20990103-test-bad.json" <<JSON
+{"format":1,"id":"20990103-test-bad","label":"測試：有一列寫不進去","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,"rows":[$(venue_row 2 測試戊市場 120.68380 24.13940)]},
+          {"entity_type":"venue_sessions","file_name":"測試資料集.csv","source":$src,
+           "rows":[{"row_no":2,"raw":{"venue_name":"測試戊市場","district_name":"中區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"23:00"}},
+                   {"row_no":3,"raw":{"venue_name":"不存在的市場","district_name":"中區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"23:00"}}]}]}
+JSON
+before="$(footprint $DB)"
+run $DB apply "$tmp/bad"
+check "寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "寫不進去：說得出列號與原因類別" has "第 3 列（找不到場地）"
+check "寫不進去：整包沒有寫入" eq "$(footprint $DB)" "$before"
+
+# ---- 5. 還沒部署、沒有管理員、格式不對 ----
+DB=vl_sync_empty
+q -d postgres -c "drop database if exists $DB with (force)" -c "create database $DB"
+q -d $DB -f "$ROOT/supabase/tests/00_supabase_stubs.sql" >/dev/null
+run $DB apply "$data"
+check "還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+
+DB=vl_sync_noadmin
+fresh $DB
+q -d $DB -c "delete from private.user_roles" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "沒有管理員：結束碼 1" [ "$code" -eq 1 ]
+check "沒有管理員：叫人先跑 grant-first-admin" has "grant-first-admin"
+check "沒有管理員：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+mkdir -p "$tmp/badformat"
+jq '.format = 2' "$tmp/bad/20990103-test-bad.json" >"$tmp/badformat/20990103-test-bad.json"
+run vl_sync_bad apply "$tmp/badformat"
+check "格式不對：結束碼 1" [ "$code" -eq 1 ]
+check "格式不對：說寫入包格式不對" has "寫入包格式不對"
+jq '.files[0].source.kind = "unknown"' "$tmp/bad/20990103-test-bad.json" >"$tmp/badformat/20990103-test-bad.json"
+run vl_sync_bad apply "$tmp/badformat"
+check "來源類型不對：伺服器擋下、結束碼 1、說全部退回" has "全部退回"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin; do
+  q -d postgres -c "drop database if exists $d with (force)" >/dev/null
+done
+echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"
+[ "$failed" -eq 0 ]

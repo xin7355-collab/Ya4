@@ -1,0 +1,511 @@
+-- =====================================================================
+-- 直接寫入正式資料庫（ADR-0017）：把寫入包（supabase/data/*.json）用管理員的權限、走 App「CSV 匯入」同一組 RPC
+-- 寫進去，再發佈新建的場地。由 scripts/data/apply-bundles.sh 用 psql 執行（GitHub Actions 的 Data Sync）。
+--
+-- 為什麼走 App 的 RPC、不直接 insert：資料的檢查（欄位、長度、座標在臺灣、疑似重複、合法性、估計的位置不能發佈）、
+--   資料來源與授權標示、稽核紀錄全部在那些 RPC 裡。直接 insert 等於繞過整套規則；這裡只負責「照順序呼叫」。
+-- 身分：資料庫擁有者的連線本來就能改任何東西；這裡把 JWT 宣告設成第一位管理員＋aal2（App 呼叫 RPC 時 PostgREST
+--   做的事相同），RPC 的 is_admin() 才會通過，稽核紀錄的操作者是那位管理員。只在這個交易有效（set_config 第三個參數 true）。
+--   匯入紀錄的檔名一律以「Claude 寫入：」開頭（App「最近的匯入」看得出來），每包另寫一筆稽核紀錄 data_sync。
+--
+-- 規則（每一條都是為了不在正式資料庫留下半套或錯的資料）：
+--   - 全部在同一個交易：試跑（apply=false）最後 rollback，什麼都不留下；正式寫入時任何一步失敗也整個退回。
+--   - 同一包只寫一次：寫過的代碼記在稽核紀錄（table_name='data_sync'），再跑一次直接略過。之後創辦人刪掉的場地，
+--     不會因為重跑又長回來；要補資料就做新的一包。
+--   - 刪除過的場地不重建：場地列在 150 公尺內（估計的位置 3 公里）有這次之前刪掉的同名場地，那一列不送。
+--   - 疑似重複／已經有一樣的時段或方案：不新增、不算錯（資料已經在了）。一個檔案一筆都沒新增，
+--     就把它的匯入紀錄與資料來源一起退回（不在「最近的匯入」留下空的紀錄）。
+--   - 其他任何一列失敗（找不到場地、欄位不對…）：整包不寫，回報列號與原因類別，讓 Claude 修寫入包。
+--   - 換掉舊草稿（replace_drafts）：只刪「同名、在這包同名場地附近、從 CSV 匯入後沒改過、資料來源不是政府開放資料、
+--     沒有任何營業時段等資料」的草稿（admin_delete_venue，軟刪除、寫原因），其他一律不動、只回報。
+--   - 發佈（publish=true）：只發佈這包新建的場地；位置是估計的、合法性還沒查證的留在草稿（伺服器本來就不讓發佈）。
+--     發佈失敗的不擋寫入（場地留在草稿，回報數量）。
+--   - 輸出只有數字、列號與原因類別：Actions 紀錄是公開的，不印 id、名稱、錯誤全文。
+--
+-- psql 變數：bundles_file（全部寫入包合成的 JSON 陣列檔，依代碼排序）、apply（true／false）
+-- 輸出：標準輸出一行 JSON（apply-bundles.sh 解析成中文報告）
+-- 自我測試：scripts/data/apply-bundles.db-test.sh（CI 的 database job，用本機 PostGIS 實際跑）
+-- =====================================================================
+\set ON_ERROR_STOP on
+\set bundles `cat :'bundles_file'`
+
+begin;
+set local lock_timeout = '10s';
+set local statement_timeout = '10min';
+
+-- 正式資料庫還沒部署（沒有 PostGIS 或匯入 RPC）時，下面的函式連建都建不起來（例：extensions.geography 型別不存在），
+-- 只會印出一串看不懂的錯誤。所以在建函式之前先查，回報 not_deployed（apply-bundles.sh 會說「先跑 Supabase Deploy 的 apply」）。
+-- to_regtype／to_regprocedure 在型別或函式不存在時回傳 null、不會出錯
+select pg_catalog.to_regtype('extensions.geography') is null
+    or pg_catalog.to_regprocedure('public.admin_start_import(text,text,jsonb)') is null
+    or pg_catalog.to_regprocedure('public.admin_import_rows(uuid,jsonb)') is null
+    or pg_catalog.to_regprocedure('public.admin_apply_import_batch(uuid,integer)') is null
+    or pg_catalog.to_regprocedure('public.admin_publish_venues(jsonb)') is null
+    or pg_catalog.to_regprocedure('public.admin_delete_venue(uuid,integer,text)') is null
+    or pg_catalog.to_regprocedure('private.is_estimated_location(boolean,public.location_method)') is null
+  as vl_missing \gset
+\if :vl_missing
+  select pg_catalog.json_build_object('ok', false, 'apply', :'apply'::boolean, 'reason', 'not_deployed')::text
+    as vl_result \gset
+  \echo :vl_result
+  rollback;
+  \quit
+\endif
+
+-- ---------------------------------------------------------------------
+-- 錯誤訊息的分類（訊息由匯入 RPC 產生；只把類別印到公開紀錄）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_is_duplicate(p_msg text) returns boolean
+language sql immutable as $$
+  select p_msg like '疑似重複%'                  -- 場地：150 公尺內／同一區已有同名場地
+      or p_msg like '%已經有一樣的時段%'          -- 營業時段
+      or p_msg like '%的現行方案，沒有新增%'      -- 攤位費
+$$;
+
+create function pg_temp.vl_error_kind(p_msg text) returns text
+language sql immutable as $$
+  select case
+    when p_msg like '找不到名稱或別名%' or p_msg like '找不到場地%' then '找不到場地'
+    when p_msg like '%行政區%' then '行政區對不上'
+    when p_msg like '%座標%' then '座標不對'
+    when p_msg like '不支援的欄位%' or p_msg like '缺少%' then '欄位不對'
+    when p_msg like '%已結束%' or p_msg like '%還沒開始%' then '期間不對'
+    else '其他'
+  end
+$$;
+
+-- 寫入包場地列的位置（lng／lat，或 TWD97 的 raw_x／raw_y＋source_crs）；沒有位置回傳 null
+create function pg_temp.vl_row_point(p_row jsonb) returns extensions.geography
+language sql stable as $$
+  select case
+    when p_row ? 'raw_x' and p_row ? 'raw_y' then
+      extensions.st_transform(
+        extensions.st_setsrid(extensions.st_makepoint((p_row ->> 'raw_x')::float8, (p_row ->> 'raw_y')::float8),
+                              coalesce((p_row ->> 'source_crs')::int, 3826)),
+        4326)::extensions.geography
+    when (p_row -> 'raw') ? 'lng' and (p_row -> 'raw') ? 'lat' then
+      extensions.st_setsrid(extensions.st_makepoint((p_row -> 'raw' ->> 'lng')::float8, (p_row -> 'raw' ->> 'lat')::float8),
+                            4326)::extensions.geography
+  end
+$$;
+
+-- 同名場地算「同一個地方」的距離（公尺）：與匯入的疑似重複相同，估計的位置放寬到 3 公里
+create function pg_temp.vl_row_radius(p_row jsonb) returns float8
+language sql immutable as $$
+  select case when (p_row -> 'raw' ->> 'location_estimated') = 'true' then 3000 else 150 end::float8
+$$;
+
+-- 場地有沒有任何附屬資料（有的話不當成可以換掉的舊草稿）
+create function pg_temp.vl_has_children(p_id uuid) returns boolean
+language sql stable as $$
+  select exists (select 1 from public.venue_sessions x where x.venue_id = p_id)
+      or exists (select 1 from public.stall_fee_plans x where x.venue_id = p_id)
+      or exists (select 1 from public.recruitments x where x.venue_id = p_id)
+      or exists (select 1 from public.venue_closures x where x.venue_id = p_id)
+      or exists (select 1 from public.venue_goods x where x.venue_id = p_id)
+      or exists (select 1 from public.photos x where x.venue_id = p_id)
+      or exists (select 1 from public.content_reports x where x.venue_id = p_id)
+      or exists (select 1 from public.favorites x where x.venue_id = p_id)
+      or exists (select 1 from public.venues x where x.parent_venue_id = p_id or x.merged_into_id = p_id)
+$$;
+
+-- ---------------------------------------------------------------------
+-- 寫入包的結構（apply-bundles.sh 用 jq、Jest 的 checkBundle 都檢查過；這裡是最後一道，錯了整包不寫）
+-- 回傳第一個問題（白話），沒問題回傳 null
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_check_bundle(b jsonb) returns text
+language plpgsql immutable as $$
+declare
+  f jsonb;
+  n int;
+begin
+  if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
+  if (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(b) as k)
+     is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
+    return '最上層的欄位不對';
+  end if;
+  if b -> 'format' is distinct from '1'::jsonb then return '格式版本不是 1'; end if;
+  if pg_catalog.jsonb_typeof(b -> 'id') is distinct from 'string'
+     or (b ->> 'id') !~ '^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$' or pg_catalog.length(b ->> 'id') > 80 then
+    return '代碼格式不對';
+  end if;
+  if pg_catalog.jsonb_typeof(b -> 'label') is distinct from 'string'
+     or pg_catalog.char_length(pg_catalog.btrim(b ->> 'label')) not between 1 and 100 then
+    return '說明要 1–100 字';
+  end if;
+  if pg_catalog.jsonb_typeof(b -> 'publish') is distinct from 'boolean' then return 'publish 要是 true／false'; end if;
+  if pg_catalog.jsonb_typeof(b -> 'replace_drafts') is distinct from 'array'
+     or pg_catalog.jsonb_array_length(b -> 'replace_drafts') > 50
+     or exists (select 1 from pg_catalog.jsonb_array_elements(b -> 'replace_drafts') as e
+                where pg_catalog.jsonb_typeof(e) <> 'string' or pg_catalog.char_length(e #>> '{}') not between 1 and 100) then
+    return 'replace_drafts 要是最多 50 個場地名稱';
+  end if;
+  if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
+  n := pg_catalog.jsonb_array_length(b -> 'files');
+  if n not between 1 and 100 then return '檔案要 1–100 個'; end if;
+  for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
+    if pg_catalog.jsonb_typeof(f) is distinct from 'object'
+       or (f ->> 'entity_type') is null or (f ->> 'entity_type') not in ('venues', 'venue_sessions', 'stall_fee_plans') then
+      return '檔案的資料類型不對';
+    end if;
+    if pg_catalog.jsonb_typeof(f -> 'file_name') is distinct from 'string'
+       or pg_catalog.char_length(f ->> 'file_name') not between 1 and 150 then
+      return '檔名要 1–150 字';
+    end if;
+    if pg_catalog.jsonb_typeof(f -> 'source') is distinct from 'object' then return '檔案沒有資料來源'; end if;
+    if pg_catalog.jsonb_typeof(f -> 'rows') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(f -> 'rows') not between 1 and 1000 then
+      return '一個檔案要 1–1000 列';
+    end if;
+  end loop;
+  return null;
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 換掉舊草稿（見檔頭）→ {"replaced","kept":{"原因":數量},"not_found"}
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_replace_drafts(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  v_name text;
+  v record;
+  v_reason text;
+  v_found boolean;
+  v_replaced int := 0;
+  v_not_found int := 0;
+  v_kept jsonb := '{}'::jsonb;
+begin
+  for v_name in select e from pg_catalog.jsonb_array_elements_text(b -> 'replace_drafts') as e loop
+    v_found := false;
+    for v in
+      select ve.id, ve.version, ve.source_id
+      from public.venues ve
+      where ve.deleted_at is null
+        and ve.status = 'draft'
+        and public.normalize_zh(ve.name) = public.normalize_zh(v_name)
+        and exists (
+          select 1
+          from pg_catalog.jsonb_array_elements(b -> 'files') as f,
+               pg_catalog.jsonb_array_elements(f -> 'rows') as r
+          where f ->> 'entity_type' = 'venues'
+            and public.normalize_zh(r -> 'raw' ->> 'name') = public.normalize_zh(v_name)
+            and extensions.st_dwithin(ve.location, pg_temp.vl_row_point(r), pg_temp.vl_row_radius(r)))
+      order by ve.id
+      for update
+    loop
+      v_found := true;
+      v_reason := case
+        when v.version <> 1 then '匯入後改過'
+        when not exists (
+          select 1 from private.import_rows ir
+          where ir.match_venue_id = v.id and ir.applied_at is not null and ir.error is null
+            and coalesce(ir.action, 'insert') = 'insert') then '不是匯入建立的'
+        when exists (
+          select 1 from public.data_sources ds where ds.id = v.source_id and ds.kind = 'gov_open_data') then '來源已經是開放資料'
+        when pg_temp.vl_has_children(v.id) then '已經有營業時段等資料'
+      end;
+      if v_reason is null then
+        perform public.admin_delete_venue(
+          v.id, v.version, '改用政府開放資料重新寫入（原本的資料來源沒有標示授權；Claude 直接寫入）');
+        v_replaced := v_replaced + 1;
+      else
+        v_kept := v_kept || pg_catalog.jsonb_build_object(v_reason, coalesce((v_kept ->> v_reason)::int, 0) + 1);
+      end if;
+    end loop;
+    if not v_found then
+      v_not_found := v_not_found + 1;
+    end if;
+  end loop;
+  return pg_catalog.jsonb_build_object('replaced', v_replaced, 'kept', v_kept, 'not_found', v_not_found);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 匯入一個檔案 → {"entity_type","rows","sent","created","duplicates","skipped_deleted","errors":[{"row_no","kind"}],
+--                 "status":"written"|"nothing_new","batch_id"}（batch_id 給呼叫端收集新建的場地，不輸出）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_import_file(f jsonb) returns jsonb
+language plpgsql as $$
+declare
+  v_type text := f ->> 'entity_type';
+  v_rows jsonb := f -> 'rows';
+  v_send jsonb;
+  v_skipped_deleted int := 0;
+  v_n int;
+  v_i int := 0;
+  v_start jsonb;
+  v_batch uuid;
+  v_res jsonb;
+  v_rounds int := 0;
+  v_created int := 0;
+  v_dups int := 0;
+  v_errors jsonb := '[]'::jsonb;
+  v_status text := 'written';
+begin
+  if v_type = 'venues' then
+    -- 這次寫入之前就刪掉的同名場地（deleted_at < now()：now() 是交易開始的時間，這次換掉的舊草稿不算）。
+    -- 附近還有沒刪的同名場地（例：之前換掉舊草稿、重建的那一個）就照常送出，由匯入回報「已經有」：
+    -- 不然報告會說「刪除過」，看起來像場地不見了
+    select coalesce(pg_catalog.jsonb_agg(x.r order by x.n) filter (where not x.deleted), '[]'::jsonb),
+           pg_catalog.count(*) filter (where x.deleted)
+      into v_send, v_skipped_deleted
+    from (
+      select r, (r ->> 'row_no')::int as n,
+             exists (
+               select 1 from public.venues ve
+               where ve.deleted_at is not null and ve.deleted_at < pg_catalog.now()
+                 and public.normalize_zh(ve.name) = public.normalize_zh(r -> 'raw' ->> 'name')
+                 and extensions.st_dwithin(ve.location, pg_temp.vl_row_point(r), pg_temp.vl_row_radius(r))
+             )
+             and not exists (
+               select 1 from public.venues ve
+               where ve.deleted_at is null
+                 and public.normalize_zh(ve.name) = public.normalize_zh(r -> 'raw' ->> 'name')
+                 and extensions.st_dwithin(ve.location, pg_temp.vl_row_point(r), pg_temp.vl_row_radius(r))
+             ) as deleted
+      from pg_catalog.jsonb_array_elements(v_rows) as r
+    ) as x;
+  else
+    v_send := v_rows;
+  end if;
+  v_n := pg_catalog.jsonb_array_length(v_send);
+
+  if v_n > 0 then
+    begin
+      v_start := public.admin_start_import(v_type, 'Claude 寫入：' || (f ->> 'file_name'), f -> 'source');
+      v_batch := (v_start ->> 'batch_id')::uuid;
+      while v_i < v_n loop
+        perform public.admin_import_rows(
+          v_batch,
+          (select pg_catalog.jsonb_agg(e order by o)
+             from pg_catalog.jsonb_array_elements(v_send) with ordinality as t(e, o)
+            where o > v_i and o <= v_i + 200));
+        v_i := v_i + 200;
+      end loop;
+      loop
+        v_res := public.admin_apply_import_batch(v_batch, 200);
+        exit when (v_res ->> 'remaining')::int = 0;
+        v_rounds := v_rounds + 1;
+        if (v_res ->> 'processed')::int = 0 or v_rounds > 20 then
+          raise exception '匯入沒有進展（還剩 % 列）', v_res ->> 'remaining';
+        end if;
+      end loop;
+
+      select pg_catalog.count(*) filter (where ir.applied_at is not null and ir.error is null),
+             pg_catalog.count(*) filter (where ir.error is not null and pg_temp.vl_is_duplicate(ir.error)),
+             coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object(
+                        'row_no', ir.row_no, 'kind', pg_temp.vl_error_kind(ir.error)) order by ir.row_no)
+                      filter (where ir.error is not null and not pg_temp.vl_is_duplicate(ir.error)), '[]'::jsonb)
+        into v_created, v_dups, v_errors
+      from private.import_rows ir
+      where ir.batch_id = v_batch;
+
+      if v_created = 0 then
+        -- 一筆都沒新增：把這個檔案的匯入紀錄、資料來源一起退回（子交易），上面算好的數字留著回報
+        raise exception using errcode = 'VL001', message = 'nothing new';
+      end if;
+    exception when sqlstate 'VL001' then
+      v_status := 'nothing_new';
+      v_batch := null;
+    end;
+  else
+    v_status := 'nothing_new';
+  end if;
+
+  return pg_catalog.jsonb_build_object(
+    'entity_type', v_type, 'rows', pg_catalog.jsonb_array_length(v_rows), 'sent', v_n,
+    'created', v_created, 'duplicates', v_dups, 'skipped_deleted', v_skipped_deleted,
+    'errors', v_errors, 'status', v_status, 'batch_id', v_batch);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 發佈這包新建的場地 → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated","kept_legal"}
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_publish(p_batches uuid[]) returns jsonb
+language plpgsql as $$
+declare
+  v_items jsonb;
+  v_estimated int;
+  v_legal int;
+  v_n int;
+  v_i int := 0;
+  v_res jsonb;
+  v_ok int := 0;
+  v_failed int := 0;
+  v_kinds jsonb := '{}'::jsonb;
+  v_code text;
+begin
+  select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', ve.id, 'version', ve.version) order by ve.id)
+                    filter (where ve.legal_basis <> 'unknown'
+                              and not private.is_estimated_location(ve.needs_review, ve.location_method)), '[]'::jsonb),
+         pg_catalog.count(*) filter (where private.is_estimated_location(ve.needs_review, ve.location_method)),
+         pg_catalog.count(*) filter (where ve.legal_basis = 'unknown'
+                                       and not private.is_estimated_location(ve.needs_review, ve.location_method))
+    into v_items, v_estimated, v_legal
+  from public.venues ve
+  where ve.deleted_at is null
+    and ve.status = 'draft'
+    and ve.id in (
+      select ir.match_venue_id
+      from private.import_rows ir
+      join private.import_batches ib on ib.id = ir.batch_id
+      where ir.batch_id = any (p_batches) and ib.entity_type = 'venues'
+        and ir.applied_at is not null and ir.error is null and coalesce(ir.action, 'insert') = 'insert');
+
+  v_n := pg_catalog.jsonb_array_length(v_items);
+  while v_i < v_n loop
+    v_res := public.admin_publish_venues(
+      (select pg_catalog.jsonb_agg(e order by o)
+         from pg_catalog.jsonb_array_elements(v_items) with ordinality as t(e, o)
+        where o > v_i and o <= v_i + 50));
+    v_ok := v_ok + (v_res ->> 'published')::int;
+    v_failed := v_failed + (v_res ->> 'failed')::int;
+    for v_code in
+      select x ->> 'code' from pg_catalog.jsonb_array_elements(v_res -> 'results') as x
+      where (x ->> 'ok')::boolean is not true
+    loop
+      v_kinds := v_kinds || pg_catalog.jsonb_build_object(
+        coalesce(v_code, '?'), coalesce((v_kinds ->> coalesce(v_code, '?'))::int, 0) + 1);
+    end loop;
+    v_i := v_i + 50;
+  end loop;
+
+  return pg_catalog.jsonb_build_object(
+    'published', v_ok, 'failed', v_failed, 'failed_kinds', v_kinds,
+    'kept_estimated', v_estimated, 'kept_legal', v_legal);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 一包 → {"id","ok","status":"written"|"already","replace":{…},"files":[…],"publish":{…}}
+--   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列失敗）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  v_problem text := pg_temp.vl_check_bundle(b);
+  v_id text;
+  v_replace jsonb;
+  f jsonb;
+  v_fr jsonb;
+  v_files jsonb := '[]'::jsonb;
+  v_batches uuid[] := '{}';
+  v_failed boolean := false;
+  v_publish jsonb := null;
+begin
+  if v_problem is not null then
+    return pg_catalog.jsonb_build_object('ok', false, 'reason', 'invalid', 'detail', v_problem);
+  end if;
+  v_id := b ->> 'id';
+  if exists (select 1 from private.audit_log a where a.table_name = 'data_sync' and a.diff ->> 'bundle' = v_id) then
+    return pg_catalog.jsonb_build_object('id', v_id, 'ok', true, 'status', 'already');
+  end if;
+
+  v_replace := pg_temp.vl_replace_drafts(b);
+
+  for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
+    v_fr := pg_temp.vl_import_file(f);
+    if v_fr ->> 'batch_id' is not null and v_fr ->> 'entity_type' = 'venues' then
+      v_batches := v_batches || (v_fr ->> 'batch_id')::uuid;
+    end if;
+    v_files := v_files || pg_catalog.jsonb_build_array(v_fr - 'batch_id');
+    if pg_catalog.jsonb_array_length(v_fr -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end loop;
+  if v_failed then
+    return pg_catalog.jsonb_build_object(
+      'id', v_id, 'ok', false, 'reason', 'row_errors', 'replace', v_replace, 'files', v_files);
+  end if;
+
+  if (b ->> 'publish')::boolean and pg_catalog.cardinality(v_batches) > 0 then
+    v_publish := pg_temp.vl_publish(v_batches);
+  end if;
+
+  insert into private.audit_log (table_name, row_id, action, diff, actor_id)
+  values ('data_sync', null, 'insert',
+          pg_catalog.jsonb_build_object(
+            'bundle', v_id, 'label', b ->> 'label', 'made_on', b ->> 'made_on',
+            'via', 'Claude 直接寫入（GitHub Actions Data Sync；用第一位管理員的權限呼叫匯入 RPC）',
+            'replace', v_replace, 'files', v_files, 'publish', v_publish),
+          null);
+
+  return pg_catalog.jsonb_build_object(
+    'id', v_id, 'ok', true, 'status', 'written', 'replace', v_replace, 'files', v_files, 'publish', v_publish);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 全部的寫入包 → {"ok","apply","reason"?,"bundles":[…],"totals":{…}}
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_sync(p_bundles jsonb, p_apply boolean) returns jsonb
+language plpgsql as $$
+declare
+  v_admin uuid;
+  v_b jsonb;
+  v_r jsonb;
+  v_out jsonb := '[]'::jsonb;
+begin
+  -- 有沒有部署在檔案開頭查過（還沒部署的話根本走不到這裡）
+  if pg_catalog.jsonb_typeof(p_bundles) is distinct from 'array' or pg_catalog.jsonb_array_length(p_bundles) = 0 then
+    return pg_catalog.jsonb_build_object('ok', false, 'apply', p_apply, 'reason', 'no_bundles');
+  end if;
+
+  -- 同一時間只有一個寫入（GitHub Actions 的 concurrency 之外再一道；鍵的寫法與其他 RPC 相同）
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('vl_data_sync', 0));
+
+  select ur.user_id into v_admin
+  from private.user_roles ur
+  where ur.role = 'admin'
+  order by ur.granted_at, ur.user_id
+  limit 1;
+  if v_admin is null then
+    return pg_catalog.jsonb_build_object('ok', false, 'apply', p_apply, 'reason', 'no_admin');
+  end if;
+  perform pg_catalog.set_config(
+    'request.jwt.claims',
+    pg_catalog.jsonb_build_object('sub', v_admin, 'role', 'authenticated', 'aal', 'aal2')::text,
+    true);
+  if not public.is_admin() then
+    return pg_catalog.jsonb_build_object('ok', false, 'apply', p_apply, 'reason', 'admin_check_failed');
+  end if;
+
+  for v_b in select e from pg_catalog.jsonb_array_elements(p_bundles) as e loop
+    v_r := pg_temp.vl_apply_bundle(v_b);
+    v_out := v_out || pg_catalog.jsonb_build_array(v_r);
+    if not (v_r ->> 'ok')::boolean then
+      return pg_catalog.jsonb_build_object('ok', false, 'apply', p_apply, 'reason', 'bundle_failed', 'bundles', v_out);
+    end if;
+  end loop;
+
+  return pg_catalog.jsonb_build_object(
+    'ok', true, 'apply', p_apply, 'bundles', v_out,
+    'totals', (
+      select pg_catalog.jsonb_build_object(
+        'published', pg_catalog.count(*) filter (where ve.status = 'published'),
+        'closed', pg_catalog.count(*) filter (where ve.status in ('temporarily_closed', 'permanently_closed')),
+        'draft', pg_catalog.count(*) filter (where ve.status = 'draft'),
+        'draft_estimated', pg_catalog.count(*) filter (
+          where ve.status = 'draft' and private.is_estimated_location(ve.needs_review, ve.location_method)),
+        'sessions', (select pg_catalog.count(*) from public.venue_sessions s
+                      join public.venues sv on sv.id = s.venue_id
+                     where s.deleted_at is null and sv.deleted_at is null))
+      from public.venues ve
+      where ve.deleted_at is null and ve.status <> 'merged'));
+end
+$$;
+
+select r::text as vl_result, (r ->> 'ok')::boolean as vl_ok
+from (select pg_temp.vl_sync(:'bundles'::jsonb, :'apply'::boolean) as r) as s \gset
+\echo :vl_result
+\if :vl_ok
+  \if :apply
+    commit;
+  \else
+    rollback;
+  \endif
+\else
+  rollback;
+\endif

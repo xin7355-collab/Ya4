@@ -84,6 +84,7 @@
     "db:gen-phone": "node scripts/db/gen-phone-cases.mjs",
     "db:gen-find": "node scripts/db/gen-find-cases.mjs",
     "data:taichung": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/data/taichung/build-drafts.mjs",
+    "data:bundle": "jest -c scripts/data/bundle/jest.config.js --ci",
     "web:export": "expo export --platform web",
     "check": "npm run typecheck && npm run test -- --ci",
     "quality:floors": "node scripts/quality/floor-guard.mjs --tsc",

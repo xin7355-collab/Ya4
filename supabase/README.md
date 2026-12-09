@@ -114,6 +114,7 @@ supabase/
 2. Actions → Supabase Deploy → Run workflow，先選 `dry-run`（只列出會做什麼，並印出連線池機房），確認後再選 `apply`。
 3. 一次完成：15 支 migration＋種子 01（行政區）、02（參考資料）。
 4. 兩種模式最後都會跑**健康檢查（唯讀）**（[`verify-remote.sh`](../scripts/supabase/verify-remote.sh)）：縣市 22、鄉鎮市區 368（臺中 29）、參考資料有載入、沒有示意資料、public 表全開 RLS、anon／authenticated 讀不到 `private`、工作人員人數與幾位完成兩步驟驗證（只印人數；沒完成或讀不到只亮黃燈，[`verify-remote-staff.sql`](../scripts/supabase/verify-remote-staff.sql)），加上 Supabase 安全檢查（與 Dashboard 的 Security Advisor 同一套規則）。平常想確認正式資料庫狀態，跑一次 `dry-run` 就好。
+5. **寫入資料**（開放資料，由 Claude 做；[ADR-0017](../docs/adr/0017-direct-data-writes.md)）：選 `data-dry-run` 看數字（寫一次再整個退回），對了再選 `data-apply`。寫入的是 `supabase/data/` 的寫入包，同一包只寫一次；不會套用 migration。
 
 **有電腦時（Supabase CLI 3.4.0，已在本機 PostGIS 演練通過）**
 ```bash

@@ -1,0 +1,216 @@
+#!/usr/bin/env bash
+# apply-bundles.sh 的離線自我測試：不連資料庫，用假的 psql 餵各種結果（成功、試跑、各種失敗），
+# 檢查結束碼、中文報告、::error／::warning、Actions 摘要頁，以及公開紀錄裡不會出現密碼與連線錯誤的原文。
+# 真的寫入另由 apply-bundles.db-test.sh 在本機 PostGIS 驗證（CI 的 database job）。
+# 執行：bash scripts/data/apply-bundles.test.sh（CI 的 app job 也會跑）
+set -uo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+passed=0
+failed=0
+
+check() { # check <說明> <條件成立時為 0 的指令…>
+  local name="$1"
+  shift
+  if "$@"; then passed=$((passed + 1)); else
+    failed=$((failed + 1))
+    echo "✗ $name"
+    sed 's/^/    | /' "$tmp/stdout" 2>/dev/null
+  fi
+}
+has() { grep -qF -- "$1" "$tmp/stdout"; }
+lacks() { ! grep -qF -- "$1" "$tmp/stdout"; }
+summary_has() { grep -qF -- "$1" "$tmp/summary.md"; }
+
+# ---- 假的 psql：照環境變數回傳；把收到的參數與寫入包存起來給測試檢查 ----
+mkdir -p "$tmp/bin"
+cat >"$tmp/bin/psql" <<'EOF'
+#!/usr/bin/env bash
+: >"$FAKE_DIR/psql-called"
+printf '%s\n' "$@" >"$FAKE_DIR/psql-args"
+prev=""
+for a in "$@"; do
+  if [ "$prev" = "-v" ]; then
+    case "$a" in bundles_file=*) cp "${a#bundles_file=}" "$FAKE_DIR/received.json" ;; esac
+  fi
+  prev="$a"
+done
+[ -n "${FAKE_OUT:-}" ] && printf '%s\n' "$FAKE_OUT"
+[ -n "${FAKE_ERR:-}" ] && printf '%s\n' "$FAKE_ERR" >&2
+exit "${FAKE_EXIT:-0}"
+EOF
+chmod +x "$tmp/bin/psql"
+
+SECRET='S3cretPw'
+printf 'postgresql://postgres.abcdefghijklmnopqrst:%s@aws-1-ap-northeast-1.pooler.supabase.com:5432/postgres' "$SECRET" >"$tmp/conn"
+
+# 寫入包資料夾：兩包（檔名排序＝寫入順序）
+mkdir -p "$tmp/data" "$tmp/empty"
+bundle() { # bundle <代碼>
+  printf '{"format":1,"id":"%s","label":"測試","made_on":"2026-12-09","publish":true,"replace_drafts":[],"files":[{"entity_type":"venues","file_name":"a.csv","source":{},"rows":[{"row_no":2,"raw":{}}]}]}\n' "$1"
+}
+bundle 20261210-second >"$tmp/data/20261210-second.json"
+bundle 20261209-first >"$tmp/data/20261209-first.json"
+
+# run <模式> [資料夾] → 結束碼在 $code；輸出在 $tmp/stdout；摘要頁在 $tmp/summary.md
+run() {
+  rm -f "$tmp/psql-called" "$tmp/psql-args" "$tmp/received.json"
+  : >"$tmp/summary.md"
+  FAKE_DIR="$tmp" PATH="$tmp/bin:$PATH" GITHUB_STEP_SUMMARY="$tmp/summary.md" \
+    bash "$here/apply-bundles.sh" "$tmp/conn" "$1" "${2:-$tmp/data}" >"$tmp/stdout" 2>&1
+  code=$?
+}
+psql_called() { [ -e "$tmp/psql-called" ]; }
+arg_is() { grep -qxF -- "$1" "$tmp/psql-args"; }
+
+# ---- 參數與前置檢查 ----
+FAKE_OUT='' FAKE_ERR='' FAKE_EXIT=0
+export FAKE_OUT FAKE_ERR FAKE_EXIT
+run nonsense
+check "模式不對：結束碼 1" [ "$code" -eq 1 ]
+check "模式不對：說明只能 dry-run／apply" has "只能是 dry-run（試跑）或 apply（寫入）"
+check "模式不對：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' ]"
+
+FAKE_DIR="$tmp" PATH="$tmp/bin:$PATH" bash "$here/apply-bundles.sh" "$tmp/no-such-file" dry-run "$tmp/data" >"$tmp/stdout" 2>&1
+code=$?
+check "沒有連線檔：結束碼 1" [ "$code" -eq 1 ]
+check "沒有連線檔：說明" has "找不到連線設定"
+
+mkdir -p "$tmp/nopsql"
+for t in dirname; do ln -sf "$(command -v "$t")" "$tmp/nopsql/$t"; done
+PATH="$tmp/nopsql" /bin/bash "$here/apply-bundles.sh" "$tmp/conn" apply "$tmp/data" >"$tmp/stdout" 2>&1
+code=$?
+check "沒有 psql：結束碼 1" [ "$code" -eq 1 ]
+check "沒有 psql：說明" has "沒有安裝 PostgreSQL 用戶端（psql）"
+
+run apply "$tmp/empty"
+check "沒有寫入包：結束碼 0（沒有要寫的）" [ "$code" -eq 0 ]
+check "沒有寫入包：提示" has "沒有寫入包"
+check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' ]"
+
+# ---- jq 先擋格式不對的寫入包（不連資料庫） ----
+bad_dir="$tmp/bad"
+for case_name in broken-json wrong-format id-mismatch no-files bad-id; do
+  rm -rf "$bad_dir" && mkdir -p "$bad_dir"
+  case "$case_name" in
+    broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
+    wrong-format) bundle 20261209-x | sed 's/"format":1/"format":2/' >"$bad_dir/20261209-x.json" ;;
+    id-mismatch) bundle 20261209-y >"$bad_dir/20261209-x.json" ;;
+    no-files) printf '{"format":1,"id":"20261209-x","files":[]}' >"$bad_dir/20261209-x.json" ;;
+    bad-id) bundle 2026-12-09-X >"$bad_dir/2026-12-09-X.json" ;;
+  esac
+  run apply "$bad_dir"
+  check "寫入包 $case_name：結束碼 1" [ "$code" -eq 1 ]
+  check "寫入包 $case_name：格式不對" has "寫入包格式不對"
+  check "寫入包 $case_name：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' ]"
+done
+
+# ---- psql 失敗 ----
+FAKE_EXIT=2 FAKE_ERR='psql: error: connection to server at "aws-1-ap-northeast-1.pooler.supabase.com" (1.2.3.4), port 5432 failed: FATAL:  password authentication failed for user "postgres.abcdefghijklmnopqrst"'
+run apply
+check "連不上：結束碼 1" [ "$code" -eq 1 ]
+check "連不上：說明" has "連不上資料庫"
+check "連不上：不印連線錯誤原文（主機、帳號）" lacks "abcdefghijklmnopqrst"
+check "連不上：不印 IP" lacks "1.2.3.4"
+
+long="$(printf 'x%.0s' $(seq 1 300))"
+FAKE_EXIT=3 FAKE_ERR="psql:/w/apply-bundles.sql:300: NOTICE:  雜訊
+psql:/w/apply-bundles.sql:301: ERROR:  第一個錯誤 $long
+psql:/w/apply-bundles.sql:302: ERROR:  第二個錯誤"
+run apply
+check "SQL 出錯：結束碼 1" [ "$code" -eq 1 ]
+check "SQL 出錯：全部退回" has "寫入途中出錯，全部退回"
+check "SQL 出錯：印第一個錯誤" has "第一個錯誤"
+check "SQL 出錯：不印第二個錯誤" lacks "第二個錯誤"
+check "SQL 出錯：錯誤截斷在 200 字" bash -c "! grep -qE 'x{200}' '$tmp/stdout'"
+
+FAKE_EXIT=0 FAKE_ERR='' FAKE_OUT='不是 JSON'
+run apply
+check "看不懂的輸出：結束碼 1" [ "$code" -eq 1 ]
+check "看不懂的輸出：說明" has "看不懂寫入結果"
+
+# ---- 成功（正式寫入） ----
+ok_result='{"ok":true,"apply":true,"bundles":[
+ {"id":"20261209-first","ok":true,"status":"already"},
+ {"id":"20261210-second","ok":true,"status":"written",
+  "replace":{"replaced":2,"kept":{},"not_found":0},
+  "files":[
+   {"entity_type":"venue_sessions","rows":50,"sent":50,"created":50,"duplicates":0,"skipped_deleted":0,"errors":[],"status":"written"},
+   {"entity_type":"venues","rows":45,"sent":45,"created":44,"duplicates":1,"skipped_deleted":0,"errors":[],"status":"written"},
+   {"entity_type":"venues","rows":21,"sent":20,"created":20,"duplicates":0,"skipped_deleted":1,"errors":[],"status":"written"}],
+  "publish":{"published":44,"failed":0,"failed_kinds":{},"kept_estimated":20,"kept_legal":0}}],
+ "totals":{"published":44,"closed":0,"draft":20,"draft_estimated":20,"sessions":50}}'
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c .)"
+run apply
+check "寫入成功：結束碼 0" [ "$code" -eq 0 ]
+check "寫入成功：psql 收到 apply=true" arg_is "apply=true"
+check "寫入成功：psql 用 ON_ERROR_STOP" arg_is "ON_ERROR_STOP=1"
+check "寫入成功：寫入包照檔名排序合成一個陣列" \
+  [ "$(jq -r '[.[].id] | join(",")' "$tmp/received.json" 2>/dev/null)" = "20261209-first,20261210-second" ]
+check "寫入成功：寫過的包說略過" has "- 20261209-first：之前已經寫入過，這次略過"
+check "寫入成功：同一種資料加總、場地排前面" \
+  has "- 20261210-second：場地新增 64（已經有 1）（刪除過、不重建 1）、營業時段新增 50；換掉來源不對的舊草稿 2；發佈 44（位置要確認、留在草稿 20）"
+check "寫入成功：正式資料庫現在的數字" has "正式資料庫現在：公開 44、草稿 20（位置要確認 20）、暫停或歇業 0、營業時段 50"
+check "寫入成功：跟創辦人說重新打開 App" has "已寫入。創辦人重新打開 App（Expo Go）就看得到。"
+check "寫入成功：摘要頁也有報告" summary_has "營業時段新增 50"
+check "寫入成功：摘要頁有標題" summary_has "### 寫入正式資料庫（2 包）"
+check "寫入成功：沒有警告" lacks "::warning"
+
+# ---- 試跑 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.apply = false')"
+run dry-run
+check "試跑：結束碼 0" [ "$code" -eq 0 ]
+check "試跑：psql 收到 apply=false" arg_is "apply=false"
+check "試跑：說明會退回" has "試跑結束：以上都已退回"
+check "試跑：數字標成試跑後的樣子" has "正式資料庫（試跑後的樣子）：公開 44"
+check "試跑：不說已寫入" lacks "已寫入。"
+
+# ---- 寫入成功但要留意 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].publish.failed = 2 | .bundles[1].publish.failed_kinds = {"PT409":2}
+  | .bundles[1].replace.kept = {"匯入後改過":1}')"
+run apply
+check "要留意：仍是成功" [ "$code" -eq 0 ]
+check "要留意：發佈失敗的數量與代碼" has "有 2 個場地沒有發佈::資料已經寫入，這些場地留在草稿（錯誤代碼：PT409 2）"
+check "要留意：沒換掉的舊草稿" has "有舊草稿沒有換掉::它們不符合自動換掉的條件，所以沒有動（匯入後改過 1）"
+
+# ---- 沒有寫入的各種原因 ----
+reason_case() { # reason_case <reason> <期望的字>
+  FAKE_OUT="{\"ok\":false,\"apply\":true,\"reason\":\"$1\"}"
+  run apply
+  check "$1：結束碼 1" [ "$code" -eq 1 ]
+  check "$1：說明" has "$2"
+  check "$1：不說已寫入" lacks "已寫入。"
+}
+reason_case not_deployed "請先跑 Supabase Deploy 的 apply"
+reason_case no_admin "請先跑 Supabase Deploy 的 grant-first-admin"
+reason_case no_bundles "沒有收到任何寫入包"
+reason_case something_new "something_new"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261209-first","ok":true,"status":"already"},
+  {"id":"20261210-second","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},
+   "files":[{"entity_type":"venues","rows":2,"sent":2,"created":2,"duplicates":0,"skipped_deleted":0,"errors":[],"status":"written"},
+            {"entity_type":"venue_sessions","rows":3,"sent":3,"created":1,"duplicates":0,"skipped_deleted":0,
+             "errors":[{"row_no":3,"kind":"找不到場地"},{"row_no":4,"kind":"其他"}],"status":"written"}]}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply
+check "有列寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "有列寫不進去：標題有寫入包代碼" has "寫入包 20261210-second 有資料寫不進去"
+check "有列寫不進去：列號與原因類別" has "第 3 列（找不到場地）、第 4 列（其他）"
+check "有列寫不進去：每包一行標出寫不進去的數量" has "營業時段新增 1（寫不進去 2）"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
+run apply
+check "伺服器說格式不對：結束碼 1" [ "$code" -eq 1 ]
+check "伺服器說格式不對：說明" has "- 寫入包格式不對：格式版本不是 1"
+check "伺服器說格式不對：標題" has "寫入包 （代碼不明） 格式不對"
+
+# ---- 任何情況都不印密碼 ----
+for f in "$tmp/stdout" "$tmp/summary.md"; do
+  check "不印密碼（$(basename "$f")）" bash -c "! grep -qF '$SECRET' '$f'"
+done
+
+echo "apply-bundles.sh 離線測試：通過 $passed、失敗 $failed"
+[ "$failed" -eq 0 ]
