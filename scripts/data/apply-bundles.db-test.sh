@@ -7,7 +7,8 @@
 #
 # 驗證的事（任何一項不對就失敗）：
 #   1. repo 的寫入包：試跑什麼都不留下；正式寫入的數字＝寫入包的列數（場地、營業時段、發佈＝位置確切的場地＋
-#      位置確認過的場地）；公開的場地 anon 看得到、草稿看不到；出處有授權標示；可信度是待驗證；匯入紀錄的檔名以
+#      位置確認過的場地）；公開的場地 anon 看得到、草稿看不到；開放資料的出處有授權標示、官方網頁與主辦單位公告的
+#      出處只引用事實（ADR-0017 補充二）；可信度是待驗證；匯入紀錄的檔名以
 #      「Claude 寫入：」開頭；位置確認的稽核紀錄有原本的座標與依據；再跑一次「已經寫入過」、什麼都沒多。
 #   2. 正式資料庫目前的狀況（2026-12-06 來源選錯的 2 個草稿）：寫入時換掉（軟刪除＋原因），新建的出處正確。
 #   3. 換掉舊草稿的條件：有營業時段的、匯入後改過的不換；刪除過的場地不重建；同名就近的算「已經有」。
@@ -84,6 +85,8 @@ q -d "$TPL" -c "insert into auth.users (id, email, raw_user_meta_data) values ('
 # ---- 1. repo 的寫入包 ----
 data="$ROOT/supabase/data"
 want_venues="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows | length] | add // 0' "$data"/*.json)"
+# 出處是政府開放資料的場地；其餘是官方網頁、主辦單位公告（只引用事實，ADR-0017 補充二）
+want_open_venues="$(jq -s '[.[].files[] | select(.entity_type == "venues" and .source.kind == "gov_open_data") | .rows | length] | add // 0' "$data"/*.json)"
 want_estimated="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.location_estimated == true)] | length' "$data"/*.json)"
 want_sessions="$(jq -s '[.[].files[] | select(.entity_type == "venue_sessions") | .rows | length] | add // 0' "$data"/*.json)"
 want_fees="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows | length] | add // 0' "$data"/*.json)"
@@ -121,10 +124,17 @@ check "寫入：位置確認的稽核紀錄有原本的座標與依據" eq \
   "$want_located"
 check "寫入：anon 看得到公開的、看不到草稿（RLS）" eq \
   "$(val $DB "set role anon; select count(*) from public.venues")" "$want_published"
-check "寫入：每個場地的出處都有授權標示（政府資料開放授權條款）" eq \
+check "寫入：開放資料的場地，出處有授權標示（政府資料開放授權條款）" eq \
   "$(val $DB "select count(*) from public.venues v join public.data_sources s on s.id = v.source_id
               where s.kind = 'gov_open_data' and s.license = 'ogdl_tw_v1' and s.attribution_text like '%政府資料開放授權條款第1版%'")" \
-  "$want_venues"
+  "$want_open_venues"
+# 不是開放資料的不能標成開放授權（App 會顯示授權標示）、不能原樣轉載，而且一定附網址讓人點開查證。
+# 兩項加起來＝全部場地：沒有出處、或出處是「其他」的場地都會讓數字對不上
+check "寫入：官方網頁、主辦單位公告的場地，出處只引用事實（沒有授權標示、不能原樣轉載、有 https 網址）" eq \
+  "$(val $DB "select count(*) from public.venues v join public.data_sources s on s.id = v.source_id
+              where s.kind in ('official_site', 'organizer_notice') and s.license = 'fact_only' and not s.may_redistribute
+                and s.attribution_text is null and s.url like 'https://%'")" \
+  "$((want_venues - want_open_venues))"
 check "寫入：可信度一律是待驗證（電話確認後才升級）" eq \
   "$(val $DB "select count(*) from public.venues where verification_level <> 'unverified'")" 0
 check "寫入：匯入紀錄的檔名都以「Claude 寫入：」開頭" eq \

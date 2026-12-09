@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "id": "20261209-taichung-recurring-markets",
+  "label": "臺中固定時段的市集 3 處：農業部農民學院市集導覽（興大有機、合樸）＋市府新聞（谷關原住民市集）",
+  "made_on": "2026-12-09",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "合樸農學市集.csv",
+      "source": {"kind":"official_site","title":"農民學院「市集導覽」：合樸農學市集（頁面沒寫更新日期）","publisher":"農業部","url":"https://academy.moa.gov.tw/theme.php?id=market_unit_1321839958&theme=market_unit"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"合樸農學市集","venue_kind":"fair_ground","legal_basis":"private_land","address":"臺中市西屯區西平南巷6-6號（法鼓山寶雲別苑）","manager_org":"合樸農學市集","aliases":["合樸市集"],"lng":120.617692,"lat":24.193846}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "興大有機農夫市集.csv",
+      "source": {"kind":"official_site","title":"農民學院「市集導覽」：興大有機農夫市集（頁面沒寫更新日期）","publisher":"農業部","url":"https://academy.moa.gov.tw/theme.php?id=market_unit_1321839959&theme=market_unit"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"興大有機農夫市集","venue_kind":"fair_ground","legal_basis":"event_permit","address":"臺中市南區國光路250號（中興大學惠蓀堂後方）","manager_org":"國立中興大學","aliases":["興大農夫市集","中興大學有機農夫市集"],"lng":120.675845,"lat":24.123241}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "谷關原住民市集.csv",
+      "source": {"kind":"official_site","title":"市政新聞 2025-06-28「谷關觀光新地標！盧市長視察原民市集化身行銷女王：便宜又有特色」","publisher":"臺中市政府","url":"https://www.taichung.gov.tw/3028033/post"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"谷關原住民市集","venue_kind":"fair_ground","legal_basis":"event_permit","address":"臺中市和平區東關路一段（谷關派出所旁的谷關溫泉廣場）","manager_org":"臺中市政府原住民族事務委員會","aliases":["原住民谷關部落市集","谷關部落市集"],"lng":121.006293,"lat":24.202936}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "合樸農學市集.csv",
+      "source": {"kind":"official_site","title":"農民學院「市集導覽」：合樸農學市集（頁面沒寫更新日期）","publisher":"農業部","url":"https://academy.moa.gov.tw/theme.php?id=market_unit_1321839958&theme=market_unit"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"合樸農學市集","district_name":"西屯區","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"每月第二個週六"},"opens_at":"09:00","closes_at":"14:00","note":"只收無化肥、無農藥的有機農作物，要是生產者自己生產或製作的產品（新鮮蔬果優先）。農民學院頁面寫：攤位 30 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "興大有機農夫市集.csv",
+      "source": {"kind":"official_site","title":"農民學院「市集導覽」：興大有機農夫市集（頁面沒寫更新日期）","publisher":"農業部","url":"https://academy.moa.gov.tw/theme.php?id=market_unit_1321839959&theme=market_unit"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興大有機農夫市集","district_name":"南區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"08:00","closes_at":"12:00","note":"只收取得有機驗證（或有機轉型期滿一年）的有機農產品，優先開放自耕農民；預計販售前至少兩個月提出申請。農民學院頁面寫：攤位 30 攤，市集提供帳篷、水、電、桌椅"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "谷關原住民市集.csv",
+      "source": {"kind":"official_site","title":"市政新聞 2025-06-28「谷關觀光新地標！盧市長視察原民市集化身行銷女王：便宜又有特色」","publisher":"臺中市政府","url":"https://www.taichung.gov.tw/3028033/post"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"谷關原住民市集","district_name":"和平區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"臺中市政府原民會輔導的原住民市集，2023 年 10 月起每逢週末營運，約 20 攤，以原住民手工藝品與風味美食為主"}}
+      ]
+    }
+  ]
+}

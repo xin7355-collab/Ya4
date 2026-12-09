@@ -75,7 +75,7 @@ assets/maps/        產生的地圖資產（禁止手改）
 supabase/migrations 資料庫 migration（只增不改）
 supabase/seed/      01 行政區（產生）/ 02 參考資料 / 03 示意資料（禁止載入正式環境）
 supabase/tests/     SQL 測試
-supabase/data/      寫入包（Claude 直接寫入正式資料庫的開放資料；寫入過的不改，新資料做新的一包；ADR-0017）
+supabase/data/      寫入包（Claude 直接寫入正式資料庫的資料；寫入過的不改，新資料做新的一包；ADR-0017）
 scripts/            地圖產生器、資料庫測試腳本、開放資料轉檔（data/）
 docs/               規格與決策
 ```
@@ -120,7 +120,7 @@ docs/               規格與決策
 - 用途：台灣攤販擺攤情報 App（試點臺中），詳見 `docs/APP_SPEC.md`。
 - 主要檔案：`src/app/`（畫面）、`src/services/repositories/`（資料層）、`supabase/migrations/`（資料庫）、`assets/maps/`（地圖資產，產生器 `scripts/map/`）。
 - 需要的 Secrets：資料庫部署用 GitHub Secrets `SUPABASE_DB_URL`（Session pooler 連線字串）＋`SUPABASE_DB_PASSWORD`，選填 `SUPABASE_PROJECT_REF`；**CI 不放 Supabase 存取權杖**（ADR-0011）。App 用公開值 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`（CI 由 Secret `EXPO_PUBLIC_SUPABASE_ANON_KEY`＋專案代碼組出，打包前擋 secret key）；推 Expo Go 需 `EXPO_TOKEN`（ADR-0013）；備份另需 `BACKUP_PASSPHRASE` 與 R2 三項（ADR-0012，見 `.github/workflows/db-backup.yml`）。
-- 寫入資料：開放資料由 Claude 直接寫入正式資料庫，不叫創辦人在 App 匯入（創辦人 2026-12-09 決定；網路上找不到的才用 App 匯入）。Supabase Deploy 先 `data-dry-run` 看數字，再 `data-apply`（ADR-0017、docs/DATA_SOURCES.md「直接寫入」）。
+- 寫入資料：網路上找得到的資料由 Claude 直接寫入正式資料庫，不叫創辦人在 App 匯入（創辦人 2026-12-09 決定；網路上找不到的才用 App 匯入）。政府開放資料照授權標示；官方網站、主辦單位公告只引用事實、一定附網址（ADR-0017 補充二）。Supabase Deploy 先 `data-dry-run` 看數字，再 `data-apply`（ADR-0017、docs/DATA_SOURCES.md「直接寫入」）。
 - 部署在哪：Web 預覽＝GitHub Pages（示意資料）；iPhone＝EAS Update→Expo Go（`app-preview.yml`，ADR-0013；CI 通過自動推正式資料版，手動選「示意資料」推實機驗收用的 `preview-demo`）；日後 TestFlight。
 - 已裝技能（skl）：`.claude/skills/`；開工 hook（`.claude/hooks/skl-session-start.sh`）會先跑離線健檢。更新：`bootstrap_app.py update --target .`。
 - 特別注意：示意資料不得進正式資料庫；`assets/maps/` 禁止手改；Expo Go 只支援最新 SDK。

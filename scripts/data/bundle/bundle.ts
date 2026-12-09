@@ -12,6 +12,7 @@
  *   - 手機號碼（可能是自然人的電話，CLAUDE.md §8）、座標小數不到 4 位（位置不夠準，卻會直接發佈）、
  *     App 不會匯入的欄位（資料會默默不見），都當成問題。
  *   - 資料來源一定要說得出來：核對過的政府開放資料集（檔名）或明確指定的來源；說不出來就不產生。
+ *   - 來源只收政府開放資料、官方網站、主辦單位公告，而且一定要附網址（directWriteSourceProblem，ADR-0017 補充二）。
  *
  * 位置確認（locations，2026-12-09 加入）：門牌對不到、用「估計的位置」寫入的場地，之後對照官方底圖找到確切位置時，
  *   用同一個寫入包把位置改好（伺服器走 App「改位置」／「位置沒錯」同一組 RPC，再發佈）。不用另一套管道，
@@ -70,6 +71,23 @@ export const BUNDLE_LIMITS = {
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
 export const BUNDLE_FILE_PREFIX = 'Claude 寫入：';
+
+/**
+ * 直接寫入收的資料來源類型（比 App 嚴格，ADR-0017 補充二）。
+ * 「其他」（實地、電話確認等）是人做的確認，Claude 直接寫入時拿不出來，不收。
+ */
+export const DIRECT_WRITE_SOURCE_KINDS: readonly ImportSource['kind'][] = ['gov_open_data', 'official_site', 'organizer_notice'];
+
+/**
+ * App 的 validateImportSource 通過之後，直接寫入還要符合的條件；沒問題回傳 null。
+ * 一定要附網址：寫入包沒有人看預覽就發佈，創辦人和攤販要能自己點開出處查證
+ * （App 允許主辦單位公告不附網址，因為那是創辦人手上的紙本或訊息）。
+ */
+export function directWriteSourceProblem(source: ImportSource): string | null {
+  if (!DIRECT_WRITE_SOURCE_KINDS.includes(source.kind)) return '直接寫入只收政府開放資料、官方網站、主辦單位公告';
+  if (!source.url) return '直接寫入的資料來源一定要附網址（讓人能自己點開查證）';
+  return null;
+}
 
 export interface BundleRow {
   row_no: number;
@@ -266,6 +284,11 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       fail(`資料來源不對：${Object.values(source.errors).join(' ')}`);
       continue;
     }
+    const strict = directWriteSourceProblem(source.source);
+    if (strict) {
+      fail(`資料來源不對：${strict}`);
+      continue;
+    }
     if (issues.length > 0 || rows.length === 0) continue;
 
     if (p.type === 'venues') {
@@ -451,9 +474,8 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
         publisher: typeof src.publisher === 'string' ? src.publisher : '',
         url: typeof src.url === 'string' ? src.url : '',
       });
-      if (!v.ok || !['gov_open_data', 'organizer_notice', 'official_site', 'other'].includes(String(src.kind))) {
-        p.push(`${at}.source 不對${v.ok ? '' : `：${Object.values(v.errors).join(' ')}`}`);
-      }
+      const problem = v.ok ? directWriteSourceProblem(v.source) : Object.values(v.errors).join(' ');
+      if (problem) p.push(`${at}.source 不對：${problem}`);
     }
     const rows = f.rows;
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > BUNDLE_LIMITS.rows) {

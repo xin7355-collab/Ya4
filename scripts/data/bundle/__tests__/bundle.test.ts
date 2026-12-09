@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 
 import { LEGAL_BASIS, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
+import { validateImportSource } from '@/lib/adminImport';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { toCsvText } from '@/lib/csvParse';
 import { SESSION_IMPORT_COLUMNS } from '@/lib/importSessionCsv';
@@ -211,6 +212,24 @@ describe('buildBundle：產生寫入包', () => {
     expect(bad.join('\n')).toContain('資料來源不對');
   });
 
+  it('直接寫入的來源比 App 嚴格：一定要附網址、不收「其他」（ADR-0017 補充二）', () => {
+    const file = venueFile([venueLine({ name: '丙市集' })], '主辦單位公告.csv');
+    const notice = { kind: 'organizer_notice' as const, title: '丙市集招商公告', publisher: '丙市集管理委員會', url: '' };
+    const other = { ...notice, kind: 'other' as const, url: 'https://example.org/x' };
+    // App 自己的檢查兩個都放行（主辦單位公告可能是創辦人手上的紙本、其他是電話確認），擋下來的是直接寫入多加的規則
+    expect(validateImportSource(notice).ok).toBe(true);
+    expect(validateImportSource(other).ok).toBe(true);
+
+    const noUrl = problemsOf(buildBundle(spec({ sources: { '主辦單位公告.csv': notice } }), [file]));
+    expect(noUrl.join('\n')).toContain('資料來源不對：直接寫入的資料來源一定要附網址');
+    const otherKind = problemsOf(buildBundle(spec({ sources: { '主辦單位公告.csv': other } }), [file]));
+    expect(otherKind.join('\n')).toContain('資料來源不對：直接寫入只收政府開放資料、官方網站、主辦單位公告');
+
+    // 官方網站＋網址可以（第四包：農民學院的市集導覽、市府新聞）
+    const site = { kind: 'official_site' as const, title: '丙市集官方網站', publisher: '丙市集管理委員會', url: 'https://example.org/site' };
+    expect(okBundle(buildBundle(spec({ sources: { '主辦單位公告.csv': site } }), [file])).files[0]!.source).toEqual(site);
+  });
+
   it('任何一列在 App 會被擋下：整包不產生，說得出檔案與列號', () => {
     const file = venueFile([venueLine({ name: '甲夜市' }), venueLine({ name: '沒有緯度', lat: '' })]);
     const problems = problemsOf(buildBundle(spec(), [file]));
@@ -388,6 +407,12 @@ describe('checkBundle：寫入包的結構', () => {
     ['檔名太長', (f) => (f.file_name = '字'.repeat(BUNDLE_LIMITS.fileName + 1)), 'file_name'],
     ['來源不是 https', (f) => (f.source = { ...(f.source as object), url: 'http://data.gov.tw/x' }), 'source 不對'],
     ['來源類型不能是未知', (f) => (f.source = { ...(f.source as object), kind: 'unknown' }), 'source 不對'],
+    ['來源類型是其他（直接寫入不收）', (f) => (f.source = { ...(f.source as object), kind: 'other' }), '直接寫入只收'],
+    [
+      '主辦單位公告沒附網址（App 放行、直接寫入不行）',
+      (f) => (f.source = { ...(f.source as object), kind: 'organizer_notice', url: null }),
+      '一定要附網址',
+    ],
     ['來源少欄位', (f) => (f.source = { kind: 'gov_open_data', title: 'x', publisher: 'y' }), 'source 的欄位'],
     ['沒有列', (f) => (f.rows = []), 'rows 要是'],
     ['列號重複', (f) => (f.rows = [...(f.rows as unknown[]), ...(f.rows as unknown[])]), 'row_no 要是不重複的正整數'],
