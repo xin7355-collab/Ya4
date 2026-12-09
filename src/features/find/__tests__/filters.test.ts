@@ -5,6 +5,7 @@ import {
   activeFilterCount,
   dayLabel,
   feeLabel,
+  findScopeLabel,
   isFilterActive,
   toFindFilters,
   type FindUiFilters,
@@ -16,7 +17,7 @@ const NOW = new Date('2026-11-30T04:00:00Z');
 const f = (over: Partial<FindUiFilters>): FindUiFilters => ({ ...DEFAULT_FIND_FILTERS, ...over });
 
 describe('toFindFilters', () => {
-  it('預設：不限條件、只看臺中市、排除未查證', () => {
+  it('預設：不限條件、全台（不再固定試點臺中市，ADR-0019）、排除未查證', () => {
     expect(toFindFilters(DEFAULT_FIND_FILTERS, { coords: null, now: NOW })).toEqual({
       near: null,
       radiusKm: null,
@@ -25,7 +26,7 @@ describe('toFindFilters', () => {
       maxDailyFee: null,
       goods: null,
       recruitingOnly: false,
-      countyCode: '66000',
+      countyCode: null,
       includeUnknownLegal: false,
     });
   });
@@ -42,16 +43,23 @@ describe('toFindFilters', () => {
     expect(toFindFilters(f({ day: 6 }), { coords: null, now: NOW }).weekday).toBe(6);
   });
 
-  it('距離只在有座標時生效；有距離時不限縣市', () => {
-    expect(toFindFilters(f({ radiusKm: 30 }), { coords: null, now: NOW })).toMatchObject({
-      radiusKm: null,
-      countyCode: '66000',
-    });
+  it('距離只在有座標時生效', () => {
+    expect(toFindFilters(f({ radiusKm: 30 }), { coords: null, now: NOW })).toMatchObject({ radiusKm: null, countyCode: null });
     expect(toFindFilters(f({ radiusKm: 30 }), { coords: { lng: 120.7, lat: 24.1 }, now: NOW })).toMatchObject({
       near: { lng: 120.7, lat: 24.1 },
       radiusKm: 30,
       countyCode: null,
     });
+  });
+
+  it('縣市直接帶入；和距離同時設定時兩個都送（都要符合），不會互相蓋掉', () => {
+    expect(toFindFilters(f({ countyCode: '63000' }), { coords: null, now: NOW })).toMatchObject({
+      radiusKm: null,
+      countyCode: '63000',
+    });
+    expect(
+      toFindFilters(f({ countyCode: '63000', radiusKm: 5 }), { coords: { lng: 121.5, lat: 25.0 }, now: NOW }),
+    ).toMatchObject({ radiusKm: 5, countyCode: '63000' });
   });
 
   it('時段「其他」展開為假日市集、廟會、日間市場、其他', () => {
@@ -71,6 +79,18 @@ describe('toFindFilters', () => {
         now: NOW,
       }),
     ).toMatchObject({ maxDailyFee: 1000, goods: ['food'], recruitingOnly: true, includeUnknownLegal: true });
+  });
+});
+
+describe('findScopeLabel（狀態文字開頭的範圍）', () => {
+  it('沒選縣市也沒有距離＝全台；縣市在前、距離在後', () => {
+    expect(findScopeLabel({ countyCode: null, radiusKm: null }, null)).toBe('全台');
+    expect(findScopeLabel({ countyCode: '63000', radiusKm: null }, '臺北市')).toBe('臺北市');
+    expect(findScopeLabel({ countyCode: null, radiusKm: 15 }, null)).toBe('15 公里內');
+    expect(findScopeLabel({ countyCode: '63000', radiusKm: 5 }, '臺北市')).toBe('臺北市・5 公里內');
+  });
+  it('代碼查不到名稱（不該發生）時不顯示代碼', () => {
+    expect(findScopeLabel({ countyCode: '99999', radiusKm: null }, null)).toBe('指定縣市');
   });
 });
 
@@ -99,6 +119,18 @@ describe('篩選狀態（放寬條件＝清除最近設定的一個）', () => {
     expect(s.order).toEqual(['maxDailyFee', 'day']);
     s = applyFilter(s, 'maxDailyFee', null);
     expect(s.order).toEqual(['day']);
+  });
+
+  it('縣市也是一個條件：算進「清除」的數量；最後設定的是縣市時「放寬條件」清掉縣市、其他保留', () => {
+    const st = useFindStore.getState();
+    st.clearAll();
+    st.setFilter('day', 6);
+    st.setFilter('countyCode', '63000');
+    expect(activeFilterCount(useFindStore.getState().filters)).toBe(2);
+    useFindStore.getState().relax();
+    expect(useFindStore.getState().filters).toMatchObject({ countyCode: null, day: 6 });
+    useFindStore.getState().clearAll();
+    expect(useFindStore.getState().filters).toEqual(DEFAULT_FIND_FILTERS);
   });
 
   it('relax 清除最後設定的條件；clearAll 全部清除', () => {

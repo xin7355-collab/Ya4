@@ -27,8 +27,8 @@ export const REGION_LABEL: Readonly<Record<RegionKey, string>> = {
   islands: '離島',
 };
 
-/** P1 唯一試點縣市：臺中市 */
-export const PILOT_COUNTY_CODE = '66000';
+/** 台灣本島中間（找攤位的地圖沒有結果、沒有定位也沒選縣市時的預設中心；ADR-0019 起不再預設試點臺中市） */
+export const TAIWAN_CENTER = { lng: 120.97, lat: 23.75 } as const;
 
 /** 小縣市：SVG 點擊區不足 44pt，地圖加透明放大點擊區，並一定出現在下方 chip 清單 */
 export const SMALL_COUNTY_CODES: readonly string[] = ['10020', '10018', '10017', '10016', '09020', '09007'];

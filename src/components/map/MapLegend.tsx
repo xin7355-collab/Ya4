@@ -4,12 +4,19 @@ import { AppText } from '@/components/common/AppText';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
-/** 首頁地圖圖例：縣市底色兩種＋縣市標記（顏色跟著時段篩選變，所以由呼叫端傳入） */
-export function MapLegend({ markerColor }: { markerColor?: string }) {
+/**
+ * 首頁地圖圖例：縣市底色兩種＋縣市標記（顏色跟著時段篩選變，所以由呼叫端傳入）。
+ * 件數還沒取得時（countsKnown = false）地圖全是淡色，不放底色兩項：不然等於說每個縣市都「資料建置中」（ADR-0016）。
+ */
+export function MapLegend({ markerColor, countsKnown = true }: { markerColor?: string; countsKnown?: boolean }) {
   const { colors } = useAppTheme();
   const items = [
-    { color: colors.mapPilot, label: '試點縣市（臺中市）', round: false },
-    { color: colors.mapLand, label: '資料建置中', round: false },
+    ...(countsKnown
+      ? [
+          { color: colors.mapHasData, label: '已有資料的縣市', round: false },
+          { color: colors.mapLand, label: '資料建置中', round: false },
+        ]
+      : []),
     ...(markerColor ? [{ color: markerColor, label: '有收錄場地（未滿 10 個只顯示圓點）', round: true }] : []),
   ];
   return (

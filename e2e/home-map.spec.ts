@@ -4,7 +4,7 @@
  *   （以前「新北」的中心落在臺北市、「嘉義縣」整個壓在嘉義市上、縣市圖的「大甲區」落在大安區）
  * - 小縣市：嘉義市、新竹市、基隆市、澎湖縣在代表點周圍 20pt 內、離自己代表點較近的地方都點得到
  *   （以前 320pt 寬時基隆市只有 8pt）；金門、馬祖點插圖框
- * - 縣市 chip：22 個、每個 ≥ 44pt、VoiceOver 名稱、非試點顯示「建置中」（試點不是「已選取」由 Jest 守）
+ * - 縣市 chip：22 個、每個 ≥ 44pt、VoiceOver 名稱、沒資料的顯示「建置中」（有資料的不是「已選取」由 Jest 守）
  * - 出處標示、減少動態效果、離線又沒有快取（件數查不到不說「沒有」，地圖照常可點）
  */
 import { readFileSync } from 'node:fs';
@@ -14,7 +14,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { MAP_ATTRIBUTION_SHORT } from '../src/constants/attribution';
 import { expect, test } from './fixtures';
-import { DAJIA_TEMPLE, PILOT } from './support/demo';
+import { DAJIA_TEMPLE, DEMO_COUNTY } from './support/demo';
 
 interface CountyAsset {
   code: string;
@@ -30,7 +30,7 @@ interface InsetAsset {
 }
 const readJson = <T>(...p: string[]): T => JSON.parse(readFileSync(path.resolve(__dirname, '..', ...p), 'utf8')) as T;
 const taiwan = readJson<{ counties: CountyAsset[]; insets: InsetAsset[] }>('assets', 'maps', 'taiwan.json');
-const taichung = readJson<{ districts: { code: string; name: string }[] }>('assets', 'maps', 'counties', `${PILOT.code}.json`);
+const taichung = readJson<{ districts: { code: string; name: string }[] }>('assets', 'maps', 'counties', `${DEMO_COUNTY.code}.json`);
 
 const COUNTY_BY_SHORT: Record<string, string> = Object.fromEntries(taiwan.counties.map((c) => [c.shortName, c.name]));
 const countyByName = (name: string) => taiwan.counties.find((c) => c.name === name) as CountyAsset;
@@ -182,7 +182,7 @@ test.describe('首頁地圖：點到哪裡就進哪裡', () => {
     const labels = new Set(targets.map((t) => t.label));
     // 名稱放得下的縣市（小縣市、插圖框裡的金門與馬祖不放）：至少 15 個；台北、新北、嘉義縣一定在
     expect(labels.size).toBeGreaterThanOrEqual(15);
-    for (const must of ['台北', '新北', '嘉義縣', PILOT.mapLabel]) expect(labels).toContain(must);
+    for (const must of ['台北', '新北', '嘉義縣', DEMO_COUNTY.mapLabel]) expect(labels).toContain(must);
     const wrong = targets.filter((t) => t.hit !== COUNTY_BY_SHORT[t.label]);
     expect(wrong).toEqual([]);
   });
@@ -260,12 +260,12 @@ test.describe('首頁地圖：點到哪裡就進哪裡', () => {
     }
   });
 
-  test(`縣市圖（${PILOT.name}）：每個區名的每一個字點下去都進那個區；真的點區名左右兩端（390pt 寬點「大甲區」）`, async ({
+  test(`縣市圖（${DEMO_COUNTY.name}）：每個區名的每一個字點下去都進那個區；真的點區名左右兩端（390pt 寬點「大甲區」）`, async ({
     page,
     county,
   }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     await waitForSettledMarkers(county.mapMarkers);
     const names = taichung.districts.map((d) => d.name);
     const targets = await labelCharTargets(page, 'county-map', names);
@@ -297,22 +297,26 @@ test.describe('首頁地圖：點到哪裡就進哪裡', () => {
         await page.touchscreen.tap(at === 'first' ? box.x + charW / 2 : box.x + box.width - charW / 2, box.y + box.height / 2);
         await expect(page).toHaveURL(new RegExp(`/district/${tapCode}$`));
         await page.goBack();
-        await county.expectLoaded(PILOT.name);
+        await county.expectLoaded(DEMO_COUNTY.name);
       });
     }
   });
 });
 
 test.describe('首頁縣市清單與出處', () => {
-  // 「試點 chip 不是已選取」網頁版量不到（react-native-web 0.21 不輸出 accessibilityState）：由 Jest countyChipView 守
-  test('22 個縣市 chip 都在、每個 ≥ 44pt；試點唸件數；其他縣市顯示並唸「建置中」', async ({ page, home }) => {
+  // 「有資料的 chip 不是已選取」網頁版量不到（react-native-web 0.21 不輸出 accessibilityState）：由 Jest countyChipView 守
+  test('22 個縣市 chip 都在、每個 ≥ 44pt；有資料的唸件數；沒資料的顯示並唸「建置中」', async ({ page, home }) => {
     await home.goto();
-    // 件數是非同步載入的：等試點 chip 唸出件數，再一次讀全部 chip
-    await expect(page.getByRole('button', { name: `${PILOT.name}，試點，13 個場地`, exact: true }).first()).toBeVisible();
+    // 件數是非同步載入的：等有資料的 chip 唸出件數，再一次讀全部 chip
+    await expect(page.getByRole('button', { name: `${DEMO_COUNTY.name}，13 個場地`, exact: true }).first()).toBeVisible();
     const chips = await page.locator('[role="button"][aria-label]').evaluateAll((els) =>
       els
-        // 地圖上的縣市標記名稱格式相同（「臺中市，試點，13 個場地」），不算 chip
-        .filter((e) => !e.closest('[data-testid="taiwan-map"]') && /^\S+[市縣]，(試點|資料建置中)/.test(e.getAttribute('aria-label') ?? ''))
+        // 地圖上的縣市標記名稱格式相同（「臺中市，13 個場地」），不算 chip
+        .filter(
+          (e) =>
+            !e.closest('[data-testid="taiwan-map"]') &&
+            /^\S+[市縣]，(\d+ 個場地|已有資料|資料建置中)$/.test(e.getAttribute('aria-label') ?? ''),
+        )
         .map((e) => {
           const r = e.getBoundingClientRect();
           return { name: e.getAttribute('aria-label') ?? '', text: e.textContent ?? '', w: r.width, h: r.height };
@@ -322,9 +326,9 @@ test.describe('首頁縣市清單與出處', () => {
     for (const c of chips) {
       expect([c.name, c.w >= 44 && c.h >= 44]).toEqual([c.name, true]);
       const county = c.name.split('，')[0];
-      if (county === PILOT.name) {
-        expect(c.name).toBe(`${PILOT.name}，試點，13 個場地`);
-        expect(c.text).toBe(`${PILOT.name} 13`);
+      if (county === DEMO_COUNTY.name) {
+        expect(c.name).toBe(`${DEMO_COUNTY.name}，13 個場地`);
+        expect(c.text).toBe(`${DEMO_COUNTY.name} 13`);
       } else {
         expect(c.name).toBe(`${county}，資料建置中`);
         expect(c.text).toBe(`${county}建置中`);
@@ -360,8 +364,8 @@ test.describe('首頁縣市清單與出處', () => {
     expect(attr.y).toBeGreaterThanOrEqual(nearby.y + nearby.height - 1);
 
     // 縣市頁疊在首頁上面（網頁版首頁仍留在 DOM 裡、看不到）：只算看得到的那一份
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     const countyAttribution = page.getByText(text, { exact: true }).filter({ visible: true });
     await countyAttribution.scrollIntoViewIfNeeded();
     await expect(countyAttribution).toBeVisible();
@@ -376,8 +380,8 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
   test('對照組（一般設定）：點縣市會先出現高亮放大圖層再進縣市頁——下一個測試的「沒有」才有意義', async ({ page, home, county }) => {
     await home.goto();
     await watchPressHighlight(page);
-    await home.tapMapLabel(PILOT.mapLabel);
-    await county.expectLoaded(PILOT.name);
+    await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+    await county.expectLoaded(DEMO_COUNTY.name);
     expect(await pressHighlightSeen(page)).toBe(true);
   });
 
@@ -385,12 +389,12 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await home.goto();
     await watchPressHighlight(page);
-    await home.tapMapLabel(PILOT.mapLabel);
-    await county.expectLoaded(PILOT.name);
+    await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+    await county.expectLoaded(DEMO_COUNTY.name);
     expect(await pressHighlightSeen(page)).toBe(false);
   });
 
-  test('離線又沒有快取：說「場地數未取得」不說「沒有收錄」、台中 chip 不唸件數；地圖照常點得進縣市頁', async ({
+  test('離線又沒有快取：說「場地數未取得」不說「沒有收錄」、chip 不唸件數也不說「建置中」；地圖照常點得進縣市頁', async ({
     page,
     context,
     home,
@@ -400,8 +404,8 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
   }) => {
     await home.goto();
     await test.step('有網路時先開過縣市頁（網頁版的畫面是分開下載的；手機 App 全部打包在裡面）', async () => {
-      await home.tapMapLabel(PILOT.mapLabel);
-      await county.expectLoaded(PILOT.name);
+      await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+      await county.expectLoaded(DEMO_COUNTY.name);
       await page.goBack();
       await expect(home.title).toBeVisible();
       await expect(home.modeCaption).toHaveText('地圖標記：有收錄場地的縣市，點標記看摘要');
@@ -423,13 +427,16 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
       await expect(home.modeCaption).toHaveText('地圖標記：場地數未取得，地圖仍可點選縣市');
       await expect(page.getByText(/目前沒有收錄/)).toHaveCount(0);
       await expect(home.mapMarkers).toHaveCount(0);
-      await expect(page.getByRole('button', { name: `${PILOT.name}，試點`, exact: true })).toBeVisible();
+      // 不知道件數時 chip 只唸縣市名：不唸件數，也不把每個縣市說成「建置中」（ADR-0016）
+      await expect(page.getByRole('button', { name: DEMO_COUNTY.name, exact: true })).toBeVisible();
+      await expect(page.getByRole('button', { name: /，資料建置中$/ })).toHaveCount(0);
+      await expect(page.getByText('建置中', { exact: true })).toHaveCount(0);
     });
 
     await test.step('點地圖上的「台中」照常進縣市頁', async () => {
-      await home.tapMapLabel(PILOT.mapLabel);
-      await expect(page).toHaveURL(new RegExp(`/county/${PILOT.code}$`));
-      await expect(county.heading(PILOT.name)).toBeVisible();
+      await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+      await expect(page).toHaveURL(new RegExp(`/county/${DEMO_COUNTY.code}$`));
+      await expect(county.heading(DEMO_COUNTY.name)).toBeVisible();
     });
     await context.setOffline(false);
   });

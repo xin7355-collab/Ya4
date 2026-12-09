@@ -3,7 +3,8 @@
  * E2E 一律在 Mock 模式打包（沒有 Supabase 設定），所以這些資料是固定的；
  * 示意資料改版時只要改這一個檔案。
  */
-export const PILOT = {
+/** 示意資料唯一有場地的縣市（13 個場地；ADR-0019 起 App 不分試點，看件數決定有沒有資料） */
+export const DEMO_COUNTY = {
   code: '66000',
   name: '臺中市',
   /** 地圖上的縣市標籤用簡稱 */
@@ -159,8 +160,8 @@ export const GONE_VENUE = {
   name: '【示意】已刪除的測試市集',
 } as const;
 
-/** 非試點縣市：屏東縣（33 個鄉鎮市），畫面上不能出現「0」 */
-export const NON_PILOT = { code: '10013', name: '屏東縣', districtCount: 33 } as const;
+/** 沒有示意資料的縣市：屏東縣（33 個鄉鎮市），畫面上不能出現「0」 */
+export const EMPTY_COUNTY = { code: '10013', name: '屏東縣', districtCount: 33 } as const;
 
 /**
  * 場地頁「資料來源」區的示意來源（src/data/demo/venues.ts；虛構，網址都在 example.com）。

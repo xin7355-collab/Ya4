@@ -1,5 +1,5 @@
 /**
- * 縣市頁：試點（臺中市）有鄉鎮市區清單＋時段分類磚＋地圖上的場地標記；非試點顯示「資料建置中」。
+ * 縣市頁：有資料的縣市有鄉鎮市區清單＋時段分類磚＋地圖上的場地標記；沒資料的顯示「資料建置中」（ADR-0019）。
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -27,9 +27,9 @@ export interface DistrictRowEntry {
 export class CountyPage {
   readonly page: Page;
   readonly districtRows: Locator;
-  /** 試點縣市：0 筆的區收合成的那一列（按了在下方展開；aria-expanded 表示目前狀態） */
+  /** 有資料的縣市：0 筆的區收合成的那一列（按了在下方展開；aria-expanded 表示目前狀態） */
   readonly emptyDistrictsToggle: Locator;
-  /** 非試點縣市：「列出 N 個鄉鎮市區」 */
+  /** 沒資料的縣市：「列出 N 個鄉鎮市區」 */
   readonly listDistrictsButton: Locator;
   /** 地圖上的標記（單一場地＋群聚；只在地圖元件內找） */
   readonly mapMarkers: Locator;
@@ -103,9 +103,9 @@ export class CountyPage {
     return this.page.getByRole('heading', { name, exact: true }).last();
   }
 
-  /** 標題下方的摘要：「中部・29 個鄉鎮市區・試點」 */
+  /** 標題下方的摘要：「中部・29 個鄉鎮市區」；沒資料的縣市後面加「・資料建置中」 */
   summary(): Locator {
-    return this.page.getByText(/^\S+・\d+ 個鄉鎮市區・(試點|資料建置中)$/);
+    return this.page.getByText(/^\S+・\d+ 個鄉鎮市區(・資料建置中)?$/);
   }
 
   async expectLoaded(name: string) {

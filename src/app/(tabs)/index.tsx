@@ -8,7 +8,8 @@
  * - 區域 chip 移到縣市清單上方（仍會淡化地圖上區域外的縣市），讓 320pt 寬時地圖不被篩選列往下擠
  * - 從標記或摘要卡打開場地頁，統計來源記為 'map'（ADR-0008 既有的值）
  * - 地圖下方是出處標示（CLAUDE.md §8）；件數查不到時說明文字說「未取得」，不說「沒有」（src/lib/homeMap.ts）
- * - 縣市 chip：試點縣市醒目（不是「已選取」）＋件數（≥ 10 才顯示），其他縣市顯示「建置中」（APP_SPEC §4.1）
+ * - 縣市 chip：有資料的縣市醒目（不是「已選取」）＋件數（≥ 10 才顯示），確定沒有的顯示「建置中」，
+ *   件數還沒取得時兩者都不顯示（APP_SPEC §4.1；ADR-0019 全國開放，不再寫死試點縣市）
  */
 import { useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -28,7 +29,7 @@ import { TaiwanMap } from '@/components/map/TaiwanMap';
 import { taiwanMap } from '@/assets/maps';
 import { DISCLAIMER_SHORT } from '@/constants/attribution';
 import { SESSION_TYPES } from '@/constants/kinds';
-import { PILOT_COUNTY_CODE, REGIONS } from '@/constants/regions';
+import { REGIONS } from '@/constants/regions';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { COUNTIES, countiesInRegion, getCounty } from '@/features/map/adminAreas';
 import { HomeHeader } from '@/features/map/HomeHeader';
@@ -37,7 +38,7 @@ import { useCountySessionRows, useCountyTopVenues } from '@/features/map/useMapD
 import { NEARBY_RADIUS_M, useNearby } from '@/features/map/useNearby';
 import { useCountyCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
+import { countyAccessibilityLabel, countyDataStatus, displayCount } from '@/lib/counts';
 import { countyChipView, homeMapCaption, sessionCountsKnown } from '@/lib/homeMap';
 import { buildCountyMarkers, countyCountsForSession, sumSessionCounts } from '@/lib/mapMarkers';
 import { projectToMap } from '@/lib/mapProjection';
@@ -61,6 +62,8 @@ export default function HomeScreen() {
   const [cardHeight, setCardHeight] = useState(0);
   const countyCounts = useCountyCounts();
   const { counts } = countyCounts;
+  // 件數還沒取得（第一次載入、離線又沒有快取）時不說哪些縣市「建置中」（ADR-0016）
+  const countsKnown = countyCounts.data !== undefined;
   const nearby = useNearby();
 
   // 分時段件數：篩選時段或打開縣市卡時才查（各區件數 view；與縣市頁共用快取）
@@ -75,7 +78,7 @@ export default function HomeScreen() {
       buildCountyMarkers(
         COUNTIES.filter((c) => region === null || c.region === region),
         markerCounts,
-        { pilotCode: PILOT_COUNTY_CODE, sessionLabel: category ? SESSION_TYPES[category].label : null },
+        { sessionLabel: category ? SESSION_TYPES[category].label : null },
       ),
     [markerCounts, region, category],
   );
@@ -126,10 +129,9 @@ export default function HomeScreen() {
     selection?.kind === 'county' && selectedCounty ? (
       <CountySummaryCard
         countyName={selectedCounty.name}
-        isPilot={selectedCounty.code === PILOT_COUNTY_CODE}
         sessionType={category}
         sessionCounts={
-          selectedCounty.code === PILOT_COUNTY_CODE && sessionRows.rowsByCounty[selectedCounty.code]
+          sessionRows.rowsByCounty[selectedCounty.code]
             ? sumSessionCounts(sessionRows.rowsByCounty[selectedCounty.code] ?? [])
             : undefined
         }
@@ -188,6 +190,7 @@ export default function HomeScreen() {
           <TaiwanMap
             width={mapWidth}
             counts={counts}
+            countsKnown={countsKnown}
             region={region}
             onSelectCounty={(code) => openCounty(code)}
             markers={markers}
@@ -208,7 +211,7 @@ export default function HomeScreen() {
           </View>
         </View>
         <MapAttribution />
-        <MapLegend markerColor={tone.background} />
+        <MapLegend markerColor={tone.background} countsKnown={countsKnown} />
 
         <View style={styles.section}>
           <SectionHeader title="縣市清單" subtitle="依區域分組；小縣市也可以直接點這裡" />
@@ -240,16 +243,16 @@ export default function HomeScreen() {
               </AppText>
               <View style={styles.countyChips}>
                 {countiesInRegion(r.key).map((c) => {
-                  const isPilot = c.code === PILOT_COUNTY_CODE;
+                  const status = countyDataStatus(countsKnown ? counts : undefined, c.code);
                   return (
                     <Chip
                       key={c.code}
                       label={c.name}
-                      // 件數 < 10 不顯示（避免「3 筆」讓人以為資料很完整）；非試點縣市不顯示件數、顯示「建置中」；
-                      // 試點縣市只是醒目，不是篩選的「已選取」（VoiceOver 不唸「已選取」）
-                      {...countyChipView(isPilot, displayCount(counts[c.code]))}
+                      // 件數 < 10 不顯示（避免「3 筆」讓人以為資料很完整）；確定沒有場地的縣市顯示「建置中」；
+                      // 有資料的縣市只是醒目，不是篩選的「已選取」（VoiceOver 不唸「已選取」）
+                      {...countyChipView(status, displayCount(counts[c.code]))}
                       onPress={() => openCounty(c.code)}
-                      accessibilityLabel={countyAccessibilityLabel(c.name, isPilot, counts[c.code])}
+                      accessibilityLabel={countyAccessibilityLabel(c.name, status, counts[c.code])}
                       accessibilityHint={`查看${c.name}的鄉鎮市區`}
                     />
                   );

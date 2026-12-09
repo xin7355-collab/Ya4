@@ -6,7 +6,7 @@
  * - 每頁 20 筆，捲到底（或按「載入更多」）載下一頁；只顯示「已顯示 N 筆」，不顯示總數
  * - 清單／地圖共用同一份結果，切換不重新查詢
  * - 篩選狀態在 Zustand（不持久化）：切換分頁保留，重開 App 重設
- * - P1 沒有距離條件時固定臺中市；預設排除合法性未查證
+ * - 縣市條件（預設全台，ADR-0019）；縣市頁的「在○○找攤位」會帶入；預設排除合法性未查證
  * - 匿名使用統計（ADR-0008）：新的篩選組合第一頁結果回來時記 find_filter_applied（只記 chip 的選擇與筆數，
  *   不記位置）；翻頁、背景重新整理不記
  * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
@@ -29,15 +29,16 @@ import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FindFilterBar } from '@/components/find/FindFilterBar';
 import { VenueMap } from '@/components/map/VenueMap';
 import { DEMO_NOTICE } from '@/constants/attribution';
-import { PILOT_COUNTY_CODE } from '@/constants/regions';
+import { TAIWAN_CENTER } from '@/constants/regions';
 import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
-import { toFindFilters } from '@/features/find/filters';
+import { findScopeLabel, toFindFilters } from '@/features/find/filters';
 import { useFindLocation } from '@/features/find/useFindLocation';
-import { getCounty } from '@/features/map/adminAreas';
-import { useFindVenues } from '@/features/venues/hooks';
+import { COUNTIES, getCounty } from '@/features/map/adminAreas';
+import { useCountyCounts, useFindVenues } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { useIsOnline } from '@/hooks/useIsOnline';
+import { countyDataStatus, countyStatusText } from '@/lib/counts';
 import { OFFLINE_EMPTY_TITLE, isOfflineError } from '@/lib/networkBanner';
 import { noteVenueSource } from '@/services/analytics';
 import { useTrackFindFilterApplied } from '@/services/analytics/hooks';
@@ -50,8 +51,6 @@ const NOTES = [
   '農曆或不定期營業的場地不列入星期篩選。',
   '預設不顯示合法性未查證的場地。',
 ];
-
-const PILOT = getCounty(PILOT_COUNTY_CODE);
 
 export default function FindScreen() {
   const router = useRouter();
@@ -74,7 +73,23 @@ export default function FindScreen() {
   useTrackFindFilterApplied(filters, result.isPlaceholderData ? undefined : result.data?.pages[0]);
   const online = useIsOnline();
   const byDistance = result.filters.near !== null;
-  const scope = result.filters.radiusKm ? `${result.filters.radiusKm} 公里內` : '臺中市（試點）';
+  const scopeCounty = getCounty(result.filters.countyCode);
+  const scope = findScopeLabel(result.filters, scopeCounty?.name ?? null);
+  // 「縣市」選單：每個縣市後面小字說有沒有資料（首頁同一個快取；件數還沒取得就不說）
+  const countyCounts = useCountyCounts();
+  const countyOptions = useMemo(
+    () =>
+      COUNTIES.map((c) => ({
+        value: c.code,
+        label: c.name,
+        hint:
+          countyStatusText(
+            countyDataStatus(countyCounts.data !== undefined ? countyCounts.counts : undefined, c.code),
+            countyCounts.counts[c.code],
+          ) ?? undefined,
+      })),
+    [countyCounts.data, countyCounts.counts],
+  );
   // 先看資料，再看錯誤：手上有（上一次讀到的）結果就照常說幾筆，重新整理失敗由網路橫幅說明
   const hasResult = result.data !== undefined;
   const statusText = hasResult
@@ -130,7 +145,7 @@ export default function FindScreen() {
     <EmptyState
       icon={ListFilter}
       title="沒有符合條件的場地"
-      message="放寬一個條件再找找看。目前只收錄臺中市。"
+      message="放寬一個條件再找找看。有些縣市的資料還在建置中。"
       action={<Button label="放寬條件" onPress={relax} />}
     />
   ) : result.isError ? (
@@ -139,10 +154,9 @@ export default function FindScreen() {
     <ListSkeleton rows={4} />
   );
 
-  const mapCenter = location.coords ?? {
-    lng: PILOT?.centroid[0] ?? 120.68,
-    lat: PILOT?.centroid[1] ?? 24.15,
-  };
+  // 地圖一開始框住所有結果；沒有結果時才用這個中心：目前位置 → 選的縣市 → 台灣中間
+  const mapCenter =
+    location.coords ?? (scopeCounty ? { lng: scopeCounty.centroid[0], lat: scopeCounty.centroid[1] } : TAIWAN_CENTER);
 
   return (
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
@@ -202,6 +216,7 @@ export default function FindScreen() {
         // 清單模式的狀態文字已在清單頂端；地圖模式才放在操作列
         statusText={viewMode === 'map' ? statusText : null}
         now={now}
+        countyOptions={countyOptions}
       />
     </SafeAreaView>
   );

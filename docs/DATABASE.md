@@ -282,7 +282,7 @@ App Store 1.2 檢舉機制。`reporter_id default auth.uid()`（刪帳號時 set
 
 ### 3.11 縣市開放意願 `county_interest`（[007](../supabase/migrations/20261130000007_user_content.sql)）
 
-非試點縣市「希望優先開放」按鈕。匿名、只能寫不能讀。
+還沒有資料的縣市「希望優先開放」按鈕（App 還沒做）。匿名、只能寫不能讀。
 - `id`（identity）、`county_code` FK、`client_hash`（App 產生的匿名裝置雜湊，CHECK `^[A-Za-z0-9+/=_-]{16,128}$`，不得含個資）、`created_at`（trigger 強制 now()）。
 - UNIQUE `(county_code, client_hash)` → 重複回 `23505`（HTTP 409），App 視為「已登記過」。
 - 安全天花板 trigger：同縣市 10 分鐘 **10,000** 筆（`app_settings.county_interest_limits`，先取該縣市的 advisory lock 再計數）→ `PT429`。刻意設很高：避免攻擊者用假 hash 吃光額度、擋掉真實使用者；真正的來源限流（IP、captcha）要放 API gateway／P1b Edge Function。
@@ -451,13 +451,13 @@ public.find_venues(
 | `p_max_daily_fee` | 比對場地現行方案每營業日估算的 **min** ≤ 上限；無法估算者排除（§6.3；含租金按檔等無法換算的場地） |
 | `p_goods` | `goods_categories` 代碼；選大類含子類，選子類也符合只標大類的場地。空陣列＝不篩 |
 | `p_recruiting_only` | 有實際狀態為 open 或 always_open 的招商（§6.5） |
-| `p_county_code`／`p_district_code` | 行政區篩選（P1 沒定位時 App 固定送 `66000`）；必須是 5／8 碼數字，否則 `22023` |
+| `p_county_code`／`p_district_code` | 行政區篩選（App 的「縣市」篩選；不選＝全台，和半徑同時給時兩個都要符合。2026-12-10 前 App 沒定位時固定送 `66000`，[ADR-0019](./adr/0019-nationwide-open.md)）；必須是 5／8 碼數字，否則 `22023` |
 | 陣列參數上限 | `p_session_types`、`p_goods` 各 ≤ 50 個值、每個 ≤ 64 字（`assert_text_array_param`），否則 `22023` |
 | `p_limit`／`p_offset` | limit 夾在 1–50；offset 夾在 0–10000 |
 | 排序 | 有座標：距離 → 名稱 → id；沒座標：名稱 → id。名稱固定用 Unicode 字碼順序（`collate "C"`，[20261204000006](../supabase/migrations/20261204000006_find_venues_name_order.sql)）：資料庫預設排序規則因主機而異（en_US 會忽略空白、大小寫不分），與 App 的 Mock 排序對不起來 |
 | 回傳 | `weekdays`＝weekly∪daily 推得的營業星期（農曆／不定期不列）；`daily_fee_*`＝現行方案估算的 min 的最小值／max 的最大值（無法估算的方案略過，全部無法估算＝null；§6.3）；`has_commission`＝任一現行方案有**以百分比計價**的 `commission`（`pct_min` 有值；金額計價的 commission 不算，[ADR-0010](./adr/0010-fee-estimate-rule.md)）；`recruitment_status`＝實際狀態（優先序同 §5.6）；`freshness` 用 `venue_core` |
 | 錯誤 `22023` | lng／lat 只給一個、座標超出 WGS84、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0、代碼格式錯、陣列超過上限 |
-| 費用篩選的成本（已知、P1 接受） | 有 `p_max_daily_fee` 時對每個候選場地逐一以 plpgsql 估算（O(候選數)）。本機實測 3,000 個 published 場地（anon）：不篩費用約 40–55 ms、篩費用約 0.65–0.80 s（約 15–20 倍）、加 5 km 半徑仍約 0.55 s。臺中試點數十筆可忽略；**全國擴充前**改成預先計算（venues 加 `daily_fee_min／max`、`has_commission`，由攤位費與時段 trigger 維護，或每日 refresh 的 materialized view）；在那之前 limit／offset／半徑上限不可放寬 |
+| 費用篩選的成本（已知、P1 接受） | 有 `p_max_daily_fee` 時對每個候選場地逐一以 plpgsql 估算（O(候選數)）。本機實測 3,000 個 published 場地（anon）：不篩費用約 40–55 ms、篩費用約 0.65–0.80 s（約 15–20 倍）、加 5 km 半徑仍約 0.55 s。原本寫「全國擴充前」改成預先計算（venues 加 `daily_fee_min／max`、`has_commission`，由攤位費與時段 trigger 維護，或每日 refresh 的 materialized view）。2026-12-10 全國開放時重新評估（[ADR-0019](./adr/0019-nationwide-open.md)）：預計公開場地約 1,000–1,500 個，照上面的實測與候選數成正比推估約 0.2–0.4 s（沒實測），先不做；**公開場地超過 2,000 個或實測篩攤位費超過 1 s 就做**。在那之前 limit／offset／半徑上限不可放寬 |
 
 #### `search_places`
 

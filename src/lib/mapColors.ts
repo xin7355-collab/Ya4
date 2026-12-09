@@ -1,6 +1,6 @@
 /**
  * 地圖標籤配色（DESIGN §6.1）：標籤色依「底下的填色」切換，不可固定用 mapLabel
- * （暗色 mapLabel #F5E6C8 在試點填色 #86C5AE 上只有 1.61:1）。
+ * （暗色 mapLabel #F5E6C8 在「已有資料」填色 #86C5AE 上只有 1.61:1）。
  * 從候選色中挑對比最高者；外光暈（halo）用另一個候選色，標籤跨越不同底色時仍清楚。
  */
 import { contrastRatio } from '@/lib/contrast';

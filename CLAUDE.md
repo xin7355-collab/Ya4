@@ -29,7 +29,7 @@
 以台灣地圖為入口的「攤販擺攤情報」App：幫攤販找到市場、夜市、活動、廟會的擺攤地點，並看到**營業時段、攤位費、招商狀態、資料來源與新鮮度**。
 - 主要使用者：攤販（含想入行者）。消費者功能（攤商名錄、商品）是 P2 以後。
 - 探索路徑：台灣 → 縣市 → 鄉鎮市區 → 場地 →（P2）攤位／攤商 → 商品。
-- 試點：臺中市（29 區）。創辦人非工程師、只用 iPhone，介面一律 Mobile-first。
+- 範圍：全國 22 縣市，有沒有資料看件數、不寫死縣市（ADR-0019）；第一個有資料的是臺中市（29 區）。創辦人非工程師、只用 iPhone，介面一律 Mobile-first。
 
 必讀：`docs/ARCHITECTURE_REVIEW.md`（為什麼這樣設計）、`docs/APP_SPEC.md`、`docs/DATABASE.md`、`docs/DESIGN.md`、`docs/DEVELOPMENT.md`、`docs/ROADMAP.md`、`docs/adr/*`。
 
@@ -117,7 +117,7 @@ docs/               規格與決策
 - 文件、註解、UI 文案使用繁體中文（台灣用語）；程式識別字用英文。
 
 ## 10. 本專案資訊
-- 用途：台灣攤販擺攤情報 App（試點臺中），詳見 `docs/APP_SPEC.md`。
+- 用途：台灣攤販擺攤情報 App（全國，從臺中開始），詳見 `docs/APP_SPEC.md`。
 - 主要檔案：`src/app/`（畫面）、`src/services/repositories/`（資料層）、`supabase/migrations/`（資料庫）、`assets/maps/`（地圖資產，產生器 `scripts/map/`）。
 - 需要的 Secrets：資料庫部署用 GitHub Secrets `SUPABASE_DB_URL`（Session pooler 連線字串）＋`SUPABASE_DB_PASSWORD`，選填 `SUPABASE_PROJECT_REF`；**CI 不放 Supabase 存取權杖**（ADR-0011）。App 用公開值 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`（CI 由 Secret `EXPO_PUBLIC_SUPABASE_ANON_KEY`＋專案代碼組出，打包前擋 secret key）；推 Expo Go 需 `EXPO_TOKEN`（ADR-0013）；備份另需 `BACKUP_PASSPHRASE` 與 R2 三項（ADR-0012，見 `.github/workflows/db-backup.yml`）。
 - 寫入資料：網路上找得到的資料由 Claude 直接寫入正式資料庫，不叫創辦人在 App 匯入（創辦人 2026-12-09 決定；網路上找不到的才用 App 匯入）。政府開放資料照授權標示；官方網站、主辦單位公告只引用事實、一定附網址（ADR-0017 補充二）。Supabase Deploy 先 `data-dry-run` 看數字，再 `data-apply`（ADR-0017、docs/DATA_SOURCES.md「直接寫入」）。

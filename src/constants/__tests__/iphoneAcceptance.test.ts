@@ -285,11 +285,14 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
     template: '附近 {} 公里內還沒有收錄的場地。可以從地圖或縣市清單找找看。',
     value: String(NEARBY_RADIUS_M / 1000),
   },
+  // A3-6：縣市頁的按鈕（county/[code].tsx：`在${county.name}找攤位`）
+  '在臺中市找攤位': { template: '在{}找攤位', value: '臺中市' },
   // A11：找攤位的「今天」
   '今天（週X）': { fn: () => dayLabel('today', NOW) },
   // A13-2：縣市 chip 念法
-  '臺中市，試點，N 個場地': { fn: () => countyAccessibilityLabel('臺中市', true, 13) },
-  '臺北市，資料建置中': { fn: () => countyAccessibilityLabel('臺北市', false, null) },
+  '臺中市，N 個場地': { fn: () => countyAccessibilityLabel('臺中市', 'data', 13) },
+  '已有資料': { fn: () => countyAccessibilityLabel('臺中市', 'data', 3) },
+  '臺北市，資料建置中': { fn: () => countyAccessibilityLabel('臺北市', 'empty', null) },
   // A13-5：可信度念法
   '可信度：官方確認，2026 年 11 月 2 日確認': {
     fn: () => credibilityView('official_confirmed', '2026-11-02T10:00:00+08:00', 'venue_core', NOW).accessibilityLabel,

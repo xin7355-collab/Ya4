@@ -5,6 +5,7 @@
  * 那是把「不知道」說成「沒有」（ADR-0016「先看資料，再看錯誤」同一條原則）。這時說「場地數未取得」，
  * 地圖照常可點（APP_SPEC §4.1 空狀態）。
  */
+import type { CountyDataStatus } from '@/lib/counts';
 
 export interface HomeMapCaptionInput {
   mode: 'map' | 'list';
@@ -45,11 +46,12 @@ export function sessionCountsKnown(
 }
 
 /**
- * 首頁縣市 chip 的樣子（APP_SPEC §4.1、DESIGN §6.1「chip 備援」），欄位直接展開給 Chip：
- * - 試點：填色強調＋件數（呼叫端先用 displayCount 處理過：< 10 或查不到是 null）。
- *   強調不是「已選取」——以前用 selected，VoiceOver 會唸「臺中市，試點，13 個場地，已選取」，
+ * 首頁縣市 chip 的樣子（APP_SPEC §4.1、DESIGN §6.1「chip 備援」；ADR-0019），欄位直接展開給 Chip：
+ * - 有資料：填色強調＋件數（呼叫端先用 displayCount 處理過：< 10 或查不到是 null）。
+ *   強調不是「已選取」——以前用 selected，VoiceOver 會在件數後面多唸「已選取」，
  *   聽起來像篩選條件被選了；所以刻意沒有 selected 欄位。
- * - 非試點：不顯示件數（就算查得到），名稱後面小字「建置中」。
+ * - 確定沒有：不顯示件數，名稱後面小字「建置中」。
+ * - 件數還沒取得：一般外觀，不顯示件數也不寫「建置中」（不知道就不說，ADR-0016）。
  */
 export interface CountyChipView {
   count: number | null;
@@ -57,6 +59,22 @@ export interface CountyChipView {
   emphasized: boolean;
 }
 
-export function countyChipView(isPilot: boolean, shownCount: number | null): CountyChipView {
-  return isPilot ? { count: shownCount, note: null, emphasized: true } : { count: null, note: '建置中', emphasized: false };
+export function countyChipView(status: CountyDataStatus, shownCount: number | null): CountyChipView {
+  if (status === 'data') return { count: shownCount, note: null, emphasized: true };
+  if (status === 'empty') return { count: null, note: '建置中', emphasized: false };
+  return { count: null, note: null, emphasized: false };
+}
+
+/**
+ * 全台地圖的 VoiceOver 摘要（地圖本身不開放逐一點縣市，見 TaiwanMap）：
+ * - 件數還沒取得：只說是哪張地圖（不知道就不說哪些有資料）
+ * - 有資料的縣市照縣市清單的順序列出；全部都有就不列
+ * @param namesWithData 有資料的縣市名稱；件數還沒取得時傳 null
+ * @param totalCounties 縣市總數（22）
+ */
+export function taiwanMapA11yLabel(namesWithData: readonly string[] | null, totalCounties: number): string {
+  if (namesWithData === null) return '台灣縣市地圖。';
+  if (namesWithData.length === 0) return '台灣縣市地圖。目前各縣市資料都在建置中。';
+  if (namesWithData.length >= totalCounties) return '台灣縣市地圖。每個縣市都已有資料。';
+  return `台灣縣市地圖。已有資料：${namesWithData.join('、')}；其他縣市資料建置中。`;
 }

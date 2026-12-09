@@ -1,7 +1,7 @@
 /**
  * 可點選的 pill（觸控高度 ≥ 44pt）。
  * - selected：篩選類 chip 的「已選」（VoiceOver 會唸「已選取」）
- * - emphasized：只是外觀醒目、不是選取（例：首頁的試點縣市 chip；用 selected 會讓 VoiceOver 唸「已選取」，像是篩選條件）
+ * - emphasized：只是外觀醒目、不是選取（例：首頁已有資料的縣市 chip；用 selected 會讓 VoiceOver 唸「已選取」，像是篩選條件）
  * - count／note：標籤後面的件數或狀態字（例：「建置中」），note 用次要文字色
  */
 import type { LucideIcon } from '@/components/common/icons';

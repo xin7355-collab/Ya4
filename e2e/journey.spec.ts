@@ -2,7 +2,7 @@
  * 主要探索路徑：台灣地圖 → 縣市 → 鄉鎮市區 → 營業時段 → 場地 → 攤位費。
  */
 import { expect, test } from './fixtures';
-import { EAST_DISTRICT, EAST_MARKET, PILOT } from './support/demo';
+import { EAST_DISTRICT, EAST_MARKET, DEMO_COUNTY } from './support/demo';
 
 test.describe('地圖探索路徑', () => {
   test('點地圖「台中」→ 29 區 → 東區 → 同一市場同時屬於早市與黃昏市場 → 場地攤位費估算與免責聲明', async ({
@@ -20,17 +20,17 @@ test.describe('地圖探索路徑', () => {
       await expect(home.taiwanMap).toBeVisible();
     });
 
-    await test.step(`在地圖上點「${PILOT.mapLabel}」`, async () => {
-      await home.tapMapLabel(PILOT.mapLabel);
-      await expect(page).toHaveURL(new RegExp(`/county/${PILOT.code}$`));
-      await county.expectLoaded(PILOT.name);
+    await test.step(`在地圖上點「${DEMO_COUNTY.mapLabel}」`, async () => {
+      await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+      await expect(page).toHaveURL(new RegExp(`/county/${DEMO_COUNTY.code}$`));
+      await county.expectLoaded(DEMO_COUNTY.name);
     });
 
-    await test.step(`縣市頁：${PILOT.districtCount} 個鄉鎮市區，沒有資料的區收合在最後一列，展開後全部列出`, async () => {
-      expect(await county.districtCountFromSummary()).toBe(PILOT.districtCount);
+    await test.step(`縣市頁：${DEMO_COUNTY.districtCount} 個鄉鎮市區，沒有資料的區收合在最後一列，展開後全部列出`, async () => {
+      expect(await county.districtCountFromSummary()).toBe(DEMO_COUNTY.districtCount);
       await expect(county.emptyDistrictsToggle).toHaveAttribute('aria-expanded', 'false');
       await county.emptyDistrictsToggle.tap();
-      await expect(county.districtRows).toHaveCount(PILOT.districtCount);
+      await expect(county.districtRows).toHaveCount(DEMO_COUNTY.districtCount);
     });
 
     await test.step(`進入${EAST_DISTRICT.name}`, async () => {

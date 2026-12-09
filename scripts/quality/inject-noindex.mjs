@@ -3,7 +3,7 @@
 //
 // 為什麼需要：app.json 的 web.output 是 "single"（單頁應用），Expo Router 的 src/app/+html.tsx
 // 只在 static 輸出時生效，所以 noindex 只能在打包後補進 dist/index.html。
-// 預覽站是試點用、資料是示意，不能被搜尋引擎收錄（公開 repo 的 Pages 網址很容易被爬到）。
+// 預覽站的資料是示意，不能被搜尋引擎收錄（公開 repo 的 Pages 網址很容易被爬到）。
 //
 // 處理輸出資料夾裡「所有」.html，含子資料夾（public/ 複製過來的靜態頁，例如隱私權政策 privacy/index.html）。
 //

@@ -3,7 +3,7 @@
  */
 import type { Locator, Page } from '@playwright/test';
 
-import { EAST_DISTRICT, EAST_MARKET, NON_PILOT, PILOT } from './demo';
+import { EAST_DISTRICT, EAST_MARKET, EMPTY_COUNTY, DEMO_COUNTY } from './demo';
 
 export interface RouteCase {
   path: string;
@@ -19,8 +19,8 @@ export const MAIN_ROUTES: RouteCase[] = [
   { path: '/profile', ready: (p) => p.getByRole('heading', { name: '免責聲明', exact: true }) },
   { path: '/search', ready: (p) => p.getByRole('textbox', { name: '搜尋關鍵字' }) },
   { path: '/about', ready: (p) => p.getByRole('heading', { name: '行政區界圖資', exact: true }) },
-  { path: `/county/${PILOT.code}`, ready: (p) => p.getByRole('button', { name: /^東區，\d+ 個場地$/ }) },
-  { path: `/county/${NON_PILOT.code}`, ready: (p) => p.getByRole('heading', { name: `${NON_PILOT.name}資料建置中` }) },
+  { path: `/county/${DEMO_COUNTY.code}`, ready: (p) => p.getByRole('button', { name: /^東區，\d+ 個場地$/ }) },
+  { path: `/county/${EMPTY_COUNTY.code}`, ready: (p) => p.getByRole('heading', { name: `${EMPTY_COUNTY.name}資料建置中` }) },
   { path: `/district/${EAST_DISTRICT.code}`, ready: (p) => p.getByRole('button', { name: /^【示意】東區公有零售市場，/ }) },
   { path: `/venue/${EAST_MARKET.id}`, ready: (p) => p.getByText('每營業日固定成本估算').first() },
 ];

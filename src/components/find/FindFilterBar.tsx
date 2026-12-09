@@ -3,7 +3,7 @@
  * 第一列：橫向捲動的篩選 chip（有條件時最前面出現「清除」）
  * 第二列：定位提示／排序說明＋右端「清單｜地圖」切換
  *
- * 距離 chip 只在已取得定位時出現；未授權時顯示小提示與「使用我的位置」，
+ * 縣市 chip 在最前面（未選＝全台，ADR-0019）；距離 chip 只在已取得定位時出現；未授權時顯示小提示與「使用我的位置」，
  * 拒絕後隱藏距離 chip，不再自動詢問（APP_SPEC §4.5）。
  */
 import { useState, type ReactNode } from 'react';
@@ -32,13 +32,13 @@ import { formatThousands } from '@/lib/fee';
 import type { FindViewMode } from '@/store/find';
 
 import { FilterChip } from './FilterChip';
-import { FilterSheet } from './FilterSheet';
+import { FilterSheet, type SheetOption } from './FilterSheet';
 import { ViewToggle } from './ViewToggle';
 
 /** 可擺類別只列第一層（APP_SPEC §4.5）；名稱與資料庫 goods_categories 相同 */
 const GOODS_NAME = new Map(TOP_GOODS_CATEGORIES.map((g) => [g.code, g.name]));
 
-type SheetKey = 'day' | 'radiusKm' | 'maxDailyFee' | 'goods' | 'sessionTiles';
+type SheetKey = 'countyCode' | 'day' | 'radiusKm' | 'maxDailyFee' | 'goods' | 'sessionTiles';
 
 interface Props {
   filters: FindUiFilters;
@@ -54,6 +54,8 @@ interface Props {
   statusText: string | null;
   /** 「今天（週X）」用的時間：找攤位畫面的共用時鐘，和查詢的「今天」同一個 */
   now: Date;
+  /** 「縣市」選單：22 個縣市（縣市清單順序），hint 是有沒有資料的小字 */
+  countyOptions: readonly SheetOption<string>[];
 }
 
 function summarize(values: string[], max = 1): string {
@@ -61,7 +63,17 @@ function summarize(values: string[], max = 1): string {
   return `${values.slice(0, max).join('、')} 等 ${values.length} 項`;
 }
 
-export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode, onViewMode, statusText, now }: Props) {
+export function FindFilterBar({
+  filters,
+  setFilter,
+  clearAll,
+  location,
+  viewMode,
+  onViewMode,
+  statusText,
+  now,
+  countyOptions,
+}: Props) {
   const { colors } = useAppTheme();
   const [sheet, setSheet] = useState<SheetKey | null>(null);
   const hasLocation = location.status === 'granted';
@@ -99,9 +111,7 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
         style={styles.hintBtn}>
         <MapPinOff size={16} color={colors.textSecondary} />
         <AppText variant="caption" color="textSecondary" style={styles.flexShrink}>
-          {location.status === 'outside'
-            ? '目前位置不在台灣，已改用臺中市範圍'
-            : '未開啟定位，已隱藏距離篩選'}
+          {location.status === 'outside' ? '目前位置不在台灣，已隱藏距離篩選' : '未開啟定位，已隱藏距離篩選'}
         </AppText>
       </Pressable>
     );
@@ -117,6 +127,12 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
         {activeFilterCount(filters) > 0 ? (
           <FilterChip label="清除" icon={RotateCcw} selected={false} onPress={clearAll} />
         ) : null}
+        <FilterChip
+          label="縣市"
+          value={filters.countyCode ? (countyOptions.find((o) => o.value === filters.countyCode)?.label ?? null) : null}
+          hasMenu
+          onPress={() => setSheet('countyCode')}
+        />
         <FilterChip
           label="星期"
           value={filters.day ? dayLabel(filters.day, now) : null}
@@ -183,6 +199,15 @@ export function FindFilterBar({ filters, setFilter, clearAll, location, viewMode
         <ViewToggle mode={viewMode} onChange={onViewMode} />
       </View>
 
+      <FilterSheet<string>
+        visible={sheet === 'countyCode'}
+        title="縣市"
+        description="不選＝全台。有些縣市的資料還在建置中。"
+        options={countyOptions}
+        selected={filters.countyCode ? [filters.countyCode] : []}
+        onChange={(v) => setFilter('countyCode', v[0] ?? null)}
+        onClose={close}
+      />
       <FilterSheet<DayChoice>
         visible={sheet === 'day'}
         title="哪一天擺攤？"

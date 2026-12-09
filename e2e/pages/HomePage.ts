@@ -39,7 +39,7 @@ export class HomePage {
     return this.page.getByRole('button', { name: label, exact: true });
   }
 
-  /** 縣市標記（名稱開頭，例：「臺中市，試點」） */
+  /** 縣市標記（名稱開頭，例：「臺中市，13 個場地」） */
   marker(countyName: string): Locator {
     return this.page.getByTestId('taiwan-map').getByRole('button', { name: new RegExp(`^${countyName}，`) });
   }

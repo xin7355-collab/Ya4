@@ -417,7 +417,7 @@ function buildCounties() {
       if (!g.features.length) continue;
       const { path, projection } = projectGroup(g.features, g.extent);
       projections.push(projectionMeta(g.id, projection, g.features, g.features.map((f) => f.properties.TOWNCODE)));
-      // 驗證案例：試點縣市（臺中）每區代表點、金門（含烏坵插圖）每鄉鎮代表點、其他縣市取第一區
+      // 驗證案例：臺中市每區代表點、金門（含烏坵插圖）每鄉鎮代表點、其他縣市取第一區
       const sampled = code === '66000' || code === '09020' ? g.features : g.features.slice(0, 1);
       for (const f of sampled) addProjectionCase(code, g.id, projection, f.properties.TOWNCODE, lngLat(geoCentroid(f)), f.properties.TOWNCODE);
       maxX = Math.max(maxX, g.extent[1][0] + 20);

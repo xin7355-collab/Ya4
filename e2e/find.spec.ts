@@ -2,7 +2,7 @@
  * 找攤位：篩選條件會更新結果；清單／地圖共用同一份結果。
  */
 import { expect, test } from './fixtures';
-import { BEITUN_WEEKDAY_NIGHT } from './support/demo';
+import { BEITUN_WEEKDAY_NIGHT, DEMO_COUNTY, EMPTY_COUNTY } from './support/demo';
 import { escapeRegExp } from './support/text';
 
 const MAX_FEE = 1000;
@@ -67,6 +67,38 @@ test.describe('找攤位', () => {
     await test.step('切回清單模式：筆數仍相同', async () => {
       await find.switchTo('list');
       expect(await find.resultCount()).toBe(after);
+    });
+  });
+
+  test('縣市篩選：選還沒有資料的縣市 → 0 筆並說明資料建置中；「放寬條件」回到全台（ADR-0019）', async ({ page, find }) => {
+    await find.goto();
+    const all = await find.resultCount();
+    expect(all).toBeGreaterThan(0);
+    await expect(find.status).toHaveText(/^全台・/);
+    await expect(find.filterChip('縣市')).toHaveAccessibleName('縣市，不限');
+
+    await test.step('選單裡每個縣市後面說有沒有資料', async () => {
+      await find.filterChip('縣市').tap();
+      await expect(find.countyRadio(DEMO_COUNTY.name)).toHaveAccessibleName(
+        new RegExp(`^${DEMO_COUNTY.name}，(\\d+ 個場地|已有資料)$`),
+      );
+      await expect(find.countyRadio(EMPTY_COUNTY.name)).toHaveAccessibleName(`${EMPTY_COUNTY.name}，資料建置中`);
+      await find.countyRadio(EMPTY_COUNTY.name).tap();
+      await expect(find.countyRadio(EMPTY_COUNTY.name)).toBeHidden();
+    });
+
+    await test.step('0 筆：狀態文字說是哪個縣市，空畫面說資料還在建置中', async () => {
+      await expect(find.filterChip('縣市')).toHaveAccessibleName(`縣市，${EMPTY_COUNTY.name}，已選取`);
+      await expect(find.status).toHaveText(new RegExp(`^${EMPTY_COUNTY.name}・`));
+      expect(await find.resultCount()).toBe(0);
+      await expect(page.getByText('放寬一個條件再找找看。有些縣市的資料還在建置中。', { exact: true })).toBeVisible();
+    });
+
+    await test.step('「放寬條件」拿掉縣市 → 回到全台、筆數恢復', async () => {
+      await page.getByRole('button', { name: '放寬條件', exact: true }).tap();
+      await expect(find.filterChip('縣市')).toHaveAccessibleName('縣市，不限');
+      await expect(find.status).toHaveText(/^全台・/);
+      await expect.poll(() => find.resultCount()).toBe(all);
     });
   });
 });

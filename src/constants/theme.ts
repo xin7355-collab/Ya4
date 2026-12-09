@@ -59,10 +59,11 @@ export interface ThemeColors {
   legalUnknown: string;
   /** 地圖 */
   mapLand: string;
-  /** 非試點縣市、無資料的區（淡化） */
+  /** 無資料的區（淡化） */
   mapLandDim: string;
   mapActive: string;
-  mapPilot: string;
+  /** 已收錄場地的縣市（深色；ADR-0019 起看件數，不再寫死試點縣市） */
+  mapHasData: string;
   mapStroke: string;
   mapShadow: string;
   mapLabel: string;
@@ -98,7 +99,7 @@ export const Colors: { light: ThemeColors; dark: ThemeColors } = {
     mapLand: '#E4D3AC',
     mapLandDim: '#EDE1C6',
     mapActive: '#2F6B5A',
-    mapPilot: '#153E35',
+    mapHasData: '#153E35',
     mapStroke: '#FFFBF2',
     mapShadow: '#D9C9A3',
     mapLabel: '#153E35',
@@ -132,7 +133,7 @@ export const Colors: { light: ThemeColors; dark: ThemeColors } = {
     mapLand: '#3A5F54',
     mapLandDim: '#1E3B33',
     mapActive: '#4F9A82',
-    mapPilot: '#86C5AE',
+    mapHasData: '#86C5AE',
     mapStroke: '#0F1F1B',
     mapShadow: '#0A1512',
     mapLabel: '#F5E6C8',
@@ -238,7 +239,7 @@ export const Motion = {
 } as const;
 
 /**
- * 區域色（DESIGN §2.7；P2 起多縣市開放時才用，P1 地圖只用試點／非試點／選取三態）。
+ * 區域色（DESIGN §2.7；目前地圖只用「已有資料／資料建置中／按壓」三態，ADR-0019）。
  * 標籤色：亮 #153E35、暗 #F5E6C8（皆 ≥ 7.5:1，見 contrast.test.ts）。
  */
 export const RegionColors: Readonly<Record<'north' | 'central' | 'south' | 'east' | 'islands', { light: string; dark: string }>> = {

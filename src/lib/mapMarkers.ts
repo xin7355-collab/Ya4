@@ -2,14 +2,14 @@
  * 地圖標記（純函式）：全台縣市彙總標記、縣市圖場地標記的群聚與縮放、時段篩選、清單分組、VoiceOver 文字。
  *
  * 設計（DESIGN §地圖頁「地點標記」「選取地點後呈現底部資訊卡」；ADR-0001 SVG 架構不變）：
- * - 全台圖：每個「有符合條件場地」的縣市一個標記，件數沿用 counts.ts 的規則（< 10 不顯示數字、非試點不顯示）。
+ * - 全台圖：每個「有符合條件場地」的縣市一個標記，件數沿用 counts.ts 的規則（< 10 不顯示數字）。
  *   件數來源是 DB 彙總 view（v_county_venue_counts、v_district_venue_counts），前端只把各區的列加總成縣市，
  *   不撈場地明細自己數（.claude/rules/database.md 第 10 條）。
  * - 縣市圖：每個場地一個標記，但觸控目標要 ≥ 44pt；市中心的場地在整張縣市圖上常只差幾個像素，
  *   所以距離 < 44pt 的標記先合成「群聚」標記（顯示件數），點群聚就放大地圖到那一帶，放大到上限仍分不開
  *   （同一棟建物裡的兩個市集）才在底部資訊卡列出清單。這樣每個可點的東西都 ≥ 44pt、不會互相蓋住。
  */
-import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
+import { displayCount } from '@/lib/counts';
 import type { DistrictTileType } from '@/constants/kinds';
 import type { DistrictVenueCount, SessionType } from '@/types/domain';
 import type { SvgPoint } from '@/types/map';
@@ -120,46 +120,38 @@ export interface CountyMarker {
   /** SVG 座標（縣市標籤點）；畫面上標記放在標籤正上方，不蓋住縣市名稱 */
   point: SvgPoint;
   count: number;
-  /** 標記上顯示的數字；null ＝只顯示圓點（件數 < 10 或非試點，counts.ts 規則） */
+  /** 標記上顯示的數字；null ＝只顯示圓點（件數 < 10，counts.ts 規則） */
   badge: number | null;
   accessibilityLabel: string;
 }
 
 /**
- * VoiceOver：「臺中市，試點，夜市，13 個場地」「臺中市，試點，夜市」（不足 10 不唸數字）。
- * 沿用 countyAccessibilityLabel（首頁縣市 chip 同一套規則），有時段篩選時插入時段名稱。
+ * VoiceOver：「臺北市，13 個場地」「臺北市，夜市，13 個場地」「臺北市，夜市」「臺北市，已有資料」
+ * （不足 10 不唸數字，counts.ts 規則）。標記只畫在有場地的縣市，所以不會有「資料建置中」。
  */
-export function countyMarkerAccessibilityLabel(
-  name: string,
-  isPilot: boolean,
-  count: number,
-  sessionLabel: string | null,
-): string {
-  const base = countyAccessibilityLabel(name, isPilot, count);
-  if (!sessionLabel) return base;
-  const [head, ...rest] = base.split('，');
-  const status = rest.shift();
-  return [head, status, sessionLabel, ...rest].filter(Boolean).join('，');
+export function countyMarkerAccessibilityLabel(name: string, count: number, sessionLabel: string | null): string {
+  const shown = displayCount(count);
+  if (shown != null) return [name, sessionLabel, `${shown} 個場地`].filter(Boolean).join('，');
+  return sessionLabel ? `${name}，${sessionLabel}` : `${name}，已有資料`;
 }
 
-/** 每個件數 ≥ 1 的縣市一個標記，依縣市清單順序 */
+/** 每個件數 ≥ 1 的縣市一個標記，依縣市清單順序；件數 ≥ 10 才在標記上顯示數字 */
 export function buildCountyMarkers(
   counties: readonly CountyMarkerInput[],
   counts: Readonly<Record<string, number>>,
-  opts: { pilotCode: string; sessionLabel?: string | null },
+  opts: { sessionLabel?: string | null } = {},
 ): CountyMarker[] {
   const out: CountyMarker[] = [];
   for (const c of counties) {
     const n = counts[c.code] ?? 0;
     if (!(n >= 1)) continue;
-    const isPilot = c.code === opts.pilotCode;
     out.push({
       code: c.code,
       name: c.name,
       point: c.labelPoint,
       count: n,
-      badge: isPilot ? displayCount(n) : null,
-      accessibilityLabel: countyMarkerAccessibilityLabel(c.name, isPilot, n, opts.sessionLabel ?? null),
+      badge: displayCount(n),
+      accessibilityLabel: countyMarkerAccessibilityLabel(c.name, n, opts.sessionLabel ?? null),
     });
   }
   return out;

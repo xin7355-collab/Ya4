@@ -3,7 +3,7 @@
  * 有場地的區上色（mapActive），沒有的區淡化（mapLandDim）；點擊區 → 區域頁。
  * 面積太小的區不顯示標籤（下方有完整清單）。
  * 標籤色依底下的填色切換（DESIGN §6.1、src/lib/mapColors.ts），外加對比色光暈。
- * `dimmed`：非試點縣市整張圖淡化、不顯示件數。
+ * `dimmed`：沒有收錄場地的縣市整張圖淡化、不顯示件數。
  *
  * 場地標記（venues，DESIGN §地圖頁「地點標記」）：
  * - 經緯度用地圖資產裡的投影參數畫到同一張 SVG 上（src/lib/mapProjection.ts，與 d3 產生器同一個公式）
@@ -70,7 +70,7 @@ interface CountyMapProps {
   /** 各區場地數 */
   counts: Record<string, number>;
   onSelectDistrict: (districtCode: string) => void;
-  /** 非試點縣市：全部淡化 */
+  /** 沒有收錄場地的縣市：全部淡化 */
   dimmed?: boolean;
   /** 場地標記 */
   venues?: readonly CountyMapVenue[];
@@ -189,7 +189,7 @@ export function CountyMap({
     : `${countyName}鄉鎮市區地圖，${withData} 個區已有收錄場地。${zoom ? '已放大。' : ''}`;
   const byId = new Map(projected.map((x) => [x.venue.id, x]));
 
-  /** 按壓：mapActive＋mapHighlight 描邊；有資料：mapActive；無資料或非試點：mapLandDim */
+  /** 按壓：mapActive＋mapHighlight 描邊；有資料：mapActive；無資料或整個縣市沒有資料：mapLandDim */
   function fillOf(code: string): string {
     if (pressedCode === code) return colors.mapActive;
     if (dimmed) return colors.mapLandDim;

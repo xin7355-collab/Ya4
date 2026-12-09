@@ -24,9 +24,11 @@ import Animated, {
 import Svg, { G, Path, Rect, Text as SvgText } from 'react-native-svg';
 
 import { taiwanMap } from '@/assets/maps';
-import { PILOT_COUNTY_CODE, SMALL_COUNTY_CODES } from '@/constants/regions';
+import { SMALL_COUNTY_CODES } from '@/constants/regions';
 import { Motion } from '@/constants/theme';
+import { COUNTIES } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { taiwanMapA11yLabel } from '@/lib/homeMap';
 import { mapLabelColors } from '@/lib/mapColors';
 import type { CountyMarker as CountyMarkerData } from '@/lib/mapMarkers';
 import { labelsCoveredBy } from '@/lib/mapHitAreas';
@@ -54,14 +56,15 @@ const PRESS_ANIMATION_MS = Motion.fast;
  * 新北市（外框中心落在臺北市）、嘉義縣（中心落在嘉義市）會被導到錯的縣市。
  * onAccessibilityTap 接住點兩下，避免系統把點擊送到地圖正中央的縣市。
  */
-const MAP_A11Y_LABEL = '台灣縣市地圖。臺中市為試點縣市，其他縣市資料建置中。';
 const MAP_A11Y_HINT = '地圖下方的縣市清單可以逐一選擇縣市';
 const ignoreAccessibilityTap = () => undefined;
 
 interface TaiwanMapProps {
   width: number;
-  /** 各縣市場地數 */
+  /** 各縣市場地數（只列 > 0 的縣市） */
   counts: Record<string, number>;
+  /** 件數已取得（false＝第一次載入或離線又沒有快取：地圖摘要不說哪些縣市有資料） */
+  countsKnown: boolean;
   /** 區域篩選；null = 全部 */
   region: RegionKey | null;
   onSelectCounty: (code: string) => void;
@@ -82,6 +85,7 @@ const MARKER_GAP = 2;
 export function TaiwanMap({
   width,
   counts,
+  countsKnown,
   region,
   onSelectCounty,
   markers = [],
@@ -95,6 +99,11 @@ export function TaiwanMap({
   // 用行內箭頭函式包起來：react-hooks/use-memo 要求 useMemo 第一個參數是行內函式（React Compiler 才看得懂相依）
   const { viewBox, counties } = useMemo(() => buildTaiwanGeometry(taiwanMap), []);
   const [pressed, setPressed] = useState<CountyGeom | null>(null);
+  // 地圖摘要：有資料的縣市照縣市清單順序列出；件數還沒取得時不說（src/lib/homeMap.ts）
+  const a11yLabel = taiwanMapA11yLabel(
+    countsKnown ? COUNTIES.filter((c) => (counts[c.code] ?? 0) > 0).map((c) => c.name) : null,
+    COUNTIES.length,
+  );
   const navigating = useRef(false);
   const scale = useSharedValue(1);
 
@@ -123,14 +132,13 @@ export function TaiwanMap({
 
   const overlayStyle = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
 
-  /** 按壓：mapActive（＋mapHighlight 描邊）；試點：mapPilot；其他有資料：mapActive；其餘：mapLand（淡） */
+  /** 按壓：mapActive（＋mapHighlight 描邊）；有收錄場地：mapHasData（深）；其餘：mapLand（淡）。ADR-0019 起不分試點 */
   const fillOf = (c: CountyGeom) => {
     if (pressed?.code === c.code) return colors.mapActive;
-    if (c.code === PILOT_COUNTY_CODE) return colors.mapPilot;
-    if ((counts[c.code] ?? 0) > 0) return colors.mapActive;
+    if ((counts[c.code] ?? 0) > 0) return colors.mapHasData;
     return colors.mapLand;
   };
-  /** 標籤色依底色切換（暗色試點填色上 mapLabel 只有 1.61:1，DESIGN §6.1） */
+  /** 標籤色依底色切換（暗色 mapHasData 填色上 mapLabel 只有 1.61:1，DESIGN §6.1） */
   const labelColorOf = (c: CountyGeom) => mapLabelColors(fillOf(c), colors).fill;
   /** 區域篩選時，區域外的縣市變淡（透明度），區域內維持原色並加粗邊框 */
   const isDimmed = (c: CountyGeom) => region !== null && c.region !== region;
@@ -181,7 +189,7 @@ export function TaiwanMap({
         style={{ width, height }}
         accessible
         accessibilityRole="image"
-        accessibilityLabel={MAP_A11Y_LABEL}
+        accessibilityLabel={a11yLabel}
         accessibilityHint={MAP_A11Y_HINT}
         onAccessibilityTap={ignoreAccessibilityTap}>
         <Svg

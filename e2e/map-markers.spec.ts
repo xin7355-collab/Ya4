@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { DAJIA_TEMPLE, EAST_DISTRICT, EAST_MARKET, PILOT } from './support/demo';
+import { DAJIA_TEMPLE, EAST_DISTRICT, EAST_MARKET, DEMO_COUNTY } from './support/demo';
 import { findHorizontalOverflow } from './support/layout';
 
 /** 地圖標記名稱（aria-label）清單 */
@@ -20,13 +20,13 @@ test.describe('首頁：縣市標記與摘要卡', () => {
   test('時段篩選改變標記：全部 13 個顯示數字；夜市 3 個只顯示圓點；「其他」沒有標記；回到全部恢復', async ({ page, home }) => {
     await home.goto();
     await expect(home.mapMarkers).toHaveCount(1);
-    expect(await markerNames(page)).toEqual([`${PILOT.name}，試點，13 個場地`]);
-    await expect(home.marker(PILOT.name)).toHaveText('13');
+    expect(await markerNames(page)).toEqual([`${DEMO_COUNTY.name}，13 個場地`]);
+    await expect(home.marker(DEMO_COUNTY.name)).toHaveText('13');
 
     await test.step('夜市：標記還在，但件數不足 10 不顯示數字、名稱不唸數字', async () => {
       await home.categoryChip('夜市').tap();
-      await expect.poll(() => markerNames(page)).toEqual([`${PILOT.name}，試點，夜市`]);
-      await expect(home.marker(PILOT.name)).toHaveText('');
+      await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，夜市`]);
+      await expect(home.marker(DEMO_COUNTY.name)).toHaveText('');
       await expect(home.modeCaption).toHaveText('地圖標記：有收錄「夜市」的縣市，點標記看摘要');
     });
 
@@ -38,7 +38,7 @@ test.describe('首頁：縣市標記與摘要卡', () => {
 
     await test.step('全部時段：恢復', async () => {
       await home.categoryChip('全部時段').tap();
-      await expect.poll(() => markerNames(page)).toEqual([`${PILOT.name}，試點，13 個場地`]);
+      await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，13 個場地`]);
     });
   });
 
@@ -48,12 +48,12 @@ test.describe('首頁：縣市標記與摘要卡', () => {
     county,
   }) => {
     await home.goto();
-    const marker = home.marker(PILOT.name);
+    const marker = home.marker(DEMO_COUNTY.name);
     await marker.tap();
 
     await expect(home.bottomCard).toBeVisible();
     const heading = home.cardHeading();
-    await expect(heading).toHaveAccessibleName(`${PILOT.name}，試點・全部時段`);
+    await expect(heading).toHaveAccessibleName(`${DEMO_COUNTY.name}，全部時段`);
     await expect(heading).toBeFocused();
     await expect(marker).toHaveAttribute('aria-selected', 'true');
     await expect(home.bottomCard.getByLabel(/^夜市 3 個場地/)).toBeVisible();
@@ -101,31 +101,31 @@ test.describe('首頁：縣市標記與摘要卡', () => {
 
     await test.step('「看臺中市」→ 縣市頁', async () => {
       await marker.tap();
-      await home.bottomCard.getByRole('button', { name: `看${PILOT.name}`, exact: true }).tap();
-      await expect(page).toHaveURL(new RegExp(`/county/${PILOT.code}$`));
-      await county.expectLoaded(PILOT.name);
+      await home.bottomCard.getByRole('button', { name: `看${DEMO_COUNTY.name}`, exact: true }).tap();
+      await expect(page).toHaveURL(new RegExp(`/county/${DEMO_COUNTY.code}$`));
+      await county.expectLoaded(DEMO_COUNTY.name);
     });
   });
 
   test('篩選「夜市」時打開摘要卡：只列夜市；「看臺中市」帶著篩選進縣市頁', async ({ page, home }) => {
     await home.goto();
     await home.categoryChip('夜市').tap();
-    await home.marker(PILOT.name).tap();
-    await expect(home.cardHeading()).toHaveAccessibleName(`${PILOT.name}，試點・只看「夜市」`);
+    await home.marker(DEMO_COUNTY.name).tap();
+    await expect(home.cardHeading()).toHaveAccessibleName(`${DEMO_COUNTY.name}，只看「夜市」`);
     const rows = home.bottomCard.getByRole('button', { name: /^【示意】/ });
     await expect(rows).toHaveCount(3);
     for (const name of await rows.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''))) {
       expect(name).toContain('夜市');
     }
-    await home.bottomCard.getByRole('button', { name: `看${PILOT.name}`, exact: true }).tap();
-    await expect(page).toHaveURL(new RegExp(`/county/${PILOT.code}\\?session=night_market$`));
+    await home.bottomCard.getByRole('button', { name: `看${DEMO_COUNTY.name}`, exact: true }).tap();
+    await expect(page).toHaveURL(new RegExp(`/county/${DEMO_COUNTY.code}\\?session=night_market$`));
     // 縣市頁的時段 chip 與分類磚同一個狀態
     await expect(page.getByRole('button', { name: /^夜市，\d+ 個場地，已篩選$/ })).toBeVisible();
   });
 
   test('摘要卡裡的場地 → 場地頁', async ({ page, home, venue }) => {
     await home.goto();
-    await home.marker(PILOT.name).tap();
+    await home.marker(DEMO_COUNTY.name).tap();
     const first = home.bottomCard.getByRole('button', { name: /^【示意】/ }).first();
     const label = (await first.getAttribute('aria-label')) ?? '';
     const name = label.split('，')[0];
@@ -138,7 +138,7 @@ test.describe('首頁：縣市標記與摘要卡', () => {
     await home.goto();
     await home.listModeTab.tap();
     await expect(home.listModeTab).toHaveAttribute('aria-selected', 'true');
-    await expect(page.getByRole('heading', { name: PILOT.name, exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: DEMO_COUNTY.name, exact: true })).toBeVisible();
     await expect(page.getByText(EAST_DISTRICT.name, { exact: true }).first()).toBeVisible();
     await expect(page.getByRole('button', { name: new RegExp(`^${EAST_MARKET.name.replace(/[【】]/g, '.')}`) })).toBeVisible();
     await expect(page.getByText(/^已顯示 13 筆/)).toBeVisible();
@@ -152,7 +152,7 @@ test.describe('首頁：縣市標記與摘要卡', () => {
 
     await home.mapModeTab.tap();
     await expect(home.taiwanMap).toBeVisible();
-    await expect.poll(() => markerNames(page)).toEqual([`${PILOT.name}，試點，夜市`]);
+    await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，夜市`]);
   });
 
   test.describe('附近', () => {
@@ -172,9 +172,9 @@ test.describe('首頁：縣市標記與摘要卡', () => {
 });
 
 test.describe('縣市頁：場地標記與摘要卡', () => {
-  test(`/county/${PILOT.code}：地圖上有場地標記（單一場地或群聚，都是 ≥ 44pt 的按鈕）`, async ({ county }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+  test(`/county/${DEMO_COUNTY.code}：地圖上有場地標記（單一場地或群聚，都是 ≥ 44pt 的按鈕）`, async ({ county }) => {
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     await expect(county.mapMarkers.first()).toBeVisible();
     const measure = () =>
       county.mapMarkers.evaluateAll((els) =>
@@ -201,14 +201,14 @@ test.describe('縣市頁：場地標記與摘要卡', () => {
     county,
     venue,
   }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     await county.openVenueMarker(DAJIA_TEMPLE.name);
 
     const card = county.bottomCard;
     await expect(card).toBeVisible();
     const heading = card.getByRole('heading').first();
-    await expect(heading).toHaveAccessibleName(`${DAJIA_TEMPLE.name}，${PILOT.name}・${DAJIA_TEMPLE.district.name}`);
+    await expect(heading).toHaveAccessibleName(`${DAJIA_TEMPLE.name}，${DEMO_COUNTY.name}・${DAJIA_TEMPLE.district.name}`);
     await expect(heading).toBeFocused();
     await expect(card.getByLabel(/^廟會，農曆每月初一、十五・\d{2}:\d{2}–/)).toBeVisible();
     await expect(card.getByText(DAJIA_TEMPLE.rawRent, { exact: true })).toBeVisible();
@@ -225,8 +225,8 @@ test.describe('縣市頁：場地標記與摘要卡', () => {
   });
 
   test('同一帶分不開的場地：群聚 → 放大 → 放到最大仍分不開時，摘要卡列出清單 → 選一個看摘要', async ({ page, county }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     const steps = await county.openVenueMarker(EAST_MARKET.name);
     // 全縣市圖上東區一帶一定是群聚；東區公有零售市場與東區假日農夫市集相距約 350 公尺，放到最大仍分不開 → 從清單選
     expect(steps[0]).toBe('cluster');
@@ -241,12 +241,12 @@ test.describe('縣市頁：場地標記與摘要卡', () => {
       await expect(county.resetZoomButton).toHaveCount(0);
       await expect(county.clusterMarkers.first()).toBeVisible();
     });
-    expect(page.url()).toMatch(new RegExp(`/county/${PILOT.code}$`));
+    expect(page.url()).toMatch(new RegExp(`/county/${DEMO_COUNTY.code}$`));
   });
 
   test('時段 chip 與分類磚同步；換分類時標記跟著換', async ({ page, county }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     await page.getByRole('button', { name: '夜市', exact: true }).tap();
     await expect(page.getByRole('button', { name: /^夜市，\d+ 個場地，已篩選$/ })).toBeVisible();
     await expect(page.getByText(/^地圖上有 3 個場地/)).toBeVisible();
@@ -305,14 +305,14 @@ test.describe('動畫與減少動態效果', () => {
   test('對照組（一般設定）：摘要卡有滑入、標記有彈出——下一個測試的「沒有動畫」才有意義', async ({ page, home }) => {
     await home.goto();
     const sampling = sampleAppearance(page, CARD);
-    await home.marker(PILOT.name).tap();
+    await home.marker(DEMO_COUNTY.name).tap();
     const card = await sampling;
     expect(card.minOpacity).toBeLessThan(1);
     expect(card.transformed).toBe(true);
 
     // 用 App 內導覽（不重新載入頁面），取樣腳本才不會因為換頁而中斷
     const markers = sampleAppearance(page, FIRST_COUNTY_MARKER, { parent: true });
-    await home.bottomCard.getByRole('button', { name: `看${PILOT.name}`, exact: true }).tap();
+    await home.bottomCard.getByRole('button', { name: `看${DEMO_COUNTY.name}`, exact: true }).tap();
     const slot = await markers;
     expect(slot.minOpacity).toBeLessThan(1);
     expect(slot.transformed).toBe(true);
@@ -322,16 +322,16 @@ test.describe('動畫與減少動態效果', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await home.goto();
     const sampling = sampleAppearance(page, CARD);
-    const marker = home.marker(PILOT.name);
+    const marker = home.marker(DEMO_COUNTY.name);
     await marker.tap();
     const card = await sampling;
     expect(card).toEqual({ minOpacity: 1, transformed: false });
     await expect(home.cardHeading()).toBeFocused();
 
     const markers = sampleAppearance(page, FIRST_COUNTY_MARKER, { parent: true });
-    await home.bottomCard.getByRole('button', { name: `看${PILOT.name}`, exact: true }).tap();
+    await home.bottomCard.getByRole('button', { name: `看${DEMO_COUNTY.name}`, exact: true }).tap();
     expect(await markers).toEqual({ minOpacity: 1, transformed: false });
-    await county.expectLoaded(PILOT.name);
+    await county.expectLoaded(DEMO_COUNTY.name);
     await county.openVenueMarker(DAJIA_TEMPLE.name);
     await expect(county.bottomCard.getByRole('heading').first()).toBeFocused();
   });

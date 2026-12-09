@@ -6,7 +6,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { taiwanMap } from '@/assets/maps';
-import { PILOT_COUNTY_CODE, SMALL_COUNTY_CODES } from '@/constants/regions';
+import { SMALL_COUNTY_CODES } from '@/constants/regions';
 import { Spacing } from '@/constants/theme';
 
 import { MIN_HIT_RADIUS_PT, type Point } from '../mapHitAreas';
@@ -18,6 +18,9 @@ import {
   smallCountyHitAreas,
   type TaiwanCountyGeom,
 } from '../taiwanMapGeometry';
+
+/** 臺中市（形狀大、名稱一定放得下的縣市，拿來測標籤位置） */
+const TAICHUNG = '66000';
 
 const geometry = buildTaiwanGeometry(taiwanMap);
 const byCode = new Map(geometry.counties.map((c) => [c.code, c]));
@@ -58,8 +61,8 @@ describe('buildTaiwanGeometry', () => {
     }
   });
 
-  it('名稱：試點縣市一定有；插圖框裡的金門、馬祖沒有（框上有名稱）；小縣市太小不放', () => {
-    expect(byCode.get(PILOT_COUNTY_CODE)?.showLabel).toBe(true);
+  it('名稱：臺中市一定有；插圖框裡的金門、馬祖沒有（框上有名稱）；小縣市太小不放', () => {
+    expect(byCode.get(TAICHUNG)?.showLabel).toBe(true);
     expect(byCode.get('09020')?.showLabel).toBe(false);
     expect(byCode.get('09007')?.showLabel).toBe(false);
     for (const code of ['10020', '10018', '10017']) expect(byCode.get(code)?.showLabel).toBe(false);
@@ -76,7 +79,7 @@ describe('buildTaiwanGeometry', () => {
   });
 
   it('名稱框＝字數 × 字級、以代表點為中心', () => {
-    const taichung = byCode.get(PILOT_COUNTY_CODE) as TaiwanCountyGeom;
+    const taichung = byCode.get(TAICHUNG) as TaiwanCountyGeom;
     const box = countyLabelBox(taichung);
     expect(box.width).toBe(taichung.shortName.length * TAIWAN_LABEL_SIZE);
     expect(box.height).toBe(TAIWAN_LABEL_SIZE);

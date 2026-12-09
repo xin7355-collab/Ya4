@@ -1,6 +1,6 @@
 /**
  * 找攤位（explore 分頁）：底部篩選 chip 列＋清單／地圖切換。
- * 狀態文字「臺中市（試點）・依名稱排序・已顯示 N 筆」，N 是目前查詢結果的筆數：
+ * 狀態文字「全台・依名稱排序・已顯示 N 筆」（選了縣市是「臺中市・…」），N 是目前查詢結果的筆數：
  * 清單模式在清單頂端；地圖模式在底部操作列（即使同時顯示「使用我的位置」提示也要看得到）。
  */
 import { expect, type Locator, type Page } from '@playwright/test';
@@ -54,13 +54,21 @@ export class FindPage {
     return Number(m[1]);
   }
 
-  filterChip(label: '星期' | '距離' | '攤位費上限' | '可擺類別' | '時段'): Locator {
+  filterChip(label: '縣市' | '星期' | '距離' | '攤位費上限' | '可擺類別' | '時段'): Locator {
     return this.page.getByRole('button', { name: new RegExp(`^${label}，`) });
   }
 
   /** 篩選選單裡的單選項目（網頁版以 aria-checked 輸出選取狀態） */
   optionRadio(option: string): Locator {
     return this.page.getByRole('radio', { name: option, exact: true });
+  }
+
+  /**
+   * 「縣市」選單的選項：名稱是「臺北市，資料建置中」「臺中市，13 個場地」；
+   * 縣市件數還沒讀到時只有「臺北市」（不說有沒有資料），所以比對開頭。
+   */
+  countyRadio(countyName: string): Locator {
+    return this.page.getByRole('radio', { name: new RegExp(`^${countyName}(，|$)`) });
   }
 
   /** 點選單上方的遮罩關閉（點左上角：選單本身蓋住畫面中間時，點中間會點到選單） */

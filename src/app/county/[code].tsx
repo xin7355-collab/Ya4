@@ -1,12 +1,14 @@
 /**
- * 縣市頁（APP_SPEC §4.2）：
- * - 試點（臺中市）：鄉鎮市區地圖、時段分類磚（全縣市）、鄉鎮市區清單（有資料的區依場地數排前面，
+ * 縣市頁（APP_SPEC §4.2；ADR-0019 全國開放：看這個縣市有沒有收錄場地，不再寫死試點縣市）：
+ * - 有資料：鄉鎮市區地圖、時段分類磚（全縣市）、鄉鎮市區清單（有資料的區依場地數排前面，
  *   0 筆的區收合成「其他 N 區尚無資料」，見 CountyDistrictList）
- * - 非試點縣市：淡色地圖＋「{縣市}資料建置中」空狀態（說明＋「看臺中試點」），
+ * - 確定沒有：淡色地圖＋「{縣市}資料建置中」空狀態（說明＋「回到地圖」「我要投稿」），
  *   畫面上不出現任何「0」；鄉鎮市區清單預設收合
- * - 試點縣市的地圖上有場地標記（DESIGN §地圖頁）：時段分類 chip 與下方分類磚是同一個狀態（同一套「其他」合併語意），
+ * - 還不知道（載入中）：骨架；查不到（離線又沒有快取）：照有資料的版面畫，錯誤訊息＋重試（src/lib/countyPage.ts）
+ * - 有資料的縣市地圖上有場地標記（DESIGN §地圖頁）：時段分類 chip 與下方分類磚是同一個狀態（同一套「其他」合併語意），
  *   點標記 → 底部摘要卡（營業時間、攤位費估算、招商、合法性、可信度）→「查看詳情」進場地頁（統計來源 'map'）；
  *   靠太近的標記合成群聚，點了放大地圖；放到最大仍分不開時，摘要卡改列這幾個場地
+ * - 「在{縣市}找攤位」：把找攤位的縣市條件設成這個縣市，再切到找攤位
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useMemo, useState } from 'react';
@@ -16,28 +18,28 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { SessionTypeTiles } from '@/components/cards/SessionTypeTiles';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
-import { Card } from '@/components/common/Card';
-import { CirclePlus, Construction, ListFilter, MapPinned } from '@/components/common/icons';
-import { ListRow } from '@/components/common/ListRow';
+import { ListFilter } from '@/components/common/icons';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { ClusterListCard } from '@/components/map/ClusterListCard';
 import { CountyDistrictList } from '@/components/map/CountyDistrictList';
+import { CountyNoDataView } from '@/components/map/CountyNoDataView';
 import { CountyMap } from '@/components/map/CountyMap';
 import { MapCategoryChips } from '@/components/map/MapCategoryChips';
 import { MapMarkerStatus } from '@/components/map/MapMarkerStatus';
 import { VenueSummaryCard } from '@/components/map/VenueSummaryCard';
 import { DISTRICT_TILE_TYPES, SESSION_TYPES, tileOfSession, type DistrictTileType } from '@/constants/kinds';
-import { PILOT_COUNTY_CODE, REGION_LABEL } from '@/constants/regions';
+import { REGION_LABEL } from '@/constants/regions';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { getCounty, getCountyMap } from '@/features/map/adminAreas';
 import { MAX_MAP_MARKERS, useMapVenues } from '@/features/map/useMapData';
-import { useDistrictCounts } from '@/features/venues/hooks';
-import { useAppTheme } from '@/hooks/useAppTheme';
+import { useCountyCounts, useDistrictCounts } from '@/features/venues/hooks';
+import { countyPageState } from '@/lib/countyPage';
 import { countyTileCounts, districtTileCounts, sessionTypesOfTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
+import { useFindStore } from '@/store/find';
 import type { SessionType } from '@/types/domain';
 
 type MapSelection = { kind: 'venue'; id: string } | { kind: 'cluster'; ids: string[] } | null;
@@ -46,25 +48,28 @@ function isTile(v: unknown): v is DistrictTileType {
   return typeof v === 'string' && (DISTRICT_TILE_TYPES as readonly string[]).includes(v);
 }
 
-const PILOT_NAME = getCounty(PILOT_COUNTY_CODE)?.name ?? '臺中市';
-
 export default function CountyScreen() {
   const { code, session } = useLocalSearchParams<{ code: string; session?: string }>();
   const router = useRouter();
-  const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
   const county = getCounty(code);
   const asset = useMemo(() => (code ? getCountyMap(code) : null), [code]);
-  const isPilot = code === PILOT_COUNTY_CODE;
-  // P1 只有試點縣市有資料：非試點縣市不查件數（也就不會出現「0」）
-  const counts = useDistrictCounts(isPilot ? code : undefined);
-  const [showDistricts, setShowDistricts] = useState(false);
+  // 各縣市件數：首頁同一個快取（存在手機上），從首頁進來時馬上知道這個縣市有沒有資料
+  const totals = useCountyCounts();
+  const counts = useDistrictCounts(code);
+  const state = countyPageState({
+    districtRows: counts.data,
+    districtPending: counts.isPending,
+    countyTotal: totals.data !== undefined && code ? (totals.counts[code] ?? 0) : undefined,
+  });
+  const setFindFilter = useFindStore((s) => s.setFilter);
   const [tile, setTile] = useState<DistrictTileType | null>(
     isTile(session) ? session : session ? tileOfSession(session as SessionType) : null,
   );
   const insets = useSafeAreaInsets();
   const markerTypes = useMemo(() => sessionTypesOfTile(tile), [tile]);
-  const mapVenues = useMapVenues(isPilot ? code : undefined, markerTypes);
+  // 確定沒有資料、或還不知道有沒有時不查標記（沒有資料的縣市畫面上不會有地圖標記）
+  const mapVenues = useMapVenues(state === 'data' || state === 'unknown' ? code : undefined, markerTypes);
   const [selection, setSelection] = useState<MapSelection>(null);
   const [cardHeight, setCardHeight] = useState(0);
   const closeCard = useCallback(() => {
@@ -105,7 +110,6 @@ export default function CountyScreen() {
 
   const openDistrict = (districtCode: string) =>
     router.push({ pathname: '/district/[code]', params: { code: districtCode } });
-  const openPilot = () => router.replace({ pathname: '/county/[code]', params: { code: PILOT_COUNTY_CODE } });
 
   const header = (
     <View style={styles.header}>
@@ -113,55 +117,35 @@ export default function CountyScreen() {
         {county.name}
       </AppText>
       <AppText variant="caption" color="textSecondary" tabular>
-        {REGION_LABEL[county.region]}・{county.districtCount} 個鄉鎮市區{isPilot ? '・試點' : '・資料建置中'}
+        {REGION_LABEL[county.region]}・{county.districtCount} 個鄉鎮市區{state === 'empty' ? '・資料建置中' : ''}
       </AppText>
     </View>
   );
 
-  if (!isPilot) {
+  if (state === 'loading') {
     return (
-      <Screen>
+      <Screen networkQueries={[counts]}>
         <Stack.Screen options={{ title: county.name }} />
         {header}
-        <Card style={styles.emptyCard}>
-          <Construction size={40} color={colors.textSecondary} />
-          <AppText variant="heading" style={styles.center} accessibilityRole="header">
-            {county.name}資料建置中
-          </AppText>
-          <AppText variant="body" color="textSecondary" style={styles.center}>
-            {`目前只有${PILOT_NAME}有資料，歡迎投稿。我們先在${PILOT_NAME}試點，確認每筆市場、夜市、招商資訊都有來源，再逐步開放其他縣市。`}
-          </AppText>
-          <Button label="看臺中試點" icon={MapPinned} onPress={openPilot} style={styles.fullWidth} />
-          <Button
-            label="我要投稿"
-            icon={CirclePlus}
-            variant="outline"
-            onPress={() => router.push('/submit')}
-            style={styles.fullWidth}
-          />
-        </Card>
+        <ListSkeleton rows={4} />
+      </Screen>
+    );
+  }
 
-        <CountyMap countyCode={county.code} width={mapWidth} counts={{}} dimmed onSelectDistrict={openDistrict} />
-
-        <View style={styles.section}>
-          <Button
-            label={showDistricts ? '收合鄉鎮市區' : `列出 ${county.districtCount} 個鄉鎮市區`}
-            variant="outline"
-            onPress={() => setShowDistricts((v) => !v)}
-          />
-          {showDistricts
-            ? asset.districts.map((d) => (
-                <ListRow
-                  key={d.code}
-                  title={d.name}
-                  subtitle="資料建置中"
-                  dimmed
-                  onPress={() => openDistrict(d.code)}
-                  accessibilityLabel={`${d.name}，資料建置中`}
-                />
-              ))
-            : null}
-        </View>
+  if (state === 'empty') {
+    return (
+      <Screen networkQueries={[counts]}>
+        <Stack.Screen options={{ title: county.name }} />
+        {header}
+        <CountyNoDataView
+          countyCode={county.code}
+          countyName={county.name}
+          districts={asset.districts}
+          mapWidth={mapWidth}
+          onOpenDistrict={openDistrict}
+          onBackToMap={() => router.replace('/')}
+          onSubmit={() => router.push('/submit')}
+        />
       </Screen>
     );
   }
@@ -251,13 +235,16 @@ export default function CountyScreen() {
           )}
         </View>
 
-        {/* APP_SPEC §4.2「在臺中市找攤位」：P1 找攤位沒有定位時固定臺中市（試點），直接開分頁就是帶入縣市條件 */}
+        {/* APP_SPEC §4.2「在臺中市找攤位」：找攤位的縣市條件設成這個縣市（其他已設的條件保留），再切到找攤位 */}
         <Button
           label={`在${county.name}找攤位`}
           icon={ListFilter}
           variant="outline"
-          onPress={() => router.push('/explore')}
-          accessibilityHint="開啟找攤位，依星期、距離、攤位費篩選"
+          onPress={() => {
+            setFindFilter('countyCode', county.code);
+            router.push('/explore');
+          }}
+          accessibilityHint={`開啟找攤位，只看${county.name}，可再依星期、距離、攤位費篩選`}
         />
       </Screen>
       {selectedVenue ? (
@@ -285,7 +272,4 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   header: { gap: 2, paddingTop: Spacing.sm },
   section: { gap: Spacing.md },
-  emptyCard: { alignItems: 'center', gap: Spacing.md, paddingVertical: Spacing.xl },
-  center: { textAlign: 'center' },
-  fullWidth: { alignSelf: 'stretch' },
 });

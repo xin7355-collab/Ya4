@@ -1,7 +1,7 @@
 /**
  * 首頁：點縣市標記後的底部摘要卡。
- * - 標題：縣市名；副標：試點／資料建置中＋目前的時段篩選
- * - 各時段件數（只有試點縣市顯示，規則同縣市頁的分類磚；非試點不顯示任何數字）
+ * - 標題：縣市名；副標：目前的時段篩選（摘要卡只會從縣市標記打開，標記只畫在有場地的縣市）
+ * - 各時段件數（規則同縣市頁的分類磚；各區件數還沒回來時不顯示）
  * - 前 3 個場地（名稱、區、時段徽章、攤位費標示用 cardFeeDisplay，與清單卡片同一套文字）
  * - 底部「看{縣市}」→ 縣市頁（帶著時段篩選）
  * 攤位費出現的地方都附固定免責聲明（CLAUDE.md §8）。
@@ -26,10 +26,9 @@ const MAX_SESSION_BADGES = 2;
 
 interface CountySummaryCardProps {
   countyName: string;
-  isPilot: boolean;
   /** 目前的時段篩選（null＝全部） */
   sessionType: SessionType | null;
-  /** 各時段件數（試點才傳；還沒回來為 undefined） */
+  /** 各時段件數（還沒回來為 undefined） */
   sessionCounts?: Partial<Record<SessionType, number>>;
   venues: readonly FoundVenue[] | undefined;
   venuesLoading: boolean;
@@ -93,7 +92,6 @@ function VenueRow({ venue, onPress }: { venue: FoundVenue; onPress: () => void }
 
 export function CountySummaryCard({
   countyName,
-  isPilot,
   sessionType,
   sessionCounts,
   venues,
@@ -115,11 +113,11 @@ export function CountySummaryCard({
     <MapBottomCard
       contentKey={`county-${countyName}`}
       title={countyName}
-      subtitle={`${isPilot ? '試點' : '資料建置中'}・${filterText}`}
+      subtitle={filterText}
       onClose={onClose}
       onHeightChange={onHeightChange}
       footer={<Button label={`看${countyName}`} icon={MapPinned} onPress={onOpenCounty} accessibilityHint="開啟縣市頁，看各鄉鎮市區" />}>
-      {isPilot && counted.length > 0 ? (
+      {counted.length > 0 ? (
         <View style={styles.counts} accessibilityLabel="各營業時段的場地數">
           {counted.map(([t, n]) => {
             const meta = SESSION_TYPES[t];

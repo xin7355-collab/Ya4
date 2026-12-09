@@ -12,7 +12,7 @@
 
 export const SUBMIT_COMING_SOON_TITLE = '投稿功能將在下一版開放';
 export const SUBMIT_COMING_SOON_BODY =
-  '下一版可以在 App 裡直接回報更正：需要登入，所有投稿先審後發，你的身分不會公開。現在可以先瀏覽臺中試點的資料，看看哪些資訊對你最有用。';
+  '下一版可以在 App 裡直接回報更正：需要登入，所有投稿先審後發，你的身分不會公開。現在可以先瀏覽已收錄的資料，看看哪些資訊對你最有用。';
 
 /** 我們收什麼 */
 export const SUBMIT_ACCEPTS: readonly string[] = [

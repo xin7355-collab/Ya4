@@ -3,10 +3,10 @@
  *
  * - 「今天」依台灣時間換算成 ISO 星期（00:00 切換）
  * - 時段 chip 的「其他」＝假日市集、廟會、日間市場、其他（與區域頁分類磚相同）
- * - 距離只在有座標時生效；P1 沒有距離條件時固定臺中市（試點）
+ * - 距離只在有座標時生效
+ * - 縣市：未選＝全台（ADR-0019 全國開放；以前沒有距離條件時固定試點臺中市）。和距離同時設定時兩個都要符合
  * - 未選＝不限
  */
-import { PILOT_COUNTY_CODE } from '@/constants/regions';
 import { formatThousands } from '@/lib/fee';
 import { todayWeekday } from '@/lib/findVenues';
 import { WEEKDAY_ZH } from '@/lib/schedule';
@@ -25,6 +25,8 @@ export interface FindUiFilters {
   sessionTiles: SessionTile[];
   recruitingOnly: boolean;
   includeUnknownLegal: boolean;
+  /** 縣市代碼（5 碼）；null＝全台 */
+  countyCode: string | null;
 }
 
 export type FindFilterKey = keyof FindUiFilters;
@@ -37,6 +39,7 @@ export const DEFAULT_FIND_FILTERS: FindUiFilters = {
   sessionTiles: [],
   recruitingOnly: false,
   includeUnknownLegal: false,
+  countyCode: null,
 };
 
 export const DISTANCE_OPTIONS_KM = [5, 15, 30, 50] as const;
@@ -99,8 +102,16 @@ export function toFindFilters(f: FindUiFilters, ctx: FindContext): FindVenuesFil
     maxDailyFee: f.maxDailyFee,
     goods: f.goods.length > 0 ? f.goods : null,
     recruitingOnly: f.recruitingOnly,
-    // P1：沒有距離條件時只看試點縣市（APP_SPEC §4.5）
-    countyCode: radiusKm ? null : PILOT_COUNTY_CODE,
+    countyCode: f.countyCode,
     includeUnknownLegal: f.includeUnknownLegal,
   };
+}
+
+/**
+ * 狀態文字開頭的範圍：「臺北市・5 公里內」「5 公里內」「臺北市」「全台」。
+ * 距離只在有座標時生效（toFindFilters），所以吃已經轉好的條件，不吃畫面狀態。
+ */
+export function findScopeLabel(q: Pick<FindVenuesFilters, 'radiusKm' | 'countyCode'>, countyName: string | null): string {
+  const parts = [q.countyCode ? (countyName ?? '指定縣市') : null, q.radiusKm ? `${q.radiusKm} 公里內` : null].filter(Boolean);
+  return parts.length > 0 ? parts.join('・') : '全台';
 }

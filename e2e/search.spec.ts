@@ -13,7 +13,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, test } from './fixtures';
-import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, PILOT } from './support/demo';
+import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, DEMO_COUNTY } from './support/demo';
 import { installRequestLog, searchedQueries } from './support/requestLog';
 import { queryCacheTimestamp, readQueryCache } from './support/storage';
 
@@ -34,7 +34,7 @@ const TAICHUNG_QUERIES = [
 
 test.describe('搜尋結果', () => {
   for (const { q, label, tapThrough } of TAICHUNG_QUERIES) {
-    test(`「${label}」找到${PILOT.name}且排第一`, async ({ page, home, search, county }) => {
+    test(`「${label}」找到${DEMO_COUNTY.name}且排第一`, async ({ page, home, search, county }) => {
       if (tapThrough) {
         await home.goto();
         await home.searchEntry.tap();
@@ -43,8 +43,8 @@ test.describe('搜尋結果', () => {
         await search.goto();
       }
       await search.searchFor(q);
-      const row = search.countyResult(PILOT.name);
-      await expect(row).toHaveAccessibleName(`${PILOT.name} ${PILOT.districtCount} 個鄉鎮市區`);
+      const row = search.countyResult(DEMO_COUNTY.name);
+      await expect(row).toHaveAccessibleName(`${DEMO_COUNTY.name} ${DEMO_COUNTY.districtCount} 個鄉鎮市區`);
       // 排第一：縣市組在最上面，而且只有這一筆（鄉鎮市區、場地都排在它下面）
       await expect(search.countyRows).toHaveCount(1);
       await expect(search.groupHeading('鄉鎮市區')).toBeVisible();
@@ -54,8 +54,8 @@ test.describe('搜尋結果', () => {
 
       if (tapThrough) {
         await row.tap();
-        await expect(page).toHaveURL(new RegExp(`/county/${PILOT.code}$`));
-        await county.expectLoaded(PILOT.name);
+        await expect(page).toHaveURL(new RegExp(`/county/${DEMO_COUNTY.code}$`));
+        await county.expectLoaded(DEMO_COUNTY.name);
       }
     });
   }
@@ -73,14 +73,14 @@ test.describe('搜尋結果', () => {
       counties.add(((await row.textContent()) ?? '').replace(/^東區/, '').trim());
     }
     expect(counties.size, '每個東區的縣市都不同').toBe(rows.length);
-    expect(counties.has(PILOT.name)).toBe(true);
+    expect(counties.has(DEMO_COUNTY.name)).toBe(true);
     // 4 個以內不用「顯示全部」
     await expect(search.showAllButton('鄉鎮市區')).toHaveCount(0);
 
     // 場地列的副標也有縣市
     const venues = await search.venueRows.all();
     expect(venues.length).toBeGreaterThan(0);
-    for (const v of venues) await expect(v).toHaveAccessibleName(new RegExp(` ${PILOT.name}東區( |$)`));
+    for (const v of venues) await expect(v).toHaveAccessibleName(new RegExp(` ${DEMO_COUNTY.name}東區( |$)`));
   });
 
   test('每組先顯示 5 筆＋「顯示全部 N 個…」；換關鍵字又收回 5 筆', async ({ search }) => {

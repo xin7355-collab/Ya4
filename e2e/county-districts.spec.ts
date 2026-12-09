@@ -16,7 +16,7 @@ import path from 'node:path';
 
 import { expect, test } from './fixtures';
 import type { TileLabel } from './pages/CountyPage';
-import { EAST_DISTRICT, PILOT } from './support/demo';
+import { EAST_DISTRICT, DEMO_COUNTY } from './support/demo';
 
 const TILES: readonly TileLabel[] = ['早市', '黃昏市場', '夜市', '其他'];
 
@@ -30,14 +30,14 @@ function seedDistricts(countyCode: string): { code: string; name: string }[] {
   return Array.from(sql.matchAll(re), (m) => ({ code: m[1], name: m[2] }));
 }
 
-const SEED = seedDistricts(PILOT.code);
+const SEED = seedDistricts(DEMO_COUNTY.code);
 
-test.describe(`縣市頁（${PILOT.name}）：鄉鎮市區清單`, () => {
+test.describe(`縣市頁（${DEMO_COUNTY.name}）：鄉鎮市區清單`, () => {
   test('29 區名稱與 seed 一致；有資料的區依場地數排前面，0 筆的區預設收合，展開後列出、再按收合', async ({ county }) => {
-    expect(SEED, 'seed 的臺中市區數').toHaveLength(PILOT.districtCount);
+    expect(SEED, 'seed 的臺中市區數').toHaveLength(DEMO_COUNTY.districtCount);
 
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
 
     const toggle = county.emptyDistrictsToggle;
     await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -52,13 +52,13 @@ test.describe(`縣市頁（${PILOT.name}）：鄉鎮市區清單`, () => {
 
     await test.step('收合列的「其他 N 區」＋列出的區＝29 區', async () => {
       const hidden = Number((await toggle.textContent())?.match(/^其他 (\d+) 區尚無資料$/)?.[1]);
-      expect(listed.length + hidden).toBe(PILOT.districtCount);
+      expect(listed.length + hidden).toBe(DEMO_COUNTY.districtCount);
     });
 
     await test.step('展開：29 區全部列出，名稱與 seed 一致；新出現的都是「尚無收錄場地」', async () => {
       await toggle.tap();
       await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-      await expect(county.districtRows).toHaveCount(PILOT.districtCount);
+      await expect(county.districtRows).toHaveCount(DEMO_COUNTY.districtCount);
       const all = await county.districtRowEntries();
       expect(all.map((r) => r.name).sort()).toEqual(SEED.map((d) => d.name).sort());
       expect(all.slice(0, listed.length)).toEqual(listed);
@@ -82,14 +82,14 @@ test.describe(`縣市頁（${PILOT.name}）：鄉鎮市區清單`, () => {
     if (!heping || !xinshe) throw new Error('seed 找不到和平區或新社區');
 
     await test.step(`清單：點「${EAST_DISTRICT.name}」`, async () => {
-      await county.goto(PILOT.code);
+      await county.goto(DEMO_COUNTY.code);
       await county.openDistrict(EAST_DISTRICT.name);
       await expect(page).toHaveURL(new RegExp(`/district/${EAST_DISTRICT.code}$`));
       await expect(district.heading(EAST_DISTRICT.name)).toBeVisible();
     });
 
     await test.step(`清單：展開 0 筆的區，點「${xinshe.name}」`, async () => {
-      await county.goto(PILOT.code);
+      await county.goto(DEMO_COUNTY.code);
       await county.emptyDistrictsToggle.tap();
       await county.openDistrict(xinshe.name);
       await expect(page).toHaveURL(new RegExp(`/district/${xinshe.code}$`));
@@ -98,20 +98,24 @@ test.describe(`縣市頁（${PILOT.name}）：鄉鎮市區清單`, () => {
     });
 
     await test.step(`地圖：點「${heping.name}」的區塊（清單上它收合著）`, async () => {
-      await county.goto(PILOT.code);
-      await county.expectLoaded(PILOT.name);
+      await county.goto(DEMO_COUNTY.code);
+      await county.expectLoaded(DEMO_COUNTY.name);
       await county.tapMapDistrict(heping.name);
       await expect(page).toHaveURL(new RegExp(`/district/${heping.code}$`));
       await expect(district.heading(heping.name)).toBeVisible();
     });
   });
 
-  test(`「在${PILOT.name}找攤位」→ 找攤位分頁`, async ({ page, county, find }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
-    await page.getByRole('button', { name: `在${PILOT.name}找攤位`, exact: true }).tap();
+  test(`「在${DEMO_COUNTY.name}找攤位」→ 找攤位分頁`, async ({ page, county, find }) => {
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
+    await page.getByRole('button', { name: `在${DEMO_COUNTY.name}找攤位`, exact: true }).tap();
     await expect(page).toHaveURL(/\/explore$/);
     await expect(find.filterChip('星期')).toBeVisible();
+    // 帶入縣市篩選（ADR-0019）：chip 與狀態文字都說只看這個縣市
+    await expect(find.filterChip('縣市')).toHaveAccessibleName(`縣市，${DEMO_COUNTY.name}，已選取`);
+    await expect(find.status).toHaveText(new RegExp(`^${DEMO_COUNTY.name}・`));
+    expect(await find.resultCount()).toBeGreaterThan(0);
   });
 });
 
@@ -120,8 +124,8 @@ test.describe('分類磚：磚上的數字＝點磚後的清單筆數（APP_SPEC
     page,
     county,
   }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     for (const label of TILES) {
       await test.step(label, async () => {
         const n = await county.sessionTileCount(label);
@@ -143,8 +147,8 @@ test.describe('分類磚：磚上的數字＝點磚後的清單筆數（APP_SPEC
     county,
     district,
   }) => {
-    await county.goto(PILOT.code);
-    await county.expectLoaded(PILOT.name);
+    await county.goto(DEMO_COUNTY.code);
+    await county.expectLoaded(DEMO_COUNTY.name);
     await expect(county.emptyDistrictsToggle).toBeVisible();
     const withData = await county.districtRowEntries();
     expect(withData.map((r) => r.name)).toContain(CENTRAL.name);

@@ -66,6 +66,8 @@ export function FilterSheet<V extends string | number>({
             <Pressable
               key={String(o.value)}
               accessibilityRole={multi ? 'checkbox' : 'radio'}
+              // 有小字時明確念成「臺北市，資料建置中」：不指定的話網頁版會把兩行字黏成一串，iPhone 也少一個停頓
+              accessibilityLabel={o.hint ? `${o.label}，${o.hint}` : undefined}
               accessibilityState={multi ? { checked: on } : { selected: on }}
               // react-native-web 0.21 只認 aria-*；ARIA 的 radio 與 checkbox 都用 aria-checked 表示選取。
               // 原生 radio 仍用 accessibilityState.selected：RN 會把 aria-checked 併進 accessibilityState.checked，

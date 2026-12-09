@@ -50,7 +50,7 @@ describe('投影驗證案例（d3 產生）', () => {
     expect(fixture.cases.length).toBeGreaterThanOrEqual(30);
     expect(fixture.tolerance).toBe(TOLERANCE);
     expect(fixture.d3Geo).toMatch(/^3\./);
-    // 全台主圖、三個插圖框、試點縣市、金門的烏坵插圖都要有案例
+    // 全台主圖、三個插圖框、臺中市、金門的烏坵插圖都要有案例
     const groups = new Set(fixture.cases.map((c) => `${c.asset}/${c.group}`));
     for (const g of ['taiwan/main', 'taiwan/matsu', 'taiwan/kinmen', 'taiwan/wuqiu', '66000/main', '09020/main', '09020/wuqiu']) {
       expect(groups.has(g)).toBe(true);

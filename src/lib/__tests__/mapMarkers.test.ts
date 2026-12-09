@@ -22,7 +22,7 @@ import {
 } from '@/lib/mapMarkers';
 import type { DistrictVenueCount } from '@/types/domain';
 
-const PILOT = '66000';
+const TAICHUNG = '66000';
 
 describe('時段分類磚 ↔ session_type', () => {
   it('每個 session_type 恰好屬於 tileOfSession 指的那一個分類磚（與縣市頁、區域頁同一套語意）', () => {
@@ -133,31 +133,32 @@ describe('縣市件數（全台標記）', () => {
     expect(countyCountsForSession({ '66000': 13 }, { '66000': undefined }, 'night_market')).toEqual({});
   });
 
-  it('countyMarkerAccessibilityLabel：沿用 chip 規則（< 10 不唸數字、非試點不唸），插入時段名稱', () => {
-    expect(countyMarkerAccessibilityLabel('臺中市', true, 13, null)).toBe('臺中市，試點，13 個場地');
-    expect(countyMarkerAccessibilityLabel('臺中市', true, 13, '夜市')).toBe('臺中市，試點，夜市，13 個場地');
-    expect(countyMarkerAccessibilityLabel('臺中市', true, 3, '夜市')).toBe('臺中市，試點，夜市');
-    expect(countyMarkerAccessibilityLabel('臺中市', true, 9, null)).toBe('臺中市，試點');
-    expect(countyMarkerAccessibilityLabel('臺北市', false, 40, '早市')).toBe('臺北市，資料建置中，早市');
+  it('countyMarkerAccessibilityLabel：< 10 不唸數字（counts.ts 規則），有時段篩選時插入時段名稱；不分縣市', () => {
+    expect(countyMarkerAccessibilityLabel('臺中市', 13, null)).toBe('臺中市，13 個場地');
+    expect(countyMarkerAccessibilityLabel('臺中市', 13, '夜市')).toBe('臺中市，夜市，13 個場地');
+    expect(countyMarkerAccessibilityLabel('臺中市', 3, '夜市')).toBe('臺中市，夜市');
+    expect(countyMarkerAccessibilityLabel('臺中市', 9, null)).toBe('臺中市，已有資料');
+    expect(countyMarkerAccessibilityLabel('臺北市', 40, '早市')).toBe('臺北市，早市，40 個場地');
   });
 
-  it('buildCountyMarkers：只有件數 ≥ 1 的縣市；試點 ≥ 10 才顯示數字，其餘只顯示圓點', () => {
+  it('buildCountyMarkers：只有件數 ≥ 1 的縣市；≥ 10 才顯示數字（每個縣市同一套規則），其餘只顯示圓點', () => {
     const counties = [
       { code: '63000', name: '臺北市', labelPoint: [1, 2] as [number, number] },
-      { code: PILOT, name: '臺中市', labelPoint: [3, 4] as [number, number] },
+      { code: TAICHUNG, name: '臺中市', labelPoint: [3, 4] as [number, number] },
       { code: '64000', name: '高雄市', labelPoint: [5, 6] as [number, number] },
     ];
-    const all = buildCountyMarkers(counties, { [PILOT]: 13, '64000': 12 }, { pilotCode: PILOT });
+    const all = buildCountyMarkers(counties, { [TAICHUNG]: 13, '64000': 12, '63000': 4 });
     expect(all.map((m) => [m.code, m.badge, m.point])).toEqual([
-      [PILOT, 13, [3, 4]],
-      ['64000', null, [5, 6]],
+      ['63000', null, [1, 2]],
+      [TAICHUNG, 13, [3, 4]],
+      ['64000', 12, [5, 6]],
     ]);
-    const night = buildCountyMarkers(counties, { [PILOT]: 3 }, { pilotCode: PILOT, sessionLabel: '夜市' });
+    const night = buildCountyMarkers(counties, { [TAICHUNG]: 3 }, { sessionLabel: '夜市' });
     expect(night).toHaveLength(1);
     expect(night[0].badge).toBeNull();
-    expect(night[0].accessibilityLabel).toBe('臺中市，試點，夜市');
-    expect(buildCountyMarkers(counties, {}, { pilotCode: PILOT })).toEqual([]);
-    expect(buildCountyMarkers(counties, { [PILOT]: 0.5 }, { pilotCode: PILOT })).toEqual([]);
+    expect(night[0].accessibilityLabel).toBe('臺中市，夜市');
+    expect(buildCountyMarkers(counties, {})).toEqual([]);
+    expect(buildCountyMarkers(counties, { [TAICHUNG]: 0.5 })).toEqual([]);
   });
 });
 
@@ -284,19 +285,19 @@ describe('groupVenuesByArea（清單模式）', () => {
     id,
     name,
     countyCode,
-    countyName: countyCode === PILOT ? '臺中市' : '臺北市',
+    countyName: countyCode === TAICHUNG ? '臺中市' : '臺北市',
     districtCode,
     districtName,
   });
-  const order = (code: string) => (code === '63000' ? 1 : code === PILOT ? 9 : 99);
+  const order = (code: string) => (code === '63000' ? 1 : code === TAICHUNG ? 9 : 99);
 
   it('縣市（依地圖順序）→ 區（依代碼）→ 場地（依名稱），標題列只出現一次', () => {
     const rows = groupVenuesByArea(
       [
-        v('3', '乙夜市', PILOT, '66000020', '東區'),
-        v('1', '甲早市', PILOT, '66000010', '中區'),
+        v('3', '乙夜市', TAICHUNG, '66000020', '東區'),
+        v('1', '甲早市', TAICHUNG, '66000010', '中區'),
         v('2', '丙市集', '63000', '63000010', '松山區'),
-        v('4', '甲市場', PILOT, '66000020', '東區'),
+        v('4', '甲市場', TAICHUNG, '66000020', '東區'),
       ],
       order,
     );
@@ -315,7 +316,7 @@ describe('groupVenuesByArea（清單模式）', () => {
   });
 
   it('翻頁重疊的重複 id 只留一筆；空清單回傳空陣列', () => {
-    const a = v('1', '甲', PILOT, '66000010', '中區');
+    const a = v('1', '甲', TAICHUNG, '66000010', '中區');
     expect(groupVenuesByArea([a, a], order).filter((r) => r.type === 'venue')).toHaveLength(1);
     expect(groupVenuesByArea([], order)).toEqual([]);
   });

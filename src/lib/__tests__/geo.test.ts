@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { countyAccessibilityLabel, displayCount } from '@/lib/counts';
+import { countyAccessibilityLabel, countyDataStatus, countyStatusText, displayCount } from '@/lib/counts';
 import {
   VENUE_MINI_MAP_DELTA,
   haversineMeters,
@@ -72,10 +72,27 @@ describe('件數顯示（< 10 不顯示）', () => {
     expect(displayCount(13)).toBe(13);
   });
 
-  it('VoiceOver 標籤', () => {
-    expect(countyAccessibilityLabel('臺中市', true, 13)).toBe('臺中市，試點，13 個場地');
-    expect(countyAccessibilityLabel('臺中市', true, 3)).toBe('臺中市，試點');
-    expect(countyAccessibilityLabel('臺北市', false, 25)).toBe('臺北市，資料建置中');
+  it('VoiceOver 標籤：有資料唸件數（不足 10 唸「已有資料」）、確定沒有唸「資料建置中」、件數還沒取得只唸名稱', () => {
+    expect(countyAccessibilityLabel('臺中市', 'data', 13)).toBe('臺中市，13 個場地');
+    expect(countyAccessibilityLabel('臺北市', 'data', 3)).toBe('臺北市，已有資料');
+    expect(countyAccessibilityLabel('臺北市', 'empty', 25)).toBe('臺北市，資料建置中');
+    expect(countyAccessibilityLabel('臺北市', 'unknown', 25)).toBe('臺北市');
+  });
+
+  it('countyDataStatus：件數還沒取得是 unknown（不說成「建置中」）；0、缺漏、非數字都算沒有', () => {
+    expect(countyDataStatus(undefined, '63000')).toBe('unknown');
+    expect(countyDataStatus({}, '63000')).toBe('empty');
+    expect(countyDataStatus({ '63000': 0 }, '63000')).toBe('empty');
+    expect(countyDataStatus({ '63000': Number.NaN }, '63000')).toBe('empty');
+    expect(countyDataStatus({ '63000': 1 }, '63000')).toBe('data');
+    expect(countyDataStatus({ '66000': 80 }, '63000')).toBe('empty');
+  });
+
+  it('countyStatusText：找攤位「縣市」選單的小字', () => {
+    expect(countyStatusText('data', 80)).toBe('80 個場地');
+    expect(countyStatusText('data', 9)).toBe('已有資料');
+    expect(countyStatusText('empty', null)).toBe('資料建置中');
+    expect(countyStatusText('unknown', 80)).toBeNull();
   });
 });
 

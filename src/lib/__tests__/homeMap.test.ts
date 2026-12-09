@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { countyChipView, homeMapCaption, sessionCountsKnown } from '../homeMap';
+import { countyChipView, homeMapCaption, sessionCountsKnown, taiwanMapA11yLabel } from '../homeMap';
 
 describe('homeMapCaption', () => {
   const base = { mode: 'map' as const, sessionLabel: null, waiting: false, countsKnown: true, markerCount: 1 };
@@ -56,16 +56,31 @@ describe('sessionCountsKnown', () => {
 });
 
 describe('countyChipView', () => {
-  it('試點：強調＋件數；不是「已選取」（沒有 selected，VoiceOver 不唸「已選取」）', () => {
-    const view = countyChipView(true, 13);
+  it('有資料：強調＋件數；不是「已選取」（沒有 selected，VoiceOver 不唸「已選取」）', () => {
+    const view = countyChipView('data', 13);
     expect(view).toEqual({ count: 13, note: null, emphasized: true });
     expect(view).not.toHaveProperty('selected');
   });
-  it('試點件數 < 10 或查不到（displayCount 給 null）：不顯示數字，也不寫「建置中」', () => {
-    expect(countyChipView(true, null)).toEqual({ count: null, note: null, emphasized: true });
+  it('有資料但件數 < 10（displayCount 給 null）：不顯示數字，也不寫「建置中」', () => {
+    expect(countyChipView('data', null)).toEqual({ count: null, note: null, emphasized: true });
   });
-  it('非試點：就算查得到件數也不顯示，小字「建置中」、不強調', () => {
-    expect(countyChipView(false, 25)).toEqual({ count: null, note: '建置中', emphasized: false });
-    expect(countyChipView(false, null)).toEqual({ count: null, note: '建置中', emphasized: false });
+  it('確定沒有：小字「建置中」、不強調', () => {
+    expect(countyChipView('empty', null)).toEqual({ count: null, note: '建置中', emphasized: false });
+  });
+  it('件數還沒取得：不強調、不顯示數字，也不寫「建置中」（不知道就不說）', () => {
+    expect(countyChipView('unknown', null)).toEqual({ count: null, note: null, emphasized: false });
+  });
+});
+
+describe('taiwanMapA11yLabel', () => {
+  it('件數還沒取得：只說是哪張地圖', () => {
+    expect(taiwanMapA11yLabel(null, 22)).toBe('台灣縣市地圖。');
+  });
+  it('有資料的縣市依傳入順序列出，其他說建置中', () => {
+    expect(taiwanMapA11yLabel(['臺北市', '臺中市'], 22)).toBe('台灣縣市地圖。已有資料：臺北市、臺中市；其他縣市資料建置中。');
+  });
+  it('一個都沒有／全部都有', () => {
+    expect(taiwanMapA11yLabel([], 22)).toBe('台灣縣市地圖。目前各縣市資料都在建置中。');
+    expect(taiwanMapA11yLabel(Array.from({ length: 22 }, (_, i) => `縣市${i}`), 22)).toBe('台灣縣市地圖。每個縣市都已有資料。');
   });
 });

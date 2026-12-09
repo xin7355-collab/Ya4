@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { findUnnamedControls } from './support/a11yNames';
-import { EAST_MARKET, PILOT } from './support/demo';
+import { EAST_MARKET, DEMO_COUNTY } from './support/demo';
 import { MAIN_ROUTES } from './support/routes';
 
 test.describe('主要頁面：每個控制項都有名稱', () => {
@@ -47,7 +47,7 @@ test.describe('打開之後才出現的東西也都有名稱', () => {
 
   test('首頁地圖：點縣市後的資訊卡', async ({ page, home }) => {
     await home.goto();
-    await home.marker(PILOT.name).tap();
+    await home.marker(DEMO_COUNTY.name).tap();
     await expect(home.bottomCard).toBeVisible();
     expect(await findUnnamedControls(page)).toEqual([]);
   });

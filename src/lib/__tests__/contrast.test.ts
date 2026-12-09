@@ -61,7 +61,7 @@ describe.each(['light', 'dark'] as const)('主題 %s', (scheme) => {
     ['legalUnknown / background', c.legalUnknown, c.background],
     ['mapLabel / mapLand', c.mapLabel, c.mapLand],
     ['mapLabel / mapLandDim', c.mapLabel, c.mapLandDim],
-    ['mapStroke（標籤）/ mapPilot', c.mapStroke, c.mapPilot],
+    ['mapStroke（標籤）/ mapHasData', c.mapStroke, c.mapHasData],
     ['mapStroke（標籤）/ mapActive', c.mapStroke, c.mapActive],
   ];
   it.each(pairs)('%s ≥ 4.5:1', (_name, fg, bg) => {
@@ -125,16 +125,16 @@ describe('地圖標籤依底色切換（DESIGN §6.1）', () => {
     expect(pickLabelColor('#FFFFFF', ['#111111', '#EEEEEE'])).toBe('#111111');
   });
 
-  it('暗色試點填色上不可用 mapLabel（1.61），切換後 ≥ 4.5', () => {
+  it('暗色「已有資料」填色上不可用 mapLabel（1.61），切換後 ≥ 4.5', () => {
     const d = Colors.dark;
-    expect(contrastRatio(d.mapLabel, d.mapPilot)).toBeLessThan(AA);
-    expect(mapLabelColors(d.mapPilot, d).fill).toBe(d.mapStroke);
+    expect(contrastRatio(d.mapLabel, d.mapHasData)).toBeLessThan(AA);
+    expect(mapLabelColors(d.mapHasData, d).fill).toBe(d.mapStroke);
   });
 
   describe.each(['light', 'dark'] as const)('%s', (scheme) => {
     const c = Colors[scheme];
     const fills: [string, string][] = [
-      ['mapPilot', c.mapPilot],
+      ['mapHasData', c.mapHasData],
       ['mapActive', c.mapActive],
       ['mapLand', c.mapLand],
       ['mapLandDim', c.mapLandDim],

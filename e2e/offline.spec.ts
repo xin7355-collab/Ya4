@@ -12,7 +12,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { findHorizontalOverflow } from './support/layout';
-import { EAST_DISTRICT, EAST_FARMERS, EAST_MARKET, PILOT, XITUN_FAIR } from './support/demo';
+import { EAST_DISTRICT, EAST_FARMERS, EAST_MARKET, DEMO_COUNTY, XITUN_FAIR } from './support/demo';
 import { escapeRegExp } from './support/text';
 
 const tab = (page: Page, name: '找攤位' | '我的') => page.getByRole('tab', { name });
@@ -115,7 +115,7 @@ test.describe('離線時的畫面', () => {
     network,
   }) => {
     await page.clock.install({ time: new Date('2026-12-04T09:05:00+08:00') });
-    await county.goto(PILOT.code);
+    await county.goto(DEMO_COUNTY.code);
     await expect(county.emptyDistrictsToggle).toHaveAttribute('aria-expanded', 'false');
     const before = await county.districtRowEntries();
     expect(before.length).toBeGreaterThan(0);

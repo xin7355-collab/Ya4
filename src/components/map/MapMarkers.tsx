@@ -91,7 +91,7 @@ function MarkerButton({ x, y, accessibilityLabel, accessibilityHint, selected = 
 /**
  * 聚焦／選取外圈（不只靠顏色：選取時圓點也放大）。
  * 雙層：內圈主文字色（亮色模式深綠／暗色模式米色）＋外圈地圖描邊色（反色）。
- * 標記底下可能是深綠（試點、有資料的區）也可能是米色（無資料的區），單一顏色的外圈一定會在其中一種底色上看不見
+ * 標記底下可能是深綠（有資料的縣市、區）也可能是米色（無資料的區），單一顏色的外圈一定會在其中一種底色上看不見
  * （橘色 mapHighlight 在深綠上只有 1.96:1）；雙層外圈對兩種底色都 ≥ 3:1（WCAG 1.4.11，見 DESIGN_QA 紀錄）。
  */
 function Ring({ size, visible }: { size: number; visible: boolean }) {
