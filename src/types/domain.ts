@@ -50,6 +50,7 @@ export type LegalBasis =
   | 'vendor_zone'
   | 'licensed_night_market'
   | 'private_land'
+  | 'private_market'
   | 'event_permit'
   | 'unknown';
 

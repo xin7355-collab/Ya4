@@ -29,7 +29,9 @@ const TAG = '$cases$';
 const MAX_VENUES = 50;
 
 // 與 DB enum 相同（20261130000005_venues.sql、20261130000006_fees_recruitments.sql）
-const LEGAL = new Set(['public_market', 'vendor_zone', 'licensed_night_market', 'private_land', 'event_permit', 'unknown']);
+const LEGAL = new Set([
+  'public_market', 'vendor_zone', 'licensed_night_market', 'private_land', 'private_market', 'event_permit', 'unknown',
+]);
 // merged 需要 merged_into_id，案例不用
 const STATUS = new Set(['draft', 'published', 'temporarily_closed', 'permanently_closed']);
 const SESSION_TYPES = [

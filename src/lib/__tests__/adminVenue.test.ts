@@ -199,6 +199,7 @@ describe('charCount／canPublish', () => {
     expect(canPublish('unknown')).toBe(false);
     expect(canPublish('public_market')).toBe(true);
     expect(canPublish('private_land')).toBe(true);
+    expect(canPublish('private_market')).toBe(true);
   });
 });
 

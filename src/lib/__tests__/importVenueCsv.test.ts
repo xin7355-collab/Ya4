@@ -238,6 +238,8 @@ describe('checkVenueRow：類型與合法性', () => {
     ['攤販集中區', 'vendor_zone'],
     ['合法夜市', 'licensed_night_market'],
     ['私人場地', 'private_land'],
+    ['民有市場', 'private_market'],
+    ['private_market', 'private_market'],
     ['活動許可', 'event_permit'],
     ['合法性未查證', 'unknown'],
     ['未查證', 'unknown'],
@@ -248,7 +250,7 @@ describe('checkVenueRow：類型與合法性', () => {
   });
   it('看不懂的合法性 → 列出可以填的（含未查證）', () => {
     expect(errorsOf({ ...BASE, legalBasis: '申請中' })).toEqual([
-      '合法性「申請中」看不懂，可以填：公有市場、攤販集中區、合法夜市、私人場地、活動許可、未查證',
+      '合法性「申請中」看不懂，可以填：公有市場、攤販集中區、合法夜市、私人場地、民有市場、活動許可、未查證',
     ]);
   });
 });

@@ -1,0 +1,320 @@
+-- =====================================================================
+-- 測試 72：合法性依據「民有市場」（20261209000001）＋只調整分類的 admin_reclassify_legal_basis（20261209000002）
+--     - enum 有 private_market（排在 private_land 後面）；新增／修改場地的伺服器檢查自動認得新值
+--     - 結構：SECURITY DEFINER、固定 search_path；anon 不能執行，authenticated 可呼叫（函式內檢查管理員）
+--     - 權限：anon → 42501；一般帳號、審核員、沒完成兩步驟驗證的管理員 → PT403，什麼都沒寫入
+--     - 參數錯誤 → PT400，什麼都沒寫入：缺 id、缺版本號（null、0）、缺分類、要改成這一組以外的值
+--       （公有市場、未查證、不存在的值、空字串、大小寫不同）；檢查的先後順序
+--     - PT404：場地不存在、已刪除、已合併（找不到在版本號之前）；PT409：版本號不符（含連按兩次）、
+--       場地現在不是「私人場地」或「民有市場」（例：公有市場、未查證）
+--     - 分類和原本一樣 → PT400
+--     - 成功：私人場地 → 民有市場、民有市場 → 私人場地都可以；版本號＋1；只改分類：來源、可信度、確認時間、狀態、
+--       名稱、位置、行政區、搜尋字串都不變；沒有新來源；稽核記到管理員、只記分類與版本號；
+--       草稿、暫停營業、已歇業都可以改（狀態不變）
+--     - 公開端：anon 看得到已發佈場地的新分類；民有市場和其他已查證的依據一樣，「找攤位」預設會列出
+-- 全部在交易內執行，最後 rollback。
+-- =====================================================================
+\o /dev/null
+begin;
+
+do $$ begin perform vltest.create_users(); end $$;
+
+-- 測試輔助（交易結束就消失）：繞過 RLS 讀整列
+create function vltest.row_of(p_table text, p_id uuid) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v jsonb;
+begin
+  execute pg_catalog.format('select pg_catalog.to_jsonb(t) from %s t where t.id = $1', p_table) into v using p_id;
+  return v;
+end
+$$;
+create function vltest.src() returns uuid
+language sql stable security definer set search_path = '' as $$
+  select s.id from public.data_sources s where s.title = '分類調整測試來源'
+$$;
+create function vltest.v(p_key text) returns uuid language sql stable as $$
+  select pg_catalog.current_setting('vltest.reclass_' || p_key)::uuid
+$$;
+-- 建一個場地（東區；類型公有市場；確認時間 200 天前、官方確認）
+create function vltest.mk_venue(p_key text, p_name text, p_status public.venue_status, p_legal public.legal_basis)
+returns uuid language plpgsql security definer set search_path = '' as $$
+declare
+  v uuid;
+begin
+  insert into public.venues (name, location, location_method, status, legal_basis, venue_kind, address, manager_org,
+                             source_id, verification_level, verified_at)
+  values (p_name, 'SRID=4326;POINT(120.69786 24.13716)', 'pin', p_status, p_legal, 'public_market',
+          '臺中市東區分類路1號', '分類測試管理委員會', vltest.src(), 'official_confirmed',
+          pg_catalog.now() - interval '200 days')
+  returning id into v;
+  perform pg_catalog.set_config('vltest.reclass_' || p_key, v::text, true);
+  return v;
+end
+$$;
+create function vltest.ver(p_key text) returns int
+language sql stable security definer set search_path = '' as $$
+  select v.version from public.venues v where v.id = vltest.v(p_key)
+$$;
+create function vltest.n_sources() returns bigint
+language sql stable security definer set search_path = '' as $$
+  select pg_catalog.count(*) from public.data_sources
+$$;
+-- 場地、來源、稽核的完整狀態（失敗時要完全沒變）
+create function vltest.ven_state() returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select pg_catalog.jsonb_build_object(
+    'venues', (select pg_catalog.jsonb_agg(pg_catalog.to_jsonb(v) order by v.id) from public.venues v),
+    'sources', (select pg_catalog.count(*) from public.data_sources),
+    'audit', (select pg_catalog.count(*) from private.audit_log))
+$$;
+create function vltest.last_audit(p_table text, p_row uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select pg_catalog.jsonb_build_object('action', a.action, 'actor', a.actor_id, 'diff', a.diff)
+  from private.audit_log a where a.table_name = p_table and a.row_id = p_row
+  order by a.id desc limit 1
+$$;
+-- 預期失敗：錯誤碼、訊息，並確認什麼都沒變
+create function vltest.expect_reclass_error(p_id uuid, p_version int, p_legal text,
+                                            p_state text, p_msg_like text, p_label text)
+returns void language plpgsql as $$
+declare
+  v_before jsonb := vltest.ven_state();
+  v_state text;
+  v_msg text;
+begin
+  begin
+    perform public.admin_reclassify_legal_basis(p_id, p_version, p_legal);
+  exception when others then
+    get stacked diagnostics v_state = returned_sqlstate, v_msg = message_text;
+    if v_state <> p_state or v_msg not like p_msg_like then
+      raise exception 'TEST FAIL [%]: 預期 % 「%」，實際 % 「%」', p_label, p_state, p_msg_like, v_state, v_msg;
+    end if;
+    if vltest.ven_state() <> v_before then
+      raise exception 'TEST FAIL [%]: 失敗了卻有寫入或改到場地', p_label;
+    end if;
+    return;
+  end;
+  raise exception 'TEST FAIL [%]: 預期失敗但成功了', p_label;
+end
+$$;
+grant execute on all functions in schema vltest to anon, authenticated;
+
+-- ---------------------------------------------------------------------
+-- 測試資料（都在東區）
+-- ---------------------------------------------------------------------
+insert into public.data_sources (kind, title) values ('gov_open_data', '分類調整測試來源');
+do $$
+begin
+  perform vltest.mk_venue('main', '分類測試民有市場', 'published', 'private_land');
+  perform vltest.mk_venue('back', '分類測試改回私人場地', 'published', 'private_market');
+  perform vltest.mk_venue('draft', '分類測試草稿', 'draft', 'private_land');
+  perform vltest.mk_venue('closed', '分類測試暫停營業', 'temporarily_closed', 'private_land');
+  perform vltest.mk_venue('closed2', '分類測試已歇業', 'permanently_closed', 'private_land');
+  perform vltest.mk_venue('public', '分類測試公有市場', 'published', 'public_market');
+  perform vltest.mk_venue('unknown', '分類測試未查證', 'draft', 'unknown');
+  perform vltest.mk_venue('deleted', '分類測試已刪除', 'draft', 'private_land');
+  perform vltest.mk_venue('merge_target', '分類測試合併目標', 'published', 'private_land');
+  perform vltest.mk_venue('merged', '分類測試已合併', 'draft', 'private_land');
+end
+$$;
+update public.venues set deleted_at = now(), deleted_reason = '測試' where id = vltest.v('deleted');
+update public.venues set status = 'merged', merged_into_id = vltest.v('merge_target') where id = vltest.v('merged');
+
+-- ---------------------------------------------------------------------
+-- enum 與結構、權限設定
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_fn constant regprocedure := 'public.admin_reclassify_legal_basis(uuid,integer,text)'::regprocedure;
+  v_labels text[] := pg_catalog.enum_range(null::public.legal_basis)::text[];
+begin
+  assert pg_catalog.array_position(v_labels, 'private_market') = pg_catalog.array_position(v_labels, 'private_land') + 1,
+    'private_market 排在 private_land 後面：' || v_labels::text;
+  assert (select p.prosecdef from pg_proc p where p.oid = v_fn), 'admin_reclassify_legal_basis 是 SECURITY DEFINER';
+  assert (select 'search_path=""' = any (p.proconfig) from pg_proc p where p.oid = v_fn),
+    'admin_reclassify_legal_basis 固定 search_path';
+  assert not has_function_privilege('anon', v_fn, 'execute'), 'anon 不可調整分類';
+  assert not has_function_privilege('public', v_fn, 'execute'), 'public 不可調整分類';
+  assert has_function_privilege('authenticated', v_fn, 'execute'), 'authenticated 可呼叫（函式內再檢查管理員）';
+end
+$$;
+
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$
+begin
+  perform vltest.expect_error(pg_catalog.format('select public.admin_reclassify_legal_basis(%L, 1, %L)',
+    vltest.v('main'), 'private_market'), '42501', 'anon 調整分類');
+end
+$$;
+reset role;
+
+select vltest.set_claims(vltest.user1_id(), 'aal2');
+set local role authenticated;
+do $$
+begin
+  perform vltest.expect_reclass_error(vltest.v('main'), 1, 'private_market', 'PT403', '%管理員%', '一般帳號');
+end
+$$;
+reset role;
+
+select vltest.set_claims(vltest.mod_id(), 'aal2');
+set local role authenticated;
+do $$
+begin
+  perform vltest.expect_reclass_error(vltest.v('main'), 1, 'private_market', 'PT403', '%管理員%', '審核員');
+end
+$$;
+reset role;
+
+select vltest.set_claims(vltest.admin_id(), 'aal1');
+set local role authenticated;
+do $$
+begin
+  perform vltest.expect_reclass_error(vltest.v('main'), 1, 'private_market', 'PT403', '%兩步驟驗證%',
+    '沒完成兩步驟驗證的管理員');
+end
+$$;
+reset role;
+
+-- ---------------------------------------------------------------------
+-- 參數錯誤、找不到、衝突、分類沒改（管理員 aal2）：什麼都沒寫入
+-- ---------------------------------------------------------------------
+select vltest.set_claims(vltest.admin_id(), 'aal2');
+set local role authenticated;
+do $$
+declare
+  m constant uuid := vltest.v('main');
+  x constant uuid := pg_catalog.gen_random_uuid();
+  v_bad text;
+begin
+  perform vltest.expect_reclass_error(null, 1, 'private_market', 'PT400', '缺少場地 id', '缺 id');
+  perform vltest.expect_reclass_error(m, null, 'private_market', 'PT400', '缺少版本號%', '缺版本號');
+  perform vltest.expect_reclass_error(m, 0, 'private_market', 'PT400', '缺少版本號（請重新整理後再修改）', '版本號 0');
+  -- 這一組以外的值：實質變更要用「修改基本資料」選確認方式
+  foreach v_bad in array array['public_market', 'vendor_zone', 'licensed_night_market', 'event_permit', 'unknown',
+                               'private_markets', '', 'PRIVATE_MARKET', ' private_market'] loop
+    perform vltest.expect_reclass_error(m, 1, v_bad, 'PT400',
+      '這裡只能在「私人場地」和「民有市場」之間調整分類；其他合法性的修改請用「修改基本資料」（要選確認方式）',
+      '改成這一組以外的值：' || pg_catalog.to_jsonb(v_bad)::text);
+  end loop;
+  perform vltest.expect_reclass_error(m, 1, null, 'PT400', '這裡只能在「私人場地」和「民有市場」之間%', '缺分類');
+
+  -- 先後順序：id → 版本號 → 分類 → 找場地 → 版本號 → 分類沒改 → 現在的分類不在這一組
+  perform vltest.expect_reclass_error(null, null, null, 'PT400', '缺少場地 id', '順序：id 最先');
+  perform vltest.expect_reclass_error(m, null, 'unknown', 'PT400', '缺少版本號%', '順序：版本號在分類之前');
+  perform vltest.expect_reclass_error(x, 1, 'unknown', 'PT400', '這裡只能在%', '順序：分類在找場地之前');
+  perform vltest.expect_reclass_error(x, 1, 'private_market', 'PT404', '找不到這個場地（可能已經刪除或合併）', '場地不存在');
+  perform vltest.expect_reclass_error(vltest.v('deleted'), 99, 'private_market', 'PT404', '找不到這個場地%',
+    '場地已刪除（順序：找不到在版本號之前）');
+  perform vltest.expect_reclass_error(vltest.v('merged'), vltest.ver('merged'), 'private_market', 'PT404',
+    '找不到這個場地%', '場地已合併');
+  perform vltest.expect_reclass_error(m, 2, 'private_land', 'PT409', '這個場地在你打開之後被改過了%',
+    '順序：版本號在分類沒改之前');
+  perform vltest.expect_reclass_error(m, 2, 'private_market', 'PT409',
+    '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改', '版本號不符');
+  perform vltest.expect_reclass_error(m, 1, 'private_land', 'PT400', '分類和原本一樣，沒有要改的地方', '分類和原本一樣');
+  -- 現在不是私人場地或民有市場：不能用這裡改（公有市場改成民有市場是實質變更）
+  perform vltest.expect_reclass_error(vltest.v('public'), vltest.ver('public'), 'private_market', 'PT409',
+    '這個場地的合法性不是「私人場地」或「民有市場」，不能直接調整分類；請用「修改基本資料」並選確認方式',
+    '公有市場改成民有市場');
+  perform vltest.expect_reclass_error(vltest.v('unknown'), vltest.ver('unknown'), 'private_land', 'PT409',
+    '這個場地的合法性不是「私人場地」或「民有市場」%', '未查證改成私人場地（未查證要查證後再改）');
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 成功：只改分類，來源、可信度、確認時間、狀態都不動
+-- ---------------------------------------------------------------------
+do $$
+declare
+  m constant uuid := vltest.v('main');
+  v_before jsonb := vltest.row_of('public.venues', vltest.v('main'));
+  v_n bigint := vltest.n_sources();
+  v_res jsonb;
+  v_row jsonb;
+  v_audit jsonb;
+  v_keys text[];
+  v_key text;
+  v_st jsonb;
+begin
+  v_res := public.admin_reclassify_legal_basis(m, 1, 'private_market');
+  assert v_res ->> 'id' = m::text and v_res ->> 'short_id' = v_before ->> 'short_id'
+     and v_res ->> 'name' = '分類測試民有市場', '回傳場地 id、代碼、名稱';
+  assert (v_res ->> 'version')::int = 2, '版本號＋1';
+  assert v_res ->> 'legal_basis' = 'private_market' and v_res ->> 'previous_legal_basis' = 'private_land',
+    '回傳新舊分類：' || v_res::text;
+  assert v_res ->> 'status' = 'published', '狀態不變';
+  assert v_res ->> 'source_id' = vltest.src()::text and v_res ->> 'verification_level' = 'official_confirmed'
+     and (v_res ->> 'verified_at')::timestamptz = (v_before ->> 'verified_at')::timestamptz,
+    '回傳的來源、可信度、確認時間是原本的';
+  assert vltest.n_sources() = v_n, '沒有建立來源';
+  v_row := vltest.row_of('public.venues', m);
+  assert v_row ->> 'legal_basis' = 'private_market', '寫入場地';
+  -- 除了分類、版本號、更新時間以外，整列一模一樣
+  assert (v_row - 'legal_basis' - 'version' - 'updated_at') = (v_before - 'legal_basis' - 'version' - 'updated_at'),
+    '只改分類：來源、可信度、確認時間、狀態、名稱、位置、行政區、搜尋字串都不變';
+  assert (v_row ->> 'verified_at')::timestamptz < pg_catalog.now() - interval '199 days', '確認時間還是 200 天前';
+  v_audit := vltest.last_audit('venues', m);
+  assert v_audit ->> 'action' = 'update' and (v_audit ->> 'actor')::uuid = vltest.admin_id(), '稽核記到管理員';
+  select pg_catalog.array_agg(k order by k) into v_keys from pg_catalog.jsonb_object_keys(v_audit -> 'diff') as k;
+  assert v_keys = array['legal_basis', 'version'], '稽核只記分類與版本號：' || v_keys::text;
+  assert v_audit -> 'diff' -> 'legal_basis' ->> 'old' = 'private_land'
+     and v_audit -> 'diff' -> 'legal_basis' ->> 'new' = 'private_market', '稽核記下改前與改後：' || (v_audit -> 'diff')::text;
+
+  -- 連按兩次（舊版本號）、改好之後同樣分類再送一次（新版本號）
+  perform vltest.expect_reclass_error(m, 1, 'private_market', 'PT409', '這個場地在你打開之後被改過了%', '連按兩次');
+  perform vltest.expect_reclass_error(m, 2, 'private_market', 'PT400', '分類和原本一樣%', '改好之後分類一樣');
+
+  -- 民有市場 → 私人場地（反方向，例：之後查到不再列管）
+  v_res := public.admin_reclassify_legal_basis(vltest.v('back'), vltest.ver('back'), 'private_land');
+  assert v_res ->> 'legal_basis' = 'private_land' and v_res ->> 'previous_legal_basis' = 'private_market'
+     and (v_res ->> 'version')::int = 2, '民有市場改回私人場地';
+
+  -- 草稿、暫停營業、已歇業都可以改（狀態不變）
+  foreach v_key in array array['draft', 'closed', 'closed2'] loop
+    v_st := vltest.row_of('public.venues', vltest.v(v_key));
+    v_res := public.admin_reclassify_legal_basis(vltest.v(v_key), vltest.ver(v_key), 'private_market');
+    assert v_res ->> 'legal_basis' = 'private_market' and v_res ->> 'status' = v_st ->> 'status'
+       and vltest.row_of('public.venues', vltest.v(v_key)) ->> 'status' = v_st ->> 'status',
+      v_key || '：可以改分類、狀態不變';
+  end loop;
+end
+$$;
+
+-- 「修改基本資料」（查證後修改）也能直接選民有市場（伺服器用 enum_range 檢查，自動認得新值）
+do $$
+declare
+  v_res jsonb;
+begin
+  v_res := public.admin_update_venue(vltest.v('public'), vltest.ver('public'), pg_catalog.jsonb_build_object(
+    'name', '分類測試公有市場', 'venue_kind', 'public_market', 'legal_basis', 'private_market',
+    'address', '臺中市東區分類路1號', 'manager_org', '分類測試管理委員會', 'website_url', null, 'social_url', null),
+    'phone', null);
+  assert v_res ->> 'legal_basis' = 'private_market' and v_res ->> 'verification_level' = 'staff_verified',
+    '修改基本資料可以改成民有市場（要選確認方式、確認時間換成現在）：' || v_res::text;
+end
+$$;
+reset role;
+
+-- ---------------------------------------------------------------------
+-- 公開端：anon 看得到新分類；民有市場和其他已查證的依據一樣，「找攤位」預設會列出
+-- ---------------------------------------------------------------------
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$
+begin
+  assert (select v.legal_basis::text from public.venues v where v.id = vltest.v('main')) = 'private_market',
+    'anon 看得到已發佈場地的新分類';
+  assert not exists (select 1 from public.venues v where v.id = vltest.v('draft')), '草稿還是看不到';
+  assert exists (
+    select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f
+    where f.id = vltest.v('main') and f.legal_basis = 'private_market'),
+    '找攤位預設會列出民有市場（只排除未查證）';
+end
+$$;
+reset role;
+
+rollback;
+\o

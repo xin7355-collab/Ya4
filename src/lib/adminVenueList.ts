@@ -103,6 +103,7 @@ const LEGAL_SET: Readonly<Record<LegalBasis, true>> = {
   vendor_zone: true,
   licensed_night_market: true,
   private_land: true,
+  private_market: true,
   event_permit: true,
   unknown: true,
 };

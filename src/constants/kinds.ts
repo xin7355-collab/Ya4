@@ -313,6 +313,13 @@ export const LEGAL_BASIS: Readonly<Record<LegalBasis, LegalBasisMeta>> = {
     icon: Scale,
     verified: true,
   },
+  // 2026-12-09 新增（ADR-0018）：私人場地裡「經地方政府核准、列管為零售市場」的那一種，攤販看得出有政府列管
+  private_market: {
+    label: '民有市場',
+    description: '依零售市場管理條例，經地方政府核准、由民間設立經營的零售市場。',
+    icon: Scale,
+    verified: true,
+  },
   event_permit: {
     label: '活動許可',
     description: '主辦單位取得活動或場地使用許可的臨時市集。',

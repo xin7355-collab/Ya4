@@ -30,8 +30,8 @@ function specLegalTable(): Map<string, string> {
 }
 
 describe('legalBasisInfo：點徽章看到的說明', () => {
-  it('六個類別都有說明，最後都附「以主管機關公告為準」', () => {
-    expect(ALL).toHaveLength(6);
+  it('七個類別都有說明，最後都附「以主管機關公告為準」', () => {
+    expect(ALL).toHaveLength(7);
     for (const basis of ALL) {
       const info = legalBasisInfo(basis);
       expect(info.title.length).toBeGreaterThan(0);

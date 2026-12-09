@@ -118,6 +118,7 @@
 | `vendor_zone` | 攤販集中區 | Scale | `#153E35` | `#F5E6C8` |
 | `licensed_night_market` | 合法夜市 | Scale | `#153E35` | `#F5E6C8` |
 | `private_land` | 私人場地 | Scale | `#153E35` | `#F5E6C8` |
+| `private_market` | 民有市場 | Scale | `#153E35` | `#F5E6C8` |
 | `event_permit` | 活動許可 | Scale | `#153E35` | `#F5E6C8` |
 | `unknown` | 合法性未查證 | ShieldQuestion | `#475569` | `#CBD5E1` |
 

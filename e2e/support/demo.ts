@@ -92,7 +92,7 @@ export const FENGYUAN_DISTRICT = {
   name: '【示意】豐原廟東商圈',
 } as const;
 
-/** 合法夜市（合法性依據 licensed_night_market；示意資料裡唯一的一個，合法性說明的六種類別都要點得開） */
+/** 合法夜市（合法性依據 licensed_night_market；示意資料裡唯一的一個，示意資料裡有的六種合法性類別都要點得開；民有市場沒有示意場地） */
 export const NORTH_NIGHT = {
   id: '7b1c4a10-0002-4000-8000-000000000002',
   name: '【示意】北區學區夜市',

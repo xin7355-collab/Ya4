@@ -235,7 +235,7 @@ begin
   assert enum_range(null::public.submission_status)::text =
     '{pending,approved,rejected,superseded,conflict,needs_info}', 'submission_status';
   assert enum_range(null::public.legal_basis)::text =
-    '{public_market,vendor_zone,licensed_night_market,private_land,event_permit,unknown}', 'legal_basis';
+    '{public_market,vendor_zone,licensed_night_market,private_land,private_market,event_permit,unknown}', 'legal_basis';
   assert enum_range(null::public.person_consent)::text = '{none,verbal,written}', 'person_consent';
 
   -- Storage buckets（photos-public 仍為 public bucket；讀取政策另外要求對應公開照片列，見 tests/40_rls.sql）

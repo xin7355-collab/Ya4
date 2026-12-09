@@ -298,7 +298,7 @@ curl -sS -X POST "https://<專案 ref>.supabase.co/rest/v1/rpc/healthcheck" \
   - `p_goods` 用 goods_categories 代碼，選大類包含子類。`p_recruiting_only` 看招商「實際狀態」（已過 `deadline_at` 或報名期間結束的 open 視為 closed）。
   - 預設排除 `legal_basis = 'unknown'`（未查證）；有座標依距離排序，否則依名稱；`p_limit` 上限 50，分頁用 `p_offset`。
   - 參數錯誤回 `22023`（lng/lat 只給一個、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0）。
-- **合法依據** `legal_basis`：`public_market` 公有市場／`vendor_zone` 攤販集中區／`licensed_night_market` 合法夜市／`private_land` 私人場地／`event_permit` 活動臨時許可／`unknown` 未查證。`v_venue_cards`、`venues_in_bbox`、`venues_nearby`、`search_places`（場地列）、`find_venues` 都有輸出。投稿不能改它；**只有管理員**能設定：核准時 `approve_submission(id, '{"legal_basis":"…"}')`（審核員帶這個鍵會 42501），或 `admin_upsert_venue`。
+- **合法依據** `legal_basis`：`public_market` 公有市場／`vendor_zone` 攤販集中區／`licensed_night_market` 合法夜市／`private_land` 私人場地／`private_market` 民有市場（20261209000001）／`event_permit` 活動臨時許可／`unknown` 未查證。`v_venue_cards`、`venues_in_bbox`、`venues_nearby`、`search_places`（場地列）、`find_venues` 都有輸出。投稿不能改它；**只有管理員**能設定：核准時 `approve_submission(id, '{"legal_basis":"…"}')`（審核員帶這個鍵會 42501），或 `admin_upsert_venue`。
 - **卡片/詳細頁**讀 `v_venue_cards`；**區域頁分類磚計數**讀 `v_district_venue_counts`（只列 > 0 的 district × session_type）；**攤位費**讀 `v_stall_fee_plan_summary`。
 - **總數**（App 不必再撈 `v_venue_cards` 自行加總）：`v_county_venue_counts(county_code, venue_count)`（22 列）、
   `v_district_venue_totals(district_code, county_code, venue_count)`（368 列）；只算 published 且未刪除，沒有場地的區域也有一列（0）。

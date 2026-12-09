@@ -27,12 +27,15 @@ import {
   BUNDLE_ID_RE,
   BUNDLE_LIMITS,
   type BundleInputFile,
+  type BundleLegalBasis,
   type BundleLocation,
   type BundleSpec,
+  RECLASSIFY_PAIR,
   type WriteBundle,
   buildBundle,
   bundleCounts,
   checkBundle,
+  checkLegalBases,
   checkLocations,
   folderOrder,
   formatBundle,
@@ -121,6 +124,18 @@ function loc(over: Partial<Record<keyof BundleLocation, unknown>> = {}): BundleL
     basis: '國土測繪中心臺灣通用電子地圖標示「甲夜市」',
     ...over,
   } as BundleLocation;
+}
+
+/** 分類調整的一項（東區，私人場地 → 民有市場） */
+function lb(over: Partial<Record<keyof BundleLegalBasis, unknown>> = {}): BundleLegalBasis {
+  return {
+    name: '甲市場',
+    district_code: '66000020',
+    from: 'private_land',
+    to: 'private_market',
+    basis: '臺中市民有零售市場概況表列為民有市場',
+    ...over,
+  } as BundleLegalBasis;
 }
 
 describe('檔案順序（＝寫入順序：場地要先寫，營業時段才找得到場地）', () => {
@@ -367,6 +382,79 @@ describe('位置確認（locations）：把估計的位置改成確切的位置'
   });
 });
 
+describe('分類調整（legal_bases）：私人場地 ↔ 民有市場', () => {
+  it('只有分類調整的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffled = { basis: '依據', to: 'private_market', from: 'private_land', district_code: '66000020', name: '甲市場' };
+    const result = buildBundle(spec({ legalBases: [shuffled as unknown as BundleLegalBasis, lb({ name: '乙市場' })] }), []);
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.legal_bases).toEqual([
+      { name: '甲市場', district_code: '66000020', from: 'private_land', to: 'private_market', basis: '依據' },
+      lb({ name: '乙市場' }),
+    ]);
+    expect(Object.keys(b.legal_bases![0]!)).toEqual(['name', 'district_code', 'from', 'to', 'basis']);
+    expect('locations' in b).toBe(false);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['分類調整：2 個場地']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('改回來（民有市場 → 私人場地）也可以；同名但不同區算不同場地', () => {
+    expect(checkLegalBases([lb({ from: 'private_market', to: 'private_land' })])).toEqual([]);
+    expect(checkLegalBases([lb(), lb({ district_code: '66000040' })])).toEqual([]);
+  });
+
+  it('檔案、位置確認、分類調整可以同一包；沒有分類調整就不寫 legal_bases 這個鍵（舊的寫入包格式不變）', () => {
+    const all = okBundle(
+      buildBundle(spec({ locations: [loc({ name: '乙夜市' })], legalBases: [lb()] }), [
+        venueFile([venueLine({ name: '甲夜市' })]),
+      ]),
+    );
+    expect(all.files).toHaveLength(1);
+    expect(all.locations).toHaveLength(1);
+    expect(all.legal_bases).toHaveLength(1);
+    const none = okBundle(buildBundle(spec({ legalBases: [] }), [venueFile([venueLine({ name: '甲夜市' })])]));
+    expect('legal_bases' in none).toBe(false);
+  });
+
+  it('沒有檔案、沒有位置確認、也沒有分類調整：不產生', () => {
+    expect(problemsOf(buildBundle(spec({ locations: [], legalBases: [] }), [])).join('\n')).toContain(
+      '沒有任何 CSV 檔案，也沒有位置確認或分類調整',
+    );
+  });
+
+  it('只能在私人場地與民有市場之間（和伺服器的 admin_reclassify_legal_basis 相同）', () => {
+    expect([...RECLASSIFY_PAIR]).toEqual(['private_land', 'private_market']);
+    expect(LEGAL_BASIS.private_land.verified && LEGAL_BASIS.private_market.verified).toBe(true);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位（打錯字的欄位不能默默丟掉）', [{ ...lb(), note: 'x' }], '欄位要剛好是'],
+    ['少一個欄位', [{ name: '甲市場', district_code: '66000020', from: 'private_land', to: 'private_market' }], '欄位要剛好是'],
+    ['名稱前後有空白（要和資料庫一字不差）', [lb({ name: '甲市場 ' })], '前後不能有空白'],
+    ['名稱空白', [lb({ name: '' })], '.name 要是'],
+    ['名稱太長', [lb({ name: '字'.repeat(BUNDLE_LIMITS.name + 1) })], '.name 要是'],
+    ['同一區同一個場地兩次（臺／台算同一個）', [lb({ name: '臺中市場' }), lb({ name: '台中市場' })], '重複了'],
+    ['行政區代碼不是 8 碼', [lb({ district_code: '6600002' })], 'district_code 要是 8 碼'],
+    ['行政區代碼是數字', [lb({ district_code: 66000020 })], 'district_code 要是 8 碼'],
+    ['改成公有市場（要有人確認，不能直接寫入）', [lb({ to: 'public_market' })], 'from、to 只能是'],
+    ['從未查證改過來', [lb({ from: 'unknown' })], 'from、to 只能是'],
+    ['用中文名稱（要用代碼）', [lb({ to: '民有市場' })], 'from、to 只能是'],
+    ['from 和 to 一樣', [lb({ to: 'private_land' })], '沒有要改的'],
+    ['沒有依據', [lb({ basis: ' ' })], 'basis 要寫調整的依據'],
+    ['依據太長', [lb({ basis: '字'.repeat(BUNDLE_LIMITS.basis + 1) })], 'basis 要寫調整的依據'],
+    ['不是陣列', { name: '甲市場' }, `legal_bases 要是 1–${BUNDLE_LIMITS.legalBases} 個分類調整`],
+    [
+      `超過 ${BUNDLE_LIMITS.legalBases} 個`,
+      Array.from({ length: BUNDLE_LIMITS.legalBases + 1 }, (_, i) => lb({ name: `場地${i}` })),
+      `legal_bases 要是 1–${BUNDLE_LIMITS.legalBases} 個分類調整`,
+    ],
+  ])('%s：不產生', (_name, legalBases, expected) => {
+    const problems = problemsOf(buildBundle(spec({ legalBases: legalBases as BundleLegalBasis[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+});
+
 describe('checkBundle：寫入包的結構', () => {
   const good = (): WriteBundle =>
     okBundle(
@@ -396,6 +484,8 @@ describe('checkBundle：寫入包的結構', () => {
     ['沒有檔案', (b) => (b.files = []), 'files 要是'],
     ['locations 是空的', (b) => (b.locations = []), 'locations 要是'],
     ['locations 有問題', (b) => (b.locations = [loc({ district_code: 'x' })]), 'district_code 要是 8 碼'],
+    ['legal_bases 是空的', (b) => (b.legal_bases = []), 'legal_bases 要是'],
+    ['legal_bases 有問題', (b) => (b.legal_bases = [lb({ to: 'unknown' })]), 'from、to 只能是'],
   ])('%s', (_name, mutate, expected) => {
     const b = good() as unknown as Record<string, unknown>;
     mutate(b);
@@ -434,6 +524,13 @@ describe('checkBundle：寫入包的結構', () => {
     delete b.locations;
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
   });
+
+  it('只有分類調整的寫入包：files 可以是空的；沒有 legal_bases 時不行', () => {
+    const b = okBundle(buildBundle(spec({ legalBases: [lb()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.legal_bases;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
 });
 
 describe('formatBundle：固定格式', () => {
@@ -461,7 +558,28 @@ describe('formatBundle：固定格式', () => {
     const b = okBundle(buildBundle(spec(), [venueFile([venueLine({ name: '甲夜市' })])]));
     const text = formatBundle(b);
     expect(text).not.toContain('locations');
+    expect(text).not.toContain('legal_bases');
     expect(text).toMatch(/\n {6}\]\n {4}\}\n {2}\]\n\}\n$/);
+  });
+
+  it('分類調整：接在位置確認後面、一個場地一行；只有分類調整時寫成 "files": []', () => {
+    const only = okBundle(buildBundle(spec({ legalBases: [lb(), lb({ name: '乙市場' })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain('  "files": [],\n  "legal_bases": [\n    {"name":"甲市場",');
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
+    expect(text.endsWith('  ]\n}\n')).toBe(true);
+
+    const all = okBundle(
+      buildBundle(spec({ locations: [loc({ name: '乙夜市' })], legalBases: [lb()] }), [
+        venueFile([venueLine({ name: '甲夜市' })]),
+      ]),
+    );
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // files → locations → legal_bases，前兩段的結尾有逗號
+    expect(allText).toContain('    }\n  ],\n  "locations": [\n');
+    expect(allText).toContain('\n  ],\n  "legal_bases": [\n');
   });
 });
 
@@ -512,6 +630,33 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
+  it('分類調整的每一個場地，都是排在前面的寫入包建立的、當時的分類是 from、地址在那個行政區（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且分類真的會改
+    // 行政區名稱從種子 01 讀（內政部代碼 → 名稱），不另抄一份
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const districtName = new Map([...seed.matchAll(/\('(\d{8})', '\d{5}', '([^']+)'/g)].map((m) => [m[1]!, m[2]!]));
+    expect(districtName.get('66000020')).toBe('東區');
+    const venues = new Map<string, { basis: string; address: string }>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          venues.set(normalizeZh(String(r.raw.name)), { basis: String(r.raw.legal_basis), address: String(r.raw.address ?? '') });
+        }
+      }
+      for (const l of b.legal_bases ?? []) {
+        const v = venues.get(normalizeZh(l.name));
+        const where = `${name}：「${l.name}」`;
+        expect(v ? 'ok' : `${where}不是前面的寫入包建立的場地`).toBe('ok');
+        if (!v) continue;
+        expect(v.basis === l.from ? 'ok' : `${where}當時的分類是 ${v.basis}，不是 ${l.from}`).toBe('ok');
+        const district = districtName.get(l.district_code) ?? '（不存在的代碼）';
+        expect(v.address.includes(district) ? 'ok' : `${where}的地址「${v.address}」不在${district}`).toBe('ok');
+        v.basis = l.to;
+      }
+    }
+  });
+
   it('伺服器端腳本用同一組規則（代碼格式、匯入紀錄檔名前綴）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
@@ -532,7 +677,20 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
     expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
-    // 只有位置確認的寫入包，jq 的格式檢查也要放行
-    expect(sh).toContain('((.files | length) + ((.locations // []) | length) > 0)');
+    // 只有位置確認或分類調整的寫入包，jq 的格式檢查也要放行
+    expect(sh).toContain('((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) > 0)');
+  });
+
+  it('伺服器端腳本用同一組分類調整規則（欄位、數量、只在兩個分類之間）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const keys = Object.keys(lb()).sort();
+    expect(sql).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain(`jsonb_array_length(b -> 'legal_bases') not between 1 and ${BUNDLE_LIMITS.legalBases}`);
+    const pair = `(${RECLASSIFY_PAIR.map((k) => `'${k}'`).join(', ')})`;
+    expect(sql).toContain(`(f ->> 'from') not in ${pair}`);
+    expect(sql).toContain(`(f ->> 'to') not in ${pair}`);
+    // 資料庫的 RPC 也只收這兩個（migration 裡的白名單）
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261209000002_admin_reclassify_legal_basis.sql'), 'utf8');
+    expect(rpc).toContain(`array[${RECLASSIFY_PAIR.map((k) => `'${k}'`).join(', ')}]`);
   });
 });

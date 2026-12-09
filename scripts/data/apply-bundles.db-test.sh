@@ -16,6 +16,9 @@
 #   5. 還沒部署、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
 #   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
 #      刪掉的不動；找不到場地、行政區對不上：整包不寫（連已經改好的也退回）；公開紀錄不印名稱與依據。
+#   7. 分類調整：私人場地改成民有市場（只改分類：來源、可信度、確認時間、狀態都不動，版本 +1）；已經是新的分類、
+#      創辦人改成別的分類、刪掉的不動；找不到場地（含名稱對、行政區不對）：整包不寫；稽核紀錄有每一項的結果與依據；
+#      公開紀錄不印名稱與依據；再跑一次什麼都沒變。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -92,9 +95,13 @@ want_sessions="$(jq -s '[.[].files[] | select(.entity_type == "venue_sessions") 
 want_fees="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows | length] | add // 0' "$data"/*.json)"
 # 位置確認的場地都是前面的寫入包建立的估計位置（bundle.test.ts 檢查），全新的資料庫上每一個都會改好、發佈
 want_located="$(jq -s '[.[].locations[]?] | length' "$data"/*.json)"
+# 分類調整的場地都是前面的寫入包建立的、當時的分類是 from（bundle.test.ts 檢查），全新的資料庫上每一個都會改
+want_reclassified="$(jq -s '[.[].legal_bases[]?] | length' "$data"/*.json)"
+want_private_market="$(jq -s '([.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.legal_basis == "private_market")] | length)
+  + ([.[].legal_bases[]? | select(.to == "private_market")] | length) - ([.[].legal_bases[]? | select(.from == "private_market")] | length)' "$data"/*.json)"
 want_published=$((want_venues - want_estimated + want_located))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified"
 
 DB=vl_sync_repo
 fresh $DB
@@ -145,6 +152,13 @@ check "寫入：每包一筆 data_sync 稽核紀錄" eq \
   "$(val $DB "select count(*) from private.audit_log where table_name = 'data_sync'")" "$want_bundles"
 check "寫入：沒有留下沒處理完的匯入列" eq \
   "$(val $DB "select count(*) from private.import_rows where applied_at is null and error is null")" 0
+check "寫入：民有市場的數量＝寫入包建立的＋分類調整改過去的" eq \
+  "$(val $DB "select count(*) from public.venues where deleted_at is null and legal_basis = 'private_market'")" "$want_private_market"
+check "寫入：分類調整每一項都改好了，稽核紀錄有原本的分類與依據" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'legal_bases' -> 'log') as x
+              where a.table_name = 'data_sync' and x ->> 'result' = 'changed'
+                and x ->> 'previous_legal_basis' = x ->> 'from' and length(x ->> 'basis') > 0")" \
+  "$want_reclassified"
 after="$(footprint $DB)"
 run $DB apply "$data"
 check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
@@ -364,7 +378,99 @@ run $DB apply "$tmp/pin"
 check "位置確認再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
 check "位置確認再跑一次：什麼都沒變" eq "$(footprint $DB)/$(locsum $DB)" "$after"
 
-for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc; do
+# ---- 7. 分類調整（測試用寫入包） ----
+DB=vl_sync_legal
+fresh $DB
+lb_row() { # lb_row <列號> <名稱> <合法性> <經度> <緯度>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"other","legal_basis":"%s","address":"臺中市中區測試路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$3" "$1" "$4" "$5"
+}
+lb() { # lb <名稱> <行政區代碼>：私人場地 → 民有市場
+  printf '{"name":"%s","district_code":"%s","from":"private_land","to":"private_market","basis":"測試：概況表列為民有市場"}' "$1" "$2"
+}
+# 全部在中區（66000010）：子要改、丑已經是民有市場、寅是公有市場（創辦人改成別的）、卯創辦人刪掉、辰是草稿（狀態不動）
+mkdir -p "$tmp/lbase" "$tmp/lbad" "$tmp/lgood"
+cat >"$tmp/lbase/20990301-test-legal-base.json" <<JSON
+{"format":1,"id":"20990301-test-legal-base","label":"測試：分類調整前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(lb_row 2 測試子市場 private_land 120.68000 24.14000),$(lb_row 3 測試丑市場 private_market 120.68380 24.13940),$(lb_row 4 測試寅市場 public_market 120.67882 24.14236),$(lb_row 5 測試卯市場 private_land 120.68100 24.14100)]}]}
+JSON
+run $DB apply "$tmp/lbase"
+check "分類調整前：4 個場地都寫入、發佈" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" 4
+check "分類調整前：民有市場可以從寫入包直接建立（CSV 匯入收新的分類）" eq \
+  "$(val $DB "select legal_basis from public.venues where name = '測試丑市場'")" "private_market"
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試卯市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+  select id, version into v from public.venues where name = '測試子市場';
+  perform public.admin_update_venue_about(v.id, v.version, array['子市場'], null);
+end \$\$;"
+legalsum() { # 每個場地的分類、版本、狀態（分類調整失敗、試跑之後要和之前一樣）
+  val "$1" "select md5(string_agg(name || legal_basis || version || status || coalesce(deleted_at::text, ''), ',' order by id))
+            from public.venues" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+facts_before="$(val $DB "select source_id || ':' || verification_level || ':' || coalesce(verified_at::text, '-') || ':' || status || ':' || version
+                         from public.venues where name = '測試子市場'")"
+untouched() { # 丑、寅、卯的分類、版本、是否刪除（分類調整之後要和之前一樣）
+  val "$1" "select string_agg(name || ':' || legal_basis || ':' || version || ':' || (deleted_at is not null), ',' order by name collate \"C\")
+            from public.venues where name in ('測試丑市場', '測試寅市場', '測試卯市場')" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+untouched_before="$(untouched $DB)"
+check "分類調整前：丑是民有市場、寅是公有市場、卯刪掉了" eq \
+  "$(echo "$untouched_before" | sed -E 's/:[0-9]+:/:/g')" "測試丑市場:private_market:false,測試卯市場:private_land:true,測試寅市場:public_market:false"
+
+# 第 1 個改得好，第 2 個找不到、第 3 個名稱對但行政區不對 → 整包不寫（第 1 個也退回）
+cat >"$tmp/lbad/20990302-test-legal-bad.json" <<JSON
+{"format":1,"id":"20990302-test-legal-bad","label":"測試：分類調整寫不進去","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "legal_bases":[$(lb 測試子市場 66000010),$(lb 測試不存在市場 66000010),$(lb 測試丑市場 66000020)]}
+JSON
+before="$(footprint $DB)/$(legalsum $DB)"
+run $DB apply "$tmp/lbad"
+check "分類調整寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "分類調整寫不進去：說得出第幾個與原因類別" has "第 2 個分類調整（找不到場地）、第 3 個分類調整（找不到場地）"
+check "分類調整寫不進去：整包沒有寫入（連改得好的第 1 個也退回）" eq "$(footprint $DB)/$(legalsum $DB)" "$before"
+
+cat >"$tmp/lgood/20990303-test-legal.json" <<JSON
+{"format":1,"id":"20990303-test-legal","label":"測試：分類調整","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "legal_bases":[$(lb 測試子市場 66000010),$(lb 測試丑市場 66000010),$(lb 測試寅市場 66000010),$(lb 測試卯市場 66000010)]}
+JSON
+legal_line="- 20990303-test-legal：分類調整 1（已經是新的分類、不動 1）（創辦人改成別的分類、不動 1）（刪除了、不動 1）"
+run $DB dry-run "$tmp/lgood"
+check "分類調整試跑：結束碼 0" [ "$code" -eq 0 ]
+check "分類調整試跑：預告改幾個、不動幾個" has "$legal_line"
+check "分類調整試跑：資料庫沒有改動" eq "$(footprint $DB)/$(legalsum $DB)" "$before"
+run $DB apply "$tmp/lgood"
+check "分類調整：結束碼 0" [ "$code" -eq 0 ]
+check "分類調整：報告（只換分類、不發佈，沒有發佈那一段）" has "$legal_line"
+check "分類調整：報告沒有發佈那一段" eval '! grep -q "20990303-test-legal：.*發佈" "$tmp/stdout"'
+check "分類調整：子改成民有市場" eq "$(val $DB "select legal_basis from public.venues where name = '測試子市場'")" "private_market"
+check "分類調整：子只改分類（來源、可信度、確認時間、狀態不動；版本 +1）" eq \
+  "$(val $DB "select source_id || ':' || verification_level || ':' || coalesce(verified_at::text, '-') || ':' || status || ':' || (version - 1)
+              from public.venues where name = '測試子市場'")" \
+  "$facts_before"
+check "分類調整：anon 看得到新的分類（RLS）" eq \
+  "$(val $DB "set role anon; select legal_basis from public.venues where name = '測試子市場'")" "private_market"
+check "分類調整：丑、寅、卯都沒動（分類、版本、刪除都和之前一樣）" eq "$(untouched $DB)" "$untouched_before"
+# 依寫入包裡的順序（子、丑、寅、卯）
+check "分類調整：稽核紀錄有每一項的結果、原本的分類與依據" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_legal_basis', '-') || ':' || (x ->> 'basis'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'legal_bases' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990303-test-legal'")" \
+  "changed:private_land:測試：概況表列為民有市場,already:private_market:測試：概況表列為民有市場,kept:public_market:測試：概況表列為民有市場,deleted:-:測試：概況表列為民有市場"
+check "分類調整：場地本身的稽核紀錄只記分類與版本" eq \
+  "$(val $DB "select string_agg(k, ',' order by k) from private.audit_log a, jsonb_object_keys(a.diff) as k
+              where a.table_name = 'venues' and a.action = 'update'
+                and a.row_id = (select id from public.venues where name = '測試子市場')
+                and a.diff ? 'legal_basis'")" \
+  "legal_basis,version"
+check "分類調整：公開紀錄不印場地名稱" eval '! grep -q "測試子市場" "$tmp/stdout"'
+check "分類調整：公開紀錄不印依據" eval '! grep -q "概況表列為民有市場" "$tmp/stdout"'
+after="$(footprint $DB)/$(legalsum $DB)"
+run $DB apply "$tmp/lgood"
+check "分類調整再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "分類調整再跑一次：什麼都沒變" eq "$(footprint $DB)/$(legalsum $DB)" "$after"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc vl_sync_legal; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

@@ -54,13 +54,14 @@ if [ "${#files[@]}" -eq 0 ] || [ ! -e "${files[0]}" ]; then
 fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
-  # 至少要有一個檔案或一個位置確認（只有位置確認的寫入包 files 是空陣列）
+  # 至少要有一個檔案、一個位置確認或一個分類調整（只有位置確認或分類調整的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
       and (.files | type == "array")
       and ((has("locations") | not) or (.locations | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((has("legal_bases") | not) or (.legal_bases | type == "array"))
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -108,6 +109,7 @@ j() { jq -r "$1" "$tmp/result.json"; }
 # 一包一行，同一種資料加總、各段用「；」分開：
 #   「場地新增 66（已經有 1）、營業時段新增 50；發佈 45（位置要確認、留在草稿 21）」
 #   「位置確認 21（改位置 19、位置沒錯 2）；發佈 21」（只有位置確認的寫入包沒有檔案那一段）
+#   「分類調整 11」（只有分類調整的寫入包：只換分類、不發佈，所以沒有發佈那一段）
 kind_label='{"venues":"場地","venue_sessions":"營業時段","stall_fee_plans":"攤位費方案"}'
 while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_label" '
   .bundles[]? as $b
@@ -127,6 +129,13 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
             (if $b.locations != null then
                ($b.locations | "位置確認 \(.moved + .accepted)（改位置 \(.moved)、位置沒錯 \(.accepted)）"
                  + (if .already > 0 then "（已經確認過、不動 \(.already)）" else "" end)
+                 + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
+            (if $b.legal_bases != null then
+               ($b.legal_bases | "分類調整 \(.changed)"
+                 + (if .already > 0 then "（已經是新的分類、不動 \(.already)）" else "" end)
+                 + (if .kept > 0 then "（創辦人改成別的分類、不動 \(.kept)）" else "" end)
                  + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
@@ -153,7 +162,8 @@ if [ "$(j '.ok')" != true ]; then
     bundle_failed)
       failed_id="$(jq -r '[.bundles[] | select(.ok | not)][0] | (.id // "（代碼不明）")' "$tmp/result.json")"
       rows="$(jq -r '[.bundles[] | select(.ok | not)][0]
-        | [(.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"), (.locations.errors[]? | "第 \(.index) 個位置確認（\(.kind)）")]
+        | [(.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"), (.locations.errors[]? | "第 \(.index) 個位置確認（\(.kind)）"),
+           (.legal_bases.errors[]? | "第 \(.index) 個分類調整（\(.kind)）")]
         | .[:20] | join("、")' "$tmp/result.json")"
       if [ "$(jq -r '[.bundles[] | select(.ok | not)][0].reason' "$tmp/result.json")" = invalid ]; then
         echo "::error title=寫入包 $failed_id 格式不對::這次什麼都沒有寫入（全部退回）。$ask_claude"

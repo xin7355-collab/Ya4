@@ -721,7 +721,7 @@ do $$
 declare
   t date := public.taipei_today();
   v jsonb;
-  v1 uuid; v2 uuid; v3 uuid; v4 uuid;
+  v1 uuid; v2 uuid; v3 uuid; v4 uuid; v5 uuid;
   s1 uuid; s2 uuid; s3 uuid;
   p1 uuid; p2 uuid;
   rc uuid;
@@ -850,6 +850,14 @@ begin
   -- 刪除（建錯了）：軟刪除
   v := vltest.a46_step('刪除草稿', format($q$select public.admin_delete_venue(%L, %s, '重複建立')$q$,
     v1, (select version from public.venues where id = v1)));
+
+  -- 只調整合法性分類（私人場地 ↔ 民有市場；不建來源、不改確認時間）
+  v := vltest.a46_step('新增場地（私人場地）',
+    $q$select public.admin_create_venue('{"name":"稽核測試民有市場","legal_basis":"private_land","lng":120.68500,"lat":24.14200}', 'phone')$q$);
+  v5 := (v ->> 'id')::uuid;
+  v := vltest.a46_step('改分類（私人場地→民有市場）', format($q$select public.admin_reclassify_legal_basis(%L, %s, 'private_market')$q$,
+    v5, (select version from public.venues where id = v5)));
+  assert v ->> 'legal_basis' = 'private_market' and v ->> 'previous_legal_basis' = 'private_land', '改分類：' || v::text;
 
   -- Dashboard 用的舊 RPC
   v := vltest.a46_step('admin_upsert_venue（新增）',
