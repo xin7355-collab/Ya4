@@ -258,6 +258,8 @@ const KIND_BY_KEY: ReadonlyMap<string, VenueKind> = new Map([
     [normalizeZh(k), k] as const,
   ]),
   [normalizeZh('公有零售市場'), 'public_market'],
+  // 各縣市「民有市場名冊」的正式名稱（零售市場管理條例的用語）
+  [normalizeZh('民有零售市場'), 'private_market'],
   [normalizeZh('觀光夜市'), 'night_market'],
 ]);
 

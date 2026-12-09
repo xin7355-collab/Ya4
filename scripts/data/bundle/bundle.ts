@@ -21,7 +21,12 @@
  * 分類調整（legal_bases，2026-12-09 加入，ADR-0018）：新增「民有市場」分類後，把當初寫成「私人場地」的民有市場
  *   改過去（之後要在這兩個之間改也一樣）。伺服器走 admin_reclassify_legal_basis：只改分類，來源、可信度、確認時間、
  *   狀態都不動。只收這兩個分類之間的調整——其他合法性的修改要有人確認，用 App「修改基本資料」。
- *   規則見 checkLegalBases 與 apply-bundles.sql 的 vl_apply_legal_bases。
+ *   規則見 checkLegalBases 與 apply-bundles.sql 的 vl_apply_reclassify。
+ *
+ * 類型調整（venue_kinds，2026-12-10 加入，ADR-0018 補充一）：新增「民有市場」場地類型後，把當初類型寫成「其他」的
+ *   民有市場改過去。伺服器走 admin_reclassify_venue_kind：只改類型，來源、可信度、確認時間、狀態、合法性都不動。
+ *   類型只是顯示用的分類（不是合法性主張），所以任何兩個類型之間都可以改。找場地、創辦人改過的不動、
+ *   找不到整包不寫，都和分類調整相同（checkVenueKinds、vl_apply_reclassify）。
  *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
@@ -34,11 +39,12 @@ import {
   knownImportSource,
   validateImportSource,
 } from '@/lib/adminImport';
+import { VENUE_KINDS } from '@/constants/kinds';
 import { decodeCsvBytes } from '@/lib/csvFile';
 import { isInTaiwanBounds } from '@/lib/geo';
 import { type PreparedImport, prepareImport, preparedIssues, preparedRows } from '@/lib/importKinds';
 import { normalizeZh } from '@/lib/normalizeZh';
-import type { LegalBasis } from '@/types/domain';
+import type { LegalBasis, VenueKind } from '@/types/domain';
 
 // ---------------------------------------------------------------------------
 // 格式
@@ -75,6 +81,8 @@ export const BUNDLE_LIMITS = {
   basis: 200,
   /** 一包最多調整幾個場地的合法性分類 */
   legalBases: 100,
+  /** 一包最多調整幾個場地的類型 */
+  venueKinds: 100,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -139,7 +147,7 @@ export const RECLASSIFY_PAIR = ['private_land', 'private_market'] as const satis
 export type ReclassifiableLegalBasis = (typeof RECLASSIFY_PAIR)[number];
 
 /**
- * 分類調整：把場地的合法性分類在「私人場地」與「民有市場」之間改過去。伺服器的做法（apply-bundles.sql vl_apply_legal_bases）：
+ * 分類調整：把場地的合法性分類在「私人場地」與「民有市場」之間改過去。伺服器的做法（apply-bundles.sql vl_apply_reclassify）：
  *   - 用名稱（normalize_zh，臺／台互通）＋行政區找場地：資料庫保證同一區沒刪除的場地不會同名（venues_district_name_uidx），
  *     所以最多找到一個，不會改到別的區的同名場地；
  *   - 現在的分類是 from：改成 to（admin_reclassify_legal_basis）；已經是 to：不動（之前改過）；
@@ -159,6 +167,27 @@ export interface BundleLegalBasis {
   basis: string;
 }
 
+/** 類型調整的 from、to：任何一種場地類型的代碼（順序和 App 的選項、資料庫 enum 相同） */
+export const VENUE_KIND_CODES = Object.keys(VENUE_KINDS) as VenueKind[];
+
+/**
+ * 類型調整：把場地類型改過去（例：「其他」→「民有市場」）。伺服器的做法和分類調整相同
+ * （apply-bundles.sql vl_apply_reclassify）：用名稱＋行政區找場地；現在的類型是 from 才改成 to
+ * （admin_reclassify_venue_kind）；已經是 to、創辦人改成別的類型、刪掉的：不動（只回報數量）；找不到場地：整包不寫。
+ */
+export interface BundleVenueKind {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
+  district_code: string;
+  /** 現在的類型（正式資料庫不是這個就不動：以創辦人改的為準） */
+  from: VenueKind;
+  /** 要改成的類型 */
+  to: VenueKind;
+  /** 依據（例：臺中市民有零售市場概況表列為民有零售市場）；寫進稽核紀錄，不印到公開的 Actions 紀錄 */
+  basis: string;
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
@@ -173,12 +202,14 @@ export interface WriteBundle {
    * 條件不符的不刪（apply-bundles.sql 檢查並回報）。
    */
   replace_drafts: string[];
-  /** 要匯入的檔案；只有位置確認或分類調整的寫入包可以是空的 */
+  /** 要匯入的檔案；只有位置確認、分類調整或類型調整的寫入包可以是空的 */
   files: BundleFile[];
   /** 位置確認（沒有就不寫這個鍵：舊的寫入包格式不變） */
   locations?: BundleLocation[];
   /** 分類調整（沒有就不寫這個鍵：舊的寫入包格式不變） */
   legal_bases?: BundleLegalBasis[];
+  /** 類型調整（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  venue_kinds?: BundleVenueKind[];
 }
 
 // ---------------------------------------------------------------------------
@@ -205,6 +236,8 @@ export interface BundleSpec {
   locations?: readonly BundleLocation[];
   /** 分類調整（BundleLegalBasis）；空的或沒填＝沒有 */
   legalBases?: readonly BundleLegalBasis[];
+  /** 類型調整（BundleVenueKind）；空的或沒填＝沒有 */
+  venueKinds?: readonly BundleVenueKind[];
 }
 
 export type BuildResult =
@@ -284,9 +317,16 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   const legalProblems = hasLegal ? checkLegalBases(rawLegal) : [];
   problems.push(...legalProblems);
   const legalBases =
-    hasLegal && legalProblems.length === 0 ? (rawLegal as BundleLegalBasis[]).map(normalizeLegalBasis) : [];
-  if (files.length === 0 && !hasLocations && !hasLegal) {
-    problems.push('沒有任何 CSV 檔案，也沒有位置確認或分類調整');
+    hasLegal && legalProblems.length === 0 ? (rawLegal as BundleLegalBasis[]).map(normalizeReclass) : [];
+  // 類型調整檔也是人寫的 JSON：同樣先檢查原本的內容
+  const rawKinds: unknown = spec.venueKinds ?? [];
+  const hasKinds = !(Array.isArray(rawKinds) && rawKinds.length === 0);
+  const kindProblems = hasKinds ? checkVenueKinds(rawKinds) : [];
+  problems.push(...kindProblems);
+  const venueKinds =
+    hasKinds && kindProblems.length === 0 ? (rawKinds as BundleVenueKind[]).map(normalizeReclass) : [];
+  if (files.length === 0 && !hasLocations && !hasLegal && !hasKinds) {
+    problems.push('沒有任何 CSV 檔案，也沒有位置確認、分類調整或類型調整');
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
 
@@ -360,6 +400,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   if (problems.length > 0) return { ok: false, problems };
   if (locations.length > 0) lines.push(`位置確認：${locations.length} 個場地`);
   if (legalBases.length > 0) lines.push(`分類調整：${legalBases.length} 個場地`);
+  if (venueKinds.length > 0) lines.push(`類型調整：${venueKinds.length} 個場地`);
   return {
     ok: true,
     bundle: {
@@ -372,6 +413,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       files: out,
       ...(locations.length > 0 ? { locations } : {}),
       ...(legalBases.length > 0 ? { legal_bases: legalBases } : {}),
+      ...(venueKinds.length > 0 ? { venue_kinds: venueKinds } : {}),
     },
     lines,
   };
@@ -449,37 +491,55 @@ export function checkLocations(value: unknown): string[] {
 }
 
 // ---------------------------------------------------------------------------
-// 分類調整
+// 分類調整、類型調整（同一套規則，只差 from、to 可以填什麼）
 // ---------------------------------------------------------------------------
 
-const LEGAL_BASIS_KEYS = ['name', 'district_code', 'from', 'to', 'basis'] as const;
+const RECLASS_KEYS = ['name', 'district_code', 'from', 'to', 'basis'] as const;
+
+interface ReclassItem<T extends string> {
+  name: string;
+  district_code: string;
+  from: T;
+  to: T;
+  basis: string;
+}
 
 /** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
-function normalizeLegalBasis(l: BundleLegalBasis): BundleLegalBasis {
+function normalizeReclass<T extends string>(l: ReclassItem<T>): ReclassItem<T> {
   return { name: l.name, district_code: l.district_code, from: l.from, to: l.to, basis: l.basis };
 }
 
-function isReclassifiable(v: unknown): v is ReclassifiableLegalBasis {
-  return typeof v === 'string' && (RECLASSIFY_PAIR as readonly string[]).includes(v);
+interface ReclassRule {
+  /** 寫入包裡的鍵 */
+  key: 'legal_bases' | 'venue_kinds';
+  /** 一包最多幾個 */
+  limit: number;
+  /** 白話名稱（錯誤訊息用） */
+  noun: string;
+  /** from、to 可以填的值 */
+  allowed: readonly string[];
+  /** from、to 不在 allowed 時的說明（接在「from、to 」後面） */
+  allowedHint: string;
 }
 
 /**
- * 分類調整的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
+ * 分類調整、類型調整的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
  * 回傳問題清單，空的＝沒問題。
- *   - from、to 只能是私人場地／民有市場，而且不一樣（admin_reclassify_legal_basis 只收這兩個）。
+ *   - from、to 只能是 rule.allowed 裡的值，而且不一樣。
  *   - 同一個場地（同一區、同名；名稱用 normalizeZh，和伺服器的 normalize_zh 相同）只能出現一次：
  *     第二次會變成「已經改過」，看起來像沒做。
  */
-export function checkLegalBases(value: unknown): string[] {
-  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.legalBases) {
-    return [`legal_bases 要是 1–${BUNDLE_LIMITS.legalBases} 個分類調整`];
+function checkReclass(value: unknown, rule: ReclassRule): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > rule.limit) {
+    return [`${rule.key} 要是 1–${rule.limit} 個${rule.noun}`];
   }
   const p: string[] = [];
   const seen = new Set<string>();
+  const ok = (v: unknown): boolean => typeof v === 'string' && rule.allowed.includes(v);
   value.forEach((l: unknown, i) => {
-    const at = `legal_bases[${i}]`;
-    if (!isObject(l) || !sameKeys(l, LEGAL_BASIS_KEYS)) {
-      p.push(`${at} 的欄位要剛好是 ${LEGAL_BASIS_KEYS.join('、')}`);
+    const at = `${rule.key}[${i}]`;
+    if (!isObject(l) || !sameKeys(l, RECLASS_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${RECLASS_KEYS.join('、')}`);
       return;
     }
     const { name, district_code: code } = l;
@@ -492,8 +552,8 @@ export function checkLegalBases(value: unknown): string[] {
       if (seen.has(key)) p.push(`${at}.name「${name}」重複了（同一個場地只能調整一次）`);
       seen.add(key);
     }
-    if (!isReclassifiable(l.from) || !isReclassifiable(l.to)) {
-      p.push(`${at} 的 from、to 只能是 ${RECLASSIFY_PAIR.join('、')}（其他合法性的修改要有人確認，用 App「修改基本資料」）`);
+    if (!ok(l.from) || !ok(l.to)) {
+      p.push(`${at} 的 from、to ${rule.allowedHint}`);
     } else if (l.from === l.to) {
       p.push(`${at} 的 from 和 to 一樣，沒有要改的`);
     }
@@ -502,6 +562,31 @@ export function checkLegalBases(value: unknown): string[] {
     }
   });
   return p;
+}
+
+/**
+ * 分類調整（legal_bases）：from、to 只能是私人場地／民有市場（admin_reclassify_legal_basis 只收這兩個；
+ * 其他合法性的修改是實質變更，要有人確認）。
+ */
+export function checkLegalBases(value: unknown): string[] {
+  return checkReclass(value, {
+    key: 'legal_bases',
+    limit: BUNDLE_LIMITS.legalBases,
+    noun: '分類調整',
+    allowed: RECLASSIFY_PAIR,
+    allowedHint: `只能是 ${RECLASSIFY_PAIR.join('、')}（其他合法性的修改要有人確認，用 App「修改基本資料」）`,
+  });
+}
+
+/** 類型調整（venue_kinds）：from、to 是任何一種場地類型的代碼（admin_reclassify_venue_kind 用資料庫 enum 檢查） */
+export function checkVenueKinds(value: unknown): string[] {
+  return checkReclass(value, {
+    key: 'venue_kinds',
+    limit: BUNDLE_LIMITS.venueKinds,
+    noun: '類型調整',
+    allowed: VENUE_KIND_CODES,
+    allowedHint: `要是場地類型的代碼（${VENUE_KIND_CODES.join('、')}）`,
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -532,12 +617,21 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (!isObject(value)) return ['不是 JSON 物件'];
   const hasLocations = Object.prototype.hasOwnProperty.call(value, 'locations');
   const hasLegal = Object.prototype.hasOwnProperty.call(value, 'legal_bases');
-  const keys = [...BUNDLE_KEYS, ...(hasLocations ? ['locations'] : []), ...(hasLegal ? ['legal_bases'] : [])];
+  const hasKinds = Object.prototype.hasOwnProperty.call(value, 'venue_kinds');
+  const keys = [
+    ...BUNDLE_KEYS,
+    ...(hasLocations ? ['locations'] : []),
+    ...(hasLegal ? ['legal_bases'] : []),
+    ...(hasKinds ? ['venue_kinds'] : []),
+  ];
   if (!sameKeys(value, keys)) {
-    p.push(`最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases）`);
+    p.push(
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds）`,
+    );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
   if (hasLegal) p.push(...checkLegalBases(value.legal_bases));
+  if (hasKinds) p.push(...checkVenueKinds(value.venue_kinds));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -556,8 +650,12 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   }
 
   const files = value.files;
-  if (!Array.isArray(files) || files.length > BUNDLE_LIMITS.files || (files.length === 0 && !hasLocations && !hasLegal)) {
-    p.push(`files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認或分類調整的寫入包可以是空的）`);
+  if (
+    !Array.isArray(files) ||
+    files.length > BUNDLE_LIMITS.files ||
+    (files.length === 0 && !hasLocations && !hasLegal && !hasKinds)
+  ) {
+    p.push(`files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整或類型調整的寫入包可以是空的）`);
     return p;
   }
   const venueNames = new Set<string>();
@@ -627,13 +725,16 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整依序接在 files 後面（一個場地一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
+  // 位置確認、分類調整、類型調整依序接在 files 後面（一個場地一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
     blocks.push(['  "locations": [', b.locations.map((l) => `    ${j(normalizeLocation(l))}`).join(',\n'), '  ]']);
   }
   if (b.legal_bases) {
-    blocks.push(['  "legal_bases": [', b.legal_bases.map((l) => `    ${j(normalizeLegalBasis(l))}`).join(',\n'), '  ]']);
+    blocks.push(['  "legal_bases": [', b.legal_bases.map((l) => `    ${j(normalizeReclass(l))}`).join(',\n'), '  ]']);
+  }
+  if (b.venue_kinds) {
+    blocks.push(['  "venue_kinds": [', b.venue_kinds.map((l) => `    ${j(normalizeReclass(l))}`).join(',\n'), '  ]']);
   }
   // 最後一段以外，每段的最後一行加逗號
   const body = blocks.flatMap((lines, i) =>

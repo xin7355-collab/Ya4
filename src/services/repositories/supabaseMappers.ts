@@ -1,7 +1,7 @@
 /**
  * DB（snake_case）→ 領域型別（camelCase）轉換。欄位名稱即 DB 契約，變更時兩邊同步。
  */
-import { tileOfSession } from '@/constants/kinds';
+import { tileOfSession, VENUE_KINDS } from '@/constants/kinds';
 import { parseClosureRange } from '@/lib/closures';
 import { normalizeFindFilters, normalizePage } from '@/lib/findVenues';
 import { clampBBoxLimit } from '@/lib/geo';
@@ -30,6 +30,7 @@ import type {
   StallFeePlanSummary,
   VenueCard,
   VenueClosure,
+  VenueKind,
   VenuePin,
   VenueSession,
 } from '@/types/domain';
@@ -163,6 +164,15 @@ const LEGAL_BASIS_VALUES: readonly LegalBasis[] = [
   'unknown',
 ];
 
+/**
+ * venue_kind：缺欄位或不認得的值一律當「其他」。
+ * 為什麼要檢查：畫面拿類型去 VENUE_KINDS 查圖示與文字，查不到會直接出錯（場地頁打不開）。伺服器之後再加類型時
+ * （例：2026-12-10 加「民有市場」），還沒更新的 App 也只是顯示成「其他」，不會壞掉。
+ */
+export function mapVenueKind(v: unknown): VenueKind {
+  return typeof v === 'string' && Object.prototype.hasOwnProperty.call(VENUE_KINDS, v) ? (v as VenueKind) : 'other';
+}
+
 /** legal_basis：缺欄位或未知值一律視為 unknown（顯示「合法性未查證」） */
 export function mapLegalBasis(v: unknown): LegalBasis {
   return LEGAL_BASIS_VALUES.includes(v as LegalBasis) ? (v as LegalBasis) : 'unknown';
@@ -180,7 +190,7 @@ export function mapVenueCard(r: Row): VenueCard {
     id: String(r.id),
     shortId: str(r.short_id),
     name: str(r.name) ?? '',
-    venueKind: (r.venue_kind as VenueCard['venueKind']) ?? 'other',
+    venueKind: mapVenueKind(r.venue_kind),
     legalBasis: mapLegalBasis(r.legal_basis),
     status: (r.status as VenueCard['status']) ?? 'published',
     isDemo: bool(r.is_demo),
@@ -330,7 +340,7 @@ export function mapPin(r: Row): VenuePin {
     id: String(r.id),
     shortId: str(r.short_id),
     name: str(r.name) ?? '',
-    venueKind: (r.venue_kind as VenuePin['venueKind']) ?? 'other',
+    venueKind: mapVenueKind(r.venue_kind),
     legalBasis: mapLegalBasis(r.legal_basis),
     lng: num(r.lng) ?? 0,
     lat: num(r.lat) ?? 0,
@@ -484,7 +494,7 @@ export function mapFoundVenue(r: Row): FoundVenue {
     id: String(r.id),
     shortId: str(r.short_id),
     name: str(r.name) ?? '',
-    venueKind: (r.venue_kind as FoundVenue['venueKind']) ?? 'other',
+    venueKind: mapVenueKind(r.venue_kind),
     legalBasis: mapLegalBasis(r.legal_basis),
     districtCode: str(r.district_code) ?? '',
     districtName: str(r.district_name) ?? '',

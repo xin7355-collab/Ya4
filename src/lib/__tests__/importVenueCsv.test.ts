@@ -213,6 +213,9 @@ describe('checkVenueRow：可以匯入的列', () => {
 describe('checkVenueRow：類型與合法性', () => {
   it.each([
     ['公有市場', 'public_market'],
+    ['民有市場', 'private_market'],
+    ['民有零售市場', 'private_market'],
+    ['private_market', 'private_market'],
     ['夜市', 'night_market'],
     ['商圈', 'shopping_district'],
     ['市集場地', 'fair_ground'],
@@ -230,7 +233,7 @@ describe('checkVenueRow：類型與合法性', () => {
   });
   it('看不懂的類型 → 列出可以填的', () => {
     expect(errorsOf({ ...BASE, venueKind: '路邊攤' })).toEqual([
-      '類型「路邊攤」看不懂，可以填：公有市場、夜市、商圈、市集場地、宮廟、觀光景點、活動場地、其他',
+      '類型「路邊攤」看不懂，可以填：公有市場、民有市場、夜市、商圈、市集場地、宮廟、觀光景點、活動場地、其他',
     ]);
   });
   it.each([
@@ -430,7 +433,7 @@ describe('checkVenueRow：一列有好幾個問題', () => {
       name: '',
       errors: [
         '缺少名稱',
-        '類型「路邊攤」看不懂，可以填：公有市場、夜市、商圈、市集場地、宮廟、觀光景點、活動場地、其他',
+        '類型「路邊攤」看不懂，可以填：公有市場、民有市場、夜市、商圈、市集場地、宮廟、觀光景點、活動場地、其他',
         '官方網站要以 https:// 開頭、不能有空白或帳號密碼',
         '缺少座標（經度、緯度）',
       ],
@@ -642,7 +645,7 @@ describe('planVenueImport', () => {
       {
         rowNo: 6,
         name: '',
-        message: '缺少名稱；類型「路邊攤」看不懂，可以填：公有市場、夜市、商圈、市集場地、宮廟、觀光景點、活動場地、其他',
+        message: '缺少名稱；類型「路邊攤」看不懂，可以填：公有市場、民有市場、夜市、商圈、市集場地、宮廟、觀光景點、活動場地、其他',
       },
       {
         rowNo: 7,

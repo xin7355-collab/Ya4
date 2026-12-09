@@ -19,6 +19,10 @@
 #   7. 分類調整：私人場地改成民有市場（只改分類：來源、可信度、確認時間、狀態都不動，版本 +1）；已經是新的分類、
 #      創辦人改成別的分類、刪掉的不動；找不到場地（含名稱對、行政區不對）：整包不寫；稽核紀錄有每一項的結果與依據；
 #      公開紀錄不印名稱與依據；再跑一次什麼都沒變。
+#   8. 類型調整：其他改成民有市場（只改類型：來源、可信度、確認時間、狀態、合法性都不動，版本 +1）；已經是新的類型、
+#      創辦人改成別的類型、刪掉的不動；找不到場地：整包不寫；稽核紀錄有每一項的結果、原本的類型與依據；公開紀錄不印
+#      名稱與依據；再跑一次什麼都沒變；同一包先改分類、再改同一個場地的類型，兩個都改好（第二個讀到新的版本號）。
+#      repo 的寫入包另外核對：民有市場類型的數量、每一項類型調整的稽核紀錄。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -99,9 +103,13 @@ want_located="$(jq -s '[.[].locations[]?] | length' "$data"/*.json)"
 want_reclassified="$(jq -s '[.[].legal_bases[]?] | length' "$data"/*.json)"
 want_private_market="$(jq -s '([.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.legal_basis == "private_market")] | length)
   + ([.[].legal_bases[]? | select(.to == "private_market")] | length) - ([.[].legal_bases[]? | select(.from == "private_market")] | length)' "$data"/*.json)"
+# 類型調整也一樣（bundle.test.ts 檢查當時的類型是 from；CSV 沒填類型＝資料庫預設的 other）
+want_rekinded="$(jq -s '[.[].venue_kinds[]?] | length' "$data"/*.json)"
+want_private_market_kind="$(jq -s '([.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.venue_kind == "private_market")] | length)
+  + ([.[].venue_kinds[]? | select(.to == "private_market")] | length) - ([.[].venue_kinds[]? | select(.from == "private_market")] | length)' "$data"/*.json)"
 want_published=$((want_venues - want_estimated + want_located))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded"
 
 DB=vl_sync_repo
 fresh $DB
@@ -159,6 +167,13 @@ check "寫入：分類調整每一項都改好了，稽核紀錄有原本的分�
               where a.table_name = 'data_sync' and x ->> 'result' = 'changed'
                 and x ->> 'previous_legal_basis' = x ->> 'from' and length(x ->> 'basis') > 0")" \
   "$want_reclassified"
+check "寫入：民有市場類型的數量＝寫入包建立的＋類型調整改過去的" eq \
+  "$(val $DB "select count(*) from public.venues where deleted_at is null and venue_kind = 'private_market'")" "$want_private_market_kind"
+check "寫入：類型調整每一項都改好了，稽核紀錄有原本的類型與依據" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'venue_kinds' -> 'log') as x
+              where a.table_name = 'data_sync' and x ->> 'result' = 'changed'
+                and x ->> 'previous_venue_kind' = x ->> 'from' and length(x ->> 'basis') > 0")" \
+  "$want_rekinded"
 after="$(footprint $DB)"
 run $DB apply "$data"
 check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
@@ -470,7 +485,108 @@ run $DB apply "$tmp/lgood"
 check "分類調整再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
 check "分類調整再跑一次：什麼都沒變" eq "$(footprint $DB)/$(legalsum $DB)" "$after"
 
-for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc vl_sync_legal; do
+# ---- 8. 類型調整（測試用寫入包；規則和分類調整相同，只差改的是場地類型、任何兩個類型之間都可以） ----
+DB=vl_sync_kind
+fresh $DB
+vk_row() { # vk_row <列號> <名稱> <類型> <經度> <緯度>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"%s","legal_basis":"private_land","address":"臺中市中區類型路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$3" "$1" "$4" "$5"
+}
+vk() { # vk <名稱> <行政區代碼>：其他 → 民有市場
+  printf '{"name":"%s","district_code":"%s","from":"other","to":"private_market","basis":"測試：概況表列為民有零售市場"}' "$1" "$2"
+}
+# 全部在中區（66000010）：甲要改、乙已經是民有市場、丙是夜市（創辦人改成別的）、丁創辦人刪掉
+mkdir -p "$tmp/kbase" "$tmp/kbad" "$tmp/kgood" "$tmp/kboth"
+cat >"$tmp/kbase/20990401-test-kind-base.json" <<JSON
+{"format":1,"id":"20990401-test-kind-base","label":"測試：類型調整前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(vk_row 2 測試甲市場 other 120.68000 24.14000),$(vk_row 3 測試乙市場 private_market 120.68380 24.13940),$(vk_row 4 測試丙市場 night_market 120.67882 24.14236),$(vk_row 5 測試丁市場 other 120.68100 24.14100)]}]}
+JSON
+run $DB apply "$tmp/kbase"
+check "類型調整前：4 個場地都寫入、發佈" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" 4
+check "類型調整前：民有市場類型可以從寫入包直接建立（CSV 匯入收新的類型）" eq \
+  "$(val $DB "select venue_kind from public.venues where name = '測試乙市場'")" "private_market"
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試丁市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+kindsum() { # 每個場地的類型、合法性、版本、狀態（失敗、試跑之後要和之前一樣）
+  val "$1" "select md5(string_agg(name || venue_kind || legal_basis || version || status || coalesce(deleted_at::text, ''), ',' order by id))
+            from public.venues" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+kind_facts_before="$(val $DB "select source_id || ':' || verification_level || ':' || coalesce(verified_at::text, '-') || ':' || status || ':' || legal_basis || ':' || version
+                              from public.venues where name = '測試甲市場'")"
+kind_untouched() { # 乙、丙、丁的類型、版本、是否刪除（類型調整之後要和之前一樣）
+  val "$1" "select string_agg(name || ':' || venue_kind || ':' || version || ':' || (deleted_at is not null), ',' order by name collate \"C\")
+            from public.venues where name in ('測試乙市場', '測試丙市場', '測試丁市場')" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+kind_untouched_before="$(kind_untouched $DB)"
+
+# 第 1 個改得好，第 2 個找不到 → 整包不寫（第 1 個也退回）
+cat >"$tmp/kbad/20990402-test-kind-bad.json" <<JSON
+{"format":1,"id":"20990402-test-kind-bad","label":"測試：類型調整寫不進去","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "venue_kinds":[$(vk 測試甲市場 66000010),$(vk 測試不存在市場 66000010)]}
+JSON
+before="$(footprint $DB)/$(kindsum $DB)"
+run $DB apply "$tmp/kbad"
+check "類型調整寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "類型調整寫不進去：說得出第幾個與原因類別" has "第 2 個類型調整（找不到場地）"
+check "類型調整寫不進去：整包沒有寫入（連改得好的第 1 個也退回）" eq "$(footprint $DB)/$(kindsum $DB)" "$before"
+
+cat >"$tmp/kgood/20990403-test-kind.json" <<JSON
+{"format":1,"id":"20990403-test-kind","label":"測試：類型調整","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "venue_kinds":[$(vk 測試甲市場 66000010),$(vk 測試乙市場 66000010),$(vk 測試丙市場 66000010),$(vk 測試丁市場 66000010)]}
+JSON
+kind_line="- 20990403-test-kind：類型調整 1（已經是新的類型、不動 1）（創辦人改成別的類型、不動 1）（刪除了、不動 1）"
+run $DB dry-run "$tmp/kgood"
+check "類型調整試跑：結束碼 0" [ "$code" -eq 0 ]
+check "類型調整試跑：預告改幾個、不動幾個" has "$kind_line"
+check "類型調整試跑：資料庫沒有改動" eq "$(footprint $DB)/$(kindsum $DB)" "$before"
+run $DB apply "$tmp/kgood"
+check "類型調整：結束碼 0" [ "$code" -eq 0 ]
+check "類型調整：報告（只換類型、不發佈，沒有發佈那一段）" has "$kind_line"
+check "類型調整：報告沒有發佈那一段" eval '! grep -q "20990403-test-kind：.*發佈" "$tmp/stdout"'
+check "類型調整：甲改成民有市場" eq "$(val $DB "select venue_kind from public.venues where name = '測試甲市場'")" "private_market"
+check "類型調整：甲只改類型（來源、可信度、確認時間、狀態、合法性不動；版本 +1）" eq \
+  "$(val $DB "select source_id || ':' || verification_level || ':' || coalesce(verified_at::text, '-') || ':' || status || ':' || legal_basis || ':' || (version - 1)
+              from public.venues where name = '測試甲市場'")" \
+  "$kind_facts_before"
+check "類型調整：anon 看得到新的類型（RLS）" eq \
+  "$(val $DB "set role anon; select venue_kind from public.venues where name = '測試甲市場'")" "private_market"
+check "類型調整：乙、丙、丁都沒動（類型、版本、刪除都和之前一樣）" eq "$(kind_untouched $DB)" "$kind_untouched_before"
+check "類型調整：稽核紀錄有每一項的結果、原本的類型與依據" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_venue_kind', '-') || ':' || (x ->> 'basis'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'venue_kinds' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990403-test-kind'")" \
+  "changed:other:測試：概況表列為民有零售市場,already:private_market:測試：概況表列為民有零售市場,kept:night_market:測試：概況表列為民有零售市場,deleted:-:測試：概況表列為民有零售市場"
+check "類型調整：場地本身的稽核紀錄只記類型與版本" eq \
+  "$(val $DB "select string_agg(k, ',' order by k) from private.audit_log a, jsonb_object_keys(a.diff) as k
+              where a.table_name = 'venues' and a.action = 'update'
+                and a.row_id = (select id from public.venues where name = '測試甲市場')
+                and a.diff ? 'venue_kind'")" \
+  "venue_kind,version"
+check "類型調整：公開紀錄不印場地名稱" eval '! grep -q "測試甲市場" "$tmp/stdout"'
+check "類型調整：公開紀錄不印依據" eval '! grep -q "概況表列為民有零售市場" "$tmp/stdout"'
+after="$(footprint $DB)/$(kindsum $DB)"
+run $DB apply "$tmp/kgood"
+check "類型調整再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "類型調整再跑一次：什麼都沒變" eq "$(footprint $DB)/$(kindsum $DB)" "$after"
+
+# 同一包、同一個場地：先改分類、再改類型（第二個要讀到第一個改完的版本號，兩個都改好）
+cat >"$tmp/kboth/20990404-test-kind-both.json" <<JSON
+{"format":1,"id":"20990404-test-kind-both","label":"測試：分類與類型一起調整","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "legal_bases":[{"name":"測試丙市場","district_code":"66000010","from":"private_land","to":"private_market","basis":"測試：一起調整"}],
+ "venue_kinds":[{"name":"測試丙市場","district_code":"66000010","from":"night_market","to":"private_market","basis":"測試：一起調整"}]}
+JSON
+ver_before="$(val $DB "select version from public.venues where name = '測試丙市場'")"
+run $DB apply "$tmp/kboth"
+check "分類＋類型同一包：結束碼 0" [ "$code" -eq 0 ]
+check "分類＋類型同一包：報告兩段都有" has "- 20990404-test-kind-both：分類調整 1；類型調整 1"
+check "分類＋類型同一包：兩個都改好、版本 +2" eq \
+  "$(val $DB "select legal_basis || ':' || venue_kind || ':' || (version - $ver_before) from public.venues where name = '測試丙市場'")" \
+  "private_market:private_market:2"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc vl_sync_legal vl_sync_kind; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

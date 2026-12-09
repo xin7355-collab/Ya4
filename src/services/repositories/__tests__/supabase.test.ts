@@ -7,6 +7,9 @@ import {
   buildDistrictCounts,
   mapCountyCounts,
   mapFoundVenue,
+  mapPin,
+  mapVenueCard,
+  mapVenueKind,
   toBBoxRpcParams,
   toFindVenuesRpcParams,
 } from '@/services/repositories/supabaseMappers';
@@ -155,6 +158,27 @@ describe('mapFoundVenue', () => {
     expect(v.legalBasis).toBe('unknown');
     expect(v.distanceM).toBeNull();
     expect(v.weekdays).toEqual([3]);
+  });
+});
+
+describe('mapVenueKind（場地類型）', () => {
+  it('認得的類型照原樣；民有市場（2026-12-10 加入）也認得', () => {
+    expect(mapVenueKind('public_market')).toBe('public_market');
+    expect(mapVenueKind('private_market')).toBe('private_market');
+    expect(mapVenueKind('other')).toBe('other');
+  });
+
+  it('缺欄位、不認得的值、不是字串 → 其他（畫面拿類型查圖示，查不到場地頁會打不開）', () => {
+    for (const v of [undefined, null, '', 'brand_new_kind', 'PUBLIC_MARKET', 'toString', '__proto__', 3, {}]) {
+      expect(mapVenueKind(v)).toBe('other');
+    }
+  });
+
+  it('場地卡片、地圖標記、找攤位都經過同一個檢查（伺服器新增類型時，舊版 App 顯示「其他」）', () => {
+    expect(mapVenueCard({ id: 'c', name: 'x', venue_kind: 'brand_new_kind' }).venueKind).toBe('other');
+    expect(mapPin({ id: 'p', name: 'x', venue_kind: 'brand_new_kind', lng: 120.7, lat: 24.1 }).venueKind).toBe('other');
+    expect(mapFoundVenue({ id: 'f', name: 'x', venue_kind: 'brand_new_kind' }).venueKind).toBe('other');
+    expect(mapVenueCard({ id: 'c', name: 'x', venue_kind: 'private_market' }).venueKind).toBe('private_market');
   });
 });
 

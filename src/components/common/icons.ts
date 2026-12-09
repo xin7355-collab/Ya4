@@ -84,6 +84,8 @@ export { default as ShieldAlert } from 'lucide-react-native/icons/shield-exclama
 export { default as ShieldCheck } from 'lucide-react-native/icons/shield-check';
 export { default as ShieldQuestion } from 'lucide-react-native/icons/shield-question-mark';
 export { default as ShoppingBag } from 'lucide-react-native/icons/shopping-bag';
+// 場地類型「民有市場」：和公有市場（Store）形狀不同，不只靠顏色區分（DESIGN §5）
+export { default as ShoppingBasket } from 'lucide-react-native/icons/shopping-basket';
 export { default as SlidersHorizontal } from 'lucide-react-native/icons/sliders-horizontal';
 // 勾選框（管理員「確認資料仍正確」一次勾多筆）：未勾 Square、已勾 SquareCheck
 export { default as Square } from 'lucide-react-native/icons/square';

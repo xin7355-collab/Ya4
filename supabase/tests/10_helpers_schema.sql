@@ -223,7 +223,7 @@ begin
 
   -- 列舉值（契約）
   assert enum_range(null::public.venue_kind)::text =
-    '{public_market,night_market,shopping_district,fair_ground,temple,tourist_spot,event_ground,other}', 'venue_kind';
+    '{public_market,private_market,night_market,shopping_district,fair_ground,temple,tourist_spot,event_ground,other}', 'venue_kind';
   assert enum_range(null::public.session_type)::text =
     '{morning_market,evening_market,night_market,weekend_fair,temple_fair,daytime_market,other}', 'session_type';
   assert enum_range(null::public.venue_status)::text =

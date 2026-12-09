@@ -858,6 +858,10 @@ begin
   v := vltest.a46_step('改分類（私人場地→民有市場）', format($q$select public.admin_reclassify_legal_basis(%L, %s, 'private_market')$q$,
     v5, (select version from public.venues where id = v5)));
   assert v ->> 'legal_basis' = 'private_market' and v ->> 'previous_legal_basis' = 'private_land', '改分類：' || v::text;
+  -- 只調整場地類型（其他 → 民有市場；不建來源、不改確認時間）
+  v := vltest.a46_step('改類型（其他→民有市場）', format($q$select public.admin_reclassify_venue_kind(%L, %s, 'private_market')$q$,
+    v5, (select version from public.venues where id = v5)));
+  assert v ->> 'venue_kind' = 'private_market' and v ->> 'previous_venue_kind' = 'other', '改類型：' || v::text;
 
   -- Dashboard 用的舊 RPC
   v := vltest.a46_step('admin_upsert_venue（新增）',

@@ -92,7 +92,8 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 
 # ---- jq 先擋格式不對的寫入包（不連資料庫） ----
 bad_dir="$tmp/bad"
-for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal; do
+for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
+  kinds-not-array empty-kinds; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -106,6 +107,9 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     legal-not-array) printf '{"format":1,"id":"20261209-x","files":[],"legal_bases":{"name":"a"}}' >"$bad_dir/20261209-x.json" ;;
     # 沒有檔案、位置確認、分類調整（兩個都是空陣列）：什麼都沒有，不送
     empty-legal) printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[]}' >"$bad_dir/20261209-x.json" ;;
+    kinds-not-array) printf '{"format":1,"id":"20261209-x","files":[],"venue_kinds":{"name":"a"}}' >"$bad_dir/20261209-x.json" ;;
+    # 四段都是空的：什麼都沒有，不送
+    empty-kinds) printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[]}' >"$bad_dir/20261209-x.json" ;;
   esac
   run apply "$bad_dir"
   check "寫入包 $case_name：結束碼 1" [ "$code" -eq 1 ]
@@ -133,6 +137,16 @@ run dry-run "$legal_dir"
 check "只有分類調整：通過格式檢查、有連資料庫" psql_called
 check "只有分類調整：結束碼 0" [ "$code" -eq 0 ]
 check "只有分類調整：分類調整有送出" [ "$(jq -r '.[0].legal_bases | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有類型調整的寫入包（files 是空的）：可以送
+kinds_dir="$tmp/kinds"
+mkdir -p "$kinds_dir"
+printf '{"format":1,"id":"20261210-kind","label":"測試","made_on":"2026-12-10","publish":false,"replace_drafts":[],"files":[],"venue_kinds":[{"name":"甲市場","district_code":"66000020","from":"other","to":"private_market","basis":"測試類型依據"}]}\n' \
+  >"$kinds_dir/20261210-kind.json"
+run dry-run "$kinds_dir"
+check "只有類型調整：通過格式檢查、有連資料庫" psql_called
+check "只有類型調整：結束碼 0" [ "$code" -eq 0 ]
+check "只有類型調整：類型調整有送出" [ "$(jq -r '.[0].venue_kinds | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # ---- psql 失敗 ----
 FAKE_EXIT=2 FAKE_ERR='psql: error: connection to server at "aws-1-ap-northeast-1.pooler.supabase.com" (1.2.3.4), port 5432 failed: FATAL:  password authentication failed for user "postgres.abcdefghijklmnopqrst"'
@@ -226,6 +240,24 @@ run apply "$legal_dir"
 check "分類調整：全部改好時只寫數字" has "- 20261209-reclass：分類調整 11"
 check "分類調整：全部改好時沒有括號說明" lacks "分類調整 11（"
 
+# ---- 類型調整（只有類型調整的寫入包：不發佈，所以只有一段） ----
+kinds_result='{"ok":true,"apply":true,"bundles":[
+ {"id":"20261210-kind","ok":true,"status":"written","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+  "venue_kinds":{"changed":8,"already":1,"kept":1,"deleted":1,"errors":[]},"publish":null}],
+ "totals":{"published":66,"closed":0,"draft":0,"draft_estimated":0,"sessions":50}}'
+FAKE_OUT="$(printf '%s' "$kinds_result" | jq -c .)"
+run apply "$kinds_dir"
+check "類型調整：結束碼 0" [ "$code" -eq 0 ]
+check "類型調整：一行說清楚改了幾個、不動幾個（各自的原因）" \
+  has "- 20261210-kind：類型調整 8（已經是新的類型、不動 1）（創辦人改成別的類型、不動 1）（刪除了、不動 1）"
+check "類型調整：不發佈（沒有發佈那一段）" lacks "（刪除了、不動 1）；"
+check "類型調整：不印名稱（公開紀錄）" lacks "甲市場"
+check "類型調整：不印依據" lacks "測試類型依據"
+FAKE_OUT="$(printf '%s' "$kinds_result" | jq -c '.bundles[0].venue_kinds = {"changed":11,"already":0,"kept":0,"deleted":0,"errors":[]}')"
+run apply "$kinds_dir"
+check "類型調整：全部改好時只寫數字" has "- 20261210-kind：類型調整 11"
+check "類型調整：全部改好時沒有括號說明" lacks "類型調整 11（"
+
 # 檔案＋位置確認同一包：檔案那一段在前
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1,"accepted":0,"already":0,"deleted":0,"errors":[]}')"
 run apply
@@ -236,6 +268,11 @@ FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1
 run apply
 check "檔案＋位置確認＋分類調整：分類調整接在位置確認後面" \
   has "營業時段新增 50；位置確認 1（改位置 1、位置沒錯 0）；分類調整 2；換掉來源不對的舊草稿 2；發佈 44"
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].legal_bases = {"changed":2,"already":0,"kept":0,"deleted":0,"errors":[]}
+  | .bundles[1].venue_kinds = {"changed":3,"already":0,"kept":0,"deleted":0,"errors":[]}')"
+run apply
+check "檔案＋分類調整＋類型調整：類型調整接在分類調整後面" \
+  has "營業時段新增 50；分類調整 2；類型調整 3；換掉來源不對的舊草稿 2；發佈 44"
 
 # ---- 寫入成功但要留意 ----
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].publish.failed = 2 | .bundles[1].publish.failed_kinds = {"PT409":2}
@@ -292,6 +329,17 @@ check "分類調整寫不進去：結束碼 1" [ "$code" -eq 1 ]
 check "分類調整寫不進去：第幾個與原因類別" has "第 3 個分類調整（找不到場地）、第 7 個分類調整（其他）"
 check "分類調整寫不進去：每包一行標出數量" has "分類調整 9（寫不進去 2）"
 check "分類調整寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261210-kind","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "venue_kinds":{"changed":10,"already":0,"kept":0,"deleted":0,
+                  "errors":[{"index":4,"kind":"找不到場地"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$kinds_dir"
+check "類型調整寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "類型調整寫不進去：第幾個與原因類別" has "第 4 個類型調整（找不到場地）"
+check "類型調整寫不進去：每包一行標出數量" has "類型調整 10（寫不進去 1）"
+check "類型調整寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
 run apply

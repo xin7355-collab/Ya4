@@ -14,6 +14,7 @@ export type IsoWeekday = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 /** 場地類型（venues.venue_kind） */
 export type VenueKind =
   | 'public_market'
+  | 'private_market'
   | 'night_market'
   | 'shopping_district'
   | 'fair_ground'

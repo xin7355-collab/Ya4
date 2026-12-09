@@ -1,0 +1,22 @@
+{
+  "format": 1,
+  "id": "20261210-taichung-private-market-kind",
+  "label": "臺中市民有零售市場 11 處：場地類型從「其他」改成新增的「民有市場」",
+  "made_on": "2026-12-10",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [],
+  "venue_kinds": [
+    {"name":"大智市場","district_code":"66000020","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"模範市場","district_code":"66000040","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"向上市場","district_code":"66000040","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"東興市場","district_code":"66000050","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"竹圍市場","district_code":"66000010","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"西屯市場","district_code":"66000060","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"水湳市場","district_code":"66000080","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"松竹市場","district_code":"66000080","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"北屯市場","district_code":"66000080","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"今日市場","district_code":"66000090","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"},
+    {"name":"豐銘市場","district_code":"66000270","from":"other","to":"private_market","basis":"臺中市民有零售市場概況表（2025 年，data.gov.tw 資料集 89692）列為民有零售市場"}
+  ]
+}

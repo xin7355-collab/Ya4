@@ -19,6 +19,7 @@ import {
   ShieldCheck,
   ShieldQuestion,
   ShoppingBag,
+  ShoppingBasket,
   Store,
   Sun,
   Sunrise,
@@ -129,6 +130,16 @@ export const VENUE_KINDS: Readonly<Record<VenueKind, KindMeta>> = {
     accent: '#166534',
     accentDark: '#86EFAC',
     icon: Store,
+  },
+  // 民有市場（2026-12-10 加入，ADR-0018 補充一）：依零售市場管理條例、地方政府核准、民間經營的零售市場。
+  // 藍色在其他場地類型與主色（琥珀）都沒用到；可信度「近期確認」也是這個藍，但圖示與文字不同
+  // （公有市場與「官方確認」同為綠色也是這樣處理；DESIGN §4.1）。圖示用菜籃，和公有市場的店面形狀不同
+  private_market: {
+    label: '民有市場',
+    solid: '#1D4ED8',
+    accent: '#1D4ED8',
+    accentDark: '#93C5FD',
+    icon: ShoppingBasket,
   },
   night_market: {
     label: '夜市',
