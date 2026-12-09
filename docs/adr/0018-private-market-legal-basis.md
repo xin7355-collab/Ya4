@@ -1,12 +1,13 @@
 # ADR-0018：合法性分類新增「民有市場」
 
 - 狀態：已核准、已實作，尚未採用（等 iPhone 實機看到「民有市場」徽章與說明）
+- 部署：2026-12-09 照順序做完：CI 通過後 App Preview 推新版 App → 試跑 migration（只有這兩支）→ 套用（安全檢查、健康檢查通過）→ 第五包 `data-dry-run`（分類調整 11）→ `data-apply`（分類調整 11；公開 80、草稿 0、營業時段 53 不變）
 - 日期：2026-12-09
 - 相關：[APP_SPEC §6.1](../APP_SPEC.md)（合法性分類表）、[DESIGN §2.6](../DESIGN.md)（徽章）、[DATABASE.md](../DATABASE.md)、[ADR-0005](./0005-data-model-core.md)（核心資料模型）、[ADR-0017 補充三](./0017-direct-data-writes.md)（寫入包的分類調整）、`supabase/migrations/20261209000001_legal_basis_private_market.sql`、`supabase/migrations/20261209000002_admin_reclassify_legal_basis.sql`、`supabase/data/20261209-taichung-reclassify-private-markets.json`
 
 ## 背景
 
-- 場地的合法性分類（`venues.legal_basis`）原本有六種查證過的，加上「合法性未查證」：公有市場、攤販集中區、合法夜市、私人場地、活動許可。
+- 場地的合法性分類（`venues.legal_basis`）原本有五種查證過的：公有市場、攤販集中區、合法夜市、私人場地、活動許可，加上「合法性未查證」共六種。
 - 2026-12-09 的第三包寫入了經發局「臺中市民有零售市場概況表」（[data.gov.tw 89692](https://data.gov.tw/dataset/89692)）列的 11 處民有市場。當時沒有更貼切的分類，合法性用「私人場地」（[DATA_SOURCES.md「第三包」](../DATA_SOURCES.md#直接寫入2026-12-09)）。
 - 「私人場地」的說明是「在私人土地上經營、由場地方招商的市集或攤位」，範圍很廣，例如農學市集也算。民有市場是依《零售市場管理條例》經地方政府核准設立、列管的零售市場。對攤販來說，「有政府列管」是重要的差別：有管理委員會、攤位有登記。
 - 創辦人 2026-12-09：「新增民有市場資料庫」。
