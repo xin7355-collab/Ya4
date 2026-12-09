@@ -76,14 +76,14 @@ export const BUNDLE_FILE_PREFIX = 'Claude 寫入：';
  * 直接寫入收的資料來源類型（比 App 嚴格，ADR-0017 補充二）。
  * 「其他」（實地、電話確認等）是人做的確認，Claude 直接寫入時拿不出來，不收。
  */
-export const DIRECT_WRITE_SOURCE_KINDS: readonly ImportSource['kind'][] = ['gov_open_data', 'official_site', 'organizer_notice'];
+const DIRECT_WRITE_SOURCE_KINDS: readonly ImportSource['kind'][] = ['gov_open_data', 'official_site', 'organizer_notice'];
 
 /**
  * App 的 validateImportSource 通過之後，直接寫入還要符合的條件；沒問題回傳 null。
  * 一定要附網址：寫入包沒有人看預覽就發佈，創辦人和攤販要能自己點開出處查證
  * （App 允許主辦單位公告不附網址，因為那是創辦人手上的紙本或訊息）。
  */
-export function directWriteSourceProblem(source: ImportSource): string | null {
+function directWriteSourceProblem(source: ImportSource): string | null {
   if (!DIRECT_WRITE_SOURCE_KINDS.includes(source.kind)) return '直接寫入只收政府開放資料、官方網站、主辦單位公告';
   if (!source.url) return '直接寫入的資料來源一定要附網址（讓人能自己點開查證）';
   return null;
