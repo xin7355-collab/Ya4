@@ -51,7 +51,6 @@ import type { SaveRecruitmentRequest } from '@/lib/recruitmentInput';
 import type { AddSessionRequest } from '@/lib/sessionInput';
 import type { ReplaceSessionRequest } from '@/lib/sessionReplace';
 import {
-  TAICHUNG_COUNTY_CODE,
   acceptVenueLocation,
   addClosure,
   addFeePlan,
@@ -92,14 +91,15 @@ export interface VenueListFilters {
   needs: NeedsFilter | null;
   /** 已 debounce 的搜尋字 */
   query: string;
-  countyCode?: string;
+  /** 管理的縣市（src/store/adminCounty.ts；#183 起一定要給） */
+  countyCode: string;
 }
 
 export function venueListQueryKey(f: VenueListFilters) {
   return [
     ...ADMIN_QUERY_KEY,
     'venues',
-    f.countyCode ?? TAICHUNG_COUNTY_CODE,
+    f.countyCode,
     f.status ?? 'all',
     f.needs ?? 'all',
     f.query.trim(),
@@ -107,11 +107,11 @@ export function venueListQueryKey(f: VenueListFilters) {
 }
 
 /** 一次發佈的草稿清單（一頁 50 個，和場地清單的 30 個分開存：分頁的位置才不會混在一起） */
-export function publishDraftsQueryKey(countyCode: string = TAICHUNG_COUNTY_CODE) {
+export function publishDraftsQueryKey(countyCode: string) {
   return [...ADMIN_QUERY_KEY, 'publish-drafts', countyCode] as const;
 }
 
-export function staleFactsQueryKey(factType: StaleFilter, countyCode: string = TAICHUNG_COUNTY_CODE) {
+export function staleFactsQueryKey(factType: StaleFilter, countyCode: string) {
   return [...ADMIN_QUERY_KEY, 'stale', countyCode, factType ?? 'all'] as const;
 }
 
@@ -133,7 +133,7 @@ function invalidateAfterWrite(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] !== STAFF_QUERY_KEY[0] });
 }
 
-export function useDashboardStats(enabled: boolean, countyCode: string = TAICHUNG_COUNTY_CODE) {
+export function useDashboardStats(enabled: boolean, countyCode: string) {
   return useQuery({
     queryKey: dashboardQueryKey(countyCode),
     queryFn: ({ signal }) => fetchDashboardStats(countyCode, signal),
@@ -180,7 +180,7 @@ export function useAdminVenueList(enabled: boolean, filters: VenueListFilters) {
  * 一次發佈的草稿清單：場地清單的草稿篩選，一次 50 個（一次最多發佈 50 個，全選一頁剛好送得完）。
  * key 在 ADMIN_QUERY_KEY 底下：發佈（不管成功失敗）、在場地管理頁改過之後都會重讀，發佈了的就不在清單上了。
  */
-export function useDraftVenues(enabled: boolean, countyCode: string = TAICHUNG_COUNTY_CODE) {
+export function useDraftVenues(enabled: boolean, countyCode: string) {
   const query = useInfiniteQuery({
     queryKey: publishDraftsQueryKey(countyCode),
     queryFn: ({ pageParam, signal }) =>
@@ -205,7 +205,7 @@ export function useDraftVenues(enabled: boolean, countyCode: string = TAICHUNG_C
  * 換類別時，新類別讀到之前沿用上一個類別的結果當暫時資料（isPlaceholderData）：篩選按鈕上的數量不會先消失再出現；
  * 暫時資料的 items 是上一個類別的，畫面要先顯示骨架、不能拿來列（讀失敗時暫時資料會撤掉，改顯示錯誤）。
  */
-export function useStaleFacts(enabled: boolean, factType: StaleFilter, countyCode: string = TAICHUNG_COUNTY_CODE) {
+export function useStaleFacts(enabled: boolean, factType: StaleFilter, countyCode: string) {
   const query = useInfiniteQuery({
     queryKey: staleFactsQueryKey(factType, countyCode),
     queryFn: ({ pageParam, signal }) => listStaleFacts({ countyCode, factType, offset: pageParam }, signal),

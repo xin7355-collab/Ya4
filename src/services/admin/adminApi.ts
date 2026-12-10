@@ -133,9 +133,6 @@ import { parseReplacedSession, type ReplaceSessionRequest, type ReplacedSession 
 import { getSupabase } from '@/services/supabase/client';
 import type { Recruitment } from '@/types/domain';
 
-/** P1 試點：臺中市 */
-export const TAICHUNG_COUNTY_CODE = '66000';
-
 interface RpcResponse {
   data: unknown;
   error: { message: string; code?: string } | null;
@@ -162,11 +159,11 @@ function unwrapRpc(what: string, res: RpcResponse, signal?: AbortSignal): unknow
   );
 }
 
-/** 管理首頁統計（只有數量，沒有任何場地內容） */
-export async function fetchDashboardStats(
-  countyCode: string = TAICHUNG_COUNTY_CODE,
-  signal?: AbortSignal,
-): Promise<DashboardStats> {
+/**
+ * 管理首頁統計（只有數量，沒有任何場地內容）。
+ * 縣市一定要給（管理的縣市，src/store/adminCounty.ts）：不留預設值，以前預設臺中市，別的縣市的數字就看不到（#183）。
+ */
+export async function fetchDashboardStats(countyCode: string, signal?: AbortSignal): Promise<DashboardStats> {
   const c = client();
   const data = await requestQueue.run(async (s) => {
     const q = c.rpc('admin_dashboard_stats', { p_county_code: countyCode });
@@ -191,7 +188,8 @@ export async function createVenue(req: CreateVenueRequest): Promise<CreatedVenue
 }
 
 export interface VenueListParams {
-  countyCode?: string;
+  /** 管理的縣市（一定要給，見 fetchDashboardStats） */
+  countyCode: string;
   status: ListStatusFilter | null;
   needs: NeedsFilter | null;
   query: string;
@@ -205,7 +203,7 @@ export async function listVenues(params: VenueListParams, signal?: AbortSignal):
   const query = clampVenueListQuery(params.query);
   const data = await requestQueue.run(async (s) => {
     const q = c.rpc('admin_list_venues', {
-      p_county_code: params.countyCode ?? TAICHUNG_COUNTY_CODE,
+      p_county_code: params.countyCode,
       p_status: params.status,
       p_needs: params.needs,
       p_query: query || null,
@@ -219,7 +217,8 @@ export async function listVenues(params: VenueListParams, signal?: AbortSignal):
 }
 
 export interface StaleFactsParams {
-  countyCode?: string;
+  /** 管理的縣市（一定要給，見 fetchDashboardStats） */
+  countyCode: string;
   factType: StaleFilter;
   offset: number;
   limit?: number;
@@ -234,7 +233,7 @@ export async function listStaleFacts(params: StaleFactsParams, signal?: AbortSig
   const data = await requestQueue.run(async (s) => {
     const q = c.rpc('admin_stale_facts', {
       p_fact_type: params.factType,
-      p_county_code: params.countyCode ?? TAICHUNG_COUNTY_CODE,
+      p_county_code: params.countyCode,
       p_limit: params.limit ?? STALE_FACTS_PAGE_SIZE,
       p_offset: params.offset,
     });

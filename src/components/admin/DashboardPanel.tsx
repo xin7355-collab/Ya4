@@ -53,18 +53,20 @@ function ThresholdRow({ item }: { item: ThresholdItem }) {
 
 interface Props {
   view: DashboardView;
+  /** 數字是哪個縣市的（管理的縣市；標題「上線門檻（臺南市）」） */
+  countyName: string;
   /** 提醒下方的按鈕：打開篩選好的場地清單 */
   onOpenVenueList: (filters: VenueListLink) => void;
   /** 草稿提醒下方的按鈕：打開「一次發佈草稿」 */
   onOpenBulkPublish: () => void;
 }
 
-export function DashboardPanel({ view, onOpenVenueList, onOpenBulkPublish }: Props) {
+export function DashboardPanel({ view, countyName, onOpenVenueList, onOpenBulkPublish }: Props) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.box}>
       <Card>
-        <SectionHeader title="上線門檻（臺中市）" subtitle={view.asOfText} />
+        <SectionHeader title={`上線門檻（${countyName}）`} subtitle={view.asOfText} />
         <AppText variant="heading" style={styles.headline}>
           {view.headline}
         </AppText>

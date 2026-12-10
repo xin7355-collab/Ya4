@@ -5,7 +5,8 @@
  *   不能拖是為了不讓人把原本的標記當成新位置拖走（新位置一定是另外放的標記）
  * - 「用目前位置」「貼上座標」改變位置時（focus 換成新物件）地圖移過去並放大
  * - 不在 onRegionChangeComplete 自動取地圖中心：iOS 的 Apple Maps 分不出是手指移動還是程式移動，
- *   一打開畫面就會把預設的市區中心當成場地位置；一定要明確點選
+ *   一打開畫面就會把預設的地圖中心當成場地位置；一定要明確點選
+ * - 還沒選位置時框住 area（新增場地＝管理的縣市），沒給就框住臺灣本島
  */
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -14,9 +15,9 @@ import MapView, { Marker, type MapPressEvent, type MarkerDragStartEndEvent } fro
 import { Radius } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
-import { PICK_ZOOM_DELTA, TAICHUNG_CENTER, type LocationPickerProps } from './LocationPicker.types';
+import { PICK_ZOOM_DELTA, TAIWAN_REGION, type LocationPickerProps } from './LocationPicker.types';
 
-export function LocationPicker({ value, focus, height, reference, onPick }: LocationPickerProps) {
+export function LocationPicker({ value, focus, height, reference, area, onPick }: LocationPickerProps) {
   const { colors } = useAppTheme();
   const map = useRef<MapView>(null);
 
@@ -34,7 +35,7 @@ export function LocationPicker({ value, focus, height, reference, onPick }: Loca
     onPick({ lng: longitude, lat: latitude });
   };
 
-  // 打開畫面時的中心：已選的位置 → 原本的位置（改位置）→ 臺中市區
+  // 打開畫面時的範圍：已選的位置 → 原本的位置（改位置）放大到街道；都沒有就框住 area（管理的縣市）→ 臺灣本島
   const center = value ?? reference ?? null;
 
   return (
@@ -42,12 +43,11 @@ export function LocationPicker({ value, focus, height, reference, onPick }: Loca
       <MapView
         ref={map}
         style={StyleSheet.absoluteFill}
-        initialRegion={{
-          latitude: center?.lat ?? TAICHUNG_CENTER.lat,
-          longitude: center?.lng ?? TAICHUNG_CENTER.lng,
-          latitudeDelta: center ? PICK_ZOOM_DELTA : 0.08,
-          longitudeDelta: center ? PICK_ZOOM_DELTA : 0.08,
-        }}
+        initialRegion={
+          center
+            ? { latitude: center.lat, longitude: center.lng, latitudeDelta: PICK_ZOOM_DELTA, longitudeDelta: PICK_ZOOM_DELTA }
+            : (area ?? TAIWAN_REGION)
+        }
         onPress={pick}
         rotateEnabled={false}
         pitchEnabled={false}

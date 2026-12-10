@@ -1,4 +1,6 @@
+import { TAIWAN_CENTER } from '@/constants/regions';
 import type { LngLat } from '@/lib/coordsInput';
+import type { MapRegion } from '@/lib/geo';
 
 export interface LocationPickerProps {
   /** 目前選定的位置（null＝還沒選） */
@@ -14,11 +16,24 @@ export interface LocationPickerProps {
    * 新增場地不給
    */
   reference?: LngLat | null;
+  /**
+   * 還沒選位置、也沒有原本的位置時，地圖先框住的範圍：新增場地給「管理的縣市」（adminCountyRegion，#183）。
+   * 沒給就框住臺灣本島（TAIWAN_REGION）
+   */
+  area?: MapRegion | null;
   /** 點地圖或拖動標記 */
   onPick: (p: LngLat) => void;
 }
 
-/** 還沒選位置時的地圖中心：臺中市區（試點縣市） */
-export const TAICHUNG_CENTER: LngLat = { lng: 120.6736, lat: 24.1477 };
+/**
+ * 沒有選定的位置、原本的位置，也沒給 area 時：框住臺灣本島（不偏向哪個縣市；ADR-0019）。
+ * 以前固定從臺中市區開始，別的縣市的場地要先把地圖拖過去（#183）。
+ */
+export const TAIWAN_REGION: MapRegion = {
+  latitude: TAIWAN_CENTER.lat,
+  longitude: TAIWAN_CENTER.lng,
+  latitudeDelta: 3.8,
+  longitudeDelta: 2.4,
+};
 /** 移到選定位置時的縮放（約 300 公尺見方，看得到街道與攤位） */
 export const PICK_ZOOM_DELTA = 0.003;

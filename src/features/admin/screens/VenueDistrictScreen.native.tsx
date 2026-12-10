@@ -5,7 +5,7 @@
  *
  * - 可以選的區與送出的版本號都看「打開畫面時」的選項（opened 快照）：背景重新整理不會讓清單在手指底下換掉；
  *   別人在這之間改過，伺服器擋下（PT409），不會蓋掉較新的內容。
- * - 管理清單的縣市（試點臺中市，TAICHUNG_COUNTY_CODE）以外的區不能選：改過去在 App 裡就找不到了（見 lib 檔頭）。
+ * - 別的縣市的區可以選（#183 起可以切換「管理的縣市」）：確認對話框與成功畫面寫出縣市也會換、要切到哪裡才找得到（見 lib 檔頭）。
  * - 二次確認（APP_SPEC §4.10）：先跳確認對話框（districtSubmit 寫出攤販在哪一區找得到），按了才送出；
  *   對話框還開著時再按送出不會再跳一個（asking）。
  * - 只用「這一輪」讀到的選項（since＋districtLoadView）：打開畫面一定重讀（refetchOnMount: 'always'），
@@ -48,7 +48,6 @@ import {
   ACCEPTED_LOCATION_NOTICE,
   estimatedAcceptConfirmCopy,
 } from '@/lib/adminVenueLocation';
-import { TAICHUNG_COUNTY_CODE } from '@/services/admin/adminApi';
 
 export default function VenueDistrictScreen() {
   return (
@@ -198,8 +197,8 @@ function DistrictEditor({ original, onDone }: { original: VenueDistrictOptions; 
   const [showErrors, setShowErrors] = useState(false);
   const asking = useRef(false);
 
-  const choices = districtChoices(opened, TAICHUNG_COUNTY_CODE);
-  const result = districtSubmit(opened, pick, TAICHUNG_COUNTY_CODE);
+  const choices = districtChoices(opened);
+  const result = districtSubmit(opened, pick);
   const errorInfo = update.error ? adminErrorInfo(update.error, 'set_district') : null;
 
   const choose = (next: DistrictPick) => {

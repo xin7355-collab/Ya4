@@ -9,8 +9,9 @@
  * - 只能選場地位置 2 公里內的區（伺服器回傳的 candidates 與 radius_m）：全臺有 4 個東區，只列附近的就不會選到
  *   別的縣市；要選的區不在清單裡，表示該改的是位置（「改位置」），不是用行政區蓋過去。
  * - 目前的區不能選（伺服器會回「沒有要改的地方」）；系統歸到最近的區、區其實沒錯，該按的是「位置沒錯」。
- * - 不能從管理清單的縣市（試點臺中市）改到別的縣市：管理模式的場地清單、首頁統計只算臺中市，改過去之後在 App 裡
- *   就找不到這個場地，也改不回來；真的要改請找 Claude。反過來（靠近縣界、被歸到隔壁縣市的場地改回臺中市）可以。
+ * - 可以改到別的縣市（靠近縣界時，2 公里內的區可能在隔壁縣市）：#183 起管理模式可以切換「管理的縣市」，改過去之後
+ *   切到那個縣市就找得到。以前管理清單只看臺中市，改過去就找不到、也改不回來，所以擋掉；現在不擋，改成在確認對話框
+ *   與成功畫面寫出縣市也會換、「管理的縣市」要選哪裡（countyListLine），管理員才不會以為場地不見了。
  * - 人工指定的場地才有「改回依位置自動判定」，並寫出會變成哪一區（伺服器的 auto，規則和資料庫 trigger 相同）；
  *   位置在區界外超過 500 公尺時判定不出來，要先改位置。
  * - 人工指定＝管理員看過了：「位置要確認」一起清掉；之後改位置也不會自動換區。
@@ -23,6 +24,7 @@
  */
 import { AdminApiError } from '@/lib/adminError';
 import {
+  countyListLine,
   formatMoveDistance,
   locationDistrictNote,
   locationEstimatedNote,
@@ -273,7 +275,7 @@ export const DISTRICT_MESSAGES = {
   currentNeedsReview: '目前的區。區沒錯的話，回場地管理頁按「位置沒錯」。',
   autoUnavailable: '位置在行政區界外超過 500 公尺，判定不出來',
   autoBlocked: '請先回場地管理頁按「改位置」，位置改對了才能改回自動判定。',
-  /** 每一區都不能選（目前的區、別的縣市）：不放送出按鈕，原因寫在每一區下面 */
+  /** 每一區都不能選（只有目前的區）：不放送出按鈕，原因寫在那一區下面 */
   none: '沒有可以改成的區（原因寫在每一區下面）。',
   /** 位置是估計的、還沒確認，行政區不是人工指定的 */
   estimated:
@@ -294,9 +296,10 @@ function currentLineOf(o: Pick<VenueDistrictOptions, 'countyName' | 'districtNam
   return `${full}（依位置自動判定）`;
 }
 
-function crossCountyBlock(targetCountyCode: string, targetCountyName: string, o: VenueDistrictOptions, listCountyCode: string) {
-  if (countyOf(o.districtCode) !== listCountyCode || targetCountyCode === listCountyCode) return null;
-  return `在${targetCountyName}：管理模式的場地清單只列${o.countyName}，改過去之後在 App 裡就找不到這個場地；真的要改請找 Claude。`;
+/** 改到別的縣市：確認對話框多一句「縣市也會改成…」；同一個縣市＝null */
+function countyChangeLine(o: Pick<VenueDistrictOptions, 'districtCode'>, targetCode: string, targetCountyName: string) {
+  if (countyOf(targetCode) === countyOf(o.districtCode)) return null;
+  return `縣市也會改成${targetCountyName}：${countyListLine(targetCountyName)}`;
 }
 
 export interface DistrictRow {
@@ -305,7 +308,7 @@ export interface DistrictRow {
   title: string;
   /** 「位置在這一區裡」「離區界約 270 公尺」 */
   detail: string;
-  /** 不能選的原因（目前的區、別的縣市）；null＝可以選 */
+  /** 不能選的原因（目前的區）；null＝可以選。別的縣市的區可以選（見檔頭） */
   blocked: string | null;
   current: boolean;
 }
@@ -330,10 +333,7 @@ export interface DistrictChoices {
   selectable: number;
 }
 
-/**
- * @param listCountyCode 管理模式場地清單的縣市（試點臺中市）：不能從這個縣市改到別的縣市（見檔頭）
- */
-export function districtChoices(o: VenueDistrictOptions, listCountyCode: string): DistrictChoices {
+export function districtChoices(o: VenueDistrictOptions): DistrictChoices {
   const rows: DistrictRow[] = o.candidates.map((c) => {
     const current = c.code === o.districtCode;
     const currentBlock =
@@ -342,7 +342,7 @@ export function districtChoices(o: VenueDistrictOptions, listCountyCode: string)
       code: c.code,
       title: `${c.countyName}${c.name}`,
       detail: c.covers ? '位置在這一區裡' : `離區界${formatMoveDistance(c.distanceM)}`,
-      blocked: current ? currentBlock : crossCountyBlock(c.countyCode, c.countyName, o, listCountyCode),
+      blocked: current ? currentBlock : null,
       current,
     };
   });
@@ -359,11 +359,7 @@ export function districtChoices(o: VenueDistrictOptions, listCountyCode: string)
             ? `會變成「${full}」（位置在這一區裡），和現在一樣；之後改位置會自動跟著換區`
             : `會變成「${full}」（位置在這一區裡）`
           : `會變成「${full}」（位置在區界外，系統歸到最近的區，首頁會提醒「位置要確認」）`;
-      auto = {
-        title: AUTO_DISTRICT_TITLE,
-        detail,
-        blocked: crossCountyBlock(countyOf(o.auto.code), o.auto.countyName, o, listCountyCode),
-      };
+      auto = { title: AUTO_DISTRICT_TITLE, detail, blocked: null };
     }
   }
 
@@ -405,8 +401,8 @@ export type DistrictSubmit =
 
 const UNCHANGED_LINE = '位置、來源與確認時間都不會變。';
 
-export function districtSubmit(o: VenueDistrictOptions, pick: DistrictPick | null, listCountyCode: string): DistrictSubmit {
-  const choices = districtChoices(o, listCountyCode);
+export function districtSubmit(o: VenueDistrictOptions, pick: DistrictPick | null): DistrictSubmit {
+  const choices = districtChoices(o);
   const currentFull = `${o.countyName}${o.districtName}`;
 
   if (pick === AUTO_DISTRICT) {
@@ -417,6 +413,7 @@ export function districtSubmit(o: VenueDistrictOptions, pick: DistrictPick | nul
       o.auto.code === o.districtCode
         ? `「${o.name}」的行政區還是「${autoFull}」，只是改成依位置自動判定。`
         : `「${o.name}」的行政區會從「${currentFull}」改成依位置判定的「${autoFull}」。`,
+      countyChangeLine(o, o.auto.code, o.auto.countyName),
       o.locationEstimated
         ? ESTIMATED_KEEPS_REVIEW_LINE
         : o.auto.kind === 'nearest'
@@ -439,9 +436,11 @@ export function districtSubmit(o: VenueDistrictOptions, pick: DistrictPick | nul
   const row = pick == null ? undefined : choices.rows.find((r) => r.code === pick);
   if (!row) return { ok: false, error: DISTRICT_MESSAGES.pick };
   if (row.blocked) return { ok: false, error: row.blocked };
+  const target = o.candidates.find((c) => c.code === row.code);
   const lines = [
     `「${o.name}」的行政區會從「${currentFull}」改成「${row.title}」（人工指定）。`,
     `攤販要在「${row.title}」才找得到它，「${currentFull}」的清單不會再列出。`,
+    target ? countyChangeLine(o, target.code, target.countyName) : null,
     o.locationEstimated ? ESTIMATED_KEEPS_REVIEW_LINE : o.needsReview ? '「位置要確認」的提醒會一起清掉。' : null,
     '之後改位置，行政區不會跟著改。',
     UNCHANGED_LINE,
@@ -465,6 +464,8 @@ export interface DistrictDone {
   venueLine: string;
   /** 「行政區：臺中市東區 → 臺中市中區（人工指定）」 */
   changeLine: string;
+  /** 換了縣市：「縣市改成彰化縣了：「管理的縣市」要選彰化縣…」；同一個縣市＝null */
+  countyLine: string | null;
   note: LocationNote;
   trustLine: string;
   needsReview: boolean;
@@ -504,6 +505,10 @@ export function districtDone(r: VenueDistrictResult, wasEstimated: boolean): Dis
     version: r.version,
     venueLine: venueLineText(r.name, r.shortId),
     changeLine,
+    countyLine:
+      countyOf(r.districtCode) === countyOf(r.previousDistrictCode)
+        ? null
+        : `縣市改成${r.countyName}了：${countyListLine(r.countyName)}`,
     note,
     trustLine: DISTRICT_TRUST_LINE,
     needsReview: r.needsReview,

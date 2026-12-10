@@ -18,6 +18,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import type * as TS from 'typescript';
 
 import { DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
+import { adminCountyName } from '@/features/admin/adminCounty';
 import { DISTANCE_OPTIONS_KM, dayLabel } from '@/features/find/filters';
 import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
 import { bulkPublishConfirmCopy, summarizeBulkPublish, type PublishPick } from '@/lib/adminBulkPublish';
@@ -41,7 +42,6 @@ import { prepareSessionImport, SESSION_IMPORT_TEMPLATE_HEADER } from '@/lib/impo
 import { mapVenueHeader, prepareVenueImport, VENUE_IMPORT_TEMPLATE_HEADER } from '@/lib/importVenueCsv';
 import { publicSessions } from '@/lib/schedule';
 import { venueActionBar } from '@/lib/venueActions';
-import { TAICHUNG_COUNTY_CODE } from '@/services/admin/adminApi';
 import { buildDemoDetail } from '@/services/repositories/mock';
 
 const ts = jest.requireActual<typeof TS>('typescript');
@@ -239,7 +239,7 @@ const C20_BACK_TO_AUTO: VenueDistrictResult = {
   previousDistrictSource: 'manual',
   districtSource: 'auto',
 };
-const c20Rows = (o: VenueDistrictOptions) => districtChoices(o, TAICHUNG_COUNTY_CODE).rows;
+const c20Rows = (o: VenueDistrictOptions) => districtChoices(o).rows;
 
 /** C21：一次發佈時只勾 B（C3、C4、C5 補過時段、攤位費、招商；位置沒有在區界外） */
 const C21_PICK_B: PublishPick = {
@@ -365,13 +365,13 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
         previousDistrictName: '大安區',
       }).text,
   },
-  '臺中市東區（依位置自動判定）': { fn: () => districtChoices(C20_AUTO, TAICHUNG_COUNTY_CODE).currentLine },
+  '臺中市東區（依位置自動判定）': { fn: () => districtChoices(C20_AUTO).currentLine },
   // 中區可以選（不能選的那幾個 blocked 有原因）
   '臺中市中區': { fn: () => c20Rows(C20_AUTO).flatMap((r) => (r.blocked ? [] : [r.title])) },
   '離區界約 270 公尺': { fn: () => c20Rows(C20_AUTO).flatMap((r) => (r.title === '臺中市中區' ? [r.detail] : [])) },
   '行政區：臺中市東區 → 臺中市中區（人工指定）': { fn: () => districtDone(C20_SET_MANUAL, false).changeLine },
   '會變成「臺中市東區」（位置在這一區裡）': {
-    fn: () => districtChoices(C20_MANUAL, TAICHUNG_COUNTY_CODE).auto?.detail ?? '',
+    fn: () => districtChoices(C20_MANUAL).auto?.detail ?? '',
   },
   '行政區：臺中市中區 → 臺中市東區（依位置自動判定）': { fn: () => districtDone(C20_BACK_TO_AUTO, false).changeLine },
   // C21：一次發佈草稿（管理首頁提醒的按鈕、底部的發佈按鈕、確認視窗、結果）
@@ -390,6 +390,8 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
         new Date('2026-12-05T09:00:00+08:00'),
       ),
   },
+  // C26：管理的縣市換成臺南市（DashboardPanel：`上線門檻（${countyName}）`）
+  '上線門檻（臺南市）': { template: '上線門檻（{}）', value: adminCountyName('67000') },
 };
 
 /** eas-update.sh 寫進 Actions 摘要的「資料：…」兩種 */

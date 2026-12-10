@@ -7,6 +7,8 @@
  *   不然每換一次，按鈕的字就會「時段 5 → 時段 → 時段 5」跳一下
  * - 點一下打開場地管理頁，在那裡看過內容再確認或修改；這裡不直接確認（確認畫面不預設勾選）
  * - 在管理頁確認或修改之後，這份清單跟著重新讀（invalidateAfterWrite），按返回就是最新的
+ * - 只列「管理的縣市」（#183），畫面上寫出是哪個縣市；這一頁不能換縣市（換類別時沿用上一份數字，
+ *   換縣市會先閃出別的縣市的數字），要換回管理首頁或場地清單
  */
 import { router } from 'expo-router';
 import { useState } from 'react';
@@ -22,6 +24,7 @@ import { Screen } from '@/components/common/Screen';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { Spacing } from '@/constants/theme';
+import { AdminCountyNote } from '@/features/admin/AdminCountyPicker';
 import { AdminErrorCard } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useStaleFacts } from '@/features/admin/useAdmin';
@@ -34,6 +37,7 @@ import {
   staleSummary,
   type StaleFactType,
 } from '@/lib/adminStaleFacts';
+import { useAdminCountyCode } from '@/store/adminCounty';
 
 // ChoiceChips 的值要是字串：「全部」（null）在畫面上用 'all' 代表
 type FilterChoice = StaleFactType | 'all';
@@ -50,7 +54,7 @@ function StaleFactsContent() {
   const [choice, setChoice] = useState<FilterChoice>('all');
   const [pulling, setPulling] = useState(false);
   const factType = choice === 'all' ? null : choice;
-  const list = useStaleFacts(true, factType);
+  const list = useStaleFacts(true, factType, useAdminCountyCode());
   const options: readonly ChoiceOption<FilterChoice>[] = staleFilterOptions(list.counts).map((o) => ({
     value: o.value ?? 'all',
     label: o.label,
@@ -110,6 +114,7 @@ function StaleFactsContent() {
       <AppText variant="title" accessibilityRole="header">
         待更新清單
       </AppText>
+      <AdminCountyNote />
       {intro ? (
         <Card>
           <View style={styles.intro}>

@@ -17,6 +17,7 @@ import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { formatLatLng, parsePastedCoords, roundVenueCoord, type LngLat } from '@/lib/coordsInput';
 import type { PickedLocationMethod } from '@/lib/adminVenue';
+import type { MapRegion } from '@/lib/geo';
 import { PRECISE_LOCATION_MESSAGES, getPreciseLocation } from '@/services/location';
 
 import { LocationPicker } from './LocationPicker';
@@ -31,9 +32,11 @@ interface Props {
   error?: string | null;
   /** 改位置：原本的位置（見 LocationPickerProps.reference） */
   reference?: LngLat | null;
+  /** 新增場地：還沒選位置時地圖框住的範圍（見 LocationPickerProps.area） */
+  area?: MapRegion | null;
 }
 
-export function VenueLocationField({ value, method, onChange, error, reference }: Props) {
+export function VenueLocationField({ value, method, onChange, error, reference, area }: Props) {
   const { colors } = useAppTheme();
   /** 要求地圖移過去的位置（每次都是新物件，見 LocationPickerProps.focus） */
   const [focus, setFocus] = useState<LngLat | null>(null);
@@ -107,6 +110,7 @@ export function VenueLocationField({ value, method, onChange, error, reference }
         focus={focus}
         height={280}
         reference={reference}
+        area={area}
         onPick={(p) => {
           onChange({ lng: roundVenueCoord(p.lng), lat: roundVenueCoord(p.lat) }, 'pin');
           setNote(null);

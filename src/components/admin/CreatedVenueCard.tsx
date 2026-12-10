@@ -3,6 +3,7 @@
  * 並給「確認位置」直接到場地管理頁（「位置沒錯」「改位置」「改行政區」在那裡）。
  * 代碼（short_id）讓創辦人回報問題時可以直接告訴 Claude 是哪一筆。
  * 建好之後最常做的下一步是補營業時段（上線門檻三項之一），所以放在第一個按鈕。
+ * 場地不在「管理的縣市」（地圖點到縣界外）：countyLine 寫出要切到哪裡，場地清單才找得到它（#183）。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -16,6 +17,8 @@ import type { CreatedVenue } from '@/lib/adminVenue';
 
 interface Props {
   venue: CreatedVenue;
+  /** 場地不在管理的縣市時的提醒（createdVenueCountyLine）；在的話是 null */
+  countyLine: string | null;
   onAddAnother: () => void;
   onOpenVenue: () => void;
   onAddSession: () => void;
@@ -24,7 +27,15 @@ interface Props {
   onBackHome: () => void;
 }
 
-export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onAddSession, onManageVenue, onBackHome }: Props) {
+export function CreatedVenueCard({
+  venue,
+  countyLine,
+  onAddAnother,
+  onOpenVenue,
+  onAddSession,
+  onManageVenue,
+  onBackHome,
+}: Props) {
   const { colors } = useAppTheme();
   const district = venue.districtName ?? '（沒有判定到行政區）';
   return (
@@ -43,6 +54,11 @@ export function CreatedVenueCard({ venue, onAddAnother, onOpenVenue, onAddSessio
           <AppText variant="caption" color="textSecondary" style={CODE_TEXT}>
             代碼 {venue.shortId}（回報問題時可以告訴 Claude）
           </AppText>
+          {countyLine ? (
+            <AppText variant="body" color="warningText">
+              {countyLine}
+            </AppText>
+          ) : null}
         </View>
       </Card>
       {venue.needsReview ? (

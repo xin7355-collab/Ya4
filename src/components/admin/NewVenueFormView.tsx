@@ -23,6 +23,7 @@ import {
   type NewVenueForm,
   type NewVenueStatus,
 } from '@/lib/adminVenue';
+import type { MapRegion } from '@/lib/geo';
 
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
 import { ContactPhoneField } from './ContactPhoneField';
@@ -42,6 +43,8 @@ const STATUS_OPTIONS: readonly ChoiceOption<NewVenueStatus>[] = [
 
 interface Props {
   form: NewVenueForm;
+  /** 還沒選位置時地圖框住的範圍（管理的縣市，adminCountyRegion） */
+  mapArea: MapRegion | null;
   onChange: (patch: Partial<NewVenueForm>) => void;
   /** 檢查結果；showErrors 為 false 時只顯示 status 的錯誤 */
   errors: Partial<Record<NewVenueField, string>>;
@@ -52,7 +55,17 @@ interface Props {
   onSubmit: () => void;
 }
 
-export function NewVenueFormView({ form, onChange, errors, showErrors, busy, submitError, submitAction, onSubmit }: Props) {
+export function NewVenueFormView({
+  form,
+  mapArea,
+  onChange,
+  errors,
+  showErrors,
+  busy,
+  submitError,
+  submitAction,
+  onSubmit,
+}: Props) {
   const err = (f: NewVenueField) => (showErrors || f === 'status' ? (errors[f] ?? null) : null);
   const errorCount = Object.keys(errors).length;
 
@@ -62,6 +75,7 @@ export function NewVenueFormView({ form, onChange, errors, showErrors, busy, sub
         <SectionHeader title="1. 位置" />
         <VenueLocationField
           value={form.location}
+          area={mapArea}
           method={form.locationMethod}
           onChange={(location, locationMethod) => onChange({ location, locationMethod })}
           error={err('location')}

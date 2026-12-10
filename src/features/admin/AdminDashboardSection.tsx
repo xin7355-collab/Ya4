@@ -3,6 +3,8 @@
  * 數字與文字的計算在 src/lib/adminDashboard.ts；顯示在 src/components/admin/DashboardPanel.tsx。
  * 提醒的按鈕（例：「看位置要確認的場地」）經 onOpenVenueList 打開篩選好的場地清單；
  * 草稿提醒的「一次發佈草稿（N 個）」經 onOpenBulkPublish 打開一次發佈的畫面。
+ * 數字只算「管理的縣市」（src/store/adminCounty.ts，#183）；換縣市就是另一份查詢，讀到之前顯示骨架，
+ * 不會先閃出上一個縣市的數字。標題的縣市名稱照伺服器回傳的代碼寫（數字是哪個縣市的就寫哪個）。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -16,7 +18,9 @@ import { Spacing } from '@/constants/theme';
 import { buildDashboardView } from '@/lib/adminDashboard';
 import { adminErrorInfo } from '@/lib/adminError';
 import type { VenueListLink } from '@/lib/adminVenueList';
+import { useAdminCountyCode } from '@/store/adminCounty';
 
+import { adminCountyName } from './adminCounty';
 import { useDashboardStats } from './useAdmin';
 
 interface Props {
@@ -27,7 +31,7 @@ interface Props {
 }
 
 export function AdminDashboardSection({ onReLogin, reLoggingIn, onOpenVenueList, onOpenBulkPublish }: Props) {
-  const stats = useDashboardStats(true);
+  const stats = useDashboardStats(true, useAdminCountyCode());
 
   if (stats.isPending) return <ListSkeleton rows={3} />;
   if (stats.isError) {
@@ -53,6 +57,7 @@ export function AdminDashboardSection({ onReLogin, reLoggingIn, onOpenVenueList,
     <View style={styles.box}>
       <DashboardPanel
         view={buildDashboardView(stats.data)}
+        countyName={adminCountyName(stats.data.countyCode)}
         onOpenVenueList={onOpenVenueList}
         onOpenBulkPublish={onOpenBulkPublish}
       />

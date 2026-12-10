@@ -5,6 +5,7 @@
  * - 選錯了：「改行政區」回到選區的畫面（重新讀最新的選項，版本號跟著改好之後的）。
  *   「位置沒錯」還在送的時候不能按：可能先讀到確認之前的版本號，送出被擋下。
  * - 回場地管理頁（要改位置在那裡），或直接看公開的場地頁。
+ * - 改到別的縣市（countyLine）：用提醒色寫出「管理的縣市」要選哪裡，不然回到清單會以為場地不見了（#183）。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -43,6 +44,11 @@ export function DistrictDoneCard({ done, accept, onEditAgain, onBackToVenue, onO
             {done.venueLine}
           </AppText>
           <AppText variant="body">{done.changeLine}</AppText>
+          {done.countyLine ? (
+            <AppText variant="body" color="warningText">
+              {done.countyLine}
+            </AppText>
+          ) : null}
           <AppText variant="body" color={done.note.tone === 'warning' ? 'warningText' : 'text'}>
             {done.note.text}
           </AppText>

@@ -14,19 +14,12 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { regionForPoints } from '@/lib/geo';
 
 import type { ImportPreviewMapProps } from './ImportPreviewMap.types';
-import { TAICHUNG_CENTER } from './LocationPicker.types';
+import { TAIWAN_REGION } from './LocationPicker.types';
 
 export function ImportPreviewMap({ points, height }: ImportPreviewMapProps) {
   const { colors } = useAppTheme();
-  const [initialRegion] = useState<Region>(
-    () =>
-      regionForPoints(points) ?? {
-        latitude: TAICHUNG_CENTER.lat,
-        longitude: TAICHUNG_CENTER.lng,
-        latitudeDelta: 0.08,
-        longitudeDelta: 0.08,
-      },
-  );
+  // 沒有點的時候不會畫這張地圖（ImportPreviewView 只在有點時才放）；萬一沒有，框住臺灣本島，不偏向哪個縣市
+  const [initialRegion] = useState<Region>(() => regionForPoints(points) ?? TAIWAN_REGION);
 
   return (
     <View style={[styles.wrap, { height, borderColor: colors.border }]}>

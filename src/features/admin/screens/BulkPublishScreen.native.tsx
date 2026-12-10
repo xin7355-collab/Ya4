@@ -7,6 +7,8 @@
  * - 每一列右邊的「打開」到場地管理頁看內容、補資料；回來時勾選還在（這個畫面沒有離開堆疊）。
  * - 送出不自動重試；不管成功失敗，清單都會重新讀取（發佈了的從草稿消失，沒發佈的版本號是最新的）。
  * - 結果逐個列出：沒發佈的在前、寫伺服器的原因，可以打開那個場地處理。
+ * - 只列「管理的縣市」的草稿（#183），畫面上寫出是哪個縣市；這一頁不能換縣市（勾到一半換，勾選會跟清單對不起來），
+ *   要換回管理首頁或場地清單。
  */
 import { router } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
@@ -23,6 +25,8 @@ import { Screen } from '@/components/common/Screen';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { Spacing } from '@/constants/theme';
+import { adminCountyName } from '@/features/admin/adminCounty';
+import { AdminCountyNote } from '@/features/admin/AdminCountyPicker';
 import { AdminErrorCard, ReLoginButton } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useDraftVenues, usePublishVenues } from '@/features/admin/useAdmin';
@@ -40,6 +44,7 @@ import {
   togglePublishPick,
   type PublishPick,
 } from '@/lib/adminBulkPublish';
+import { useAdminCountyCode } from '@/store/adminCounty';
 
 export default function BulkPublishScreen() {
   return (
@@ -50,7 +55,8 @@ export default function BulkPublishScreen() {
 }
 
 function BulkPublishContent() {
-  const drafts = useDraftVenues(true);
+  const countyCode = useAdminCountyCode();
+  const drafts = useDraftVenues(true, countyCode);
   const publish = usePublishVenues();
   const [selected, setSelected] = useState<readonly string[]>([]);
   // 送出那一刻勾的場地（名稱、代碼）：結果畫面要列名稱，失敗的伺服器只回傳 id
@@ -137,8 +143,8 @@ function BulkPublishContent() {
       <Screen scrollProps={{ refreshControl }}>
         <EmptyState
           icon={CircleCheck}
-          title="沒有草稿"
-          message="新增或匯入的場地都已經發佈了。示意資料不會出現在這裡。"
+          title={`${adminCountyName(countyCode)}沒有草稿`}
+          message="這個縣市新增或匯入的場地都已經發佈了。別的縣市的草稿，回管理首頁按「換縣市」。示意資料不會出現在這裡。"
           action={<Button label="回場地清單" icon={List} onPress={() => router.replace('/manage')} />}
         />
       </Screen>
@@ -159,6 +165,7 @@ function BulkPublishContent() {
           onSubmit={submit}
         />
       }>
+      <AdminCountyNote />
       <Card>
         <View style={styles.box}>
           <AppText variant="body">

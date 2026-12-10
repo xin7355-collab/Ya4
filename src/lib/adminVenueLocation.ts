@@ -391,6 +391,12 @@ export interface LocationDone {
 export const venueLineText = (name: string, shortId: string | null) =>
   `場地：${name}${shortId ? `（代碼 ${shortId}）` : ''}`;
 
+/**
+ * 場地在（或換到）別的縣市時要接在後面的一句（改行政區改到隔壁縣市、新增場地點到縣界外）：
+ * 管理首頁的數字與場地清單一次只看一個縣市（#183「管理的縣市」），不說的話管理員會以為場地不見了。
+ */
+export const countyListLine = (countyName: string) => `「管理的縣市」要選${countyName}，場地清單才找得到它。`;
+
 export function locationDone(r: VenueLocationResult, mode: LocationEditMode, now: Date): LocationDone {
   const next = { lng: r.lng, lat: r.lat };
   const prev = { lng: r.previousLng, lat: r.previousLat };

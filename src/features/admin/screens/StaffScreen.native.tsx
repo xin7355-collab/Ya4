@@ -19,6 +19,7 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { Spacing } from '@/constants/theme';
 import { useMyRoles, useStaffActions, useStaffStep } from '@/features/account/useStaff';
+import { AdminCountyPicker } from '@/features/admin/AdminCountyPicker';
 import { AdminDashboardSection } from '@/features/admin/AdminDashboardSection';
 import { StaffAuthError, type TotpEnrollment } from '@/services/auth/staffAuth';
 import { isSupabaseConfigured } from '@/services/supabase/client';
@@ -110,6 +111,7 @@ export default function StaffScreen() {
         onRecheck={() => void roles.refetch()}
         onSignOut={() => actions.signOut.mutate()}
         signingOut={actions.signOut.isPending}
+        countyPicker={roles.data?.isAdmin ? <AdminCountyPicker /> : null}
         dashboard={
           roles.data?.isAdmin ? (
             <AdminDashboardSection

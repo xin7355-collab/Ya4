@@ -42,7 +42,6 @@ import { QueueAbortError } from '@/lib/requestQueue';
 import { AddedSessionFormatError, type AddSessionRequest } from '@/lib/sessionInput';
 import { ReplacedSessionFormatError, type ReplaceSessionRequest } from '@/lib/sessionReplace';
 import {
-  TAICHUNG_COUNTY_CODE,
   acceptVenueLocation,
   addClosure,
   addFeePlan,
@@ -184,25 +183,28 @@ beforeEach(() => {
 });
 
 describe('fetchDashboardStats', () => {
-  it('預設查臺中市，帶取消訊號，回傳解析後的數字', async () => {
+  it('查呼叫端給的縣市（沒有預設臺中市），帶取消訊號，回傳解析後的數字', async () => {
     mockFake.res = { data: STATS, error: null, status: 200 };
-    const stats = await fetchDashboardStats(undefined, new AbortController().signal);
-    expect(mockFake.calls).toEqual([
-      { fn: 'admin_dashboard_stats', args: { p_county_code: TAICHUNG_COUNTY_CODE }, signal: true },
-    ]);
+    const stats = await fetchDashboardStats('66000', new AbortController().signal);
+    expect(mockFake.calls).toEqual([{ fn: 'admin_dashboard_stats', args: { p_county_code: '66000' }, signal: true }]);
+
+    // 管理的縣市換成臺南市：照送（#183）
+    mockFake.calls = [];
+    await fetchDashboardStats('67000');
+    expect(mockFake.calls[0]?.args).toEqual({ p_county_code: '67000' });
     expect(stats).toMatchObject({ countyCode: '66000', targetVenues: 3, completeFresh: 1, drafts: 2 });
   });
 
   it('權限錯誤 → AdminApiError（PT403），畫面會要求重新登入', async () => {
     mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
-    const e = await caught(fetchDashboardStats());
+    const e = await caught(fetchDashboardStats('66000'));
     expect(e).toBeInstanceOf(AdminApiError);
     expect(adminErrorInfo(e, 'load')).toEqual({ message: ADMIN_ERROR_MESSAGES.forbidden, signOut: true });
   });
 
   it('逾時（AbortError 但不是我們取消的）→ 網路錯誤', async () => {
     mockFake.res = { data: null, error: { message: 'AbortError: The operation was aborted', code: '' }, status: 0 };
-    const e = await caught(fetchDashboardStats());
+    const e = await caught(fetchDashboardStats('66000'));
     expect(e).toMatchObject({ status: 0, code: null });
     expect(adminErrorInfo(e, 'load').message).toBe(ADMIN_ERROR_MESSAGES.networkLoad);
   });
@@ -210,18 +212,18 @@ describe('fetchDashboardStats', () => {
   it('呼叫端已取消 → QueueAbortError（不顯示、不重試）', async () => {
     const ctl = new AbortController();
     ctl.abort();
-    expect(await caught(fetchDashboardStats(undefined, ctl.signal))).toBeInstanceOf(QueueAbortError);
+    expect(await caught(fetchDashboardStats('66000', ctl.signal))).toBeInstanceOf(QueueAbortError);
     expect(mockFake.calls).toEqual([]);
   });
 
   it('回傳格式不對 → DashboardFormatError', async () => {
     mockFake.res = { data: { ...STATS, drafts: 'x' }, error: null, status: 200 };
-    expect(await caught(fetchDashboardStats())).toBeInstanceOf(DashboardFormatError);
+    expect(await caught(fetchDashboardStats('66000'))).toBeInstanceOf(DashboardFormatError);
   });
 
   it('沒設定雲端資料庫 → 不發請求', async () => {
     mockConfigured = false;
-    expect(await caught(fetchDashboardStats())).toBeInstanceOf(AdminApiError);
+    expect(await caught(fetchDashboardStats('66000'))).toBeInstanceOf(AdminApiError);
     expect(mockFake.calls).toEqual([]);
   });
 });
@@ -291,14 +293,17 @@ const LIST_ITEM = {
 };
 
 describe('listVenues', () => {
-  it('篩選、搜尋、分頁都送到伺服器；搜尋字去空白、空白送 null', async () => {
+  it('縣市、篩選、搜尋、分頁都送到伺服器；搜尋字去空白、空白送 null', async () => {
     mockFake.res = { data: { total: 1, limit: 30, offset: 0, items: [LIST_ITEM] }, error: null, status: 200 };
-    const page = await listVenues({ status: 'draft', needs: 'fee', query: '  東區 ', offset: 0 }, new AbortController().signal);
+    const page = await listVenues(
+      { countyCode: '67000', status: 'draft', needs: 'fee', query: '  東區 ', offset: 0 },
+      new AbortController().signal,
+    );
     expect(mockFake.calls).toEqual([
       {
         fn: 'admin_list_venues',
         args: {
-          p_county_code: TAICHUNG_COUNTY_CODE,
+          p_county_code: '67000',
           p_status: 'draft',
           p_needs: 'fee',
           p_query: '東區',
@@ -311,26 +316,26 @@ describe('listVenues', () => {
     expect(page.items[0]).toMatchObject({ shortId: 'k7m2q9xa', version: 2, session: 'missing', fee: 'stale', recruitment: 'ok' });
 
     mockFake.calls = [];
-    await listVenues({ status: null, needs: null, query: '   ', offset: 30 });
+    await listVenues({ countyCode: '66000', status: null, needs: null, query: '   ', offset: 30 });
     expect(mockFake.calls[0]?.args).toMatchObject({ p_status: null, p_needs: null, p_query: null, p_offset: 30 });
   });
 
   it('貼上超過 50 字的搜尋字 → 截到 50 字再送（伺服器超過 50 字會拒絕）', async () => {
     mockFake.res = { data: { total: 0, limit: 30, offset: 0, items: [] }, error: null, status: 200 };
-    await listVenues({ status: null, needs: null, query: '市'.repeat(80), offset: 0 });
+    await listVenues({ countyCode: '66000', status: null, needs: null, query: '市'.repeat(80), offset: 0 });
     expect(mockFake.calls[0]?.args).toMatchObject({ p_query: '市'.repeat(50) });
   });
 
   it('回傳格式不對 → VenueListFormatError（不顯示成空清單）', async () => {
     mockFake.res = { data: { total: 1, limit: 30, offset: 0, items: [{ ...LIST_ITEM, fee: 'unknown' }] }, error: null, status: 200 };
-    expect(await caught(listVenues({ status: null, needs: null, query: '', offset: 0 }))).toBeInstanceOf(
+    expect(await caught(listVenues({ countyCode: '66000', status: null, needs: null, query: '', offset: 0 }))).toBeInstanceOf(
       VenueListFormatError,
     );
   });
 
   it('還沒部署新的 migration（PGRST202）→ 說要部署', async () => {
     mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
-    const e = await caught(listVenues({ status: null, needs: null, query: '', offset: 0 }));
+    const e = await caught(listVenues({ countyCode: '66000', status: null, needs: null, query: '', offset: 0 }));
     expect(adminErrorInfo(e, 'load').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
   });
 });
@@ -361,11 +366,11 @@ const STALE_PAGE = {
 describe('listStaleFacts', () => {
   it('類別、縣市、分頁都送到伺服器；帶 signal（換類別時取消上一個請求）', async () => {
     mockFake.res = { data: STALE_PAGE, error: null, status: 200 };
-    const page = await listStaleFacts({ factType: 'stall_fee', offset: 0 }, new AbortController().signal);
+    const page = await listStaleFacts({ countyCode: '67000', factType: 'stall_fee', offset: 0 }, new AbortController().signal);
     expect(mockFake.calls).toEqual([
       {
         fn: 'admin_stale_facts',
-        args: { p_fact_type: 'stall_fee', p_county_code: TAICHUNG_COUNTY_CODE, p_limit: 30, p_offset: 0 },
+        args: { p_fact_type: 'stall_fee', p_county_code: '67000', p_limit: 30, p_offset: 0 },
         signal: true,
       },
     ]);
@@ -374,25 +379,27 @@ describe('listStaleFacts', () => {
 
     // 「全部」送 null（不是字串 'all'）；第二頁帶 offset
     mockFake.calls = [];
-    await listStaleFacts({ factType: null, offset: 30 });
+    await listStaleFacts({ countyCode: '66000', factType: null, offset: 30 });
     expect(mockFake.calls[0]).toMatchObject({ args: { p_fact_type: null, p_offset: 30 }, signal: false });
   });
 
   it('回傳格式不對 → StaleFactsFormatError（不顯示成「全部都在期限內確認過」）', async () => {
     mockFake.res = { data: { ...STALE_PAGE, items: [{ ...STALE_ITEM, why: 'old' }] }, error: null, status: 200 };
-    expect(await caught(listStaleFacts({ factType: null, offset: 0 }))).toBeInstanceOf(StaleFactsFormatError);
+    expect(await caught(listStaleFacts({ countyCode: '66000', factType: null, offset: 0 }))).toBeInstanceOf(
+      StaleFactsFormatError,
+    );
   });
 
   it('權限錯誤（PT403，例如兩步驟驗證過期）→ 說沒有管理權限並請重新登入', async () => {
     mockFake.res = { data: null, error: { message: '需要管理員權限（並完成兩步驟驗證）', code: 'PT403' }, status: 403 };
-    const e = await caught(listStaleFacts({ factType: null, offset: 0 }));
+    const e = await caught(listStaleFacts({ countyCode: '66000', factType: null, offset: 0 }));
     expect(e).toBeInstanceOf(AdminApiError);
     expect(adminErrorInfo(e, 'load')).toEqual({ message: ADMIN_ERROR_MESSAGES.forbidden, signOut: true });
   });
 
   it('還沒部署新的 migration（PGRST202）→ 說要部署', async () => {
     mockFake.res = { data: null, error: { message: 'Could not find the function', code: 'PGRST202' }, status: 404 };
-    const e = await caught(listStaleFacts({ factType: null, offset: 0 }));
+    const e = await caught(listStaleFacts({ countyCode: '66000', factType: null, offset: 0 }));
     expect(adminErrorInfo(e, 'load').message).toBe(ADMIN_ERROR_MESSAGES.notDeployed);
   });
 });

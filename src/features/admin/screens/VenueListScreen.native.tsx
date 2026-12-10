@@ -7,6 +7,8 @@
  * - 網址參數 status、needs：打開時先篩好（CSV 匯入結果的「看草稿」、管理首頁提醒的「看位置要確認的場地」）；
  *   之後照手動選的篩選。看不懂的值當成沒帶（venueListFiltersFromParams）
  * - 篩「草稿」時清單上方多一顆「一次發佈草稿」（勾選後一次發佈，ADR-0014 補充二十二）
+ * - 只列「管理的縣市」的場地（#183）：上方可以直接換縣市（和管理首頁同一個設定），換了就是另一份查詢；
+ *   狀態、要處理、搜尋字都保留
  */
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
@@ -21,6 +23,7 @@ import { Screen } from '@/components/common/Screen';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState } from '@/components/common/StateViews';
 import { TextField } from '@/components/common/TextField';
+import { AdminCountyPicker } from '@/features/admin/AdminCountyPicker';
 import { AdminErrorCard } from '@/features/admin/AdminErrorCard';
 import { AdminGate } from '@/features/admin/AdminGate';
 import { useAdminVenueList, type VenueListFilters } from '@/features/admin/useAdmin';
@@ -36,6 +39,7 @@ import {
   type ListStatusFilter,
   type NeedsFilter,
 } from '@/lib/adminVenueList';
+import { useAdminCountyCode } from '@/store/adminCounty';
 
 // ChoiceChips 的值要是字串：「全部」（null）在畫面上用 'all' 代表
 type StatusChoice = ListStatusFilter | 'all';
@@ -66,7 +70,9 @@ function VenueListContent() {
   const [text, setText] = useState('');
   const [pulling, setPulling] = useState(false);
   const query = clampVenueListQuery(useDebouncedValue(text, 350));
+  const countyCode = useAdminCountyCode();
   const filters: VenueListFilters = {
+    countyCode,
     status: status === 'all' ? null : status,
     needs: needs === 'all' ? null : needs,
     query,
@@ -143,6 +149,7 @@ function VenueListContent() {
       <AppText variant="title" accessibilityRole="header">
         場地清單
       </AppText>
+      <AdminCountyPicker />
       <TextField
         label="搜尋名稱、別名、地址或代碼"
         placeholder="例：第五市場、東區、k7m2q9xa"

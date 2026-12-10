@@ -3,6 +3,7 @@
  * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。
  * 管理員看到：新增場地、CSV 匯入（場地、營業時段、攤位費）、場地清單（補營業時段、攤位費、招商，都在場地管理頁）、
  * 待更新清單（跨場地列出該重新確認的資料）、CSV 匯出（備份、用 Excel 核對）、上線門檻進度（dashboard，由畫面傳入）。
+ * 「管理的縣市」（countyPicker，由畫面傳入）放在功能按鈕上面：場地清單、待更新清單、數字與新增場地的地圖都跟著它（#183）。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -34,6 +35,8 @@ interface Props {
   onRecheck: () => void;
   onSignOut: () => void;
   signingOut: boolean;
+  /** 管理員才顯示的「管理的縣市」（features/admin/AdminCountyPicker）：放在功能按鈕上面，因為場地清單、待更新清單與數字都跟著它 */
+  countyPicker: ReactNode;
   /** 管理員才顯示的上線門檻進度（features/admin/AdminDashboardSection） */
   dashboard: ReactNode;
   onNewVenue: () => void;
@@ -50,6 +53,7 @@ export function AdminHome({
   onRecheck,
   onSignOut,
   signingOut,
+  countyPicker,
   dashboard,
   onNewVenue,
   onImport,
@@ -108,6 +112,7 @@ export function AdminHome({
           </View>
         </View>
       </Card>
+      {countyPicker}
       <Button label="新增場地" icon={CirclePlus} onPress={onNewVenue} />
       <Button
         label="CSV 匯入（場地、營業時段、攤位費）"

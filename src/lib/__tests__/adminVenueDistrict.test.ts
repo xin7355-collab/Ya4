@@ -1,5 +1,5 @@
 /**
- * 「改行政區」純函式：伺服器回傳的解析（格式不對就丟錯）、可以選的區（目前的區、跨縣市擋下）、
+ * 「改行政區」純函式：伺服器回傳的解析（格式不對就丟錯）、可以選的區（目前的區不能選；別的縣市可以選，#183）、
  * 改回依位置自動判定、送出內容與確認對話框、成功畫面、讀選項時畫面該顯示什麼（只用這一輪讀到的）。
  * 伺服器訊息與規則在 supabase/tests/75_admin_venue_district.sql 驗證；這裡驗證 App 端的對應。
  */
@@ -22,11 +22,14 @@ import {
   type VenueDistrictOptions,
 } from '@/lib/adminVenueDistrict';
 import { AdminApiError } from '@/lib/adminError';
-import { estimatedAcceptConfirmCopy, locationEstimatedNote, locationOutsideNote } from '@/lib/adminVenueLocation';
-import { TAICHUNG_COUNTY_CODE } from '@/services/admin/adminApi';
+import {
+  countyListLine,
+  estimatedAcceptConfirmCopy,
+  locationEstimatedNote,
+  locationOutsideNote,
+} from '@/lib/adminVenueLocation';
 
 const VID = '5f0c7a8e-2b1d-4c3e-9a6f-1e2d3c4b5a69';
-const TC = TAICHUNG_COUNTY_CODE;
 
 const cand = (code: string, name: string, covers: boolean, distance_m: number, county = ['66000', '臺中市']) => ({
   code,
@@ -202,7 +205,7 @@ describe('parseVenueDistrictResult（改好之後的回傳）', () => {
 
 describe('districtChoices（可以選的區）', () => {
   it('自動判定：目前的區不能選，其他區寫出離區界多遠；沒有「改回自動判定」；只列 2 公里內', () => {
-    const c = districtChoices(opts(), TC);
+    const c = districtChoices(opts());
     expect(c.currentLine).toBe('臺中市東區（依位置自動判定）');
     expect(c.currentNote).toBeNull();
     expect(c.auto).toBeNull();
@@ -227,7 +230,6 @@ describe('districtChoices（可以選的區）', () => {
         candidates: [cand('66000140', '梧棲區', false, 320), cand('66000120', '清水區', false, 900)],
         auto: { code: '66000140', name: '梧棲區', county_name: '臺中市', kind: 'nearest' },
       }),
-      TC,
     );
     expect(c.currentLine).toBe('臺中市梧棲區（位置在區界外，系統先歸到最近的區，還沒確認）');
     expect(c.rows[0]).toMatchObject({ current: true, blocked: DISTRICT_MESSAGES.currentNeedsReview, detail: '離區界約 320 公尺' });
@@ -237,13 +239,13 @@ describe('districtChoices（可以選的區）', () => {
   });
 
   it('區界外、已經確認：目前的區只說「目前的區」', () => {
-    const c = districtChoices(opts({ district_source: 'nearest', needs_review: false }), TC);
+    const c = districtChoices(opts({ district_source: 'nearest', needs_review: false }));
     expect(c.currentLine).toBe('臺中市東區（位置在區界外，已確認是這一區）');
     expect(c.rows[0]?.blocked).toBe(DISTRICT_MESSAGES.current);
   });
 
   it('人工指定：多一個「改回依位置自動判定」，寫出會變成哪一區；目前的區（中區）不能選', () => {
-    const c = districtChoices(opts(MANUAL), TC);
+    const c = districtChoices(opts(MANUAL));
     expect(c.currentLine).toBe('臺中市中區（人工指定）');
     expect(c.currentNote).toBeNull();
     expect(c.auto).toEqual({ title: AUTO_DISTRICT_TITLE, detail: '會變成「臺中市東區」（位置在這一區裡）', blocked: null });
@@ -256,7 +258,7 @@ describe('districtChoices（可以選的區）', () => {
   });
 
   it('人工指定、自動判定也是同一區：說明區不會變，只是之後會跟著位置換', () => {
-    const c = districtChoices(opts({ district_source: 'manual' }), TC);
+    const c = districtChoices(opts({ district_source: 'manual' }));
     expect(c.auto?.detail).toBe('會變成「臺中市東區」（位置在這一區裡），和現在一樣；之後改位置會自動跟著換區');
     expect(c.auto?.blocked).toBeNull();
   });
@@ -264,13 +266,12 @@ describe('districtChoices（可以選的區）', () => {
   it('人工指定、位置在區界外：改回自動判定會歸到最近的區，首頁會再提醒', () => {
     const c = districtChoices(
       opts({ ...MANUAL, auto: { code: '66000020', name: '東區', county_name: '臺中市', kind: 'nearest' } }),
-      TC,
     );
     expect(c.auto?.detail).toBe('會變成「臺中市東區」（位置在區界外，系統歸到最近的區，首頁會提醒「位置要確認」）');
   });
 
   it('人工指定、位置在區界外超過 500 公尺：判定不出來，不能改回自動判定（要先改位置）', () => {
-    const c = districtChoices(opts({ ...MANUAL, auto: null } as never), TC);
+    const c = districtChoices(opts({ ...MANUAL, auto: null } as never));
     expect(c.auto).toEqual({
       title: AUTO_DISTRICT_TITLE,
       detail: DISTRICT_MESSAGES.autoUnavailable,
@@ -282,7 +283,6 @@ describe('districtChoices（可以選的區）', () => {
   it('人工指定的區離位置超過可指定範圍（不在清單裡）：另外說明，清單裡沒有「目前的區」', () => {
     const c = districtChoices(
       opts({ district_code: '66000280', district_name: '大里區', district_source: 'manual', radius_m: 1500 }),
-      TC,
     );
     expect(c.currentNote).toBe(
       '人工指定的「臺中市大里區」離場地的位置超過 1.5 公里，不在下面的清單裡。位置不對的話，請先回場地管理頁按「改位置」。',
@@ -293,14 +293,14 @@ describe('districtChoices（可以選的區）', () => {
   });
 
   it('可指定範圍換算成公里時只留一位小數（1234 公尺 → 1.2 公里）', () => {
-    expect(districtChoices(opts({ radius_m: 1234 }), TC).rangeNote).toContain('只列出場地位置 1.2 公里內的行政區');
+    expect(districtChoices(opts({ radius_m: 1234 })).rangeNote).toContain('只列出場地位置 1.2 公里內的行政區');
   });
 
   it('自動判定的區不在清單裡不算「人工指定離太遠」（只有人工指定才說明）', () => {
-    expect(districtChoices(opts({ candidates: [cand('66000010', '中區', false, 5)] }), TC).currentNote).toBeNull();
+    expect(districtChoices(opts({ candidates: [cand('66000010', '中區', false, 5)] })).currentNote).toBeNull();
   });
 
-  it('臺中市的場地不能改到別的縣市（管理清單只列臺中市，改過去就找不到了）', () => {
+  it('可以改到別的縣市（#183 起管理模式可以切換「管理的縣市」，改過去切過去就找得到）', () => {
     const c = districtChoices(
       opts({
         district_code: '66000240',
@@ -308,16 +308,15 @@ describe('districtChoices（可以選的區）', () => {
         candidates: [cand('66000240', '大肚區', true, 0), cand('10007050', '伸港鄉', false, 600, CHANGHUA)],
         auto: { code: '66000240', name: '大肚區', county_name: '臺中市', kind: 'covers' },
       }),
-      TC,
     );
     expect(c.rows[1]).toEqual({
       code: '10007050',
       title: '彰化縣伸港鄉',
       detail: '離區界約 600 公尺',
-      blocked: '在彰化縣：管理模式的場地清單只列臺中市，改過去之後在 App 裡就找不到這個場地；真的要改請找 Claude。',
+      blocked: null,
       current: false,
     });
-    expect(c.selectable).toBe(0);
+    expect(c.selectable).toBe(1);
   });
 
   it('被歸到隔壁縣市的場地可以改回臺中市（也可以改到同縣市的另一區）', () => {
@@ -335,13 +334,12 @@ describe('districtChoices（可以選的區）', () => {
         ],
         auto: { code: '10007050', name: '伸港鄉', county_name: '彰化縣', kind: 'nearest' },
       }),
-      TC,
     );
     expect(c.rows.map((r) => r.blocked)).toEqual([DISTRICT_MESSAGES.currentNeedsReview, null, null]);
     expect(c.selectable).toBe(2);
   });
 
-  it('人工指定在臺中市、自動判定會是別的縣市：「改回自動判定」也擋下', () => {
+  it('人工指定在臺中市、自動判定會是別的縣市：「改回自動判定」也可以選（說會變成哪個縣市的哪一區）', () => {
     const c = districtChoices(
       opts({
         district_code: '66000240',
@@ -350,13 +348,15 @@ describe('districtChoices（可以選的區）', () => {
         candidates: [cand('10007010', '彰化市', true, 0, CHANGHUA), cand('66000240', '大肚區', false, 400)],
         auto: { code: '10007010', name: '彰化市', county_name: '彰化縣', kind: 'covers' },
       }),
-      TC,
     );
-    expect(c.auto?.detail).toBe('會變成「彰化縣彰化市」（位置在這一區裡）');
-    expect(c.auto?.blocked).toBe(
-      '在彰化縣：管理模式的場地清單只列臺中市，改過去之後在 App 裡就找不到這個場地；真的要改請找 Claude。',
-    );
-    expect(c.selectable).toBe(0);
+    expect(c.auto).toEqual({
+      title: AUTO_DISTRICT_TITLE,
+      detail: '會變成「彰化縣彰化市」（位置在這一區裡）',
+      blocked: null,
+    });
+    // 彰化市可以選、大肚區是目前的區；加上「改回自動判定」
+    expect(c.rows.map((r) => r.blocked)).toEqual([null, '目前的區']);
+    expect(c.selectable).toBe(2);
   });
 });
 
@@ -370,24 +370,34 @@ describe('districtSubmitLabel', () => {
 
 describe('districtSubmit（送出內容與確認對話框）', () => {
   it('還沒選、選了不在清單裡的代碼 → 請選要改成哪一區', () => {
-    expect(districtSubmit(opts(), null, TC)).toEqual({ ok: false, error: DISTRICT_MESSAGES.pick });
-    expect(districtSubmit(opts(), '66000280', TC)).toEqual({ ok: false, error: DISTRICT_MESSAGES.pick });
+    expect(districtSubmit(opts(), null)).toEqual({ ok: false, error: DISTRICT_MESSAGES.pick });
+    expect(districtSubmit(opts(), '66000280')).toEqual({ ok: false, error: DISTRICT_MESSAGES.pick });
   });
 
-  it('選了目前的區、別的縣市 → 回傳擋下的原因（伺服器也會擋）', () => {
-    expect(districtSubmit(opts(), '66000020', TC)).toEqual({ ok: false, error: '目前的區' });
+  it('選了目前的區 → 回傳擋下的原因（伺服器也會擋）', () => {
+    expect(districtSubmit(opts(), '66000020')).toEqual({ ok: false, error: '目前的區' });
+  });
+
+  it('選了別的縣市的區：可以送出，確認對話框多說縣市也會換、「管理的縣市」要選哪裡才找得到', () => {
     const cross = opts({ candidates: [...RAW.candidates, cand('10007050', '伸港鄉', false, 1900, CHANGHUA)] });
-    const r = districtSubmit(cross, '10007050', TC);
-    expect(r.ok).toBe(false);
-    expect(!r.ok && r.error).toContain('在彰化縣：管理模式的場地清單只列臺中市');
+    const r = districtSubmit(cross, '10007050');
+    expect(r.ok && r.request).toEqual({ venueId: VID, version: 6, districtCode: '10007050' });
+    expect(r.ok && r.confirm.message.split('\n')).toEqual([
+      '「改行政區測試市場」的行政區會從「臺中市東區」改成「彰化縣伸港鄉」（人工指定）。',
+      '攤販要在「彰化縣伸港鄉」才找得到它，「臺中市東區」的清單不會再列出。',
+      `縣市也會改成彰化縣：${countyListLine('彰化縣')}`,
+      '之後改位置，行政區不會跟著改。',
+      '位置、來源與確認時間都不會變。',
+    ]);
+    expect(countyListLine('彰化縣')).toBe('「管理的縣市」要選彰化縣，場地清單才找得到它。');
   });
 
   it('自動判定的場地不能選「改回自動判定」（沒有這個選項）', () => {
-    expect(districtSubmit(opts(), AUTO_DISTRICT, TC)).toEqual({ ok: false, error: DISTRICT_MESSAGES.pick });
+    expect(districtSubmit(opts(), AUTO_DISTRICT)).toEqual({ ok: false, error: DISTRICT_MESSAGES.pick });
   });
 
   it('選一個區：送出代碼與打開時的版本號；確認對話框說清楚攤販在哪一區找得到、之後不跟著位置改', () => {
-    const r = districtSubmit(opts(), '66000010', TC);
+    const r = districtSubmit(opts(), '66000010');
     expect(r).toEqual({
       ok: true,
       request: { venueId: VID, version: 6, districtCode: '66000010' },
@@ -406,7 +416,7 @@ describe('districtSubmit（送出內容與確認對話框）', () => {
 
   it('還沒確認的場地：確認對話框多說「位置要確認」會一起清掉', () => {
     const o = opts({ district_source: 'nearest', needs_review: true });
-    const r = districtSubmit(o, '66000010', TC);
+    const r = districtSubmit(o, '66000010');
     expect(r.ok && r.confirm.message.split('\n')).toEqual([
       '「改行政區測試市場」的行政區會從「臺中市東區」改成「臺中市中區」（人工指定）。',
       '攤販要在「臺中市中區」才找得到它，「臺中市東區」的清單不會再列出。',
@@ -417,7 +427,7 @@ describe('districtSubmit（送出內容與確認對話框）', () => {
   });
 
   it('人工指定改回自動判定：送 null；說會變成哪一區、之後會跟著位置換', () => {
-    const r = districtSubmit(opts(MANUAL), AUTO_DISTRICT, TC);
+    const r = districtSubmit(opts(MANUAL), AUTO_DISTRICT);
     expect(r).toEqual({
       ok: true,
       request: { venueId: VID, version: 6, districtCode: null },
@@ -434,7 +444,7 @@ describe('districtSubmit（送出內容與確認對話框）', () => {
   });
 
   it('改回自動判定、區不變：說「還是」同一區', () => {
-    const r = districtSubmit(opts({ district_source: 'manual' }), AUTO_DISTRICT, TC);
+    const r = districtSubmit(opts({ district_source: 'manual' }), AUTO_DISTRICT);
     expect(r.ok && r.confirm.message.split('\n')[0]).toBe('「改行政區測試市場」的行政區還是「臺中市東區」，只是改成依位置自動判定。');
   });
 
@@ -442,22 +452,30 @@ describe('districtSubmit（送出內容與確認對話框）', () => {
     const r = districtSubmit(
       opts({ ...MANUAL, auto: { code: '66000020', name: '東區', county_name: '臺中市', kind: 'nearest' } }),
       AUTO_DISTRICT,
-      TC,
     );
     expect(r.ok && r.confirm.message.split('\n')[1]).toBe('位置在行政區界外，系統會歸到最近的區，首頁會再提醒「位置要確認」。');
   });
 
-  it('改回自動判定但判定不出來／會跨出臺中市 → 回傳擋下的原因', () => {
-    expect(districtSubmit(opts({ ...MANUAL, auto: null } as never), AUTO_DISTRICT, TC)).toEqual({
+  it('改回自動判定但判定不出來 → 回傳擋下的原因', () => {
+    expect(districtSubmit(opts({ ...MANUAL, auto: null } as never), AUTO_DISTRICT)).toEqual({
       ok: false,
       error: DISTRICT_MESSAGES.autoBlocked,
     });
+  });
+
+  it('改回自動判定會跨到別的縣市：可以送出，確認對話框多說縣市也會換', () => {
     const cross = opts({
       ...MANUAL,
       auto: { code: '10007010', name: '彰化市', county_name: '彰化縣', kind: 'covers' },
     });
-    const r = districtSubmit(cross, AUTO_DISTRICT, TC);
-    expect(!r.ok && r.error).toContain('在彰化縣');
+    const r = districtSubmit(cross, AUTO_DISTRICT);
+    expect(r.ok && r.request).toEqual({ venueId: VID, version: 6, districtCode: null });
+    expect(r.ok && r.confirm.message.split('\n')).toEqual([
+      '「改行政區測試市場」的行政區會從「臺中市中區」改成依位置判定的「彰化縣彰化市」。',
+      `縣市也會改成彰化縣：${countyListLine('彰化縣')}`,
+      '之後改位置，行政區會自動跟著換。',
+      '位置、來源與確認時間都不會變。',
+    ]);
   });
 });
 
@@ -469,6 +487,7 @@ describe('districtDone（成功畫面）', () => {
       version: 7,
       venueLine: '場地：改行政區測試市場（代碼 k7p2x9qa）',
       changeLine: '行政區：臺中市東區 → 臺中市中區（人工指定）',
+      countyLine: null,
       note: {
         tone: 'info',
         text: '之後改位置，行政區不會跟著改；要讓系統依位置判定，再按「改行政區」選「改回依位置自動判定」。',
@@ -531,6 +550,32 @@ describe('districtDone（成功畫面）', () => {
     expect(d.needsReview).toBe(true);
   });
 
+  it('改到別的縣市：多一行縣市也換了、「管理的縣市」要選哪裡（同一個縣市沒有這一行）', () => {
+    const d = districtDone(
+      parseVenueDistrictResult({
+        ...SET,
+        district_code: '10007050',
+        district_name: '伸港鄉',
+        county_name: '彰化縣',
+      }),
+      false,
+    );
+    expect(d.changeLine).toBe('行政區：臺中市東區 → 彰化縣伸港鄉（人工指定）');
+    expect(d.countyLine).toBe(`縣市改成彰化縣了：${countyListLine('彰化縣')}`);
+
+    // 反過來：被歸到彰化縣的場地改回臺中市，一樣要說（管理員可能正在看彰化縣的清單）
+    const back = districtDone(
+      parseVenueDistrictResult({
+        ...SET,
+        previous_district_code: '10007050',
+        previous_district_name: '伸港鄉',
+        previous_county_name: '彰化縣',
+      }),
+      false,
+    );
+    expect(back.countyLine).toBe(`縣市改成臺中市了：${countyListLine('臺中市')}`);
+  });
+
   it('沒有場地代碼：第一行只寫名稱', () => {
     expect(districtDone(parseVenueDistrictResult({ ...SET, short_id: null }), false).venueLine).toBe(
       '場地：改行政區測試市場',
@@ -569,17 +614,17 @@ describe('位置是匯入時估計的、還沒確認（改行政區不清掉「�
   const KEEPS = '位置是估計的：改行政區不會清掉「位置要確認」，確認位置之前還是不能發佈。';
 
   it('選區畫面：依位置判定的區旁邊說明區是照估計的位置判定的，通常該先改位置', () => {
-    const c = districtChoices(opts(EST), TC);
+    const c = districtChoices(opts(EST));
     expect(c.currentNote).toBe(DISTRICT_MESSAGES.estimated);
     expect(c.currentNote).toContain('「改位置」');
     // 目前的區還是不能選；其他區照常可以選
     expect(c.rows.map((r) => r.blocked)).toEqual(['目前的區', null, null]);
     // 人工指定的：不說「會自動跟著換」（人工指定不會跟著位置換）
-    expect(districtChoices(opts({ ...EST, ...MANUAL }), TC).currentNote).toBeNull();
+    expect(districtChoices(opts({ ...EST, ...MANUAL })).currentNote).toBeNull();
   });
 
   it('確認對話框：說「位置要確認」不會清掉、確認之前還是不能發佈（不說會一起清掉）', () => {
-    const r = districtSubmit(opts(EST), '66000010', TC);
+    const r = districtSubmit(opts(EST), '66000010');
     expect(r.ok && r.confirm.message.split('\n')).toEqual([
       '「改行政區測試市場」的行政區會從「臺中市東區」改成「臺中市中區」（人工指定）。',
       '攤販要在「臺中市中區」才找得到它，「臺中市東區」的清單不會再列出。',
@@ -592,7 +637,6 @@ describe('位置是匯入時估計的、還沒確認（改行政區不清掉「�
       const back = districtSubmit(
         opts({ ...EST, ...MANUAL, auto: { code: '66000020', name: '東區', county_name: '臺中市', kind } }),
         AUTO_DISTRICT,
-        TC,
       );
       expect(back.ok && back.confirm.message.split('\n')[1]).toBe(KEEPS);
     }
