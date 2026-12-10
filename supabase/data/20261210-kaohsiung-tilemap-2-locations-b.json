@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-kaohsiung-tilemap-2-locations-b",
+  "label": "高雄市 1 個底圖標定的位置（大社區建興市場）：確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"建興市場","district_code":"64000160","lng":120.347596,"lat":22.728181,"basis":"國土測繪中心臺灣通用電子地圖標示「建興市場」（在三民路西側、三民路與民生路之間的街廓）"}
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "20261210-kaohsiung-tilemap-1-venues-b",
+  "label": "高雄市：之前沒有寫入的 1 個場地（大社區建興市場，和三民區建興市場同名所以分開寫），用底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市民有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"高雄市民有零售市場","publisher":"高雄市政府經濟發展局","url":"https://data.gov.tw/dataset/177856"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"建興市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市大社區三民路321巷18號","contact_phone":"07-384-4873","location_estimated":true,"location_accuracy_m":30,"lng":120.347596,"lat":22.728181}}
+      ]
+    }
+  ]
+}
