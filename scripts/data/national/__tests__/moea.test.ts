@@ -37,7 +37,7 @@ import {
 } from '../national';
 
 const SEED = readFileSync(join(__dirname, '../../../../supabase/seed/01_admin_areas.sql'), 'utf8');
-const MOEA_CODES = ['10004', '10005', '10008', '10009', '10014', '09020'] as const;
+const MOEA_CODES = ['10004', '10005', '10008', '10009', '10014', '10015', '09020'] as const;
 const ctxOf = (code: string) => countyContext(code);
 const rcOf = (code: string) => ({ ctx: ctxOf(code), boundaries: parseDistrictBoundaries(SEED, code) });
 
@@ -50,7 +50,7 @@ const row = (縣市: string, 市集名稱: string, 市集地址: string, 營業�
   備註,
 });
 
-/** 59855（data.gov.tw 匯出 JSON）：六個縣市要測的列照原文，另外放一列別的縣市 */
+/** 59855（data.gov.tw 匯出 JSON）：各縣市要測的列照原文，另外放一列別的縣市 */
 const MARKETS = datasetRecords(
   '59855.json',
   JSON.stringify([
@@ -88,6 +88,14 @@ const MARKETS = datasetRecords(
     // 臺東縣（縣市欄、名稱都寫「台」）
     row('台東縣', '台東市第一公有零售市場', '台東縣台東市正氣路261號'),
     row('台東縣', '鹿野攤販集中場', '台東縣鹿野鄉中華路一段439號', '全日'),
+    // 花蓮縣：名稱寫「公有零售○○市場」；玉里鎮的「第一零售市場」沒寫公有；慶豐市場的地址沒寫路段；
+    // 東大門攤販集中區（營業時間寫「夜市」）和經濟部夜市清單的花蓮東大門夜市同一個地址
+    row('花蓮縣', '花蓮縣東大門攤販集中區', '花蓮縣花蓮市重慶路572號', '夜市'),
+    row('花蓮縣', '公有零售復興市場', '花蓮市復興街31-1號'),
+    row('花蓮縣', '慶豐市場', '花蓮縣吉安鄉慶豐村中山路473號'),
+    row('花蓮縣', '慢城公園美食街', '花蓮縣鳳林鎮鎮民廣場旁', '午市'),
+    row('花蓮縣', '第一零售市場', '花蓮縣玉里鎮和平路73號', '全日'),
+    row('花蓮縣', '玉水圳臨時攤販集中區', '花蓮縣玉里鎮玉水圳上', '全日'),
     // 金門縣
     row('金門縣', '金湖公有零售市場', '金門縣金湖鎮黃海路90-5號', '全日'),
     row('金門縣', '東門臨的原攤販集中區', '金城鎮北堤路上'),
@@ -96,12 +104,12 @@ const MARKETS = datasetRecords(
   ]),
 );
 
-/** 95760（data.gov.tw 匯出 XML；營業時間有換行）：苗栗、南投、雲林、臺東的列照原文 */
+/** 95760（data.gov.tw 匯出 XML；營業時間有換行）：苗栗、南投、雲林、臺東、花蓮的列照原文（介紹縮短） */
 const NIGHT = datasetRecords(
   '95760.xml',
   `<?xml version="1.0" encoding="UTF-8"?>
 <table><row><Col1 name='序號'>22</Col1><Col2 name='縣市'>苗栗縣</Col2><Col3 name='鄉鎮市區'>三義鄉</Col3><Col4 name='夜市名稱'>三義鄉休閒文化生活圈</Col4><Col5 name='地址'>三義鄉水尾溪河川加蓋停車場及周邊區域(三義鄉廣盛村)</Col5><Col6 name='營業時間'>每週五
-(下午17時23時)</Col6><Col7 name='市集特色(500字以內簡介)'>位在河川加蓋停車場的夜市</Col7></row><row><Col1 name='序號'>34</Col1><Col2 name='縣市'>南投縣</Col2><Col3 name='鄉鎮市區'>埔里鎮</Col3><Col4 name='夜市名稱'>魚市場夜市</Col4><Col5 name='地址'>埔里鎮南盛街88號</Col5><Col6 name='營業時間'>16:00~23:00</Col6><Col7 name='市集特色(500字以內簡介)'>攤販以快炒及小吃類為主</Col7></row><row><Col1 name='序號'>37</Col1><Col2 name='縣市'>雲林縣</Col2><Col3 name='鄉鎮市區'>斗南鎮</Col3><Col4 name='夜市名稱'>斗南鎮中興夜市</Col4><Col5 name='地址'>雲林縣斗南鎮明昌中興段</Col5><Col6 name='營業時間'>週六17:00-23:00</Col6><Col7 name='市集特色(500字以內簡介)'>為鎮公所公辦夜市，購物環境整潔且有多攤小吃名攤</Col7></row><row><Col1 name='序號'>73</Col1><Col2 name='縣市'>臺東縣</Col2><Col3 name='鄉鎮市區'>臺東市</Col3><Col4 name='夜市名稱'>四維夜市</Col4><Col5 name='地址'>台東縣台東市四維路段</Col5><Col6 name='營業時間'>每周日</Col6><Col7 name='市集特色(500字以內簡介)'>台東縣最大的夜市</Col7></row></table>
+(下午17時23時)</Col6><Col7 name='市集特色(500字以內簡介)'>位在河川加蓋停車場的夜市</Col7></row><row><Col1 name='序號'>34</Col1><Col2 name='縣市'>南投縣</Col2><Col3 name='鄉鎮市區'>埔里鎮</Col3><Col4 name='夜市名稱'>魚市場夜市</Col4><Col5 name='地址'>埔里鎮南盛街88號</Col5><Col6 name='營業時間'>16:00~23:00</Col6><Col7 name='市集特色(500字以內簡介)'>攤販以快炒及小吃類為主</Col7></row><row><Col1 name='序號'>37</Col1><Col2 name='縣市'>雲林縣</Col2><Col3 name='鄉鎮市區'>斗南鎮</Col3><Col4 name='夜市名稱'>斗南鎮中興夜市</Col4><Col5 name='地址'>雲林縣斗南鎮明昌中興段</Col5><Col6 name='營業時間'>週六17:00-23:00</Col6><Col7 name='市集特色(500字以內簡介)'>為鎮公所公辦夜市，購物環境整潔且有多攤小吃名攤</Col7></row><row><Col1 name='序號'>73</Col1><Col2 name='縣市'>臺東縣</Col2><Col3 name='鄉鎮市區'>臺東市</Col3><Col4 name='夜市名稱'>四維夜市</Col4><Col5 name='地址'>台東縣台東市四維路段</Col5><Col6 name='營業時間'>每周日</Col6><Col7 name='市集特色(500字以內簡介)'>台東縣最大的夜市</Col7></row><row><Col1 name='序號'>69</Col1><Col2 name='縣市'>花蓮縣</Col2><Col3 name='鄉鎮市區'>花蓮市</Col3><Col4 name='夜市名稱'>花蓮東大門夜市</Col4><Col5 name='地址'>花蓮縣花蓮市重慶路572號</Col5><Col6 name='營業時間'>1700-2200</Col6><Col7 name='市集特色(500字以內簡介)'>東台灣攤位最多、範圍最大的夜市市集</Col7></row><row><Col1 name='序號'>71</Col1><Col2 name='縣市'>花蓮縣</Col2><Col3 name='鄉鎮市區'>瑞穗鄉</Col3><Col4 name='夜市名稱'>瑞穗週二夜市</Col4><Col5 name='地址'>瑞穗鄉瑞美村中強路</Col5><Col6 name='營業時間'>0800-2100</Col6><Col7 name='市集特色(500字以內簡介)'>該夜市為花蓮南區鄉鎮流動夜市 每週二即終於本鄉中強路上與民權東路交叉口南側</Col7></row></table>
 `,
 );
 
@@ -211,7 +219,7 @@ describe('經濟部公有零售市場清單（59855）：地址、名稱、類�
 });
 
 describe('各縣市的對照表', () => {
-  it('六個縣市都用經濟部兩份清單：夜市清單在前（同一個地方的名稱、類型取夜市清單的）', () => {
+  it('只有經濟部清單的縣市都用兩份清單：夜市清單在前（同一個地方的名稱、類型取夜市清單的）', () => {
     for (const code of MOEA_CODES) {
       expect(COUNTY_DATASETS[code]).toBe(MOEA_ONLY_DATASETS[code]);
       expect(COUNTY_DATASETS[code]?.map((d) => d.id)).toEqual(['95760', '59855']);
@@ -294,6 +302,47 @@ describe('各縣市的對照表', () => {
     expect(dongshi).toEqual([{ kind: 'numbered', street: expect.objectContaining({ parts: expect.objectContaining({ street: '東勢東路', area: '市場巷' }) }), village: null }]);
   });
 
+  it('花蓮縣：「第一零售市場」（沒寫公有）也補鎮名；「公有零售○○市場」照原文；慶豐市場的地址補上「三段」', () => {
+    const { candidates, skipped, notes } = readCounty('10015');
+    const markets = candidates.filter((c) => c.dataset === '59855');
+    expect(markets.map((c) => [c.name, c.aliases, c.district, c.address, c.legal, c.kind])).toEqual([
+      ['花蓮縣東大門攤販集中區', [], '花蓮市', '花蓮縣花蓮市重慶路572號', '攤販集中區', '夜市'],
+      ['公有零售復興市場', [], '花蓮市', '花蓮市復興街31-1號', '公有市場', '公有市場'],
+      ['慶豐市場', [], '吉安鄉', '花蓮縣吉安鄉慶豐村中山路三段473號', '公有市場', '公有市場'],
+      ['慢城公園美食街', [], '鳳林鎮', '花蓮縣鳳林鎮鎮民廣場旁', '公有市場', '公有市場'],
+      ['玉里第一零售市場', ['第一零售市場'], '玉里鎮', '花蓮縣玉里鎮和平路73號', '公有市場', '公有市場'],
+      ['玉水圳臨時攤販集中區', [], '玉里鎮', '花蓮縣玉里鎮玉水圳上', '攤販集中區', '市集場地'],
+    ]);
+    expect(skipped).toEqual([]);
+    expect(notes).toEqual([]);
+    // 別的縣市沒寫公有的名稱照舊（「中山市場」不是各鄉鎮都有的名稱，不補鎮名）
+    expect(readCounty('10005').candidates.find((c) => c.name.endsWith('中山市場'))?.name).toBe('中山市場');
+  });
+
+  it('花蓮縣：東大門兩份清單併成一個（名稱取夜市清單的）；瑞穗週二夜市照介紹寫成路口 → 路口估計；美食街、玉水圳要手動', () => {
+    const { merged } = readCounty('10015');
+    const east = byName(merged.venues, '花蓮東大門夜市');
+    expect(east).toMatchObject({
+      aliases: ['花蓮縣東大門攤販集中區'],
+      district: '花蓮市',
+      legal: '合法夜市',
+      kind: '夜市',
+      datasets: ['95760', '59855'],
+      sessionDataset: '95760',
+    });
+    expect(east.sessions.map((s) => [s.sessionType, s.recurrence, s.opensAt, s.closesAt])).toEqual([['夜市', '每天', '17:00', '22:00']]);
+    const ruisui = byName(merged.venues, '瑞穗週二夜市');
+    expect(ruisui.addresses).toEqual(['瑞穗鄉瑞美村中強路(民權東路口)']);
+    const plans = nationalPlans(ruisui, ctxOf('10015')).map((p) => p.plan);
+    expect(plans.map((p) => p.kind)).toEqual(['intersection']);
+    const plan = plans[0];
+    if (plan?.kind !== 'intersection') throw new Error('不是路口');
+    expect([plan.a.label, plan.b.label, plan.village]).toEqual(['中強路', '民權東路', '瑞美村']);
+    // 「鎮民廣場旁」「玉水圳上」拆不出路名也拆不出村里
+    expect(nationalPlans(byName(merged.venues, '慢城公園美食街'), ctxOf('10015'))).toEqual([]);
+    expect(nationalPlans(byName(merged.venues, '玉水圳臨時攤販集中區'), ctxOf('10015'))).toEqual([]);
+  });
+
   it('金門縣：地址錯字改正（少美→沙美、烈與鄉→烈嶼鄉）、名稱有錯字的不收', () => {
     const { candidates, skipped } = readCounty('09020');
     expect(candidates.map((c) => [c.name, c.district, c.address])).toEqual([
@@ -311,7 +360,7 @@ describe('各縣市的對照表', () => {
     );
   });
 
-  it('六個縣市的對照表都對得到資料；少一筆就列出來（轉檔會停）', () => {
+  it('各縣市的對照表都對得到資料；少一筆就列出來（轉檔會停）', () => {
     for (const code of MOEA_CODES) {
       const { defs, candidates, skipped } = readCounty(code);
       expect(staleOverrides([...candidates, ...skipped], defs)).toEqual([]);
@@ -326,7 +375,7 @@ describe('各縣市的對照表', () => {
   });
 });
 
-describe('門牌檔的欄位（新竹縣、苗栗縣、南投縣、雲林縣、臺東縣、金門縣：欄名照官方檔案第一列）', () => {
+describe('門牌檔的欄位（只有經濟部清單的縣市：欄名照官方檔案第一列）', () => {
   /** 用 59855 的讀法做一個場地（只有地址），再照那個縣市的門牌設定比對 */
   function locate(code: string, address: string, lines: readonly string[], { transform: useTransform = true } = {}) {
     const rc = rcOf(code);
@@ -396,6 +445,19 @@ describe('門牌檔的欄位（新竹縣、苗栗縣、南投縣、雲林縣、�
     expect(inDistrict(ctxOf('10014'), '臺東市')).toBe(true);
   });
 
+  it('花蓮縣（欄名和臺北市門牌檔相同）', () => {
+    const { scan, located, inDistrict } = locate('10015', '花蓮縣吉安鄉慶豐村中山路三段473號', [
+      '\uFEFF省市縣市代碼,鄉鎮市區代碼,村里,鄰,街路段,地區,巷,弄,號,橫座標,縱座標',
+      '10015,1001505,慶豐村,57,中山路三段,,,,４７３號,307555.23,2652959.1',
+    ]);
+    expect(scan.headerProblem).toBeNull();
+    expect(located).toMatchObject({ method: 'doorplate_exact', district: '吉安鄉' });
+    expect(inDistrict(ctxOf('10015'), '吉安鄉')).toBe(true);
+    // 沒寫路段的原文對不到（所以對照表要補「三段」）
+    expect(locate('10015', '花蓮縣吉安鄉慶豐村中山路473號', ['省市縣市代碼,鄉鎮市區代碼,村里,鄰,街路段,地區,巷,弄,號,橫座標,縱座標', '10015,1001505,慶豐村,57,中山路三段,,,,４７３號,307555.23,2652959.1']).located).toBeNull();
+    expect(doorplateLineTransform(DOORPLATE_COLUMNS['10015']!, ctxOf('10015').region)).toBeNull();
+  });
+
   it('金門縣：英文欄名、每格有引號、座標是 TWD97 119 度分帶（換錯中央經線會落到海裡）', () => {
     const { scan, located, inDistrict } = locate('09020', '金門縣金湖鎮黃海路90-5號', [
       'CountyCode,TownCode,Village,Neighborhood,Road,Area,Lane,Alley,HouseNumber,XCoordinate,YCoordinate',
@@ -429,9 +491,9 @@ describe('門牌檔的欄位（新竹縣、苗栗縣、南投縣、雲林縣、�
     expect(missing('中崙里,１I-')).toBe('中崙里,１I-');
   });
 
-  it('六個縣市都有門牌欄位設定（座標系：金門 119 度分帶，其他 121 度）', () => {
+  it('每個縣市都有門牌欄位設定（座標系：金門 119 度分帶，其他 121 度）', () => {
     for (const code of MOEA_CODES) expect(DOORPLATE_COLUMNS[code]).toBeDefined();
-    expect(MOEA_CODES.map((c) => DOORPLATE_COLUMNS[c]?.crs)).toEqual(['twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97-119']);
+    expect(MOEA_CODES.map((c) => DOORPLATE_COLUMNS[c]?.crs)).toEqual(['twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97-119']);
     expect(DOORPLATE_COLUMNS['10008']?.districtBy).toBe('name');
     expect(DOORPLATE_COLUMNS['10004']?.numberFix).toEqual({ from: 'I-', to: '號' });
   });

@@ -1,5 +1,5 @@
 /**
- * 只有經濟部清單的縣市（新竹縣、苗栗縣、南投縣、雲林縣、臺東縣、金門縣）的讀法（npm run data:national；
+ * 只有經濟部清單的縣市（新竹縣、苗栗縣、南投縣、雲林縣、臺東縣、花蓮縣、金門縣）的讀法（npm run data:national；
  * 共用的讀法工具在 datasets.ts，共用步驟在 national.ts）。
  *
  * 這些縣市在 data.gov.tw 找不到縣市政府自己的市場清冊（2026-12 用「公有零售市場」「公有市場」「攤販集中」
@@ -44,8 +44,11 @@ export const MOEA_MARKETS_SOURCE: SourceInfo = {
  */
 export const MOEA_ADDRESS_RENAMES: Readonly<Record<string, string>> = { 花年縣: '花蓮縣', 頭份鎮: '頭份市', 員林鎮: '員林市' };
 
-/** 各鄉鎮都有的名稱：前面要補鄉鎮名，全國搜尋才分得出是哪裡的 */
-const GENERIC_MARKET_NAME_RE = /^(?:第[一二三四五六七八九十\d]+)?公有(?:零售)?市場$/;
+/**
+ * 各鄉鎮都有的名稱：前面要補鄉鎮名，全國搜尋才分得出是哪裡的。「公有」可以不寫：花蓮縣玉里鎮那一列只寫
+ * 「第一零售市場」（2026-12 核對：整份 59855 只有這一列沒寫「公有」，其他縣市的名稱不受影響）
+ */
+const GENERIC_MARKET_NAME_RE = /^(?:第[一二三四五六七八九十\d]+)?(?:公有)?(?:零售)?市場$/;
 
 /**
  * 59855 的地址 → 地址解析看得懂的寫法（地址原文的其他部分不動）：
@@ -227,6 +230,23 @@ export const TAITUNG_NIGHT_MARKET_FIX: Readonly<Record<string, CandidateFix>> = 
   四維夜市: { address: '臺東縣臺東市四維路一段(中華路一段至臨海路一段)' },
 };
 
+/**
+ * 花蓮縣：慶豐市場的地址寫「吉安鄉慶豐村中山路473號」，沒寫路段。吉安鄉的中山路分一到四段，門牌檔裡
+ * 慶豐村的中山路全部是三段（584 個門牌），三段 473 號也在慶豐村（2026-12 核對），補上「三段」才對得到門牌
+ * （不補只能用整個慶豐村估計，誤差約 1 公里）
+ */
+export const HUALIEN_MARKETS: MoeaMarketsOptions = {
+  addressFix: { 慶豐市場: ['中山路473號', '中山路三段473號'] },
+};
+
+/**
+ * 花蓮縣的經濟部夜市清單：瑞穗週二夜市的地址只寫「瑞穗鄉瑞美村中強路」，同一列的介紹寫「每週二…於本鄉
+ * 中強路上與民權東路交叉口南側」。寫成路口才估得出位置（只寫中強路只能用整條路估計）；估計位置留在草稿
+ */
+export const HUALIEN_NIGHT_MARKET_FIX: Readonly<Record<string, CandidateFix>> = {
+  瑞穗週二夜市: { address: '瑞穗鄉瑞美村中強路(民權東路口)' },
+};
+
 /** 只有經濟部清單的縣市：縣市代碼 → 資料集（夜市清單在前：同一個地方的名稱、類型取夜市清單的） */
 export const MOEA_ONLY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>> = {
   '10004': [moeaNightMarkets(), moeaMarkets(HSINCHU_COUNTY_MARKETS)],
@@ -241,6 +261,12 @@ export const MOEA_ONLY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>>
   '10014': [
     withCandidateFixes(moeaNightMarkets(), '經濟部夜市地址對照表（TAITUNG_NIGHT_MARKET_FIX）', TAITUNG_NIGHT_MARKET_FIX),
     moeaMarkets(),
+  ],
+  // 花蓮縣：慢城公園美食街（地址「鳳林鎮鎮民廣場旁」）、玉水圳臨時攤販集中區（地址「玉里鎮玉水圳上」）對不到門牌，
+  // 轉檔列成要手動（2026-12 查不到官方寫的位置，不猜）
+  '10015': [
+    withCandidateFixes(moeaNightMarkets(), '經濟部夜市地址對照表（HUALIEN_NIGHT_MARKET_FIX）', HUALIEN_NIGHT_MARKET_FIX),
+    moeaMarkets(HUALIEN_MARKETS),
   ],
   '09020': [moeaNightMarkets(), moeaMarkets(KINMEN_MARKETS)],
 };

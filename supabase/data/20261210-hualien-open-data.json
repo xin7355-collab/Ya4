@@ -1,0 +1,75 @@
+{
+  "format": 1,
+  "id": "20261210-hualien-open-data",
+  "label": "花蓮縣：經濟部公有零售市場清單（2017 年）、夜市清單（2018 年）（2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"公有零售中華市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣花蓮市中正路389號","lng":121.603272,"lat":23.974673}},
+        {"row_no":3,"raw":{"name":"公有零售大同市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣花蓮市大同街34號","lng":121.606038,"lat":23.980355}},
+        {"row_no":4,"raw":{"name":"公有零售重慶市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣花蓮市重慶路480號","lng":121.608727,"lat":23.972127}},
+        {"row_no":5,"raw":{"name":"公有零售中山市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣花蓮市中山路651號","lng":121.598958,"lat":23.989581}},
+        {"row_no":6,"raw":{"name":"仁里市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣吉安鄉中正路一段115號","lng":121.592575,"lat":23.966304}},
+        {"row_no":7,"raw":{"name":"慶豐市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣吉安鄉中山路三段473號","lng":121.565608,"lat":23.98032}},
+        {"row_no":8,"raw":{"name":"北昌市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣吉安鄉自強路530巷10號","lng":121.592339,"lat":23.9865}},
+        {"row_no":9,"raw":{"name":"中華市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣鳳林鎮中華路140號","lng":121.451159,"lat":23.746321}},
+        {"row_no":10,"raw":{"name":"中正市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣鳳林鎮中正路二段146號","lng":121.449461,"lat":23.74763}},
+        {"row_no":11,"raw":{"name":"光復第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣光復鄉光華街15號","aliases":["第一公有零售市場"],"lng":121.424752,"lat":23.666158}},
+        {"row_no":12,"raw":{"name":"豐濱公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣豐濱鄉民族街20號","lng":121.521264,"lat":23.598146}},
+        {"row_no":13,"raw":{"name":"瑞穗市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣瑞穗鄉市場街31號","lng":121.380474,"lat":23.497517}},
+        {"row_no":14,"raw":{"name":"富里公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣富里鄉中山路376號","lng":121.250287,"lat":23.179443}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"花蓮東大門夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"花蓮縣花蓮市重慶路572號","aliases":["花蓮縣東大門攤販集中區"],"lng":121.610798,"lat":23.973241}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花蓮東大門夜市","district_name":"花蓮縣花蓮市","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"22:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"公有零售復興市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣花蓮市復興街31-1號","location_estimated":true,"location_accuracy_m":40,"lng":121.609682,"lat":23.977737}},
+        {"row_no":3,"raw":{"name":"北埔傳統市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣新城鄉復興路","location_estimated":true,"location_accuracy_m":600,"lng":121.6028,"lat":24.03199}},
+        {"row_no":4,"raw":{"name":"光復第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣光復鄉光華街21號","aliases":["第二公有零售市場"],"location_estimated":true,"location_accuracy_m":40,"lng":121.424854,"lat":23.66634}},
+        {"row_no":5,"raw":{"name":"玉里第一零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"花蓮縣玉里鎮和平路73號","aliases":["第一零售市場"],"location_estimated":true,"location_accuracy_m":90,"lng":121.313599,"lat":23.334249}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"鳳光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"花蓮縣鳳林鎮中華路","location_estimated":true,"location_accuracy_m":600,"lng":121.451152,"lat":23.747594}},
+        {"row_no":3,"raw":{"name":"瑞穗週二夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"花蓮縣瑞穗鄉中強路(民權東路口)","location_estimated":true,"location_accuracy_m":70,"lng":121.381082,"lat":23.493219}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鳳光夜市","district_name":"花蓮縣鳳林鎮","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"22:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"瑞穗週二夜市","district_name":"花蓮縣瑞穗鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2]},"opens_at":"08:00","closes_at":"21:00","note":"經濟部資料的營業時間沒寫營業日（本站照名稱當作每週二），請向管理單位確認"}}
+      ]
+    }
+  ]
+}

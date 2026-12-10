@@ -105,6 +105,7 @@ export const DOORPLATE_COLUMNS: Readonly<Record<string, DoorplateColumns>> = {
     villageColumns: ['村里'],
     crs: 'twd97',
   },
+  '10015': { columns: MOI_STYLE_COLUMNS, villageColumns: ['村里'], crs: 'twd97' },
   // 金門縣：英文欄名；官方檔案是 Big5，轉檔前先轉成 UTF-8（docs/DATA_SOURCES.md「全國」）；119 度分帶
   '09020': {
     columns: {
