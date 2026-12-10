@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "id": "20261210-taoyuan-open-data",
+  "label": "桃園市開放資料：公有零售市場、觀光夜市、經濟部夜市清單（2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "桃園市內公有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市內公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://data.gov.tw/dataset/26075"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大園公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市大園區忠孝三街19號","lng":121.198782,"lat":25.065857}},
+        {"row_no":3,"raw":{"name":"三和公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市大園區三和路27巷1弄7號","lng":121.257639,"lat":25.073125}},
+        {"row_no":4,"raw":{"name":"南崁公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市蘆竹區南崁路152號","lng":121.294556,"lat":25.047076}},
+        {"row_no":5,"raw":{"name":"龍潭公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市龍潭區龍興路80-100號","lng":121.216106,"lat":24.865906}},
+        {"row_no":6,"raw":{"name":"新屋第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市新屋區中山路370號","aliases":["第一公有零售市場"],"lng":121.104147,"lat":24.972875}},
+        {"row_no":7,"raw":{"name":"楊梅第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市楊梅區復華街37號至47號及武營街71號至79號","aliases":["第一公有零售市場"],"lng":121.143786,"lat":24.908186}},
+        {"row_no":8,"raw":{"name":"楊梅第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市楊梅區大成路1號至23號及大華街5號至15號","aliases":["第二公有零售市場"],"lng":121.145561,"lat":24.907134}},
+        {"row_no":9,"raw":{"name":"大成公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市楊梅區大成市場1號至30號","lng":121.145349,"lat":24.911588}},
+        {"row_no":10,"raw":{"name":"興國公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市中壢區中豐路96號","lng":121.21965,"lat":24.961982}},
+        {"row_no":11,"raw":{"name":"新明公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市中壢區明德路60號","lng":121.216189,"lat":24.956355}},
+        {"row_no":12,"raw":{"name":"南門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市桃園區南昌東街1號","lng":121.306929,"lat":24.992225}},
+        {"row_no":13,"raw":{"name":"新永和市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市桃園區三民路二段8號","lng":121.316669,"lat":25.001744}},
+        {"row_no":14,"raw":{"name":"八德公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市八德區建國路45號","lng":121.284879,"lat":24.93178}},
+        {"row_no":15,"raw":{"name":"大溪第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市大溪區中央路171號","aliases":["第一公有零售市場"],"lng":121.287756,"lat":24.883797}},
+        {"row_no":16,"raw":{"name":"東門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市桃園區春日路69號","lng":121.316794,"lat":24.992688}},
+        {"row_no":17,"raw":{"name":"中壢第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市中壢區中正路170號","aliases":["第一公有零售市場"],"lng":121.221305,"lat":24.955695}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "桃園市內觀光夜市.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市內觀光夜市","publisher":"桃園市政府經濟發展局","url":"https://data.gov.tw/dataset/25965"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"桃園市觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"桃園市桃園區民生路549巷1號","aliases":["桃園觀光夜市"],"contact_phone":"03-334-8058 轉 1510","lng":121.308829,"lat":25.004272}},
+        {"row_no":3,"raw":{"name":"興仁花園夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"桃園市八德區長興路46號","contact_phone":"03-365-4043 轉 232","lng":121.28347,"lat":24.93047}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"桃園市觀光夜市","district_name":"桃園市桃園區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"23:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市內公有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市內公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://data.gov.tw/dataset/26075"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新明公有零售市場","district_name":"桃園市中壢區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00","note":"1 樓傳統市場"}},
+        {"row_no":3,"raw":{"venue_name":"新明公有零售市場","district_name":"桃園市中壢區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"17:00","note":"2 樓文創市集"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市內觀光夜市.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市內觀光夜市","publisher":"桃園市政府經濟發展局","url":"https://data.gov.tw/dataset/25965"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興仁花園夜市","district_name":"桃園市八德區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5,6,7]}}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "桃園市內公有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市內公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://data.gov.tw/dataset/26075"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大湳公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市八德區四維路與信義街","location_estimated":true,"location_accuracy_m":40,"lng":121.29708,"lat":24.959664}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "桃園市內觀光夜市.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市內觀光夜市","publisher":"桃園市政府經濟發展局","url":"https://data.gov.tw/dataset/25965"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中壢觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"桃園市中壢區新明路至中央西路二段119巷","contact_phone":"03-427-1801 轉 2203","location_estimated":true,"location_accuracy_m":380,"lng":121.214982,"lat":24.960144}},
+        {"row_no":3,"raw":{"name":"龍潭觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"桃園市龍潭區中豐路465號","location_estimated":true,"location_accuracy_m":80,"lng":121.211712,"lat":24.882463}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中壢觀光夜市","district_name":"桃園市中壢區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"01:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市內觀光夜市.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市內觀光夜市","publisher":"桃園市政府經濟發展局","url":"https://data.gov.tw/dataset/25965"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"龍潭觀光夜市","district_name":"桃園市龍潭區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6,7]}}}
+      ]
+    }
+  ]
+}

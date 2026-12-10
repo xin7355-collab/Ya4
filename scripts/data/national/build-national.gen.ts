@@ -42,6 +42,9 @@ import {
   buildNationalFiles,
   checkNationalFiles,
   classifyOutcomes,
+  coordCheckPlans,
+  coordStreetDistances,
+  coordsFarFromStreets,
   countyContext,
   createAddressSplitter,
   doorplateFormat,
@@ -176,7 +179,14 @@ test(
     const format = doorplateFormat(ctx, columns);
     // 「一欄地址」的門牌檔每次逐行讀都要一個新的拆法（拆法記得標題列在第幾欄）
     const splitter = () => (columns.addressColumn ? createAddressSplitter(columns.addressColumn, ctx.region) : null);
-    const matcher = createDoorplateMatcher(nationalDoorplateTargets(merged.venues, ctx), format);
+    // 有資料集座標的場地也找門牌：座標核對不過（下面）時改用門牌
+    const matcher = createDoorplateMatcher(
+      nationalDoorplateTargets(
+        merged.venues.map((v) => (v.coords ? { ...v, coords: null } : v)),
+        ctx,
+      ),
+      format,
+    );
     let brokenLines = 0;
     await eachDoorplateLine(doorplatePaths, splitter(), (line) => {
       if (line.includes(REPLACEMENT_CHAR)) brokenLines += 1;
@@ -188,13 +198,26 @@ test(
     if (brokenLines > scan.rows / 100) throw new Error(`門牌檔有 ${brokenLines} 行讀不懂的字，看起來不是 UTF-8`);
 
     const unlocated = merged.venues.filter((v) => !locateNational(v, scan, ctx));
-    const targets = estimateTargets(unlocated.flatMap((v) => nationalPlans(v, ctx).map((p) => p.plan)));
+    // 第二次讀門牌：估計位置要用的路與里，加上資料集座標要核對的路
+    const targets = estimateTargets([
+      ...unlocated.flatMap((v) => nationalPlans(v, ctx).map((p) => p.plan)),
+      ...coordCheckPlans(merged.venues, ctx),
+    ]);
     const collector = createEstimateCollector(targets, format);
     if (targets.streets.size + targets.villages.size > 0) {
       await eachDoorplateLine(doorplatePaths, splitter(), (line) => collector.consume(line));
     }
     const estimates = collector.result();
     if (estimates.headerProblem) throw new Error(estimates.headerProblem);
+
+    // 資料集座標核對：離地址寫的每一條路都太遠的（打錯一位這種），座標不用，改用門牌或估計位置（審核紀錄列出）
+    for (const v of merged.venues) {
+      const checks = coordStreetDistances(v, estimates, ctx);
+      if (!coordsFarFromStreets(checks)) continue;
+      const far = checks.map((c) => `${c.street} ${c.meters} 公尺`).join('、');
+      notes.push({ dataset: v.dataset, name: v.name, note: `資料集座標離地址寫的路太遠（${far}），可能打錯，不用，改用地址找位置` });
+      v.coords = null;
+    }
 
     // 4. 分類、輸出前檢查
     const outcomes = classifyOutcomes(

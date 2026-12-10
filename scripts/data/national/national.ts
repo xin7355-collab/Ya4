@@ -42,6 +42,7 @@ import {
   doorplateKey,
   estimateFromPlan,
   estimatePlan,
+  estimateTargets,
   formatWeekdays,
   keyText,
   normalizeText,
@@ -201,7 +202,7 @@ function eightDigitDistrictCode(county: string, t: string): string | null {
 
 /** 門牌檔的第一列（比較好幾個門牌檔是不是同一種格式用；開頭的 BOM、頭尾空白不算） */
 export function doorplateHeaderKey(line: string): string {
-  return line.replace(/^﻿+/, '').trim();
+  return line.replace(/^\uFEFF+/, '').trim();
 }
 
 /** 門牌檔一行 → 各格（有引號才用完整的 CSV 解析） */
@@ -813,6 +814,46 @@ export function nationalPlans(v: NationalVenue, ctx: CountyContext): { address: 
     if (plan) out.push({ address: a, plan });
   }
   return out;
+}
+
+/**
+ * 資料集座標離地址拆得出的每一條路（估計位置用的同一組路，門牌檔裡找得到的）都超過這個距離：座標可能打錯，
+ * 不用，改用地址找位置。
+ * 嘉義市東市場（52299）的經度差一位，離地址寫的中正路、忠孝路、光彩街 450–980 公尺；臺北市攤販集中場的 45 個
+ * 座標離地址的路都在 150 公尺內（夜市、攤集區是一段路或一整個街廓，座標放在中間也不會離路太遠）。
+ */
+export const DATASET_COORD_MAX_STREET_M = 300;
+
+/** 有資料集座標的場地，地址裡要核對的路（估計計畫的路；給第二次讀門牌一起收） */
+export function coordCheckPlans(venues: readonly NationalVenue[], ctx: CountyContext): EstimatePlan[] {
+  return venues.filter((v) => v.coords).flatMap((v) => nationalPlans(v, ctx).map((p) => p.plan));
+}
+
+/**
+ * 資料集座標到地址拆得出的每一條路（估計位置用的同一組：路口取前兩條）最近的門牌（公尺，四捨五入）。門牌檔裡沒有的路不列；
+ * 回傳空陣列＝沒辦法核對（地址沒寫路，或路名對不到門牌檔），照用資料集座標。
+ */
+export function coordStreetDistances(
+  v: NationalVenue,
+  scan: Pick<EstimateScan, 'streets'>,
+  ctx: CountyContext,
+): { street: string; meters: number }[] {
+  const coords = v.coords;
+  if (!coords) return [];
+  const out: { street: string; meters: number }[] = [];
+  for (const key of estimateTargets(nationalPlans(v, ctx).map((p) => p.plan)).streets) {
+    const points = scan.streets.get(key) ?? [];
+    // 一條路可能有上萬個門牌：用迴圈取最小值（展開成 Math.min 的參數會超過呼叫堆疊）
+    let best = Infinity;
+    for (const p of points) best = Math.min(best, distanceM(coords, p));
+    if (Number.isFinite(best)) out.push({ street: key.slice(key.indexOf('|') + 1), meters: Math.round(best) });
+  }
+  return out;
+}
+
+/** 有路可以核對，而且每一條都太遠：座標不用 */
+export function coordsFarFromStreets(checks: readonly { meters: number }[]): boolean {
+  return checks.length > 0 && checks.every((c) => c.meters > DATASET_COORD_MAX_STREET_M);
 }
 
 /** 照地址順序，第一個估得出來的 */

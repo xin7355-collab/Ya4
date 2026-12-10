@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "20261210-chiayi-city-open-data",
+  "label": "嘉義市開放資料：公有零售市場、經濟部夜市清單（2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "嘉義市公有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"嘉義市公有零售市場","publisher":"嘉義市政府","url":"https://data.gov.tw/dataset/52299"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"北興公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義市西區北興路橋下","lng":120.443597,"lat":23.483295}},
+        {"row_no":3,"raw":{"name":"西公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義市西區國華街245號1、2樓","lng":120.448309,"lat":23.479235}},
+        {"row_no":4,"raw":{"name":"保安攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"嘉義市西區保安一路及保安四路口","lng":120.435559,"lat":23.492947}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "嘉義市公有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"嘉義市公有零售市場","publisher":"嘉義市政府","url":"https://data.gov.tw/dataset/52299"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義市東區中正路、忠孝路、光彩街緊鄰本市城隍廟北側;東區公所後側","location_estimated":true,"location_accuracy_m":40,"lng":120.454485,"lat":23.479295}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"文化路夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"嘉義市東區文化路(中正路至垂楊路)","aliases":["文化路設攤區路段"],"location_estimated":true,"location_accuracy_m":30,"lng":120.44983,"lat":23.47906}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"文化路夜市","district_name":"嘉義市東區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"06:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    }
+  ]
+}

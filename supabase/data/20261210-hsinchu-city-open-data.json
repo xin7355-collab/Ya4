@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "20261210-hsinchu-city-open-data",
+  "label": "新竹市開放資料：公有零售市場名冊（2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "新竹市公有零售市場名冊.csv",
+      "source": {"kind":"gov_open_data","title":"新竹市公有零售市場名冊","publisher":"新竹市政府產業發展處","url":"https://data.gov.tw/dataset/67539"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市東區大同路86號","aliases":["新竹市東門公有零售市場"],"lng":120.968645,"lat":24.804866}},
+        {"row_no":3,"raw":{"name":"南門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市東區中華路二段590號","aliases":["新竹市南門公有零售市場"],"lng":120.967132,"lat":24.799352}},
+        {"row_no":4,"raw":{"name":"北門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市北區仁德街87號","aliases":["新竹市北門公有零售市場"],"lng":120.962874,"lat":24.807938}},
+        {"row_no":5,"raw":{"name":"中央公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市北區西門街2巷1號","aliases":["新竹市中央公有零售市場"],"lng":120.96626,"lat":24.803536}},
+        {"row_no":6,"raw":{"name":"關東公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市東區關東路23巷1-1號","aliases":["新竹市關東公有零售市場"],"lng":121.022423,"lat":24.78244}},
+        {"row_no":7,"raw":{"name":"南寮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市北區東大路4段32號","aliases":["新竹市南寮公有零售市場"],"lng":120.93619,"lat":24.841512}},
+        {"row_no":8,"raw":{"name":"士林公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市北區東大路2段477號","aliases":["新竹市士林公有零售市場"],"lng":120.960375,"lat":24.820722}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新竹市公有零售市場名冊.csv",
+      "source": {"kind":"gov_open_data","title":"新竹市公有零售市場名冊","publisher":"新竹市政府產業發展處","url":"https://data.gov.tw/dataset/67539"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"西門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市北區中山路101號","aliases":["新竹市西門公有零售市場"],"location_estimated":true,"location_accuracy_m":30,"lng":120.964865,"lat":24.804098}},
+        {"row_no":3,"raw":{"name":"中央商場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市北區中央路3巷1號","location_estimated":true,"location_accuracy_m":120,"lng":120.966168,"lat":24.804057}}
+      ]
+    }
+  ]
+}
