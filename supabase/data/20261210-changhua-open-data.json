@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "id": "20261210-changhua-open-data",
+  "label": "彰化縣：經濟部公有零售市場清單（2017 年；2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"二水鄉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣二水鄉員集路三段647號","lng":120.615542,"lat":23.810268}},
+        {"row_no":3,"raw":{"name":"二林鎮臨時攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"彰化縣二林鎮新生路208號","lng":120.368406,"lat":23.904209}},
+        {"row_no":4,"raw":{"name":"北斗鎮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣北斗鎮新市街40號","lng":120.526276,"lat":23.871908}},
+        {"row_no":5,"raw":{"name":"永靖第一民有零售市場","venue_kind":"private_market","legal_basis":"private_market","address":"彰化縣永靖鄉裕農路25巷1號","lng":120.549726,"lat":23.922979}},
+        {"row_no":6,"raw":{"name":"田中鎮第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣田中鎮員集路2段462號","lng":120.58516,"lat":23.860547}},
+        {"row_no":7,"raw":{"name":"田中鎮第二攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"彰化縣田中鎮中正路305號","lng":120.582766,"lat":23.858635}},
+        {"row_no":8,"raw":{"name":"田中簡易攤販市場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"彰化縣田中鎮東閔路3段60號","lng":120.591266,"lat":23.866361}},
+        {"row_no":9,"raw":{"name":"伸港鄉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣伸港鄉新興路99號","lng":120.486777,"lat":24.145258}},
+        {"row_no":10,"raw":{"name":"和美鎮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣和美鎮中山路70號","lng":120.497459,"lat":24.110485}},
+        {"row_no":11,"raw":{"name":"花壇鄉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣花壇鄉花壇街288巷32號","lng":120.538776,"lat":24.024936}},
+        {"row_no":12,"raw":{"name":"芳苑鄉仁愛公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣芳苑鄉芳樂街47號","lng":120.316315,"lat":23.925133}},
+        {"row_no":13,"raw":{"name":"員林市第四公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣員林市惠來東街8號","lng":120.574156,"lat":23.955521}},
+        {"row_no":14,"raw":{"name":"民有綜合零售市場","venue_kind":"private_market","legal_basis":"private_market","address":"彰化縣員林市南昌路39號","lng":120.572943,"lat":23.954553}},
+        {"row_no":15,"raw":{"name":"鹿港鎮第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣鹿港鎮民族路196號","lng":120.434014,"lat":24.053991}},
+        {"row_no":16,"raw":{"name":"溪州公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣溪州鄉復興路27號","lng":120.495539,"lat":23.852241}},
+        {"row_no":17,"raw":{"name":"溪湖鎮第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣溪湖鎮民生街9號","lng":120.479896,"lat":23.958127}},
+        {"row_no":18,"raw":{"name":"民生公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣彰化市長壽街75之1號","lng":120.545114,"lat":24.083721}},
+        {"row_no":19,"raw":{"name":"民權公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣彰化市民權路155號","lng":120.53884,"lat":24.076004}},
+        {"row_no":20,"raw":{"name":"華陽公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣彰化市旭光路69號","lng":120.546979,"lat":24.074355}},
+        {"row_no":21,"raw":{"name":"三民民有零售市場","venue_kind":"private_market","legal_basis":"private_market","address":"彰化縣彰化市陽明街49號","lng":120.545601,"lat":24.085147}},
+        {"row_no":22,"raw":{"name":"線西鄉公有臨時攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"彰化縣線西鄉中正路229號","lng":120.463539,"lat":24.132994}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"二林鎮第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣二林鎮新生路、斗苑路、儒林路、中山路內之區塊","location_estimated":true,"location_accuracy_m":50,"lng":120.368192,"lat":23.900929}},
+        {"row_no":3,"raw":{"name":"大城鄉中央公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣大城鄉西平路101巷","location_estimated":true,"location_accuracy_m":30,"lng":120.320381,"lat":23.855497}},
+        {"row_no":4,"raw":{"name":"竹塘鄉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣竹塘鄉中興街58巷","location_estimated":true,"location_accuracy_m":90,"lng":120.4269,"lat":23.860076}},
+        {"row_no":5,"raw":{"name":"社頭鄉公有攤販市場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"彰化縣社頭鄉社斗路1段118號","location_estimated":true,"location_accuracy_m":50,"lng":120.589434,"lat":23.898157}},
+        {"row_no":6,"raw":{"name":"員林市第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣員林市中正路346號","location_estimated":true,"location_accuracy_m":30,"lng":120.57347,"lat":23.956336}},
+        {"row_no":7,"raw":{"name":"民有華成零售市場","venue_kind":"private_market","legal_basis":"private_market","address":"彰化縣員林市育英路187巷","location_estimated":true,"location_accuracy_m":30,"lng":120.573532,"lat":23.963868}},
+        {"row_no":8,"raw":{"name":"鹿港鎮早市攤販集中市場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"彰化縣鹿港鎮中山路、博愛路與海浴路交界口","location_estimated":true,"location_accuracy_m":40,"lng":120.428939,"lat":24.060098}},
+        {"row_no":9,"raw":{"name":"南門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣彰化市民族路503號","location_estimated":true,"location_accuracy_m":30,"lng":120.540512,"lat":24.077403}}
+      ]
+    }
+  ]
+}

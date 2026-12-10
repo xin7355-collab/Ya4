@@ -1,5 +1,5 @@
 /**
- * 只有經濟部清單的縣市（新竹縣、苗栗縣、南投縣、雲林縣、臺東縣、花蓮縣、金門縣）的讀法（npm run data:national；
+ * 只有經濟部清單的縣市（新竹縣、苗栗縣、彰化縣、南投縣、雲林縣、臺東縣、花蓮縣、金門縣）的讀法（npm run data:national；
  * 共用的讀法工具在 datasets.ts，共用步驟在 national.ts）。
  *
  * 這些縣市在 data.gov.tw 找不到縣市政府自己的市場清冊（2026-12 用「公有零售市場」「公有市場」「攤販集中」
@@ -40,9 +40,9 @@ export const MOEA_MARKETS_SOURCE: SourceInfo = {
 
 /**
  * 地址裡要換掉的字：縣市的錯字（花蓮縣豐濱鄉那一列寫成「花年縣」；縣市欄是對的）、
- * 改制前的鄉鎮名（2017 年的清單還這樣寫：頭份鎮 2015 年改制為頭份市、員林鎮 2015 年改制為員林市）
+ * 改制前的鄉鎮名（2017 年的清單還這樣寫：頭份鎮 2015 年改制為頭份市；彰化縣員林市那幾列已經寫「員林市」，不用換）
  */
-export const MOEA_ADDRESS_RENAMES: Readonly<Record<string, string>> = { 花年縣: '花蓮縣', 頭份鎮: '頭份市', 員林鎮: '員林市' };
+export const MOEA_ADDRESS_RENAMES: Readonly<Record<string, string>> = { 花年縣: '花蓮縣', 頭份鎮: '頭份市' };
 
 /**
  * 各鄉鎮都有的名稱：前面要補鄉鎮名，全國搜尋才分得出是哪裡的。「公有」可以不寫：花蓮縣玉里鎮那一列只寫
@@ -193,6 +193,14 @@ export const MIAOLI_NIGHT_MARKET_FIX: Readonly<Record<string, CandidateFix>> = {
 };
 
 /**
+ * 彰化縣：埔心鄉公有零售市場的營業時間寫「其他」、備註寫「全聯超市」：市場由超市在用，不是攤販擺攤的市場，
+ * 不收（新北市清冊的超市也不收）
+ */
+export const CHANGHUA_MARKETS: MoeaMarketsOptions = {
+  skip: { 埔心鄉公有零售市場: '經濟部資料的營業時間寫「其他」、備註寫「全聯超市」：市場由超市在用，不是攤販擺攤的市場' },
+};
+
+/**
  * 南投縣：
  * - 「兒十二鐵架市場」（埔里鎮東華路53號）：名稱看起來有錯字，查不到這個市場，不收（旁邊的第三公有零售市場、
  *   南門三市攤販集中區照收）
@@ -254,6 +262,9 @@ export const MOEA_ONLY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>>
     withCandidateFixes(moeaNightMarkets(), '經濟部夜市地址對照表（MIAOLI_NIGHT_MARKET_FIX）', MIAOLI_NIGHT_MARKET_FIX),
     moeaMarkets(MIAOLI_MARKETS),
   ],
+  // 彰化縣：夜市清單沒有彰化縣的列。秀水鄉福安公有零售市場的地址「秀水鄉中正巷15號」沒有路名，門牌檔的中正巷
+  // 在下崙村、沒有 15 號，轉檔列成要手動（2026-12 查不到官方寫的地址，不猜）
+  '10007': [moeaNightMarkets(), moeaMarkets(CHANGHUA_MARKETS)],
   '10008': [moeaNightMarkets(), moeaMarkets(NANTOU_MARKETS)],
   // 雲林縣：不用對照表。斗南鎮中興夜市（地址「明昌中興段」）、雲林溪攤販臨時集中場（地址「雲林溪」）對不到門牌，
   // 轉檔列成要手動（2026-12 查不到官方寫的位置，不猜）

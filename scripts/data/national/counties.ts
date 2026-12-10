@@ -91,6 +91,8 @@ export const DOORPLATE_COLUMNS: Readonly<Record<string, DoorplateColumns>> = {
     numberFix: { from: 'I-', to: '號' },
   },
   '10005': { columns: { ...MOI_STYLE_COLUMNS, street: ['街、路段'] }, villageColumns: ['村里'], crs: 'twd97' },
+  // 彰化縣：官方檔案是 Big5，轉檔前先轉成 UTF-8（docs/DATA_SOURCES.md「全國」）
+  '10007': { columns: { ...MOI_STYLE_COLUMNS, street: ['街、路段'] }, villageColumns: ['村里'], crs: 'twd97' },
   // 南投縣：區欄寫區名（「南投市」），不是代碼
   '10008': {
     columns: { ...MOI_STYLE_COLUMNS, districtCode: ['鄉鎮市區'], street: ['街或路段'] },

@@ -37,7 +37,7 @@ import {
 } from '../national';
 
 const SEED = readFileSync(join(__dirname, '../../../../supabase/seed/01_admin_areas.sql'), 'utf8');
-const MOEA_CODES = ['10004', '10005', '10008', '10009', '10014', '10015', '09020'] as const;
+const MOEA_CODES = ['10004', '10005', '10007', '10008', '10009', '10014', '10015', '09020'] as const;
 const ctxOf = (code: string) => countyContext(code);
 const rcOf = (code: string) => ({ ctx: ctxOf(code), boundaries: parseDistrictBoundaries(SEED, code) });
 
@@ -70,6 +70,11 @@ const MARKETS = datasetRecords(
     row('苗栗縣', '南苗臨時攤販集中場', '苗栗市米市街.文昌街.博愛街內'),
     row('苗栗縣', '通宵公有零售市場', '苗栗縣通霄鎮通東里仁愛路1巷'),
     row('苗栗縣', '中山市場', '苗栗縣頭份鎮和平里中山路146號'),
+    // 彰化縣（夜市清單沒有彰化縣的列）：超市在用的市場；地址只寫「中正巷15號」的；三條路的路口；民有市場
+    row('彰化縣', '埔心鄉公有零售市場', '彰化縣埔心鄉義民村員鹿路2段600號', '其他', '全聯超市'),
+    row('彰化縣', '福安公有零售市場', '彰化縣秀水鄉中正巷15號'),
+    row('彰化縣', '鹿港鎮早市攤販集中市場', '彰化縣鹿港鎮中山路.博愛路與海浴路交界口'),
+    row('彰化縣', '民有綜合零售市場', '彰化縣員林市南昌路39號', '全日'),
     // 南投縣
     row('南投縣', '名間鄉公有零售市場', '南投縣名間鄉市場巷20-2號'),
     row('南投縣', '中興新村光明市場', '南投縣中興新村光明一路60號'),
@@ -139,7 +144,7 @@ describe('經濟部公有零售市場清單（59855）：地址、名稱、類�
     expect(moeaAddress('苗栗市米市街.文昌街.博愛街內')).toBe('苗栗市米市街、文昌街、博愛街內');
     expect(moeaAddress('苗栗縣苑裡鎮大同路(自為公路至建國路止)')).toBe('苗栗縣苑裡鎮大同路(為公路至建國路)');
     expect(moeaAddress('苗栗縣頭份鎮和平里中山路146號')).toBe('苗栗縣頭份市和平里中山路146號');
-    expect(moeaAddress('彰化縣員林鎮南昌路39號')).toBe('彰化縣員林市南昌路39號');
+    expect(moeaAddress('彰化縣鹿港鎮中山路.博愛路與海浴路交界口')).toBe('彰化縣鹿港鎮中山路、博愛路與海浴路交界口');
     expect(moeaAddress('花年縣豐濱鄉民族街20號')).toBe('花蓮縣豐濱鄉民族街20號');
     expect(moeaAddress(' 金門縣金湖鎮黃海路９０-５號 ')).toBe('金門縣金湖鎮黃海路90-5號');
     // 「市場巷20-2號」「仁愛街45號旁」這種原文不動
@@ -343,6 +348,28 @@ describe('各縣市的對照表', () => {
     expect(nationalPlans(byName(merged.venues, '玉水圳臨時攤販集中區'), ctxOf('10015'))).toEqual([]);
   });
 
+  it('彰化縣：超市在用的埔心鄉公有零售市場不收（不收的列不另寫備註）；民有市場照名稱分類；「中正巷15號」照原文收', () => {
+    const { candidates, skipped, notes } = readCounty('10007');
+    expect(skipped).toEqual([{ dataset: '59855', name: '埔心鄉公有零售市場', reason: expect.stringContaining('備註寫「全聯超市」') }]);
+    expect(notes).toEqual([]);
+    expect(candidates.map((c) => [c.dataset, c.name, c.district, c.address, c.legal, c.kind])).toEqual([
+      ['59855', '福安公有零售市場', '秀水鄉', '彰化縣秀水鄉中正巷15號', '公有市場', '公有市場'],
+      ['59855', '鹿港鎮早市攤販集中市場', '鹿港鎮', '彰化縣鹿港鎮中山路、博愛路與海浴路交界口', '攤販集中區', '市集場地'],
+      ['59855', '民有綜合零售市場', '員林市', '彰化縣員林市南昌路39號', '民有市場', '民有市場'],
+    ]);
+    // 「全日」沒寫星期：不猜每天
+    for (const c of candidates) expect(c.sessions).toEqual([]);
+  });
+
+  it('彰化縣：鹿港早市「中山路、博愛路與海浴路交界口」→ 路口估計（取前兩條路）', () => {
+    const { merged } = readCounty('10007');
+    const plans = nationalPlans(byName(merged.venues, '鹿港鎮早市攤販集中市場'), ctxOf('10007')).map((p) => p.plan);
+    expect(plans.map((p) => p.kind)).toEqual(['intersection']);
+    const plan = plans[0];
+    if (plan?.kind !== 'intersection') throw new Error('不是路口');
+    expect([plan.a.label, plan.b.label, plan.village]).toEqual(['中山路', '博愛路', null]);
+  });
+
   it('金門縣：地址錯字改正（少美→沙美、烈與鄉→烈嶼鄉）、名稱有錯字的不收', () => {
     const { candidates, skipped } = readCounty('09020');
     expect(candidates.map((c) => [c.name, c.district, c.address])).toEqual([
@@ -436,6 +463,22 @@ describe('門牌檔的欄位（只有經濟部清單的縣市：欄名照官方�
     expect(doorplateLineTransform(DOORPLATE_COLUMNS['10009']!, ctxOf('10009').region)).toBeNull();
   });
 
+  it('彰化縣（街路段欄叫「街、路段」、區碼 8 碼；官方檔案是 Big5，轉成 UTF-8 再讀）：「臨」字頭的臨時門牌不當成同號', () => {
+    const header = '省市縣市代碼,鄉鎮市區代碼,村里,鄰,街、路段,地區,巷,弄,號,橫座標,縱座標';
+    const real = '10007,10007100,民生里,4,中正路,,,,３４４號,206591.32,2650248.66';
+    // 臨時門牌放前面、座標故意差很遠：讀成 344 號的話位置會跑掉
+    const temporary = '10007,10007100,民生里,4,中正路,,,,臨３４４號,209310.67,2665209.68';
+    const { scan, located, inDistrict } = locate('10007', '彰化縣員林市中正路344號', [header, temporary, real]);
+    expect(scan.headerProblem).toBeNull();
+    expect(located).toMatchObject({ method: 'doorplate_exact', district: '員林市' });
+    expect(located?.lat).toBeCloseTo(23.9563, 3);
+    expect(located?.lng).toBeCloseTo(120.5735, 3);
+    expect(inDistrict(ctxOf('10007'), '員林市')).toBe(true);
+    expect(doorplateLineTransform(DOORPLATE_COLUMNS['10007']!, ctxOf('10007').region)).toBeNull();
+    // 只有臨時門牌：對不到（不猜）
+    expect(locate('10007', '彰化縣員林市中正路344號', [header, temporary]).located).toBeNull();
+  });
+
   it('臺東縣（號欄叫「號樓」、座標欄叫「橫坐標」「縱坐標」）', () => {
     const { located, inDistrict } = locate('10014', '臺東縣臺東市中山路313號', [
       '省市縣市代碼,鄉鎮市區代碼,村里,鄰,街、路段,地區,巷,弄,號樓,橫坐標,縱坐標',
@@ -493,7 +536,7 @@ describe('門牌檔的欄位（只有經濟部清單的縣市：欄名照官方�
 
   it('每個縣市都有門牌欄位設定（座標系：金門 119 度分帶，其他 121 度）', () => {
     for (const code of MOEA_CODES) expect(DOORPLATE_COLUMNS[code]).toBeDefined();
-    expect(MOEA_CODES.map((c) => DOORPLATE_COLUMNS[c]?.crs)).toEqual(['twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97-119']);
+    expect(MOEA_CODES.map((c) => DOORPLATE_COLUMNS[c]?.crs)).toEqual(['twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97-119']);
     expect(DOORPLATE_COLUMNS['10008']?.districtBy).toBe('name');
     expect(DOORPLATE_COLUMNS['10004']?.numberFix).toEqual({ from: 'I-', to: '號' });
   });
