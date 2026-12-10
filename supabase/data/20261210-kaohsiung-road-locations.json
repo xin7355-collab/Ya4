@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-kaohsiung-road-locations",
+  "label": "高雄 1 個估計的位置：依地址的路口或路段在國土測繪中心底圖上標定並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"久堂夜市","district_code":"64000150","lng":120.41897,"lat":22.657557,"basis":"地址的新社街（久堂路口至建村街口）路段中間，依國土測繪中心臺灣通用電子地圖的道路標定"}
+  ]
+}
