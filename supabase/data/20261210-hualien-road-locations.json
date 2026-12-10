@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-hualien-road-locations",
+  "label": "花蓮 1 個估計的位置：依地址的路口或路段在國土測繪中心底圖上標定並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"瑞穗週二夜市","district_code":"10015090","lng":121.382157,"lat":23.493713,"basis":"地址的中強路與民權東路口，依國土測繪中心臺灣通用電子地圖的道路標定"}
+  ]
+}

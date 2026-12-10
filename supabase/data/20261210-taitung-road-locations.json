@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-taitung-road-locations",
+  "label": "臺東 1 個估計的位置：依地址的路口或路段在國土測繪中心底圖上標定並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"四維夜市","district_code":"10014010","lng":121.158405,"lat":22.755993,"basis":"地址的四維路一段（中華路一段口至臨海路一段口）路段中間，依國土測繪中心臺灣通用電子地圖的道路標定"}
+  ]
+}
