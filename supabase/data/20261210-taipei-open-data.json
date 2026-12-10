@@ -1,0 +1,896 @@
+{
+  "format": 1,
+  "id": "20261210-taipei-open-data",
+  "label": "臺北市開放資料：市場處公有市場、民有市場、攤販集中場（經濟部夜市清單只補別名；2026-12-09 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：中山大樓.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中山大樓","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=AB9686C5BFAEEABC"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中山大樓","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中山區中山北路一段110號之1─之8","aliases":["中山商場"],"lng":121.521461,"lat":25.050008}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：中山市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中山市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=A5470E211311D3F9"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中山市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中山區長安西路3號","lng":121.521201,"lat":25.050163}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：中崙市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中崙市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=DACA6A62C8AFBB47"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中崙市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市松山區八德路三段76號","lng":121.552732,"lat":25.048061}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：中研市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中研市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F518A7C80C447314"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中研市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市南港區研究院路二段70巷12號","lng":121.614546,"lat":25.045514}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：信義市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：信義市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=A2DEB3C8693EB5EE"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"信義市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大安區信義路三段107號","lng":121.539057,"lat":25.034003}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：光復市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：光復市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=AEFE67AF42A0D880"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"光復市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市信義區仁愛路四段496巷19號","lng":121.560453,"lat":25.036372}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：光華數位新天地.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：光華數位新天地","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BD304438CAC0B88A"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"光華數位新天地","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中正區市民大道三段8號","lng":121.532101,"lat":25.045216}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：北投中繼市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：北投中繼市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=0D2E39A27F365146"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"北投中繼市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市北投區磺港路33號","aliases":["北投市場"],"lng":121.503149,"lat":25.132801}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：南松市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：南松市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=88E1170D9D277501"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"南松市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市松山區塔悠路40號","lng":121.570899,"lat":25.050747}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：南門市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：南門市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=2F0088C7F6CA8EE7"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"南門市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中正區羅斯福路一段8號","lng":121.518077,"lat":25.032607}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：士東市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：士東市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F39FB7349CDFF219"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"士東市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市士林區士東路100號","lng":121.529277,"lat":25.111925}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：士林市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：士林市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=80903C918A9F93E3"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"士林市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市士林區基河路101號","lng":121.524166,"lat":25.087958}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：大直市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：大直市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=C0C4CF204A452266"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大直市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中山區北安路458巷41弄3號","lng":121.545459,"lat":25.078665}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：大龍市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：大龍市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=FB56439F61843089"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大龍市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大同區重慶北路三段347號","lng":121.514074,"lat":25.074785}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：安東市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：安東市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F6B91CC7C4F6D940"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"安東市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大安區瑞安街75號","lng":121.54093,"lat":25.028117}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：幸安市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：幸安市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=893AD5AE0FBAD718"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"幸安市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中正區濟南路二段46號","lng":121.530902,"lat":25.040352}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：成功市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：成功市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=48ABB53DBEDB7964"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"成功市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大安區敦化南路2段120號","aliases":["成功中繼市場"],"lng":121.548367,"lat":25.026496}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：成德市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：成德市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BBDBF8E07BD4F04B"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"成德市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市南港區同德路100號1樓","lng":121.586755,"lat":25.046147}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：新生市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：新生市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=64C6B455F02DE9DA"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"新生市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中正區新生南路一段134之1號","lng":121.532497,"lat":25.03674}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：木新市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：木新市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=D4A783B632ED0AEB"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"木新市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市文山區木新路三段310巷4號","lng":121.557222,"lat":24.981476}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：木柵市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：木柵市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F870700A76551C00"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"木柵市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市文山區保儀路13巷3號","lng":121.569186,"lat":24.988496}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：東門中繼市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：東門中繼市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=1AE542645ED0222D"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東門中繼市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大安區杭州南路二段33號","aliases":["東門市場"],"lng":121.52333,"lat":25.033463}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：松山市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：松山市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=96D849AA785BC0C0"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"松山市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市松山區八德路四段679號","lng":121.576132,"lat":25.050218}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：松江市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：松江市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F21F93EF954143A5"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"松江市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中山區錦州街222號","lng":121.532187,"lat":25.060291}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：水源市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：水源市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=55F3A5B5995A421B"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"水源市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中正區羅斯福路四段92號","lng":121.53501,"lat":25.013761}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：永吉市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：永吉市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=A7D801437F8183A8"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"永吉市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市信義區永吉路278巷1弄30號","lng":121.575249,"lat":25.044885}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：永春市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：永春市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=52D5C81885209CE3"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"永春市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市信義區松山路294號","lng":121.577649,"lat":25.043017}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：永樂市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：永樂市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=C58B40D5621B5A00"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"永樂市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大同區迪化街一段21號","lng":121.510325,"lat":25.054501}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：河濱一商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：河濱一商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=5304B4C19EEC8C00"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"河濱一商場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區環河南路一段246號(2至272號)","lng":121.503076,"lat":25.046181}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：河濱二商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：河濱二商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=0BE148E71E6E1CA6"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"河濱二商場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區環河南路一段332號(286至340號)","lng":121.498552,"lat":25.040823}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：環南市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：環南市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=78D761D2209E4076"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"環南市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區環河南路二段245號","lng":121.489815,"lat":25.029891}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：直興市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：直興市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=8E910BB821B84064"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"直興市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區康定路172巷1號","lng":121.501715,"lat":25.039376}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：興隆市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：興隆市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=844934E9B6BD8265"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"興隆市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市文山區興隆路二段97號","lng":121.547452,"lat":24.999739}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：華山市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：華山市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BE4E7B3323C487C2"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"華山市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中正區忠孝東路一段108號","lng":121.524773,"lat":25.044254}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：蘭州市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：蘭州市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=926C39590BA0832E"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"蘭州市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大同區昌吉街55號(55至57號)","lng":121.515608,"lat":25.066015}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：西寧市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：西寧市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=B0F07CE3FD7FF186"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"西寧市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區西寧南路4號","lng":121.507045,"lat":25.047932}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：西湖市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：西湖市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=E3AABC1661B92924"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"西湖市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市內湖區內湖路一段285號1、2樓","lng":121.566599,"lat":25.082411}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：西門商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：西門商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=714FE65BB8A952DC"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"西門商場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區成都路10巷33號","lng":121.506696,"lat":25.041722}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：錦安市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：錦安市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=422A61FF6512B5D1"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"錦安市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大安區永康街60號","lng":121.52939,"lat":25.028501}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：長春市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：長春市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=12E18944274BDA42"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"長春市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中山區長春路299號","lng":121.542265,"lat":25.054735}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：雙連市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：雙連市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=45113F039B001621"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"雙連市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市大同區民生西路198號","lng":121.516126,"lat":25.056948}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：龍城市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：龍城市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=18D068F6681BBF27"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"龍城市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市松山區光復北路190巷39號","lng":121.554216,"lat":25.054682}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：龍山商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：龍山商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BBC9E4A93B1D619E"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"龍山商場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區和平西路三段120號(萬華區行政中心內)","lng":121.499812,"lat":25.035011}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市攤販集中場.csv",
+      "source": {"kind":"gov_open_data","title":"臺北市攤販集中場","publisher":"臺北市市場處","url":"https://data.gov.tw/dataset/121594"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"廣州街攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市萬華區廣州街(梧州街至環河南路間)","aliases":["廣州街臨時攤販集中場"],"lng":121.497611,"lat":25.037}},
+        {"row_no":3,"raw":{"name":"西園路二段140巷攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市萬華區西園路2段140巷33號至35號止","lng":121.4955,"lat":25.031333}},
+        {"row_no":4,"raw":{"name":"梧州街攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市萬華區梧州街(廣州街至桂林路間)","aliases":["梧州街臨時攤販集中場"],"lng":121.497583,"lat":25.036528}},
+        {"row_no":5,"raw":{"name":"德昌街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市萬華區萬大路與寶興街之間的德昌街94巷附近","lng":121.497694,"lat":25.025139}},
+        {"row_no":6,"raw":{"name":"西昌街攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市萬華區西昌街(廣州街至桂林路間)","aliases":["西昌街臨時攤販集中場"],"lng":121.500694,"lat":25.040417}},
+        {"row_no":7,"raw":{"name":"東三水街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市萬華區東三水街(昆明街與康定路之間的三水街一帶)","lng":121.501917,"lat":25.036139}},
+        {"row_no":8,"raw":{"name":"華西街攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市萬華區華西街(廣州街至貴陽街)","aliases":["華西街臨時攤販集中場"],"lng":121.498389,"lat":25.038306}},
+        {"row_no":9,"raw":{"name":"艋舺夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市萬華區西園路至梧州街段","aliases":["萬華夜市"],"lng":121.49926,"lat":25.03747}},
+        {"row_no":10,"raw":{"name":"成德市場外攤","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市南港區東新街80巷9弄、10弄及14弄","lng":121.586667,"lat":25.045833}},
+        {"row_no":11,"raw":{"name":"中坡市場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市信義區忠孝東路五段790巷、福德街232巷","lng":121.584222,"lat":25.039278}},
+        {"row_no":12,"raw":{"name":"饒河街觀光夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市松山區饒河街","aliases":["饒河街臨時攤販集中場"],"lng":121.575083,"lat":25.050667}},
+        {"row_no":13,"raw":{"name":"民權東路3段103巷攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市松山區民權東路3段103巷內","lng":121.545167,"lat":25.063556}},
+        {"row_no":14,"raw":{"name":"南京東路5段59巷27弄攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市松山區南京東路5段59巷27弄內","lng":121.560056,"lat":25.052833}},
+        {"row_no":15,"raw":{"name":"新東街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市松山區新東街(富錦街至三民路180巷及新東街65巷)","lng":121.564861,"lat":25.062306}},
+        {"row_no":16,"raw":{"name":"新北投攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市北投區復興四路8巷及中和街320巷","lng":121.499889,"lat":25.141639}},
+        {"row_no":17,"raw":{"name":"關渡宮攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市北投區關渡宮前停車場邊","lng":121.463944,"lat":25.117861}},
+        {"row_no":18,"raw":{"name":"石牌商城","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市北投區裕民一路、裕民一路40巷、裕民二路、裕民三路","lng":121.517056,"lat":25.115917}},
+        {"row_no":19,"raw":{"name":"景美街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市文山區景華街與景美街一帶","lng":121.54175,"lat":24.990833}},
+        {"row_no":20,"raw":{"name":"景美夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市文山區景美街(無名巷起至景興路282巷)與景文街103巷","lng":121.5417,"lat":24.99089}},
+        {"row_no":21,"raw":{"name":"興德路兩側攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市文山區興隆路3段附近的興德路","lng":121.555056,"lat":25.000806}},
+        {"row_no":22,"raw":{"name":"湖光攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市內湖區成功路四段20巷及康寧路1段33巷內","lng":121.591028,"lat":25.082028}},
+        {"row_no":23,"raw":{"name":"麗山攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市內湖區內湖路1段737巷50弄6號","lng":121.578583,"lat":25.080694}},
+        {"row_no":24,"raw":{"name":"公館夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市中正區羅斯福路四段90巷及108巷","lng":121.53474,"lat":25.01394}},
+        {"row_no":25,"raw":{"name":"城中攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中正區武昌街1段22巷口至沅陵街間","lng":121.512306,"lat":25.0435}},
+        {"row_no":26,"raw":{"name":"東門市場外攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中正區金山南路1段110巷、142巷及臨沂街60、84巷及信義路2段79巷等巷內","lng":121.526472,"lat":25.035528}},
+        {"row_no":27,"raw":{"name":"南機場攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市中正區中華路2段307巷至315巷間易牙巷","aliases":["南機場臨時攤販集中場"],"lng":121.505917,"lat":25.029472}},
+        {"row_no":28,"raw":{"name":"遼寧街攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市中山區遼寧街(長安東路至朱崙街間)","aliases":["遼寧街臨時攤販集中場"],"lng":121.542222,"lat":25.049361}},
+        {"row_no":29,"raw":{"name":"晴光攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中山區農安街2巷及雙城街12巷","lng":121.522556,"lat":25.064611}},
+        {"row_no":30,"raw":{"name":"雙城街攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市中山區雙城街10巷、13巷至農安街口","aliases":["雙城街臨時攤販集中場"],"lng":121.524333,"lat":25.064444}},
+        {"row_no":31,"raw":{"name":"五常街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中山區五常街(民族東路410巷2弄20號前)","lng":121.53675,"lat":25.066944}},
+        {"row_no":32,"raw":{"name":"榮星攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中山區龍江路328巷內","lng":121.539639,"lat":25.065472}},
+        {"row_no":33,"raw":{"name":"四平街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中山區四平街(南京東路2段115巷至伊通街口)","lng":121.533167,"lat":25.053833}},
+        {"row_no":34,"raw":{"name":"民生西路45巷攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中山區民生西路至錦西街之民生西路45巷(兩端停止線內)","aliases":["雙連市集"],"lng":121.52092,"lat":25.05665}},
+        {"row_no":35,"raw":{"name":"民族東路410巷攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市中山區民族東路410巷暨同巷2弄","aliases":["榮濱商圈"],"lng":121.53834,"lat":25.06619}},
+        {"row_no":36,"raw":{"name":"臨江街攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市大安區臨江街(通化街至基隆路口)","aliases":["臨江街臨時攤販集中場"],"lng":121.55525,"lat":25.030056}},
+        {"row_no":37,"raw":{"name":"安居街9巷攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市大安區安居街9巷內","lng":121.555667,"lat":25.020972}},
+        {"row_no":38,"raw":{"name":"建國假日玉市","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市大安區建國南路高架橋下靠仁愛路、濟南路區段","lng":121.538444,"lat":25.036}},
+        {"row_no":39,"raw":{"name":"建國假日藝文特區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市大安區建國南路高架橋下靠信義路","lng":121.537861,"lat":25.033556}},
+        {"row_no":40,"raw":{"name":"延平北路3段攤販集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市大同區延平北路3段(民權西路至民族西路口)","aliases":["延三臨時攤販集中場"],"lng":121.511056,"lat":25.065778}},
+        {"row_no":41,"raw":{"name":"寧夏夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市大同區寧夏路(民生西路至南京西路間)","aliases":["寧夏路臨時攤販集中場"],"lng":121.515278,"lat":25.055806}},
+        {"row_no":42,"raw":{"name":"太平市場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市大同區民權西路250巷、延平北路二段247巷、延平北路二段241號至255號之攤販(單號側)","lng":121.51259,"lat":25.06243}},
+        {"row_no":43,"raw":{"name":"華榮街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市士林區華榮街(中正路與美崙街間)","lng":121.523389,"lat":25.096333}},
+        {"row_no":44,"raw":{"name":"社中街攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市士林區延平北路六段與社中街33巷間","lng":121.506889,"lat":25.092056}},
+        {"row_no":45,"raw":{"name":"福華廣場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市士林區通河街323巷與325巷間","lng":121.519083,"lat":25.082222}},
+        {"row_no":46,"raw":{"name":"士林夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市士林區基河路(文林路至士林市場間之路段),大東路(大北路至文林路間之路段),大南路(小西街至文林路間之路段),大西路(大北路至大南路間之路段),文林路101巷,文林路(基河路至大南路之路段)。","lng":121.52432,"lat":25.08872}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市民有市場.csv",
+      "source": {"kind":"gov_open_data","title":"臺北市民有市場","publisher":"臺北市市場處","url":"https://data.gov.tw/dataset/132159"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"忠孝市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市大安區復興南路1段126巷1號","lng":121.543,"lat":25.043311}},
+        {"row_no":3,"raw":{"name":"光明市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市文山區木柵路1段260巷1號","lng":121.554439,"lat":24.987768}},
+        {"row_no":4,"raw":{"name":"三玉市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市士林區天母西路3號","lng":121.529271,"lat":25.118981}},
+        {"row_no":5,"raw":{"name":"雨農市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市士林區雨農路25號","lng":121.532229,"lat":25.098571}},
+        {"row_no":6,"raw":{"name":"葫蘆堵市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市士林區延平北路5段163巷4號1樓","lng":121.50983,"lat":25.08276}},
+        {"row_no":7,"raw":{"name":"石牌自強綜合市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市北投區自強街125號","lng":121.515707,"lat":25.111038}},
+        {"row_no":8,"raw":{"name":"東社市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市松山區新中街7號","lng":121.560497,"lat":25.05745}},
+        {"row_no":9,"raw":{"name":"松德市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市信義區松山路615巷1號","lng":121.578495,"lat":25.036671}},
+        {"row_no":10,"raw":{"name":"東興市場","venue_kind":"private_market","legal_basis":"private_market","address":"臺北市萬華區萬大路486巷48號","lng":121.495866,"lat":25.020758}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：中山大樓.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中山大樓","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=AB9686C5BFAEEABC"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中山大樓","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"20:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：中山市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中山市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=A5470E211311D3F9"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中山市場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:30","closes_at":"17:30"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：中崙市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中崙市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=DACA6A62C8AFBB47"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中崙市場","district_name":"臺北市松山區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:30","note":"一樓"}},
+        {"row_no":3,"raw":{"venue_name":"中崙市場","district_name":"臺北市松山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"22:30","note":"二樓"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：中研市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：中研市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F518A7C80C447314"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中研市場","district_name":"臺北市南港區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","note":"隔週週一休市；115年12月15日重新開市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：信義市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：信義市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=A2DEB3C8693EB5EE"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"信義市場","district_name":"臺北市大安區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:30","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：光復市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：光復市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=AEFE67AF42A0D880"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"光復市場","district_name":"臺北市信義區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：光華數位新天地.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：光華數位新天地","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BD304438CAC0B88A"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"光華數位新天地","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"21:00","note":"每月最後一個週二公休"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：北投中繼市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：北投中繼市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=0D2E39A27F365146"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"北投中繼市場","district_name":"臺北市北投區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"17:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：南松市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：南松市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=88E1170D9D277501"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"南松市場","district_name":"臺北市松山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"17:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：南門市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：南門市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=2F0088C7F6CA8EE7"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"南門市場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"19:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：士東市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：士東市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F39FB7349CDFF219"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"士東市場","district_name":"臺北市士林區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"18:30","note":"一樓"}},
+        {"row_no":3,"raw":{"venue_name":"士東市場","district_name":"臺北市士林區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:30","closes_at":"21:00","note":"二樓"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：士林市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：士林市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=80903C918A9F93E3"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"士林市場","district_name":"臺北市士林區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"一樓早市"}},
+        {"row_no":3,"raw":{"venue_name":"士林市場","district_name":"臺北市士林區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"一樓夜市"}},
+        {"row_no":4,"raw":{"venue_name":"士林市場","district_name":"臺北市士林區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1,2,3,4,5]},"opens_at":"15:00","closes_at":"00:00","note":"地下美食街（各攤自行排休）"}},
+        {"row_no":5,"raw":{"venue_name":"士林市場","district_name":"臺北市士林區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"12:00","closes_at":"00:00","note":"地下美食街，國定假日同週末時間（各攤自行排休）"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：大直市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：大直市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=C0C4CF204A452266"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大直市場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：大龍市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：大龍市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=FB56439F61843089"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大龍市場","district_name":"臺北市大同區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"15:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：安東市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：安東市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F6B91CC7C4F6D940"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"安東市場","district_name":"臺北市大安區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:30","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：幸安市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：幸安市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=893AD5AE0FBAD718"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"幸安市場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"19:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：成功市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：成功市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=48ABB53DBEDB7964"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"成功市場","district_name":"臺北市大安區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:30","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：成德市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：成德市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BBDBF8E07BD4F04B"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"成德市場","district_name":"臺北市南港區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：新生市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：新生市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=64C6B455F02DE9DA"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新生市場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,2,3,4,5]},"opens_at":"09:00","closes_at":"20:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：木新市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：木新市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=D4A783B632ED0AEB"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"木新市場","district_name":"臺北市文山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：木柵市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：木柵市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F870700A76551C00"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"木柵市場","district_name":"臺北市文山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：東門中繼市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：東門中繼市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=1AE542645ED0222D"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東門中繼市場","district_name":"臺北市中正區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"15:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：松山市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：松山市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=96D849AA785BC0C0"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"松山市場","district_name":"臺北市松山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:30","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：松江市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：松江市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=F21F93EF954143A5"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"松江市場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：水源市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：水源市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=55F3A5B5995A421B"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"水源市場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"20:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：永吉市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：永吉市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=A7D801437F8183A8"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永吉市場","district_name":"臺北市信義區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：永春市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：永春市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=52D5C81885209CE3"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永春市場","district_name":"臺北市信義區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：永樂市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：永樂市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=C58B40D5621B5A00"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永樂市場","district_name":"臺北市大同區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"16:00","note":"一樓；遇農曆初一、十五、初二、十六不休市"}},
+        {"row_no":3,"raw":{"venue_name":"永樂市場","district_name":"臺北市大同區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[7]},"opens_at":"09:00","closes_at":"18:00","note":"二、三樓"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：河濱一商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：河濱一商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=5304B4C19EEC8C00"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"河濱一商場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"09:30","closes_at":"19:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：河濱二商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：河濱二商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=0BE148E71E6E1CA6"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"河濱二商場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:30","closes_at":"19:30"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：環南市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：環南市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=78D761D2209E4076"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"環南市場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"02:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：直興市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：直興市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=8E910BB821B84064"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"直興市場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"15:00","note":"部分攤商週一休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：興隆市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：興隆市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=844934E9B6BD8265"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興隆市場","district_name":"臺北市文山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"17:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：華山市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：華山市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BE4E7B3323C487C2"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"華山市場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[2,3,4,5,6]},"opens_at":"09:00","closes_at":"19:00","note":"一樓、二樓百貨攤"}},
+        {"row_no":3,"raw":{"venue_name":"華山市場","district_name":"臺北市中正區","session_type":"morning_market","recurrence":{"kind":"weekly","byday":[2,3,4,5,6]},"opens_at":"05:00","closes_at":"14:00","note":"二樓飲食攤"}},
+        {"row_no":4,"raw":{"venue_name":"華山市場","district_name":"臺北市中正區","session_type":"morning_market","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"09:00","closes_at":"14:00","note":"一樓、二樓"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：蘭州市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：蘭州市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=926C39590BA0832E"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"蘭州市場","district_name":"臺北市大同區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"16:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：西寧市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：西寧市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=B0F07CE3FD7FF186"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西寧市場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:40","closes_at":"20:00","note":"一樓"}},
+        {"row_no":3,"raw":{"venue_name":"西寧市場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"04:00","closes_at":"12:00","note":"地下一樓"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：西湖市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：西湖市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=E3AABC1661B92924"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西湖市場","district_name":"臺北市內湖區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"13:00","note":"一樓；生鮮蔬果週一休市"}},
+        {"row_no":3,"raw":{"venue_name":"西湖市場","district_name":"臺北市內湖區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"20:00","note":"二樓"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：西門商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：西門商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=714FE65BB8A952DC"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西門商場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"02:00","note":"成都路第1至36攤"}},
+        {"row_no":3,"raw":{"venue_name":"西門商場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"00:00","note":"內江街第37至57攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：錦安市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：錦安市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=422A61FF6512B5D1"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"錦安市場","district_name":"臺北市大安區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:30","closes_at":"20:30"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：長春市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：長春市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=12E18944274BDA42"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"長春市場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"20:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：雙連市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：雙連市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=45113F039B001621"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"雙連市場","district_name":"臺北市大同區","session_type":"other","recurrence":{"kind":"daily","except_byday":[1]},"note":"24 小時營業"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：龍城市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：龍城市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=18D068F6681BBF27"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"龍城市場","district_name":"臺北市松山區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：龍山商場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：龍山商場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=BBC9E4A93B1D619E"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"龍山商場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"22:00","note":"地下一樓、二樓、三樓"}},
+        {"row_no":3,"raw":{"venue_name":"龍山商場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"10:30","closes_at":"19:00","note":"一樓飲食部；每月最後一週的週日休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市攤販集中場.csv",
+      "source": {"kind":"gov_open_data","title":"臺北市攤販集中場","publisher":"臺北市市場處","url":"https://data.gov.tw/dataset/121594"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"廣州街攤販集中場","district_name":"臺北市萬華區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}},
+        {"row_no":3,"raw":{"venue_name":"西園路二段140巷攤販集中場","district_name":"臺北市萬華區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"00:00"}},
+        {"row_no":4,"raw":{"venue_name":"梧州街攤販集中場","district_name":"臺北市萬華區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}},
+        {"row_no":5,"raw":{"venue_name":"德昌街攤販集中場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":6,"raw":{"venue_name":"西昌街攤販集中場","district_name":"臺北市萬華區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"09:00"}},
+        {"row_no":7,"raw":{"venue_name":"東三水街攤販集中場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":8,"raw":{"venue_name":"華西街攤販集中場","district_name":"臺北市萬華區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}},
+        {"row_no":9,"raw":{"venue_name":"艋舺夜市","district_name":"臺北市萬華區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00"}},
+        {"row_no":10,"raw":{"venue_name":"成德市場外攤","district_name":"臺北市南港區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"14:00"}},
+        {"row_no":11,"raw":{"venue_name":"中坡市場","district_name":"臺北市信義區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":12,"raw":{"venue_name":"饒河街觀光夜市","district_name":"臺北市松山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00"}},
+        {"row_no":13,"raw":{"venue_name":"民權東路3段103巷攤販集中場","district_name":"臺北市松山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"04:00","closes_at":"18:00"}},
+        {"row_no":14,"raw":{"venue_name":"南京東路5段59巷27弄攤販集中場","district_name":"臺北市松山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00"}},
+        {"row_no":15,"raw":{"venue_name":"新東街攤販集中場","district_name":"臺北市松山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"12:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":16,"raw":{"venue_name":"新北投攤販集中場","district_name":"臺北市北投區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00"}},
+        {"row_no":17,"raw":{"venue_name":"關渡宮攤販集中場","district_name":"臺北市北投區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00"}},
+        {"row_no":18,"raw":{"venue_name":"石牌商城","district_name":"臺北市北投區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00"}},
+        {"row_no":19,"raw":{"venue_name":"景美街攤販集中場","district_name":"臺北市文山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":20,"raw":{"venue_name":"景美夜市","district_name":"臺北市文山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":21,"raw":{"venue_name":"興德路兩側攤販集中場","district_name":"臺北市文山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":22,"raw":{"venue_name":"湖光攤販集中場","district_name":"臺北市內湖區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":23,"raw":{"venue_name":"麗山攤販集中場","district_name":"臺北市內湖區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":24,"raw":{"venue_name":"公館夜市","district_name":"臺北市中正區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00"}},
+        {"row_no":25,"raw":{"venue_name":"城中攤販集中場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"00:00"}},
+        {"row_no":26,"raw":{"venue_name":"東門市場外攤販集中場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"21:00"}},
+        {"row_no":27,"raw":{"venue_name":"南機場攤販集中場","district_name":"臺北市中正區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"00:00"}},
+        {"row_no":28,"raw":{"venue_name":"遼寧街攤販集中場","district_name":"臺北市中山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":29,"raw":{"venue_name":"晴光攤販集中場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"09:00","closes_at":"21:00"}},
+        {"row_no":30,"raw":{"venue_name":"雙城街攤販集中場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"00:00"}},
+        {"row_no":31,"raw":{"venue_name":"五常街攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":32,"raw":{"venue_name":"榮星攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":33,"raw":{"venue_name":"四平街攤販集中場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"19:00"}},
+        {"row_no":34,"raw":{"venue_name":"民生西路45巷攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00"}},
+        {"row_no":35,"raw":{"venue_name":"民族東路410巷攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"15:00"}},
+        {"row_no":36,"raw":{"venue_name":"臨江街攤販集中場","district_name":"臺北市大安區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":37,"raw":{"venue_name":"臨江街攤販集中場","district_name":"臺北市大安區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00"}},
+        {"row_no":38,"raw":{"venue_name":"安居街9巷攤販集中場","district_name":"臺北市大安區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":39,"raw":{"venue_name":"建國假日玉市","district_name":"臺北市大安區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"18:00"}},
+        {"row_no":40,"raw":{"venue_name":"建國假日藝文特區","district_name":"臺北市大安區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"18:00"}},
+        {"row_no":41,"raw":{"venue_name":"延平北路3段攤販集中場","district_name":"臺北市大同區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":42,"raw":{"venue_name":"寧夏夜市","district_name":"臺北市大同區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":43,"raw":{"venue_name":"太平市場","district_name":"臺北市大同區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00"}},
+        {"row_no":44,"raw":{"venue_name":"華榮街攤販集中場","district_name":"臺北市士林區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"00:00"}},
+        {"row_no":45,"raw":{"venue_name":"社中街攤販集中場","district_name":"臺北市士林區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00"}},
+        {"row_no":46,"raw":{"venue_name":"福華廣場","district_name":"臺北市士林區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","note":"市府資料的營業日只寫「日」（本站當作每天），請向管理單位確認"}},
+        {"row_no":47,"raw":{"venue_name":"士林夜市","district_name":"臺北市士林區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：建國市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：建國市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=76E1BFEEA54CF361"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"建國市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中山區伊通街94巷4號","location_estimated":true,"location_accuracy_m":260,"lng":121.534712,"lat":25.053504}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：新富市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：新富市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=326936CE8DE9E940"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"新富市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市萬華區三水街70號","location_estimated":true,"location_accuracy_m":60,"lng":121.501947,"lat":25.036022}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：景美市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：景美市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=39B07916843A3189"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"景美市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市文山區景文街137號","location_estimated":true,"location_accuracy_m":30,"lng":121.541077,"lat":24.989916}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市市場處「傳統市(商)場」：松江路命理街.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：松江路命理街","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=6FC683BDB1422C71"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"松江路命理街","venue_kind":"public_market","legal_basis":"public_market","address":"臺北市中山區民權東路二段(地下人行道)","aliases":["行天宮旁地下街"],"location_estimated":true,"location_accuracy_m":410,"lng":121.532563,"lat":25.062708}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：建國市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：建國市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=76E1BFEEA54CF361"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"建國市場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"20:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：新富市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：新富市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=326936CE8DE9E940"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新富市場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"15:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：景美市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：景美市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=39B07916843A3189"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"景美市場","district_name":"臺北市文山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00"}},
+        {"row_no":3,"raw":{"venue_name":"景美市場","district_name":"臺北市文山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市市場處「傳統市(商)場」：松江路命理街.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「傳統市(商)場」：松江路命理街","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E&s=6FC683BDB1422C71"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"松江路命理街","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"23:00"}}
+      ]
+    }
+  ]
+}

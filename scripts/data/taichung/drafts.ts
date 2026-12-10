@@ -133,8 +133,52 @@ export const TAICHUNG_DISTRICTS = [
   '和平區',
 ] as const;
 
-/** 長的先比（「南屯區」不會被當成「南區」開頭） */
-const DISTRICTS_LONGEST_FIRST = [...TAICHUNG_DISTRICTS].sort((a, b) => b.length - a.length);
+/**
+ * 地址解析用的縣市設定。臺中市的轉檔不用傳（預設 TAICHUNG_REGION）；全國轉檔（scripts/data/national）照
+ * assets/maps 的縣市資料建立，鄉鎮市區的名稱和 App 的行政區一致。
+ */
+export interface AddressRegion {
+  /** 縣市名稱（輸出地址的開頭，例：臺中市） */
+  county: string;
+  /** 地址開頭可能寫的縣市名稱（「臺」的寫法；比對時台、臺當成一樣）：比對前拿掉 */
+  countyPrefixes: readonly string[];
+  /** 鄉鎮市區名稱 */
+  districts: readonly string[];
+}
+
+export const TAICHUNG_REGION: AddressRegion = {
+  county: '臺中市',
+  countyPrefixes: ['臺中市', '臺中縣'],
+  districts: TAICHUNG_DISTRICTS,
+};
+
+/** 長的先比（「南屯區」不會被當成「南區」開頭）；每個縣市設定只排一次 */
+const LONGEST_FIRST = new WeakMap<AddressRegion, { districts: string[]; prefixes: string[] }>();
+function longestFirst(region: AddressRegion): { districts: string[]; prefixes: string[] } {
+  let sorted = LONGEST_FIRST.get(region);
+  if (!sorted) {
+    sorted = {
+      districts: [...region.districts].sort((a, b) => b.length - a.length),
+      prefixes: [...region.countyPrefixes].sort((a, b) => b.length - a.length),
+    };
+    LONGEST_FIRST.set(region, sorted);
+  }
+  return sorted;
+}
+
+/** 拿掉開頭的縣市名稱。比對時台、臺當成一樣（一個字換一個字，所以原文可以照同樣的長度切） */
+function stripCounty(t: string, region: AddressRegion): string {
+  const n = t.replace(/台/g, '臺');
+  const prefix = longestFirst(region).prefixes.find((p) => n.startsWith(p));
+  return prefix ? t.slice(prefix.length) : t;
+}
+
+/** 開頭的鄉鎮市區（臺西鄉寫成台西鄉也算）；沒有回傳 null */
+function leadingDistrict(t: string, region: AddressRegion): { district: string; rest: string } | null {
+  const n = t.replace(/台/g, '臺');
+  const district = longestFirst(region).districts.find((d) => n.startsWith(d));
+  return district ? { district, rest: t.slice(district.length) } : null;
+}
 
 /** 門牌檔的鄉鎮市區代碼（例：6600100）→ 區名；不是臺中市的代碼回傳 null */
 export function districtFromDoorplateCode(code: string): string | null {
@@ -149,11 +193,14 @@ export function districtCode(district: string): string | null {
   return i < 0 ? null : `66000${String((i + 1) * 10).padStart(3, '0')}`;
 }
 
-/** 開放資料的區欄位（「西屯區」「西屯」「臺中市西屯區」）→ 區名；看不懂回傳 null */
-export function parseDistrict(raw: string): string | null {
-  const t = normalizeText(raw).replace(/^臺中市/, '');
-  for (const d of DISTRICTS_LONGEST_FIRST) {
-    if (t === d || t === d.replace(/區$/, '')) return d;
+/**
+ * 開放資料的區欄位（「西屯區」「西屯」「臺中市西屯區」；其他縣市「竹北」「新竹縣竹北市」）→ 區名；看不懂回傳 null。
+ * 只寫一個字的（「中」）也認得：臺中市的資料就這樣寫，而且只跟整格比，不會誤認。
+ */
+export function parseDistrict(raw: string, region: AddressRegion = TAICHUNG_REGION): string | null {
+  const t = stripCounty(normalizeText(raw), region);
+  for (const d of longestFirst(region).districts) {
+    if (t === d || t === d.replace(/[區鄉鎮市]$/, '')) return d;
   }
   return null;
 }
@@ -275,21 +322,23 @@ export function dropVillage(t: string): string {
 /**
  * 地址 → 門牌各段。看不出路名回傳 null。
  * districtHint：地址沒寫區時用（委託經營清冊的地址從里開始寫，區在另一欄）。
+ * region：哪個縣市的地址（預設臺中市）。
  */
-export function parseAddress(raw: string, districtHint: string | null = null): AddressParts | null {
-  let t = normalizeText(raw)
-    .replace(/\([^)]*\)/g, '')
-    .replace(/(\d)[-‐‑–—―−](\d)/g, '$1之$2')
-    .replace(/^臺中[市縣]/, '');
-  let district: string | null = null;
-  for (const d of DISTRICTS_LONGEST_FIRST) {
-    if (t.startsWith(d)) {
-      district = d;
-      t = t.slice(d.length);
-      break;
-    }
-  }
-  if (!district) district = districtHint ? parseDistrict(districtHint) : null;
+export function parseAddress(
+  raw: string,
+  districtHint: string | null = null,
+  region: AddressRegion = TAICHUNG_REGION,
+): AddressParts | null {
+  let t = stripCounty(
+    normalizeText(raw)
+      .replace(/\([^)]*\)/g, '')
+      .replace(/(\d)[-‐‑–—―−](\d)/g, '$1之$2'),
+    region,
+  );
+  const lead = leadingDistrict(t, region);
+  let district = lead ? lead.district : null;
+  if (lead) t = lead.rest;
+  if (!district) district = districtHint ? parseDistrict(districtHint, region) : null;
   t = zhNumeralsToDigits(dropVillage(t));
 
   const street = STREET_RE.exec(t);
@@ -435,22 +484,83 @@ export function distanceM(a: { lng: number; lat: number }, b: { lng: number; lat
   return 2 * R * Math.asin(Math.min(1, Math.sqrt(h)));
 }
 
-const DOORPLATE_COLUMNS = {
-  districtCode: '鄉鎮市區代碼',
-  street: '街、路段',
-  area: '地區',
-  lane: '巷',
-  alley: '弄',
-  number: '號',
-  lng: 'WGS84經度',
-  lat: 'WGS84緯度',
-} as const;
+type DoorplateColumn = 'districtCode' | 'street' | 'area' | 'lane' | 'alley' | 'number' | 'lng' | 'lat';
 
-type DoorplateColumn = keyof typeof DOORPLATE_COLUMNS;
+/**
+ * 各縣市門牌檔的格式（欄名、座標系統、區碼）。臺中市的轉檔不用傳（預設 TAICHUNG_DOORPLATE）；
+ * 臺北市、新北市…的格式在 scripts/data/national。
+ */
+export interface DoorplateFormat {
+  /** 錯誤訊息用的縣市名稱（「可能是臺中市改了格式」） */
+  label: string;
+  /** 每一欄可以接受的標題（用第一個找得到的）。lng／lat：crs 是 twd97 時放橫座標／縱座標 */
+  columns: Readonly<Record<DoorplateColumn, readonly string[]>>;
+  /** 村里欄的標題（找不到也可以，只是不能用整個里估計位置） */
+  villageColumns: readonly string[];
+  /** wgs84＝經緯度；twd97＝TWD97 二度分帶（EPSG:3826，公尺），用到的門牌才換成經緯度 */
+  crs: 'wgs84' | 'twd97';
+  /** 門牌檔的鄉鎮市區代碼 → 區名（不是這個縣市的回傳 null） */
+  districtOf(code: string): string | null;
+}
+
+export const TAICHUNG_DOORPLATE: DoorplateFormat = {
+  label: '臺中市',
+  columns: {
+    districtCode: ['鄉鎮市區代碼'],
+    street: ['街、路段'],
+    area: ['地區'],
+    lane: ['巷'],
+    alley: ['弄'],
+    number: ['號'],
+    lng: ['WGS84經度'],
+    lat: ['WGS84緯度'],
+  },
+  villageColumns: ['村里'],
+  crs: 'wgs84',
+  districtOf: districtFromDoorplateCode,
+};
+
+/**
+ * TWD97 二度分帶（TM2，中央經線 121°E，EPSG:3826）→ 經緯度。臺北市、新北市的門牌檔只有這種座標。
+ * Krüger 級數（GRS80 橢球；TWD97 和 WGS84 差不到 1 公尺，App 也當成一樣）；離中央經線 3000 公里內誤差約 1 公釐，
+ * 測試和 PostGIS 的 ST_Transform(…, 3826 → 4326) 算出來的點核對。
+ */
+export function twd97ToWgs84(x: number, y: number): LngLat {
+  const a = 6378137;
+  const f = 1 / 298.257222101;
+  const k0 = 0.9999;
+  const n = f / (2 - f);
+  const scale = k0 * (a / (1 + n)) * (1 + n ** 2 / 4 + n ** 4 / 64);
+  const beta = [n / 2 - (2 * n ** 2) / 3 + (37 * n ** 3) / 96, n ** 2 / 48 + n ** 3 / 15, (17 * n ** 3) / 480];
+  const delta = [2 * n - (2 * n ** 2) / 3 - 2 * n ** 3, (7 * n ** 2) / 3 - (8 * n ** 3) / 5, (56 * n ** 3) / 15];
+  const xi = y / scale;
+  const eta = (x - 250000) / scale;
+  let xi1 = xi;
+  let eta1 = eta;
+  beta.forEach((b, i) => {
+    const j = 2 * (i + 1);
+    xi1 -= b * Math.sin(j * xi) * Math.cosh(j * eta);
+    eta1 -= b * Math.cos(j * xi) * Math.sinh(j * eta);
+  });
+  const chi = Math.asin(Math.sin(xi1) / Math.cosh(eta1));
+  const phi = delta.reduce((p, d, i) => p + d * Math.sin(2 * (i + 1) * chi), chi);
+  const deg = 180 / Math.PI;
+  return { lng: 121 + Math.atan2(Math.sinh(eta1), Math.cos(xi1)) * deg, lat: phi * deg };
+}
 
 /** 門牌檔的「巷」「弄」格子（「３９巷」「５０之２弄」）→ 數字部分；空白回傳空字串 */
 function laneValue(cell: string, suffix: '巷' | '弄'): string {
   return keyText(cell).replace(new RegExp(`${suffix}$`), '');
+}
+
+/**
+ * 地區＋巷。有名字的巷（正隆巷）臺中市放在「地區」欄，新北市、臺北市放在「巷」欄；
+ * 地址那邊 parseAddress 把沒有號碼的巷名當成地區，所以這裡也一樣，兩邊的鍵才對得上。
+ */
+function areaAndLane(areaCell: string, laneCell: string): { area: string; lane: string } {
+  const area = keyText(areaCell);
+  const lane = laneValue(laneCell, '巷');
+  return lane && !/^\d/.test(lane) ? { area: `${area}${lane}巷`, lane: '' } : { area, lane };
 }
 
 /** 門牌檔的「號」格子（「５１號十樓之１」「２之３之２號」）→ 號碼（樓層不要）；沒有「號」回傳 null */
@@ -460,19 +570,15 @@ export function doorplateNumber(cell: string): string | null {
 }
 
 /** 門牌檔一列 → 比對用的門牌各段；讀不懂回傳 null */
-export function doorplateParts(get: (c: DoorplateColumn) => string): AddressParts | null {
-  const district = districtFromDoorplateCode(get('districtCode'));
+export function doorplateParts(
+  get: (c: DoorplateColumn) => string,
+  format: DoorplateFormat = TAICHUNG_DOORPLATE,
+): AddressParts | null {
+  const district = format.districtOf(get('districtCode'));
   const number = doorplateNumber(get('number'));
   const street = keyText(get('street'));
   if (!district || !number || !street) return null;
-  return {
-    district,
-    street,
-    area: keyText(get('area')),
-    lane: laneValue(get('lane'), '巷'),
-    alley: laneValue(get('alley'), '弄'),
-    number,
-  };
+  return { district, street, ...areaAndLane(get('area'), get('lane')), alley: laneValue(get('alley'), '弄'), number };
 }
 
 /** 單行 CSV（門牌檔目前沒有引號；萬一有，用完整的解析） */
@@ -480,11 +586,51 @@ function splitLine(line: string): string[] {
   return line.includes('"') ? (parseCsvText(line)[0] ?? []) : line.split(',');
 }
 
+interface DoorplateHeader {
+  index: Record<DoorplateColumn, number>;
+  /** 村里欄；沒有是 -1 */
+  village: number;
+}
+
+/** 門牌檔的標題列 → 各欄的位置；少了必要的欄回傳說明文字 */
+function readDoorplateHeader(line: string, format: DoorplateFormat): DoorplateHeader | string {
+  const header = splitLine(line.replace(/^﻿+/, '')).map((h) => h.trim());
+  const at = (labels: readonly string[]) => labels.map((l) => header.indexOf(l)).find((i) => i >= 0) ?? -1;
+  const found: Partial<Record<DoorplateColumn, number>> = {};
+  const missing: string[] = [];
+  for (const [k, labels] of Object.entries(format.columns) as [DoorplateColumn, readonly string[]][]) {
+    const i = at(labels);
+    if (i < 0) missing.push(labels.join('／'));
+    else found[k] = i;
+  }
+  if (missing.length > 0) {
+    return `門牌檔找不到這些欄位：${missing.join('、')}（可能是${format.label}改了格式，請看第一列）`;
+  }
+  return { index: found as Record<DoorplateColumn, number>, village: at(format.villageColumns) };
+}
+
+/** 一列的座標數字（空白或不是數字回傳 null；還沒換成經緯度） */
+function rawPoint(get: (c: DoorplateColumn) => string): { x: number; y: number } | null {
+  const xs = get('lng');
+  const ys = get('lat');
+  const x = Number(xs);
+  const y = Number(ys);
+  return xs === '' || ys === '' || !Number.isFinite(x) || !Number.isFinite(y) ? null : { x, y };
+}
+
+function toLngLat(p: { x: number; y: number }, format: DoorplateFormat): LngLat {
+  return format.crs === 'twd97' ? twd97ToWgs84(p.x, p.y) : { lng: p.x, lat: p.y };
+}
+
 /**
  * 建立門牌比對器：只記下要找的那些地址（targets），其他門牌讀過就丟，記憶體用量和門牌檔大小無關。
  * 同一個鍵有很多筆（各樓層）時用第一筆的座標，並記下最遠差幾公尺。
+ * format：哪個縣市的門牌檔（預設臺中市）。
  */
-export function createDoorplateMatcher(targets: Iterable<AddressParts>): DoorplateMatcher {
+export function createDoorplateMatcher(
+  targets: Iterable<AddressParts>,
+  format: DoorplateFormat = TAICHUNG_DOORPLATE,
+): DoorplateMatcher {
   const wantExact = new Set<string>();
   const wantBase = new Set<string>();
   for (const p of targets) {
@@ -495,7 +641,7 @@ export function createDoorplateMatcher(targets: Iterable<AddressParts>): Doorpla
   }
   const exact = new Map<string, DoorplateHit>();
   const base = new Map<string, DoorplateHit>();
-  let index: Record<DoorplateColumn, number> | null = null;
+  let header: DoorplateHeader | null = null;
   let headerProblem: string | null = null;
   let rows = 0;
   let skipped = 0;
@@ -521,38 +667,35 @@ export function createDoorplateMatcher(targets: Iterable<AddressParts>): Doorpla
   return {
     consume(line: string): boolean {
       if (headerProblem) return false;
-      if (!index) {
-        const header = splitLine(line.replace(/^﻿+/, '')).map((h) => h.trim());
-        const found: Partial<Record<DoorplateColumn, number>> = {};
-        const missing: string[] = [];
-        for (const [k, label] of Object.entries(DOORPLATE_COLUMNS) as [DoorplateColumn, string][]) {
-          const i = header.indexOf(label);
-          if (i < 0) missing.push(label);
-          else found[k] = i;
-        }
-        if (missing.length > 0) {
-          headerProblem = `門牌檔找不到這些欄位：${missing.join('、')}（可能是臺中市改了格式，請看第一列）`;
+      if (!header) {
+        const h = readDoorplateHeader(line, format);
+        if (typeof h === 'string') {
+          headerProblem = h;
           return false;
         }
-        index = found as Record<DoorplateColumn, number>;
+        header = h;
         return true;
       }
       if (line.trim() === '') return true;
       rows += 1;
       const cells = splitLine(line);
-      const idx = index;
+      const idx = header.index;
       const get = (c: DoorplateColumn) => (cells[idx[c]] ?? '').trim();
-      const parts = doorplateParts(get);
-      const lng = Number(get('lng'));
-      const lat = Number(get('lat'));
-      if (!parts || !Number.isFinite(lng) || !Number.isFinite(lat) || get('lng') === '' || get('lat') === '') {
+      const parts = doorplateParts(get, format);
+      const raw = rawPoint(get);
+      if (!parts || !raw) {
         skipped += 1;
         return true;
       }
       const e = doorplateKey(parts);
       const b = doorplateKey(parts, true);
-      if (e && wantExact.has(e)) record(exact, e, { lng, lat });
-      if (b && wantBase.has(b)) record(base, b, { lng, lat }, !parts.number.includes('之'));
+      const wantE = e !== null && wantExact.has(e);
+      const wantB = b !== null && wantBase.has(b);
+      if (!wantE && !wantB) return true;
+      // 用得到的門牌才換座標（新北市的門牌檔有 200 萬列，大部分用不到）
+      const pt = toLngLat(raw, format);
+      if (wantE && e) record(exact, e, pt);
+      if (wantB && b) record(base, b, pt, !parts.number.includes('之'));
       return true;
     },
     result(): DoorplateScanResult {
@@ -1214,29 +1357,28 @@ function streetLabel(piece: string): string {
     .replace(/(?<=[路街道])段$/, '');
 }
 
-function streetPiece(text: string, district: string): StreetPiece | null {
+function streetPiece(text: string, district: string, region: AddressRegion): StreetPiece | null {
   const piece = text.replace(PLACE_SUFFIX_RE, '');
-  const parts = piece ? parseAddress(piece, district) : null;
+  const parts = piece ? parseAddress(piece, district, region) : null;
   if (!parts) return null;
   return { parts: { ...parts, district }, label: streetLabel(piece) };
 }
 
 /**
  * 地址 → 估計的方式。看不出路名也看不出里名、或不知道是哪一區，回傳 null（只能手動）。
- * districtHint：地址沒寫區時用（同 parseAddress）。
+ * districtHint：地址沒寫區時用（同 parseAddress）；region：哪個縣市的地址（預設臺中市）。
  * 括號裡是「A 至 B 段」＝路段；是一條路（「漢口路二段旁」）＝路口；其他（「明道中學旁」「梨山賓館前」）是地標，不用。
  */
-export function estimatePlan(raw: string, districtHint: string | null = null): EstimatePlan | null {
-  let t = normalizeText(raw).replace(/^臺中[市縣]/, '');
-  let district: string | null = null;
-  for (const d of DISTRICTS_LONGEST_FIRST) {
-    if (t.startsWith(d)) {
-      district = d;
-      t = t.slice(d.length);
-      break;
-    }
-  }
-  if (!district) district = districtHint ? parseDistrict(districtHint) : null;
+export function estimatePlan(
+  raw: string,
+  districtHint: string | null = null,
+  region: AddressRegion = TAICHUNG_REGION,
+): EstimatePlan | null {
+  let t = stripCounty(normalizeText(raw), region);
+  const inText = leadingDistrict(t, region);
+  let district = inText ? inText.district : null;
+  if (inText) t = inText.rest;
+  if (!district) district = districtHint ? parseDistrict(districtHint, region) : null;
   if (!district) return null;
   const parens = [...t.matchAll(/\(([^)]*)\)/g)].map((m) => m[1] ?? '');
   t = t.replace(/\([^)]*\)/g, '');
@@ -1247,18 +1389,18 @@ export function estimatePlan(raw: string, districtHint: string | null = null): E
 
   const pieces = t
     .split(PIECE_SPLIT_RE)
-    .map((s) => streetPiece(s, d))
+    .map((s) => streetPiece(s, d, region))
     .filter((p): p is StreetPiece => p !== null);
   let segment: { from: StreetPiece; to: StreetPiece } | null = null;
   let beside: StreetPiece | null = null;
   for (const p of parens) {
     const ends = p.split('至');
     if (ends.length === 2) {
-      const from = streetPiece(ends[0] ?? '', d);
-      const to = streetPiece(ends[1] ?? '', d);
+      const from = streetPiece(ends[0] ?? '', d, region);
+      const to = streetPiece(ends[1] ?? '', d, region);
       if (from && to) segment ??= { from, to };
     } else {
-      beside ??= streetPiece(p, d);
+      beside ??= streetPiece(p, d, region);
     }
   }
 
@@ -1338,50 +1480,46 @@ export interface EstimateScan {
 
 /**
  * 第二次逐行讀門牌檔：只記下要估計的那幾條路、那幾個里的門牌（第一次比對完才知道哪些場地對不到）。
- * 記憶體用量和這幾條路的門牌數有關，和門牌檔大小無關。
+ * 記憶體用量和這幾條路的門牌數有關，和門牌檔大小無關。format：哪個縣市的門牌檔（預設臺中市）。
  */
-export function createEstimateCollector(targets: EstimateTargets): {
+export function createEstimateCollector(
+  targets: EstimateTargets,
+  format: DoorplateFormat = TAICHUNG_DOORPLATE,
+): {
   consume(line: string): boolean;
   result(): EstimateScan;
 } {
   const streets = new Map<string, DoorplatePoint[]>();
   const villages = new Map<string, LngLat[]>();
-  let index: (Record<DoorplateColumn, number> & { village: number }) | null = null;
+  let header: DoorplateHeader | null = null;
   let headerProblem: string | null = null;
   let rows = 0;
   return {
     consume(line: string): boolean {
       if (headerProblem) return false;
-      if (!index) {
-        const header = splitLine(line.replace(/^﻿+/, '')).map((h) => h.trim());
-        const found: Partial<Record<DoorplateColumn, number>> = {};
-        const missing: string[] = [];
-        for (const [k, label] of Object.entries(DOORPLATE_COLUMNS) as [DoorplateColumn, string][]) {
-          const i = header.indexOf(label);
-          if (i < 0) missing.push(label);
-          else found[k] = i;
-        }
-        if (missing.length > 0) {
-          headerProblem = `門牌檔找不到這些欄位：${missing.join('、')}（可能是臺中市改了格式，請看第一列）`;
+      if (!header) {
+        const h = readDoorplateHeader(line, format);
+        if (typeof h === 'string') {
+          headerProblem = h;
           return false;
         }
-        index = { ...(found as Record<DoorplateColumn, number>), village: header.indexOf('村里') };
+        header = h;
         return true;
       }
       if (line.trim() === '') return true;
       rows += 1;
       const cells = splitLine(line);
-      const idx = index;
+      const idx = header.index;
+      const villageAt = header.village;
       const get = (c: DoorplateColumn) => (cells[idx[c]] ?? '').trim();
-      const district = districtFromDoorplateCode(get('districtCode'));
-      const lng = Number(get('lng'));
-      const lat = Number(get('lat'));
-      if (!district || get('lng') === '' || get('lat') === '' || !Number.isFinite(lng) || !Number.isFinite(lat)) return true;
-      if (idx.village >= 0 && targets.villages.size > 0) {
-        const vk = villageKey(district, (cells[idx.village] ?? '').trim());
+      const district = format.districtOf(get('districtCode'));
+      const raw = rawPoint(get);
+      if (!district || !raw) return true;
+      if (villageAt >= 0 && targets.villages.size > 0) {
+        const vk = villageKey(district, (cells[villageAt] ?? '').trim());
         if (targets.villages.has(vk)) {
           const list = villages.get(vk) ?? [];
-          list.push({ lng, lat });
+          list.push(toLngLat(raw, format));
           villages.set(vk, list);
         }
       }
@@ -1391,18 +1529,16 @@ export function createEstimateCollector(targets: EstimateTargets): {
       if (!number) return true;
       const list = streets.get(sk) ?? [];
       list.push({
-        area: keyText(get('area')),
-        lane: laneValue(get('lane'), '巷'),
+        ...areaAndLane(get('area'), get('lane')),
         alley: laneValue(get('alley'), '弄'),
         number,
-        lng,
-        lat,
+        ...toLngLat(raw, format),
       });
       streets.set(sk, list);
       return true;
     },
     result(): EstimateScan {
-      return { streets, villages, rows, noVillageColumn: index !== null && index.village < 0, headerProblem };
+      return { streets, villages, rows, noVillageColumn: header !== null && header.village < 0, headerProblem };
     },
   };
 }
@@ -1501,18 +1637,13 @@ function medoid(points: readonly LngLat[]): { pt: LngLat; radiusM: number } | nu
 
 type LanePart = Pick<AddressParts, 'area' | 'lane' | 'alley'>;
 
-/** 有名字的巷（金谷巷）→「金谷」；數字的巷 →「428」；都沒有 → 空字串 */
-function laneName(p: LanePart): string {
-  if (p.area.endsWith('巷') && p.lane === '') return p.area.slice(0, -1);
-  return p.area === '' ? p.lane : `${p.area}|${p.lane}`;
-}
-
 /**
  * 同一條巷弄。有名字的巷，門牌檔有時記在「地區」欄（福上巷），有時記在「巷」欄（昌平路二段的金谷巷、
- * 沙鹿中山路的田尾巷，讀進來是「金谷」「田尾」）；地址裡的寫法都拆成地區（parseAddress），兩種都要認。
+ * 沙鹿中山路的田尾巷；新北市全部記在「巷」欄）；讀門牌時都換成地區（areaAndLane），和地址的寫法（parseAddress）一樣，
+ * 所以直接比。
  */
 function sameLane(q: LanePart, p: LanePart): boolean {
-  return q.alley === p.alley && laneName(q) === laneName(p);
+  return q.alley === p.alley && q.area === p.area && q.lane === p.lane;
 }
 
 /** 一條路（地址有巷、弄、有名字的巷就只取那一條巷）上的門牌；巷子裡沒有門牌就回傳整條路的 */
@@ -1923,16 +2054,18 @@ export const SESSION_CSV_HEADER = ['場地代碼', '場地名稱', '行政區', 
 
 /**
  * 輸出用的地址：全形英數轉半形、去掉里與鄰、拿掉中文與數字之間的空白（「東山路一段 383 號」→「東山路一段383號」），
- * 補上「臺中市」與區名。地址裡已經寫了區就照地址的，不硬塞欄位上的區（避免變成「西屯區南屯區…」）。
+ * 補上縣市（預設「臺中市」）與區名。地址裡已經寫了區就照地址的，不硬塞欄位上的區（避免變成「西屯區南屯區…」）。
  */
-export function cleanAddress(text: string, district: string | null): string {
-  let t = cleanText(text.normalize('NFKC'))
-    .replace(/\s*([()])\s*/g, '$1')
-    .replace(/(?<=[㐀-鿿\d])\s+(?=[㐀-鿿\d])/g, '')
-    .replace(/^[臺台]中[市縣]/, '');
-  const inText = DISTRICTS_LONGEST_FIRST.find((d) => t.startsWith(d)) ?? null;
-  if (inText) t = t.slice(inText.length);
-  return `臺中市${inText ?? district ?? ''}${dropVillage(t)}`;
+export function cleanAddress(text: string, district: string | null, region: AddressRegion = TAICHUNG_REGION): string {
+  let t = stripCounty(
+    cleanText(text.normalize('NFKC'))
+      .replace(/\s*([()])\s*/g, '$1')
+      .replace(/(?<=[㐀-鿿\d])\s+(?=[㐀-鿿\d])/g, ''),
+    region,
+  );
+  const lead = leadingDistrict(t, region);
+  if (lead) t = lead.rest;
+  return `${region.county}${lead?.district ?? district ?? ''}${dropVillage(t)}`;
 }
 
 export interface VenueRowOut {

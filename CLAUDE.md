@@ -54,6 +54,7 @@ npm run check             # typecheck + jest（CI 同款）
 npm run db:test           # 在本機 PostGIS 套用全部 migration + seed 並跑 SQL 測試（含 RLS）
 npm run map:build         # 重新產生地圖資產與行政區 seed
 npm run data:taichung     # 臺中開放資料→匯入草稿（輸出到專案外，不 commit；docs/DATA_SOURCES.md）
+npm run data:national     # 各縣市開放資料＋門牌→轉檔輸出（環境變數見 build-national.gen.ts；docs/DATA_SOURCES.md「全國」）
 npm run data:bundle       # 轉檔輸出→寫入包 supabase/data/<代碼>.json（環境變數見 make-bundle.gen.ts；ADR-0017）
 npm run web:export        # 驗證 web 打包（react-native-maps 不得被打包進 web）
 ```

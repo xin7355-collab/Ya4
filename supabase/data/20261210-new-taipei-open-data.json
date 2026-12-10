@@ -1,0 +1,100 @@
+{
+  "format": 1,
+  "id": "20261210-new-taipei-open-data",
+  "label": "新北市開放資料：公有攤販集中場清冊、公有市場清冊、經濟部夜市清單（2026-12-09 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"興仁夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"新北市樹林區保安街2段68號旁","lng":121.415426,"lat":25.00273}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市公有市場及超市清冊.csv",
+      "source": {"kind":"gov_open_data","title":"新北市公有市場及超市清冊","publisher":"新北市政府經濟發展局","url":"https://data.gov.tw/dataset/125863"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"下庄公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市八里區舊城路19號","contact_phone":"02-2610-1533","lng":121.399865,"lat":25.146582}},
+        {"row_no":3,"raw":{"name":"中央公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市三重區中央北路26號","contact_phone":"02-2975-4991","lng":121.5008,"lat":25.064323}},
+        {"row_no":4,"raw":{"name":"光明公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市三重區重安街70號","contact_phone":"02-2977-2735","lng":121.491359,"lat":25.057122}},
+        {"row_no":5,"raw":{"name":"三峽公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市三峽區民生街186號","contact_phone":"02-8672-1664","lng":121.370674,"lat":24.934932}},
+        {"row_no":6,"raw":{"name":"土城公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市土城區中正路18號","contact_phone":"02-2941-0176","lng":121.44301,"lat":24.975074}},
+        {"row_no":7,"raw":{"name":"民享公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市中和區民享街37號","contact_phone":"02-2249-2868","lng":121.47413,"lat":25.003573}},
+        {"row_no":8,"raw":{"name":"枋寮公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市中和區中和路74號","contact_phone":"02-2249-2868","lng":121.500961,"lat":25.000577}},
+        {"row_no":9,"raw":{"name":"和平街攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"新北市中和區和平街89號","contact_phone":"02-2941-0176","lng":121.505038,"lat":24.992102}},
+        {"row_no":10,"raw":{"name":"永安公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市永和區安樂路431號","contact_phone":"02-2925-6805","lng":121.514278,"lat":25.00431}},
+        {"row_no":11,"raw":{"name":"溪洲公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市永和區勵行街42-1號","contact_phone":"02-2925-6803","lng":121.516602,"lat":25.013599}},
+        {"row_no":12,"raw":{"name":"金龍公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市汐止區中興路250號","contact_phone":"02-8693-3583","lng":121.629518,"lat":25.068392}},
+        {"row_no":13,"raw":{"name":"厚德公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市汐止區樟樹一路137巷26號","aliases":["忠厚公有市場"],"contact_phone":"02-8646-2231","lng":121.640863,"lat":25.065988}},
+        {"row_no":14,"raw":{"name":"湳興公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市板橋區中興路63號","contact_phone":"02-2966-3624","lng":121.45543,"lat":25.007356}},
+        {"row_no":15,"raw":{"name":"後埔公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市板橋區大華街5號","contact_phone":"02-2966-3624","lng":121.458873,"lat":25.006606}},
+        {"row_no":16,"raw":{"name":"東勢公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市林口區麗園一街35號","contact_phone":"02-2900-4000","lng":121.377252,"lat":25.068777}},
+        {"row_no":17,"raw":{"name":"林口公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市林口區林口路15號","contact_phone":"02-2602-0082","lng":121.391442,"lat":25.077891}},
+        {"row_no":18,"raw":{"name":"金山中繼公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市金山區仁愛路50號","contact_phone":"02-2492-6381","lng":121.637184,"lat":25.219304}},
+        {"row_no":19,"raw":{"name":"泰山公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市泰山區全興路212號","contact_phone":"02-2900-4000","lng":121.433653,"lat":25.056131}},
+        {"row_no":20,"raw":{"name":"澳底公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市貢寮區仁愛路79號","contact_phone":"02-2493-0205","lng":121.926916,"lat":25.054775}},
+        {"row_no":21,"raw":{"name":"中山公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市淡水區中山路77號","contact_phone":"02-2621-9669","lng":121.442646,"lat":25.17042}},
+        {"row_no":22,"raw":{"name":"中正美食廣場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市淡水區中正路115號","contact_phone":"02-2621-9669","lng":121.439751,"lat":25.170015}},
+        {"row_no":23,"raw":{"name":"碧潭公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市新店區新店路159號","contact_phone":"02-2914-3391","lng":121.536976,"lat":24.955248}},
+        {"row_no":24,"raw":{"name":"第一公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市瑞芳區明燈路三段2號","contact_phone":"02-8497-4251","lng":121.808896,"lat":25.10777}},
+        {"row_no":25,"raw":{"name":"萬里公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市萬里區瑪鋉路261號","contact_phone":"02-2492-6381","lng":121.689489,"lat":25.179447}},
+        {"row_no":26,"raw":{"name":"雙溪公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市雙溪區太平路50號","contact_phone":"02-2493-0205","lng":121.864705,"lat":25.035318}},
+        {"row_no":27,"raw":{"name":"蘆洲公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市蘆洲區成功路160號","contact_phone":"02-2281-7273","lng":121.47155,"lat":25.083487}},
+        {"row_no":28,"raw":{"name":"永平公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市蘆洲區永平街1號","contact_phone":"02-2281-7273","lng":121.459174,"lat":25.090359}},
+        {"row_no":29,"raw":{"name":"鶯歌公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市鶯歌區建國路108號1樓、B1樓","contact_phone":"02-2678-0352","lng":121.35336,"lat":24.954299}},
+        {"row_no":30,"raw":{"name":"鶯歌美食廣場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市鶯歌區建國路108號2樓","contact_phone":"02-2678-0352","lng":121.35336,"lat":24.954299}},
+        {"row_no":31,"raw":{"name":"五股公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市五股區工商路3號","lng":121.439278,"lat":25.08296}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興仁夜市","district_name":"新北市樹林區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,4,5,6,7]},"opens_at":"17:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"板橋湳雅夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"新北市板橋區南雅東路1至87號、2至120號","location_estimated":true,"location_accuracy_m":220,"lng":121.454618,"lat":25.005992}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市公有市場及超市清冊.csv",
+      "source": {"kind":"gov_open_data","title":"新北市公有市場及超市清冊","publisher":"新北市政府經濟發展局","url":"https://data.gov.tw/dataset/125863"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"中正中繼市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市汐止區公園路忠順廟旁","contact_phone":"02-8646-2351","location_estimated":true,"location_accuracy_m":90,"lng":121.658752,"lat":25.068598}},
+        {"row_no":3,"raw":{"name":"第一公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市新莊區新莊路315號","contact_phone":"02-2992-6228","location_estimated":true,"location_accuracy_m":30,"lng":121.45293,"lat":25.034207}},
+        {"row_no":4,"raw":{"name":"瑞芳美食廣場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市瑞芳區民生街35巷2號","contact_phone":"02-2497-4251","location_estimated":true,"location_accuracy_m":40,"lng":121.805817,"lat":25.106848}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市公有攤販集中場清冊.csv",
+      "source": {"kind":"gov_open_data","title":"新北市公有攤販集中場清冊","publisher":"新北市政府經濟發展局","url":"https://data.gov.tw/dataset/125838"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"汐止觀光攤集區","venue_kind":"night_market","legal_basis":"vendor_zone","address":"新北市汐止區水源路一段至新興路之台鐵橋下","aliases":["觀光攤販集中區","觀光夜市"],"contact_phone":"02-8646-2231","location_estimated":true,"location_accuracy_m":590,"lng":121.65533,"lat":25.061568}},
+        {"row_no":3,"raw":{"name":"樹林保安攤集區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"新北市樹林區保安街一段14巷內","aliases":["保安攤販集中區"],"contact_phone":"02-2684-6492","location_estimated":true,"location_accuracy_m":50,"lng":121.42879,"lat":24.994094}},
+        {"row_no":4,"raw":{"name":"萬里野柳攤集區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"新北市萬里區港東路攤販街2號","aliases":["野柳攤販集中場"],"contact_phone":"02-2492-6381","location_estimated":true,"location_accuracy_m":420,"lng":121.687892,"lat":25.203797}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"汐止觀光攤集區","district_name":"新北市汐止區","session_type":"night_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"17:00","closes_at":"23:00"}},
+        {"row_no":3,"raw":{"venue_name":"板橋湳雅夜市","district_name":"新北市板橋區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,194 @@
+/**
+ * 全國開放資料轉檔：npm run data:national（docs/DATA_SOURCES.md「全國」；ADR-0019）。
+ *
+ * 為什麼用 Jest 執行：和寫入包產生器（scripts/data/bundle/make-bundle.gen.ts）一樣，要用 App 自己的
+ * 匯入檢查、電話格式、地圖資產（@/ 路徑），一般的 node 跑不起來。這個檔案不是測試（檔名不是 .test.ts，
+ * npm test 不會跑），只由 scripts/data/national/jest.config.js 執行。
+ *
+ * 環境變數：
+ *   VL_NAT_COUNTY     縣市代碼（63000 臺北市、65000 新北市；有哪些縣市見 datasets.ts 的 COUNTY_DATASETS）
+ *   VL_NAT_IN         輸入資料夾：放 datasets.ts 列的那幾個檔案（檔名照 DatasetDef.file）
+ *   VL_NAT_DOORPLATE  這個縣市的門牌檔（CSV，UTF-8；逐行讀，不整份載入）
+ *   VL_NAT_OUT        輸出資料夾：不存在或是空的，而且不能在專案裡（原始資料、審核紀錄不進 repo）
+ *   VL_NAT_TODAY      選填，台灣日期 YYYY-MM-DD（營業時段的匯入檢查用；預設今天）
+ * 輸出：
+ *   1 場地／2 營業時段／3 估計位置的場地／4 估計位置場地的營業時段 的 CSV（npm run data:bundle 的輸入）
+ *   sources.json：每份 CSV 的資料來源（npm run data:bundle 的 VL_BUNDLE_SOURCES）
+ *   審核紀錄.md：數字、要手動的場地與原因、不收的列、合併了哪些資料集、伺服器判的區和資料不同的場地
+ * 任何一份 CSV 過不了 App 的匯入檢查、會被伺服器當成重複、對照表對不到資料，就停下來、不輸出。
+ */
+import { expect, test } from '@jest/globals';
+import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+
+import { taipeiToday } from '@/lib/datetime';
+
+import {
+  REPLACEMENT_CHAR,
+  createDoorplateMatcher,
+  createEstimateCollector,
+  estimateTargets,
+  toCsvFile,
+} from '../taichung/drafts';
+
+import { COUNTY_DATASETS, DOORPLATE_COLUMNS, datasetRecords, decodeDatasetBytes, staleOverrides } from './datasets';
+import {
+  type Candidate,
+  type ReadNote,
+  type Skipped,
+  buildNationalFiles,
+  checkNationalFiles,
+  classifyOutcomes,
+  countyContext,
+  doorplateFormat,
+  duplicateProblems,
+  estimateNational,
+  locateNational,
+  mergeCandidates,
+  nationalDoorplateTargets,
+  nationalPlans,
+  parseDistrictBoundaries,
+} from './national';
+import { reviewMarkdown } from './report';
+
+const ROOT = resolve(__dirname, '../../..');
+const SEED_SQL = join(ROOT, 'supabase/seed/01_admin_areas.sql');
+
+function need(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v) throw new Error(`請設定環境變數 ${name}（用法見 scripts/data/national/build-national.gen.ts 開頭）`);
+  return v;
+}
+
+/** 逐行讀門牌檔（不整份載入；臺北市 124 MB、新北市 193 MB）；consume 回傳 false 就停 */
+async function eachLine(path: string, consume: (line: string) => boolean): Promise<void> {
+  const input = createReadStream(path, { encoding: 'utf8' });
+  const rl = createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of rl) if (!consume(line)) break;
+  } finally {
+    rl.close();
+    input.destroy();
+  }
+}
+
+test(
+  '全國轉檔',
+  async () => {
+    const code = need('VL_NAT_COUNTY');
+    const inDir = resolve(need('VL_NAT_IN'));
+    const doorplatePath = resolve(need('VL_NAT_DOORPLATE'));
+    const outDir = resolve(need('VL_NAT_OUT'));
+    const today = process.env.VL_NAT_TODAY?.trim() || taipeiToday(new Date());
+    const datasets = COUNTY_DATASETS[code];
+    const columns = DOORPLATE_COLUMNS[code];
+    if (!datasets || !columns) throw new Error(`還沒有縣市代碼 ${code} 的設定（datasets.ts 的 COUNTY_DATASETS、DOORPLATE_COLUMNS）`);
+    if (!relative(ROOT, outDir).startsWith('..')) {
+      throw new Error(`輸出資料夾 ${outDir} 在專案裡：原始資料與審核紀錄不進 repo，請放在專案外`);
+    }
+    if (existsSync(outDir) && readdirSync(outDir).length > 0) {
+      throw new Error(`輸出資料夾 ${outDir} 不是空的：為了不混到上一次的檔案，請換一個空的資料夾`);
+    }
+    if (!existsSync(doorplatePath) || !statSync(doorplatePath).isFile()) throw new Error(`找不到門牌檔 ${doorplatePath}`);
+
+    const ctx = countyContext(code);
+    const boundaries = parseDistrictBoundaries(readFileSync(SEED_SQL, 'utf8'), code);
+    if (boundaries.length !== ctx.districts.length) {
+      throw new Error(`區界 ${boundaries.length} 個、地圖資產的區 ${ctx.districts.length} 個，對不起來（seed 01 與 assets/maps 要同一次產生）`);
+    }
+
+    // 1. 讀各資料集
+    const candidates: Candidate[] = [];
+    const skipped: Skipped[] = [];
+    const notes: ReadNote[] = [];
+    const reads: { id: string; title: string; encoding: string; records: number; candidates: number; skipped: number }[] = [];
+    for (const def of datasets) {
+      const path = join(inDir, def.file);
+      if (!existsSync(path)) throw new Error(`找不到 ${def.file}（${def.source.title}；${def.source.url}）`);
+      const decoded = decodeDatasetBytes(new Uint8Array(readFileSync(path)));
+      if ('problem' in decoded) throw new Error(`${def.file}（${def.source.title}）：${decoded.problem}`);
+      const records = datasetRecords(def.file, decoded.text);
+      const out = def.read(records, { ctx, boundaries });
+      candidates.push(...out.candidates);
+      skipped.push(...out.skipped);
+      notes.push(...out.notes);
+      reads.push({
+        id: def.id,
+        title: def.source.title,
+        encoding: decoded.encoding,
+        records: records.length,
+        candidates: out.candidates.length,
+        skipped: out.skipped.length,
+      });
+    }
+    const stale = staleOverrides(candidates, datasets);
+    if (stale.length > 0) throw new Error(`對照表對不到資料（官網或資料集可能改了寫法）：\n- ${stale.join('\n- ')}`);
+
+    // 2. 合併
+    const merged = mergeCandidates(
+      candidates,
+      datasets.map((d) => d.id),
+      ctx,
+    );
+
+    // 3. 門牌：第一次讀完全相同與主號相同的門牌，第二次讀估計位置要用的路與里
+    const format = doorplateFormat(ctx, columns);
+    const matcher = createDoorplateMatcher(nationalDoorplateTargets(merged.venues, ctx), format);
+    let brokenLines = 0;
+    await eachLine(doorplatePath, (line) => {
+      if (line.includes(REPLACEMENT_CHAR)) brokenLines += 1;
+      return matcher.consume(line);
+    });
+    const scan = matcher.result();
+    if (scan.headerProblem) throw new Error(scan.headerProblem);
+    if (scan.rows === 0) throw new Error('門牌檔沒有資料列');
+    if (brokenLines > scan.rows / 100) throw new Error(`門牌檔有 ${brokenLines} 行讀不懂的字，看起來不是 UTF-8`);
+
+    const unlocated = merged.venues.filter((v) => !locateNational(v, scan, ctx));
+    const targets = estimateTargets(unlocated.flatMap((v) => nationalPlans(v, ctx).map((p) => p.plan)));
+    const collector = createEstimateCollector(targets, format);
+    if (targets.streets.size + targets.villages.size > 0) await eachLine(doorplatePath, (line) => collector.consume(line));
+    const estimates = collector.result();
+    if (estimates.headerProblem) throw new Error(estimates.headerProblem);
+
+    // 4. 分類、輸出前檢查
+    const outcomes = classifyOutcomes(
+      merged.venues,
+      (v) => locateNational(v, scan, ctx),
+      (v) => estimateNational(v, estimates, ctx),
+      boundaries,
+      ctx,
+    );
+    const files = buildNationalFiles(outcomes, ctx);
+    const problems = [...duplicateProblems(outcomes), ...checkNationalFiles(files, today)];
+    if (problems.length > 0) throw new Error(`輸出沒有寫出，有 ${problems.length} 個問題：\n- ${problems.join('\n- ')}`);
+
+    // 5. 寫出
+    const sources: Record<string, { kind: string; title: string; publisher: string; url: string }> = {};
+    for (const f of files) {
+      mkdirSync(join(outDir, f.folder), { recursive: true });
+      writeFileSync(join(outDir, f.folder, f.fileName), toCsvFile(f.rows));
+      sources[`${f.folder}/${f.fileName}`] = { ...f.source };
+    }
+    mkdirSync(outDir, { recursive: true });
+    writeFileSync(join(outDir, 'sources.json'), `${JSON.stringify(sources, null, 2)}\n`);
+    const report = reviewMarkdown({
+      ctx,
+      today,
+      reads,
+      merged,
+      outcomes,
+      files,
+      skipped,
+      notes,
+      doorplate: { rows: scan.rows, skipped: scan.skipped, noVillageColumn: estimates.noVillageColumn },
+    });
+    writeFileSync(join(outDir, '審核紀錄.md'), report.markdown);
+
+    // 給執行的人看的摘要（只有數字；Jest 會把 console.log 印出來）
+    console.log([`已輸出到 ${outDir}`, ...report.summary].join('\n'));
+    expect(files.length).toBeGreaterThan(0);
+  },
+  30 * 60 * 1000,
+);

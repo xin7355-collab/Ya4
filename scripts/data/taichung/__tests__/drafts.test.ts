@@ -83,7 +83,10 @@ import {
   toCsvFile,
   zhNumberValue,
   zhNumeralsToDigits,
+  twd97ToWgs84,
+  type AddressRegion,
   type AwardVenue,
+  type DoorplateFormat,
   type DoorplateScanResult,
   type EstimatePlan,
   type EstimateScan,
@@ -902,8 +905,9 @@ describe('估計的位置（門牌對不到時；ADR-0014 補充二十四）', (
       );
       expect(scan.rows).toBe(9);
       expect([...scan.streets.keys()]).toEqual(['北屯區|昌平路2段']);
+      // 「巷」欄的金谷巷換成地區（和地址 parseAddress 的拆法一樣）
       expect(scan.streets.get('北屯區|昌平路2段')?.map((p) => [p.area, p.lane, p.number])).toEqual([
-        ['', '金谷', '5'],
+        ['金谷巷', '', '5'],
         ['', '', '7'],
       ]);
       expect([...scan.villages.keys()]).toEqual(['大甲區|孟春里']);
@@ -1309,5 +1313,118 @@ describe('審核頁', () => {
     expect(appleMapsSearchUrl('臺中市東區建成路500號 & 1')).toBe(
       `https://maps.apple.com/?q=${encodeURIComponent('臺中市東區建成路500號 & 1')}`,
     );
+  });
+});
+
+describe('其他縣市（全國轉檔 scripts/data/national 共用）', () => {
+  const TAIPEI: AddressRegion = { county: '臺北市', countyPrefixes: ['臺北市'], districts: ['中正區', '大同區', '中山區', '士林區'] };
+  const YUNLIN: AddressRegion = { county: '雲林縣', countyPrefixes: ['雲林縣'], districts: ['斗六市', '臺西鄉', '西螺鎮'] };
+
+  it('地址的縣市、鄉鎮市區照指定的縣市認（台／臺都可以）；臺中的預設不受影響', () => {
+    expect(parseAddress('台北市士林區基河北路101號', null, TAIPEI)).toMatchObject({
+      district: '士林區',
+      street: '基河北路',
+      number: '101',
+    });
+    // 「中山北路」不是「中山區」開頭：地址沒寫區就用欄位上的區
+    expect(parseAddress('臺北市中山北路2段10號', '中山', TAIPEI)).toMatchObject({ district: '中山區', street: '中山北路2段' });
+    // 比對用的鍵：國字數字換成阿拉伯數字（門牌檔也一樣換）
+    expect(parseAddress('雲林縣台西鄉五港路100號', null, YUNLIN)).toMatchObject({ district: '臺西鄉', street: '5港路' });
+    expect(parseAddress('臺北市士林區基河北路101號')?.district).toBeNull();
+    expect(parseDistrict('西螺', YUNLIN)).toBe('西螺鎮');
+    expect(parseDistrict('雲林縣斗六市', YUNLIN)).toBe('斗六市');
+    expect(parseDistrict('西屯', YUNLIN)).toBeNull();
+    expect(cleanAddress('台西鄉五港路１００號', null, YUNLIN)).toBe('雲林縣臺西鄉五港路100號');
+    expect(cleanAddress('基河北路101號', '士林區', TAIPEI)).toBe('臺北市士林區基河北路101號');
+    expect(estimatePlan('臺北市大同區(民生西路至南京西路)寧夏路', null, TAIPEI)).toMatchObject({
+      kind: 'segment',
+      on: { parts: { district: '大同區', street: '寧夏路' } },
+    });
+  });
+
+  it('TWD97 二度分帶 → 經緯度：和 PostGIS ST_Transform(3826 → 4326) 差不到 1 公分', () => {
+    // 本機 PostGIS 3.4 算的：select st_transform(st_setsrid(st_makepoint(x, y), 3826), 4326)
+    const cases: [number, number, number, number][] = [
+      [306847.96600313165, 2772208.373611303, 121.563440056, 25.05699078],
+      [298143.0434, 2767433.7872, 121.476998379, 25.01418795],
+      [250000, 2700000, 121, 24.406111416],
+      [170000, 2540000, 120.219855729, 22.959401427],
+      [352000, 2800000, 122.012986712, 25.305487027],
+      [280000, 2420000, 121.290301794, 21.877297536],
+      [196000, 2490000, 120.475118637, 22.50891311],
+      [320000, 2660000, 121.688237324, 24.043392223],
+    ];
+    for (const [x, y, lng, lat] of cases) {
+      const p = twd97ToWgs84(x, y);
+      expect(distanceM(p, { lng, lat })).toBeLessThan(0.01);
+    }
+  });
+
+  it('新北市格式的門牌檔：英文欄名、8 碼區碼、TWD97 座標、有名字的巷記在「巷」欄', () => {
+    const format: DoorplateFormat = {
+      label: '新北市',
+      columns: {
+        districtCode: ['areacode'],
+        street: ['street、road、section'],
+        area: ['area'],
+        lane: ['lane'],
+        alley: ['alley'],
+        number: ['number'],
+        lng: ['x_3826'],
+        lat: ['y_3826'],
+      },
+      villageColumns: ['village'],
+      crs: 'twd97',
+      districtOf: (code) => ({ '65000010': '板橋區', '65000020': '三重區' })[code] ?? null,
+    };
+    const BANQIAO: AddressRegion = { county: '新北市', countyPrefixes: ['新北市'], districts: ['板橋區', '三重區'] };
+    const named = parseAddress('新北市板橋區三民路二段正隆巷46弄1號', null, BANQIAO);
+    const plain = parseAddress('新北市三重區重安街70號', null, BANQIAO);
+    expect(named).toMatchObject({ area: '正隆巷', lane: '', alley: '46', number: '1' });
+    const m = createDoorplateMatcher([named!, plain!], format);
+    const lines = [
+      '﻿countycode,areacode,village,neighbor,street、road、section,area,lane,alley,number,x_3826,y_3826',
+      '65000,65000010,九如里,012,三民路二段,,正隆巷,４６弄,１號,298143.043400,2767433.7872000',
+      '65000,65000020,光明里,001,重安街,,,,７０號三樓,298000.5,2771000.25',
+      '65000,65000020,光明里,001,重安街,,,,７２號,,',
+      '63000,63000010,三民里,002,三民路,,,,９１號,306847.966,2772208.373',
+    ];
+    for (const line of lines) expect(m.consume(line)).toBe(true);
+    const r = m.result();
+    expect(r).toMatchObject({ rows: 4, skipped: 2, headerProblem: null });
+    const hit = r.exact.get(doorplateKey(named!)!);
+    expect(hit && distanceM(hit, { lng: 121.476998379, lat: 25.01418795 })).toBeLessThan(0.01);
+    expect(r.exact.has(doorplateKey(plain!)!)).toBe(true);
+
+    const broken = createDoorplateMatcher([], format);
+    expect(broken.consume('countycode,areacode,street、road、section')).toBe(false);
+    expect(broken.result().headerProblem).toMatch(/^門牌檔找不到這些欄位：area、lane、alley、number、x_3826、y_3826（可能是新北市改了格式/);
+  });
+
+  it('估計位置用的第二次讀檔也認得新北市格式（座標換成經緯度、有名字的巷當地區）', () => {
+    const format: DoorplateFormat = {
+      label: '新北市',
+      columns: {
+        districtCode: ['areacode'],
+        street: ['street、road、section'],
+        area: ['area'],
+        lane: ['lane'],
+        alley: ['alley'],
+        number: ['number'],
+        lng: ['x_3826'],
+        lat: ['y_3826'],
+      },
+      villageColumns: ['village'],
+      crs: 'twd97',
+      districtOf: (code) => (code === '65000010' ? '板橋區' : null),
+    };
+    const c = createEstimateCollector({ streets: new Set(['板橋區|3民路2段']), villages: new Set(['板橋區|9如里']) }, format);
+    c.consume('countycode,areacode,village,neighbor,street、road、section,area,lane,alley,number,x_3826,y_3826');
+    c.consume('65000,65000010,九如里,012,三民路二段,,正隆巷,４６弄,１號,298143.043400,2767433.7872000');
+    const scan = c.result();
+    const [p] = scan.streets.get('板橋區|3民路2段') ?? [];
+    expect(p).toMatchObject({ area: '正隆巷', lane: '', alley: '46', number: '1' });
+    expect(p && distanceM(p, { lng: 121.476998379, lat: 25.01418795 })).toBeLessThan(0.01);
+    expect(scan.villages.get('板橋區|9如里')).toHaveLength(1);
   });
 });
