@@ -1,6 +1,6 @@
 /**
- * 只有經濟部清單的縣市（新竹縣、苗栗縣、彰化縣、南投縣、雲林縣、臺東縣、花蓮縣、金門縣）的讀法（npm run data:national；
- * 共用的讀法工具在 datasets.ts，共用步驟在 national.ts）。
+ * 只有經濟部清單的縣市（新竹縣、苗栗縣、彰化縣、南投縣、雲林縣、臺東縣、花蓮縣、金門縣；沒有門牌檔的基隆市、宜蘭縣、
+ * 嘉義縣、屏東縣、澎湖縣、連江縣）的讀法（npm run data:national；共用的讀法工具在 datasets.ts，共用步驟在 national.ts）。
  *
  * 這些縣市在 data.gov.tw 找不到縣市政府自己的市場清冊（2026-12 用「公有零售市場」「公有市場」「攤販集中」
  * 「零售市場」「夜市」查過），只能用經濟部的兩份全國清單。合併的優先順序：
@@ -100,13 +100,18 @@ export interface MoeaMarketsOptions {
   addressFix?: Readonly<Record<string, readonly [from: string, to: string]>>;
   /** 和別筆是同一個地方：讀法整理後的名稱 → 合併時比對的名稱（同地址的攤販集中場併進市場；經濟部夜市清單的寫法） */
   matchNames?: Readonly<Record<string, string>>;
+  /**
+   * 地址看不出是哪個鄉鎮市區的列照收（區是 null），換座標時由公廁資料補區（toilets.ts：全縣市找，對到的公廁都在
+   * 同一區才用）。基隆市的經濟部資料地址幾乎都沒寫區（「基隆市信二路204號」）；沒有門牌檔，對不到公廁就列成要手動
+   */
+  keepUnknownDistrict?: boolean;
 }
 
 export const MOEA_MARKETS_LABEL = '經濟部公有零售市場對照表（不收、改名、地址、合併）';
 
 /** 經濟部公有零售市場清單（59855）的一個縣市 */
 export function moeaMarkets(options: MoeaMarketsOptions = {}): DatasetDef {
-  const { skip = {}, rename = {}, addressFix = {}, matchNames = {} } = options;
+  const { skip = {}, rename = {}, addressFix = {}, matchNames = {}, keepUnknownDistrict = false } = options;
   const names = [...Object.keys(skip), ...Object.values(rename), ...Object.keys(addressFix), ...Object.keys(matchNames)];
   return defineDataset(
     {
@@ -139,10 +144,11 @@ export function moeaMarkets(options: MoeaMarketsOptions = {}): DatasetDef {
           out.skipped.push({ dataset: info.id, name, reason });
           continue;
         }
-        if (!district) {
+        if (!district && !keepUnknownDistrict) {
           out.skipped.push({ dataset: info.id, name, reason: `地址看不出是哪個鄉鎮市區（${address || '空白'}）` });
           continue;
         }
+        if (!district) out.notes.push({ dataset: info.id, name, note: `地址沒寫區（${address || '空白'}），區用公廁資料所在的區` });
         const remark = cell(r, '備註');
         if (remark) out.notes.push({ dataset: info.id, name, note: `備註：${remark}` });
         const aliases = [...new Set([...(name === fixedName ? [] : [fixedName]), ...own.aliases])].filter((a) => a !== name);
@@ -255,6 +261,47 @@ export const HUALIEN_NIGHT_MARKET_FIX: Readonly<Record<string, CandidateFix>> = 
   瑞穗週二夜市: { address: '瑞穗鄉瑞美村中強路(民權東路口)' },
 };
 
+/**
+ * 基隆市：
+ * - 地址幾乎都沒寫區：照收，由公廁資料補區（keepUnknownDistrict）
+ * - 果菜批發市場（麥金路127巷8號）是批發市場，不是攤販擺攤的零售市場，不收
+ */
+export const KEELUNG_MARKETS: MoeaMarketsOptions = {
+  keepUnknownDistrict: true,
+  skip: { 果菜批發市場: '批發市場（果菜批發），不是攤販擺攤的零售市場' },
+};
+
+/**
+ * 宜蘭縣：
+ * - 五結、壯圍公有零售市場的備註寫「喜互惠」：市場由超市在用，不是攤販擺攤的市場，不收（彰化縣埔心鄉的全聯同理）
+ * - 「東門夜間臨時攤販集中區」和經濟部夜市清單的「東門觀光夜市」同一個地址（宜蘭市聖後街31號），併成一個
+ */
+export const YILAN_MARKETS: MoeaMarketsOptions = {
+  skip: {
+    五結公有零售市場: '經濟部資料的備註寫「喜互惠」：市場由超市在用，不是攤販擺攤的市場',
+    壯圍公有零售市場: '經濟部資料的備註寫「喜互惠」：市場由超市在用，不是攤販擺攤的市場',
+  },
+  matchNames: { 東門夜間臨時攤販集中區: '東門觀光夜市' },
+};
+
+/**
+ * 嘉義縣：蒜頭公有零售市場的地址寫「嘉義縣蒜頭村111號」，沒寫鄉。蒜頭村在六腳鄉（環境部公廁資料的「蒜頭市場」
+ * 登記在「嘉義縣六腳鄉蒜頭村111號」，2026-12 核對），補上六腳鄉
+ */
+export const CHIAYI_COUNTY_MARKETS: MoeaMarketsOptions = {
+  addressFix: { 蒜頭公有零售市場: ['嘉義縣蒜頭村', '嘉義縣六腳鄉蒜頭村'] },
+};
+
+/** 屏東縣：潮州第三公有零售市場的備註寫「家具行」：市場由家具行在用，不是攤販擺攤的市場，不收 */
+export const PINGTUNG_MARKETS: MoeaMarketsOptions = {
+  skip: { 潮州第三公有零售市場: '經濟部資料的備註寫「家具行」：市場由家具行在用，不是攤販擺攤的市場' },
+};
+
+/** 澎湖縣：湖西攤販集中場的地址欄寫「說明湖西攤販己廢掉現由農會超市租用」：已廢止，不收 */
+export const PENGHU_MARKETS: MoeaMarketsOptions = {
+  skip: { 湖西攤販集中場: '經濟部資料的地址欄寫「說明湖西攤販己廢掉現由農會超市租用」：已廢止，現在是農會超市' },
+};
+
 /** 只有經濟部清單的縣市：縣市代碼 → 資料集（夜市清單在前：同一個地方的名稱、類型取夜市清單的） */
 export const MOEA_ONLY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>> = {
   '10004': [moeaNightMarkets(), moeaMarkets(HSINCHU_COUNTY_MARKETS)],
@@ -280,4 +327,12 @@ export const MOEA_ONLY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>>
     moeaMarkets(HUALIEN_MARKETS),
   ],
   '09020': [moeaNightMarkets(), moeaMarkets(KINMEN_MARKETS)],
+  // 以下沒有門牌檔（docs/DATA_SOURCES.md「全國」：基隆、宜蘭、連江找不到；嘉義縣、屏東、澎湖下載不到），座標用環境部公廁資料
+  '10017': [moeaNightMarkets(), moeaMarkets(KEELUNG_MARKETS)],
+  '10002': [moeaNightMarkets(), moeaMarkets(YILAN_MARKETS)],
+  '10010': [moeaNightMarkets(), moeaMarkets(CHIAYI_COUNTY_MARKETS)],
+  '10013': [moeaNightMarkets(), moeaMarkets(PINGTUNG_MARKETS)],
+  '10016': [moeaNightMarkets(), moeaMarkets(PENGHU_MARKETS)],
+  // 連江縣：只有 1 列（介壽獅子公有零售市場臨時市場，地址只寫「南竿鄉介壽村」）
+  '09007': [moeaNightMarkets(), moeaMarkets()],
 };

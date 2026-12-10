@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "20261210-penghu-open-data",
+  "label": "澎湖縣：經濟部公有零售市場清單（2017 年；2026-12-10 下載）；位置用環境部公廁資料",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"池東公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"澎湖縣西嶼鄉池東村133-2號","location_estimated":true,"location_accuracy_m":500,"lng":119.507561,"lat":23.60095}},
+        {"row_no":3,"raw":{"name":"北辰公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"澎湖縣馬公市北辰街20號","location_estimated":true,"location_accuracy_m":160,"lng":119.571757,"lat":23.570994}},
+        {"row_no":4,"raw":{"name":"文澳市場","venue_kind":"public_market","legal_basis":"public_market","address":"澎湖縣馬公市文德路5號","location_estimated":true,"location_accuracy_m":500,"lng":119.581679,"lat":23.564898}}
+      ]
+    }
+  ]
+}

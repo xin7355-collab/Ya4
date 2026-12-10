@@ -791,13 +791,14 @@ export function nationalDoorplateTargets(venues: readonly NationalVenue[], ctx: 
   return out;
 }
 
-export type LocateMethod = 'dataset' | 'doorplate_exact' | 'doorplate_base';
+/** dataset：資料集座標；doorplate_*：門牌；toilet：環境部公廁資料（toilets.ts，沒有門牌檔的縣市） */
+export type LocateMethod = 'dataset' | 'doorplate_exact' | 'doorplate_base' | 'toilet';
 
 export interface NationalLocated extends LngLat {
   method: LocateMethod;
   /** 用哪一個地址換到的（資料集座標是 null） */
   address: string | null;
-  /** 門牌比對到的區（場地的區原本不知道時，用門牌所在的區） */
+  /** 門牌或公廁所在的區（場地的區原本不知道時，用這個區） */
   district: string | null;
 }
 
@@ -904,8 +905,17 @@ export function coordsFarFromStreets(checks: readonly { meters: number }[]): boo
   return checks.length > 0 && checks.every((c) => c.meters > DATASET_COORD_MAX_STREET_M);
 }
 
+/**
+ * 估計位置：門牌估的（drafts.Estimate），或公廁資料估的（toilets.ts：名稱對上、地址對不上，或對到的公廁彼此太遠）。
+ * address：用哪一個地址估的（輸出的地址）；district：公廁所在的區（場地的區原本不知道時，用這個區）
+ */
+export type NationalEstimate = (Estimate | (LngLat & { method: 'toilet'; errorM: number; basis: string })) & {
+  address: string;
+  district?: string | null;
+};
+
 /** 照地址順序，第一個估得出來的 */
-export function estimateNational(v: NationalVenue, scan: EstimateScan, ctx: CountyContext): (Estimate & { address: string }) | null {
+export function estimateNational(v: NationalVenue, scan: EstimateScan, ctx: CountyContext): NationalEstimate | null {
   for (const { address, plan } of nationalPlans(v, ctx)) {
     const e = estimateFromPlan(plan, scan);
     if (e) return { ...e, address };
@@ -938,7 +948,7 @@ export interface NationalOutcome {
   /** located：確切位置；estimated：估計位置；manual：換不到座標（不寫入） */
   group: 'located' | 'estimated' | 'manual';
   located: NationalLocated | null;
-  estimate: (Estimate & { address: string }) | null;
+  estimate: NationalEstimate | null;
   /** 伺服器會判的區（區界判斷）；manual 是 null */
   serverDistrict: string | null;
   /** 為什麼要手動（manual 才有） */
@@ -956,14 +966,17 @@ export function outputAddress(v: NationalVenue, located: NationalLocated | null,
 /**
  * 依座標判斷伺服器會放的區，再決定每個場地放哪個資料夾。
  * 伺服器的區和資料上的區不同時照伺服器的（時段 CSV 用伺服器的區找場地），審核紀錄列出來。
+ * refs：換座標用了什麼（要手動的原因寫「對不到門牌」還是「對不到公廁資料」；沒有門牌檔的縣市用公廁資料）
  */
 export function classifyOutcomes(
   venues: readonly NationalVenue[],
   locate: (v: NationalVenue) => NationalLocated | null,
-  estimate: (v: NationalVenue) => (Estimate & { address: string }) | null,
+  estimate: (v: NationalVenue) => NationalEstimate | null,
   boundaries: readonly DistrictBoundary[],
   ctx: CountyContext,
+  refs: { doorplate: boolean; toilets: boolean } = { doorplate: true, toilets: false },
 ): NationalOutcome[] {
+  const refText = [refs.doorplate ? '門牌' : '', refs.toilets ? '公廁資料' : ''].filter(Boolean).join('或') || '門牌';
   const nameOf = (code: string | null) => ctx.districts.find((d) => d.code === code)?.name ?? null;
   return venues.map((venue) => {
     const located = locate(venue);
@@ -978,12 +991,17 @@ export function classifyOutcomes(
     if (e) {
       const serverDistrict = nameOf(districtAt(boundaries, e));
       if (serverDistrict) return { venue, group: 'estimated', located: null, estimate: e, serverDistrict, reason: null };
+      // 估得出來、但落在區界外（公廁座標登錯：澎湖赤崁的三間公廁有一間在 5 公里外，平均落在海上）：
+      // 照實寫原因，不要寫成「對不到」
+      return { venue, group: 'manual', located: null, estimate: null, serverDistrict: null, reason: '估計位置不在本縣市的區界內' };
     }
     const reason = !venue.district
-      ? '資料沒寫區，地址也對不到門牌'
+      ? `資料沒寫區，地址也對不到${refText}`
       : venue.addresses.length === 0
-        ? '沒有地址'
-        : '地址對不到門牌，也估不出位置';
+        ? refs.toilets
+          ? '沒有地址，名稱也對不到公廁資料'
+          : '沒有地址'
+        : `地址對不到${refText}，也估不出位置`;
     return { venue, group: 'manual', located: null, estimate: null, serverDistrict: null, reason };
   });
 }
@@ -1017,8 +1035,10 @@ export function buildNationalFiles(outcomes: readonly NationalOutcome[], ctx: Co
     if (o.group === 'manual' || !o.serverDistrict) continue;
     const address = outputAddress(v, o.located, ctx);
     if (o.group === 'located' && o.located) {
-      // 資料集座標寫滿 6 位（見 Candidate.coords）；門牌座標照 coordText（換算出來的本來就有 6 位以上）
-      const coord = (n: number) => (o.located?.method === 'dataset' ? n.toFixed(6) : coordText(n));
+      // 資料集座標、公廁的平均座標寫滿 6 位（見 Candidate.coords；公廁資料本來就有 6 位以上，平均後不能因為剛好
+      // 進位成「22.6」被 App 當成不精確）；門牌座標照 coordText（換算出來的本來就有 6 位以上）
+      const coord = (n: number) =>
+        o.located?.method === 'dataset' || o.located?.method === 'toilet' ? n.toFixed(6) : coordText(n);
       fileFor(NATIONAL_FOLDERS.located, v.source, VENUE_CSV_HEADER).rows.push([
         v.name,
         v.kind,
@@ -1037,7 +1057,7 @@ export function buildNationalFiles(outcomes: readonly NationalOutcome[], ctx: Co
         v.name,
         v.kind,
         v.legal,
-        outputAddress({ ...v, addresses: [o.estimate.address] }, null, ctx),
+        outputAddress({ ...v, addresses: [o.estimate.address], district: o.estimate.district ?? v.district }, null, ctx),
         '',
         v.phone ?? '',
         coordText(o.estimate.lng),

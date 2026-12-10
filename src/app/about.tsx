@@ -1,5 +1,5 @@
 /**
- * 關於（APP_SPEC §4.9）：行政區界圖資出處＋授權條款連結、場地資料來源（含座標換算用的門牌、觀光景點資料出處）、
+ * 關於（APP_SPEC §4.9）：行政區界圖資出處＋授權條款連結、場地資料來源（含座標換算用的各縣市門牌、觀光景點、公廁資料出處）、
  * 排序與贊助政策、免責聲明、版本。
  * 圖資出處的文字一律用 src/constants/attribution.ts（e2e `about.spec.ts` 比對畫面與常數完全一致）。
  * 隱私權政策與內容政策是外部網頁（public/privacy/、public/content-policy/），連結放在「我的」的「關於」卡片與投稿頁；
@@ -9,7 +9,7 @@ import Constants from 'expo-constants';
 import {
   ExternalLink,
 } from '@/components/common/icons';
-import { Linking } from 'react-native';
+import { Linking, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
@@ -18,6 +18,7 @@ import { ListRow } from '@/components/common/ListRow';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import {
+  COORDINATE_SOURCE_LINES,
   COORDINATE_SOURCES_ATTRIBUTION,
   DISCLAIMER_FULL,
   MAP_ATTRIBUTION_FULL,
@@ -27,6 +28,7 @@ import {
   OGDL_LICENSE_URL,
 } from '@/constants/attribution';
 import { SORTING_POLICY } from '@/constants/policies';
+import { Spacing } from '@/constants/theme';
 import { appVersionLabel } from '@/lib/appVersion';
 
 export default function AboutScreen() {
@@ -57,6 +59,19 @@ export default function AboutScreen() {
         <AppText variant="caption" color="textSecondary">
           {COORDINATE_SOURCES_ATTRIBUTION}
         </AppText>
+        {/* 一行一份；項目符號另外放，長的資料名稱換行時對齊文字（不跑到符號底下），讀螢幕也不念符號 */}
+        <View style={styles.sourceList}>
+          {COORDINATE_SOURCE_LINES.map((line) => (
+            <View key={line} style={styles.sourceRow}>
+              <AppText variant="caption" color="textSecondary" aria-hidden>
+                ・
+              </AppText>
+              <AppText variant="caption" color="textSecondary" style={styles.sourceText}>
+                {line}
+              </AppText>
+            </View>
+          ))}
+        </View>
         <AppText variant="caption" color="textSecondary">
           地圖連結使用 Apple 地圖與 Google 地圖的公開網址開啟，本 App 不儲存其地理編碼結果。
         </AppText>
@@ -84,3 +99,9 @@ export default function AboutScreen() {
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  sourceList: { gap: Spacing.xxs },
+  sourceRow: { flexDirection: 'row' },
+  sourceText: { flex: 1 },
+});

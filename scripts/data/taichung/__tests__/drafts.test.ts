@@ -759,10 +759,15 @@ describe('合併去重、換座標、輸出', () => {
     expect(Object.values(INPUT_FILES)).toEqual(['85003.csv', '146991.csv', '84958.csv', '85028.csv', '85008.csv']);
   });
 
-  it('App「關於」頁標示的座標資料＝這裡換座標用的資料集（門牌、觀光景點）', () => {
-    // 換出來的座標公開在地圖與場地頁，出處標在「關於」頁（src/constants/attribution.ts）；這裡改了資料集，那邊要一起改
+  it('App「關於」頁標示的座標資料有這裡換座標用的資料集（門牌、觀光景點），兩份相鄰', () => {
+    // 換出來的座標公開在地圖與場地頁，出處標在「關於」頁（src/constants/attribution.ts）；這裡改了資料集，那邊要一起改。
+    // 其他縣市的門牌檔與公廁資料、整份清單不多不少，由 scripts/data/national/__tests__/counties.test.ts 比對
     expect(DATASETS.tourist_spots.role).toContain('座標');
-    expect(COORDINATE_SOURCE_DATASETS).toEqual([
+    const at = COORDINATE_SOURCE_DATASETS.findIndex(
+      (d) => d.publisher === DOORPLATE_DATASET.publisher && d.title === DOORPLATE_DATASET.title,
+    );
+    expect(at).toBeGreaterThanOrEqual(0);
+    expect(COORDINATE_SOURCE_DATASETS.slice(at, at + 2)).toEqual([
       { publisher: DOORPLATE_DATASET.publisher, title: DOORPLATE_DATASET.title },
       { publisher: DATASETS.tourist_spots.publisher, title: DATASETS.tourist_spots.title },
     ]);

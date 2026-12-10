@@ -1,0 +1,50 @@
+{
+  "format": 1,
+  "id": "20261210-yilan-open-data",
+  "label": "宜蘭縣：經濟部公有零售市場清單（2017 年）、夜市清單（2018 年）（2026-12-10 下載）；位置用環境部公廁資料",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"北館公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣宜蘭市昇平街33-1號","lng":121.753264,"lat":24.756063}},
+        {"row_no":3,"raw":{"name":"南館公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣宜蘭市光復路125號","lng":121.752865,"lat":24.755326}},
+        {"row_no":4,"raw":{"name":"北門公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣宜蘭市舊城北路123號","lng":121.754054,"lat":24.760079}},
+        {"row_no":5,"raw":{"name":"民生公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣羅東鎮民生路6號","lng":121.770921,"lat":24.677016}},
+        {"row_no":6,"raw":{"name":"羅東第三公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣羅東鎮清潭路146號","aliases":["第三公有零售市場"],"lng":121.771289,"lat":24.672618}},
+        {"row_no":7,"raw":{"name":"新馬公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣蘇澳鎮大同路101號","lng":121.833912,"lat":24.622015}},
+        {"row_no":8,"raw":{"name":"蘇澳公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣蘇澳鎮中原路64號","lng":121.850109,"lat":24.59787}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"三星公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣三星鄉中山路1-1號","location_estimated":true,"location_accuracy_m":500,"lng":121.651857,"lat":24.665156}},
+        {"row_no":3,"raw":{"name":"冬山公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣冬山鄉冬山路186號","location_estimated":true,"location_accuracy_m":500,"lng":121.790083,"lat":24.634955}},
+        {"row_no":4,"raw":{"name":"頭城公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣頭城鎮鎮開路149號","location_estimated":true,"location_accuracy_m":500,"lng":121.823826,"lat":24.859062}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東門觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"宜蘭縣宜蘭市聖後街31號","aliases":["東門夜間臨時攤販集中區"],"location_estimated":true,"location_accuracy_m":500,"lng":121.758363,"lat":24.758638}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東門觀光夜市","district_name":"宜蘭縣宜蘭市","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}}
+      ]
+    }
+  ]
+}

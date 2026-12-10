@@ -9,7 +9,10 @@
  *   VL_NAT_COUNTY     縣市代碼（63000 臺北市、65000 新北市…；有哪些縣市見 counties.ts 的 COUNTY_DATASETS）
  *   VL_NAT_IN         輸入資料夾：放 COUNTY_DATASETS 列的那幾個檔案（檔名照 DatasetDef.file）
  *   VL_NAT_DOORPLATE  這個縣市的門牌檔（CSV，UTF-8；逐行讀，不整份載入）。新竹市這種一區一個檔的，
- *                     用逗號隔開列出全部（第一列要一樣，接起來當成同一份讀）
+ *                     用逗號隔開列出全部（第一列要一樣，接起來當成同一份讀）。沒有門牌檔的縣市不給
+ *   VL_NAT_TOILETS    環境部全國公廁資料（data.gov.tw 30794）下載下來的資料夾：API 一頁一個 page-*.json
+ *                     （JSON 陣列；一頁一頁讀，只留這個縣市的）。沒有門牌檔的縣市用這個換座標（toilets.ts）；
+ *                     VL_NAT_DOORPLATE、VL_NAT_TOILETS 至少要給一個
  *   VL_NAT_OUT        輸出資料夾：不存在或是空的，而且不能在專案裡（原始資料、審核紀錄不進 repo）
  *   VL_NAT_TODAY      選填，台灣日期 YYYY-MM-DD（營業時段的匯入檢查用；預設今天）
  * 輸出：
@@ -32,6 +35,8 @@ import {
   estimateTargets,
   toCsvFile,
 } from '../taichung/drafts';
+
+import { type DoorplateScanResult, type EstimateScan } from '../taichung/drafts';
 
 import { COUNTY_DATASETS, DOORPLATE_COLUMNS } from './counties';
 import { datasetRecords, decodeDatasetBytes, staleOverrides } from './datasets';
@@ -58,6 +63,7 @@ import {
   parseDistrictBoundaries,
 } from './national';
 import { reviewMarkdown } from './report';
+import { type ToiletRecord, type ToiletResult, groupToilets, parseToiletPage, toiletResult } from './toilets';
 
 const ROOT = resolve(__dirname, '../../..');
 const SEED_SQL = join(ROOT, 'supabase/seed/01_admin_areas.sql');
@@ -117,16 +123,23 @@ test(
   async () => {
     const code = need('VL_NAT_COUNTY');
     const inDir = resolve(need('VL_NAT_IN'));
-    const doorplatePaths = need('VL_NAT_DOORPLATE')
+    const doorplatePaths = (process.env.VL_NAT_DOORPLATE ?? '')
       .split(',')
       .map((p) => p.trim())
       .filter(Boolean)
       .map((p) => resolve(p));
+    const toiletDir = process.env.VL_NAT_TOILETS?.trim() ? resolve(process.env.VL_NAT_TOILETS.trim()) : null;
+    if (doorplatePaths.length === 0 && !toiletDir) {
+      throw new Error('請設定 VL_NAT_DOORPLATE（門牌檔）或 VL_NAT_TOILETS（公廁資料的資料夾），換座標要用（用法見檔案開頭）');
+    }
     const outDir = resolve(need('VL_NAT_OUT'));
     const today = process.env.VL_NAT_TODAY?.trim() || taipeiToday(new Date());
     const datasets = COUNTY_DATASETS[code];
     const columns = DOORPLATE_COLUMNS[code];
-    if (!datasets || !columns) throw new Error(`還沒有縣市代碼 ${code} 的設定（counties.ts 的 COUNTY_DATASETS、DOORPLATE_COLUMNS）`);
+    if (!datasets) throw new Error(`還沒有縣市代碼 ${code} 的設定（counties.ts 的 COUNTY_DATASETS）`);
+    if (doorplatePaths.length > 0 && !columns) {
+      throw new Error(`還沒有縣市代碼 ${code} 的門牌檔欄位設定（counties.ts 的 DOORPLATE_COLUMNS）`);
+    }
     if (!relative(ROOT, outDir).startsWith('..')) {
       throw new Error(`輸出資料夾 ${outDir} 在專案裡：原始資料與審核紀錄不進 repo，請放在專案外`);
     }
@@ -134,6 +147,9 @@ test(
       throw new Error(`輸出資料夾 ${outDir} 不是空的：為了不混到上一次的檔案，請換一個空的資料夾`);
     }
     for (const p of doorplatePaths) if (!existsSync(p) || !statSync(p).isFile()) throw new Error(`找不到門牌檔 ${p}`);
+    if (toiletDir && (!existsSync(toiletDir) || !statSync(toiletDir).isDirectory())) {
+      throw new Error(`找不到公廁資料的資料夾 ${toiletDir}`);
+    }
 
     const ctx = countyContext(code);
     const boundaries = parseDistrictBoundaries(readFileSync(SEED_SQL, 'utf8'), code);
@@ -175,44 +191,81 @@ test(
       ctx,
     );
 
-    // 3. 門牌：第一次讀完全相同與主號相同的門牌，第二次讀估計位置要用的路與里
-    const format = doorplateFormat(ctx, columns);
-    // 門牌檔讀之前的改寫（「一欄地址」拆欄、「號」欄錯字）：每次逐行讀都要一個新的（記得標題列在第幾欄）
-    const transform = () => doorplateLineTransform(columns, ctx.region);
-    // 有資料集座標的場地也找門牌：座標核對不過（下面）時改用門牌
-    const matcher = createDoorplateMatcher(
-      nationalDoorplateTargets(
-        merged.venues.map((v) => (v.coords ? { ...v, coords: null } : v)),
-        ctx,
-      ),
-      format,
-    );
-    let brokenLines = 0;
-    // 「?」：門牌檔把少數罕用字寫成「?」（data.gov.tw 的副本與縣府的原檔都有；臺東「土坂村」變「土?村」）；地址不會有「?」，
-    // 這些行的路名、村里對不到。不算讀錯編碼（不停下來），數字寫進審核紀錄
+    // 3. 門牌：第一次讀完全相同與主號相同的門牌，第二次讀估計位置要用的路與里（沒有門牌檔的縣市跳過，用公廁資料）
+    let scan: DoorplateScanResult = { exact: new Map(), base: new Map(), rows: 0, skipped: 0, headerProblem: null };
+    let estimates: EstimateScan & { rows: number; noVillageColumn: boolean; headerProblem: string | null } = {
+      streets: new Map(),
+      villages: new Map(),
+      rows: 0,
+      noVillageColumn: false,
+      headerProblem: null,
+    };
     let lostCharLines = 0;
-    await eachDoorplateLine(doorplatePaths, transform(), (line) => {
-      if (line.includes(REPLACEMENT_CHAR)) brokenLines += 1;
-      if (line.includes('?')) lostCharLines += 1;
-      return matcher.consume(line);
-    });
-    const scan = matcher.result();
-    if (scan.headerProblem) throw new Error(scan.headerProblem);
-    if (scan.rows === 0) throw new Error('門牌檔沒有資料列');
-    if (brokenLines > scan.rows / 100) throw new Error(`門牌檔有 ${brokenLines} 行讀不懂的字，看起來不是 UTF-8`);
+    if (doorplatePaths.length > 0 && columns) {
+      const format = doorplateFormat(ctx, columns);
+      // 門牌檔讀之前的改寫（「一欄地址」拆欄、「號」欄錯字）：每次逐行讀都要一個新的（記得標題列在第幾欄）
+      const transform = () => doorplateLineTransform(columns, ctx.region);
+      // 有資料集座標的場地也找門牌：座標核對不過（下面）時改用門牌
+      const matcher = createDoorplateMatcher(
+        nationalDoorplateTargets(
+          merged.venues.map((v) => (v.coords ? { ...v, coords: null } : v)),
+          ctx,
+        ),
+        format,
+      );
+      let brokenLines = 0;
+      // 「?」：門牌檔把少數罕用字寫成「?」（data.gov.tw 的副本與縣府的原檔都有；臺東「土坂村」變「土?村」）；地址不會有「?」，
+      // 這些行的路名、村里對不到。不算讀錯編碼（不停下來），數字寫進審核紀錄
+      await eachDoorplateLine(doorplatePaths, transform(), (line) => {
+        if (line.includes(REPLACEMENT_CHAR)) brokenLines += 1;
+        if (line.includes('?')) lostCharLines += 1;
+        return matcher.consume(line);
+      });
+      scan = matcher.result();
+      if (scan.headerProblem) throw new Error(scan.headerProblem);
+      if (scan.rows === 0) throw new Error('門牌檔沒有資料列');
+      if (brokenLines > scan.rows / 100) throw new Error(`門牌檔有 ${brokenLines} 行讀不懂的字，看起來不是 UTF-8`);
 
-    const unlocated = merged.venues.filter((v) => !locateNational(v, scan, ctx));
-    // 第二次讀門牌：估計位置要用的路與里，加上資料集座標要核對的路
-    const targets = estimateTargets([
-      ...unlocated.flatMap((v) => nationalPlans(v, ctx).map((p) => p.plan)),
-      ...coordCheckPlans(merged.venues, ctx),
-    ]);
-    const collector = createEstimateCollector(targets, format);
-    if (targets.streets.size + targets.villages.size > 0) {
-      await eachDoorplateLine(doorplatePaths, transform(), (line) => collector.consume(line));
+      const doorplateScan = scan;
+      const unlocated = merged.venues.filter((v) => !locateNational(v, doorplateScan, ctx));
+      // 第二次讀門牌：估計位置要用的路與里，加上資料集座標要核對的路
+      const targets = estimateTargets([
+        ...unlocated.flatMap((v) => nationalPlans(v, ctx).map((p) => p.plan)),
+        ...coordCheckPlans(merged.venues, ctx),
+      ]);
+      const collector = createEstimateCollector(targets, format);
+      if (targets.streets.size + targets.villages.size > 0) {
+        await eachDoorplateLine(doorplatePaths, transform(), (line) => collector.consume(line));
+      }
+      estimates = collector.result();
+      if (estimates.headerProblem) throw new Error(estimates.headerProblem);
     }
-    const estimates = collector.result();
-    if (estimates.headerProblem) throw new Error(estimates.headerProblem);
+
+    // 公廁資料：一頁一頁讀，只留這個縣市的；同一區、同一個場所名稱的是一組（toilets.ts）
+    let toiletStats: { pages: number; records: number; skipped: number; groups: number } | null = null;
+    const toiletResults = new Map<string, ToiletResult>();
+    if (toiletDir) {
+      const pages = readdirSync(toiletDir)
+        .filter((f) => /^page-\d+\.json$/.test(f))
+        .sort();
+      if (pages.length === 0) throw new Error(`公廁資料的資料夾 ${toiletDir} 裡沒有 page-*.json`);
+      const records: ToiletRecord[] = [];
+      let skippedToilets = 0;
+      for (const f of pages) {
+        const page = parseToiletPage(readFileSync(join(toiletDir, f), 'utf8'), ctx);
+        records.push(...page.records);
+        skippedToilets += page.skipped;
+      }
+      if (records.length === 0) throw new Error(`公廁資料裡沒有${ctx.name}的公廁（下載的頁數不完整？）`);
+      const groups = groupToilets(records, ctx);
+      toiletStats = { pages: pages.length, records: records.length, skipped: skippedToilets, groups: groups.length };
+      for (const v of merged.venues) {
+        if (v.coords) continue;
+        const r = toiletResult(v, groups, ctx);
+        toiletResults.set(v.id, r);
+        if (r.problem) notes.push({ dataset: v.dataset, name: v.name, note: r.problem });
+      }
+    }
 
     // 資料集座標核對：離地址寫的每一條路都太遠的（打錯一位這種），座標不用，改用門牌或估計位置（審核紀錄列出）
     for (const v of merged.venues) {
@@ -224,12 +277,14 @@ test(
     }
 
     // 4. 分類、輸出前檢查
+    // 換座標的順序：資料集座標、門牌（完全相同、主號）→ 公廁確切位置 → 門牌估計 → 公廁估計
     const outcomes = classifyOutcomes(
       merged.venues,
-      (v) => locateNational(v, scan, ctx),
-      (v) => estimateNational(v, estimates, ctx),
+      (v) => locateNational(v, scan, ctx) ?? toiletResults.get(v.id)?.located ?? null,
+      (v) => estimateNational(v, estimates, ctx) ?? toiletResults.get(v.id)?.estimate ?? null,
       boundaries,
       ctx,
+      { doorplate: doorplatePaths.length > 0, toilets: toiletDir !== null },
     );
     const files = buildNationalFiles(outcomes, ctx);
     const problems = [...duplicateProblems(outcomes), ...checkNationalFiles(files, today)];
@@ -253,12 +308,18 @@ test(
       files,
       skipped,
       notes,
-      doorplate: { rows: scan.rows, skipped: scan.skipped, noVillageColumn: estimates.noVillageColumn, lostChars: lostCharLines },
+      doorplate:
+        doorplatePaths.length > 0
+          ? { rows: scan.rows, skipped: scan.skipped, noVillageColumn: estimates.noVillageColumn, lostChars: lostCharLines }
+          : null,
+      toilets: toiletStats ? { ...toiletStats, results: toiletResults } : null,
     });
     writeFileSync(join(outDir, '審核紀錄.md'), report.markdown);
 
     // 給執行的人看的摘要（只有數字；Jest 會把 console.log 印出來）
     console.log([`已輸出到 ${outDir}`, ...report.summary].join('\n'));
+    // 一份都沒有（連江縣唯一的場地對不到公廁）：審核紀錄已經寫出，這裡講清楚，不要只丟一個看不懂的 expect 失敗
+    if (files.length === 0) throw new Error(`沒有可以寫入的場地（${outcomes.length} 個都要手動，原因見 ${join(outDir, '審核紀錄.md')}）`);
     expect(files.length).toBeGreaterThan(0);
   },
   30 * 60 * 1000,

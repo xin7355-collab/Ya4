@@ -790,6 +790,7 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
       skipped: [{ dataset: '121594', name: 'A|B', reason: '第一行\n第二行' }],
       notes: [],
       doorplate: { rows: 1000, skipped: 2, noVillageColumn: false, lostChars: 0 },
+      toilets: null,
     });
     expect(report.summary).toContain('合併後 3 個場地：確切位置 1、估計位置 1、要手動 1');
     expect(report.markdown).toContain('- 門牌檔讀了 1,000 列（略過 2 列）\n');
@@ -808,6 +809,7 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
       skipped: [],
       notes: [],
       doorplate: { rows: 93671, skipped: 10, noVillageColumn: false, lostChars: 2523 },
+      toilets: null,
     });
     expect(report.markdown).toContain(
       '- 門牌檔讀了 93,671 列（略過 10 列）；2,523 行有罕用字被寫成「?」，那些路與村里的門牌對不到',

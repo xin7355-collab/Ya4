@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "20261210-pingtung-open-data",
+  "label": "屏東縣：經濟部公有零售市場清單（2017 年；2026-12-10 下載）；位置用環境部公廁資料",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"內埔東勢公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣內埔鄉文化路233號","lng":120.567868,"lat":22.612033}},
+        {"row_no":3,"raw":{"name":"竹田公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣竹田鄉自強路41-19號","lng":120.54632,"lat":22.58478}},
+        {"row_no":4,"raw":{"name":"建興公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣枋寮鄉市場街64巷26-1號","lng":120.598883,"lat":22.387163}},
+        {"row_no":5,"raw":{"name":"南州公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣南州鄉人和路63號","lng":120.50947,"lat":22.48859}},
+        {"row_no":6,"raw":{"name":"建國市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市中山路65號","lng":120.48425,"lat":22.675916}},
+        {"row_no":7,"raw":{"name":"恆春鎮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣恆春鎮新興路36巷35號","lng":120.746012,"lat":22.005133}},
+        {"row_no":8,"raw":{"name":"琉球公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣琉球鄉中山路80-1號","lng":120.380753,"lat":22.350532}},
+        {"row_no":9,"raw":{"name":"萬巒公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣萬巒鄉復興路1號","lng":120.568337,"lat":22.572227}},
+        {"row_no":10,"raw":{"name":"潮州第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣潮州鎮民生路2號","lng":120.542229,"lat":22.548956}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"內埔公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣內埔鄉仁華路仁和路路口","location_estimated":true,"location_accuracy_m":500,"lng":120.567868,"lat":22.612033}},
+        {"row_no":3,"raw":{"name":"里港公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣里港鄉太平村","location_estimated":true,"location_accuracy_m":500,"lng":120.494507,"lat":22.779198}},
+        {"row_no":4,"raw":{"name":"東港第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣東港鎮中正路","aliases":["第一公有零售市場"],"location_estimated":true,"location_accuracy_m":500,"lng":120.449509,"lat":22.466788}},
+        {"row_no":5,"raw":{"name":"東港第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣東港鎮信義街","aliases":["第二公有零售市場"],"location_estimated":true,"location_accuracy_m":500,"lng":120.451181,"lat":22.467302}},
+        {"row_no":6,"raw":{"name":"北勢寮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣枋寮鄉安樂路6號","location_estimated":true,"location_accuracy_m":500,"lng":120.596617,"lat":22.362053}},
+        {"row_no":7,"raw":{"name":"北區公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市公勤二街與中正路交叉口","location_estimated":true,"location_accuracy_m":500,"lng":120.492833,"lat":22.681312}},
+        {"row_no":8,"raw":{"name":"東區公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市民生路","location_estimated":true,"location_accuracy_m":500,"lng":120.501653,"lat":22.665592}},
+        {"row_no":9,"raw":{"name":"中央市場第一商場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市民生路","location_estimated":true,"location_accuracy_m":500,"lng":120.49044,"lat":22.670769}},
+        {"row_no":10,"raw":{"name":"中央市場第二商場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市民生路","location_estimated":true,"location_accuracy_m":500,"lng":120.490494,"lat":22.670759}},
+        {"row_no":11,"raw":{"name":"中央市場第三商場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市民生路、中華路","location_estimated":true,"location_accuracy_m":500,"lng":120.490074,"lat":22.671983}},
+        {"row_no":12,"raw":{"name":"萬丹公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣萬丹鄉萬壽路","location_estimated":true,"location_accuracy_m":500,"lng":120.490694,"lat":22.586112}}
+      ]
+    }
+  ]
+}

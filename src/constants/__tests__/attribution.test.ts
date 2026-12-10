@@ -6,6 +6,8 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  COORDINATE_SOURCE_DATASETS,
+  COORDINATE_SOURCE_LINES,
   COORDINATE_SOURCES_ATTRIBUTION,
   MAP_ATTRIBUTION_FULL,
   MAP_ATTRIBUTION_SHORT,
@@ -35,13 +37,22 @@ describe('圖資出處（attribution.ts）', () => {
     expect(MAP_SOURCE_PACKAGE).toMatch(/^taiwan-atlas@\d/);
   });
 
-  it('場地座標換算與標定用的資料（「關於」頁）：寫出每份的提供機關、資料名稱與條款版本', () => {
-    // 換算用的資料名稱與發布機關和轉檔程式一致，由 scripts/data/taichung/__tests__/drafts.test.ts 檢查；
+  it('場地座標換算與標定用的資料（「關於」頁）：開頭一句寫標定用的底圖與條款版本，換算用的資料一行一份寫出提供機關與資料名稱', () => {
+    // 換算用的資料（名稱、提供機關、不多不少）和轉檔程式一致，由 scripts/data/national/__tests__/counties.test.ts
+    // 比對整份（臺中的兩份另由 scripts/data/taichung/__tests__/drafts.test.ts 檢查）；
     // 標定用的國土測繪中心圖資是寫入包「位置確認」對照的底圖（docs/DATA_SOURCES.md「位置確認」）
     expect(COORDINATE_SOURCES_ATTRIBUTION).toBe(
-      '部分場地的經緯度是用臺中市政府數位發展局「臺中市115年1月至各月份GIS門牌資料」、' +
-        '臺中市政府觀光旅遊局「臺中市觀光景點」換算，' +
-        '或對照內政部國土測繪中心「臺灣通用電子地圖」、「正射影像圖（通用版）」標定，依政府資料開放授權條款第1版提供。',
+      '部分場地的經緯度是用下列政府開放資料換算，' +
+        '或對照內政部國土測繪中心「臺灣通用電子地圖」、「正射影像圖（通用版）」標定，都依政府資料開放授權條款第1版提供：',
     );
+    expect(COORDINATE_SOURCE_LINES).toEqual(COORDINATE_SOURCE_DATASETS.map((d) => `${d.publisher}「${d.title}」`));
+    expect(COORDINATE_SOURCE_LINES).toContain('臺中市政府數位發展局「臺中市115年1月至各月份GIS門牌資料」');
+    expect(COORDINATE_SOURCE_LINES.at(-1)).toBe('環境部環境管理署「全國公廁建檔資料」');
+    expect(new Set(COORDINATE_SOURCE_LINES).size).toBe(COORDINATE_SOURCE_LINES.length);
+    // 每一行都寫得出機關與資料名稱（空字串會變成「「」」這種看不出來源的行）
+    for (const d of COORDINATE_SOURCE_DATASETS) {
+      expect(d.publisher.trim()).not.toBe('');
+      expect(d.title.trim()).not.toBe('');
+    }
   });
 });

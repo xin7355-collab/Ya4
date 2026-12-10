@@ -1,0 +1,113 @@
+{
+  "format": 1,
+  "id": "20261210-kaohsiung-open-data",
+  "label": "高雄市：市府公有零售市場、民有零售市場、攤集場名冊，經濟部夜市清單（2018 年）（2026-12-10 下載）；位置用環境部公廁資料",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市公有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"高雄市公有零售市場","publisher":"高雄市政府經濟發展局","url":"https://data.gov.tw/dataset/47007"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"楠梓公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市楠梓區楠梓路116號","aliases":["楠梓市場"],"contact_phone":"07-351-1036","lng":120.328907,"lat":22.729998}},
+        {"row_no":3,"raw":{"name":"哈囉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市左營區左營下路262號","aliases":["哈囉市場"],"contact_phone":"07-588-4660","lng":120.298661,"lat":22.690898}},
+        {"row_no":4,"raw":{"name":"果貿公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市左營區中華一路9號","aliases":["果貿市場"],"contact_phone":"07-582-6148","lng":120.287483,"lat":22.668987}},
+        {"row_no":5,"raw":{"name":"龍華公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市左營區富國路60號","aliases":["龍華市場"],"contact_phone":"07-558-9765","lng":120.307204,"lat":22.658608}},
+        {"row_no":6,"raw":{"name":"鼓山第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市鼓山區延平街87之13號","aliases":["鼓山第一市場"],"contact_phone":"07-521-8178","lng":120.272926,"lat":22.623417}},
+        {"row_no":7,"raw":{"name":"鼓山第三公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市鼓山區九如四路1460巷45號","aliases":["鼓山第三市場"],"contact_phone":"07-583-0060","lng":120.28052,"lat":22.659408}},
+        {"row_no":8,"raw":{"name":"鹽埕示範公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市鹽埕區七賢三路123號","aliases":["鹽埕示範市場"],"contact_phone":"07-531-2683","lng":120.281754,"lat":22.62641}},
+        {"row_no":9,"raw":{"name":"中興公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市旗津區中港街10號","aliases":["中興市場"],"contact_phone":"07-571-2517","lng":120.296911,"lat":22.574154}},
+        {"row_no":10,"raw":{"name":"旗后觀光市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市旗津區旗津三路1050號","contact_phone":"07-571-0825","lng":120.268911,"lat":22.609608}},
+        {"row_no":11,"raw":{"name":"新興第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市新興區南華路40之4號","aliases":["新興第一市場"],"contact_phone":"07-271-3306","lng":120.302331,"lat":22.630284}},
+        {"row_no":12,"raw":{"name":"新興第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市新興區南台路161之10號","aliases":["新興第二市場"],"contact_phone":"07-287-3586","lng":120.298167,"lat":22.635159}},
+        {"row_no":13,"raw":{"name":"前金公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市前金區大同二路28巷5之2號","aliases":["前金市場"],"contact_phone":"07-271-3194","lng":120.295068,"lat":22.627592}},
+        {"row_no":14,"raw":{"name":"三民第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市三民區中華三路285-39號","aliases":["三民第一市場"],"contact_phone":"07-272-7639","lng":120.292798,"lat":22.635422}},
+        {"row_no":15,"raw":{"name":"三民第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市三民區建工路852巷26之1號","aliases":["三民第二市場"],"contact_phone":"07-386-2641","lng":120.316163,"lat":22.64879}},
+        {"row_no":16,"raw":{"name":"苓雅公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市苓雅區苓雅二路135號","aliases":["苓雅市場"],"contact_phone":"07-334-9782","lng":120.297689,"lat":22.616685}},
+        {"row_no":17,"raw":{"name":"國民公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市苓雅區青年一路163之8號","aliases":["國民市場"],"contact_phone":"07-332-4516","lng":120.307811,"lat":22.621756}},
+        {"row_no":18,"raw":{"name":"中華公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市苓雅區福安路369巷1號","aliases":["中華市場"],"contact_phone":"07-723-5543","lng":120.326048,"lat":22.627824}},
+        {"row_no":19,"raw":{"name":"林德官公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市苓雅區四維二路151號","aliases":["林德官市場"],"contact_phone":"07-711-5983","lng":120.319278,"lat":22.622152}},
+        {"row_no":20,"raw":{"name":"武廟公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市苓雅區輔仁路123號","aliases":["武廟市場"],"contact_phone":"07-723-3738","lng":120.33252,"lat":22.629193}},
+        {"row_no":21,"raw":{"name":"前鎮第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市前鎮區前鎮街291號","aliases":["前鎮第二市場"],"contact_phone":"07-831-4787","lng":120.307964,"lat":22.592037}},
+        {"row_no":22,"raw":{"name":"鳳山第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市鳳山區民生路21號3樓","aliases":["鳳山第二市場"],"contact_phone":"07-742-1501","lng":120.360568,"lat":22.624579}},
+        {"row_no":23,"raw":{"name":"大發市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市大寮區鳳林三路315-22號3F","lng":120.397703,"lat":22.600953}},
+        {"row_no":24,"raw":{"name":"大樹市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市大樹區中興南路113號","contact_phone":"07-652-4307","lng":120.433034,"lat":22.688662}},
+        {"row_no":25,"raw":{"name":"橋頭市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市橋頭區舊市巷14號","contact_phone":"07-611-3503","lng":120.311587,"lat":22.755642}},
+        {"row_no":26,"raw":{"name":"文賢市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市岡山區岡山路239號","contact_phone":"07-621-5816","lng":120.295048,"lat":22.793045}},
+        {"row_no":27,"raw":{"name":"梓官第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市梓官區中崙路市場巷78號","aliases":["梓官第一市場"],"contact_phone":"07-617-3430","lng":120.268574,"lat":22.760229}},
+        {"row_no":28,"raw":{"name":"彌陀市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市彌陀區中華路53號","lng":120.249692,"lat":22.780722}},
+        {"row_no":29,"raw":{"name":"湖內市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市湖內區中正路二段325號","lng":120.215036,"lat":22.90854}},
+        {"row_no":30,"raw":{"name":"田寮市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市田寮區崗北路24-1號","lng":120.359302,"lat":22.872182}},
+        {"row_no":31,"raw":{"name":"旗山市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市旗山區平和街12號","contact_phone":"07-661-4714","lng":120.482287,"lat":22.889419}},
+        {"row_no":32,"raw":{"name":"甲仙市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市甲仙區和安街103號","lng":120.58847,"lat":23.084563}},
+        {"row_no":33,"raw":{"name":"六龜市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市六龜區四維街40號","lng":120.636114,"lat":22.994899}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市攤集場名冊.csv",
+      "source": {"kind":"gov_open_data","title":"高雄市攤集場名冊","publisher":"高雄市政府經濟發展局","url":"https://data.gov.tw/dataset/47005"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"凱旋青年攤販臨時集中場","venue_kind":"night_market","legal_basis":"vendor_zone","address":"高雄市前鎮區凱旋四路758號(道路外)","aliases":["凱旋青年"],"lng":120.320764,"lat":22.598675}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市民有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"高雄市民有零售市場","publisher":"高雄市政府經濟發展局","url":"https://data.gov.tw/dataset/177856"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"十全市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市三民區遼寧二街188巷14號","contact_phone":"07-558-7588","lng":120.297828,"lat":22.643354}},
+        {"row_no":3,"raw":{"name":"民生市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市三民區瀋陽街145巷14號","contact_phone":"07-316-3151","lng":120.307277,"lat":22.644525}},
+        {"row_no":4,"raw":{"name":"福東市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市苓雅區漢昌街24巷21號","contact_phone":"07-751-5416","lng":120.32969,"lat":22.619761}},
+        {"row_no":5,"raw":{"name":"正義市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市苓雅區文昌路16巷2號","contact_phone":"07-749-2532","lng":120.339056,"lat":22.631401}},
+        {"row_no":6,"raw":{"name":"憲德市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市前鎮區瑞和街憲德市場巷8號","contact_phone":"07-761-9210","lng":120.326186,"lat":22.605696}},
+        {"row_no":7,"raw":{"name":"國泰市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市鼓山區九如四路725巷5號","contact_phone":"07-521-9110","lng":120.278725,"lat":22.650497}},
+        {"row_no":8,"raw":{"name":"瑞豐市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市鼓山區華榮路543號之76","contact_phone":"07-552-1977","lng":120.293094,"lat":22.669972}},
+        {"row_no":9,"raw":{"name":"小港第一民有零售市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市小港區小港路232號","aliases":["小港第一市場"],"contact_phone":"07-802-9084","lng":120.335022,"lat":22.564061}},
+        {"row_no":10,"raw":{"name":"中華市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市鳳山區忠義街2之1號","contact_phone":"07-741-8358","lng":120.355482,"lat":22.626965}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"凱旋青年攤販臨時集中場","district_name":"高雄市前鎮區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,5,6,7]},"opens_at":"17:00","closes_at":"02:00"}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市公有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"高雄市公有零售市場","publisher":"高雄市政府經濟發展局","url":"https://data.gov.tw/dataset/47007"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"鹽埕第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市鹽埕區瀨南街141號之7號","aliases":["鹽埕第一市場"],"contact_phone":"07-551-4385","location_estimated":true,"location_accuracy_m":500,"lng":120.282142,"lat":22.625115}},
+        {"row_no":3,"raw":{"name":"旗津公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市旗津區大關路540巷108號","aliases":["旗津市場"],"contact_phone":"07-571-6464","location_estimated":true,"location_accuracy_m":500,"lng":120.26964,"lat":22.61316}},
+        {"row_no":4,"raw":{"name":"鳳山第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市鳳山區成功里第一市場2號","aliases":["鳳山第一市場"],"contact_phone":"07-746-2772","location_estimated":true,"location_accuracy_m":500,"lng":120.359061,"lat":22.623181}},
+        {"row_no":5,"raw":{"name":"平安市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市岡山區平和路民生街口","contact_phone":"07-622-5264","location_estimated":true,"location_accuracy_m":500,"lng":120.293683,"lat":22.794117}},
+        {"row_no":6,"raw":{"name":"永安市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市永安區永安路2巷10號","location_estimated":true,"location_accuracy_m":500,"lng":120.224378,"lat":22.818769}},
+        {"row_no":7,"raw":{"name":"美濃市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市美濃區中正路二段50號","location_estimated":true,"location_accuracy_m":500,"lng":120.541457,"lat":22.900216}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市攤集場名冊.csv",
+      "source": {"kind":"gov_open_data","title":"高雄市攤集場名冊","publisher":"高雄市政府經濟發展局","url":"https://data.gov.tw/dataset/47005"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"觀音山攤販臨時集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"高雄市大社區翠屏路112巷翠湖餐廳至觀音山路口處","aliases":["觀音山"],"location_estimated":true,"location_accuracy_m":500,"lng":120.370858,"lat":22.725197}},
+        {"row_no":3,"raw":{"name":"久堂夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"高雄市大樹區新社街(久堂路至建村街)","location_estimated":true,"location_accuracy_m":500,"lng":120.419087,"lat":22.658288}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市民有零售市場.csv",
+      "source": {"kind":"gov_open_data","title":"高雄市民有零售市場","publisher":"高雄市政府經濟發展局","url":"https://data.gov.tw/dataset/177856"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"博愛市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市三民區漢口街306號","contact_phone":"07-322-8124","location_estimated":true,"location_accuracy_m":500,"lng":120.298157,"lat":22.649099}},
+        {"row_no":3,"raw":{"name":"興中市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市苓雅區興中一路429巷30號","contact_phone":"07-331-3931","location_estimated":true,"location_accuracy_m":500,"lng":120.30529,"lat":22.615461}},
+        {"row_no":4,"raw":{"name":"永祥市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市鼓山區大榮街186巷2弄8號","contact_phone":"07-532-3430","location_estimated":true,"location_accuracy_m":500,"lng":120.276057,"lat":22.653482}}
+      ]
+    }
+  ]
+}

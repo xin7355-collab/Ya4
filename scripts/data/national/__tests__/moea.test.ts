@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { createDoorplateMatcher } from '../../taichung/drafts';
-import { COUNTY_DATASETS, DOORPLATE_COLUMNS } from '../counties';
+import { COUNTY_DATASETS, DOORPLATE_COLUMNS, TOILET_ONLY_COUNTIES } from '../counties';
 import { datasetRecords, staleOverrides } from '../datasets';
 import {
   HSINCHU_COUNTY_MARKETS,
@@ -37,7 +37,11 @@ import {
 } from '../national';
 
 const SEED = readFileSync(join(__dirname, '../../../../supabase/seed/01_admin_areas.sql'), 'utf8');
+/** 有門牌檔的（門牌欄位設定在 counties.ts） */
 const MOEA_CODES = ['10004', '10005', '10007', '10008', '10009', '10014', '10015', '09020'] as const;
+/** 沒有門牌檔的（座標用公廁資料：基隆、宜蘭、嘉義縣、屏東、澎湖、連江） */
+const MOEA_TOILET_CODES = ['10017', '10002', '10010', '10013', '10016', '09007'] as const;
+const ALL_MOEA_CODES = [...MOEA_CODES, ...MOEA_TOILET_CODES];
 const ctxOf = (code: string) => countyContext(code);
 const rcOf = (code: string) => ({ ctx: ctxOf(code), boundaries: parseDistrictBoundaries(SEED, code) });
 
@@ -106,6 +110,25 @@ const MARKETS = datasetRecords(
     row('金門縣', '東門臨的原攤販集中區', '金城鎮北堤路上'),
     row('金門縣', '沙美市場', '金門縣金沙鎮少美市場'),
     row('金門縣', '東林市場', '金門縣烈與鄉東林'),
+    // 以下沒有門牌檔（座標用公廁資料）。基隆市：地址幾乎都沒寫區；果菜批發市場
+    row('基隆市', '信義公有零售市場', '基隆市信二路204號'),
+    row('基隆市', '七堵公有零售市場', '基隆市七堵區南興路37號'),
+    row('基隆市', '果菜批發市場', '基隆市麥金路127巷8號'),
+    // 宜蘭縣：超市在用的兩個（備註「喜互惠」）；東門夜間臨時攤販集中區和夜市清單的東門觀光夜市同一個地址
+    row('宜蘭縣', '五結公有零售市場', '宜蘭縣五結鄉五結中路一段343號', '全日', '喜互惠'),
+    row('宜蘭縣', '壯圍公有零售市場', '宜蘭縣壯圍鄉吉祥村壯五路278-1號', '全日', '喜互惠'),
+    row('宜蘭縣', '東門夜間臨時攤販集中區', '宜蘭縣宜蘭市聖後街31號', '夜市'),
+    row('宜蘭縣', '蘇澳公有零售市場', '宜蘭縣蘇澳鎮中原路64號'),
+    // 嘉義縣：地址沒寫鄉（蒜頭村在六腳鄉）
+    row('嘉義縣', '蒜頭公有零售市場', '嘉義縣蒜頭村111號'),
+    // 屏東縣：家具行在用的市場；營業時間寫時刻的兩個（沒寫星期）
+    row('屏東縣', '潮州第三公有零售市場', '屏東縣潮州鎮三共里朝昇路247號', '11:00-20:00', '家具行'),
+    row('屏東縣', '內埔東勢公有零售市場', '屏東縣內埔鄉內埔村文化路233號', '6:00-10:00'),
+    // 澎湖縣：已廢止的攤販集中場（地址欄寫說明）
+    row('澎湖縣', '湖西攤販集中場', '說明湖西攤販己廢掉現由農會超市租用', '全日'),
+    row('澎湖縣', '赤崁攤販集中場', '澎湖縣白沙鄉赤崁村大赤崁35-7號'),
+    // 連江縣：只有這一列
+    row('連江縣', '介壽獅子公有零售市場臨時市場', '連江縣南竿鄉介壽村'),
   ]),
 );
 
@@ -114,7 +137,7 @@ const NIGHT = datasetRecords(
   '95760.xml',
   `<?xml version="1.0" encoding="UTF-8"?>
 <table><row><Col1 name='序號'>22</Col1><Col2 name='縣市'>苗栗縣</Col2><Col3 name='鄉鎮市區'>三義鄉</Col3><Col4 name='夜市名稱'>三義鄉休閒文化生活圈</Col4><Col5 name='地址'>三義鄉水尾溪河川加蓋停車場及周邊區域(三義鄉廣盛村)</Col5><Col6 name='營業時間'>每週五
-(下午17時23時)</Col6><Col7 name='市集特色(500字以內簡介)'>位在河川加蓋停車場的夜市</Col7></row><row><Col1 name='序號'>34</Col1><Col2 name='縣市'>南投縣</Col2><Col3 name='鄉鎮市區'>埔里鎮</Col3><Col4 name='夜市名稱'>魚市場夜市</Col4><Col5 name='地址'>埔里鎮南盛街88號</Col5><Col6 name='營業時間'>16:00~23:00</Col6><Col7 name='市集特色(500字以內簡介)'>攤販以快炒及小吃類為主</Col7></row><row><Col1 name='序號'>37</Col1><Col2 name='縣市'>雲林縣</Col2><Col3 name='鄉鎮市區'>斗南鎮</Col3><Col4 name='夜市名稱'>斗南鎮中興夜市</Col4><Col5 name='地址'>雲林縣斗南鎮明昌中興段</Col5><Col6 name='營業時間'>週六17:00-23:00</Col6><Col7 name='市集特色(500字以內簡介)'>為鎮公所公辦夜市，購物環境整潔且有多攤小吃名攤</Col7></row><row><Col1 name='序號'>73</Col1><Col2 name='縣市'>臺東縣</Col2><Col3 name='鄉鎮市區'>臺東市</Col3><Col4 name='夜市名稱'>四維夜市</Col4><Col5 name='地址'>台東縣台東市四維路段</Col5><Col6 name='營業時間'>每周日</Col6><Col7 name='市集特色(500字以內簡介)'>台東縣最大的夜市</Col7></row><row><Col1 name='序號'>69</Col1><Col2 name='縣市'>花蓮縣</Col2><Col3 name='鄉鎮市區'>花蓮市</Col3><Col4 name='夜市名稱'>花蓮東大門夜市</Col4><Col5 name='地址'>花蓮縣花蓮市重慶路572號</Col5><Col6 name='營業時間'>1700-2200</Col6><Col7 name='市集特色(500字以內簡介)'>東台灣攤位最多、範圍最大的夜市市集</Col7></row><row><Col1 name='序號'>71</Col1><Col2 name='縣市'>花蓮縣</Col2><Col3 name='鄉鎮市區'>瑞穗鄉</Col3><Col4 name='夜市名稱'>瑞穗週二夜市</Col4><Col5 name='地址'>瑞穗鄉瑞美村中強路</Col5><Col6 name='營業時間'>0800-2100</Col6><Col7 name='市集特色(500字以內簡介)'>該夜市為花蓮南區鄉鎮流動夜市 每週二即終於本鄉中強路上與民權東路交叉口南側</Col7></row></table>
+(下午17時23時)</Col6><Col7 name='市集特色(500字以內簡介)'>位在河川加蓋停車場的夜市</Col7></row><row><Col1 name='序號'>34</Col1><Col2 name='縣市'>南投縣</Col2><Col3 name='鄉鎮市區'>埔里鎮</Col3><Col4 name='夜市名稱'>魚市場夜市</Col4><Col5 name='地址'>埔里鎮南盛街88號</Col5><Col6 name='營業時間'>16:00~23:00</Col6><Col7 name='市集特色(500字以內簡介)'>攤販以快炒及小吃類為主</Col7></row><row><Col1 name='序號'>37</Col1><Col2 name='縣市'>雲林縣</Col2><Col3 name='鄉鎮市區'>斗南鎮</Col3><Col4 name='夜市名稱'>斗南鎮中興夜市</Col4><Col5 name='地址'>雲林縣斗南鎮明昌中興段</Col5><Col6 name='營業時間'>週六17:00-23:00</Col6><Col7 name='市集特色(500字以內簡介)'>為鎮公所公辦夜市，購物環境整潔且有多攤小吃名攤</Col7></row><row><Col1 name='序號'>73</Col1><Col2 name='縣市'>臺東縣</Col2><Col3 name='鄉鎮市區'>臺東市</Col3><Col4 name='夜市名稱'>四維夜市</Col4><Col5 name='地址'>台東縣台東市四維路段</Col5><Col6 name='營業時間'>每周日</Col6><Col7 name='市集特色(500字以內簡介)'>台東縣最大的夜市</Col7></row><row><Col1 name='序號'>69</Col1><Col2 name='縣市'>花蓮縣</Col2><Col3 name='鄉鎮市區'>花蓮市</Col3><Col4 name='夜市名稱'>花蓮東大門夜市</Col4><Col5 name='地址'>花蓮縣花蓮市重慶路572號</Col5><Col6 name='營業時間'>1700-2200</Col6><Col7 name='市集特色(500字以內簡介)'>東台灣攤位最多、範圍最大的夜市市集</Col7></row><row><Col1 name='序號'>71</Col1><Col2 name='縣市'>花蓮縣</Col2><Col3 name='鄉鎮市區'>瑞穗鄉</Col3><Col4 name='夜市名稱'>瑞穗週二夜市</Col4><Col5 name='地址'>瑞穗鄉瑞美村中強路</Col5><Col6 name='營業時間'>0800-2100</Col6><Col7 name='市集特色(500字以內簡介)'>該夜市為花蓮南區鄉鎮流動夜市 每週二即終於本鄉中強路上與民權東路交叉口南側</Col7></row><row><Col1 name='序號'>1</Col1><Col2 name='縣市'>基隆市</Col2><Col3 name='鄉鎮市區'>中正區</Col3><Col4 name='夜市名稱'>八斗子夜市</Col4><Col5 name='地址'>北寧路217號旁空地</Col5><Col6 name='營業時間'>每週六、日(下午6時至12時止)</Col6><Col7 name='市集特色(500字以內簡介)'>假日夜市</Col7></row><row><Col1 name='序號'>64</Col1><Col2 name='縣市'>宜蘭縣</Col2><Col3 name='鄉鎮市區'>宜蘭市</Col3><Col4 name='夜市名稱'>東門觀光夜市</Col4><Col5 name='地址'>宜蘭市聖後街31號</Col5><Col6 name='營業時間'>每日16時至24時</Col6><Col7 name='市集特色(500字以內簡介)'>宜蘭市區的夜市</Col7></row><row><Col1 name='序號'>63</Col1><Col2 name='縣市'>屏東縣</Col2><Col3 name='鄉鎮市區'>屏東市</Col3><Col4 name='夜市名稱'>瑞光夜市</Col4><Col5 name='地址'>屏東市瑞光路三段、華正路</Col5><Col6 name='營業時間'>夜間</Col6><Col7 name='市集特色(500字以內簡介)'>屏東市的夜市</Col7></row></table>
 `,
 );
 
@@ -225,11 +248,12 @@ describe('經濟部公有零售市場清單（59855）：地址、名稱、類�
 
 describe('各縣市的對照表', () => {
   it('只有經濟部清單的縣市都用兩份清單：夜市清單在前（同一個地方的名稱、類型取夜市清單的）', () => {
-    for (const code of MOEA_CODES) {
+    for (const code of ALL_MOEA_CODES) {
       expect(COUNTY_DATASETS[code]).toBe(MOEA_ONLY_DATASETS[code]);
       expect(COUNTY_DATASETS[code]?.map((d) => d.id)).toEqual(['95760', '59855']);
     }
-    expect(Object.keys(MOEA_ONLY_DATASETS).sort()).toEqual([...MOEA_CODES].sort());
+    expect(Object.keys(MOEA_ONLY_DATASETS).sort()).toEqual([...ALL_MOEA_CODES].sort());
+    expect(MOEA_TOILET_CODES.filter((c) => !TOILET_ONLY_COUNTIES.includes(c))).toEqual([]);
   });
 
   it('新竹縣：竹北市三個攤販集中場併進同地址的公有零售市場（名稱當別名）；新埔的「第一公有零售市場」補鎮名', () => {
@@ -380,6 +404,61 @@ describe('各縣市的對照表', () => {
     expect(skipped).toEqual([{ dataset: '59855', name: '東門臨的原攤販集中區', reason: expect.stringContaining('名稱看起來有錯字') }]);
   });
 
+  it('基隆市：地址沒寫區的照收（區是 null，寫備註：區用公廁資料所在的區）；寫了區的照用；果菜批發市場不收', () => {
+    const { candidates, skipped, notes } = readCounty('10017');
+    expect(candidates.map((c) => [c.dataset, c.name, c.district, c.address, c.kind])).toEqual([
+      ['95760', '八斗子夜市', '中正區', '北寧路217號旁空地', '夜市'],
+      ['59855', '信義公有零售市場', null, '基隆市信二路204號', '公有市場'],
+      ['59855', '七堵公有零售市場', '七堵區', '基隆市七堵區南興路37號', '公有市場'],
+    ]);
+    expect(skipped).toEqual([{ dataset: '59855', name: '果菜批發市場', reason: expect.stringContaining('批發市場') }]);
+    expect(notes).toEqual([
+      { dataset: '59855', name: '信義公有零售市場', note: '地址沒寫區（基隆市信二路204號），區用公廁資料所在的區' },
+    ]);
+    // 沒有設定的縣市，地址看不出區的照舊不收（只有基隆市照收）
+    const other = moeaMarkets().read([row('基隆市', '信義公有零售市場', '基隆市信二路204號')], rcOf('10017'));
+    expect(other.candidates).toEqual([]);
+    expect(other.skipped).toEqual([{ dataset: '59855', name: '信義公有零售市場', reason: '地址看不出是哪個鄉鎮市區（基隆市信二路204號）' }]);
+  });
+
+  it('宜蘭縣：喜互惠在用的兩個不收；東門夜間臨時攤販集中區併進夜市清單的東門觀光夜市', () => {
+    const { skipped, merged } = readCounty('10002');
+    expect(skipped.map((s) => [s.name, s.reason])).toEqual([
+      ['五結公有零售市場', expect.stringContaining('喜互惠')],
+      ['壯圍公有零售市場', expect.stringContaining('喜互惠')],
+    ]);
+    expect(byName(merged.venues, '東門觀光夜市')).toMatchObject({
+      aliases: ['東門夜間臨時攤販集中區'],
+      district: '宜蘭市',
+      kind: '夜市',
+      datasets: ['95760', '59855'],
+    });
+    expect(merged.venues.map((v) => v.name)).toEqual(['東門觀光夜市', '蘇澳公有零售市場']);
+  });
+
+  it('嘉義縣：蒜頭公有零售市場的地址補上六腳鄉；屏東縣：家具行在用的不收、寫了時刻的也沒有營業時段', () => {
+    const chiayi = readCounty('10010');
+    expect(chiayi.candidates.map((c) => [c.name, c.district, c.address])).toEqual([
+      ['蒜頭公有零售市場', '六腳鄉', '嘉義縣六腳鄉蒜頭村111號'],
+    ]);
+    const pingtung = readCounty('10013');
+    expect(pingtung.skipped.map((s) => [s.name, s.reason])).toEqual([['潮州第三公有零售市場', expect.stringContaining('家具行')]]);
+    expect(pingtung.candidates.map((c) => [c.dataset, c.name, c.district, c.sessions])).toEqual([
+      ['95760', '瑞光夜市', '屏東市', []],
+      ['59855', '內埔東勢公有零售市場', '內埔鄉', []],
+    ]);
+  });
+
+  it('澎湖縣：已廢止的湖西攤販集中場不收；連江縣：只有一列，區照地址', () => {
+    const penghu = readCounty('10016');
+    expect(penghu.skipped.map((s) => [s.name, s.reason])).toEqual([['湖西攤販集中場', expect.stringContaining('已廢止')]]);
+    expect(penghu.candidates.map((c) => [c.name, c.district, c.legal])).toEqual([['赤崁攤販集中場', '白沙鄉', '攤販集中區']]);
+    const matsu = readCounty('09007');
+    expect(matsu.candidates.map((c) => [c.name, c.district, c.address])).toEqual([
+      ['介壽獅子公有零售市場臨時市場', '南竿鄉', '連江縣南竿鄉介壽村'],
+    ]);
+  });
+
   it('地址對照表：地址裡找不到要換的字（資料集改了寫法）就停下來，不默默失效', () => {
     const fixed = [row('南投縣', '中興新村光明市場', '南投縣南投市中興新村光明一路60號')];
     expect(() => moeaMarkets(NANTOU_MARKETS).read(fixed, rcOf('10008'))).toThrow(
@@ -388,7 +467,7 @@ describe('各縣市的對照表', () => {
   });
 
   it('各縣市的對照表都對得到資料；少一筆就列出來（轉檔會停）', () => {
-    for (const code of MOEA_CODES) {
+    for (const code of ALL_MOEA_CODES) {
       const { defs, candidates, skipped } = readCounty(code);
       expect(staleOverrides([...candidates, ...skipped], defs)).toEqual([]);
     }

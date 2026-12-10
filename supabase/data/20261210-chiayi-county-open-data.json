@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "id": "20261210-chiayi-county-open-data",
+  "label": "嘉義縣：經濟部公有零售市場清單（2017 年；2026-12-10 下載）；位置用環境部公廁資料",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"蒜頭公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣六腳鄉蒜頭村111號","lng":120.292,"lat":23.492552}},
+        {"row_no":3,"raw":{"name":"興中公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣布袋鎮太平路42號","lng":120.164853,"lat":23.378865}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大埔公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣大埔鄉大埔村147-162-6號","location_estimated":true,"location_accuracy_m":500,"lng":120.59418,"lat":23.299142}},
+        {"row_no":3,"raw":{"name":"水上公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣水上鄉正義路","location_estimated":true,"location_accuracy_m":500,"lng":120.398784,"lat":23.428971}},
+        {"row_no":4,"raw":{"name":"朴子第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣朴子市開元路","location_estimated":true,"location_accuracy_m":500,"lng":120.244098,"lat":23.466479}},
+        {"row_no":5,"raw":{"name":"朴子第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣朴子市第二市場第1棟至11棟","location_estimated":true,"location_accuracy_m":500,"lng":120.243807,"lat":23.464257}},
+        {"row_no":6,"raw":{"name":"梅山第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣梅山鄉中山路114號","location_estimated":true,"location_accuracy_m":500,"lng":120.558844,"lat":23.582838}},
+        {"row_no":7,"raw":{"name":"下潭零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣鹿草鄉光潭村233-1號","location_estimated":true,"location_accuracy_m":500,"lng":120.285262,"lat":23.375293}},
+        {"row_no":8,"raw":{"name":"鹿草零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣鹿草鄉鹿草村160號","location_estimated":true,"location_accuracy_m":500,"lng":120.30753,"lat":23.412596}},
+        {"row_no":9,"raw":{"name":"新林市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣大林鎮潭底段潭底小段217地號","location_estimated":true,"location_accuracy_m":500,"lng":120.459813,"lat":23.601803}},
+        {"row_no":10,"raw":{"name":"福德市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣大林鎮中山路71號","location_estimated":true,"location_accuracy_m":500,"lng":120.454591,"lat":23.602584}}
+      ]
+    }
+  ]
+}

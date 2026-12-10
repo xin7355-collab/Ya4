@@ -6,8 +6,11 @@ import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { type SessionDraft } from '../../taichung/drafts';
-import { COUNTY_DATASETS, DOORPLATE_COLUMNS } from '../counties';
+import { taiwanMap } from '@/assets/maps';
+import { COORDINATE_SOURCE_DATASETS } from '@/constants/attribution';
+
+import { DATASETS, DOORPLATE_DATASET, type SessionDraft } from '../../taichung/drafts';
+import { COUNTY_DATASETS, DOORPLATE_COLUMNS, DOORPLATE_DATASETS, TOILET_ONLY_COUNTIES } from '../counties';
 import { datasetRecords, exportXmlRecords, moeaNightMarkets, nightMarketDays, staleOverrides } from '../datasets';
 import {
   countyContext,
@@ -33,6 +36,7 @@ import {
   tycgAddress,
   tycgMarketName,
 } from '../taoyuan';
+import { TOILET_SOURCE } from '../toilets';
 
 const SEED = readFileSync(join(__dirname, '../../../../supabase/seed/01_admin_areas.sql'), 'utf8');
 const TAOYUAN = countyContext('68000');
@@ -85,10 +89,40 @@ describe('門牌檔的區碼 → 區名', () => {
     expect(doorplateHeaderKey('\uFEFF縣市別代碼,地址-行政區域代碼 ')).toBe('縣市別代碼,地址-行政區域代碼');
   });
 
-  it('有資料的縣市都有門牌欄位設定；欄名照官方檔案第一列', () => {
-    for (const code of Object.keys(COUNTY_DATASETS)) expect(DOORPLATE_COLUMNS[code]).toBeDefined();
+  it('有資料的縣市不是有門牌欄位設定，就是列在只用公廁資料的縣市（兩邊不重複）；欄名照官方檔案第一列', () => {
+    const codes = Object.keys(COUNTY_DATASETS);
+    expect(codes.filter((c) => !DOORPLATE_COLUMNS[c]).sort()).toEqual([...TOILET_ONLY_COUNTIES].sort());
+    expect(TOILET_ONLY_COUNTIES.filter((c) => DOORPLATE_COLUMNS[c])).toEqual([]);
+    expect(Object.keys(DOORPLATE_COLUMNS).filter((c) => !COUNTY_DATASETS[c])).toEqual([]);
     expect(DOORPLATE_COLUMNS['67000']?.columns.districtCode).toEqual(['地址-行政區域代碼']);
     expect(DOORPLATE_COLUMNS['67000']?.columns.lng).toEqual(['橫座標[E 坐標]']);
+  });
+});
+
+describe('App「關於」頁的座標出處（src/constants/attribution.ts）', () => {
+  // 換出來的座標公開在地圖與場地頁，政府資料開放授權條款要求標示提供機關與資料名稱；轉檔多用一份資料、
+  // App 沒跟著列，就是沒有標示出處（2026-12-10 補上之前只列了臺中的兩份）
+  it('門牌檔的資料集：有門牌欄位設定的縣市每個都有、不多不少；網址是政府資料開放平臺的資料集頁', () => {
+    expect(Object.keys(DOORPLATE_DATASETS).sort()).toEqual(Object.keys(DOORPLATE_COLUMNS).sort());
+    for (const d of Object.values(DOORPLATE_DATASETS)) expect(d.url).toMatch(/^https:\/\/data\.gov\.tw\/dataset\/\d+$/);
+  });
+
+  it('列出的換座標資料＝轉檔程式用的（臺中的門牌與觀光景點、各縣市門牌檔、全國公廁資料），照 App 的縣市順序、公廁資料最後', () => {
+    const sortOf = (code: string) => {
+      const county = taiwanMap.counties.find((c) => c.code === code);
+      if (!county) throw new Error(`地圖資產沒有縣市 ${code}`);
+      return county.sort;
+    };
+    const perCounty = [
+      { code: '66000', list: [DOORPLATE_DATASET, DATASETS.tourist_spots] },
+      ...Object.entries(DOORPLATE_DATASETS).map(([code, d]) => ({ code, list: [d] })),
+    ];
+    const expected = perCounty
+      .sort((a, b) => sortOf(a.code) - sortOf(b.code))
+      .flatMap((c) => c.list)
+      .concat([TOILET_SOURCE])
+      .map(({ publisher, title }) => ({ publisher, title }));
+    expect(COORDINATE_SOURCE_DATASETS).toEqual(expected);
   });
 });
 

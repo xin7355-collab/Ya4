@@ -15,21 +15,43 @@ export const OGDL_LICENSE_NAME = '政府資料開放授權條款第1版';
 export const OGDL_LICENSE_URL = 'https://data.gov.tw/license';
 
 /**
- * 場地座標換算用的政府開放資料（「關於」頁「場地資料來源」）。
- * CSV 匯入的臺中場地，經緯度是轉檔程式用這兩份換算的（scripts/data/taichung、docs/DATA_SOURCES.md「座標」）。
+ * 場地座標換算用的政府開放資料（「關於」頁「場地資料來源」，一行一份）。
+ * 轉檔程式用這些資料把地址換成經緯度：臺中市的門牌與觀光景點（scripts/data/taichung）、其他縣市的門牌檔，
+ * 沒有門牌檔的縣市用環境部的公廁資料（scripts/data/national；docs/DATA_SOURCES.md「座標」「全國」）。
  * 它們不是場地資料本身的出處（場地頁的「資料來源」只列場地資料），但換出來的座標公開在地圖與場地頁，
  * 政府資料開放授權條款要求標示提供機關與資料名稱，所以統一標在「關於」頁。
- * 名稱、發布機關和轉檔程式相同（scripts/data/taichung/__tests__/drafts.test.ts 檢查）；改字前先到資料集頁核對。
+ * 順序照 App 的縣市順序（地圖資產的 sort），全國的公廁資料放最後。名稱、提供機關和轉檔程式相同、不多不少
+ * （scripts/data/national/__tests__/counties.test.ts 比對整份；臺中的兩份另由 drafts.test.ts 檢查）；改字前先到資料集頁核對。
  */
 export const COORDINATE_SOURCE_DATASETS: readonly { publisher: string; title: string }[] = [
+  { publisher: '臺北市政府民政局', title: '臺北市門牌位置數值資料' },
+  { publisher: '新北市政府民政局', title: '新北市門牌位置數值資料' },
+  { publisher: '桃園市政府民政局', title: '桃園市門牌位置坐標資料' },
+  { publisher: '新竹市政府民政處', title: '新竹市門牌坐標資料-僅供參考' },
+  { publisher: '新竹縣政府民政處', title: '新竹縣門牌位置' },
+  { publisher: '苗栗縣政府', title: '苗栗縣迄115年6月30日門牌點位維護系統門牌座標資料' },
   { publisher: '臺中市政府數位發展局', title: '臺中市115年1月至各月份GIS門牌資料' },
   { publisher: '臺中市政府觀光旅遊局', title: '臺中市觀光景點' },
+  { publisher: '彰化縣政府民政處', title: '彰化縣門牌點位資料' },
+  { publisher: '南投縣政府', title: '南投縣門牌座標資料' },
+  { publisher: '雲林縣政府', title: '雲林縣門牌座標資料' },
+  { publisher: '嘉義市政府', title: '嘉義市門牌位置' },
+  { publisher: '臺南市政府民政局', title: '臺南市門牌坐標資料-僅供參考' },
+  { publisher: '花蓮縣政府', title: '花蓮縣門牌點位資料' },
+  { publisher: '臺東縣政府', title: '臺東縣市門牌坐標資料' },
+  { publisher: '金門縣政府民政處', title: '金門縣門牌位置數值資料' },
+  { publisher: '環境部環境管理署', title: '全國公廁建檔資料' },
 ];
+
+/** 「關於」頁一行一份：提供機關「資料名稱」 */
+export const COORDINATE_SOURCE_LINES: readonly string[] = COORDINATE_SOURCE_DATASETS.map(
+  (d) => `${d.publisher}「${d.title}」`,
+);
 
 /**
  * 標定場地位置時對照的國土測繪中心圖資（2026-12-09 起）：門牌換不到座標、用估計位置寫入的場地，Claude 對照這兩份
  * 圖資上的標示找到確切位置，再用寫入包的「位置確認」改好（ADR-0017 補充、docs/DATA_SOURCES.md「位置確認」）。
- * 不是轉檔程式用的資料，所以和 COORDINATE_SOURCE_DATASETS（drafts.test.ts 會和轉檔程式比對）分開列。
+ * 不是轉檔程式用的資料，所以和 COORDINATE_SOURCE_DATASETS（Jest 會和轉檔程式比對）分開列。
  */
 export const COORDINATE_REFERENCE_MAPS: readonly { publisher: string; title: string }[] = [
   { publisher: '內政部國土測繪中心', title: '臺灣通用電子地圖' },
@@ -41,9 +63,13 @@ function citeDatasets(list: readonly { publisher: string; title: string }[]): st
   return list.map((d, i) => (i > 0 && list[i - 1]!.publisher === d.publisher ? '' : d.publisher) + `「${d.title}」`).join('、');
 }
 
-export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用${citeDatasets(COORDINATE_SOURCE_DATASETS)}換算，或對照${citeDatasets(
+/**
+ * 「關於」頁座標出處的開頭一句，下面接 COORDINATE_SOURCE_LINES。17 份寫成一整段在手機上讀不完，所以拆成清單
+ * （2026-12-10：全國轉檔用到各縣市的門牌檔與公廁資料之後）
+ */
+export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用下列政府開放資料換算，或對照${citeDatasets(
   COORDINATE_REFERENCE_MAPS,
-)}標定，依${OGDL_LICENSE_NAME}提供。`;
+)}標定，都依${OGDL_LICENSE_NAME}提供：`;
 
 export const DISCLAIMER_SHORT = '資訊僅供參考，實際以主辦／管理單位公告為準。';
 

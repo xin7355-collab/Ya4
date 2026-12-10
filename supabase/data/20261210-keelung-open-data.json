@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "20261210-keelung-open-data",
+  "label": "基隆市：經濟部公有零售市場清單（2017 年；2026-12-10 下載）；位置用環境部公廁資料",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東光公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市信義區東信路55巷17號","lng":121.765738,"lat":25.126955}},
+        {"row_no":3,"raw":{"name":"信義公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市信義區信二路204號","lng":121.752747,"lat":25.129474}},
+        {"row_no":4,"raw":{"name":"武隆公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市安樂區武隆街65號","lng":121.695106,"lat":25.154948}},
+        {"row_no":5,"raw":{"name":"博愛公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市仁愛區愛三路21號2樓","lng":121.741924,"lat":25.1276}},
+        {"row_no":6,"raw":{"name":"仁愛公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市仁愛區愛三路21號2樓","lng":121.74198,"lat":25.127607}},
+        {"row_no":7,"raw":{"name":"成功公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市仁愛區成功一路88號","lng":121.737568,"lat":25.127493}},
+        {"row_no":8,"raw":{"name":"明德攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"基隆市仁愛區忠四路29號橋下","lng":121.738946,"lat":25.128218}},
+        {"row_no":9,"raw":{"name":"祥豐公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市中正區祥豐街66號","lng":121.764097,"lat":25.142028}},
+        {"row_no":10,"raw":{"name":"調和公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市中正區調和街3號","lng":121.79655,"lat":25.138976}},
+        {"row_no":11,"raw":{"name":"源遠公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市暖暖區暖碇路36-1號","lng":121.752229,"lat":25.097101}},
+        {"row_no":12,"raw":{"name":"西定公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市中山區西定路230號","lng":121.732198,"lat":25.137224}},
+        {"row_no":13,"raw":{"name":"七堵公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市七堵區南興路37號","lng":121.714184,"lat":25.097177}},
+        {"row_no":14,"raw":{"name":"百福公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市七堵區百六街116號","lng":121.697659,"lat":25.085346}}
+      ]
+    }
+  ]
+}
