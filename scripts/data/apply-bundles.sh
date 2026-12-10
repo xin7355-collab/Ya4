@@ -54,7 +54,7 @@ if [ "${#files[@]}" -eq 0 ] || [ ! -e "${files[0]}" ]; then
 fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
-  # 至少要有一個檔案、位置確認、分類調整或類型調整（只有後三種的寫入包 files 是空陣列）
+  # 至少要有一個檔案、位置確認、分類調整、類型調整或行政區指定（只有後四種的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
@@ -62,7 +62,8 @@ for f in "${files[@]}"; do
       and ((has("locations") | not) or (.locations | type == "array"))
       and ((has("legal_bases") | not) or (.legal_bases | type == "array"))
       and ((has("venue_kinds") | not) or (.venue_kinds | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((has("districts") | not) or (.districts | type == "array"))
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -111,6 +112,7 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #   「場地新增 66（已經有 1）、營業時段新增 50；發佈 45（位置要確認、留在草稿 21）」
 #   「位置確認 21（改位置 19、位置沒錯 2）；發佈 21」（只有位置確認的寫入包沒有檔案那一段）
 #   「分類調整 11」「類型調整 11」（只有分類／類型調整的寫入包：只換分類、不發佈，所以沒有發佈那一段）
+#   「行政區指定 3」（只有行政區指定的寫入包：只換場地歸哪一區、不發佈，所以也沒有發佈那一段）
 kind_label='{"venues":"場地","venue_sessions":"營業時段","stall_fee_plans":"攤位費方案"}'
 while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_label" '
   .bundles[]? as $b
@@ -147,6 +149,13 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                  + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
+            (if $b.districts != null then
+               ($b.districts | "行政區指定 \(.changed)"
+                 + (if .already > 0 then "（已經在新的區、不動 \(.already)）" else "" end)
+                 + (if .kept > 0 then "（創辦人指定過現在的區、不動 \(.kept)）" else "" end)
+                 + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
             (if ($b.replace.replaced // 0) > 0 then "換掉來源不對的舊草稿 \($b.replace.replaced)" else "" end),
             (if $b.publish != null then
                "發佈 \($b.publish.published)"
@@ -172,7 +181,8 @@ if [ "$(j '.ok')" != true ]; then
       rows="$(jq -r '[.bundles[] | select(.ok | not)][0]
         | [(.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"), (.locations.errors[]? | "第 \(.index) 個位置確認（\(.kind)）"),
            (.legal_bases.errors[]? | "第 \(.index) 個分類調整（\(.kind)）"),
-           (.venue_kinds.errors[]? | "第 \(.index) 個類型調整（\(.kind)）")]
+           (.venue_kinds.errors[]? | "第 \(.index) 個類型調整（\(.kind)）"),
+           (.districts.errors[]? | "第 \(.index) 個行政區指定（\(.kind)）")]
         | .[:20] | join("、")' "$tmp/result.json")"
       if [ "$(jq -r '[.bundles[] | select(.ok | not)][0].reason' "$tmp/result.json")" = invalid ]; then
         echo "::error title=寫入包 $failed_id 格式不對::這次什麼都沒有寫入（全部退回）。$ask_claude"

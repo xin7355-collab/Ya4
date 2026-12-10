@@ -28,6 +28,12 @@
  *   類型只是顯示用的分類（不是合法性主張），所以任何兩個類型之間都可以改。找場地、創辦人改過的不動、
  *   找不到整包不寫，都和分類調整相同（checkVenueKinds、vl_apply_reclassify）。
  *
+ * 行政區指定（districts，2026-12-11 加入，ADR-0017 補充十一）：場地的行政區由座標自動判定，判定用的區界是簡化過的
+ *   （scripts/map 的 DB_KEEP），場地剛好在兩區交界時會判到隔壁區（例：門牌檔寫大安區，點在界線上判成中正區）。
+ *   伺服器走 App「改行政區」同一支 admin_set_venue_district（人工指定；位置、來源、可信度、確認時間、狀態都不動）。
+ *   用名稱＋現在的區（from）找場地；已經在 to、創辦人自己指定過 from、刪掉的：不動；找不到：整包不寫。
+ *   規則見 checkDistricts 與 apply-bundles.sql 的 vl_apply_districts。
+ *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
 
@@ -83,6 +89,8 @@ export const BUNDLE_LIMITS = {
   legalBases: 100,
   /** 一包最多調整幾個場地的類型 */
   venueKinds: 100,
+  /** 一包最多指定幾個場地的行政區 */
+  districts: 100,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -188,6 +196,26 @@ export interface BundleVenueKind {
   basis: string;
 }
 
+/**
+ * 行政區指定：場地在兩區交界、伺服器用簡化過的區界判到隔壁區時，改成門牌檔與地址寫的區。
+ * 伺服器的做法（apply-bundles.sql vl_apply_districts）：
+ *   - 用名稱（normalize_zh）＋現在的區（from）找場地（同一區沒刪除的場地不會同名，最多找到一個）；
+ *   - 找到、而且區是自動判定的：走 App「改行政區」的 admin_set_venue_district 指定成 to（人工指定，之後改位置也不會
+ *     自動換區；伺服器只讓指定場地位置 2 公里內的區、to 那一區已經有同名場地就擋）；
+ *   - 找到、但創辦人自己指定過 from：以創辦人的為準，不動；已經在 to（創辦人改好了）、刪掉的：不動（只回報數量）；
+ *   - 找不到（也不在 to）、伺服器擋下：整包不寫。
+ */
+export interface BundleDistrict {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 伺服器現在判的區（內政部 8 碼）：和名稱一起找場地 */
+  from: string;
+  /** 要指定的區（內政部 8 碼；門牌檔與地址寫的區） */
+  to: string;
+  /** 依據（例：門牌檔寫大安區光明里杭州南路二段33號）；寫進稽核紀錄，不印到公開的 Actions 紀錄 */
+  basis: string;
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
@@ -202,7 +230,7 @@ export interface WriteBundle {
    * 條件不符的不刪（apply-bundles.sql 檢查並回報）。
    */
   replace_drafts: string[];
-  /** 要匯入的檔案；只有位置確認、分類調整或類型調整的寫入包可以是空的 */
+  /** 要匯入的檔案；只有位置確認、分類調整、類型調整或行政區指定的寫入包可以是空的 */
   files: BundleFile[];
   /** 位置確認（沒有就不寫這個鍵：舊的寫入包格式不變） */
   locations?: BundleLocation[];
@@ -210,6 +238,8 @@ export interface WriteBundle {
   legal_bases?: BundleLegalBasis[];
   /** 類型調整（沒有就不寫這個鍵：舊的寫入包格式不變） */
   venue_kinds?: BundleVenueKind[];
+  /** 行政區指定（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  districts?: BundleDistrict[];
 }
 
 // ---------------------------------------------------------------------------
@@ -238,6 +268,8 @@ export interface BundleSpec {
   legalBases?: readonly BundleLegalBasis[];
   /** 類型調整（BundleVenueKind）；空的或沒填＝沒有 */
   venueKinds?: readonly BundleVenueKind[];
+  /** 行政區指定（BundleDistrict）；空的或沒填＝沒有 */
+  districts?: readonly BundleDistrict[];
 }
 
 export type BuildResult =
@@ -325,8 +357,15 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   problems.push(...kindProblems);
   const venueKinds =
     hasKinds && kindProblems.length === 0 ? (rawKinds as BundleVenueKind[]).map(normalizeReclass) : [];
-  if (files.length === 0 && !hasLocations && !hasLegal && !hasKinds) {
-    problems.push('沒有任何 CSV 檔案，也沒有位置確認、分類調整或類型調整');
+  // 行政區指定檔也是人寫的 JSON：同樣先檢查原本的內容
+  const rawDistricts: unknown = spec.districts ?? [];
+  const hasDistricts = !(Array.isArray(rawDistricts) && rawDistricts.length === 0);
+  const districtProblems = hasDistricts ? checkDistricts(rawDistricts) : [];
+  problems.push(...districtProblems);
+  const districts =
+    hasDistricts && districtProblems.length === 0 ? (rawDistricts as BundleDistrict[]).map(normalizeDistrict) : [];
+  if (files.length === 0 && !hasLocations && !hasLegal && !hasKinds && !hasDistricts) {
+    problems.push('沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整或行政區指定');
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
 
@@ -401,6 +440,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   if (locations.length > 0) lines.push(`位置確認：${locations.length} 個場地`);
   if (legalBases.length > 0) lines.push(`分類調整：${legalBases.length} 個場地`);
   if (venueKinds.length > 0) lines.push(`類型調整：${venueKinds.length} 個場地`);
+  if (districts.length > 0) lines.push(`行政區指定：${districts.length} 個場地`);
   return {
     ok: true,
     bundle: {
@@ -414,6 +454,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(locations.length > 0 ? { locations } : {}),
       ...(legalBases.length > 0 ? { legal_bases: legalBases } : {}),
       ...(venueKinds.length > 0 ? { venue_kinds: venueKinds } : {}),
+      ...(districts.length > 0 ? { districts } : {}),
     },
     lines,
   };
@@ -590,6 +631,56 @@ export function checkVenueKinds(value: unknown): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// 行政區指定
+// ---------------------------------------------------------------------------
+
+const DISTRICT_KEYS = ['name', 'from', 'to', 'basis'] as const;
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
+function normalizeDistrict(l: BundleDistrict): BundleDistrict {
+  return { name: l.name, from: l.from, to: l.to, basis: l.basis };
+}
+
+/**
+ * 行政區指定的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - from、to 是 8 碼的鄉鎮市區代碼，而且不一樣（一樣＝沒有要改的，伺服器的 RPC 也會擋）。
+ *     to 是不是場地位置 2 公里內的區、那一區有沒有同名場地，要連資料庫才知道，由伺服器判斷。
+ *   - 同一個場地（同一個 from、同名；名稱用 normalizeZh，和伺服器的 normalize_zh 相同）只能出現一次：
+ *     第二次會變成「已經在新的區」，看起來像沒做。
+ */
+export function checkDistricts(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.districts) {
+    return [`districts 要是 1–${BUNDLE_LIMITS.districts} 個行政區指定`];
+  }
+  const p: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((l: unknown, i) => {
+    const at = `districts[${i}]`;
+    if (!isObject(l) || !sameKeys(l, DISTRICT_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${DISTRICT_KEYS.join('、')}`);
+      return;
+    }
+    const { name, from, to } = l;
+    const nameOk = typeof name === 'string' && name.length > 0 && name.trim() === name && charCount(name) <= BUNDLE_LIMITS.name;
+    if (!nameOk) p.push(`${at}.name 要是 1–${BUNDLE_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
+    const fromOk = typeof from === 'string' && DISTRICT_CODE_RE.test(from);
+    const toOk = typeof to === 'string' && DISTRICT_CODE_RE.test(to);
+    if (!fromOk || !toOk) p.push(`${at} 的 from、to 要是 8 碼的行政區代碼`);
+    else if (from === to) p.push(`${at} 的 from 和 to 一樣，沒有要改的`);
+    if (nameOk && fromOk) {
+      const key = `${from}|${normalizeZh(name)}`;
+      if (seen.has(key)) p.push(`${at}.name「${name}」重複了（同一個場地只能指定一次）`);
+      seen.add(key);
+    }
+    if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
+      p.push(`${at}.basis 要寫指定的依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
 // 結構檢查（repo 裡的每一份寫入包；伺服器端 apply-bundles.sql 會再檢查一次）
 // ---------------------------------------------------------------------------
 
@@ -618,20 +709,23 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasLocations = Object.prototype.hasOwnProperty.call(value, 'locations');
   const hasLegal = Object.prototype.hasOwnProperty.call(value, 'legal_bases');
   const hasKinds = Object.prototype.hasOwnProperty.call(value, 'venue_kinds');
+  const hasDistricts = Object.prototype.hasOwnProperty.call(value, 'districts');
   const keys = [
     ...BUNDLE_KEYS,
     ...(hasLocations ? ['locations'] : []),
     ...(hasLegal ? ['legal_bases'] : []),
     ...(hasKinds ? ['venue_kinds'] : []),
+    ...(hasDistricts ? ['districts'] : []),
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
   if (hasLegal) p.push(...checkLegalBases(value.legal_bases));
   if (hasKinds) p.push(...checkVenueKinds(value.venue_kinds));
+  if (hasDistricts) p.push(...checkDistricts(value.districts));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -653,9 +747,9 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (
     !Array.isArray(files) ||
     files.length > BUNDLE_LIMITS.files ||
-    (files.length === 0 && !hasLocations && !hasLegal && !hasKinds)
+    (files.length === 0 && !hasLocations && !hasLegal && !hasKinds && !hasDistricts)
   ) {
-    p.push(`files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整或類型調整的寫入包可以是空的）`);
+    p.push(`files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整或行政區指定的寫入包可以是空的）`);
     return p;
   }
   const venueNames = new Set<string>();
@@ -725,7 +819,7 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整、類型調整依序接在 files 後面（一個場地一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
+  // 位置確認、分類調整、類型調整、行政區指定依序接在 files 後面（一個場地一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
     blocks.push(['  "locations": [', b.locations.map((l) => `    ${j(normalizeLocation(l))}`).join(',\n'), '  ]']);
@@ -735,6 +829,9 @@ export function formatBundle(b: WriteBundle): string {
   }
   if (b.venue_kinds) {
     blocks.push(['  "venue_kinds": [', b.venue_kinds.map((l) => `    ${j(normalizeReclass(l))}`).join(',\n'), '  ]']);
+  }
+  if (b.districts) {
+    blocks.push(['  "districts": [', b.districts.map((l) => `    ${j(normalizeDistrict(l))}`).join(',\n'), '  ]']);
   }
   // 最後一段以外，每段的最後一行加逗號
   const body = blocks.flatMap((lines, i) =>

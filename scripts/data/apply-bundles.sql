@@ -30,6 +30,11 @@
 --   - 類型調整（venue_kinds，2026-12-10 加入，ADR-0018 補充一）：改場地類型（例：其他 → 民有市場），走
 --     admin_reclassify_venue_kind（來源、可信度、確認時間、狀態、合法性都不動）。類型只是顯示用的分類，任何兩個
 --     類型之間都可以改；找場地、不動的情況、找不到整包不寫、不發佈，都和分類調整相同（同一支 vl_apply_reclassify）。
+--   - 行政區指定（districts，2026-12-11 加入，ADR-0017 補充十一）：場地的行政區由座標自動判定，判定用的區界是簡化過的，
+--     場地剛好在兩區交界時會判到隔壁區；改成門牌檔與地址寫的區，走 App「改行政區」的 admin_set_venue_district
+--     （人工指定：位置、來源、可信度、確認時間、狀態都不動，之後改位置也不會自動換區）。用名稱＋現在的區（from）找場地；
+--     已經在新的區（to）、創辦人自己指定過現在的區、刪掉的：不動（只回報數量）；找不到、伺服器擋下（離場地超過 2 公里、
+--     那一區已經有同名的場地）：整包不寫。在最後做（同一包的位置確認、分類調整、類型調整寫的是原本的區）。不發佈任何東西。
 --   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的、合法性還沒查證的留在草稿
 --     （伺服器本來就不讓發佈）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
 --   - 輸出只有數字、列號與原因類別：Actions 紀錄是公開的，不印 id、名稱、錯誤全文。
@@ -60,6 +65,7 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_accept_venue_location(uuid,integer)') is null
     or pg_catalog.to_regprocedure('public.admin_reclassify_legal_basis(uuid,integer,text)') is null
     or pg_catalog.to_regprocedure('public.admin_reclassify_venue_kind(uuid,integer,text)') is null
+    or pg_catalog.to_regprocedure('public.admin_set_venue_district(uuid,integer,text)') is null
   as vl_missing \gset
 \if :vl_missing
   select pg_catalog.json_build_object('ok', false, 'apply', :'apply'::boolean, 'reason', 'not_deployed')::text
@@ -189,9 +195,10 @@ declare
   v_problem text;
 begin
   if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
-  -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）可有可無；排序用 C 定序，不受資料庫語系影響
+  -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）、districts（行政區指定）可有可無；
+  -- 排序用 C 定序，不受資料庫語系影響
   if (select pg_catalog.array_agg(k order by k collate "C")
-        from pg_catalog.jsonb_object_keys(b - 'locations' - 'legal_bases' - 'venue_kinds') as k)
+        from pg_catalog.jsonb_object_keys(b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts') as k)
      is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
     return '最上層的欄位不對';
   end if;
@@ -213,8 +220,8 @@ begin
   end if;
   if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
   n := pg_catalog.jsonb_array_length(b -> 'files');
-  -- 只有位置確認、分類調整或類型調整的寫入包可以沒有檔案
-  if n > 100 or (n = 0 and not b ? 'locations' and not b ? 'legal_bases' and not b ? 'venue_kinds') then
+  -- 只有位置確認、分類調整、類型調整或行政區指定的寫入包可以沒有檔案
+  if n > 100 or (n = 0 and not b ? 'locations' and not b ? 'legal_bases' and not b ? 'venue_kinds' and not b ? 'districts') then
     return '檔案要 1–100 個';
   end if;
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
@@ -282,6 +289,42 @@ begin
                                           pg_catalog.enum_range(null::public.venue_kind)::text[],
                                           '類型調整的 from、to 要是場地類型，而且不一樣');
     if v_problem is not null then return v_problem; end if;
+  end if;
+  -- 行政區指定（bundle.ts checkDistricts 的伺服器版；to 是不是場地位置 2 公里內的區、那一區有沒有同名的場地，
+  -- 由 admin_set_venue_district 判斷）
+  if b ? 'districts' then
+    if pg_catalog.jsonb_typeof(b -> 'districts') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'districts') not between 1 and 100 then
+      return '行政區指定要 1–100 個';
+    end if;
+    for f in select e from pg_catalog.jsonb_array_elements(b -> 'districts') as e loop
+      if pg_catalog.jsonb_typeof(f) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+            is distinct from array['basis', 'from', 'name', 'to'] then
+        return '行政區指定的欄位不對';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
+         or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
+        return '行政區指定的場地名稱要 1–100 字';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'from') is distinct from 'string' or (f ->> 'from') !~ '^[0-9]{8}$'
+         or pg_catalog.jsonb_typeof(f -> 'to') is distinct from 'string' or (f ->> 'to') !~ '^[0-9]{8}$' then
+        return '行政區指定的 from、to 要是 8 碼的行政區代碼';
+      end if;
+      if (f ->> 'from') = (f ->> 'to') then
+        return '行政區指定的 from 和 to 一樣，沒有要改的';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'basis') is distinct from 'string'
+         or pg_catalog.char_length(pg_catalog.btrim(f ->> 'basis')) = 0 or pg_catalog.char_length(f ->> 'basis') > 200 then
+        return '行政區指定的依據要 1–200 字';
+      end if;
+    end loop;
+    -- 同一個場地指定兩次，第二次會變成「已經在新的區」，看起來像沒做
+    if (select pg_catalog.count(distinct (e ->> 'from') || '|' || public.normalize_zh(e ->> 'name'))
+          from pg_catalog.jsonb_array_elements(b -> 'districts') as e)
+       <> pg_catalog.jsonb_array_length(b -> 'districts') then
+      return '行政區指定有重複的場地';
+    end if;
   end if;
   return null;
 end
@@ -645,6 +688,87 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
+-- 行政區指定（見檔頭）→ {"changed","already","kept","deleted","errors":[{"index","kind"}],"log":[…]}
+--   index 從 1 開始（第幾個指定）；log：每一項的場地、名稱、from、to、原本的判定方式（previous_district_source）、
+--   依據與結果（只寫進稽核紀錄，不印到公開的 Actions 紀錄）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_districts(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  l jsonb;
+  v_i int := 0;
+  -- 找到的場地（純量變數：找不到場地時稽核紀錄也要寫得出 null）
+  v_vid uuid;
+  v_version int;
+  v_source text;
+  v_result text;
+  v_kind text;
+  v_counts jsonb := '{"changed":0,"already":0,"kept":0,"deleted":0}'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+begin
+  for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'districts', '[]'::jsonb)) as e loop
+    v_i := v_i + 1;
+    v_result := null;
+    v_kind := null;
+    v_vid := null;
+    v_version := null;
+    v_source := null;
+    -- 現在的區（from）、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個
+    select ve.id, ve.version, ve.district_source::text
+      into v_vid, v_version, v_source
+    from public.venues ve
+    where ve.deleted_at is null and ve.status <> 'merged'
+      and ve.district_code = (l ->> 'from')
+      and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')
+    for update;
+
+    if v_vid is null then
+      if exists (
+        select 1 from public.venues ve
+        where ve.deleted_at is null and ve.status <> 'merged'
+          and ve.district_code = (l ->> 'to')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'already';           -- 已經在新的區（創辦人用「改行政區」改好了）：不動
+      elsif exists (
+        select 1 from public.venues ve
+        where (ve.deleted_at is not null or ve.status = 'merged')
+          and ve.district_code = (l ->> 'from')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'deleted';           -- 創辦人刪掉或合併了：不動
+      else
+        v_kind := '找不到場地';
+      end if;
+    elsif v_source = 'manual' then
+      v_result := 'kept';                -- 創辦人自己指定過現在的區：以創辦人的為準，不動
+    else
+      -- 子交易：RPC 擋下時只記「第幾個」與原因類別（整包本來就會不寫）。這一列剛鎖住、版本號也剛讀，不會有版本衝突，
+      -- 所以 PT409 只會是「那一區已經有同名的場地」；PT400 是指定不了那一區（離場地的位置超過 2 公里、代碼不存在）
+      begin
+        perform public.admin_set_venue_district(v_vid, v_version, l ->> 'to');
+        v_result := 'changed';
+      exception
+        when sqlstate 'PT409' then v_kind := '那一區已經有同名的場地';
+        when sqlstate 'PT400' then v_kind := '不能指定那一區';
+        when others then v_kind := '其他';
+      end;
+    end if;
+
+    if v_kind is not null then
+      v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('index', v_i, 'kind', v_kind));
+    else
+      v_counts := v_counts || pg_catalog.jsonb_build_object(v_result, (v_counts ->> v_result)::int + 1);
+    end if;
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'venue_id', v_vid, 'name', l ->> 'name', 'from', l ->> 'from', 'to', l ->> 'to',
+      'previous_district_source', v_source, 'basis', l ->> 'basis', 'result', coalesce(v_result, v_kind)));
+  end loop;
+
+  return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
 -- 發佈這包新建的場地與確認了位置的場地（p_extra）
 --   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated","kept_legal"}
 -- ---------------------------------------------------------------------
@@ -706,10 +830,10 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 一包 → {"id","ok","status":"written"|"already","replace":{…},"files":[…],"locations":{…}?,"legal_bases":{…}?,
---          "venue_kinds":{…}?,"publish":{…}}
---   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列、位置確認、分類調整或
---   類型調整失敗）
---   locations、legal_bases、venue_kinds 只在寫入包有那一段時出現（舊的寫入包輸出不變）
+--          "venue_kinds":{…}?,"districts":{…}?,"publish":{…}}
+--   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列、位置確認、分類調整、
+--   類型調整或行政區指定失敗）
+--   locations、legal_bases、venue_kinds、districts 只在寫入包有那一段時出現（舊的寫入包輸出不變）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
 language plpgsql as $$
@@ -726,6 +850,7 @@ declare
   v_loc_ids uuid[] := '{}';
   v_legal jsonb := null;
   v_vkinds jsonb := null;
+  v_districts jsonb := null;
   v_publish jsonb := null;
 begin
   if v_problem is not null then
@@ -756,7 +881,7 @@ begin
       v_failed := true;
     end if;
   end if;
-  -- 分類調整、類型調整在最後（同一包新建的場地也找得到；有錯也照跑，一次回報所有問題）
+  -- 分類調整、類型調整在位置確認之後（同一包新建的場地也找得到；有錯也照跑，一次回報所有問題）
   if b ? 'legal_bases' then
     v_legal := pg_temp.vl_apply_reclassify(b, 'legal_bases');
     if pg_catalog.jsonb_array_length(v_legal -> 'errors') > 0 then
@@ -769,6 +894,13 @@ begin
       v_failed := true;
     end if;
   end if;
+  -- 行政區指定最後做：位置確認核對的、分類調整與類型調整用來找場地的，都是原本的區；同一個場地要先在原本的區改完
+  if b ? 'districts' then
+    v_districts := pg_temp.vl_apply_districts(b);
+    if pg_catalog.jsonb_array_length(v_districts -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
   if v_failed then
     return pg_catalog.jsonb_build_object(
       'id', v_id, 'ok', false, 'reason', 'row_errors', 'replace', v_replace, 'files', v_files)
@@ -777,7 +909,9 @@ begin
       || case when v_legal is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('legal_bases', v_legal - 'log') end
       || case when v_vkinds is null then '{}'::jsonb
-              else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds - 'log') end;
+              else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds - 'log') end
+      || case when v_districts is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('districts', v_districts - 'log') end;
   end if;
 
   if (b ->> 'publish')::boolean
@@ -796,7 +930,9 @@ begin
           || case when v_legal is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('legal_bases', v_legal) end
           || case when v_vkinds is null then '{}'::jsonb
-                  else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds) end,
+                  else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds) end
+          || case when v_districts is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('districts', v_districts) end,
           null);
 
   return pg_catalog.jsonb_build_object(
@@ -806,7 +942,9 @@ begin
     || case when v_legal is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('legal_bases', v_legal - 'log') end
     || case when v_vkinds is null then '{}'::jsonb
-            else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds - 'log') end;
+            else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds - 'log') end
+    || case when v_districts is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('districts', v_districts - 'log') end;
 end
 $$;
 

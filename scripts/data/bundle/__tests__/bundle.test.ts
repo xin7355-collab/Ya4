@@ -26,6 +26,7 @@ import {
   BUNDLE_FORMAT,
   BUNDLE_ID_RE,
   BUNDLE_LIMITS,
+  type BundleDistrict,
   type BundleInputFile,
   type BundleLegalBasis,
   type BundleLocation,
@@ -37,6 +38,7 @@ import {
   buildBundle,
   bundleCounts,
   checkBundle,
+  checkDistricts,
   checkLegalBases,
   checkLocations,
   checkVenueKinds,
@@ -432,10 +434,10 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場', () => 
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整或類型調整：不產生', () => {
-    expect(problemsOf(buildBundle(spec({ locations: [], legalBases: [], venueKinds: [] }), [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整或類型調整',
-    );
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整或行政區指定：不產生', () => {
+    expect(
+      problemsOf(buildBundle(spec({ locations: [], legalBases: [], venueKinds: [], districts: [] }), [])).join('\n'),
+    ).toContain('沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整或行政區指定');
   });
 
   it('只能在私人場地與民有市場之間（和伺服器的 admin_reclassify_legal_basis 相同）', () => {
@@ -556,6 +558,88 @@ describe('類型調整（venue_kinds）：例如「其他」→「民有市場�
   });
 });
 
+/** 行政區指定的一項（中區 → 東區） */
+function dc(over: Partial<Record<keyof BundleDistrict, unknown>> = {}): BundleDistrict {
+  return {
+    name: '甲市場',
+    from: '66000010',
+    to: '66000020',
+    basis: '門牌檔寫東區，位置在中區與東區交界',
+    ...over,
+  } as BundleDistrict;
+}
+
+describe('行政區指定（districts）：交界處被判到隔壁區的場地，改成門牌檔與地址寫的區', () => {
+  it('只有行政區指定的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffled = { basis: '依據', to: '66000020', from: '66000010', name: '甲市場' };
+    const result = buildBundle(
+      spec({ publish: false, districts: [shuffled as unknown as BundleDistrict, dc({ name: '乙市場' })] }),
+      [],
+    );
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.districts).toEqual([{ name: '甲市場', from: '66000010', to: '66000020', basis: '依據' }, dc({ name: '乙市場' })]);
+    expect(Object.keys(b.districts![0]!)).toEqual(['name', 'from', 'to', 'basis']);
+    expect('locations' in b || 'legal_bases' in b || 'venue_kinds' in b).toBe(false);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['行政區指定：2 個場地']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('同名但現在在不同區算不同場地；跨縣市交界也可以（離場地多遠的區能指定，由伺服器判斷）', () => {
+    expect(checkDistricts([dc(), dc({ from: '66000040' })])).toEqual([]);
+    expect(checkDistricts([dc({ from: '63000050', to: '65000010' })])).toEqual([]);
+  });
+
+  it('檔案、位置確認、分類調整、類型調整、行政區指定可以同一包；沒有行政區指定就不寫 districts 這個鍵（舊的寫入包格式不變）', () => {
+    const all = okBundle(
+      buildBundle(
+        spec({ locations: [loc({ name: '乙夜市' })], legalBases: [lb()], venueKinds: [vk()], districts: [dc()] }),
+        [venueFile([venueLine({ name: '甲夜市' })])],
+      ),
+    );
+    expect(all.files).toHaveLength(1);
+    expect(all.districts).toHaveLength(1);
+    expect(checkBundle(all, '20261209-test-bundle')).toEqual([]);
+    const none = okBundle(buildBundle(spec({ districts: [] }), [venueFile([venueLine({ name: '甲夜市' })])]));
+    expect('districts' in none).toBe(false);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位（打錯字的欄位不能默默丟掉）', [{ ...dc(), note: 'x' }], '欄位要剛好是'],
+    ['少一個欄位', [{ name: '甲市場', from: '66000010', to: '66000020' }], '欄位要剛好是'],
+    [
+      '多寫了分類調整的 district_code（行政區指定用 from 找場地）',
+      [{ ...dc(), district_code: '66000010' }],
+      '欄位要剛好是',
+    ],
+    ['不是物件', ['甲市場'], '欄位要剛好是'],
+    ['名稱前後有空白（要和資料庫一字不差）', [dc({ name: ' 甲市場' })], '前後不能有空白'],
+    ['名稱空白', [dc({ name: '' })], '.name 要是'],
+    ['名稱太長', [dc({ name: '字'.repeat(BUNDLE_LIMITS.name + 1) })], '.name 要是'],
+    [
+      '同一區同一個場地兩次（臺／台算同一個；第二次會變成「已經在新的區」）',
+      [dc({ name: '臺中市場' }), dc({ name: '台中市場', to: '66000030' })],
+      '重複了',
+    ],
+    ['from 是縣市代碼（5 碼）', [dc({ from: '66000' })], 'from、to 要是 8 碼的行政區代碼'],
+    ['to 是數字', [dc({ to: 66000020 })], 'from、to 要是 8 碼的行政區代碼'],
+    ['用區名（要用代碼）', [dc({ to: '東區' })], 'from、to 要是 8 碼的行政區代碼'],
+    ['from 和 to 一樣', [dc({ to: '66000010' })], '沒有要改的'],
+    ['沒有依據', [dc({ basis: ' ' })], 'basis 要寫指定的依據'],
+    ['依據太長', [dc({ basis: '字'.repeat(BUNDLE_LIMITS.basis + 1) })], 'basis 要寫指定的依據'],
+    ['不是陣列', { name: '甲市場' }, `districts 要是 1–${BUNDLE_LIMITS.districts} 個行政區指定`],
+    [
+      `超過 ${BUNDLE_LIMITS.districts} 個`,
+      Array.from({ length: BUNDLE_LIMITS.districts + 1 }, (_, i) => dc({ name: `場地${i}` })),
+      `districts 要是 1–${BUNDLE_LIMITS.districts} 個行政區指定`,
+    ],
+  ])('%s：不產生', (_name, districts, expected) => {
+    const problems = problemsOf(buildBundle(spec({ districts: districts as BundleDistrict[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+});
+
 describe('checkBundle：寫入包的結構', () => {
   const good = (): WriteBundle =>
     okBundle(
@@ -589,6 +673,8 @@ describe('checkBundle：寫入包的結構', () => {
     ['legal_bases 有問題', (b) => (b.legal_bases = [lb({ to: 'unknown' })]), 'from、to 只能是'],
     ['venue_kinds 是空的', (b) => (b.venue_kinds = []), 'venue_kinds 要是'],
     ['venue_kinds 有問題', (b) => (b.venue_kinds = [vk({ to: 'unknown' })]), 'from、to 要是場地類型的代碼'],
+    ['districts 是空的', (b) => (b.districts = []), 'districts 要是'],
+    ['districts 有問題', (b) => (b.districts = [dc({ to: '66000010' })]), '沒有要改的'],
   ])('%s', (_name, mutate, expected) => {
     const b = good() as unknown as Record<string, unknown>;
     mutate(b);
@@ -639,6 +725,13 @@ describe('checkBundle：寫入包的結構', () => {
     const b = okBundle(buildBundle(spec({ venueKinds: [vk()] }), [])) as unknown as Record<string, unknown>;
     expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
     delete b.venue_kinds;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('只有行政區指定的寫入包：files 可以是空的；沒有 districts 時不行', () => {
+    const b = okBundle(buildBundle(spec({ districts: [dc()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.districts;
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
   });
 });
@@ -711,6 +804,28 @@ describe('formatBundle：固定格式', () => {
     expect(allText.indexOf('"legal_bases"')).toBeLessThan(allText.indexOf('"venue_kinds"'));
     expect(allText).toContain('\n  ],\n  "venue_kinds": [\n');
     expect(formatBundle(okBundle(buildBundle(spec({ legalBases: [lb()] }), [])))).not.toContain('venue_kinds');
+  });
+
+  it('行政區指定：接在類型調整後面（最後一段）、一個場地一行；只有行政區指定時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ districts: [dc(), dc({ name: '乙市場' })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain('  "files": [],\n  "districts": [\n    {"name":"甲市場","from":"66000010","to":"66000020",');
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
+    expect(text.endsWith('  ]\n}\n')).toBe(true);
+
+    const all = okBundle(
+      buildBundle(
+        spec({ locations: [loc({ name: '乙夜市' })], legalBases: [lb()], venueKinds: [vk()], districts: [dc()] }),
+        [venueFile([venueLine({ name: '甲夜市' })])],
+      ),
+    );
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // files → locations → legal_bases → venue_kinds → districts
+    expect(allText.indexOf('"venue_kinds"')).toBeLessThan(allText.indexOf('"districts"'));
+    expect(allText).toContain('\n  ],\n  "districts": [\n');
+    expect(formatBundle(okBundle(buildBundle(spec({ venueKinds: [vk()] }), [])))).not.toContain('districts');
   });
 });
 
@@ -817,6 +932,39 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
+  it('行政區指定的每一個場地，都是排在前面的寫入包建立的、地址寫的是 to 那一區（縣市＋區名；寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且改過去的區和地址一致。
+    // 同名的場地可能不只一個（新竹市北區、新竹縣竹東鎮都有「中央公有零售市場」），所以用名稱＋地址找，不能只看名稱；
+    // 區名也會重複（東區、北區好幾個縣市都有），所以比對「縣市＋區名」
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const district = new Map(
+      [...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, { county: m[2]!, name: m[3]! }]),
+    );
+    const countyName = new Map([...seed.matchAll(/^ {2}\('(\d{5})', '([^']+)', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => [m[1]!, m[2]!]));
+    expect(countyName.get('63000')).toBe('臺北市');
+    expect(countyName.size).toBe(22);
+    const addresses = new Map<string, string[]>(); // normalizeZh(場地名稱) → 每一個同名場地的地址
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          const key = normalizeZh(String(r.raw.name));
+          addresses.set(key, [...(addresses.get(key) ?? []), normalizeZh(String(r.raw.address ?? ''))]);
+        }
+      }
+      for (const l of b.districts ?? []) {
+        const where = `${name}：「${l.name}」`;
+        const from = district.get(l.from);
+        const to = district.get(l.to);
+        expect(from && to ? 'ok' : `${where}的 from、to 不是鄉鎮市區代碼`).toBe('ok');
+        if (!from || !to) continue;
+        const target = `${countyName.get(to.county)}${to.name}`;
+        const found = (addresses.get(normalizeZh(l.name)) ?? []).some((a) => a.includes(normalizeZh(target)));
+        expect(found ? 'ok' : `${where}不是前面的寫入包建立的、地址在${target}的場地`).toBe('ok');
+      }
+    }
+  });
+
   it('伺服器端腳本用同一組規則（代碼格式、匯入紀錄檔名前綴）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
@@ -837,9 +985,9 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
     expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
-    // 只有位置確認、分類調整或類型調整的寫入包，jq 的格式檢查也要放行
+    // 只有位置確認、分類調整、類型調整或行政區指定的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) > 0)',
     );
   });
 
@@ -870,5 +1018,24 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sh).toContain('((has("venue_kinds") | not) or (.venue_kinds | type == "array"))');
     const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261210000002_admin_reclassify_venue_kind.sql'), 'utf8');
     expect(rpc).toContain('enum_range(null::public.venue_kind)');
+  });
+
+  it('伺服器端腳本用同一組行政區指定規則（欄位、數量、代碼格式、走 App「改行政區」的 RPC）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const keys = Object.keys(dc()).sort();
+    expect(keys).toEqual(['basis', 'from', 'name', 'to']);
+    expect(sql).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain(`jsonb_array_length(b -> 'districts') not between 1 and ${BUNDLE_LIMITS.districts}`);
+    expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
+    expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
+    expect(sql).toContain("(f ->> 'from') !~ '^[0-9]{8}$'");
+    expect(sql).toContain("(f ->> 'to') !~ '^[0-9]{8}$'");
+    // 同一個場地＝同一個 from＋normalize_zh 後同名（和 checkDistricts 的 normalizeZh 相同）
+    expect(sql).toContain("(e ->> 'from') || '|' || public.normalize_zh(e ->> 'name')");
+    // 走 App「改行政區」同一支 RPC（2 公里、同區同名、權限、稽核都由它擋）；部署前先確認它在
+    expect(sql).toContain("to_regprocedure('public.admin_set_venue_district(uuid,integer,text)')");
+    expect(sql).toContain("perform public.admin_set_venue_district(v_vid, v_version, l ->> 'to')");
+    expect(sh).toContain('((has("districts") | not) or (.districts | type == "array"))');
   });
 });

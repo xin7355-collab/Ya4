@@ -7,12 +7,13 @@
  *
  * 環境變數：
  *   VL_BUNDLE_IN       轉檔程式的輸出資料夾（npm run data:taichung 的 --out；只讀有編號的子資料夾裡的 CSV）；
- *                      只做位置確認、分類調整或類型調整時可以不填
+ *                      只做位置確認、分類調整、類型調整或行政區指定時可以不填
  *   VL_BUNDLE_LOCATIONS 選填，位置確認檔（JSON 陣列：[{name, district_code, lng, lat, basis}]；bundle.ts BundleLocation）
  *   VL_BUNDLE_LEGAL_BASES 選填，分類調整檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleLegalBasis）
  *   VL_BUNDLE_VENUE_KINDS 選填，類型調整檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleVenueKind）
+ *   VL_BUNDLE_DISTRICTS 選填，行政區指定檔（JSON 陣列：[{name, from, to, basis}]；bundle.ts BundleDistrict）
  *   VL_BUNDLE_ID       寫入包代碼（例 20261209-taichung-open-data；也是檔名）。寫入順序＝檔名排序：
- *                      確認位置、調整分類或類型的場地是前一包寫入的，代碼要排在那一包後面（__tests__ 會檢查）
+ *                      確認位置、調整分類或類型、指定行政區的場地是前一包寫入的，代碼要排在那一包後面（__tests__ 會檢查）
  *   VL_BUNDLE_LABEL    說明（稽核紀錄、Actions 紀錄看得到；不要寫個人資料）
  *   VL_BUNDLE_FOLDERS  選填，只收這幾個編號的資料夾（例 1,2）；沒填＝全部
  *   VL_BUNDLE_REPLACE  選填，要換掉的舊草稿名稱（用「、」或逗號分開；bundle.ts replace_drafts）
@@ -31,6 +32,7 @@ import { CSV_MAX_BYTES } from '@/lib/csvFile';
 import { taipeiToday } from '@/lib/datetime';
 
 import {
+  type BundleDistrict,
   type BundleInputFile,
   type BundleLegalBasis,
   type BundleLocation,
@@ -83,11 +85,16 @@ test('產生寫入包', () => {
   const venueKinds = kindsPath
     ? (JSON.parse(readFileSync(resolve(kindsPath), 'utf8')) as BundleVenueKind[])
     : undefined;
+  // 行政區指定檔：內容由 buildBundle 的 checkDistricts 逐項檢查，這裡只負責讀
+  const districtsPath = process.env.VL_BUNDLE_DISTRICTS?.trim();
+  const districts = districtsPath
+    ? (JSON.parse(readFileSync(resolve(districtsPath), 'utf8')) as BundleDistrict[])
+    : undefined;
   const inRaw = process.env.VL_BUNDLE_IN?.trim();
-  // 只做位置確認、分類調整或類型調整時可以不填；都沒填才請他設定 VL_BUNDLE_IN
+  // 只做位置確認、分類調整、類型調整或行政區指定時可以不填；都沒填才請他設定 VL_BUNDLE_IN
   const inDir = inRaw
     ? resolve(inRaw)
-    : locationsPath || legalPath || kindsPath
+    : locationsPath || legalPath || kindsPath || districtsPath
       ? null
       : resolve(need('VL_BUNDLE_IN'));
   const id = need('VL_BUNDLE_ID');
@@ -119,6 +126,7 @@ test('產生寫入包', () => {
       locations,
       legalBases,
       venueKinds,
+      districts,
     },
     inDir ? readInputFiles(inDir, only) : [],
   );
@@ -133,7 +141,7 @@ test('產生寫入包', () => {
     [
       `已產生 ${outPath}`,
       ...result.lines,
-      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}、位置確認 ${result.bundle.locations?.length ?? 0}、分類調整 ${result.bundle.legal_bases?.length ?? 0}、類型調整 ${result.bundle.venue_kinds?.length ?? 0}`,
+      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}、位置確認 ${result.bundle.locations?.length ?? 0}、分類調整 ${result.bundle.legal_bases?.length ?? 0}、類型調整 ${result.bundle.venue_kinds?.length ?? 0}、行政區指定 ${result.bundle.districts?.length ?? 0}`,
       result.bundle.replace_drafts.length > 0 ? `要換掉的舊草稿：${result.bundle.replace_drafts.join('、')}` : '',
     ]
       .filter(Boolean)

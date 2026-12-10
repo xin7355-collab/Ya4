@@ -23,6 +23,11 @@
 #      創辦人改成別的類型、刪掉的不動；找不到場地：整包不寫；稽核紀錄有每一項的結果、原本的類型與依據；公開紀錄不印
 #      名稱與依據；再跑一次什麼都沒變；同一包先改分類、再改同一個場地的類型，兩個都改好（第二個讀到新的版本號）。
 #      repo 的寫入包另外核對：民有市場類型的數量、每一項類型調整的稽核紀錄。
+#   9. 行政區指定：交界處被判到隔壁區的場地改成指定的區（走 App「改行政區」的 admin_set_venue_district：人工指定，
+#      位置、來源、可信度、確認時間、狀態都不動，版本 +1）；已經在新的區、創辦人指定過現在的區、刪掉的不動；
+#      找不到場地（含名稱對、現在的區不對）、離場地太遠的區、那一區已經有同名的場地：整包不寫；稽核紀錄有每一項的
+#      結果、原本的判定方式與依據；公開紀錄不印名稱與依據；再跑一次什麼都沒變；同一包先改類型、再改同一個場地的區，
+#      兩個都改好。repo 的寫入包另外核對：每一項行政區指定都改到新的區、是人工指定。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -107,9 +112,12 @@ want_private_market="$(jq -s '([.[].files[] | select(.entity_type == "venues") |
 want_rekinded="$(jq -s '[.[].venue_kinds[]?] | length' "$data"/*.json)"
 want_private_market_kind="$(jq -s '([.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.venue_kind == "private_market")] | length)
   + ([.[].venue_kinds[]? | select(.to == "private_market")] | length) - ([.[].venue_kinds[]? | select(.from == "private_market")] | length)' "$data"/*.json)"
+# 行政區指定的場地都是前面的寫入包建立的、地址在 to 那一區（bundle.test.ts 檢查）；全新的資料庫用同一份區界與座標，
+# 自動判定的區和正式資料庫相同，每一個都會改
+want_districts="$(jq -s '[.[].districts[]?] | length' "$data"/*.json)"
 want_published=$((want_venues - want_estimated + want_located))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts"
 
 DB=vl_sync_repo
 fresh $DB
@@ -174,6 +182,12 @@ check "寫入：類型調整每一項都改好了，稽核紀錄有原本的類�
               where a.table_name = 'data_sync' and x ->> 'result' = 'changed'
                 and x ->> 'previous_venue_kind' = x ->> 'from' and length(x ->> 'basis') > 0")" \
   "$want_rekinded"
+check "寫入：行政區指定每一項都改到新的區、是人工指定，稽核紀錄有原本的判定方式與依據" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'districts' -> 'log') as x, public.venues v
+              where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
+                and v.district_code = x ->> 'to' and v.district_source = 'manual'
+                and x ->> 'previous_district_source' in ('auto', 'nearest') and length(x ->> 'basis') > 0")" \
+  "$want_districts"
 after="$(footprint $DB)"
 run $DB apply "$data"
 check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
@@ -586,7 +600,150 @@ check "分類＋類型同一包：兩個都改好、版本 +2" eq \
   "$(val $DB "select legal_basis || ':' || venue_kind || ':' || (version - $ver_before) from public.venues where name = '測試丙市場'")" \
   "private_market:private_market:2"
 
-for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc vl_sync_legal vl_sync_kind; do
+# ---- 9. 行政區指定（測試用寫入包；走 App「改行政區」的 admin_set_venue_district） ----
+DB=vl_sync_district
+fresh $DB
+dc_row() { # dc_row <列號> <名稱> <經度> <緯度>（地址寫東區：門牌與地址是東區，座標在中區靠東區那一側）
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"other","legal_basis":"private_land","address":"臺中市東區交界路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+dc() { # dc <名稱> <現在的區> <要指定的區>
+  printf '{"name":"%s","from":"%s","to":"%s","basis":"測試：門牌檔寫東區交界路"}' "$1" "$2" "$3"
+}
+# 座標都在中區（66000010），離東區（66000020）200–700 公尺、離和平區（66000290）約 19 公里；辰在東區另有一個同名的場地
+# （離 2 公里，匯入不會當成同一個）。子要改、丑創辦人已經改到東區、寅創辦人指定過中區、卯創辦人刪掉、巳同一包也改類型
+mkdir -p "$tmp/dbase" "$tmp/dbad" "$tmp/dfar" "$tmp/ddup" "$tmp/dgood" "$tmp/dboth"
+cat >"$tmp/dbase/20990501-test-district-base.json" <<JSON
+{"format":1,"id":"20990501-test-district-base","label":"測試：行政區指定前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(dc_row 2 測試子市場 120.68000 24.14000),$(dc_row 3 測試丑市場 120.68380 24.13940),$(dc_row 4 測試寅市場 120.67882 24.14236),$(dc_row 5 測試卯市場 120.68100 24.14100),$(dc_row 6 測試辰市場 120.68200 24.14200),$(dc_row 7 測試辰市場 120.70000 24.13500),$(dc_row 8 測試巳市場 120.67950 24.14150)]}]}
+JSON
+run $DB apply "$tmp/dbase"
+check "行政區指定前：7 個場地都寫入、發佈" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" 7
+check "行政區指定前：依座標自動判定（中區 6 個、東區 1 個）" eq \
+  "$(val $DB "select count(*) filter (where district_code = '66000010' and district_source = 'auto') || '/'
+                     || count(*) filter (where district_code = '66000020' and district_source = 'auto') from public.venues")" \
+  "6/1"
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試丑市場';
+  perform public.admin_set_venue_district(v.id, v.version, '66000020');
+  select id, version into v from public.venues where name = '測試寅市場';
+  perform public.admin_set_venue_district(v.id, v.version, '66000020');
+  select id, version into v from public.venues where name = '測試寅市場';
+  perform public.admin_set_venue_district(v.id, v.version, '66000010');
+  select id, version into v from public.venues where name = '測試卯市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+check "創辦人操作後：丑改到東區、寅指定回中區（人工）、卯刪掉" eq \
+  "$(val $DB "select string_agg(name || ':' || district_code || ':' || district_source || ':' || (deleted_at is not null), ',' order by name collate \"C\")
+              from public.venues where name in ('測試丑市場', '測試寅市場', '測試卯市場')")" \
+  "測試丑市場:66000020:manual:false,測試卯市場:66000010:auto:true,測試寅市場:66000010:manual:false"
+distsum() { # 每個場地的區、判定方式、位置要確認、版本、狀態（失敗、試跑之後要和之前一樣）
+  val "$1" "select md5(string_agg(name || district_code || district_source || needs_review || version || status || coalesce(deleted_at::text, ''),
+                                  ',' order by id))
+            from public.venues" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+dist_facts() { # 子除了區、判定方式、版本以外的事實（行政區指定之後要和之前一樣）
+  val "$1" "select source_id || ':' || verification_level || ':' || coalesce(verified_at::text, '-') || ':' || status || ':'
+                   || legal_basis || ':' || venue_kind || ':' || needs_review || ':' || extensions.st_astext(location) || ':' || location_method
+            from public.venues where name = '測試子市場'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+dist_untouched() { # 丑、寅、卯的區、判定方式、版本、是否刪除（行政區指定之後要和之前一樣）
+  val "$1" "select string_agg(name || ':' || district_code || ':' || district_source || ':' || version || ':' || (deleted_at is not null),
+                              ',' order by name collate \"C\")
+            from public.venues where name in ('測試丑市場', '測試寅市場', '測試卯市場')" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+dist_facts_before="$(dist_facts $DB)"
+dist_untouched_before="$(dist_untouched $DB)"
+ver_before="$(val $DB "select version from public.venues where name = '測試子市場'")"
+
+# 第 1 個改得好；第 2 個找不到；第 3 個名稱對、現在的區不對（也是找不到）→ 整包不寫（第 1 個也退回）
+cat >"$tmp/dbad/20990502-test-district-bad.json" <<JSON
+{"format":1,"id":"20990502-test-district-bad","label":"測試：行政區指定找不到場地","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "districts":[$(dc 測試子市場 66000010 66000020),$(dc 測試不存在市場 66000010 66000020),$(dc 測試子市場 66000040 66000030)]}
+JSON
+before="$(footprint $DB)/$(distsum $DB)"
+run $DB apply "$tmp/dbad"
+check "行政區指定找不到場地：結束碼 1" [ "$code" -eq 1 ]
+check "行政區指定找不到場地：說得出第幾個與原因類別" has "第 2 個行政區指定（找不到場地）、第 3 個行政區指定（找不到場地）"
+check "行政區指定找不到場地：整包沒有寫入（連改得好的第 1 個也退回）" eq "$(footprint $DB)/$(distsum $DB)" "$before"
+check "行政區指定找不到場地：公開紀錄不印名稱" eval '! grep -q "測試子市場\|測試不存在市場" "$tmp/stdout"'
+
+# 離場地的位置超過 2 公里的區：伺服器（admin_set_venue_district）擋下
+cat >"$tmp/dfar/20990502-test-district-far.json" <<JSON
+{"format":1,"id":"20990502-test-district-far","label":"測試：行政區指定太遠","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "districts":[$(dc 測試子市場 66000010 66000290)]}
+JSON
+run $DB apply "$tmp/dfar"
+check "行政區指定太遠：結束碼 1" [ "$code" -eq 1 ]
+check "行政區指定太遠：說得出第幾個與原因類別" has "第 1 個行政區指定（不能指定那一區）"
+check "行政區指定太遠：整包沒有寫入" eq "$(footprint $DB)/$(distsum $DB)" "$before"
+
+# 那一區已經有同名的場地（同區同名唯一）：伺服器擋下，不會變成兩個同名的場地
+cat >"$tmp/ddup/20990502-test-district-dup.json" <<JSON
+{"format":1,"id":"20990502-test-district-dup","label":"測試：行政區指定同名","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "districts":[$(dc 測試辰市場 66000010 66000020)]}
+JSON
+run $DB apply "$tmp/ddup"
+check "行政區指定同名：結束碼 1" [ "$code" -eq 1 ]
+check "行政區指定同名：說得出第幾個與原因類別" has "第 1 個行政區指定（那一區已經有同名的場地）"
+check "行政區指定同名：整包沒有寫入" eq "$(footprint $DB)/$(distsum $DB)" "$before"
+
+cat >"$tmp/dgood/20990503-test-district.json" <<JSON
+{"format":1,"id":"20990503-test-district","label":"測試：行政區指定","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "districts":[$(dc 測試子市場 66000010 66000020),$(dc 測試丑市場 66000010 66000020),$(dc 測試寅市場 66000010 66000020),$(dc 測試卯市場 66000010 66000020)]}
+JSON
+dist_line="- 20990503-test-district：行政區指定 1（已經在新的區、不動 1）（創辦人指定過現在的區、不動 1）（刪除了、不動 1）"
+run $DB dry-run "$tmp/dgood"
+check "行政區指定試跑：結束碼 0" [ "$code" -eq 0 ]
+check "行政區指定試跑：預告改幾個、不動幾個" has "$dist_line"
+check "行政區指定試跑：資料庫沒有改動" eq "$(footprint $DB)/$(distsum $DB)" "$before"
+run $DB apply "$tmp/dgood"
+check "行政區指定：結束碼 0" [ "$code" -eq 0 ]
+check "行政區指定：報告（只換區、不發佈，沒有發佈那一段）" has "$dist_line"
+check "行政區指定：報告沒有發佈那一段" eval '! grep -q "20990503-test-district：.*發佈" "$tmp/stdout"'
+check "行政區指定：子改到東區、是人工指定（之後改位置也不會自動換區）、版本 +1" eq \
+  "$(val $DB "select district_code || ':' || district_source || ':' || (version - $ver_before) from public.venues where name = '測試子市場'")" \
+  "66000020:manual:1"
+check "行政區指定：子只改區（位置、來源、可信度、確認時間、狀態、分類、類型、位置要確認都不動）" eq \
+  "$(dist_facts $DB)" "$dist_facts_before"
+check "行政區指定：anon 看得到新的區（RLS）" eq \
+  "$(val $DB "set role anon; select district_code from public.venues where name = '測試子市場'")" "66000020"
+check "行政區指定：丑、寅、卯都沒動（區、判定方式、版本、刪除都和之前一樣）" eq "$(dist_untouched $DB)" "$dist_untouched_before"
+check "行政區指定：稽核紀錄有每一項的結果、原本的判定方式與依據" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_district_source', '-') || ':' || (x ->> 'basis'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'districts' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990503-test-district'")" \
+  "changed:auto:測試：門牌檔寫東區交界路,already:-:測試：門牌檔寫東區交界路,kept:manual:測試：門牌檔寫東區交界路,deleted:-:測試：門牌檔寫東區交界路"
+check "行政區指定：場地本身的稽核紀錄只記區、判定方式與版本" eq \
+  "$(val $DB "select string_agg(k, ',' order by k) from private.audit_log a, jsonb_object_keys(a.diff) as k
+              where a.table_name = 'venues' and a.action = 'update'
+                and a.row_id = (select id from public.venues where name = '測試子市場')
+                and a.diff ? 'district_code'")" \
+  "district_code,district_source,version"
+check "行政區指定：公開紀錄不印場地名稱" eval '! grep -q "測試子市場" "$tmp/stdout"'
+check "行政區指定：公開紀錄不印依據" eval '! grep -q "門牌檔寫東區交界路" "$tmp/stdout"'
+after="$(footprint $DB)/$(distsum $DB)"
+run $DB apply "$tmp/dgood"
+check "行政區指定再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "行政區指定再跑一次：什麼都沒變" eq "$(footprint $DB)/$(distsum $DB)" "$after"
+
+# 同一包、同一個場地：先改類型、再改區（行政區指定最後做，讀到類型調整改完的版本號，兩個都改好）
+cat >"$tmp/dboth/20990504-test-district-both.json" <<JSON
+{"format":1,"id":"20990504-test-district-both","label":"測試：類型與行政區一起調整","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "venue_kinds":[{"name":"測試巳市場","district_code":"66000010","from":"other","to":"private_market","basis":"測試：一起調整"}],
+ "districts":[$(dc 測試巳市場 66000010 66000020)]}
+JSON
+ver_before="$(val $DB "select version from public.venues where name = '測試巳市場'")"
+run $DB apply "$tmp/dboth"
+check "類型＋行政區同一包：結束碼 0" [ "$code" -eq 0 ]
+check "類型＋行政區同一包：報告兩段都有" has "- 20990504-test-district-both：類型調整 1；行政區指定 1"
+check "類型＋行政區同一包：兩個都改好、版本 +2" eq \
+  "$(val $DB "select venue_kind || ':' || district_code || ':' || district_source || ':' || (version - $ver_before) from public.venues where name = '測試巳市場'")" \
+  "private_market:66000020:manual:2"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc vl_sync_legal vl_sync_kind \
+  vl_sync_district; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"
