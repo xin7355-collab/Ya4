@@ -227,6 +227,9 @@ test.describe('徽章', () => {
 
 test.describe('網址只接受 https://', () => {
   test('手機裡存的資料網址不是 https://：官網、社群、報名都不當成連結，行動列也不放', async ({ page, venue }) => {
+    // 固定在招商截止前：示意資料的招商 2026-12-10 17:00 截止，沒固定時間的話，
+    // 之後每次跑都會變「已截止」、報名按鈕也不出現，測不到「網址不是 https:// 才不放報名」
+    await page.clock.install({ time: XITUN_FAIR.beforeDeadline });
     await venue.goto(XITUN_FAIR.id);
     await expect(venue.websiteButton).toBeVisible();
     await expect(venue.applyButton).toBeVisible();
