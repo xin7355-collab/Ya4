@@ -13,13 +13,17 @@
  *   VL_NAT_TOILETS    環境部全國公廁資料（data.gov.tw 30794）下載下來的資料夾：API 一頁一個 page-*.json
  *                     （JSON 陣列；一頁一頁讀，只留這個縣市的）。沒有門牌檔的縣市用這個換座標（toilets.ts）；
  *                     VL_NAT_DOORPLATE、VL_NAT_TOILETS 至少要給一個
+ *   VL_NAT_PINS       選填，標定檔（JSON 陣列：[{name, district, lng, lat, error_m, basis}]；pins.ts）：對照國土測繪中心
+ *                     底圖標定的點，給門牌、公廁資料都對不到的場地用。給了就只輸出標定的場地（其他場地之前的轉檔
+ *                     已經寫入），另外輸出位置確認.json（寫入包的 VL_BUNDLE_LOCATIONS，下一包確認並發佈）
  *   VL_NAT_OUT        輸出資料夾：不存在或是空的，而且不能在專案裡（原始資料、審核紀錄不進 repo）
  *   VL_NAT_TODAY      選填，台灣日期 YYYY-MM-DD（營業時段的匯入檢查用；預設今天）
  * 輸出：
  *   1 場地／2 營業時段／3 估計位置的場地／4 估計位置場地的營業時段 的 CSV（npm run data:bundle 的輸入）
  *   sources.json：每份 CSV 的資料來源（npm run data:bundle 的 VL_BUNDLE_SOURCES）
  *   審核紀錄.md：數字、要手動的場地與原因、不收的列、合併了哪些資料集、伺服器判的區和資料不同的場地
- * 任何一份 CSV 過不了 App 的匯入檢查、會被伺服器當成重複、對照表對不到資料，就停下來、不輸出。
+ *   位置確認.json：只有給了標定檔才有（標定的場地的名稱、伺服器會判的區代碼、經緯度、依據）
+ * 任何一份 CSV 過不了 App 的匯入檢查、會被伺服器當成重複、對照表對不到資料、標定點對不到場地，就停下來、不輸出。
  */
 import { expect, test } from '@jest/globals';
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
@@ -62,6 +66,7 @@ import {
   nationalPlans,
   parseDistrictBoundaries,
 } from './national';
+import { type NationalPin, estimateWithPins, isPinned, matchPins, parsePins, pinLocations, pinOutcomeProblems } from './pins';
 import { reviewMarkdown } from './report';
 import { type ToiletRecord, type ToiletResult, groupToilets, parseToiletPage, toiletResult } from './toilets';
 
@@ -129,6 +134,7 @@ test(
       .filter(Boolean)
       .map((p) => resolve(p));
     const toiletDir = process.env.VL_NAT_TOILETS?.trim() ? resolve(process.env.VL_NAT_TOILETS.trim()) : null;
+    const pinsPath = process.env.VL_NAT_PINS?.trim() ? resolve(process.env.VL_NAT_PINS.trim()) : null;
     if (doorplatePaths.length === 0 && !toiletDir) {
       throw new Error('請設定 VL_NAT_DOORPLATE（門牌檔）或 VL_NAT_TOILETS（公廁資料的資料夾），換座標要用（用法見檔案開頭）');
     }
@@ -150,11 +156,21 @@ test(
     if (toiletDir && (!existsSync(toiletDir) || !statSync(toiletDir).isDirectory())) {
       throw new Error(`找不到公廁資料的資料夾 ${toiletDir}`);
     }
+    if (pinsPath && (!existsSync(pinsPath) || !statSync(pinsPath).isFile())) throw new Error(`找不到標定檔 ${pinsPath}`);
 
     const ctx = countyContext(code);
     const boundaries = parseDistrictBoundaries(readFileSync(SEED_SQL, 'utf8'), code);
     if (boundaries.length !== ctx.districts.length) {
       throw new Error(`區界 ${boundaries.length} 個、地圖資產的區 ${ctx.districts.length} 個，對不起來（seed 01 與 assets/maps 要同一次產生）`);
+    }
+    // 標定檔先檢查（格式錯了不用等讀完門牌檔才知道）
+    let pins: NationalPin[] | null = null;
+    if (pinsPath) {
+      const parsed = parsePins(readFileSync(pinsPath, 'utf8'), ctx);
+      if (parsed.problems.length > 0) {
+        throw new Error(`標定檔有 ${parsed.problems.length} 個問題：\n- ${parsed.problems.join('\n- ')}`);
+      }
+      pins = parsed.pins;
     }
 
     // 1. 讀各資料集
@@ -190,6 +206,12 @@ test(
       datasets.map((d) => d.id),
       ctx,
     );
+
+    // 標定點對到場地（名稱打錯、區寫錯的點停下來，不默默少寫入一個場地）
+    const pinMatch = pins ? matchPins(pins, merged.venues) : null;
+    if (pinMatch && pinMatch.problems.length > 0) {
+      throw new Error(`標定點對不到場地，有 ${pinMatch.problems.length} 個問題：\n- ${pinMatch.problems.join('\n- ')}`);
+    }
 
     // 3. 門牌：第一次讀完全相同與主號相同的門牌，第二次讀估計位置要用的路與里（沒有門牌檔的縣市跳過，用公廁資料）
     let scan: DoorplateScanResult = { exact: new Map(), base: new Map(), rows: 0, skipped: 0, headerProblem: null };
@@ -277,17 +299,25 @@ test(
     }
 
     // 4. 分類、輸出前檢查
-    // 換座標的順序：資料集座標、門牌（完全相同、主號）→ 公廁確切位置 → 門牌估計 → 公廁估計
+    // 換座標的順序：資料集座標、門牌（完全相同、主號）→ 公廁確切位置 → 門牌估計 → 公廁估計 → 標定點
+    // （資料估的點落在區界外時標定點優先：estimateWithPins）
+    const dataEstimate = (v: (typeof merged.venues)[number]) =>
+      estimateNational(v, estimates, ctx) ?? toiletResults.get(v.id)?.estimate ?? null;
     const outcomes = classifyOutcomes(
       merged.venues,
       (v) => locateNational(v, scan, ctx) ?? toiletResults.get(v.id)?.located ?? null,
-      (v) => estimateNational(v, estimates, ctx) ?? toiletResults.get(v.id)?.estimate ?? null,
+      pinMatch ? estimateWithPins(dataEstimate, pinMatch.byVenue, boundaries) : dataEstimate,
       boundaries,
       ctx,
       { doorplate: doorplatePaths.length > 0, toilets: toiletDir !== null },
     );
-    const files = buildNationalFiles(outcomes, ctx);
-    const problems = [...duplicateProblems(outcomes), ...checkNationalFiles(files, today)];
+    // 給了標定檔：只輸出標定的場地（其他場地之前已經寫入）；重複的檢查還是看全部（標定的場地和已經寫入的同名就會被擋）
+    const files = buildNationalFiles(pinMatch ? outcomes.filter(isPinned) : outcomes, ctx);
+    const problems = [
+      ...(pinMatch ? pinOutcomeProblems(outcomes, pinMatch.byVenue) : []),
+      ...duplicateProblems(outcomes),
+      ...checkNationalFiles(files, today),
+    ];
     if (problems.length > 0) throw new Error(`輸出沒有寫出，有 ${problems.length} 個問題：\n- ${problems.join('\n- ')}`);
 
     // 5. 寫出
@@ -299,6 +329,7 @@ test(
     }
     mkdirSync(outDir, { recursive: true });
     writeFileSync(join(outDir, 'sources.json'), `${JSON.stringify(sources, null, 2)}\n`);
+    if (pinMatch) writeFileSync(join(outDir, '位置確認.json'), `${JSON.stringify(pinLocations(outcomes, ctx), null, 2)}\n`);
     const report = reviewMarkdown({
       ctx,
       today,
@@ -313,6 +344,7 @@ test(
           ? { rows: scan.rows, skipped: scan.skipped, noVillageColumn: estimates.noVillageColumn, lostChars: lostCharLines }
           : null,
       toilets: toiletStats ? { ...toiletStats, results: toiletResults } : null,
+      pins: pins ? { count: pins.length } : null,
     });
     writeFileSync(join(outDir, '審核紀錄.md'), report.markdown);
 

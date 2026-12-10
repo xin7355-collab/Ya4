@@ -906,10 +906,11 @@ export function coordsFarFromStreets(checks: readonly { meters: number }[]): boo
 }
 
 /**
- * 估計位置：門牌估的（drafts.Estimate），或公廁資料估的（toilets.ts：名稱對上、地址對不上，或對到的公廁彼此太遠）。
- * address：用哪一個地址估的（輸出的地址）；district：公廁所在的區（場地的區原本不知道時，用這個區）
+ * 估計位置：門牌估的（drafts.Estimate）、公廁資料估的（toilets.ts：名稱對上、地址對不上，或對到的公廁彼此太遠），
+ * 或對照底圖標定的（pins.ts：標定檔的點，寫入後用同一個點確認）。
+ * address：用哪一個地址估的（輸出的地址）；district：公廁或標定點所在的區（場地的區原本不知道時，用這個區）
  */
-export type NationalEstimate = (Estimate | (LngLat & { method: 'toilet'; errorM: number; basis: string })) & {
+export type NationalEstimate = (Estimate | (LngLat & { method: 'toilet' | 'pin'; errorM: number; basis: string })) & {
   address: string;
   district?: string | null;
 };

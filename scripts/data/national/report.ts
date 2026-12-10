@@ -14,6 +14,7 @@ import {
   type Skipped,
   NATIONAL_FOLDERS,
 } from './national';
+import { isPinned } from './pins';
 import { type ToiletResult, TOILET_SOURCE } from './toilets';
 
 export interface DatasetRead {
@@ -45,6 +46,11 @@ export interface ReviewInput {
    * 分成幾組，每個場地的比對結果（場地編號 → 結果）。沒有用是 null
    */
   toilets: { pages: number; records: number; skipped: number; groups: number; results: ReadonlyMap<string, ToiletResult> } | null;
+  /**
+   * 標定檔（pins.ts；VL_NAT_PINS）有幾個點。給了標定檔就只輸出標定的場地（其他場地之前的轉檔已經寫入），
+   * 審核紀錄要講清楚，不然看到「輸出 2 份 CSV」會以為少了。沒有給是 null（舊的呼叫不用改）
+   */
+  pins?: { count: number } | null;
 }
 
 /** 表格的一格：| 和換行會弄壞表格 */
@@ -74,9 +80,14 @@ const TIER_LABEL: Readonly<Record<string, string>> = {
   name: '只有名稱',
 };
 
+const ESTIMATE_LABEL: Readonly<Record<string, string>> = {
+  toilet: '公廁資料，',
+  pin: '底圖標定，',
+};
+
 function placeText(o: NationalOutcome): string {
   if (o.located) return METHOD_LABEL[o.located.method] ?? o.located.method;
-  if (o.estimate) return `估計（${o.estimate.method === 'toilet' ? '公廁資料，' : ''}誤差約 ${o.estimate.errorM} 公尺）`;
+  if (o.estimate) return `估計（${ESTIMATE_LABEL[o.estimate.method] ?? ''}誤差約 ${o.estimate.errorM} 公尺）`;
   return `手動：${o.reason ?? ''}`;
 }
 
@@ -91,6 +102,8 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
   const manual = count('manual');
   const sessionsLocated = sessionRows(NATIONAL_FOLDERS.locatedSessions);
   const sessionsEstimated = sessionRows(NATIONAL_FOLDERS.estimatedSessions);
+  const pinnedOutcomes = outcomes.filter(isPinned);
+  const pinned = pinnedOutcomes.length;
 
   const summary = [
     ...input.reads.map((r) => `${r.id}：${r.records} 列，收 ${r.candidates}、不收 ${r.skipped}`),
@@ -102,6 +115,7 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
           }`,
         ]
       : []),
+    ...(input.pins ? [`標定檔 ${input.pins.count} 個點：底圖標定 ${pinned} 個場地（只輸出這些）`] : []),
     `營業時段：確切位置的場地 ${sessionsLocated} 筆、估計位置的場地 ${sessionsEstimated} 筆`,
     `只補資料、沒對上的 ${merged.unmatched.length} 筆；輸出 ${input.files.length} 份 CSV`,
   ];
@@ -143,7 +157,7 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
       (r) => `- ${r.title}（${r.id}，${r.encoding}）：${r.records} 列，收 ${r.candidates}、不收 ${r.skipped}`,
     ),
     `- 合併後 ${merged.venues.length} 個場地；只補資料、沒對上的 ${merged.unmatched.length} 筆（沒有新增）`,
-    `- 確切位置 ${located}（資料集座標 ${byMethod('dataset')}、門牌 ${byMethod('doorplate_exact')}、主號門牌 ${byMethod('doorplate_base')}、公廁資料 ${byMethod('toilet')}）、估計位置 ${estimated}（公廁資料 ${toiletEstimated}）、要手動 ${manual}`,
+    `- 確切位置 ${located}（資料集座標 ${byMethod('dataset')}、門牌 ${byMethod('doorplate_exact')}、主號門牌 ${byMethod('doorplate_base')}、公廁資料 ${byMethod('toilet')}）、估計位置 ${estimated}（公廁資料 ${toiletEstimated}${pinned > 0 ? `、底圖標定 ${pinned}` : ''}）、要手動 ${manual}`,
     `- 營業時段：確切位置的場地 ${sessionsLocated} 筆、估計位置的場地 ${sessionsEstimated} 筆`,
     doorplateLine(input.doorplate),
     ...(toilets
@@ -159,6 +173,25 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
           '名稱＋地址、只有地址（公廁看得出是市場），而且對到的公廁彼此在 100 公尺內：確切位置；只有名稱、或彼此太遠：估計位置（對照底圖確認後才發佈）。',
           '',
           ...table(['編號', '名稱', '區', '怎麼對上', '結果', '對到的公廁', '彼此相距', '用的地址'], toiletRows),
+          '',
+        ]
+      : []),
+    ...(input.pins
+      ? [
+          '## 底圖標定的場地（標定檔）',
+          '',
+          `標定檔 ${input.pins.count} 個點，對到 ${pinned} 個場地。只輸出這些場地（其他場地之前的轉檔已經寫入）；寫入後先是「位置要確認」，下一包用同一個點和依據確認並發佈（位置確認.json）。`,
+          '',
+          ...table(
+            ['編號', '名稱', '區', '誤差', '依據'],
+            pinnedOutcomes.map((o) => [
+              o.venue.id,
+              o.venue.name,
+              o.serverDistrict ?? '',
+              `${o.estimate?.errorM ?? '?'} 公尺`,
+              o.estimate?.basis ?? '',
+            ]),
+          ),
           '',
         ]
       : []),
