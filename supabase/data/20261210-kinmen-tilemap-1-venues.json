@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "20261210-kinmen-tilemap-1-venues",
+  "label": "金門縣：之前沒有寫入的 1 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東林市場","venue_kind":"public_market","legal_basis":"public_market","address":"金門縣烈嶼鄉東林","location_estimated":true,"location_accuracy_m":30,"lng":118.248639,"lat":24.428044}}
+      ]
+    }
+  ]
+}

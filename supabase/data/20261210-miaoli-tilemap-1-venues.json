@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "20261210-miaoli-tilemap-1-venues",
+  "label": "苗栗縣：之前沒有寫入的 1 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"山腳公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣苑裡鎮山腳里7鄰56號","location_estimated":true,"location_accuracy_m":30,"lng":120.68504,"lat":24.414944}}
+      ]
+    }
+  ]
+}

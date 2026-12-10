@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "20261210-new-taipei-tilemap-1-venues",
+  "label": "新北市：之前沒有寫入的 4 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"樂華觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"新北市永和區永平路一段(永和路及中山路間)","location_estimated":true,"location_accuracy_m":30,"lng":121.511616,"lat":25.008447}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市公有市場及超市清冊.csv",
+      "source": {"kind":"gov_open_data","title":"新北市公有市場及超市清冊","publisher":"新北市政府經濟發展局","url":"https://data.gov.tw/dataset/125863"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"重新公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市三重區重新路87-6號","contact_phone":"02-2975-4991","location_estimated":true,"location_accuracy_m":30,"lng":121.501177,"lat":25.063773}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市公有攤販集中場清冊.csv",
+      "source": {"kind":"gov_open_data","title":"新北市公有攤販集中場清冊","publisher":"新北市政府經濟發展局","url":"https://data.gov.tw/dataset/125838"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"汐止林森攤集區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"新北市汐止區汐止國道三號舊庄高架橋下","aliases":["林森攤販集中區"],"contact_phone":"02-8646-2231","location_estimated":true,"location_accuracy_m":30,"lng":121.624146,"lat":25.040534}},
+        {"row_no":3,"raw":{"name":"汐止秀豐市場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"新北市汐止區汐止火車站旁台鐵橋下","aliases":["秀豐公有市場"],"contact_phone":"02-8646-2231","location_estimated":true,"location_accuracy_m":30,"lng":121.659057,"lat":25.066446}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"樂華觀光夜市","district_name":"新北市永和區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    }
+  ]
+}

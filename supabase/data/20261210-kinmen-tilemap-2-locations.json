@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-kinmen-tilemap-2-locations",
+  "label": "金門縣 1 個底圖標定的位置：確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"東林市場","district_code":"09020050","lng":118.248639,"lat":24.428044,"basis":"國土測繪中心臺灣通用電子地圖標示「東林市場」（烈嶼鄉東林街旁，與資料寫的烈嶼鄉東林相符）"}
+  ]
+}

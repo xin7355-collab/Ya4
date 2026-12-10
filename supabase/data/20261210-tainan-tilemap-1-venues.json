@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "20261210-tainan-tilemap-1-venues",
+  "label": "臺南市：之前沒有寫入的 1 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺南市已取得設置許可夜市名冊.csv",
+      "source": {"kind":"gov_open_data","title":"臺南市已取得設置許可夜市名冊","publisher":"臺南市政府經濟發展局","url":"https://data.gov.tw/dataset/53634"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"漚汪夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"臺南市將軍區南21鄉道(方圓美術館周邊)","location_estimated":true,"location_accuracy_m":80,"lng":120.157396,"lat":23.199127}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市已取得設置許可夜市名冊.csv",
+      "source": {"kind":"gov_open_data","title":"臺南市已取得設置許可夜市名冊","publisher":"臺南市政府經濟發展局","url":"https://data.gov.tw/dataset/53634"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"漚汪夜市","district_name":"臺南市將軍區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5]}}}
+      ]
+    }
+  ]
+}

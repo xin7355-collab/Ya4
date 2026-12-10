@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-miaoli-tilemap-2-locations",
+  "label": "苗栗縣 1 個底圖標定的位置：確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"山腳公有零售市場","district_code":"10005020","lng":120.68504,"lat":24.414944,"basis":"國土測繪中心臺灣通用電子地圖標示「山腳市場」（在苑裡鎮山腳，苑裡山腳郵局南邊；資料的地址山腳里7鄰56號在門牌檔對不到）"}
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "20261210-hsinchu-city-tilemap-1-venues",
+  "label": "新竹市：之前沒有寫入的 1 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "新竹市攤販市集名冊.csv",
+      "source": {"kind":"gov_open_data","title":"新竹市攤販市集名冊","publisher":"新竹市政府產業發展處","url":"https://data.gov.tw/dataset/67541"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"體育場假日花市攤集區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"新竹市東區體育場周邊土地","location_estimated":true,"location_accuracy_m":30,"lng":120.979182,"lat":24.79962}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新竹市攤販市集名冊.csv",
+      "source": {"kind":"gov_open_data","title":"新竹市攤販市集名冊","publisher":"新竹市政府產業發展處","url":"https://data.gov.tw/dataset/67541"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"體育場假日花市攤集區","district_name":"新竹市東區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"資料寫「例假日」"}}
+      ]
+    }
+  ]
+}

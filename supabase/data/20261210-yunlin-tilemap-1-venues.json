@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "20261210-yunlin-tilemap-1-venues",
+  "label": "雲林縣：之前沒有寫入的 1 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"斗南鎮中興夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"雲林縣斗南鎮明昌中興段","location_estimated":true,"location_accuracy_m":30,"lng":120.467319,"lat":23.677778}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"斗南鎮中興夜市","district_name":"雲林縣斗南鎮","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"17:00","closes_at":"23:00"}}
+      ]
+    }
+  ]
+}

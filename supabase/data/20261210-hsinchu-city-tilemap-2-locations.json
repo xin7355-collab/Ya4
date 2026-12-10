@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-hsinchu-city-tilemap-2-locations",
+  "label": "新竹市 1 個底圖標定的位置：確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"體育場假日花市攤集區","district_code":"10018010","lng":120.979182,"lat":24.79962,"basis":"國土測繪中心臺灣通用電子地圖標示「體育場假日花市攤集區」（在新竹市立體育館旁，與資料寫的體育場周邊土地相符）"}
+  ]
+}
