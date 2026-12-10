@@ -33,7 +33,12 @@ export interface ReviewInput {
   files: readonly NationalFile[];
   skipped: readonly Skipped[];
   notes: readonly ReadNote[];
-  doorplate: { rows: number; skipped: number; noVillageColumn: boolean };
+  /**
+   * lostChars：有「?」的行數。門牌檔把少數罕用字寫成「?」（data.gov.tw 品質檢測的副本：臺東「土坂村」變「土?村」；
+   * 縣府的原檔也有：金門 643 行、南投 8 行），
+   * 地址不會有「?」，所以這些行的路名、村里對不到；要說出來，不要默默少對到。
+   */
+  doorplate: { rows: number; skipped: number; noVillageColumn: boolean; lostChars: number };
 }
 
 /** 表格的一格：| 和換行會弄壞表格 */
@@ -94,7 +99,11 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
     `- 合併後 ${merged.venues.length} 個場地；只補資料、沒對上的 ${merged.unmatched.length} 筆（沒有新增）`,
     `- 確切位置 ${located}（資料集座標 ${byMethod('dataset')}、門牌 ${byMethod('doorplate_exact')}、主號門牌 ${byMethod('doorplate_base')}）、估計位置 ${estimated}、要手動 ${manual}`,
     `- 營業時段：確切位置的場地 ${sessionsLocated} 筆、估計位置的場地 ${sessionsEstimated} 筆`,
-    `- 門牌檔讀了 ${input.doorplate.rows.toLocaleString('en-US')} 列（略過 ${input.doorplate.skipped.toLocaleString('en-US')} 列）${input.doorplate.noVillageColumn ? '；沒有村里欄' : ''}`,
+    `- 門牌檔讀了 ${input.doorplate.rows.toLocaleString('en-US')} 列（略過 ${input.doorplate.skipped.toLocaleString('en-US')} 列）${input.doorplate.noVillageColumn ? '；沒有村里欄' : ''}${
+      input.doorplate.lostChars > 0
+        ? `；${input.doorplate.lostChars.toLocaleString('en-US')} 行有罕用字被寫成「?」，那些路與村里的門牌對不到`
+        : ''
+    }`,
     '',
     '## 要手動（沒有寫入）',
     '',

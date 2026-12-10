@@ -200,6 +200,15 @@ describe('地址 → 門牌', () => {
     ['大誠里16鄰大誠街39巷2號', '大誠街39巷2號'],
     ['大里路100號', '大里路100號'],
     ['中里一路5號', '中里一路5號'],
+    // 鄉的村（苗栗縣、南投縣…）
+    ['廣盛村新生路30號', '新生路30號'],
+    ['東村4鄰民生街13號', '民生街13號'],
+    ['泰和村8鄰太麻里街140號', '太麻里街140號'],
+    ['中興新村光華2路13號', '光華2路13號'],
+    ['新村路10號', '新村路10號'],
+    ['眷村街3號', '眷村街3號'],
+    // 沒有路名的鄉下地址不拿（要靠村名找門牌）
+    ['六桂村238之13號', '六桂村238之13號'],
   ])('拿掉里與鄰：%s → %s', (input, expected) => {
     expect(dropVillage(input)).toBe(expected);
   });
@@ -1342,6 +1351,24 @@ describe('其他縣市（全國轉檔 scripts/data/national 共用）', () => {
     });
   });
 
+  it('鄉的「村」和「里」一樣：有路名時拿掉、只有村名時用整個村估計', () => {
+    const MIAOLI: AddressRegion = { county: '苗栗縣', countyPrefixes: ['苗栗縣'], districts: ['三義鄉', '南庄鄉', '苗栗市'] };
+    expect(parseAddress('苗栗縣三義鄉廣盛村新生路30號', null, MIAOLI)).toMatchObject({
+      district: '三義鄉',
+      street: '新生路',
+      number: '30',
+    });
+    expect(cleanAddress('南庄鄉東村4鄰民生街13號', null, MIAOLI)).toBe('苗栗縣南庄鄉民生街13號');
+    expect(estimatePlan('苗栗縣三義鄉廣盛村', null, MIAOLI)).toEqual({ kind: 'village', district: '三義鄉', village: '廣盛村' });
+    expect(estimatePlan('三義鄉廣盛村新生路30號', null, MIAOLI)).toMatchObject({
+      kind: 'numbered',
+      street: { parts: { street: '新生路', number: '30' } },
+      village: '廣盛村',
+    });
+    // 「新村路」的「村」後面是路：不是村名
+    expect(estimatePlan('苗栗市新村路', null, MIAOLI)).toMatchObject({ kind: 'street', village: null });
+  });
+
   it('TWD97 二度分帶 → 經緯度：和 PostGIS ST_Transform(3826 → 4326) 差不到 1 公分', () => {
     // 本機 PostGIS 3.4 算的：select st_transform(st_setsrid(st_makepoint(x, y), 3826), 4326)
     const cases: [number, number, number, number][] = [
@@ -1358,6 +1385,25 @@ describe('其他縣市（全國轉檔 scripts/data/national 共用）', () => {
       const p = twd97ToWgs84(x, y);
       expect(distanceM(p, { lng, lat })).toBeLessThan(0.01);
     }
+  });
+
+  it('TWD97 119 度帶（金門、澎湖）→ 經緯度：和 PostGIS ST_Transform(3825 → 4326) 差不到 1 公分', () => {
+    // 本機 PostGIS 3.4 算的：select st_transform(st_setsrid(st_makepoint(x, y), 3825), 4326)
+    // 第一個是金門縣門牌檔的第一列（金城鎮北門里中環路 212 巷 1 弄 8 號）；第四個是烏坵
+    const cases: [number, number, number, number][] = [
+      [181299.849, 2703671.262, 118.322457395, 24.437742168],
+      [250000, 2700000, 119, 24.406111416],
+      [164543.974, 2673116.61, 118.159038275, 24.161056919],
+      [297758.66, 2765150.75, 119.473111086, 24.993588701],
+      [310000, 2610000, 119.587885152, 23.592336946],
+      [200000, 2620000, 118.509756502, 23.682973568],
+    ];
+    for (const [x, y, lng, lat] of cases) {
+      const p = twd97ToWgs84(x, y, 119);
+      expect(distanceM(p, { lng, lat })).toBeLessThan(0.01);
+    }
+    // 當成 121 度帶算會整批往東偏 2 度經度（落在臺灣海峽），所以門牌設定要寫對帶
+    expect(twd97ToWgs84(181299.849, 2703671.262).lng).toBeGreaterThan(120.3);
   });
 
   it('新北市格式的門牌檔：英文欄名、8 碼區碼、TWD97 座標、有名字的巷記在「巷」欄', () => {

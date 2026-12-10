@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "id": "20261210-nantou-open-data",
+  "label": "南投縣：經濟部公有零售市場清單（2017 年）、夜市清單（2018 年）（2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"水里鄉第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣水里鄉民生路53-25號","lng":120.857586,"lat":23.808663}},
+        {"row_no":3,"raw":{"name":"名間鄉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣名間鄉市場巷20-2號","lng":120.702835,"lat":23.837016}},
+        {"row_no":4,"raw":{"name":"竹山第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣竹山鎮橫街90號","lng":120.68302,"lat":23.756218}},
+        {"row_no":5,"raw":{"name":"中山公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣竹山鎮雲林路57-6號","lng":120.682547,"lat":23.755414}},
+        {"row_no":6,"raw":{"name":"南投公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣南投市民權街157號3F","aliases":["公有零售市場"],"lng":120.685012,"lat":23.908937}},
+        {"row_no":7,"raw":{"name":"中興新村光明市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣南投市光明一路60號","lng":120.700929,"lat":23.941843}},
+        {"row_no":8,"raw":{"name":"中興新村第一市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣南投市光華2路13號","lng":120.689928,"lat":23.953843}},
+        {"row_no":9,"raw":{"name":"中興新村第三市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣南投市光榮西路13號","lng":120.69632,"lat":23.944459}},
+        {"row_no":10,"raw":{"name":"南陽臨時攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"南投縣南投市民權街2號","lng":120.68876,"lat":23.910453}},
+        {"row_no":11,"raw":{"name":"埔里第三公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣埔里鎮東華路47號","aliases":["第三公有零售市場"],"lng":120.967335,"lat":23.962753}},
+        {"row_no":12,"raw":{"name":"南門三市攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"南投縣埔里鎮東華路47號至53號之間","lng":120.967335,"lat":23.962753}},
+        {"row_no":13,"raw":{"name":"漁市攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"南投縣埔里鎮南盛街88號","lng":120.967512,"lat":23.962467}},
+        {"row_no":14,"raw":{"name":"草屯公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣草屯鎮和興街55號","lng":120.684916,"lat":23.978561}},
+        {"row_no":15,"raw":{"name":"魚池公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"南投縣魚池鄉魚池街354巷2號","lng":120.937541,"lat":23.897318}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"魚市場夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"南投縣埔里鎮南盛街88號","aliases":["市場夜市攤販集中區"],"lng":120.967512,"lat":23.962467}},
+        {"row_no":3,"raw":{"name":"草鞋墩人文觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"南投縣草屯鎮中正路1039號","lng":120.686577,"lat":23.988246}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"魚市場夜市","district_name":"南投縣埔里鎮","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"23:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"草鞋墩人文觀光夜市","district_name":"南投縣草屯鎮","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"23:30","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"三和夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"南投縣南投市公園南街、大同街、三和二路、三和三路","location_estimated":true,"location_accuracy_m":70,"lng":120.689423,"lat":23.90645}},
+        {"row_no":3,"raw":{"name":"內興里夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"南投縣南投市內興路","location_estimated":true,"location_accuracy_m":140,"lng":120.693055,"lat":23.936007}},
+        {"row_no":4,"raw":{"name":"祖祠路夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"南投縣南投市祖祠東路6號前空地","location_estimated":true,"location_accuracy_m":810,"lng":120.687577,"lat":23.925466}},
+        {"row_no":5,"raw":{"name":"成功夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"南投縣南投市成功二路及自強一路交叉口","location_estimated":true,"location_accuracy_m":50,"lng":120.670548,"lat":23.929821}},
+        {"row_no":6,"raw":{"name":"中寮夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"南投縣中寮鄉永安街與初中巷交叉路口","location_estimated":true,"location_accuracy_m":340,"lng":120.765776,"lat":23.880177}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三和夜市","district_name":"南投縣南投市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":3,"raw":{"venue_name":"內興里夜市","district_name":"南投縣南投市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":4,"raw":{"venue_name":"祖祠路夜市","district_name":"南投縣南投市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":5,"raw":{"venue_name":"成功夜市","district_name":"南投縣南投市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4]},"opens_at":"18:00","closes_at":"00:00"}},
+        {"row_no":6,"raw":{"venue_name":"中寮夜市","district_name":"南投縣中寮鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4]}}}
+      ]
+    }
+  ]
+}

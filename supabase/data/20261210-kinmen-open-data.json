@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "20261210-kinmen-open-data",
+  "label": "金門縣：經濟部公有零售市場清單（2017 年；2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"金湖公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"金門縣金湖鎮黃海路90-5號","lng":118.413449,"lat":24.441508}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東門菜市場","venue_kind":"public_market","legal_basis":"public_market","address":"金門縣金城鎮民族路上","location_estimated":true,"location_accuracy_m":340,"lng":118.317943,"lat":24.430591}},
+        {"row_no":3,"raw":{"name":"西門市場","venue_kind":"public_market","legal_basis":"public_market","address":"金門縣金城鎮莒光路中興市場","location_estimated":true,"location_accuracy_m":210,"lng":118.316891,"lat":24.433033}}
+      ]
+    }
+  ]
+}

@@ -145,6 +145,24 @@ describe('鄉下地址 → 比對用的候選（排在前面的先用）', () =>
     expect(splitRuralAddress('古賢1號', HSINCHU.region)).toEqual({ district: null, prefix: '古賢', lane: '', alley: '', number: '1' });
   });
 
+  it('地名是有名字的巷（南投縣名間鄉「市場巷20-2號」）；數字後面的「巷」才是巷號', () => {
+    const NANTOU = countyContext('10008');
+    expect(splitRuralAddress('南投縣名間鄉市場巷20-2號', NANTOU.region)).toEqual({
+      district: '名間鄉',
+      prefix: '市場巷',
+      lane: '',
+      alley: '',
+      number: '20之2',
+    });
+    expect(keysOf(ruralAddressParts('南投縣名間鄉市場巷20-2號', null, NANTOU.region))).toEqual(['名間鄉||市場巷|||20之2']);
+    // 門牌檔的寫法（街路段空白、地區「市場巷」、村里「南雅村」）記在「只有地區」的鍵下，對得上
+    expect(
+      doorplateKeys({ district: '名間鄉', street: '', area: '市場巷', lane: '', alley: '', number: '20之2' }, '南雅村'),
+    ).toContain('名間鄉||市場巷|||20之2');
+    expect(splitRuralAddress('北門里北門5巷3號', TAINAN.region)).toMatchObject({ prefix: '北門里北門', lane: '5', number: '3' });
+    expect(splitRuralAddress('市場巷5巷3號', TAINAN.region)).toMatchObject({ prefix: '市場巷', lane: '5', number: '3' });
+  });
+
   it('addressCandidates：有路名的一組；鄉下的好幾組；只有路段的沒有', () => {
     expect(addressCandidates('臺南市東區仁和路93號', null, TAINAN.region)).toHaveLength(1);
     expect(addressCandidates('臺南市北門區北門里北門287號', null, TAINAN.region)).toHaveLength(3);

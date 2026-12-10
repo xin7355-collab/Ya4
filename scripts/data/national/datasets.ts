@@ -757,6 +757,44 @@ export function moeaNightMarkets(options: NightMarketOptions = {}): DatasetDef {
   );
 }
 
+/** 讀法讀出來的一筆要改的名稱、地址、區（不寫＝不改） */
+export interface CandidateFix {
+  name?: string;
+  address?: string;
+  district?: string;
+}
+
+/**
+ * 讀法讀出來之後逐筆套上修正：經濟部夜市清單這種全國共用的讀法，個別縣市要改名稱、地址、區
+ * （嘉義市的「文化路設攤區路段」、苗栗縣三義夜市的地址）。對照表用讀法讀出來的名稱找；改了名的，原名當別名。
+ * 對照表的名稱（改名後的）要對到資料的某一筆，不然轉檔會停（staleOverrides），不讓修正默默失效。
+ */
+export function withCandidateFixes(def: DatasetDef, label: string, fixes: Readonly<Record<string, CandidateFix>>): DatasetDef {
+  const names = Object.entries(fixes).map(([from, f]) => f.name ?? from);
+  const fix = (c: Candidate): Candidate => {
+    const f = fixes[c.name];
+    if (!f) return c;
+    const name = f.name ?? c.name;
+    return {
+      ...c,
+      name,
+      aliases: name === c.name ? c.aliases : [c.name, ...c.aliases.filter((a) => a !== name)],
+      address: f.address ?? c.address,
+      district: f.district ?? c.district,
+    };
+  };
+  return {
+    ...def,
+    overrides: def.overrides
+      ? { label: `${def.overrides.label}、${label}`, names: [...def.overrides.names, ...names] }
+      : { label, names },
+    read: (records, rc) => {
+      const out = def.read(records, rc);
+      return { ...out, candidates: out.candidates.map(fix) };
+    },
+  };
+}
+
 /** 經濟部清單的臺北市攤販集中場 → 市府清冊（121594）的寫法 */
 export const TAIPEI_NIGHT_MARKET_MATCH: Readonly<Record<string, string>> = {
   寧夏路臨時攤販集中場: '寧夏夜市',

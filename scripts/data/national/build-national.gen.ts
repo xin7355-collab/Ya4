@@ -46,9 +46,9 @@ import {
   coordStreetDistances,
   coordsFarFromStreets,
   countyContext,
-  createAddressSplitter,
   doorplateFormat,
   doorplateHeaderKey,
+  doorplateLineTransform,
   duplicateProblems,
   estimateNational,
   locateNational,
@@ -82,7 +82,7 @@ async function eachLine(path: string, consume: (line: string) => boolean): Promi
 
 /**
  * 好幾個門牌檔接成一份逐行讀（新竹市一區一個檔）：第二個檔起的第一列要和第一個檔一模一樣（同一種格式），
- * 然後跳過，只把資料列接下去。transform：「一欄地址」的門牌檔先拆成分欄（createAddressSplitter）。
+ * 然後跳過，只把資料列接下去。transform：讀之前的改寫（doorplateLineTransform：「一欄地址」拆欄、「號」欄錯字）。
  */
 async function eachDoorplateLine(
   paths: readonly string[],
@@ -177,8 +177,8 @@ test(
 
     // 3. 門牌：第一次讀完全相同與主號相同的門牌，第二次讀估計位置要用的路與里
     const format = doorplateFormat(ctx, columns);
-    // 「一欄地址」的門牌檔每次逐行讀都要一個新的拆法（拆法記得標題列在第幾欄）
-    const splitter = () => (columns.addressColumn ? createAddressSplitter(columns.addressColumn, ctx.region) : null);
+    // 門牌檔讀之前的改寫（「一欄地址」拆欄、「號」欄錯字）：每次逐行讀都要一個新的（記得標題列在第幾欄）
+    const transform = () => doorplateLineTransform(columns, ctx.region);
     // 有資料集座標的場地也找門牌：座標核對不過（下面）時改用門牌
     const matcher = createDoorplateMatcher(
       nationalDoorplateTargets(
@@ -188,8 +188,12 @@ test(
       format,
     );
     let brokenLines = 0;
-    await eachDoorplateLine(doorplatePaths, splitter(), (line) => {
+    // 「?」：門牌檔把少數罕用字寫成「?」（data.gov.tw 的副本與縣府的原檔都有；臺東「土坂村」變「土?村」）；地址不會有「?」，
+    // 這些行的路名、村里對不到。不算讀錯編碼（不停下來），數字寫進審核紀錄
+    let lostCharLines = 0;
+    await eachDoorplateLine(doorplatePaths, transform(), (line) => {
       if (line.includes(REPLACEMENT_CHAR)) brokenLines += 1;
+      if (line.includes('?')) lostCharLines += 1;
       return matcher.consume(line);
     });
     const scan = matcher.result();
@@ -205,7 +209,7 @@ test(
     ]);
     const collector = createEstimateCollector(targets, format);
     if (targets.streets.size + targets.villages.size > 0) {
-      await eachDoorplateLine(doorplatePaths, splitter(), (line) => collector.consume(line));
+      await eachDoorplateLine(doorplatePaths, transform(), (line) => collector.consume(line));
     }
     const estimates = collector.result();
     if (estimates.headerProblem) throw new Error(estimates.headerProblem);
@@ -249,7 +253,7 @@ test(
       files,
       skipped,
       notes,
-      doorplate: { rows: scan.rows, skipped: scan.skipped, noVillageColumn: estimates.noVillageColumn },
+      doorplate: { rows: scan.rows, skipped: scan.skipped, noVillageColumn: estimates.noVillageColumn, lostChars: lostCharLines },
     });
     writeFileSync(join(outDir, '審核紀錄.md'), report.markdown);
 

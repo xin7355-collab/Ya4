@@ -14,8 +14,8 @@
  *   估計位置取兩個路口之間（segment）。這一段（文化路 1–170 號）雙號在東區、單號在西區，夜市跨兩區：
  *   區照伺服器用位置判的區（CHIAYI_NIGHT_MARKET_FIX；本機資料庫演練會比對）。
  */
-import { type DatasetDef, cell, defineDataset, moeaNightMarkets } from './datasets';
-import { type Candidate, type ReadOutput, inDistrictBox, splitNameAliases } from './national';
+import { type DatasetDef, cell, defineDataset, moeaNightMarkets, withCandidateFixes } from './datasets';
+import { type ReadOutput, inDistrictBox, splitNameAliases } from './national';
 
 /** 52299 的市場 → 區（經濟部 59855 的地址寫的區） */
 export const CHIAYI_MARKET_DISTRICTS: Readonly<Record<string, string>> = {
@@ -90,24 +90,11 @@ export const CHIAYI_NIGHT_MARKET_FIX: Readonly<Record<string, { name: string; ad
   文化路設攤區路段: { name: '文化路夜市', address: '文化路(中正路至垂楊路)', district: '東區' },
 };
 
-const MOEA_NIGHT_MARKETS = moeaNightMarkets();
-
 /** 經濟部夜市清單（照經濟部的新增），套上 CHIAYI_NIGHT_MARKET_FIX；對照表對不到資料時轉檔會停 */
-export const CHIAYI_NIGHT_MARKETS: DatasetDef = {
-  ...MOEA_NIGHT_MARKETS,
-  overrides: {
-    label: '經濟部夜市名稱、地址對照表（CHIAYI_NIGHT_MARKET_FIX）',
-    names: Object.values(CHIAYI_NIGHT_MARKET_FIX).map((f) => f.name),
-  },
-  read: (records, rc) => {
-    const out = MOEA_NIGHT_MARKETS.read(records, rc);
-    const fix = (c: Candidate): Candidate => {
-      const f = CHIAYI_NIGHT_MARKET_FIX[c.name];
-      if (!f) return c;
-      return { ...c, name: f.name, aliases: [c.name, ...c.aliases.filter((a) => a !== f.name)], address: f.address, district: f.district };
-    };
-    return { ...out, candidates: out.candidates.map(fix) };
-  },
-};
+export const CHIAYI_NIGHT_MARKETS: DatasetDef = withCandidateFixes(
+  moeaNightMarkets(),
+  '經濟部夜市名稱、地址對照表（CHIAYI_NIGHT_MARKET_FIX）',
+  CHIAYI_NIGHT_MARKET_FIX,
+);
 
 export const CHIAYI_CITY_DATASETS: readonly DatasetDef[] = [CHIAYI_MARKETS, CHIAYI_NIGHT_MARKETS];

@@ -313,14 +313,18 @@ function hasStreet(t: string): boolean {
   return Boolean(m && m[1] && m[1].replace(/(?:路|街|大道)$/, '').length >= 2);
 }
 
+/** 村里名的最後一個字：鎮、市、區叫「里」，鄉叫「村」（苗栗縣三義鄉廣盛村） */
+const isVillageEnd = (ch: string | undefined) => ch === '里' || ch === '村';
+
 /**
- * 拿掉開頭的「○○里」「○鄰」（市場資料常寫，門牌檔把村里、鄰放在別的欄位）。
+ * 拿掉開頭的「○○里」「○○村」「○鄰」（市場資料常寫，門牌檔把村里、鄰放在別的欄位）。
  * 里名從長的試到短的，拿掉後還要有像樣的路名才算：「后里里復興街」的里名是「后里」不是「后」，
- * 「大里路100號」根本沒有里名。要在國字數字換成阿拉伯數字之前做（「三民里」的「三」不是門牌數字）。
+ * 「大里路100號」「新村路10號」根本沒有里名。要在國字數字換成阿拉伯數字之前做（「三民里」的「三」不是門牌數字）。
+ * 「中興新村光明一路」也會拿掉「中興新村」（地名，不是村，但門牌檔一樣不寫，拿掉才對得到門牌）。
  */
 export function dropVillage(t: string): string {
   for (let n = 4; n >= 1; n -= 1) {
-    if (t[n] !== '里' || !VILLAGE_NAME_RE.test(t.slice(0, n))) continue;
+    if (!isVillageEnd(t[n]) || !VILLAGE_NAME_RE.test(t.slice(0, n))) continue;
     const remain = t.slice(n + 1).replace(NEIGHBORHOOD_RE, '');
     if (hasStreet(remain)) return remain;
   }
@@ -420,7 +424,10 @@ export interface RuralAddress {
   number: string;
 }
 
-/** 沒有路名的地址 → 各段；有路名、沒有地名、沒有號碼回傳 null（區不知道也可以：新竹市門牌檔的地址欄沒有區） */
+/**
+ * 沒有路名的地址 → 各段；有路名、沒有地名、沒有號碼回傳 null（區不知道也可以：新竹市門牌檔的地址欄沒有區）。
+ * 地名可以是有名字的巷（「市場巷20之2號」：南投縣名間鄉的門牌檔地區欄寫「市場巷」）；數字後面的「巷」才是巷號。
+ */
 export function splitRuralAddress(raw: string, region: AddressRegion = TAICHUNG_REGION): RuralAddress | null {
   let t = stripCounty(
     normalizeText(raw)
@@ -432,7 +439,7 @@ export function splitRuralAddress(raw: string, region: AddressRegion = TAICHUNG_
   if (lead) t = lead.rest;
   if (hasStreet(t)) return null;
   t = zhNumeralsToDigits(t).replace(/\d+鄰/g, '');
-  const m = /^([^\d巷弄號段]+?)(?:(\d+(?:之\d+)?)巷)?(?:(\d+(?:之\d+)?)弄)?(?=\d)/.exec(t);
+  const m = /^([^\d巷弄號段]+?(?:巷(?=\d))?)(?:(\d+(?:之\d+)?)巷)?(?:(\d+(?:之\d+)?)弄)?(?=\d)/.exec(t);
   const prefix = m?.[1] ?? '';
   const number = m ? addressNumber(t.slice(m[0].length)) : null;
   if (!m || !prefix || !number) return null;
@@ -611,12 +618,18 @@ type DoorplateColumn = 'districtCode' | 'street' | 'area' | 'lane' | 'alley' | '
 export interface DoorplateFormat {
   /** 錯誤訊息用的縣市名稱（「可能是臺中市改了格式」） */
   label: string;
-  /** 每一欄可以接受的標題（用第一個找得到的）。lng／lat：crs 是 twd97 時放橫座標／縱座標 */
+  /** 每一欄可以接受的標題（用第一個找得到的）。lng／lat：crs 是 twd97／twd97-119 時放橫座標／縱座標 */
   columns: Readonly<Record<DoorplateColumn, readonly string[]>>;
   /** 村里欄的標題（找不到也可以，只是不能用整個里估計位置） */
   villageColumns: readonly string[];
-  /** wgs84＝經緯度；twd97＝TWD97 二度分帶（EPSG:3826，公尺），用到的門牌才換成經緯度 */
-  crs: 'wgs84' | 'twd97';
+  /**
+   * 座標系統，用到的門牌才換成經緯度：
+   * - wgs84＝經緯度
+   * - twd97＝TWD97 二度分帶的 121 度帶（EPSG:3826，公尺；臺灣本島）
+   * - twd97-119＝TWD97 二度分帶的 119 度帶（EPSG:3825，公尺；金門縣的門牌檔用這個，澎湖、連江的還沒拿到，
+   *   用之前先看座標是哪一帶。當成 121 度帶算會差到 2 度經度，整批落在海上）
+   */
+  crs: 'wgs84' | 'twd97' | 'twd97-119';
   /** 門牌檔的鄉鎮市區代碼 → 區名（不是這個縣市的回傳 null） */
   districtOf(code: string): string | null;
 }
@@ -639,11 +652,12 @@ export const TAICHUNG_DOORPLATE: DoorplateFormat = {
 };
 
 /**
- * TWD97 二度分帶（TM2，中央經線 121°E，EPSG:3826）→ 經緯度。臺北市、新北市的門牌檔只有這種座標。
+ * TWD97 二度分帶（TM2）→ 經緯度。centralMeridian：中央經線，臺灣本島 121（EPSG:3826，臺北市、新北市…的門牌檔），
+ * 金門、澎湖 119（EPSG:3825）。兩個帶的公式一樣，只差中央經線（橫座標的 250000 公尺都是中央經線上）。
  * Krüger 級數（GRS80 橢球；TWD97 和 WGS84 差不到 1 公尺，App 也當成一樣）；離中央經線 3000 公里內誤差約 1 公釐，
- * 測試和 PostGIS 的 ST_Transform(…, 3826 → 4326) 算出來的點核對。
+ * 測試和 PostGIS 的 ST_Transform(…, 3826／3825 → 4326) 算出來的點核對。
  */
-export function twd97ToWgs84(x: number, y: number): LngLat {
+export function twd97ToWgs84(x: number, y: number, centralMeridian = 121): LngLat {
   const a = 6378137;
   const f = 1 / 298.257222101;
   const k0 = 0.9999;
@@ -663,7 +677,7 @@ export function twd97ToWgs84(x: number, y: number): LngLat {
   const chi = Math.asin(Math.sin(xi1) / Math.cosh(eta1));
   const phi = delta.reduce((p, d, i) => p + d * Math.sin(2 * (i + 1) * chi), chi);
   const deg = 180 / Math.PI;
-  return { lng: 121 + Math.atan2(Math.sinh(eta1), Math.cos(xi1)) * deg, lat: phi * deg };
+  return { lng: centralMeridian + Math.atan2(Math.sinh(eta1), Math.cos(xi1)) * deg, lat: phi * deg };
 }
 
 /** 門牌檔的「巷」「弄」格子（「３９巷」「５０之２弄」）→ 數字部分；空白回傳空字串 */
@@ -764,7 +778,8 @@ function rawPoint(get: (c: DoorplateColumn) => string): { x: number; y: number }
 }
 
 function toLngLat(p: { x: number; y: number }, format: DoorplateFormat): LngLat {
-  return format.crs === 'twd97' ? twd97ToWgs84(p.x, p.y) : { lng: p.x, lat: p.y };
+  if (format.crs === 'wgs84') return { lng: p.x, lat: p.y };
+  return twd97ToWgs84(p.x, p.y, format.crs === 'twd97-119' ? 119 : 121);
 }
 
 /**
@@ -1477,12 +1492,12 @@ const PIECE_SPLIT_RE = /[、,，](?![0-9零〇一二三四五六七八九十百]
 const PLACE_SUFFIX_RE = /(?:口|旁|前|附近|邊)$/;
 
 /**
- * 開頭的「○○里」（後面可以接「○鄰」）。里名從長的試到短的；「大里路」的「里」後面是「路」，不是里名。
- * 回傳里名（含「里」）與剩下的字；沒有回傳 null。
+ * 開頭的「○○里」「○○村」（後面可以接「○鄰」）。里名從長的試到短的；「大里路」「新村路」的「里」「村」
+ * 後面是「路」，不是里名。回傳里名（含「里」「村」）與剩下的字；沒有回傳 null。
  */
 function leadingVillage(t: string): { village: string; rest: string } | null {
   for (let n = 4; n >= 1; n -= 1) {
-    if (t[n] !== '里' || !VILLAGE_NAME_RE.test(t.slice(0, n))) continue;
+    if (!isVillageEnd(t[n]) || !VILLAGE_NAME_RE.test(t.slice(0, n))) continue;
     const rest = t.slice(n + 1);
     if (/^(?:路|街|大道)/.test(rest)) continue;
     return { village: t.slice(0, n + 1), rest: rest.replace(NEIGHBORHOOD_RE, '') };

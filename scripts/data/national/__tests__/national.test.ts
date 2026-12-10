@@ -789,10 +789,28 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
       files: buildNationalFiles(outcomes, TAIPEI),
       skipped: [{ dataset: '121594', name: 'A|B', reason: '第一行\n第二行' }],
       notes: [],
-      doorplate: { rows: 1000, skipped: 2, noVillageColumn: false },
+      doorplate: { rows: 1000, skipped: 2, noVillageColumn: false, lostChars: 0 },
     });
     expect(report.summary).toContain('合併後 3 個場地：確切位置 1、估計位置 1、要手動 1');
+    expect(report.markdown).toContain('- 門牌檔讀了 1,000 列（略過 2 列）\n');
     expect(report.markdown).toContain('| N003 | 找不到的地方 | － | － | 資料沒寫區，地址也對不到門牌 | 121594 |');
     expect(report.markdown).toContain('| 121594 | A／B | 第一行 第二行 |');
+  });
+
+  it('審核紀錄：門牌檔把罕用字寫成「?」要寫出行數，不默默少對到', () => {
+    const report = reviewMarkdown({
+      ctx: TAIPEI,
+      today: TODAY,
+      reads: [],
+      merged: { venues: outcomes.map((o) => o.venue), unmatched: [] },
+      outcomes,
+      files: buildNationalFiles(outcomes, TAIPEI),
+      skipped: [],
+      notes: [],
+      doorplate: { rows: 93671, skipped: 10, noVillageColumn: false, lostChars: 2523 },
+    });
+    expect(report.markdown).toContain(
+      '- 門牌檔讀了 93,671 列（略過 10 列）；2,523 行有罕用字被寫成「?」，那些路與村里的門牌對不到',
+    );
   });
 });

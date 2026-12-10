@@ -191,6 +191,15 @@ export function districtOfDoorplateCode(ctx: CountyContext, raw: string): string
   return code ? (ctx.districts.find((d) => d.code === code)?.name ?? null) : null;
 }
 
+/**
+ * 門牌檔的區欄寫區名（南投縣：「南投市」「草屯鎮」）→ 區名。只認這個縣市的區名全名（台／臺都可以），
+ * 其他寫法回傳 null，和區代碼一樣不要猜：門牌檔混到別的縣市時不能算進來。
+ */
+export function districtOfDoorplateName(ctx: CountyContext, raw: string): string | null {
+  const name = raw.trim().replace(/台/g, '臺');
+  return ctx.districts.find((d) => d.name === name)?.name ?? null;
+}
+
 function eightDigitDistrictCode(county: string, t: string): string | null {
   const seq = (n: string) => String(Number(n) * 10).padStart(3, '0');
   const municipal = /^(\d{2})(\d{3})00$/.exec(t);
@@ -247,6 +256,26 @@ export function createAddressSplitter(addressColumn: string, region: AddressRegi
   };
 }
 
+/**
+ * 門牌檔某一欄的固定錯字，逐行換掉（每次從頭讀都要一個新的：要記得標題列在第幾欄）。
+ * 新竹縣的門牌檔「號」全部寫成「I-」（26 萬列沒有一個「號」字：「１３９I-二樓」＝139 號二樓、
+ * 「１８０I-之３」＝180 號之 3），不換就一個門牌都對不到。找不到那一欄時原樣回傳，讓門牌比對器報「找不到欄位」。
+ */
+export function createCellReplacer(columns: readonly string[], from: string, to: string): (line: string) => string {
+  let at: number | null = null;
+  return (line) => {
+    const cells = csvCells(line);
+    if (at === null) {
+      const header = cells.map((h) => doorplateHeaderKey(h));
+      at = columns.map((c) => header.indexOf(c)).find((i) => i >= 0) ?? -1;
+      return line;
+    }
+    const cell = cells[at];
+    if (at < 0 || cell === undefined || !cell.includes(from)) return line;
+    return csvLine([...cells.slice(0, at), cell.split(from).join(to), ...cells.slice(at + 1)]);
+  };
+}
+
 /** 門牌檔欄位設定（每個縣市各一份；欄名照官方檔案第一列） */
 export type DoorplateColumns = Omit<DoorplateFormat, 'label' | 'districtOf'> & {
   /**
@@ -254,6 +283,10 @@ export type DoorplateColumns = Omit<DoorplateFormat, 'label' | 'districtOf'> & {
    * SPLIT_ADDRESS_COLUMNS 五欄，columns 的 street／area／lane／alley／number 寫那五個欄名。
    */
   addressColumn?: string;
+  /** 區欄寫的是區名不是代碼（南投縣）；不寫＝代碼（districtOfDoorplateCode） */
+  districtBy?: 'name';
+  /** 「號」欄的固定錯字（新竹縣的「I-」＝「號」）：讀之前逐行換掉（createCellReplacer） */
+  numberFix?: { from: string; to: string };
 };
 
 export function doorplateFormat(ctx: CountyContext, columns: DoorplateColumns): DoorplateFormat {
@@ -262,8 +295,23 @@ export function doorplateFormat(ctx: CountyContext, columns: DoorplateColumns): 
     villageColumns: columns.villageColumns,
     crs: columns.crs,
     label: ctx.name,
-    districtOf: (code) => districtOfDoorplateCode(ctx, code),
+    districtOf:
+      columns.districtBy === 'name'
+        ? (name) => districtOfDoorplateName(ctx, name)
+        : (code) => districtOfDoorplateCode(ctx, code),
   };
+}
+
+/**
+ * 門牌檔逐行讀之前要先做的改寫，照順序：「一欄地址」拆成分欄（新竹市）→「號」欄的固定錯字（新竹縣）。
+ * 每次從頭讀門牌檔都要呼叫一次拿新的（改寫要記得標題列在第幾欄）；不用改寫回傳 null。
+ */
+export function doorplateLineTransform(columns: DoorplateColumns, region: AddressRegion): ((line: string) => string) | null {
+  const steps = [
+    columns.addressColumn ? createAddressSplitter(columns.addressColumn, region) : null,
+    columns.numberFix ? createCellReplacer(columns.columns.number, columns.numberFix.from, columns.numberFix.to) : null,
+  ].filter((step): step is (line: string) => string => step !== null);
+  return steps.length === 0 ? null : (line) => steps.reduce((l, step) => step(l), line);
 }
 
 // ---------------------------------------------------------------------------

@@ -1,0 +1,35 @@
+{
+  "format": 1,
+  "id": "20261210-hsinchu-county-open-data",
+  "label": "新竹縣：經濟部公有零售市場清單（2017 年；2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"仁義公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣竹北市仁義路129號","aliases":["仁義攤販集中場"],"lng":121.014504,"lat":24.834444}},
+        {"row_no":3,"raw":{"name":"竹北公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣竹北市仁愛街45號旁","aliases":["竹北攤販集中場"],"lng":121.010769,"lat":24.837299}},
+        {"row_no":4,"raw":{"name":"北埔公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣北埔鄉光復街30號","lng":121.056043,"lat":24.699085}},
+        {"row_no":5,"raw":{"name":"芎林鄉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣芎林鄉文仁街9號","lng":121.077957,"lat":24.775693}},
+        {"row_no":6,"raw":{"name":"新庄子公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣新豐鄉建興路二段763號","lng":120.986535,"lat":24.900219}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"新社公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣竹北市華興一街160號","aliases":["新社攤販集中場"],"location_estimated":true,"location_accuracy_m":70,"lng":120.999065,"lat":24.840874}},
+        {"row_no":3,"raw":{"name":"中央公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣竹東鎮仁愛路310巷","location_estimated":true,"location_accuracy_m":620,"lng":121.090985,"lat":24.738672}},
+        {"row_no":4,"raw":{"name":"商華公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣竹東鎮商華街41號","location_estimated":true,"location_accuracy_m":30,"lng":121.088299,"lat":24.737392}},
+        {"row_no":5,"raw":{"name":"湖口第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣湖口鄉民生街與達生路口","location_estimated":true,"location_accuracy_m":40,"lng":121.046825,"lat":24.902396}},
+        {"row_no":6,"raw":{"name":"新埔第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣新埔鎮中正路359巷","aliases":["第一公有零售市場"],"location_estimated":true,"location_accuracy_m":880,"lng":121.078921,"lat":24.827529}},
+        {"row_no":7,"raw":{"name":"關西公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹縣關西鎮大同路","location_estimated":true,"location_accuracy_m":9410,"lng":121.175482,"lat":24.790925}}
+      ]
+    }
+  ]
+}

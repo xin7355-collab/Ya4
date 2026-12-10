@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "id": "20261210-taitung-open-data",
+  "label": "臺東縣：經濟部公有零售市場清單（2017 年）、夜市清單（2018 年）（2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"臺東市第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣臺東市中正路140巷11號","lng":121.156058,"lat":22.753915}},
+        {"row_no":3,"raw":{"name":"臺東市第四公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣臺東市寧波街133號","lng":121.147808,"lat":22.763096}},
+        {"row_no":4,"raw":{"name":"成功鎮第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣成功鎮中華路136號","lng":121.380388,"lat":23.101115}},
+        {"row_no":5,"raw":{"name":"池上公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣池上鄉新生路100號","lng":121.218429,"lat":23.122456}},
+        {"row_no":6,"raw":{"name":"鹿野攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺東縣鹿野鄉中華路一段439號","lng":121.13587,"lat":22.910928}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"尚武公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣大武鄉政通路11巷3號","location_estimated":true,"location_accuracy_m":50,"lng":120.892111,"lat":22.339682}},
+        {"row_no":3,"raw":{"name":"太麻里第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣太麻里鄉太麻里街140號","location_estimated":true,"location_accuracy_m":30,"lng":121.007251,"lat":22.6141}},
+        {"row_no":4,"raw":{"name":"臺東市第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣臺東市正氣路261號","location_estimated":true,"location_accuracy_m":30,"lng":121.149907,"lat":22.753859}},
+        {"row_no":5,"raw":{"name":"關山鎮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺東縣關山鎮中華路68號、和平路87-5號","location_estimated":true,"location_accuracy_m":40,"lng":121.163809,"lat":23.047731}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"台東觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"臺東縣臺東市正氣路段","location_estimated":true,"location_accuracy_m":670,"lng":121.149123,"lat":22.754555}},
+        {"row_no":3,"raw":{"name":"四維夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"臺東縣臺東市四維路一段(中華路一段至臨海路一段)","location_estimated":true,"location_accuracy_m":300,"lng":121.158439,"lat":22.755979}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"台東觀光夜市","district_name":"臺東縣臺東市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,5,6]}}},
+        {"row_no":3,"raw":{"venue_name":"四維夜市","district_name":"臺東縣臺東市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[7]}}}
+      ]
+    }
+  ]
+}

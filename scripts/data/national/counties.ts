@@ -1,6 +1,7 @@
 /**
  * 全國轉檔的各縣市設定：用哪幾份資料集、門牌檔的欄位（npm run data:national；docs/DATA_SOURCES.md「全國」）。
- * 讀法在 datasets.ts（臺北市、新北市、經濟部清單）與各縣市自己的檔案（taoyuan.ts、tainan.ts、hsinchu.ts、chiayi.ts）。
+ * 讀法在 datasets.ts（臺北市、新北市、經濟部夜市清單）、各縣市自己的檔案（taoyuan.ts、tainan.ts、hsinchu.ts、
+ * chiayi.ts），只有經濟部清單的縣市在 moea.ts。
  */
 import {
   type DatasetDef,
@@ -14,6 +15,7 @@ import {
 } from './datasets';
 import { CHIAYI_CITY_DATASETS } from './chiayi';
 import { HSINCHU_CITY_DATASETS } from './hsinchu';
+import { MOEA_ONLY_DATASETS } from './moea';
 import { type DoorplateColumns } from './national';
 import { TAINAN_DATASETS } from './tainan';
 import { TAOYUAN_DATASETS } from './taoyuan';
@@ -31,6 +33,7 @@ export const COUNTY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>> = 
   '68000': TAOYUAN_DATASETS,
   '10018': HSINCHU_CITY_DATASETS,
   '10020': CHIAYI_CITY_DATASETS,
+  ...MOEA_ONLY_DATASETS,
 };
 
 /** 欄名照臺北市門牌檔的寫法（桃園市、嘉義市相同；拆開「一欄地址」後的新竹市也是） */
@@ -47,7 +50,8 @@ const MOI_STYLE_COLUMNS: DoorplateColumns['columns'] = {
 
 /**
  * 各縣市門牌檔的欄位（欄名照官方檔案第一列）。來源見 docs/DATA_SOURCES.md「全國」：
- * 都是 TWD97 二度分帶座標；區碼有 8 碼與兩種 7 碼的寫法（districtOfDoorplateCode）。
+ * 都是 TWD97 二度分帶座標（金門縣是 119 度分帶，其他 121 度）；區碼有 8 碼與兩種 7 碼的寫法
+ * （districtOfDoorplateCode），南投縣的區欄寫區名（districtBy: 'name'）。
  */
 export const DOORPLATE_COLUMNS: Readonly<Record<string, DoorplateColumns>> = {
   '63000': { columns: MOI_STYLE_COLUMNS, villageColumns: ['村里'], crs: 'twd97' },
@@ -79,4 +83,39 @@ export const DOORPLATE_COLUMNS: Readonly<Record<string, DoorplateColumns>> = {
   // 新竹市：門牌只有一欄完整地址（「三民路２巷１號」），逐行拆成街路段、地區、巷、弄、號（createAddressSplitter）
   '10018': { columns: MOI_STYLE_COLUMNS, villageColumns: ['村里'], crs: 'twd97', addressColumn: '地址' },
   '10020': { columns: MOI_STYLE_COLUMNS, villageColumns: ['村里'], crs: 'twd97' },
+  // 新竹縣：「號」欄的「號」全部寫成「I-」（「１３９I-二樓」＝139號二樓），讀之前換回來
+  '10004': {
+    columns: { ...MOI_STYLE_COLUMNS, street: ['街或路段'] },
+    villageColumns: ['村里'],
+    crs: 'twd97',
+    numberFix: { from: 'I-', to: '號' },
+  },
+  '10005': { columns: { ...MOI_STYLE_COLUMNS, street: ['街、路段'] }, villageColumns: ['村里'], crs: 'twd97' },
+  // 南投縣：區欄寫區名（「南投市」），不是代碼
+  '10008': {
+    columns: { ...MOI_STYLE_COLUMNS, districtCode: ['鄉鎮市區'], street: ['街或路段'] },
+    villageColumns: ['村里'],
+    crs: 'twd97',
+    districtBy: 'name',
+  },
+  '10014': {
+    columns: { ...MOI_STYLE_COLUMNS, street: ['街、路段'], number: ['號樓'], lng: ['橫坐標'], lat: ['縱坐標'] },
+    villageColumns: ['村里'],
+    crs: 'twd97',
+  },
+  // 金門縣：英文欄名；官方檔案是 Big5，轉檔前先轉成 UTF-8（docs/DATA_SOURCES.md「全國」）；119 度分帶
+  '09020': {
+    columns: {
+      districtCode: ['TownCode'],
+      street: ['Road'],
+      area: ['Area'],
+      lane: ['Lane'],
+      alley: ['Alley'],
+      number: ['HouseNumber'],
+      lng: ['XCoordinate'],
+      lat: ['YCoordinate'],
+    },
+    villageColumns: ['Village'],
+    crs: 'twd97-119',
+  },
 };

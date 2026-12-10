@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": "20261210-miaoli-open-data",
+  "label": "苗栗縣：經濟部公有零售市場清單（2017 年）、夜市清單（2018 年）（2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大湖公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣大湖鄉中正路72號","lng":120.866967,"lat":24.422612}},
+        {"row_no":3,"raw":{"name":"中興公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣竹南鎮忠義街20號","lng":120.87454,"lat":24.688751}},
+        {"row_no":4,"raw":{"name":"中港公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣竹南鎮中正路326號","lng":120.864202,"lat":24.683023}},
+        {"row_no":5,"raw":{"name":"卓蘭公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣卓蘭鎮民族路53號","lng":120.827263,"lat":24.312789}},
+        {"row_no":6,"raw":{"name":"南庄公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣南庄鄉民生街13號","lng":120.999087,"lat":24.598267}},
+        {"row_no":7,"raw":{"name":"苑裡公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣苑裡鎮天下路80號","lng":120.652828,"lat":24.443051}},
+        {"row_no":8,"raw":{"name":"中苗市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣苗栗市至公路48號1樓","lng":120.819029,"lat":24.557646}},
+        {"row_no":9,"raw":{"name":"銅鑼第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣銅鑼鄉永樂路36號","aliases":["第一公有零售市場"],"lng":120.788505,"lat":24.48861}},
+        {"row_no":10,"raw":{"name":"中山市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣頭份市中山路146號","lng":120.909575,"lat":24.684615}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"三義第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣三義鄉新生路30號","aliases":["第一公有零售市場"],"location_estimated":true,"location_accuracy_m":30,"lng":120.772115,"lat":24.412672}},
+        {"row_no":3,"raw":{"name":"三灣公有市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣三灣鄉民族路22號","location_estimated":true,"location_accuracy_m":840,"lng":120.957624,"lat":24.654481}},
+        {"row_no":4,"raw":{"name":"公館公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣公館鄉近光路75、77、79、81號","location_estimated":true,"location_accuracy_m":30,"lng":120.8273,"lat":24.502486}},
+        {"row_no":5,"raw":{"name":"竹南第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣竹南鎮民族路109號","aliases":["第二公有零售市場"],"location_estimated":true,"location_accuracy_m":510,"lng":120.878223,"lat":24.689395}},
+        {"row_no":6,"raw":{"name":"後龍第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣後龍鎮北龍里7鄰38號","aliases":["第二公有零售市場"],"location_estimated":true,"location_accuracy_m":480,"lng":120.790458,"lat":24.616301}},
+        {"row_no":7,"raw":{"name":"大同路攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"苗栗縣苑裡鎮大同路(為公路至建國路)","location_estimated":true,"location_accuracy_m":90,"lng":120.65384,"lat":24.443129}},
+        {"row_no":8,"raw":{"name":"北苗公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣苗栗市中華路45號","location_estimated":true,"location_accuracy_m":110,"lng":120.824477,"lat":24.571585}},
+        {"row_no":9,"raw":{"name":"南苗公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣苗栗市中正路740巷內","location_estimated":true,"location_accuracy_m":1780,"lng":120.81731,"lat":24.551402}},
+        {"row_no":10,"raw":{"name":"苗栗市公有高架橋商場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣苗栗市至公路鐵路高架橋下","location_estimated":true,"location_accuracy_m":1080,"lng":120.813226,"lat":24.562922}},
+        {"row_no":11,"raw":{"name":"南苗臨時攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"苗栗縣苗栗市米市街、文昌街、博愛街內","location_estimated":true,"location_accuracy_m":40,"lng":120.817768,"lat":24.554099}},
+        {"row_no":12,"raw":{"name":"通霄公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣通霄鎮仁愛路1巷","location_estimated":true,"location_accuracy_m":30,"lng":120.681198,"lat":24.489992}},
+        {"row_no":13,"raw":{"name":"自強路攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"苗栗縣通霄鎮自強路","location_estimated":true,"location_accuracy_m":240,"lng":120.682496,"lat":24.489006}},
+        {"row_no":14,"raw":{"name":"慈惠宮前攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"苗栗縣通霄鎮通東里慈惠宮前廣場","location_estimated":true,"location_accuracy_m":360,"lng":120.681519,"lat":24.489294}},
+        {"row_no":15,"raw":{"name":"中華市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣頭份市雙十街2巷83號","location_estimated":true,"location_accuracy_m":700,"lng":120.901754,"lat":24.688032}},
+        {"row_no":16,"raw":{"name":"尖山市場","venue_kind":"public_market","legal_basis":"public_market","address":"苗栗縣頭份市米粉街1號","location_estimated":true,"location_accuracy_m":40,"lng":120.879837,"lat":24.664466}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"三義鄉休閒文化生活圈","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"苗栗縣三義鄉廣盛村(水尾溪河川加蓋停車場及周邊區域)","location_estimated":true,"location_accuracy_m":1100,"lng":120.769528,"lat":24.410352}},
+        {"row_no":3,"raw":{"name":"苗栗英才觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"苗栗縣苗栗市英才路與正發路交叉口","location_estimated":true,"location_accuracy_m":50,"lng":120.820593,"lat":24.569289}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三義鄉休閒文化生活圈","district_name":"苗栗縣三義鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5]},"opens_at":"17:00","closes_at":"23:00"}},
+        {"row_no":3,"raw":{"venue_name":"苗栗英才觀光夜市","district_name":"苗栗縣苗栗市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5,6]}}}
+      ]
+    }
+  ]
+}
