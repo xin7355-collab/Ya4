@@ -37,7 +37,7 @@ import {
 } from '../national';
 
 const SEED = readFileSync(join(__dirname, '../../../../supabase/seed/01_admin_areas.sql'), 'utf8');
-const MOEA_CODES = ['10004', '10005', '10008', '10014', '09020'] as const;
+const MOEA_CODES = ['10004', '10005', '10008', '10009', '10014', '09020'] as const;
 const ctxOf = (code: string) => countyContext(code);
 const rcOf = (code: string) => ({ ctx: ctxOf(code), boundaries: parseDistrictBoundaries(SEED, code) });
 
@@ -50,7 +50,7 @@ const row = (縣市: string, 市集名稱: string, 市集地址: string, 營業�
   備註,
 });
 
-/** 59855（data.gov.tw 匯出 JSON）：五個縣市要測的列照原文，另外放一列別的縣市 */
+/** 59855（data.gov.tw 匯出 JSON）：六個縣市要測的列照原文，另外放一列別的縣市 */
 const MARKETS = datasetRecords(
   '59855.json',
   JSON.stringify([
@@ -78,6 +78,13 @@ const MARKETS = datasetRecords(
     row('南投縣', '兒十二鐵架市場', '南投縣埔里鎮東華路53號'),
     row('南投縣', '漁市攤販集中區', '南投縣埔里鎮南盛街88號'),
     row('南投縣', '市場夜市攤販集中區', '南投縣埔里鎮南盛街88號'),
+    // 雲林縣：營業時間寫了時刻也沒寫星期；兩個「第一公有零售市場」；地址只寫地段、溪名的兩筆
+    row('雲林縣', '油車公有零售市場', '雲林縣二崙鄉油車村文化路61巷10號', '全日(08:00-20:00)'),
+    row('雲林縣', '斗南鎮中興夜市', '雲林縣斗南鎮明昌中興段', '夜市'),
+    row('雲林縣', '第一公有零售市場', '雲林縣北港鎮中山路142號'),
+    row('雲林縣', '第一公有零售市場', '雲林縣斗六市三民路82號.中華路131號', '早市.晚市'),
+    row('雲林縣', '雲林溪攤販臨時集中場', '雲林縣斗六市雲林溪', '午市'),
+    row('雲林縣', '東勢公有零售市場', '雲林縣東勢鄉東勢東路市場巷12-1號', '全日(05:00-17:00)'),
     // 臺東縣（縣市欄、名稱都寫「台」）
     row('台東縣', '台東市第一公有零售市場', '台東縣台東市正氣路261號'),
     row('台東縣', '鹿野攤販集中場', '台東縣鹿野鄉中華路一段439號', '全日'),
@@ -89,12 +96,12 @@ const MARKETS = datasetRecords(
   ]),
 );
 
-/** 95760（data.gov.tw 匯出 XML；營業時間有換行）：苗栗、南投、臺東的列照原文 */
+/** 95760（data.gov.tw 匯出 XML；營業時間有換行）：苗栗、南投、雲林、臺東的列照原文 */
 const NIGHT = datasetRecords(
   '95760.xml',
   `<?xml version="1.0" encoding="UTF-8"?>
 <table><row><Col1 name='序號'>22</Col1><Col2 name='縣市'>苗栗縣</Col2><Col3 name='鄉鎮市區'>三義鄉</Col3><Col4 name='夜市名稱'>三義鄉休閒文化生活圈</Col4><Col5 name='地址'>三義鄉水尾溪河川加蓋停車場及周邊區域(三義鄉廣盛村)</Col5><Col6 name='營業時間'>每週五
-(下午17時23時)</Col6><Col7 name='市集特色(500字以內簡介)'>位在河川加蓋停車場的夜市</Col7></row><row><Col1 name='序號'>34</Col1><Col2 name='縣市'>南投縣</Col2><Col3 name='鄉鎮市區'>埔里鎮</Col3><Col4 name='夜市名稱'>魚市場夜市</Col4><Col5 name='地址'>埔里鎮南盛街88號</Col5><Col6 name='營業時間'>16:00~23:00</Col6><Col7 name='市集特色(500字以內簡介)'>攤販以快炒及小吃類為主</Col7></row><row><Col1 name='序號'>73</Col1><Col2 name='縣市'>臺東縣</Col2><Col3 name='鄉鎮市區'>臺東市</Col3><Col4 name='夜市名稱'>四維夜市</Col4><Col5 name='地址'>台東縣台東市四維路段</Col5><Col6 name='營業時間'>每周日</Col6><Col7 name='市集特色(500字以內簡介)'>台東縣最大的夜市</Col7></row></table>
+(下午17時23時)</Col6><Col7 name='市集特色(500字以內簡介)'>位在河川加蓋停車場的夜市</Col7></row><row><Col1 name='序號'>34</Col1><Col2 name='縣市'>南投縣</Col2><Col3 name='鄉鎮市區'>埔里鎮</Col3><Col4 name='夜市名稱'>魚市場夜市</Col4><Col5 name='地址'>埔里鎮南盛街88號</Col5><Col6 name='營業時間'>16:00~23:00</Col6><Col7 name='市集特色(500字以內簡介)'>攤販以快炒及小吃類為主</Col7></row><row><Col1 name='序號'>37</Col1><Col2 name='縣市'>雲林縣</Col2><Col3 name='鄉鎮市區'>斗南鎮</Col3><Col4 name='夜市名稱'>斗南鎮中興夜市</Col4><Col5 name='地址'>雲林縣斗南鎮明昌中興段</Col5><Col6 name='營業時間'>週六17:00-23:00</Col6><Col7 name='市集特色(500字以內簡介)'>為鎮公所公辦夜市，購物環境整潔且有多攤小吃名攤</Col7></row><row><Col1 name='序號'>73</Col1><Col2 name='縣市'>臺東縣</Col2><Col3 name='鄉鎮市區'>臺東市</Col3><Col4 name='夜市名稱'>四維夜市</Col4><Col5 name='地址'>台東縣台東市四維路段</Col5><Col6 name='營業時間'>每周日</Col6><Col7 name='市集特色(500字以內簡介)'>台東縣最大的夜市</Col7></row></table>
 `,
 );
 
@@ -204,7 +211,7 @@ describe('經濟部公有零售市場清單（59855）：地址、名稱、類�
 });
 
 describe('各縣市的對照表', () => {
-  it('五個縣市都用經濟部兩份清單：夜市清單在前（同一個地方的名稱、類型取夜市清單的）', () => {
+  it('六個縣市都用經濟部兩份清單：夜市清單在前（同一個地方的名稱、類型取夜市清單的）', () => {
     for (const code of MOEA_CODES) {
       expect(COUNTY_DATASETS[code]).toBe(MOEA_ONLY_DATASETS[code]);
       expect(COUNTY_DATASETS[code]?.map((d) => d.id)).toEqual(['95760', '59855']);
@@ -256,6 +263,37 @@ describe('各縣市的對照表', () => {
     expect([plan.on.label, plan.from.label, plan.to.label]).toEqual(['四維路一段', '中華路一段', '臨海路一段']);
   });
 
+  it('雲林縣：不用對照表；營業時間寫了時刻也沒寫星期，不做營業時段；兩個「第一公有零售市場」各補鎮名', () => {
+    const { defs, candidates, skipped, notes } = readCounty('10009');
+    expect(defs.map((d) => d.overrides)).toEqual([undefined, undefined]);
+    const markets = candidates.filter((c) => c.dataset === '59855');
+    expect(markets.map((c) => [c.name, c.aliases, c.district, c.address, c.legal, c.kind])).toEqual([
+      ['油車公有零售市場', [], '二崙鄉', '雲林縣二崙鄉油車村文化路61巷10號', '公有市場', '公有市場'],
+      ['斗南鎮中興夜市', [], '斗南鎮', '雲林縣斗南鎮明昌中興段', '合法夜市', '夜市'],
+      ['北港第一公有零售市場', ['第一公有零售市場'], '北港鎮', '雲林縣北港鎮中山路142號', '公有市場', '公有市場'],
+      ['斗六第一公有零售市場', ['第一公有零售市場'], '斗六市', '雲林縣斗六市三民路82號、中華路131號', '公有市場', '公有市場'],
+      ['雲林溪攤販臨時集中場', [], '斗六市', '雲林縣斗六市雲林溪', '攤販集中區', '市集場地'],
+      ['東勢公有零售市場', [], '東勢鄉', '雲林縣東勢鄉東勢東路市場巷12-1號', '公有市場', '公有市場'],
+    ]);
+    // 「全日(08:00-20:00)」「早市.晚市」「午市」都沒寫星期：不猜每天
+    for (const c of markets) expect(c.sessions).toEqual([]);
+    expect(skipped).toEqual([]);
+    expect(notes).toEqual([]);
+  });
+
+  it('雲林縣：斗南中興夜市兩份清單併成一個（營業時段取夜市清單的）；地址只寫地段、溪名的估不出位置（要手動，不猜）', () => {
+    const { merged } = readCounty('10009');
+    const night = byName(merged.venues, '斗南鎮中興夜市');
+    expect(night).toMatchObject({ district: '斗南鎮', legal: '合法夜市', kind: '夜市', datasets: ['95760', '59855'], sessionDataset: '95760' });
+    expect(night.sessions.map((s) => [s.sessionType, s.recurrence, s.opensAt, s.closesAt])).toEqual([['夜市', '每週六', '17:00', '23:00']]);
+    // 「明昌中興段」是地段不是路、「雲林溪」是溪名：拆不出路名也拆不出村里
+    expect(nationalPlans(night, ctxOf('10009'))).toEqual([]);
+    expect(nationalPlans(byName(merged.venues, '雲林溪攤販臨時集中場'), ctxOf('10009'))).toEqual([]);
+    // 對照：東勢的「東勢東路市場巷12-1號」拆得出東勢東路（門牌檔沒有市場巷，就用整條路估計）
+    const dongshi = nationalPlans(byName(merged.venues, '東勢公有零售市場'), ctxOf('10009')).map((p) => p.plan);
+    expect(dongshi).toEqual([{ kind: 'numbered', street: expect.objectContaining({ parts: expect.objectContaining({ street: '東勢東路', area: '市場巷' }) }), village: null }]);
+  });
+
   it('金門縣：地址錯字改正（少美→沙美、烈與鄉→烈嶼鄉）、名稱有錯字的不收', () => {
     const { candidates, skipped } = readCounty('09020');
     expect(candidates.map((c) => [c.name, c.district, c.address])).toEqual([
@@ -273,7 +311,7 @@ describe('各縣市的對照表', () => {
     );
   });
 
-  it('五個縣市的對照表都對得到資料；少一筆就列出來（轉檔會停）', () => {
+  it('六個縣市的對照表都對得到資料；少一筆就列出來（轉檔會停）', () => {
     for (const code of MOEA_CODES) {
       const { defs, candidates, skipped } = readCounty(code);
       expect(staleOverrides([...candidates, ...skipped], defs)).toEqual([]);
@@ -288,7 +326,7 @@ describe('各縣市的對照表', () => {
   });
 });
 
-describe('門牌檔的欄位（新竹縣、苗栗縣、南投縣、臺東縣、金門縣：欄名照官方檔案第一列）', () => {
+describe('門牌檔的欄位（新竹縣、苗栗縣、南投縣、雲林縣、臺東縣、金門縣：欄名照官方檔案第一列）', () => {
   /** 用 59855 的讀法做一個場地（只有地址），再照那個縣市的門牌設定比對 */
   function locate(code: string, address: string, lines: readonly string[], { transform: useTransform = true } = {}) {
     const rc = rcOf(code);
@@ -338,6 +376,17 @@ describe('門牌檔的欄位（新竹縣、苗栗縣、南投縣、臺東縣、�
     expect(inDistrict(ctxOf('10008'), '名間鄉')).toBe(true);
   });
 
+  it('雲林縣（街路段欄叫「街_路段」；官方檔案是 xlsx，轉成 CSV 再讀）', () => {
+    const { scan, located, inDistrict } = locate('10009', '雲林縣土庫鎮越港里仁美街290號', [
+      '省市縣市代碼,鄉鎮市區代碼,村里,鄰,街_路段,地區,巷,弄,號,橫座標,縱座標',
+      '10009,1000905,越港里,4,仁美街,,,,２９０號,188095.668,2619075.13',
+    ]);
+    expect(scan.headerProblem).toBeNull();
+    expect(located).toMatchObject({ method: 'doorplate_exact', district: '土庫鎮' });
+    expect(inDistrict(ctxOf('10009'), '土庫鎮')).toBe(true);
+    expect(doorplateLineTransform(DOORPLATE_COLUMNS['10009']!, ctxOf('10009').region)).toBeNull();
+  });
+
   it('臺東縣（號欄叫「號樓」、座標欄叫「橫坐標」「縱坐標」）', () => {
     const { located, inDistrict } = locate('10014', '臺東縣臺東市中山路313號', [
       '省市縣市代碼,鄉鎮市區代碼,村里,鄰,街、路段,地區,巷,弄,號樓,橫坐標,縱坐標',
@@ -380,9 +429,9 @@ describe('門牌檔的欄位（新竹縣、苗栗縣、南投縣、臺東縣、�
     expect(missing('中崙里,１I-')).toBe('中崙里,１I-');
   });
 
-  it('五個縣市都有門牌欄位設定（座標系：金門 119 度分帶，其他 121 度）', () => {
+  it('六個縣市都有門牌欄位設定（座標系：金門 119 度分帶，其他 121 度）', () => {
     for (const code of MOEA_CODES) expect(DOORPLATE_COLUMNS[code]).toBeDefined();
-    expect(MOEA_CODES.map((c) => DOORPLATE_COLUMNS[c]?.crs)).toEqual(['twd97', 'twd97', 'twd97', 'twd97', 'twd97-119']);
+    expect(MOEA_CODES.map((c) => DOORPLATE_COLUMNS[c]?.crs)).toEqual(['twd97', 'twd97', 'twd97', 'twd97', 'twd97', 'twd97-119']);
     expect(DOORPLATE_COLUMNS['10008']?.districtBy).toBe('name');
     expect(DOORPLATE_COLUMNS['10004']?.numberFix).toEqual({ from: 'I-', to: '號' });
   });

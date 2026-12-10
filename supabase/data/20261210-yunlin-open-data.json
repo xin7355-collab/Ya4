@@ -1,0 +1,51 @@
+{
+  "format": 1,
+  "id": "20261210-yunlin-open-data",
+  "label": "雲林縣：經濟部公有零售市場清單（2017 年；2026-12-10 下載）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"油車公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣二崙鄉文化路61巷10號","lng":120.388739,"lat":23.794817}},
+        {"row_no":3,"raw":{"name":"土庫公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣土庫鎮仁美街290號","lng":120.393079,"lat":23.674209}},
+        {"row_no":4,"raw":{"name":"馬光公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣土庫鎮忠孝街35號","lng":120.355831,"lat":23.705313}},
+        {"row_no":5,"raw":{"name":"大埤公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣大埤鄉中正路49號","lng":120.428725,"lat":23.645152}},
+        {"row_no":6,"raw":{"name":"元長公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣元長鄉元中路36號","lng":120.313948,"lat":23.650631}},
+        {"row_no":7,"raw":{"name":"斗南第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣斗南鎮光復街36號","aliases":["第二公有零售市場"],"lng":120.4778,"lat":23.674864}},
+        {"row_no":8,"raw":{"name":"北港第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣北港鎮中山路142號","aliases":["第一公有零售市場"],"lng":120.304805,"lat":23.567395}},
+        {"row_no":9,"raw":{"name":"古坑公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣古坑鄉中山路135號","lng":120.561463,"lat":23.645044}},
+        {"row_no":10,"raw":{"name":"永光公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣古坑鄉永興路30號","lng":120.552174,"lat":23.626332}},
+        {"row_no":11,"raw":{"name":"東和公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣古坑鄉文化路78號","lng":120.569447,"lat":23.683335}},
+        {"row_no":12,"raw":{"name":"西螺第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣西螺鎮福興路185巷47號","aliases":["第一公有零售市場"],"lng":120.45942,"lat":23.800714}},
+        {"row_no":13,"raw":{"name":"西螺第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣西螺鎮市後街36號","aliases":["第二公有零售市場"],"lng":120.463424,"lat":23.801786}},
+        {"row_no":14,"raw":{"name":"虎尾第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣虎尾鎮中正路58號","aliases":["第一公有零售市場"],"lng":120.435265,"lat":23.709049}},
+        {"row_no":15,"raw":{"name":"虎尾第三公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣虎尾鎮中正路152號","aliases":["第三公有零售市場"],"lng":120.433142,"lat":23.708111}},
+        {"row_no":16,"raw":{"name":"崙背公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣崙背鄉永昌路1號","lng":120.352647,"lat":23.75983}},
+        {"row_no":17,"raw":{"name":"莿桐公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣莿桐鄉中山路100號","lng":120.500491,"lat":23.756587}},
+        {"row_no":18,"raw":{"name":"斗六第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣斗六市三民路82號、中華路131號","aliases":["第一公有零售市場"],"lng":120.545135,"lat":23.708837}},
+        {"row_no":19,"raw":{"name":"斗六第二公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣斗六市興北街78號","aliases":["第二公有零售市場"],"lng":120.541121,"lat":23.709614}},
+        {"row_no":20,"raw":{"name":"林內第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣林內鄉中正路210號","aliases":["第一公有零售市場"],"lng":120.615499,"lat":23.75852}},
+        {"row_no":21,"raw":{"name":"四湖公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣四湖鄉新市街102號","lng":120.225206,"lat":23.636726}},
+        {"row_no":22,"raw":{"name":"褒忠公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣褒忠鄉中正路348號","lng":120.308441,"lat":23.693987}},
+        {"row_no":23,"raw":{"name":"水林公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣水林鄉廟前路17巷17號","lng":120.241035,"lat":23.572622}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"二崙公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣二崙鄉中山路一段219巷9號","location_estimated":true,"location_accuracy_m":30,"lng":120.414806,"lat":23.770534}},
+        {"row_no":3,"raw":{"name":"北港第三公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣北港鎮民有路與民治路之間","aliases":["第三公有零售市場"],"location_estimated":true,"location_accuracy_m":40,"lng":120.303479,"lat":23.574268}},
+        {"row_no":4,"raw":{"name":"麥寮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣麥寮鄉表福路95號","location_estimated":true,"location_accuracy_m":30,"lng":120.25357,"lat":23.747869}},
+        {"row_no":5,"raw":{"name":"橋頭公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣麥寮鄉仁德路157號","location_estimated":true,"location_accuracy_m":30,"lng":120.275572,"lat":23.796527}},
+        {"row_no":6,"raw":{"name":"東勢公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"雲林縣東勢鄉東勢東路市場巷12-1號","location_estimated":true,"location_accuracy_m":820,"lng":120.256869,"lat":23.674878}}
+      ]
+    }
+  ]
+}

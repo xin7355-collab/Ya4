@@ -1,5 +1,5 @@
 /**
- * 只有經濟部清單的縣市（新竹縣、苗栗縣、南投縣、臺東縣、金門縣）的讀法（npm run data:national；
+ * 只有經濟部清單的縣市（新竹縣、苗栗縣、南投縣、雲林縣、臺東縣、金門縣）的讀法（npm run data:national；
  * 共用的讀法工具在 datasets.ts，共用步驟在 national.ts）。
  *
  * 這些縣市在 data.gov.tw 找不到縣市政府自己的市場清冊（2026-12 用「公有零售市場」「公有市場」「攤販集中」
@@ -8,7 +8,8 @@
  * 六都、新竹市、嘉義市有自己的清冊，59855 不用（各自的讀法檔有寫原因）。
  *
  * 59855（創辦人傳來的 data.gov.tw 匯出 JSON；CSV 連結壞掉）：縣市、市集名稱、營業時間、市集地址、備註。
- * - 營業時間只寫「早市」「全日」「黃昏市」，沒有星期與時刻，做不成營業時段（不猜每天）。
+ * - 營業時間大多只寫「早市」「全日」「黃昏市」；寫了時刻的（雲林縣 3 列「全日(08:00-20:00)」「全日(05:00-17:00)」）
+ *   也沒寫星期，都做不成營業時段（不猜每天）。
  * - 「第一公有零售市場」這種各鄉鎮都有的名稱，前面補上鄉鎮名（原本的寫法當別名）；「台東市…」寫成「臺東市…」。
  * - 地址：改制前的鄉鎮名（頭份鎮→頭份市）、「12鄰.近光路」「75.77.79.81號」「(自為公路至建國路止)」這種寫法
  *   整理成地址解析看得懂的；村里與鄰由地址解析拿掉（dropVillage）。
@@ -234,6 +235,9 @@ export const MOEA_ONLY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>>
     moeaMarkets(MIAOLI_MARKETS),
   ],
   '10008': [moeaNightMarkets(), moeaMarkets(NANTOU_MARKETS)],
+  // 雲林縣：不用對照表。斗南鎮中興夜市（地址「明昌中興段」）、雲林溪攤販臨時集中場（地址「雲林溪」）對不到門牌，
+  // 轉檔列成要手動（2026-12 查不到官方寫的位置，不猜）
+  '10009': [moeaNightMarkets(), moeaMarkets()],
   '10014': [
     withCandidateFixes(moeaNightMarkets(), '經濟部夜市地址對照表（TAITUNG_NIGHT_MARKET_FIX）', TAITUNG_NIGHT_MARKET_FIX),
     moeaMarkets(),

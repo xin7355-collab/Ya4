@@ -98,6 +98,8 @@ export const DOORPLATE_COLUMNS: Readonly<Record<string, DoorplateColumns>> = {
     crs: 'twd97',
     districtBy: 'name',
   },
+  // 雲林縣：官方檔案是三份 xlsx（共約 28 萬列），轉檔前先轉成 UTF-8 CSV、三份一起傳入（docs/DATA_SOURCES.md「全國」）
+  '10009': { columns: { ...MOI_STYLE_COLUMNS, street: ['街_路段'] }, villageColumns: ['村里'], crs: 'twd97' },
   '10014': {
     columns: { ...MOI_STYLE_COLUMNS, street: ['街、路段'], number: ['號樓'], lng: ['橫坐標'], lat: ['縱坐標'] },
     villageColumns: ['村里'],
