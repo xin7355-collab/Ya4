@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-lienchiang-tilemap-2-locations",
+  "label": "連江縣 1 個底圖標定的位置：確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"介壽獅子公有零售市場臨時市場","district_code":"09007010","lng":119.951395,"lat":26.155427,"basis":"國土測繪中心臺灣通用電子地圖標示「介壽獅子市場」（介壽村；旁有「介壽獅子市場停車場」；清冊名稱多「公有零售」「臨時市場」）"}
+  ]
+}

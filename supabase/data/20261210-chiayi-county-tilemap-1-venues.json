@@ -1,0 +1,26 @@
+{
+  "format": 1,
+  "id": "20261210-chiayi-county-tilemap-1-venues",
+  "label": "嘉義縣：之前沒有寫入的 9 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"三和市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣中埔鄉和美村後庄22巷71號","location_estimated":true,"location_accuracy_m":30,"lng":120.46217,"lat":23.452897}},
+        {"row_no":3,"raw":{"name":"太保市第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣太保市太保路178之6號","location_estimated":true,"location_accuracy_m":30,"lng":120.332356,"lat":23.46304}},
+        {"row_no":4,"raw":{"name":"南靖市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣水上鄉三鎮路42號","location_estimated":true,"location_accuracy_m":40,"lng":120.386561,"lat":23.414142}},
+        {"row_no":5,"raw":{"name":"民雄鄉第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣民雄鄉中樂路32號","location_estimated":true,"location_accuracy_m":40,"lng":120.430394,"lat":23.556215}},
+        {"row_no":6,"raw":{"name":"竹崎第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣竹崎鄉中山路","location_estimated":true,"location_accuracy_m":30,"lng":120.55006,"lat":23.520493}},
+        {"row_no":7,"raw":{"name":"東石鄉臨時攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"嘉義縣東石鄉189之9號","location_estimated":true,"location_accuracy_m":30,"lng":120.150175,"lat":23.456534}},
+        {"row_no":8,"raw":{"name":"新港第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣新港鄉","aliases":["第一公有零售市場"],"location_estimated":true,"location_accuracy_m":30,"lng":120.346937,"lat":23.556774}},
+        {"row_no":9,"raw":{"name":"義竹第一公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"嘉義縣義竹鄉六桂村179號","aliases":["第一公有零售市場"],"location_estimated":true,"location_accuracy_m":40,"lng":120.244401,"lat":23.336239}},
+        {"row_no":10,"raw":{"name":"義竹公有攤販市場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"嘉義縣義竹鄉六桂村238-13號","location_estimated":true,"location_accuracy_m":40,"lng":120.243669,"lat":23.335505}}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "20261210-penghu-tilemap-1-venues",
+  "label": "澎湖縣：之前沒有寫入的 4 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"七美公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"澎湖縣七美鄉南港村40號","location_estimated":true,"location_accuracy_m":30,"lng":119.419574,"lat":23.196444}},
+        {"row_no":3,"raw":{"name":"吉貝攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"澎湖縣白沙鄉吉貝村8-24號","location_estimated":true,"location_accuracy_m":30,"lng":119.613149,"lat":23.740815}},
+        {"row_no":4,"raw":{"name":"赤崁攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"澎湖縣白沙鄉赤崁村大赤崁35-7號","location_estimated":true,"location_accuracy_m":30,"lng":119.601256,"lat":23.667068}},
+        {"row_no":5,"raw":{"name":"外垵公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"澎湖縣西嶼鄉外垵村4之23號","location_estimated":true,"location_accuracy_m":40,"lng":119.483389,"lat":23.564668}}
+      ]
+    }
+  ]
+}

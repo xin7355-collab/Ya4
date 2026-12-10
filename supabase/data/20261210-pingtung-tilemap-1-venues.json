@@ -1,0 +1,36 @@
+{
+  "format": 1,
+  "id": "20261210-pingtung-tilemap-1-venues",
+  "label": "屏東縣：之前沒有寫入的 12 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"車城公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣車城鄉福安路25號","location_estimated":true,"location_accuracy_m":40,"lng":120.71132,"lat":22.070645}},
+        {"row_no":3,"raw":{"name":"石光見公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣佳冬鄉中山路147之1號","location_estimated":true,"location_accuracy_m":30,"lng":120.562334,"lat":22.433036}},
+        {"row_no":4,"raw":{"name":"新東民有零售市場","venue_kind":"private_market","legal_basis":"private_market","address":"屏東縣東港鎮長春一路146號","location_estimated":true,"location_accuracy_m":30,"lng":120.45916,"lat":22.470923}},
+        {"row_no":5,"raw":{"name":"東海公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣枋寮鄉東林路741號","location_estimated":true,"location_accuracy_m":30,"lng":120.57376,"lat":22.401328}},
+        {"row_no":6,"raw":{"name":"西區公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市和平路","location_estimated":true,"location_accuracy_m":30,"lng":120.478381,"lat":22.674011}},
+        {"row_no":7,"raw":{"name":"中央市場第四商場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市民生路、中華路","location_estimated":true,"location_accuracy_m":30,"lng":120.490596,"lat":22.671531}},
+        {"row_no":8,"raw":{"name":"永樂市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣屏東市建豐路275巷","location_estimated":true,"location_accuracy_m":30,"lng":120.502376,"lat":22.676283}},
+        {"row_no":9,"raw":{"name":"永大臨時攤販集中區","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"屏東縣屏東市永大路51巷","location_estimated":true,"location_accuracy_m":30,"lng":120.479655,"lat":22.661131}},
+        {"row_no":10,"raw":{"name":"仙吉公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣新園鄉仙吉路市場巷1號","location_estimated":true,"location_accuracy_m":30,"lng":120.459917,"lat":22.540801}},
+        {"row_no":11,"raw":{"name":"烏龍公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣新園鄉仁愛路","location_estimated":true,"location_accuracy_m":30,"lng":120.459707,"lat":22.488109}},
+        {"row_no":12,"raw":{"name":"麟洛公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"屏東縣麟洛鄉中正路12號","location_estimated":true,"location_accuracy_m":30,"lng":120.525695,"lat":22.650794}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"瑞光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"屏東縣屏東市瑞光路三段、華正路","location_estimated":true,"location_accuracy_m":30,"lng":120.504066,"lat":22.687162}}
+      ]
+    }
+  ]
+}

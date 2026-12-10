@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "id": "20261210-yilan-tilemap-1-venues",
+  "label": "宜蘭縣：之前沒有寫入的 8 個場地，用國土測繪中心底圖標定的位置寫入（估計位置）",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "公有零售市場基本資料（2017 年）.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"利澤公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"宜蘭縣五結鄉利澤路7號","location_estimated":true,"location_accuracy_m":30,"lng":121.822962,"lat":24.666255}},
+        {"row_no":3,"raw":{"name":"西門攤販所","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"宜蘭縣宜蘭市文昌路66-1號","location_estimated":true,"location_accuracy_m":40,"lng":121.751011,"lat":24.758155}},
+        {"row_no":4,"raw":{"name":"宜蘭市中央臨時攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"宜蘭縣宜蘭市宜興路一段60號","location_estimated":true,"location_accuracy_m":30,"lng":121.755784,"lat":24.749536}},
+        {"row_no":5,"raw":{"name":"城隍大樓攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"宜蘭縣宜蘭市城隍街31-45號","location_estimated":true,"location_accuracy_m":30,"lng":121.75198,"lat":24.759059}},
+        {"row_no":6,"raw":{"name":"南天宮側臨時攤販集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"宜蘭縣蘇澳鎮江夏路段","location_estimated":true,"location_accuracy_m":30,"lng":121.865028,"lat":24.581728}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"清溝夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"宜蘭縣冬山鄉清溝路之光明路至永興路段","location_estimated":true,"location_accuracy_m":30,"lng":121.760799,"lat":24.665027}},
+        {"row_no":3,"raw":{"name":"羅東觀光夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"宜蘭縣羅東鎮宜蘭羅東中山公園三周圍","location_estimated":true,"location_accuracy_m":30,"lng":121.769645,"lat":24.676853}},
+        {"row_no":4,"raw":{"name":"三星運動場夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"宜蘭縣三星鄉三星運動場","location_estimated":true,"location_accuracy_m":80,"lng":121.654009,"lat":24.669633}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"清溝夜市","district_name":"宜蘭縣冬山鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]}}},
+        {"row_no":3,"raw":{"venue_name":"羅東觀光夜市","district_name":"宜蘭縣羅東鎮","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"00:00","note":"經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":4,"raw":{"venue_name":"三星運動場夜市","district_name":"宜蘭縣三星鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5]}}}
+      ]
+    }
+  ]
+}
