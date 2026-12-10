@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "20261210-chiayi-city-pinned-locations",
+  "label": "嘉義市 2 個估計的位置：對照國土測繪中心底圖確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"東公有零售市場","district_code":"10020010","lng":120.454402,"lat":23.478746,"basis":"國土測繪中心臺灣通用電子地圖標示「東市場」"},
+    {"name":"文化路夜市","district_code":"10020010","lng":120.449746,"lat":23.479701,"basis":"國土測繪中心臺灣通用電子地圖標示「文化路夜市」（中央噴水池南側，夜市北端）"}
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "20261210-hsinchu-city-pinned-locations",
+  "label": "新竹市 2 個估計的位置：對照國土測繪中心底圖確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"西門公有零售市場","district_code":"10018020","lng":120.965009,"lat":24.80412,"basis":"國土測繪中心臺灣通用電子地圖標示「西門市場」"},
+    {"name":"中央商場","district_code":"10018020","lng":120.966661,"lat":24.804013,"basis":"國土測繪中心臺灣通用電子地圖標示「中央商場」"}
+  ]
+}

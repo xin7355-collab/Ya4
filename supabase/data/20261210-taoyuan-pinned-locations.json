@@ -1,0 +1,13 @@
+{
+  "format": 1,
+  "id": "20261210-taoyuan-pinned-locations",
+  "label": "桃園 2 個估計的位置：對照國土測繪中心底圖確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"大湳公有零售市場","district_code":"68000080","lng":121.296905,"lat":24.959886,"basis":"國土測繪中心臺灣通用電子地圖標示「大湳市場」"},
+    {"name":"中壢觀光夜市","district_code":"68000020","lng":121.215194,"lat":24.959993,"basis":"國土測繪中心臺灣通用電子地圖標示「中壢觀光夜市」"}
+  ]
+}

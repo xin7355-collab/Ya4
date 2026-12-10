@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "id": "20261210-kinmen-pinned-locations",
+  "label": "金門 1 個估計的位置：對照國土測繪中心底圖確認位置並發佈",
+  "made_on": "2026-12-10",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "locations": [
+    {"name":"東門菜市場","district_code":"09020010","lng":118.319664,"lat":24.430379,"basis":"國土測繪中心臺灣通用電子地圖標示「東門菜市場」"}
+  ]
+}
