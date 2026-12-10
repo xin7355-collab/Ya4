@@ -12,9 +12,8 @@ import { join } from 'node:path';
 import { prepareSessionImport } from '@/lib/importSessionCsv';
 
 import { SESSION_CSV_HEADER, createDoorplateMatcher, toCsvFile } from '../../taichung/drafts';
+import { COUNTY_DATASETS, DOORPLATE_COLUMNS } from '../counties';
 import {
-  COUNTY_DATASETS,
-  DOORPLATE_COLUMNS,
   NTPC_MARKETS,
   NTPC_STALL_ZONES,
   TAIPEI_MARKETS,

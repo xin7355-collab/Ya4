@@ -1,7 +1,9 @@
 /**
- * 全國轉檔：各資料集的讀法與各縣市的設定（npm run data:national；共用步驟在 national.ts）。
+ * 全國轉檔：讀檔、資料集定義的共用工具，與臺北市、新北市、經濟部清單的讀法（npm run data:national；
+ * 共用步驟在 national.ts；其他縣市的讀法各一個檔案：taoyuan.ts、tainan.ts…）。
  *
- * 每份資料集一個 DatasetDef（輸入檔名、資料來源、讀法）；COUNTY_DATASETS 依合併的優先順序列出每個縣市用哪幾份。
+ * 每份資料集一個 DatasetDef（輸入檔名、資料來源、讀法）；counties.ts 的 COUNTY_DATASETS 依合併的優先順序
+ * 列出每個縣市用哪幾份。
  * 讀法只取場地層級的公開欄位：名稱、地址、區、類型、管理單位的電話、營業時間。資料集裡的人名、手機、
  * 攤商名稱一律不讀（CLAUDE.md §8）。
  *
@@ -29,7 +31,6 @@ import {
   type Candidate,
   type CountyContext,
   type DistrictBoundary,
-  type DoorplateColumns,
   type LegalBasis,
   type ReadOutput,
   type SourceInfo,
@@ -53,7 +54,7 @@ import {
 // App 顯示不出來、或表示編碼讀錯的字：C1 控制字元、私人使用區（Big5 造字區）、U+FFFD（來源本身已經壞了）。
 // Node 的 Big5 解碼器（ICU 的 windows-950 對照）就算 fatal: true 也不擋所有不合法的位元組：0x80 照搬成 U+0080、
 // 0xFF 變成 U+F8F8、0xFEFE 這種造字區變成私人使用區的字（實測 Node 22）。只靠 fatal 會讓亂碼、豆腐字悄悄進資料。
-const UNDISPLAYABLE_RE = /[\u0080-\u009f-�]/;
+const UNDISPLAYABLE_RE = /[\u0080-\u009f\ue000-\uf8ff\ufffd]/;
 
 function undisplayableAt(text: string): string | null {
   const m = UNDISPLAYABLE_RE.exec(text);
@@ -74,7 +75,7 @@ export type DecodedDataset = { text: string; encoding: 'UTF-8' | 'Big5' } | { pr
 export function decodeDatasetBytes(bytes: Uint8Array): DecodedDataset {
   const tryDecode = (label: 'utf-8' | 'big5'): string | null => {
     try {
-      return new TextDecoder(label, { fatal: true }).decode(bytes).replace(/^﻿/, '');
+      return new TextDecoder(label, { fatal: true }).decode(bytes).replace(/^\uFEFF/, '');
     } catch {
       return null;
     }
@@ -167,15 +168,15 @@ export interface DatasetDef extends DatasetInfo {
   read(records: readonly Record<string, string>[], rc: ReadContext): ReadOutput;
 }
 
-type Reader = (records: readonly Record<string, string>[], rc: ReadContext, info: DatasetInfo) => ReadOutput;
+export type Reader = (records: readonly Record<string, string>[], rc: ReadContext, info: DatasetInfo) => ReadOutput;
 
 /** 資料集定義：讀法拿到自己的代碼與來源（不用 this，拆開呼叫也不會錯） */
-function defineDataset(info: DatasetInfo, reader: Reader): DatasetDef {
+export function defineDataset(info: DatasetInfo, reader: Reader): DatasetDef {
   return { ...info, read: (records, rc) => reader(records, rc, info) };
 }
 
 /** 讀一格：去掉看不到的字元與頭尾空白；第一個有的欄名 */
-function cell(r: Readonly<Record<string, string>>, ...keys: string[]): string {
+export function cell(r: Readonly<Record<string, string>>, ...keys: string[]): string {
   for (const k of keys) {
     const v = r[k];
     if (v !== undefined) return cleanText(v);
@@ -183,7 +184,7 @@ function cell(r: Readonly<Record<string, string>>, ...keys: string[]): string {
   return '';
 }
 
-const unique = (list: readonly string[]) => [...new Set(list)];
+export const unique = (list: readonly string[]) => [...new Set(list)];
 
 /** 地址開頭的區（拿掉縣市後；台／臺都可以）；沒有回傳 null */
 export function districtInAddress(address: string, ctx: CountyContext): string | null {
@@ -211,7 +212,7 @@ export function sameCounty(raw: string, ctx: CountyContext): boolean {
 }
 
 /** 一個時段（時間空白＝資料沒寫時刻，類型要指定） */
-function session(opensAt: string, closesAt: string, recurrence: string, note = '', sessionType?: string): SessionDraft {
+export function session(opensAt: string, closesAt: string, recurrence: string, note = '', sessionType?: string): SessionDraft {
   if (!opensAt || !closesAt) return { sessionType: sessionType ?? '其他', recurrence, opensAt: '', closesAt: '', note };
   const s = sessionOf({ opensAt, closesAt }, recurrence, note);
   return sessionType ? { ...s, sessionType } : s;
@@ -230,7 +231,7 @@ const TCMA_PAGE_RE = /^https:\/\/www\.tcma\.gov\.taipei\/News_Content\.aspx\?[\w
 const TCMA_PREFIX_RE = /^(?:臺北市|台北市|臺北|台北)(?:公有)?/;
 const MON_OFF = '每天（週一公休）';
 
-type SessionSpec = readonly [opensAt: string, closesAt: string, recurrence: string, note?: string, sessionType?: string];
+export type SessionSpec = readonly [opensAt: string, closesAt: string, recurrence: string, note?: string, sessionType?: string];
 
 /**
  * 營業時間各樓層不同、休市日寫法特殊的市場：照頁面的文字整理成時段（備註寫哪一層、哪幾攤）。
@@ -637,7 +638,7 @@ export function nightMarketDays(raw: string): { recurrence: string; note: string
     const r = formatWeekdays(open);
     return r ? { recurrence: r, note: '' } : null;
   }
-  const list = /週([一二三四五六日](?:[、,][一二三四五六日])*)/.exec(s);
+  const list = /週([一二三四五六日](?:[、,]?[一二三四五六日])*)/.exec(s);
   if (list?.[1]) {
     const r = formatWeekdays(days(list[1]));
     return r ? { recurrence: r, note: '' } : null;
@@ -763,64 +764,24 @@ export const TAIPEI_NIGHT_MARKET_MATCH: Readonly<Record<string, string>> = {
 };
 
 // ---------------------------------------------------------------------------
-// 各縣市設定
+// 對照表檢查（各縣市用哪幾份資料集在 counties.ts）
 // ---------------------------------------------------------------------------
 
-/** 對照表裡對不到任何一筆資料的名稱（DatasetInfo.overrides；有的話 build-national.gen.ts 停下來） */
-export function staleOverrides(candidates: readonly Candidate[], datasets: readonly DatasetDef[]): string[] {
+/**
+ * 對照表裡對不到任何一筆資料的名稱（DatasetInfo.overrides；有的話 build-national.gen.ts 停下來）。
+ * rows 要包含不收的列（Skipped）：「這一筆不收」的對照表（桃園市的委外市場）對的就是不收的那些。
+ */
+export function staleOverrides(
+  rows: readonly Pick<Candidate, 'dataset' | 'name'>[],
+  datasets: readonly DatasetDef[],
+): string[] {
   const out: string[] = [];
   for (const d of datasets) {
     if (!d.overrides) continue;
-    const names = new Set(candidates.filter((c) => c.dataset === d.id).map((c) => c.name));
+    const names = new Set(rows.filter((c) => c.dataset === d.id).map((c) => c.name));
     for (const n of d.overrides.names) {
       if (!names.has(n)) out.push(`${d.overrides.label}的「${n}」對不到 ${d.id} 的任何一筆`);
     }
   }
   return out;
 }
-
-/** 每個縣市用哪幾份資料集（陣列順序＝合併的優先順序：名稱、類型、地址取前面的） */
-export const COUNTY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>> = {
-  '63000': [
-    TAIPEI_MARKETS,
-    TAIPEI_PRIVATE_MARKETS,
-    TAIPEI_STALL_ZONES,
-    moeaNightMarkets({ enrichOnly: true, matchNames: TAIPEI_NIGHT_MARKET_MATCH }),
-  ],
-  '65000': [NTPC_STALL_ZONES, NTPC_MARKETS, moeaNightMarkets()],
-};
-
-/**
- * 各縣市門牌檔的欄位（欄名照官方檔案第一列）。來源見 docs/DATA_SOURCES.md「全國」：
- * 臺北市、新北市的門牌檔都是 TWD97 二度分帶座標、內政部 8 碼區碼。
- */
-export const DOORPLATE_COLUMNS: Readonly<Record<string, DoorplateColumns>> = {
-  '63000': {
-    columns: {
-      districtCode: ['鄉鎮市區代碼'],
-      street: ['街路段'],
-      area: ['地區'],
-      lane: ['巷'],
-      alley: ['弄'],
-      number: ['號'],
-      lng: ['橫座標'],
-      lat: ['縱座標'],
-    },
-    villageColumns: ['村里'],
-    crs: 'twd97',
-  },
-  '65000': {
-    columns: {
-      districtCode: ['areacode'],
-      street: ['street、road、section'],
-      area: ['area'],
-      lane: ['lane'],
-      alley: ['alley'],
-      number: ['number'],
-      lng: ['x_3826'],
-      lat: ['y_3826'],
-    },
-    villageColumns: ['village'],
-    crs: 'twd97',
-  },
-};

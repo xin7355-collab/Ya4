@@ -34,6 +34,7 @@ import {
   MAX_BASE_SPREAD_M,
   SESSION_CSV_HEADER,
   VENUE_CSV_HEADER,
+  addressCandidates,
   cleanAddress,
   cleanText,
   coordText,
@@ -44,8 +45,11 @@ import {
   formatWeekdays,
   keyText,
   normalizeText,
+  numberLabel,
   parseAddress,
+  parseCsvText,
   parseDistrict,
+  splitRuralAddress,
   toCsvFile,
 } from '../taichung/drafts';
 
@@ -172,19 +176,93 @@ export function countyContext(code: string): CountyContext {
 }
 
 /**
- * 門牌檔的區代碼 → 區名。只認內政部 8 碼（63000010）：臺中的 7 碼（6600100）是另一種編法，
- * 其他縣市遇到不同編法時在這裡加，不要猜。
+ * 門牌檔的區代碼 → 區名。認得三種寫法（其他寫法回傳 null，不要猜）：
+ * - 內政部 8 碼：臺北市、新北市（63000010）
+ * - 直轄市 7 碼「縣市 2 碼＋區序 3 碼＋00」：桃園市 6800100＝桃園區（68000010）、臺南市 6703700＝中西區
+ * - 市 7 碼「縣市 5 碼＋區序 2 碼」：新竹市 1001801＝東區（10018010）、嘉義市 1002002＝西區
+ * 換算規則 2026-12 用門牌檔各區碼的平均座標核對過（桃園 13 區、臺南 37 區、新竹市 3 區、嘉義市 2 區，
+ * 平均點都落在換算出來那一區的範圍裡）。別的縣市的代碼（區序對得上、縣市對不上）回傳 null：
+ * 門牌檔混到別的縣市時不能算進來。
  */
 export function districtOfDoorplateCode(ctx: CountyContext, raw: string): string | null {
   const t = raw.trim();
-  return ctx.districts.find((d) => d.code === t)?.name ?? null;
+  const code = /^\d{8}$/.test(t) ? t : eightDigitDistrictCode(ctx.code, t);
+  return code ? (ctx.districts.find((d) => d.code === code)?.name ?? null) : null;
+}
+
+function eightDigitDistrictCode(county: string, t: string): string | null {
+  const seq = (n: string) => String(Number(n) * 10).padStart(3, '0');
+  const municipal = /^(\d{2})(\d{3})00$/.exec(t);
+  if (municipal?.[2] && /^\d{2}000$/.test(county) && municipal[1] === county.slice(0, 2)) return `${county}${seq(municipal[2])}`;
+  const city = /^(\d{5})(\d{2})$/.exec(t);
+  if (city?.[2] && city[1] === county) return `${county}${seq(city[2])}`;
+  return null;
+}
+
+/** 門牌檔的第一列（比較好幾個門牌檔是不是同一種格式用；開頭的 BOM、頭尾空白不算） */
+export function doorplateHeaderKey(line: string): string {
+  return line.replace(/^﻿+/, '').trim();
+}
+
+/** 門牌檔一行 → 各格（有引號才用完整的 CSV 解析） */
+function csvCells(line: string): string[] {
+  return line.includes('"') ? (parseCsvText(line)[0] ?? []) : line.split(',');
+}
+
+function csvLine(cells: readonly string[]): string {
+  return cells.map((c) => (/[",\r\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',');
+}
+
+/** 「一欄地址」的門牌檔拆出來的五欄（欄名照臺北市、桃園市門牌檔的寫法） */
+export const SPLIT_ADDRESS_COLUMNS = ['街路段', '地區', '巷', '弄', '號'] as const;
+
+/**
+ * 門牌檔只有一欄完整地址的（新竹市：「中華路四段２２６巷１２號」，沒有街路段、巷、弄、號分開的欄）：
+ * 逐行改寫成分欄的格式，再交給 createDoorplateMatcher／createEstimateCollector。地址用 parseAddress 拆，
+ * 和場地地址同一套拆法，兩邊的比對鍵才一樣。沒有路名的（「古賢1號」）地名放進地區欄（splitRuralAddress）。
+ * 拆不開的五欄都空白：那一列不能比對門牌，但村里與座標還在，照樣可以用整個里估計位置。
+ * 標題列找不到地址欄時原樣回傳，讓門牌比對器報「找不到欄位」。
+ */
+export function createAddressSplitter(addressColumn: string, region: AddressRegion): (line: string) => string {
+  let at: number | null = null;
+  return (line) => {
+    const cells = csvCells(line);
+    if (at === null) {
+      const header = cells.map((h) => doorplateHeaderKey(h));
+      at = header.indexOf(addressColumn);
+      return at < 0 ? line : csvLine([...header.slice(0, at), ...SPLIT_ADDRESS_COLUMNS, ...header.slice(at + 1)]);
+    }
+    if (at < 0 || line.trim() === '') return line;
+    const cell = cells[at] ?? '';
+    const p = parseAddress(cell, null, region);
+    // 沒有路名的（「古賢1號」）地名放地區欄，和臺南、桃園分欄的門牌檔一樣（地址欄沒有里，里在村里欄）
+    const r = p ? null : splitRuralAddress(cell, region);
+    const parts = p
+      ? [p.street, p.area, p.lane ? `${p.lane}巷` : '', p.alley ? `${p.alley}弄` : '', p.number ? numberLabel(p.number) : '']
+      : r
+        ? ['', r.prefix, r.lane ? `${r.lane}巷` : '', r.alley ? `${r.alley}弄` : '', numberLabel(r.number)]
+        : ['', '', '', '', ''];
+    return csvLine([...cells.slice(0, at), ...parts, ...cells.slice(at + 1)]);
+  };
 }
 
 /** 門牌檔欄位設定（每個縣市各一份；欄名照官方檔案第一列） */
-export type DoorplateColumns = Omit<DoorplateFormat, 'label' | 'districtOf'>;
+export type DoorplateColumns = Omit<DoorplateFormat, 'label' | 'districtOf'> & {
+  /**
+   * 只有一欄完整地址的門牌檔（新竹市）：那一欄的欄名。讀的時候先用 createAddressSplitter 拆成
+   * SPLIT_ADDRESS_COLUMNS 五欄，columns 的 street／area／lane／alley／number 寫那五個欄名。
+   */
+  addressColumn?: string;
+};
 
 export function doorplateFormat(ctx: CountyContext, columns: DoorplateColumns): DoorplateFormat {
-  return { ...columns, label: ctx.name, districtOf: (code) => districtOfDoorplateCode(ctx, code) };
+  return {
+    columns: columns.columns,
+    villageColumns: columns.villageColumns,
+    crs: columns.crs,
+    label: ctx.name,
+    districtOf: (code) => districtOfDoorplateCode(ctx, code),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -556,8 +634,22 @@ export interface MergeResult {
 }
 
 /**
+ * 另一份資料集的時段比現在的完整：現在的都沒寫幾點到幾點、新的都有，而且營業日一模一樣。
+ * 臺南市夜市名冊、桃園市夜市總表只寫星期幾，經濟部夜市清單有營業時間：市府的清冊優先順序在前、
+ * 先佔了時段，但經濟部的比較完整就換過去（時段的出處也跟著換）。營業日不一樣的不換：兩份對不起來時，
+ * 寧可留市府的、少寫時間，也不要把可能是舊的星期混進來。
+ */
+export function upgradesUntimed(current: readonly SessionDraft[], next: readonly SessionDraft[]): boolean {
+  if (current.length === 0 || next.length === 0) return false;
+  if (current.some((s) => s.opensAt || s.closesAt) || next.some((s) => !s.opensAt || !s.closesAt)) return false;
+  const days = (list: readonly SessionDraft[]) => [...new Set(list.map((s) => s.recurrence))].sort().join('|');
+  return days(current) === days(next);
+}
+
+/**
  * 依資料集優先順序合併：同一區、同一個名稱鍵是同一個場地（區不知道的用名稱鍵單獨比）。
- * 名稱、合法性、類型、地址取優先的那一份；別名累加；時段取第一份有時段的資料集（同一份的另一列可以補時段）；
+ * 名稱、合法性、類型、地址取優先的那一份；別名累加；時段取第一份有時段的資料集（同一份的另一列可以補時段；
+ * 只有星期、沒有時間的，換成別份營業日相同、有時間的：upgradesUntimed）；
  * 經濟部夜市清單上的場地類型改成夜市（攤販集中區清冊不分夜市與早市）。
  */
 export function mergeCandidates(candidates: readonly Candidate[], order: readonly string[], ctx: CountyContext): MergeResult {
@@ -607,7 +699,7 @@ export function mergeCandidates(candidates: readonly Candidate[], order: readonl
     if (!v.phone && c.phone) v.phone = c.phone;
     if (c.nightMarketListed && v.kind === '市集場地') v.kind = '夜市';
     if (c.sessions.length === 0) continue;
-    if (v.sessionDataset === null) {
+    if (v.sessionDataset === null || (v.sessionDataset !== c.dataset && upgradesUntimed(v.sessions, c.sessions))) {
       v.sessions = [...c.sessions];
       v.sessionDataset = c.dataset;
       v.sessionSource = c.source;
@@ -633,15 +725,17 @@ function districtsToTry(v: NationalVenue, ctx: CountyContext): string[] {
   return v.district ? [v.district] : ctx.districts.map((d) => d.name);
 }
 
-/** 所有候選地址的門牌各段（給 createDoorplateMatcher；區不知道的每一區都試） */
+/**
+ * 所有候選地址的門牌各段（給 createDoorplateMatcher；區不知道的每一區都試）。
+ * 沒有路名的鄉下地址一個地址有好幾組（addressCandidates），全部都要找。
+ */
 export function nationalDoorplateTargets(venues: readonly NationalVenue[], ctx: CountyContext): AddressParts[] {
   const out: AddressParts[] = [];
   for (const v of venues) {
     if (v.coords) continue;
     for (const a of v.addresses) {
       for (const d of districtsToTry(v, ctx)) {
-        const p = parseAddress(a, d, ctx.region);
-        if (p && p.number && (p.district === d || v.district)) out.push(p);
+        out.push(...addressCandidates(a, d, ctx.region).filter((p) => p.district === d || v.district));
       }
     }
   }
@@ -659,6 +753,37 @@ export interface NationalLocated extends LngLat {
 }
 
 /**
+ * 一個地址在一區裡對到的門牌：候選各段（addressCandidates）照順序試，第一個對到的就用。
+ * 主號對照、以及沒有路名的鄉下地址（只看地區或只看里，可能兩個地方同號），同一個鍵的門牌分散超過
+ * MAX_BASE_SPREAD_M 就不用，而且不再往下試：比較精確的寫法都分不出是哪一個，比較粗的更不可能（「菁寮里43號」
+ * 菁寮和後廍兩個聚落都有 43號、相距 450 公尺，不能因為「里名當地區」對到菁寮就當成確切位置）。
+ */
+function hitInDistrict(
+  a: string,
+  d: string,
+  v: NationalVenue,
+  scan: Pick<DoorplateScanResult, 'exact' | 'base'>,
+  ctx: CountyContext,
+  base: boolean,
+): NationalLocated | null {
+  for (const p of addressCandidates(a, d, ctx.region)) {
+    if (!v.district && p.district !== d) continue;
+    const key = doorplateKey(p, base);
+    const hit = key ? (base ? scan.base : scan.exact).get(key) : undefined;
+    if (!hit) continue;
+    if ((base || !p.street) && hit.maxSpreadM > MAX_BASE_SPREAD_M) return null;
+    return {
+      lng: hit.lng,
+      lat: hit.lat,
+      method: base ? 'doorplate_base' : 'doorplate_exact',
+      address: a,
+      district: p.district,
+    };
+  }
+  return null;
+}
+
+/**
  * 換座標：資料集自己的座標優先；再照地址順序找完全相同的門牌、主號相同的門牌（之號分散不超過 100 公尺）。
  * 區不知道的地址每一區都試，剛好一區對到才算（兩區都有同名的路就不猜）。
  */
@@ -670,21 +795,9 @@ export function locateNational(
   if (v.coords) return { ...v.coords, method: 'dataset', address: null, district: v.district };
   for (const base of [false, true]) {
     for (const a of v.addresses) {
-      const hits: NationalLocated[] = [];
-      for (const d of districtsToTry(v, ctx)) {
-        const p = parseAddress(a, d, ctx.region);
-        if (!p || (!v.district && p.district !== d)) continue;
-        const key = doorplateKey(p, base);
-        const hit = key ? (base ? scan.base : scan.exact).get(key) : undefined;
-        if (!hit || (base && hit.maxSpreadM > MAX_BASE_SPREAD_M)) continue;
-        hits.push({
-          lng: hit.lng,
-          lat: hit.lat,
-          method: base ? 'doorplate_base' : 'doorplate_exact',
-          address: a,
-          district: p.district,
-        });
-      }
+      const hits = districtsToTry(v, ctx)
+        .map((d) => hitInDistrict(a, d, v, scan, ctx, base))
+        .filter((h): h is NationalLocated => h !== null);
       if (hits.length === 1 && hits[0]) return hits[0];
     }
   }

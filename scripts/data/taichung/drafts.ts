@@ -290,8 +290,16 @@ export interface AddressParts {
   lane: string;
   /** 弄（例：50之2）；沒有是空字串 */
   alley: string;
-  /** 號（例：50之2）；沒有號碼是空字串（只寫路段、地號的地址） */
+  /**
+   * 號（例：50之2、97號之1）；沒有號碼是空字串（只寫路段、地號的地址）。
+   * 「97號之1」和「97之1號」是兩個不同的門牌（臺南市的門牌檔兩種都有），所以「號之」原樣留著。
+   */
   number: string;
+  /**
+   * 只有沒有路名的鄉下地址（「北門里北門287號」）才有：里名（例：北門里）。比對鍵用「里＋地區」或只用「里」，
+   * 見 ruralAddressParts／doorplateKeys。有路名的地址不看里（門牌檔有路名的門牌也不看）。
+   */
+  village?: string;
 }
 
 const STREET_RE = /^(.+?(?:路|街|大道))(\d+段)?/;
@@ -367,22 +375,132 @@ export function parseAddress(
     parts.alley = alley[1];
     rest = rest.slice(alley[0].length);
   }
-  // 「124、125號」這種一次寫好幾個號碼的，用第一個
-  const num = /^(\d+(?:之\d+)*)(?:[、,]\d+(?:之\d+)*)*號/.exec(rest);
-  if (num && num[1]) parts.number = num[1];
+  parts.number = addressNumber(rest) ?? '';
   return parts;
 }
 
-/** 號碼的主號（「50之2」→「50」）：門牌檔沒有那個「之」號時，退一步用主號的位置 */
+/**
+ * 地址裡的號碼（開頭就是號碼）：「50之2號」→「50之2」、「1號之49」→「1號之49」；沒有回傳 null。
+ * 「124、125號」這種一次寫好幾個號碼的，用第一個（「號之」只跟著單一個號碼）。
+ * 「97號之1三樓」換成阿拉伯數字後是「97號之13樓」，分不出之幾，「號之」就不要（退成 97，比對時再看主號）。
+ */
+function addressNumber(rest: string): string | null {
+  const m = /^(\d+(?:之\d+)*)((?:[、,]\d+(?:之\d+)*)*)號(?:之(\d+)(?!\d*樓))?/.exec(rest);
+  if (!m || !m[1]) return null;
+  return m[3] && !m[2] ? `${m[1]}號之${m[3]}` : m[1];
+}
+
+/** 號碼的主號（「50之2」「50號之2」→「50」）：門牌檔沒有那個「之」號時，退一步用主號的位置 */
 export function baseNumber(n: string): string {
-  return n.split('之')[0] ?? '';
+  return n.split(/號?之/)[0] ?? '';
+}
+
+/** 顯示用的號碼（「50之2」→「50之2號」；「97號之1」本來就有「號」） */
+export function numberLabel(n: string): string {
+  return n.includes('號') ? n : `${n}號`;
 }
 
 /** 門牌比對的鍵（沒有號碼回傳 null）；base＝號碼只取主號 */
 export function doorplateKey(p: AddressParts, base = false): string | null {
   if (!p.district || !p.number) return null;
   const n = base ? baseNumber(p.number) : p.number;
-  return [p.district, p.street, p.area, p.lane, p.alley, n].join('|');
+  // 鄉下地址沒有路名：路名的位置放「里:里名」（只看里、或里＋地區）或空白（只看地區）。路名不會是空白、
+  // 也不會以「里:」開頭，所以和有路名的鍵不會撞
+  const street = p.street || (p.village ? `里:${p.village}` : '');
+  return [p.district, street, p.area, p.lane, p.alley, n].join('|');
+}
+
+/** 沒有路名的地址拆開：區（地址有寫才有）、里＋地區連在一起的那一段、巷、弄、號（見 ruralAddressParts） */
+export interface RuralAddress {
+  district: string | null;
+  /** 號碼前面的地名（「北門里北門」「頂洲」）：已經是比對用的寫法（keyText） */
+  prefix: string;
+  lane: string;
+  alley: string;
+  number: string;
+}
+
+/** 沒有路名的地址 → 各段；有路名、沒有地名、沒有號碼回傳 null（區不知道也可以：新竹市門牌檔的地址欄沒有區） */
+export function splitRuralAddress(raw: string, region: AddressRegion = TAICHUNG_REGION): RuralAddress | null {
+  let t = stripCounty(
+    normalizeText(raw)
+      .replace(/\([^)]*\)/g, '')
+      .replace(/(\d)[-‐‑–—―−](\d)/g, '$1之$2'),
+    region,
+  );
+  const lead = leadingDistrict(t, region);
+  if (lead) t = lead.rest;
+  if (hasStreet(t)) return null;
+  t = zhNumeralsToDigits(t).replace(/\d+鄰/g, '');
+  const m = /^([^\d巷弄號段]+?)(?:(\d+(?:之\d+)?)巷)?(?:(\d+(?:之\d+)?)弄)?(?=\d)/.exec(t);
+  const prefix = m?.[1] ?? '';
+  const number = m ? addressNumber(t.slice(m[0].length)) : null;
+  if (!m || !prefix || !number) return null;
+  return { district: lead?.district ?? null, prefix, lane: m[2] ?? '', alley: m[3] ?? '', number };
+}
+
+/** 鄉下地址各種切法的優先順序裡，「里名當成地區」排最後（見 ruralAddressParts） */
+const RURAL_VILLAGE_SUFFIX_RE = /[里村]$/;
+
+/**
+ * 沒有路名的鄉下地址（「北門里北門287號」「篤農里小脚腿229之2號」「安定里131號」「頂洲28號」）→
+ * 門牌比對用的候選各段，排在前面的先用。有路名（交給 parseAddress）、沒有號碼、不知道是哪一區，回傳空陣列。
+ *
+ * 門牌檔這種門牌的街路段是空白，地點寫在「地區」欄（聚落名，例：北門、小脚腿），里在「村里」欄。地址把里和地區
+ * 連在一起寫、中間沒有分隔，里名又可以有「村」「里」（新村里），所以每一種切法都產生一組，交給門牌檔決定對不對得上：
+ * 1. 里＋地區（最精確）
+ * 2. 只有地區：里名可能是合併前的舊名（臺南市 2018 年整編過里，「將軍區西華里」現在是西甲里的「西華」）
+ * 3. 整段當地區：地址沒寫里，或地區名本身有「里」「村」
+ * 4. 只有里：地址沒寫地區（「安定區安定里131號」，門牌檔是「安定里 安定 131號」）
+ * 5. 里名（去掉里、村）當地區：里已經合併、地址又沒寫地區（「西華里23號」→ 地區「西華」）
+ * 只看地區或只看里的鍵，可能兩個地方剛好同號（同一個里的兩個聚落都有 43號）：比對時同一個鍵的門牌分散超過
+ * MAX_BASE_SPREAD_M 就不用，而且不再往下試（見 scripts/data/national 的 locateNational）。
+ */
+export function ruralAddressParts(
+  raw: string,
+  districtHint: string | null = null,
+  region: AddressRegion = TAICHUNG_REGION,
+): AddressParts[] {
+  const r = splitRuralAddress(raw, region);
+  const district = r?.district ?? (districtHint ? parseDistrict(districtHint, region) : null);
+  if (!r || !district) return [];
+  const { prefix, lane, alley, number } = r;
+  const base = { district, street: '', lane, alley, number };
+  // 里名 1–6 個字（原住民族地區的里名比較長：達卡努瓦里）＋里或村；長的先試（「新村里新村」的里是「新村里」）
+  const splits: { village: string; area: string }[] = [];
+  for (let i = Math.min(prefix.length - 1, 6); i >= 1; i -= 1) {
+    if (prefix[i] === '里' || prefix[i] === '村') splits.push({ village: prefix.slice(0, i + 1), area: prefix.slice(i + 1) });
+  }
+  const out: AddressParts[] = [
+    ...splits.filter((s) => s.area).map((s) => ({ ...base, area: s.area, village: s.village })),
+    ...splits.filter((s) => s.area).map((s) => ({ ...base, area: s.area })),
+    { ...base, area: prefix },
+    ...splits.filter((s) => !s.area).map((s) => ({ ...base, area: '', village: s.village })),
+    ...splits
+      .filter((s) => !s.area && s.village.length > 2)
+      .map((s) => ({ ...base, area: s.village.replace(RURAL_VILLAGE_SUFFIX_RE, '') })),
+  ];
+  const seen = new Set<string>();
+  return out.filter((p) => {
+    const k = doorplateKey(p) ?? '';
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/**
+ * 地址 → 門牌比對用的候選各段（排在前面的先用）：有路名的地址一組（parseAddress），沒有路名的鄉下地址
+ * 好幾組（ruralAddressParts）。沒有號碼回傳空陣列。
+ */
+export function addressCandidates(
+  raw: string,
+  districtHint: string | null = null,
+  region: AddressRegion = TAICHUNG_REGION,
+): AddressParts[] {
+  const p = parseAddress(raw, districtHint, region);
+  if (p) return p.number ? [p] : [];
+  return ruralAddressParts(raw, districtHint, region);
 }
 
 // ---------------------------------------------------------------------------
@@ -563,13 +681,22 @@ function areaAndLane(areaCell: string, laneCell: string): { area: string; lane: 
   return lane && !/^\d/.test(lane) ? { area: `${area}${lane}巷`, lane: '' } : { area, lane };
 }
 
-/** 門牌檔的「號」格子（「５１號十樓之１」「２之３之２號」）→ 號碼（樓層不要）；沒有「號」回傳 null */
+/**
+ * 門牌檔的「號」格子（「５１號十樓之１」「２之３之２號」「９７號之１」）→ 號碼（樓層不要）；沒有「號」回傳 null。
+ * 「號之」要在國字數字換成阿拉伯數字之前看：「８號之１０三樓」換完是「8號之103樓」，就分不出是之10。
+ */
 export function doorplateNumber(cell: string): string | null {
+  const sub = /^(\d+(?:之\d+)*)號之(\d+)/.exec(normalizeText(cell));
+  if (sub && sub[1] && sub[2]) return `${sub[1]}號之${sub[2]}`;
   const m = /^(\d+(?:之\d+)*)號/.exec(keyText(cell));
   return m && m[1] ? m[1] : null;
 }
 
-/** 門牌檔一列 → 比對用的門牌各段；讀不懂回傳 null */
+/**
+ * 門牌檔一列 → 比對用的門牌各段；讀不懂回傳 null。
+ * 沒有路名的鄉下門牌（街路段空白、地點寫在「地區」：「北門里 北門 287號」）也讀，街路段是空字串；
+ * 連地區都沒有的不讀（只有「里＋號」的門牌，臺南市 84 萬列裡只有 1 列）。
+ */
 export function doorplateParts(
   get: (c: DoorplateColumn) => string,
   format: DoorplateFormat = TAICHUNG_DOORPLATE,
@@ -577,8 +704,26 @@ export function doorplateParts(
   const district = format.districtOf(get('districtCode'));
   const number = doorplateNumber(get('number'));
   const street = keyText(get('street'));
-  if (!district || !number || !street) return null;
-  return { district, street, ...areaAndLane(get('area'), get('lane')), alley: laneValue(get('alley'), '弄'), number };
+  if (!district || !number) return null;
+  const parts = { district, street, ...areaAndLane(get('area'), get('lane')), alley: laneValue(get('alley'), '弄'), number };
+  return street || parts.area ? parts : null;
+}
+
+/**
+ * 一個門牌要記在哪些比對鍵下（地址那邊的寫法見 ruralAddressParts）。有路名：一個。沒有路名的鄉下門牌：
+ * 「里＋地區」「只有地區」「只有里」各一個；村里欄沒有或空白就只有「只有地區」。
+ */
+export function doorplateKeys(p: AddressParts, villageCell: string, base = false): string[] {
+  const keys = p.street
+    ? [doorplateKey(p, base)]
+    : (() => {
+        const village = keyText(villageCell);
+        const areaOnly = { ...p, street: '' };
+        return village
+          ? [doorplateKey({ ...areaOnly, village }, base), doorplateKey(areaOnly, base), doorplateKey({ ...areaOnly, area: '', village }, base)]
+          : [doorplateKey(areaOnly, base)];
+      })();
+  return keys.filter((k): k is string => k !== null);
 }
 
 /** 單行 CSV（門牌檔目前沒有引號；萬一有，用完整的解析） */
@@ -687,15 +832,14 @@ export function createDoorplateMatcher(
         skipped += 1;
         return true;
       }
-      const e = doorplateKey(parts);
-      const b = doorplateKey(parts, true);
-      const wantE = e !== null && wantExact.has(e);
-      const wantB = b !== null && wantBase.has(b);
-      if (!wantE && !wantB) return true;
+      const villageCell = parts.street || header.village < 0 ? '' : (cells[header.village] ?? '').trim();
+      const es = doorplateKeys(parts, villageCell).filter((k) => wantExact.has(k));
+      const bs = doorplateKeys(parts, villageCell, true).filter((k) => wantBase.has(k));
+      if (es.length === 0 && bs.length === 0) return true;
       // 用得到的門牌才換座標（新北市的門牌檔有 200 萬列，大部分用不到）
       const pt = toLngLat(raw, format);
-      if (wantE && e) record(exact, e, pt);
-      if (wantB && b) record(base, b, pt, !parts.number.includes('之'));
+      for (const e of es) record(exact, e, pt);
+      for (const b of bs) record(base, b, pt, !parts.number.includes('之'));
       return true;
     },
     result(): DoorplateScanResult {
@@ -1558,9 +1702,9 @@ export function errorMeters(m: number): number {
 
 const meters = (m: number) => `${Math.round(m).toLocaleString('en-US')} 公尺`;
 
-/** 號碼的主號與第一個之號（「23之12」→ [23, 12]；「208」→ [208, null]） */
+/** 號碼的主號與第一個之號（「23之12」「23號之12」→ [23, 12]；「208」→ [208, null]） */
 function numberParts(n: string): [number, number | null] {
-  const [main, sub] = n.split('之');
+  const [main, sub] = n.split(/號?之/);
   return [Number(main), sub === undefined ? null : Number(sub)];
 }
 
@@ -1676,7 +1820,7 @@ function numberedEstimate(scan: EstimateScan, s: StreetPiece): Estimate | null {
   const all = scan.streets.get(streetKey(p.district, p.street)) ?? [];
   const inLane = all.filter((q) => sameLane(q, p));
   const [main, sub] = numberParts(p.number);
-  const where = `${s.label}${p.number}號`;
+  const where = `${s.label}${numberLabel(p.number)}`;
   if (sub !== null) {
     // 「之」號：同一個主號的其他之號（巷子裡的 23之12號離 23號可能好幾百公尺）
     const siblings = inLane.filter((q) => numberParts(q.number)[0] === main);

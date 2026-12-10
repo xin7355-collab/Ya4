@@ -6,9 +6,10 @@
  * npm test 不會跑），只由 scripts/data/national/jest.config.js 執行。
  *
  * 環境變數：
- *   VL_NAT_COUNTY     縣市代碼（63000 臺北市、65000 新北市；有哪些縣市見 datasets.ts 的 COUNTY_DATASETS）
- *   VL_NAT_IN         輸入資料夾：放 datasets.ts 列的那幾個檔案（檔名照 DatasetDef.file）
- *   VL_NAT_DOORPLATE  這個縣市的門牌檔（CSV，UTF-8；逐行讀，不整份載入）
+ *   VL_NAT_COUNTY     縣市代碼（63000 臺北市、65000 新北市…；有哪些縣市見 counties.ts 的 COUNTY_DATASETS）
+ *   VL_NAT_IN         輸入資料夾：放 COUNTY_DATASETS 列的那幾個檔案（檔名照 DatasetDef.file）
+ *   VL_NAT_DOORPLATE  這個縣市的門牌檔（CSV，UTF-8；逐行讀，不整份載入）。新竹市這種一區一個檔的，
+ *                     用逗號隔開列出全部（第一列要一樣，接起來當成同一份讀）
  *   VL_NAT_OUT        輸出資料夾：不存在或是空的，而且不能在專案裡（原始資料、審核紀錄不進 repo）
  *   VL_NAT_TODAY      選填，台灣日期 YYYY-MM-DD（營業時段的匯入檢查用；預設今天）
  * 輸出：
@@ -32,7 +33,8 @@ import {
   toCsvFile,
 } from '../taichung/drafts';
 
-import { COUNTY_DATASETS, DOORPLATE_COLUMNS, datasetRecords, decodeDatasetBytes, staleOverrides } from './datasets';
+import { COUNTY_DATASETS, DOORPLATE_COLUMNS } from './counties';
+import { datasetRecords, decodeDatasetBytes, staleOverrides } from './datasets';
 import {
   type Candidate,
   type ReadNote,
@@ -41,7 +43,9 @@ import {
   checkNationalFiles,
   classifyOutcomes,
   countyContext,
+  createAddressSplitter,
   doorplateFormat,
+  doorplateHeaderKey,
   duplicateProblems,
   estimateNational,
   locateNational,
@@ -73,24 +77,60 @@ async function eachLine(path: string, consume: (line: string) => boolean): Promi
   }
 }
 
+/**
+ * 好幾個門牌檔接成一份逐行讀（新竹市一區一個檔）：第二個檔起的第一列要和第一個檔一模一樣（同一種格式），
+ * 然後跳過，只把資料列接下去。transform：「一欄地址」的門牌檔先拆成分欄（createAddressSplitter）。
+ */
+async function eachDoorplateLine(
+  paths: readonly string[],
+  transform: ((line: string) => string) | null,
+  consume: (line: string) => boolean,
+): Promise<void> {
+  let header: string | null = null;
+  for (const path of paths) {
+    let first = true;
+    let stopped = false;
+    let problem: string | null = null;
+    await eachLine(path, (raw) => {
+      if (first) {
+        first = false;
+        const key = doorplateHeaderKey(raw);
+        if (header !== null) {
+          if (key !== header) problem = `門牌檔 ${path} 的第一列和 ${paths[0] ?? ''} 不一樣，不能接成同一份讀`;
+          return problem === null;
+        }
+        header = key;
+      }
+      if (!consume(transform ? transform(raw) : raw)) stopped = true;
+      return !stopped;
+    });
+    if (problem) throw new Error(problem);
+    if (stopped) return;
+  }
+}
+
 test(
   '全國轉檔',
   async () => {
     const code = need('VL_NAT_COUNTY');
     const inDir = resolve(need('VL_NAT_IN'));
-    const doorplatePath = resolve(need('VL_NAT_DOORPLATE'));
+    const doorplatePaths = need('VL_NAT_DOORPLATE')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => resolve(p));
     const outDir = resolve(need('VL_NAT_OUT'));
     const today = process.env.VL_NAT_TODAY?.trim() || taipeiToday(new Date());
     const datasets = COUNTY_DATASETS[code];
     const columns = DOORPLATE_COLUMNS[code];
-    if (!datasets || !columns) throw new Error(`還沒有縣市代碼 ${code} 的設定（datasets.ts 的 COUNTY_DATASETS、DOORPLATE_COLUMNS）`);
+    if (!datasets || !columns) throw new Error(`還沒有縣市代碼 ${code} 的設定（counties.ts 的 COUNTY_DATASETS、DOORPLATE_COLUMNS）`);
     if (!relative(ROOT, outDir).startsWith('..')) {
       throw new Error(`輸出資料夾 ${outDir} 在專案裡：原始資料與審核紀錄不進 repo，請放在專案外`);
     }
     if (existsSync(outDir) && readdirSync(outDir).length > 0) {
       throw new Error(`輸出資料夾 ${outDir} 不是空的：為了不混到上一次的檔案，請換一個空的資料夾`);
     }
-    if (!existsSync(doorplatePath) || !statSync(doorplatePath).isFile()) throw new Error(`找不到門牌檔 ${doorplatePath}`);
+    for (const p of doorplatePaths) if (!existsSync(p) || !statSync(p).isFile()) throw new Error(`找不到門牌檔 ${p}`);
 
     const ctx = countyContext(code);
     const boundaries = parseDistrictBoundaries(readFileSync(SEED_SQL, 'utf8'), code);
@@ -122,7 +162,7 @@ test(
         skipped: out.skipped.length,
       });
     }
-    const stale = staleOverrides(candidates, datasets);
+    const stale = staleOverrides([...candidates, ...skipped], datasets);
     if (stale.length > 0) throw new Error(`對照表對不到資料（官網或資料集可能改了寫法）：\n- ${stale.join('\n- ')}`);
 
     // 2. 合併
@@ -134,9 +174,11 @@ test(
 
     // 3. 門牌：第一次讀完全相同與主號相同的門牌，第二次讀估計位置要用的路與里
     const format = doorplateFormat(ctx, columns);
+    // 「一欄地址」的門牌檔每次逐行讀都要一個新的拆法（拆法記得標題列在第幾欄）
+    const splitter = () => (columns.addressColumn ? createAddressSplitter(columns.addressColumn, ctx.region) : null);
     const matcher = createDoorplateMatcher(nationalDoorplateTargets(merged.venues, ctx), format);
     let brokenLines = 0;
-    await eachLine(doorplatePath, (line) => {
+    await eachDoorplateLine(doorplatePaths, splitter(), (line) => {
       if (line.includes(REPLACEMENT_CHAR)) brokenLines += 1;
       return matcher.consume(line);
     });
@@ -148,7 +190,9 @@ test(
     const unlocated = merged.venues.filter((v) => !locateNational(v, scan, ctx));
     const targets = estimateTargets(unlocated.flatMap((v) => nationalPlans(v, ctx).map((p) => p.plan)));
     const collector = createEstimateCollector(targets, format);
-    if (targets.streets.size + targets.villages.size > 0) await eachLine(doorplatePath, (line) => collector.consume(line));
+    if (targets.streets.size + targets.villages.size > 0) {
+      await eachDoorplateLine(doorplatePaths, splitter(), (line) => collector.consume(line));
+    }
     const estimates = collector.result();
     if (estimates.headerProblem) throw new Error(estimates.headerProblem);
 
