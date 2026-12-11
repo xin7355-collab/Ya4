@@ -55,6 +55,15 @@
  *   不存攤號、攤商姓名、電話（APP_SPEC：第三方不替自然人攤商建檔），轉檔時就拿掉。
  *   規則見 checkStallLists 與 apply-bundles.sql 的 vl_apply_stall_lists。
  *
+ * 招商（recruitments，2026-12-11 加入，ADR-0017 補充二十）：管理或主辦單位公告的攤位招商（報名期間、名額、甄選方式、
+ *   應備文件），寫進場地頁的「招商資訊」。一組＝一份公告，裡面每個場地一筆招商。伺服器走寫入包專用的
+ *   admin_put_recruitments（App 的「新增招商」選官方公告會標成「官方確認」；Claude 寫入的一律「待驗證」）：
+ *   同一個場地已經有內容完全一樣的招商就不寫，不一樣的另外新增（同一個場地可以有好幾次招商）。
+ *   用名稱＋行政區找場地；刪掉、合併的：不動（只回報數量）；找不到：整包不寫。
+ *   比 App 嚴格（寫入包不會回來改）：「招商中」一定要有報名結束日、而且寫入時還沒過；文字欄位不能有電話號碼或
+ *   電子信箱（公告常列承辦人的分機與信箱，那是個人的聯絡方式；攤販從公告網址查）。
+ *   規則見 checkRecruitments 與 apply-bundles.sql 的 vl_apply_recruitments。
+ *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
 
@@ -66,12 +75,16 @@ import {
   knownImportSource,
   validateImportSource,
 } from '@/lib/adminImport';
+import { isSafeHttpsUrl } from '@/lib/adminVenue';
 import { SESSION_TYPE_ORDER, VENUE_KINDS } from '@/constants/kinds';
 import { decodeCsvBytes } from '@/lib/csvFile';
-import { addDays, isDateOnly } from '@/lib/datetime';
+import { addDays, diffDays, isDateOnly } from '@/lib/datetime';
 import { isInTaiwanBounds } from '@/lib/geo';
+import { toHalfWidth } from '@/lib/halfWidth';
 import { type PreparedImport, prepareImport, preparedIssues, preparedRows } from '@/lib/importKinds';
 import { normalizeZh } from '@/lib/normalizeZh';
+import { APPLY_METHOD_LABEL, SELECTION_LABEL, STATUS_PRIORITY } from '@/lib/recruitment';
+import { RECRUITMENT_LIMITS, type RecruitmentPayload } from '@/lib/recruitmentInput';
 import type { LegalBasis, SessionType, VenueKind } from '@/types/domain';
 
 // ---------------------------------------------------------------------------
@@ -133,6 +146,10 @@ export const BUNDLE_LIMITS = {
   stallLabel: 40,
   /** 攤數上限：總攤數、空攤數、每一項的攤數（與資料庫相同） */
   stalls: 5000,
+  /** 一包最多幾份公告的招商（一組＝一份公告） */
+  recruitments: 20,
+  /** 一份公告最多幾個場地（與 admin_put_recruitments 一次的上限相同） */
+  recruitmentVenues: 200,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -357,6 +374,32 @@ export interface BundleStallList {
   venues: BundleStallListVenue[];
 }
 
+/** 招商裡一個場地的招商（admin_put_recruitments 的一筆；場地用名稱＋行政區找） */
+export interface BundleRecruitmentVenue {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
+  district_code: string;
+  /**
+   * 招商內容：欄位和 App「新增招商」送出的相同（RecruitmentPayload；伺服器 private.parse_recruitment_input），
+   * 每個欄位都要寫，沒有的寫 null（應備文件沒有寫 []）。截止時間的日期要等於報名結束日（App 的表單也是這樣存）。
+   */
+  recruitment: RecruitmentPayload;
+}
+
+/**
+ * 招商（一組＝一份公告）。伺服器的做法（apply-bundles.sql vl_apply_recruitments）：
+ *   - 每個場地用名稱（normalize_zh，臺／台互通）＋行政區找；刪掉、合併的：不動（只回報數量）；找不到：整包不寫；
+ *   - 找到的一次交給 admin_put_recruitments：同一個場地已經有內容完全一樣的招商（沒刪除的）就不寫，其他新增
+ *     （一律待驗證、沒有確認時間）。資料來源一組建一筆（真的有寫入才建）。
+ */
+export interface BundleRecruitmentNotice {
+  /** 公告（只收政府開放資料、官方網站、管理／主辦單位公告，一定要附網址） */
+  source: ImportSource;
+  /** 每個場地一筆招商（1–200 個） */
+  venues: BundleRecruitmentVenue[];
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
@@ -387,6 +430,8 @@ export interface WriteBundle {
   aliases?: BundleAlias[];
   /** 攤位清單（沒有就不寫這個鍵：舊的寫入包格式不變） */
   stall_lists?: BundleStallList[];
+  /** 招商（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  recruitments?: BundleRecruitmentNotice[];
 }
 
 // ---------------------------------------------------------------------------
@@ -423,6 +468,8 @@ export interface BundleSpec {
   aliases?: readonly BundleAlias[];
   /** 攤位清單（BundleStallList）；空的或沒填＝沒有 */
   stallLists?: readonly BundleStallList[];
+  /** 招商（BundleRecruitmentNotice）；空的或沒填＝沒有 */
+  recruitments?: readonly BundleRecruitmentNotice[];
 }
 
 export type BuildResult =
@@ -538,6 +585,15 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   problems.push(...stallProblems);
   const stallLists =
     hasStall && stallProblems.length === 0 ? (rawStall as BundleStallList[]).map(normalizeStallList) : [];
+  // 招商檔也是人寫的 JSON：同樣先檢查原本的內容（招商中的報名結束日不能比產生日期早）
+  const rawRecruit: unknown = spec.recruitments ?? [];
+  const hasRecruit = !(Array.isArray(rawRecruit) && rawRecruit.length === 0);
+  const recruitProblems = hasRecruit ? checkRecruitments(rawRecruit, spec.madeOn) : [];
+  problems.push(...recruitProblems);
+  const recruitments =
+    hasRecruit && recruitProblems.length === 0
+      ? (rawRecruit as BundleRecruitmentNotice[]).map(normalizeRecruitmentNotice)
+      : [];
   if (
     files.length === 0 &&
     !hasLocations &&
@@ -546,9 +602,12 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     !hasDistricts &&
     !hasRemovals &&
     !hasAliases &&
-    !hasStall
+    !hasStall &&
+    !hasRecruit
   ) {
-    problems.push('沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單');
+    problems.push(
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商',
+    );
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
 
@@ -630,6 +689,10 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     const venues = stallLists.reduce((n, g) => n + g.venues.length, 0);
     lines.push(`攤位清單：${stallLists.length} 份資料集、${venues} 個場地`);
   }
+  if (recruitments.length > 0) {
+    const venues = recruitments.reduce((n, g) => n + g.venues.length, 0);
+    lines.push(`招商：${recruitments.length} 份公告、${venues} 個場地`);
+  }
   return {
     ok: true,
     bundle: {
@@ -647,6 +710,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(sessionRemovals.length > 0 ? { session_removals: sessionRemovals } : {}),
       ...(aliases.length > 0 ? { aliases } : {}),
       ...(stallLists.length > 0 ? { stall_lists: stallLists } : {}),
+      ...(recruitments.length > 0 ? { recruitments } : {}),
     },
     lines,
   };
@@ -1086,8 +1150,11 @@ function isRealDate(v: unknown): v is string {
   return year >= 2000 && year <= 2099 && addDays(s, 0) === s;
 }
 
-/** 攤位清單的資料來源：規則和檔案的來源相同（App 的檢查＋直接寫入的規則），而且要寫成整理好的樣子 */
-function stallSourceProblems(src: unknown, at: string): string[] {
+/**
+ * 攤位清單、招商這種「一組一個來源」的資料來源：規則和檔案的來源相同（App 的檢查＋直接寫入的規則），
+ * 而且要寫成整理好的樣子
+ */
+function groupSourceProblems(src: unknown, at: string): string[] {
   if (!isObject(src) || !sameKeys(src, SOURCE_KEYS)) return [`${at}.source 的欄位要剛好是 ${SOURCE_KEYS.join('、')}`];
   const str = (v: unknown): string => (typeof v === 'string' ? v : '');
   const v = validateImportSource({
@@ -1104,6 +1171,26 @@ function stallSourceProblems(src: unknown, at: string): string[] {
     return [`${at}.source 要寫成整理好的樣子（前後不能有空白；沒有發布單位寫 null）`];
   }
   return [];
+}
+
+/**
+ * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商）：格式對不對、同一組裡有沒有重複。
+ * seen 記同一組已經出現的場地（同一區、名稱正規化後相同＝同一個場地）；dupHint 說明為什麼不能重複。
+ */
+function venueRefProblems(v: Record<string, unknown>, vat: string, seen: Set<string>, dupHint: string): string[] {
+  const p: string[] = [];
+  const { name, district_code: code } = v;
+  const nameOk =
+    typeof name === 'string' && name.length > 0 && name.trim() === name && charCount(name) <= BUNDLE_LIMITS.name;
+  if (!nameOk) p.push(`${vat}.name 要是 1–${BUNDLE_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
+  const codeOk = typeof code === 'string' && DISTRICT_CODE_RE.test(code);
+  if (!codeOk) p.push(`${vat}.district_code 要是 8 碼的行政區代碼`);
+  if (nameOk && codeOk) {
+    const key = `${code}|${normalizeZh(name)}`;
+    if (seen.has(key)) p.push(`${vat}.name「${name}」重複了（${dupHint}）`);
+    seen.add(key);
+  }
+  return p;
 }
 
 /**
@@ -1127,7 +1214,7 @@ export function checkStallLists(value: unknown, madeOn?: string): string[] {
       p.push(`${at} 的欄位要剛好是 ${STALL_LIST_KEYS.join('、')}`);
       return;
     }
-    const sourceProblems = stallSourceProblems(g.source, at);
+    const sourceProblems = groupSourceProblems(g.source, at);
     p.push(...sourceProblems);
     if (sourceProblems.length === 0 && isObject(g.source) && typeof g.source.url === 'string') {
       if (urls.has(g.source.url)) p.push(`${at}.source.url 和前面的組重複了（同一份資料集的場地寫在同一組）`);
@@ -1150,17 +1237,7 @@ export function checkStallLists(value: unknown, madeOn?: string): string[] {
         p.push(`${vat} 的欄位要剛好是 ${STALL_VENUE_KEYS.join('、')}`);
         return;
       }
-      const { name, district_code: code } = v;
-      const nameOk =
-        typeof name === 'string' && name.length > 0 && name.trim() === name && charCount(name) <= BUNDLE_LIMITS.name;
-      if (!nameOk) p.push(`${vat}.name 要是 1–${BUNDLE_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
-      const codeOk = typeof code === 'string' && DISTRICT_CODE_RE.test(code);
-      if (!codeOk) p.push(`${vat}.district_code 要是 8 碼的行政區代碼`);
-      if (nameOk && codeOk) {
-        const key = `${code}|${normalizeZh(name)}`;
-        if (seen.has(key)) p.push(`${vat}.name「${name}」重複了（同一份資料集裡一個場地只有一份清單）`);
-        seen.add(key);
-      }
+      p.push(...venueRefProblems(v, vat, seen, '同一份資料集裡一個場地只有一份清單'));
       const totalOk = isStallCount(v.total_stalls, 1);
       if (!totalOk) p.push(`${vat}.total_stalls 要是 1–${BUNDLE_LIMITS.stalls} 的整數`);
       if (v.vacant_stalls !== null && !isStallCount(v.vacant_stalls, 0)) {
@@ -1210,6 +1287,251 @@ export function checkStallLists(value: unknown, madeOn?: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// 招商
+// ---------------------------------------------------------------------------
+
+const RECRUITMENT_NOTICE_KEYS = ['source', 'venues'] as const;
+const RECRUITMENT_VENUE_KEYS = ['name', 'district_code', 'recruitment'] as const;
+/**
+ * 招商內容的欄位：和 App 送出的 RecruitmentPayload 一一對應（那邊多一個或少一個欄位，這裡就編譯不過），
+ * 也就是伺服器 private.parse_recruitment_input 收的欄位
+ */
+const RECRUITMENT_FIELDS: Readonly<Record<keyof RecruitmentPayload, true>> = {
+  status: true,
+  apply_start: true,
+  apply_end: true,
+  deadline_taipei: true,
+  result_announce_taipei: true,
+  apply_method: true,
+  apply_url: true,
+  selection: true,
+  quota: true,
+  goods_restrictions: true,
+  food_safety_req: true,
+  required_documents: true,
+  contact_note: true,
+};
+const RECRUITMENT_KEYS = Object.keys(RECRUITMENT_FIELDS);
+const RECRUITMENT_TEXT_FIELDS = [
+  ['goods_restrictions', '品項限制'],
+  ['food_safety_req', '食安要求'],
+  ['contact_note', '聯絡說明'],
+] as const;
+/** 台灣時間 'YYYY-MM-DD HH:MM'（24 小時制；與伺服器 private.parse_taipei_datetime 相同） */
+const TAIPEI_DATETIME_RE = /^(\d{4}-\d{2}-\d{2}) (?:[01]\d|2[0-3]):[0-5]\d$/;
+/** 招商的日期最多寫到產生日期後幾天：再遠多半是年份打錯（App 的表單也會提醒，寫入包沒有人看，直接擋） */
+const RECRUITMENT_FAR_DAYS = 365;
+const EMAIL_RE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+
+/**
+ * 文字裡有沒有電話號碼或電子信箱（全形也算）。招商公告常列承辦人的姓名、分機、信箱：那是個人的聯絡方式，
+ * 不寫進人人看得到的場地頁（CLAUDE.md §8 的精神；攤販要聯絡就從公告網址看）。
+ * 市話、手機拿掉分隔符號後是 0 開頭的 9–10 碼（02-2276-5006、(02)22765006、0912-345-678）。
+ */
+function hasContactDetail(text: string): boolean {
+  const s = toHalfWidth(text);
+  return EMAIL_RE.test(s) || /0\d{8,9}/.test(s.replace(/[\s()#‐–—-]/g, ''));
+}
+
+/** 'YYYY-MM-DD HH:MM' 的日期部分；格式不對、沒有這一天回傳 null */
+function taipeiDatetimeDate(v: unknown): string | null {
+  if (typeof v !== 'string') return null;
+  const m = TAIPEI_DATETIME_RE.exec(v);
+  return m && isRealDate(m[1]) ? m[1] : null;
+}
+
+/** 整理好的文字：1–max 字、前後沒有空白、沒有換行等控制字元（伺服器會去頭尾空白再存，寫入包就寫存進去的樣子） */
+function isTidyText(v: unknown, max: number): v is string {
+  return typeof v === 'string' && v.length > 0 && v.trim() === v && charCount(v) <= max && !hasControlChar(v);
+}
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定）；內容不在這裡改——checkRecruitments 會擋沒整理好的 */
+function normalizeRecruitmentNotice(g: BundleRecruitmentNotice): BundleRecruitmentNotice {
+  return {
+    source: { kind: g.source.kind, title: g.source.title, publisher: g.source.publisher, url: g.source.url },
+    venues: g.venues.map((v) => {
+      const r = v.recruitment;
+      return {
+        name: v.name,
+        district_code: v.district_code,
+        recruitment: {
+          status: r.status,
+          apply_start: r.apply_start,
+          apply_end: r.apply_end,
+          deadline_taipei: r.deadline_taipei,
+          result_announce_taipei: r.result_announce_taipei,
+          apply_method: r.apply_method,
+          apply_url: r.apply_url,
+          selection: r.selection,
+          quota: r.quota,
+          goods_restrictions: r.goods_restrictions,
+          food_safety_req: r.food_safety_req,
+          required_documents: [...r.required_documents],
+          contact_note: r.contact_note,
+        },
+      };
+    }),
+  };
+}
+
+const hasKey = (o: object, k: unknown): boolean => typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k);
+
+/**
+ * 一個場地的招商內容（at：例 recruitments[0].venues[1].recruitment）。規則和 App 的表單（validateRecruitmentForm）、
+ * 伺服器（private.parse_recruitment_input＋admin_put_recruitments）相同，再嚴格幾條（寫入包不會有人回來改）：
+ *   - 截止時間的日期要等於報名結束日（App 的表單也是這樣存；不然「更新這筆」帶入時會改掉其中一個）；
+ *   - 招商中一定要有報名結束日，而且不能比產生日期早（已經截止了）；日期不能在產生日期一年以後（年份打錯）；
+ *   - 文字要整理好（前後沒有空白、沒有換行）、不能有電話號碼或電子信箱；應備文件不能重複。
+ */
+function recruitmentProblems(r: unknown, at: string, madeOn?: string): string[] {
+  if (!isObject(r) || !sameKeys(r, RECRUITMENT_KEYS)) {
+    return [`${at} 的欄位要剛好是 ${RECRUITMENT_KEYS.join('、')}（沒有的寫 null，應備文件沒有寫 []）`];
+  }
+  const p: string[] = [];
+  const status = r.status;
+  if (!hasKey(STATUS_PRIORITY, status)) {
+    p.push(`${at}.status 要是 ${Object.keys(STATUS_PRIORITY).join('、')} 其中一個`);
+  }
+  const dateOf = (key: 'apply_start' | 'apply_end'): string | null => {
+    const v = r[key];
+    if (v === null) return null;
+    if (isRealDate(v)) return v;
+    p.push(`${at}.${key} 要是真的日期 YYYY-MM-DD（2000–2099 年），沒有寫 null`);
+    return null;
+  };
+  const start = dateOf('apply_start');
+  const end = dateOf('apply_end');
+  if (start && end && end < start) p.push(`${at}.apply_end 不能早於 apply_start`);
+  const stampOf = (key: 'deadline_taipei' | 'result_announce_taipei'): string | null => {
+    const v = r[key];
+    if (v === null) return null;
+    if (taipeiDatetimeDate(v) !== null) return v as string;
+    p.push(`${at}.${key} 要寫成「2026-12-30 17:00」這樣的台灣時間（24 小時制），沒有寫 null`);
+    return null;
+  };
+  const deadline = stampOf('deadline_taipei');
+  const result = stampOf('result_announce_taipei');
+  if (deadline && deadline.slice(0, 10) !== end) {
+    p.push(`${at}.deadline_taipei 的日期要等於 apply_end（App 的表單也是這樣存：截止那天就是報名的最後一天）`);
+  }
+  // 同一種格式的字串照字碼比較＝照時間先後
+  if (result && deadline && result < deadline) p.push(`${at}.result_announce_taipei 不能早於截止時間`);
+  if (result && start && result.slice(0, 10) < start) p.push(`${at}.result_announce_taipei 不能早於報名開始日`);
+  if (status === 'always_open' && (end || deadline)) {
+    p.push(`${at}：常態招商（always_open）沒有報名結束日和截止時間；有截止日要寫成招商中（open）`);
+  }
+  if (status === 'open') {
+    if (!end) {
+      p.push(`${at}：招商中（open）一定要寫報名結束日（寫入包不會回來改狀態，沒有結束日會一直顯示招商中）`);
+    } else if (madeOn && end < madeOn) {
+      p.push(`${at}：報名結束日 ${end} 比產生日期 ${madeOn} 早（已經截止了），不能寫成招商中`);
+    }
+  }
+  if (madeOn && isDateOnly(madeOn)) {
+    const far = [start, end, result ? result.slice(0, 10) : null].find(
+      (d): d is string => d !== null && diffDays(madeOn, d) > RECRUITMENT_FAR_DAYS,
+    );
+    if (far) p.push(`${at}：日期 ${far} 在產生日期一年以後，請確認年份`);
+  }
+  if (r.apply_method !== null && !hasKey(APPLY_METHOD_LABEL, r.apply_method)) {
+    p.push(`${at}.apply_method 要是 ${Object.keys(APPLY_METHOD_LABEL).join('、')} 其中一個，沒有寫 null`);
+  }
+  if (r.selection !== null && !hasKey(SELECTION_LABEL, r.selection)) {
+    p.push(`${at}.selection 要是 ${Object.keys(SELECTION_LABEL).join('、')} 其中一個，沒有寫 null`);
+  }
+  const url = r.apply_url;
+  if (url !== null && !(typeof url === 'string' && url.trim() === url && isSafeHttpsUrl(url))) {
+    p.push(`${at}.apply_url 要是 https:// 開頭的網址（前後不能有空白、不能有帳號密碼），沒有寫 null`);
+  }
+  const quota = r.quota;
+  const quotaOk =
+    quota === null ||
+    (typeof quota === 'number' &&
+      Number.isInteger(quota) &&
+      quota >= RECRUITMENT_LIMITS.quotaMin &&
+      quota <= RECRUITMENT_LIMITS.quotaMax);
+  if (!quotaOk) {
+    p.push(`${at}.quota 要是 ${RECRUITMENT_LIMITS.quotaMin}–${RECRUITMENT_LIMITS.quotaMax} 的整數，沒有寫 null`);
+  }
+  for (const [key, label] of RECRUITMENT_TEXT_FIELDS) {
+    const v = r[key];
+    if (v === null) continue;
+    if (!isTidyText(v, RECRUITMENT_LIMITS.text)) {
+      p.push(
+        `${at}.${key}（${label}）要 1–${RECRUITMENT_LIMITS.text} 個字（前後不能有空白、不能有換行等控制字元），沒有寫 null`,
+      );
+    } else if (hasContactDetail(v)) {
+      p.push(
+        `${at}.${key}（${label}）不能寫電話號碼或電子信箱（承辦人的聯絡方式是個人資料；寫「電話聯絡市場管理室」這樣，攤販從公告網址查）`,
+      );
+    }
+  }
+  const docs = r.required_documents;
+  if (!Array.isArray(docs) || docs.length > RECRUITMENT_LIMITS.documents) {
+    p.push(`${at}.required_documents 要是最多 ${RECRUITMENT_LIMITS.documents} 項的陣列（沒有寫 []）`);
+  } else {
+    const seen = new Set<string>();
+    docs.forEach((d: unknown, k) => {
+      const dat = `${at}.required_documents[${k}]`;
+      if (!isTidyText(d, RECRUITMENT_LIMITS.document)) {
+        p.push(`${dat} 要 1–${RECRUITMENT_LIMITS.document} 個字（前後不能有空白、不能有換行等控制字元）`);
+      } else if (hasContactDetail(d)) {
+        p.push(`${dat} 不能寫電話號碼或電子信箱`);
+      } else if (seen.has(d)) {
+        p.push(`${dat}「${d}」重複了`);
+      } else {
+        seen.add(d);
+      }
+    });
+  }
+  return p;
+}
+
+/**
+ * 招商的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 admin_put_recruitments 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。madeOn：寫入包的產生日期（招商中的報名結束日不能比它早；不知道就不比）。
+ *   - 一組＝一份公告：來源（網址）不能和別組重複——同一份公告的場地寫在同一組；
+ *   - 同一組裡同一個場地（同一區、名稱正規化後相同）只能出現一次（伺服器也會整批擋下）；
+ *   - 每個場地的招商內容見 recruitmentProblems。
+ */
+export function checkRecruitments(value: unknown, madeOn?: string): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.recruitments) {
+    return [`recruitments 要是 1–${BUNDLE_LIMITS.recruitments} 份公告的招商（一組＝一份公告）`];
+  }
+  const p: string[] = [];
+  const urls = new Set<string>();
+  value.forEach((g: unknown, i) => {
+    const at = `recruitments[${i}]`;
+    if (!isObject(g) || !sameKeys(g, RECRUITMENT_NOTICE_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${RECRUITMENT_NOTICE_KEYS.join('、')}`);
+      return;
+    }
+    const sourceProblems = groupSourceProblems(g.source, at);
+    p.push(...sourceProblems);
+    if (sourceProblems.length === 0 && isObject(g.source) && typeof g.source.url === 'string') {
+      if (urls.has(g.source.url)) p.push(`${at}.source.url 和前面的組重複了（同一份公告的場地寫在同一組）`);
+      urls.add(g.source.url);
+    }
+    const venues = g.venues;
+    if (!Array.isArray(venues) || venues.length === 0 || venues.length > BUNDLE_LIMITS.recruitmentVenues) {
+      p.push(`${at}.venues 要是 1–${BUNDLE_LIMITS.recruitmentVenues} 個場地`);
+      return;
+    }
+    const seen = new Set<string>();
+    venues.forEach((v: unknown, j) => {
+      const vat = `${at}.venues[${j}]`;
+      if (!isObject(v) || !sameKeys(v, RECRUITMENT_VENUE_KEYS)) {
+        p.push(`${vat} 的欄位要剛好是 ${RECRUITMENT_VENUE_KEYS.join('、')}`);
+        return;
+      }
+      p.push(...venueRefProblems(v, vat, seen, '同一份公告裡一個場地只有一筆招商'));
+      p.push(...recruitmentProblems(v.recruitment, `${vat}.recruitment`, madeOn));
+    });
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
 // 結構檢查（repo 裡的每一份寫入包；伺服器端 apply-bundles.sql 會再檢查一次）
 // ---------------------------------------------------------------------------
 
@@ -1242,6 +1564,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasRemovals = Object.prototype.hasOwnProperty.call(value, 'session_removals');
   const hasAliases = Object.prototype.hasOwnProperty.call(value, 'aliases');
   const hasStall = Object.prototype.hasOwnProperty.call(value, 'stall_lists');
+  const hasRecruit = Object.prototype.hasOwnProperty.call(value, 'recruitments');
   const keys = [
     ...BUNDLE_KEYS,
     ...(hasLocations ? ['locations'] : []),
@@ -1251,10 +1574,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
     ...(hasRemovals ? ['session_removals'] : []),
     ...(hasAliases ? ['aliases'] : []),
     ...(hasStall ? ['stall_lists'] : []),
+    ...(hasRecruit ? ['recruitments'] : []),
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
@@ -1263,10 +1587,10 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (hasDistricts) p.push(...checkDistricts(value.districts));
   if (hasRemovals) p.push(...checkSessionRemovals(value.session_removals));
   if (hasAliases) p.push(...checkAliases(value.aliases));
-  if (hasStall) {
-    const madeOn = typeof value.made_on === 'string' && isDateOnly(value.made_on) ? value.made_on : undefined;
-    p.push(...checkStallLists(value.stall_lists, madeOn));
-  }
+  // 攤位清單的資料日期、招商中的報名結束日都和寫入包自己的產生日期比（不是今天：repo 裡的寫入包過了多久都一樣通過）
+  const madeOn = typeof value.made_on === 'string' && isDateOnly(value.made_on) ? value.made_on : undefined;
+  if (hasStall) p.push(...checkStallLists(value.stall_lists, madeOn));
+  if (hasRecruit) p.push(...checkRecruitments(value.recruitments, madeOn));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -1295,10 +1619,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       !hasDistricts &&
       !hasRemovals &&
       !hasAliases &&
-      !hasStall)
+      !hasStall &&
+      !hasRecruit)
   ) {
     p.push(
-      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單的寫入包可以是空的）`,
+      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商的寫入包可以是空的）`,
     );
     return p;
   }
@@ -1369,7 +1694,7 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單依序接在 files 後面（一個場地一行）；
+  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商依序接在 files 後面（一個場地一行）；
   // 沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
@@ -1411,6 +1736,21 @@ export function formatBundle(b: WriteBundle): string {
       ].join('\n');
     });
     blocks.push(['  "stall_lists": [', groups.join(',\n'), '  ]']);
+  }
+  // 招商：一組（一份公告）一個物件，裡面一個場地一行（招商內容全部在那一行）
+  if (b.recruitments) {
+    const groups = b.recruitments.map((raw) => {
+      const g = normalizeRecruitmentNotice(raw);
+      return [
+        '    {',
+        `      "source": ${j(g.source)},`,
+        '      "venues": [',
+        g.venues.map((v) => `        ${j(v)}`).join(',\n'),
+        '      ]',
+        '    }',
+      ].join('\n');
+    });
+    blocks.push(['  "recruitments": [', groups.join(',\n'), '  ]']);
   }
   // 最後一段以外，每段的最後一行加逗號
   const body = blocks.flatMap((lines, i) =>

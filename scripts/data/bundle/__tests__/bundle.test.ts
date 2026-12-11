@@ -20,6 +20,8 @@ import { SESSION_IMPORT_COLUMNS } from '@/lib/importSessionCsv';
 import { prepareImport, preparedRows } from '@/lib/importKinds';
 import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
 import { normalizeZh } from '@/lib/normalizeZh';
+import { APPLY_METHOD_LABEL, SELECTION_LABEL, STATUS_PRIORITY } from '@/lib/recruitment';
+import { RECRUITMENT_LIMITS, type RecruitmentPayload } from '@/lib/recruitmentInput';
 
 import {
   BUNDLE_FILE_PREFIX,
@@ -31,6 +33,8 @@ import {
   type BundleInputFile,
   type BundleLegalBasis,
   type BundleLocation,
+  type BundleRecruitmentNotice,
+  type BundleRecruitmentVenue,
   type BundleSessionRemoval,
   type BundleSpec,
   type BundleStallList,
@@ -48,6 +52,7 @@ import {
   checkDistricts,
   checkLegalBases,
   checkLocations,
+  checkRecruitments,
   checkSessionRemovals,
   checkStallLists,
   checkVenueKinds,
@@ -445,7 +450,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單：不產生', () => {
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商：不產生', () => {
     const empty = spec({
       locations: [],
       legalBases: [],
@@ -454,9 +459,10 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       sessionRemovals: [],
       aliases: [],
       stallLists: [],
+      recruitments: [],
     });
     expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商',
     );
   });
 
@@ -1026,6 +1032,239 @@ describe('攤位清單（stall_lists）：每個場地的攤位賣什麼（逐�
   });
 });
 
+/** 招商內容（招商中：報名 12/4–12/21、標租 4 攤）；欄位順序和 App 送出的 RecruitmentPayload 相同 */
+function rec(over: Partial<Record<keyof RecruitmentPayload, unknown>> = {}): RecruitmentPayload {
+  return {
+    status: 'open',
+    apply_start: '2026-12-04',
+    apply_end: '2026-12-21',
+    deadline_taipei: null,
+    result_announce_taipei: null,
+    apply_method: 'other',
+    apply_url: 'https://www.example.org/recruit/1',
+    selection: 'tender',
+    quota: 4,
+    goods_restrictions: '以百貨、果菜、雜貨類為優',
+    food_safety_req: null,
+    required_documents: ['申請表暨營運規劃書', '身分證正反面影本'],
+    contact_note: '送件：郵寄或親送市場處',
+    ...over,
+  } as RecruitmentPayload;
+}
+
+/** 招商裡的一個場地 */
+function rv(over: Partial<Record<keyof BundleRecruitmentVenue, unknown>> = {}): BundleRecruitmentVenue {
+  return { name: '甲市場', district_code: '65000020', recruitment: rec(), ...over } as BundleRecruitmentVenue;
+}
+
+/** 招商的一組（一份公告） */
+function rn(over: Partial<Record<keyof BundleRecruitmentNotice, unknown>> = {}): BundleRecruitmentNotice {
+  return {
+    source: {
+      kind: 'official_site',
+      title: '115年12月市場攤位招商公告',
+      publisher: '新北市政府市場處',
+      url: 'https://www.example.org/recruit/1',
+    },
+    venues: [rv()],
+    ...over,
+  } as BundleRecruitmentNotice;
+}
+
+/** 只有一個場地、招商內容換掉一部分的一組 */
+const rn1 = (over: Partial<Record<keyof RecruitmentPayload, unknown>>): BundleRecruitmentNotice[] => [
+  rn({ venues: [rv({ recruitment: rec(over) })] }),
+];
+
+describe('招商（recruitments）：管理或主辦單位公告的攤位招商，寫進場地頁的「招商資訊」', () => {
+  it('只有招商的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffledRec = Object.fromEntries(Object.entries(rec()).reverse());
+    const shuffled = {
+      venues: [{ recruitment: shuffledRec, district_code: '65000150', name: '乙市場' }],
+      source: { url: 'https://www.example.org/recruit/2', publisher: null, title: '乙市場攤位招商', kind: 'organizer_notice' },
+    };
+    const result = buildBundle(
+      spec({
+        publish: false,
+        recruitments: [rn({ venues: [rv(), rv({ name: '丙市場' })] }), shuffled as unknown as BundleRecruitmentNotice],
+      }),
+      [],
+    );
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    const g = b.recruitments![1]!;
+    expect(Object.keys(g)).toEqual(['source', 'venues']);
+    expect(Object.keys(g.source)).toEqual(['kind', 'title', 'publisher', 'url']);
+    expect(Object.keys(g.venues[0]!)).toEqual(['name', 'district_code', 'recruitment']);
+    expect(Object.keys(g.venues[0]!.recruitment)).toEqual(Object.keys(rec()));
+    expect(g.venues[0]).toEqual({ name: '乙市場', district_code: '65000150', recruitment: rec() });
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['招商：2 份公告、3 個場地']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('招商內容的欄位＝App 送出的欄位＝伺服器 parse_recruitment_input 收的欄位', () => {
+    const mig = readFileSync(join(ROOT, 'supabase/migrations/20261203000005_admin_recruitments.sql'), 'utf8');
+    const m = /v_allowed constant text\[\] := array\[([^\]]+)\]/.exec(mig);
+    expect(m).not.toBeNull();
+    const server = [...m![1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!).sort();
+    expect(server).toEqual(Object.keys(rec()).sort());
+  });
+
+  it('狀態、報名方式、甄選方式＝資料庫的 enum（寫入包用 App 的對照表檢查）', () => {
+    const mig = readFileSync(join(ROOT, 'supabase/migrations/20261130000006_fees_recruitments.sql'), 'utf8');
+    const enumOf = (name: string): string[] => {
+      const m = new RegExp(`create type public\\.${name} as enum \\(([^)]+)\\);`).exec(mig);
+      return m ? [...m[1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!).sort() : [];
+    };
+    expect(Object.keys(STATUS_PRIORITY).sort()).toEqual(enumOf('recruitment_status'));
+    expect(Object.keys(APPLY_METHOD_LABEL).sort()).toEqual(enumOf('apply_method'));
+    expect(Object.keys(SELECTION_LABEL).sort()).toEqual(enumOf('selection_method'));
+  });
+
+  it('可以：結束日就是產生日期、常態招商、已截止、截止與結果公告時間、沒有的欄位寫 null、上限剛好、地址日期的數字', () => {
+    const ok = (over: Partial<Record<keyof RecruitmentPayload, unknown>>) =>
+      expect(checkRecruitments(rn1(over), TODAY)).toEqual([]);
+    ok({ apply_end: TODAY });
+    ok({ status: 'always_open', apply_start: null, apply_end: null });
+    ok({ status: 'closed', apply_start: '2026-11-01', apply_end: '2026-11-30' });
+    ok({ status: 'full', apply_start: '2026-11-20', apply_end: '2026-12-01' });
+    ok({ deadline_taipei: '2026-12-21 17:00', result_announce_taipei: '2026-12-21 17:00' });
+    ok({ deadline_taipei: '2026-12-21 00:00', result_announce_taipei: '2027-01-15 10:00' });
+    ok({ apply_start: null });
+    // 剛好一年後可以（再晚一天就是年份打錯）
+    ok({ apply_end: '2027-12-09' });
+    ok({
+      status: 'not_announced',
+      apply_start: null,
+      apply_end: null,
+      apply_method: null,
+      apply_url: null,
+      selection: null,
+      quota: null,
+      goods_restrictions: null,
+      food_safety_req: null,
+      required_documents: [],
+      contact_note: null,
+    });
+    ok({
+      quota: RECRUITMENT_LIMITS.quotaMax,
+      goods_restrictions: '字'.repeat(RECRUITMENT_LIMITS.text),
+      required_documents: Array.from({ length: RECRUITMENT_LIMITS.documents }, (_, i) =>
+        `${i}${'字'.repeat(RECRUITMENT_LIMITS.document - String(i).length)}`,
+      ),
+    });
+    ok({ quota: RECRUITMENT_LIMITS.quotaMin });
+    // 地址的門牌、日期、名額的數字不是電話
+    ok({ contact_note: '親送新莊區中正路176號9樓；預估2027/01/15公告審查結果；熟食8攤（明火區5、非明火區3）' });
+    ok({ contact_note: '115年12月4日至12月21日（2026-12-04～2026-12-21）受理' });
+    const venues = Array.from({ length: BUNDLE_LIMITS.recruitmentVenues }, (_, i) => rv({ name: `場地${i}` }));
+    expect(checkRecruitments([rn({ venues })], TODAY)).toEqual([]);
+  });
+
+  it('同一個場地可以出現在不同公告（網址不同）；同名不同區算不同場地', () => {
+    const other = rn({ source: { kind: 'organizer_notice', title: '甲市場自治會公告', publisher: null, url: 'https://example.org/a' } });
+    expect(checkRecruitments([rn(), other], TODAY)).toEqual([]);
+    expect(checkRecruitments([rn({ venues: [rv(), rv({ district_code: '65000150' })] })], TODAY)).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['不是陣列', rn(), `recruitments 要是 1–${BUNDLE_LIMITS.recruitments} 份公告的招商`],
+    [
+      `超過 ${BUNDLE_LIMITS.recruitments} 份公告`,
+      Array.from({ length: BUNDLE_LIMITS.recruitments + 1 }, (_, i) =>
+        rn({ source: { kind: 'official_site', title: 't', publisher: null, url: `https://example.org/${i}` } }),
+      ),
+      `recruitments 要是 1–${BUNDLE_LIMITS.recruitments} 份公告的招商`,
+    ],
+    ['一組多一個欄位', [{ ...rn(), as_of: '2026-12-04' }], '的欄位要剛好是 source、venues'],
+    ['來源類型是其他（直接寫入不收）', [rn({ source: { kind: 'other', title: 'x', publisher: null, url: 'https://a.org' } })], '直接寫入只收'],
+    ['公告沒附網址', [rn({ source: { kind: 'organizer_notice', title: 'x', publisher: null, url: null } })], '一定要附網址'],
+    ['來源名稱前後有空白', [rn({ source: { kind: 'official_site', title: ' x', publisher: null, url: 'https://a.org' } })], '整理好的樣子'],
+    ['兩組是同一份公告（網址相同）', [rn(), rn({ venues: [rv({ name: '乙市場' })] })], '同一份公告的場地寫在同一組'],
+    ['venues 是空的', [rn({ venues: [] })], `venues 要是 1–${BUNDLE_LIMITS.recruitmentVenues} 個場地`],
+    [
+      `venues 超過 ${BUNDLE_LIMITS.recruitmentVenues} 個`,
+      [rn({ venues: Array.from({ length: BUNDLE_LIMITS.recruitmentVenues + 1 }, (_, i) => rv({ name: `場地${i}` })) })],
+      `venues 要是 1–${BUNDLE_LIMITS.recruitmentVenues} 個場地`,
+    ],
+    ['場地多一個欄位（例：場地代碼）', [rn({ venues: [{ ...rv(), venue_id: 'x' }] })], 'venues[0] 的欄位要剛好是 name、district_code、recruitment'],
+    ['場地名稱前後有空白', [rn({ venues: [rv({ name: '甲市場 ' })] })], '前後不能有空白'],
+    ['行政區代碼不是 8 碼', [rn({ venues: [rv({ district_code: '65000' })] })], 'district_code 要是 8 碼'],
+    ['同一份公告裡同一個場地兩次（臺／台算同一個）', [rn({ venues: [rv({ name: '臺北市場' }), rv({ name: '台北市場' })] })], '同一份公告裡一個場地只有一筆招商'],
+    [
+      '招商內容少一個欄位（沒有的要寫 null）',
+      [rn({ venues: [rv({ recruitment: Object.fromEntries(Object.entries(rec()).filter(([k]) => k !== 'contact_note')) })] })],
+      'recruitment 的欄位要剛好是',
+    ],
+    ['招商內容多一個欄位（例：承辦人）', [rn({ venues: [rv({ recruitment: { ...rec(), contact_person: '某小姐' } })] })], 'recruitment 的欄位要剛好是'],
+    ['招商內容不是物件', [rn({ venues: [rv({ recruitment: 'open' })] })], 'recruitment 的欄位要剛好是'],
+    ['狀態不對', rn1({ status: 'draft' }), '.status 要是'],
+    ['報名開始日格式不對', rn1({ apply_start: '2026/12/04' }), 'apply_start 要是真的日期'],
+    ['報名結束日沒有這一天', rn1({ apply_end: '2026-02-30' }), 'apply_end 要是真的日期'],
+    ['結束日早於開始日', rn1({ apply_start: '2026-12-22' }), 'apply_end 不能早於 apply_start'],
+    ['截止時間是 12 小時制', rn1({ deadline_taipei: '2026-12-21 5:00 PM' }), 'deadline_taipei 要寫成「2026-12-30 17:00」'],
+    ['截止時間 24:00', rn1({ deadline_taipei: '2026-12-21 24:00' }), 'deadline_taipei 要寫成'],
+    ['截止時間只有日期', rn1({ deadline_taipei: '2026-12-21' }), 'deadline_taipei 要寫成'],
+    ['截止的日期和報名結束日不同', rn1({ deadline_taipei: '2026-12-20 17:00' }), '的日期要等於 apply_end'],
+    ['有截止時間卻沒有報名結束日', rn1({ status: 'closed', apply_end: null, deadline_taipei: '2026-12-21 17:00' }), '的日期要等於 apply_end'],
+    [
+      '結果公告早於截止時間',
+      rn1({ deadline_taipei: '2026-12-21 17:00', result_announce_taipei: '2026-12-21 16:59' }),
+      '不能早於截止時間',
+    ],
+    ['結果公告早於報名開始日', rn1({ result_announce_taipei: '2026-12-01 10:00' }), '不能早於報名開始日'],
+    ['常態招商寫了報名結束日', rn1({ status: 'always_open' }), '常態招商（always_open）沒有報名結束日'],
+    ['招商中沒有報名結束日', rn1({ apply_end: null }), '招商中（open）一定要寫報名結束日'],
+    ['招商中但已經截止了', rn1({ apply_start: '2026-11-01', apply_end: '2026-12-08' }), '比產生日期 2026-12-09 早'],
+    ['日期在一年以後（年份打錯）', rn1({ apply_end: '2027-12-10' }), '在產生日期一年以後'],
+    ['結果公告在一年以後', rn1({ result_announce_taipei: '2027-12-10 10:00' }), '在產生日期一年以後'],
+    ['報名方式不對', rn1({ apply_method: 'mail' }), '.apply_method 要是'],
+    ['甄選方式不對', rn1({ selection: 'auction' }), '.selection 要是'],
+    ['報名網址不是 https', rn1({ apply_url: 'http://www.example.org/' }), '.apply_url 要是 https://'],
+    ['報名網址有帳號密碼', rn1({ apply_url: 'https://user:pw@example.org/' }), '.apply_url 要是'],
+    ['報名網址前面有空白', rn1({ apply_url: ' https://www.example.org/' }), '.apply_url 要是'],
+    ['報名網址是空字串（沒有要寫 null）', rn1({ apply_url: '' }), '.apply_url 要是'],
+    ['名額是 0', rn1({ quota: 0 }), `.quota 要是 ${RECRUITMENT_LIMITS.quotaMin}–${RECRUITMENT_LIMITS.quotaMax} 的整數`],
+    ['名額是小數', rn1({ quota: 2.5 }), '.quota 要是'],
+    ['名額是文字', rn1({ quota: '4' }), '.quota 要是'],
+    ['名額超過上限', rn1({ quota: RECRUITMENT_LIMITS.quotaMax + 1 }), '.quota 要是'],
+    ['品項限制前後有空白', rn1({ goods_restrictions: ' 以百貨類為優' }), `（品項限制）要 1–${RECRUITMENT_LIMITS.text} 個字`],
+    ['聯絡說明是空字串（沒有要寫 null）', rn1({ contact_note: '' }), '（聯絡說明）要 1–'],
+    ['食安要求超過上限', rn1({ food_safety_req: '字'.repeat(RECRUITMENT_LIMITS.text + 1) }), '（食安要求）要 1–'],
+    ['聯絡說明有換行', rn1({ contact_note: '郵寄\n或親送' }), '控制字元'],
+    ['聯絡說明有承辦人的市話分機', rn1({ contact_note: '請洽02-2276-5006分機123' }), '不能寫電話號碼或電子信箱'],
+    ['聯絡說明有括號區碼的市話', rn1({ contact_note: '電話(02)29772735' }), '不能寫電話號碼或電子信箱'],
+    ['聯絡說明有全形的手機號碼', rn1({ contact_note: '洽０９１２－３４５－６７８' }), '不能寫電話號碼或電子信箱'],
+    ['品項限制有電子信箱', rn1({ goods_restrictions: '詳洽 someone@example.gov.tw' }), '不能寫電話號碼或電子信箱'],
+    ['應備文件不是陣列（沒有要寫 []）', rn1({ required_documents: null }), `.required_documents 要是最多 ${RECRUITMENT_LIMITS.documents} 項`],
+    [
+      `應備文件超過 ${RECRUITMENT_LIMITS.documents} 項`,
+      rn1({ required_documents: Array.from({ length: RECRUITMENT_LIMITS.documents + 1 }, (_, i) => `文件${i}`) }),
+      `.required_documents 要是最多 ${RECRUITMENT_LIMITS.documents} 項`,
+    ],
+    ['應備文件一項超過上限', rn1({ required_documents: ['字'.repeat(RECRUITMENT_LIMITS.document + 1)] }), `required_documents[0] 要 1–${RECRUITMENT_LIMITS.document} 個字`],
+    ['應備文件有一項是空的', rn1({ required_documents: ['申請書', ''] }), 'required_documents[1] 要 1–'],
+    ['應備文件有一項有換行', rn1({ required_documents: ['申請書\n切結書'] }), '控制字元'],
+    ['應備文件重複', rn1({ required_documents: ['申請書', '申請書'] }), 'required_documents[1]「申請書」重複了'],
+    ['應備文件有電話', rn1({ required_documents: ['洽 02-2960-3456 索取申請書'] }), 'required_documents[0] 不能寫電話號碼或電子信箱'],
+  ])('%s：不產生', (_name, notices, expected) => {
+    const problems = problemsOf(buildBundle(spec({ recruitments: notices as BundleRecruitmentNotice[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('上限、「招商中要有結束日」和資料庫的 admin_put_recruitments、parse_recruitment_input 相同', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261211000003_bundle_recruitments.sql'), 'utf8');
+    expect(rpc).toContain(`if v_n < 1 or v_n > ${BUNDLE_LIMITS.recruitmentVenues} then`);
+    expect(rpc).toContain("「招商中」要寫報名結束日或截止時間");
+    const parse = readFileSync(join(ROOT, 'supabase/migrations/20261203000005_admin_recruitments.sql'), 'utf8');
+    expect(parse).toContain(`品項限制最多 ${RECRUITMENT_LIMITS.text} 字`);
+    expect(parse).toContain(`jsonb_array_length(p -> 'required_documents') > ${RECRUITMENT_LIMITS.documents}`);
+    expect(parse).toContain(`char_length(v_doc) > ${RECRUITMENT_LIMITS.document}`);
+    expect(parse).toContain(`not between ${RECRUITMENT_LIMITS.quotaMin} and ${RECRUITMENT_LIMITS.quotaMax}`);
+  });
+});
+
 describe('checkBundle：寫入包的結構', () => {
   const good = (): WriteBundle =>
     okBundle(
@@ -1146,6 +1385,27 @@ describe('checkBundle：寫入包的結構', () => {
     const b = okBundle(buildBundle(spec({ stallLists: [sl()] }), [])) as unknown as { stall_lists: BundleStallList[] };
     b.stall_lists[0]!.venues[0]!.items = [['地瓜球', 2], ['地瓜 球', 1]];
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('要合併成一項');
+  });
+
+  it('只有招商的寫入包：files 可以是空的；沒有 recruitments 時不行', () => {
+    const b = okBundle(buildBundle(spec({ recruitments: [rn()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.recruitments;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('招商的內容在 checkBundle 也會檢查；招商中的期限和寫入包自己的產生日期比（不是今天）', () => {
+    const b = okBundle(buildBundle(spec({ recruitments: [rn()] }), [])) as unknown as {
+      made_on: string;
+      recruitments: BundleRecruitmentNotice[];
+    };
+    const r = b.recruitments[0]!.venues[0]!.recruitment;
+    r.contact_note = '請洽 02-2276-5006';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('不能寫電話號碼或電子信箱');
+    r.contact_note = null;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    b.made_on = '2026-12-22';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('已經截止了');
   });
 
   it('營業時段刪除、別名補充的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
@@ -1297,6 +1557,30 @@ describe('formatBundle：固定格式', () => {
     expect(allText).toContain('\n  ],\n  "stall_lists": [\n');
     expect(allText).toContain('\n      ]\n    },\n    {\n      "source": ');
     expect(formatBundle(okBundle(buildBundle(spec({ aliases: [al()] }), [])))).not.toContain('stall_lists');
+  });
+
+  it('招商：接在攤位清單後面（最後一段）；一組一個物件、一個場地一行；只有招商時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ recruitments: [rn({ venues: [rv(), rv({ name: '乙市場' })] })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain(
+      '  "files": [],\n  "recruitments": [\n    {\n      "source": {"kind":"official_site","title":"115年12月市場攤位招商公告",',
+    );
+    expect(text).toContain(
+      '\n      "venues": [\n        {"name":"甲市場","district_code":"65000020","recruitment":{"status":"open","apply_start":"2026-12-04",',
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('        {"name"'))).toHaveLength(2);
+    expect(text.endsWith('      ]\n    }\n  ]\n}\n')).toBe(true);
+
+    const second = rn({ source: { ...rn().source, url: 'https://www.example.org/recruit/2' } });
+    const all = okBundle(buildBundle(spec({ stallLists: [sl()], recruitments: [rn(), second] }), []));
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // … → stall_lists → recruitments；兩組之間用逗號分開
+    expect(allText.indexOf('"stall_lists"')).toBeLessThan(allText.indexOf('"recruitments"'));
+    expect(allText).toContain('\n  ],\n  "recruitments": [\n');
+    expect(allText).toContain('\n      ]\n    },\n    {\n      "source": ');
+    expect(formatBundle(okBundle(buildBundle(spec({ stallLists: [sl()] }), [])))).not.toContain('recruitments');
   });
 });
 
@@ -1456,9 +1740,9 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
     expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
-    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充的寫入包，jq 的格式檢查也要放行
+    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) > 0)',
     );
   });
 
@@ -1602,7 +1886,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
-  it('攤位清單的每一個場地，都是排在前面（或同一包的檔案）建立的、地址在那個縣市＋行政區（寫入順序＝檔名排序）', () => {
+  it('攤位清單、招商的每一個場地，都是排在前面（或同一包的檔案）建立的、地址在那個縣市＋行政區（寫入順序＝檔名排序）', () => {
     // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到（找不到整包不寫）。
     // 區名會重複（東區、北區好幾個縣市都有），所以比對「縣市＋區名」；攤位清單在同一包的檔案之後寫入
     const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
@@ -1621,7 +1905,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
           addresses.set(key, [...(addresses.get(key) ?? []), normalizeZh(String(r.raw.address ?? ''))]);
         }
       }
-      for (const g of b.stall_lists ?? []) {
+      for (const g of [...(b.stall_lists ?? []), ...(b.recruitments ?? [])]) {
         for (const v of g.venues) {
           const where = `${name}：「${v.name}」`;
           const d = district.get(v.district_code);
@@ -1654,6 +1938,22 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain("public.admin_put_stall_lists(g -> 'source', v_lists)");
     expect(sh).toContain('((has("stall_lists") | not) or (.stall_lists | type == "array"))');
     expect(sh).toContain('((.stall_lists // []) | length)');
+  });
+
+  it('伺服器端腳本用同一組招商規則（欄位、數量、走 admin_put_recruitments）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const list = (xs: readonly string[]) => `array[${[...xs].sort().map((k) => `'${k}'`).join(', ')}]`;
+    expect(sql).toContain(list(Object.keys(rn())));
+    expect(sql).toContain(list(Object.keys(rn().source)));
+    expect(sql).toContain(list(Object.keys(rv())));
+    expect(sql).toContain(`jsonb_array_length(b -> 'recruitments') not between 1 and ${BUNDLE_LIMITS.recruitments}`);
+    expect(sql).toContain(`jsonb_array_length(g -> 'venues') not between 1 and ${BUNDLE_LIMITS.recruitmentVenues}`);
+    expect(sql).toContain("return '招商同一份公告有重複的場地'");
+    expect(sql).toContain("to_regprocedure('public.admin_put_recruitments(jsonb,jsonb)')");
+    expect(sql).toContain("public.admin_put_recruitments(g -> 'source', v_items)");
+    expect(sh).toContain('((has("recruitments") | not) or (.recruitments | type == "array"))');
+    expect(sh).toContain('((.recruitments // []) | length)');
   });
 
   it('伺服器端腳本用同一組營業時段刪除規則（欄位、數量、時段類型、原因長度、走 App「刪除（建錯了）」的 RPC）', () => {

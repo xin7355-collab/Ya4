@@ -93,7 +93,8 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 # ---- jq 先擋格式不對的寫入包（不連資料庫） ----
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
-  kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array stall-not-array empty-all; do
+  kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array stall-not-array \
+  recruit-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -118,9 +119,10 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     removals-not-array) printf '{"format":1,"id":"20261209-x","files":[],"session_removals":{"name":"a"}}' >"$bad_dir/20261209-x.json" ;;
     aliases-not-array) printf '{"format":1,"id":"20261209-x","files":[],"aliases":"甲夜市"}' >"$bad_dir/20261209-x.json" ;;
     stall-not-array) printf '{"format":1,"id":"20261209-x","files":[],"stall_lists":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
-    # 八段都是空的：什麼都沒有，不送
+    recruit-not-array) printf '{"format":1,"id":"20261209-x","files":[],"recruitments":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
+    # 九段都是空的：什麼都沒有，不送
     empty-all)
-      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[]}' \
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[]}' \
         >"$bad_dir/20261209-x.json"
       ;;
   esac
@@ -200,6 +202,16 @@ run dry-run "$stall_dir"
 check "只有攤位清單：通過格式檢查、有連資料庫" psql_called
 check "只有攤位清單：結束碼 0" [ "$code" -eq 0 ]
 check "只有攤位清單：攤位清單有送出" [ "$(jq -r '.[0].stall_lists[0].venues | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有招商的寫入包（files 是空的）：可以送
+recruit_dir="$tmp/recruit"
+mkdir -p "$recruit_dir"
+printf '{"format":1,"id":"20261211-recruit","label":"測試","made_on":"2026-12-11","publish":false,"replace_drafts":[],"files":[],"recruitments":[{"source":{"kind":"official_site","title":"測試招商公告","publisher":"測試市場處","url":"https://example.org/recruit"},"venues":[{"name":"甲市場","district_code":"65000020","recruitment":{"status":"open","apply_start":"2026-12-04","apply_end":"2026-12-21","deadline_taipei":null,"result_announce_taipei":null,"apply_method":"other","apply_url":"https://example.org/recruit","selection":"tender","quota":4,"goods_restrictions":"以百貨類為優","food_safety_req":null,"required_documents":["申請書"],"contact_note":"測試聯絡說明"}}]}]}\n' \
+  >"$recruit_dir/20261211-recruit.json"
+run dry-run "$recruit_dir"
+check "只有招商：通過格式檢查、有連資料庫" psql_called
+check "只有招商：結束碼 0" [ "$code" -eq 0 ]
+check "只有招商：招商有送出" [ "$(jq -r '.[0].recruitments[0].venues | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # ---- psql 失敗 ----
 FAKE_EXIT=2 FAKE_ERR='psql: error: connection to server at "aws-1-ap-northeast-1.pooler.supabase.com" (1.2.3.4), port 5432 failed: FATAL:  password authentication failed for user "postgres.abcdefghijklmnopqrst"'
@@ -361,6 +373,24 @@ check "只有攤位清單：不發佈（沒有發佈那一段）" lacks "（場�
 check "只有攤位清單：沒有攤位清單總數時寫 0（舊的資料庫回傳）" has "營業時段 50、攤位清單 0 份"
 check "只有攤位清單：不印營業項目原文（公開紀錄）" lacks "蕃薯潘地瓜球"
 check "只有攤位清單：不印場地名稱" lacks "甲夜市"
+
+# ---- 招商：接在攤位清單後面、行政區指定前面（寫入的順序）；只有招商的寫入包不發佈 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].stall_lists = {"created":2,"replaced":0,"unchanged":0,"deleted":0,"errors":[]}
+  | .bundles[1].recruitments = {"created":3,"unchanged":1,"deleted":0,"errors":[]}
+  | .bundles[1].districts = {"changed":1,"already":0,"kept":0,"deleted":0,"errors":[]}
+  | .totals.recruitments = 4')"
+run apply
+check "招商：各段的順序（攤位清單 → 招商 → 行政區指定）" \
+  has "攤位清單新增 2、換新版 0；招商新增 3（內容一樣、不動 1）；行政區指定 1；"
+check "招商：總數有招商筆數" has "攤位清單 0 份、招商 4 筆"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261211-recruit" | .files = [] | .publish = null | .replace.replaced = 0
+  | .recruitments = {"created":3,"unchanged":0,"deleted":1,"errors":[]}]' <<<"$ok_result")"
+run apply "$recruit_dir"
+check "只有招商：一行說清楚新增幾個、刪除了不動幾個" has "- 20261211-recruit：招商新增 3（場地刪除了、不動 1）"
+check "只有招商：不發佈（沒有發佈那一段）" lacks "（場地刪除了、不動 1）；"
+check "只有招商：沒有招商總數時寫 0（舊的資料庫回傳）" has "攤位清單 0 份、招商 0 筆"
+check "只有招商：不印場地名稱（公開紀錄）" lacks "甲市場"
+check "只有招商：不印招商內容" lacks "以百貨類為優"
 FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261211-rm" | .files = [] | .publish = null | .replace.replaced = 0
   | .session_removals = {"removed":1,"already":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
 run apply "$rm_dir"
@@ -496,6 +526,19 @@ check "攤位清單寫不進去：第幾組第幾個場地與原因類別（整�
   has "第 1 組攤位清單的第 3 個場地（找不到場地）、第 2 組攤位清單（資料來源不對）、第 2 組攤位清單的第 7 個場地（營業項目不對）"
 check "攤位清單寫不進去：每包一行標出數量" has "攤位清單新增 10、換新版 0（寫不進去 3）"
 check "攤位清單寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261211-recruit","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "recruitments":{"created":0,"unchanged":0,"deleted":0,
+                   "errors":[{"group":1,"index":2,"kind":"找不到場地"},{"group":2,"index":null,"kind":"資料來源不對"},
+                             {"group":3,"index":1,"kind":"招商中沒有結束日"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$recruit_dir"
+check "招商寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "招商寫不進去：第幾份公告第幾個場地與原因類別（整份公告的問題不寫第幾個）" \
+  has "第 1 份招商公告的第 2 個場地（找不到場地）、第 2 份招商公告（資料來源不對）、第 3 份招商公告的第 1 個場地（招商中沒有結束日）"
+check "招商寫不進去：每包一行標出數量" has "招商新增 0（寫不進去 3）"
+check "招商寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
 run apply

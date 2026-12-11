@@ -54,8 +54,8 @@ if [ "${#files[@]}" -eq 0 ] || [ ! -e "${files[0]}" ]; then
 fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
-  # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單
-  # （只有後七種的寫入包 files 是空陣列）
+  # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商
+  # （只有後八種的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
@@ -67,7 +67,8 @@ for f in "${files[@]}"; do
       and ((has("session_removals") | not) or (.session_removals | type == "array"))
       and ((has("aliases") | not) or (.aliases | type == "array"))
       and ((has("stall_lists") | not) or (.stall_lists | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((has("recruitments") | not) or (.recruitments | type == "array"))
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -119,6 +120,7 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #   「行政區指定 3」（只有行政區指定的寫入包：只換場地歸哪一區、不發佈，所以也沒有發佈那一段）
 #   「營業時段刪除 5；營業時段新增 6；…；別名補充 28 個場地（加了 40 個別名）」（時段刪除在檔案之前做，所以排最前面）
 #   「攤位清單新增 35、換新版 0」（只有攤位清單的寫入包：不發佈；接在別名補充後面、行政區指定前面＝寫入的順序）
+#   「招商新增 3」（只有招商的寫入包：不發佈；接在攤位清單後面、行政區指定前面＝寫入的順序）
 kind_label='{"venues":"場地","venue_sessions":"營業時段","stall_fee_plans":"攤位費方案"}'
 while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_label" '
   .bundles[]? as $b
@@ -174,6 +176,12 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                  + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
+            (if $b.recruitments != null then
+               ($b.recruitments | "招商新增 \(.created)"
+                 + (if .unchanged > 0 then "（內容一樣、不動 \(.unchanged)）" else "" end)
+                 + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
             (if $b.districts != null then
                ($b.districts | "行政區指定 \(.changed)"
                  + (if .already > 0 then "（已經在新的區、不動 \(.already)）" else "" end)
@@ -211,6 +219,8 @@ if [ "$(j '.ok')" != true ]; then
            (.aliases.errors[]? | "第 \(.index) 個別名補充（\(.kind)）"),
            (.stall_lists.errors[]? | if .index == null then "第 \(.group) 組攤位清單（\(.kind)）"
                                      else "第 \(.group) 組攤位清單的第 \(.index) 個場地（\(.kind)）" end),
+           (.recruitments.errors[]? | if .index == null then "第 \(.group) 份招商公告（\(.kind)）"
+                                      else "第 \(.group) 份招商公告的第 \(.index) 個場地（\(.kind)）" end),
            (.districts.errors[]? | "第 \(.index) 個行政區指定（\(.kind)）")]
         | .[:20] | join("、")' "$tmp/result.json")"
       if [ "$(jq -r '[.bundles[] | select(.ok | not)][0].reason' "$tmp/result.json")" = invalid ]; then
@@ -237,7 +247,7 @@ if [ -n "$kept" ]; then
   echo "::warning title=有舊草稿沒有換掉::它們不符合自動換掉的條件，所以沒有動（$kept）；可能會和新寫入的場地重複，請到 App 的場地清單看一下。"
 fi
 
-summary "$(jq -r '.totals | "正式資料庫\(if $ap then "現在" else "（試跑後的樣子）" end)：公開 \(.published)、草稿 \(.draft)（位置要確認 \(.draft_estimated)）、暫停或歇業 \(.closed)、營業時段 \(.sessions)、攤位清單 \(.stall_lists // 0) 份"' \
+summary "$(jq -r '.totals | "正式資料庫\(if $ap then "現在" else "（試跑後的樣子）" end)：公開 \(.published)、草稿 \(.draft)（位置要確認 \(.draft_estimated)）、暫停或歇業 \(.closed)、營業時段 \(.sessions)、攤位清單 \(.stall_lists // 0) 份、招商 \(.recruitments // 0) 筆"' \
   --argjson ap "$apply" "$tmp/result.json")"
 if [ "$apply" = true ]; then
   summary "✓ 已寫入。創辦人重新打開 App（Expo Go）就看得到。"

@@ -880,6 +880,18 @@ begin
       'total_stalls', 4, 'items', '[["地瓜球",3],["雞排",1]]'::jsonb))));
   assert (v ->> 'replaced')::int = 1, '攤位清單新版：' || v::text;
 
+  -- 寫入包寫招商（ADR-0017 補充二十）：新增（建來源＋招商，一律待驗證）、內容一樣（什麼都不寫）
+  v := vltest.a46_step('寫入包招商（新增）', format($q$select public.admin_put_recruitments(%L, %L)$q$,
+    '{"kind":"official_site","title":"稽核測試招商公告","publisher":"稽核測試市場處","url":"https://www.example.org/a46-recruit"}',
+    jsonb_build_array(jsonb_build_object('venue_id', v2, 'recruitment',
+      jsonb_build_object('status', 'open', 'apply_end', to_char(t + 20, 'YYYY-MM-DD'), 'quota', 3)))));
+  assert (v ->> 'created')::int = 1, '寫入包招商新增：' || v::text;
+  v := vltest.a46_step('寫入包招商（內容一樣）', format($q$select public.admin_put_recruitments(%L, %L)$q$,
+    '{"kind":"official_site","title":"稽核測試招商公告","publisher":"稽核測試市場處","url":"https://www.example.org/a46-recruit"}',
+    jsonb_build_array(jsonb_build_object('venue_id', v2, 'recruitment',
+      jsonb_build_object('status', 'open', 'apply_end', to_char(t + 20, 'YYYY-MM-DD'), 'quota', 3)))));
+  assert (v ->> 'unchanged')::int = 1, '寫入包招商內容一樣：' || v::text;
+
   -- Dashboard 用的舊 RPC
   v := vltest.a46_step('admin_upsert_venue（新增）',
     $q$select public.admin_upsert_venue('{"name":"稽核測試 upsert 市場","venue_kind":"public_market","legal_basis":"public_market","lng":120.6800,"lat":24.1580,"status":"published"}')$q$);
