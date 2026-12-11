@@ -86,6 +86,7 @@ run() { # run <資料庫> <dry-run|apply> <寫入包資料夾> → 結束碼存�
 footprint() { # 資料庫會被寫入的地方的列數（試跑、失敗之後要和之前一樣）
   # 查詢失敗時印出每次都不一樣的字：前後兩次都失敗（都是空字串）不會被當成「一樣」而默默通過
   val "$1" "select (select count(*) from public.venues) || '/' || (select count(*) from public.venue_sessions)
+    || '/' || (select count(*) from public.stall_fee_plans)
     || '/' || (select count(*) from private.import_batches) || '/' || (select count(*) from public.data_sources)
     || '/' || (select count(*) from private.audit_log)" || echo "查詢失敗-$RANDOM$RANDOM"
 }
@@ -118,6 +119,7 @@ want_open_venues="$(jq -s '[.[].files[] | select(.entity_type == "venues" and .s
 want_estimated="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.location_estimated == true)] | length' "$data"/*.json)"
 want_sessions="$(jq -s '[.[].files[] | select(.entity_type == "venue_sessions") | .rows | length] | add // 0' "$data"/*.json)"
 want_fees="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows | length] | add // 0' "$data"/*.json)"
+want_fee_items="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows[] | .raw.components | length] | add // 0' "$data"/*.json)"
 # 位置確認的場地都是前面的寫入包建立的估計位置（bundle.test.ts 檢查），全新的資料庫上每一個都會改好、發佈
 want_located="$(jq -s '[.[].locations[]?] | length' "$data"/*.json)"
 # 分類調整的場地都是前面的寫入包建立的、當時的分類是 from（bundle.test.ts 檢查），全新的資料庫上每一個都會改
@@ -158,6 +160,17 @@ check "寫入：說已寫入" has "✓ 已寫入"
 check "寫入：場地數＝寫入包的列數" eq "$(val $DB "select count(*) from public.venues where deleted_at is null")" "$want_venues"
 check "寫入：營業時段數＝寫入包的列數－刪掉的" eq "$(val $DB "select count(*) from public.venue_sessions where deleted_at is null")" \
   "$((want_sessions - want_removed))"
+# 攤位費：同一個場地已經有同名（同品項範圍）的現行方案時，伺服器當成「重複」略過、不算錯誤，寫入照樣成功；
+# 方案數、費用項目數都要等於寫入包的列數，寫入包裡不小心重複的方案才不會默默少一個
+check "寫入：攤位費方案數＝寫入包的列數" eq "$(val $DB "select count(*) from public.stall_fee_plans where deleted_at is null")" "$want_fees"
+check "寫入：攤位費的費用項目數＝寫入包的項目數" eq \
+  "$(val $DB "select count(*) from public.stall_fee_components c join public.stall_fee_plans p on p.id = c.plan_id where p.deleted_at is null")" \
+  "$want_fee_items"
+check "寫入：攤位費方案一律待驗證、從寫入那天起適用、出處附 https 網址" eq \
+  "$(val $DB "select count(*) from public.stall_fee_plans p join public.data_sources s on s.id = p.source_id
+              where p.deleted_at is null and p.verification_level = 'unverified' and p.verified_at is null
+                and lower(p.valid_during) = public.taipei_today() and upper_inf(p.valid_during) and s.url like 'https://%'")" \
+  "$want_fees"
 check "寫入：位置確切的與確認了位置的都發佈了" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" "$want_published"
 check "寫入：沒有確認位置的估計位置留在草稿、位置要確認" eq \
   "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" \
