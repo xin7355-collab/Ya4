@@ -17,6 +17,9 @@
  * 位置確認（locations，2026-12-09 加入）：門牌對不到、用「估計的位置」寫入的場地，之後對照官方底圖找到確切位置時，
  *   用同一個寫入包把位置改好（伺服器走 App「改位置」／「位置沒錯」同一組 RPC，再發佈）。不用另一套管道，
  *   創辦人也不用在 iPhone 上一個一個拖標記。規則見 checkLocations 與 apply-bundles.sql 的 vl_apply_locations。
+ *   2026-12-11 加 `from`（ADR-0017 補充二十一）：開放資料本身的座標就錯（例：臺北市攤販集中場 121594 的建國假日玉市
+ *   落在隔壁路段），當初照抄成「確切位置」寫入，沒有 from 的位置確認會當成「已經確認過」不動。from 寫當初寫入的座標，
+ *   資料庫裡還是這個座標（沒人改過）才改；創辦人改過就不一樣，不動。
  *
  * 分類調整（legal_bases，2026-12-09 加入，ADR-0018）：新增「民有市場」分類後，把當初寫成「私人場地」的民有市場
  *   改過去（之後要在這兩個之間改也一樣）。伺服器走 admin_reclassify_legal_basis：只改分類，來源、可信度、確認時間、
@@ -79,7 +82,7 @@ import { isSafeHttpsUrl } from '@/lib/adminVenue';
 import { SESSION_TYPE_ORDER, VENUE_KINDS } from '@/constants/kinds';
 import { decodeCsvBytes } from '@/lib/csvFile';
 import { addDays, diffDays, isDateOnly } from '@/lib/datetime';
-import { isInTaiwanBounds } from '@/lib/geo';
+import { haversineMeters, isInTaiwanBounds } from '@/lib/geo';
 import { toHalfWidth } from '@/lib/halfWidth';
 import { type PreparedImport, prepareImport, preparedIssues, preparedRows } from '@/lib/importKinds';
 import { normalizeZh } from '@/lib/normalizeZh';
@@ -195,6 +198,8 @@ export interface BundleFile {
  *   - 用名稱＋新位置 3 公里內找場地（估計的位置可能偏很多；和匯入「疑似重複」對估計位置用的範圍相同）；
  *   - 位置還是估計的：座標一樣＝「位置沒錯」，不一樣＝「改位置」的「只修正標記」（來源、確認時間不動）；
  *   - 創辦人已經確認或改過位置、或刪掉了：不動（只回報數量）；找不到、同名不只一個、改完的行政區不對：整包不寫。
+ * 有 from（改正開放資料原本就錯的座標）：不看位置是不是估計的，只看資料庫的座標還是不是 from（小數 6 位相同）——
+ *   是：「只修正標記」改到新位置；不是（創辦人改過、之前的包改過）：不動，算「已經確認過」。
  */
 export interface BundleLocation {
   /** 場地名稱（和正式資料庫的名稱相同） */
@@ -207,6 +212,17 @@ export interface BundleLocation {
   lat: number;
   /** 位置依據（例：內政部國土測繪中心通用版電子地圖標示「春社市場」）；寫進稽核紀錄，不印到公開的 Actions 紀錄 */
   basis: string;
+  /**
+   * 選填：當初寫入的（錯的）座標。有它才會改「確切位置」的場地；資料庫的座標要和它一樣（小數 6 位）才改，
+   * 防止蓋掉創辦人在 App 上改好的位置。只在開放資料本身座標就錯、而且有官方依據（底圖標示、主管機關寫的路段）時用。
+   */
+  from?: BundleLngLat;
+}
+
+/** WGS84 經緯度（位置確認的 from） */
+export interface BundleLngLat {
+  lng: number;
+  lat: number;
 }
 
 /**
@@ -679,7 +695,10 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   if (new Set(replace).size !== replace.length) problems.push('要換掉的舊草稿有重複的名稱');
 
   if (problems.length > 0) return { ok: false, problems };
-  if (locations.length > 0) lines.push(`位置確認：${locations.length} 個場地`);
+  if (locations.length > 0) {
+    const fixes = locations.filter((l) => l.from !== undefined).length;
+    lines.push(`位置確認：${locations.length} 個場地${fixes > 0 ? `（其中 ${fixes} 個改正開放資料原本的座標）` : ''}`);
+  }
   if (legalBases.length > 0) lines.push(`分類調整：${legalBases.length} 個場地`);
   if (venueKinds.length > 0) lines.push(`類型調整：${venueKinds.length} 個場地`);
   if (districts.length > 0) lines.push(`行政區指定：${districts.length} 個場地`);
@@ -721,13 +740,52 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
 // ---------------------------------------------------------------------------
 
 const LOCATION_KEYS = ['name', 'district_code', 'lng', 'lat', 'basis'] as const;
+/** 有 from 的位置確認（改正開放資料原本就錯的座標） */
+const LOCATION_KEYS_WITH_FROM = [...LOCATION_KEYS, 'from'] as const;
+const LNG_LAT_KEYS = ['lng', 'lat'] as const;
 
 /** 內政部鄉鎮市區代碼（8 碼，例 66000020 臺中市東區） */
 const DISTRICT_CODE_RE = /^\d{8}$/;
 
 /** 固定欄位順序（formatBundle 的輸出、git diff 都穩定）；前後空白不在這裡拿掉——checkLocations 會擋，名稱要和資料庫一字不差 */
 function normalizeLocation(l: BundleLocation): BundleLocation {
-  return { name: l.name, district_code: l.district_code, lng: l.lng, lat: l.lat, basis: l.basis };
+  const base = { name: l.name, district_code: l.district_code, lng: l.lng, lat: l.lat, basis: l.basis };
+  return l.from === undefined ? base : { ...base, from: { lng: l.from.lng, lat: l.from.lat } };
+}
+
+/** 位置確認的新位置和 from 最遠可以差多少（公尺）：伺服器用「名稱＋新位置 3 公里內」找場地，超過就找不到、整包不寫 */
+const LOCATION_FROM_MAX_M = 3000;
+
+/** from 的結構：剛好 {lng, lat} 兩個數字 */
+function lngLatObjectProblem(v: unknown): string | null {
+  return isObject(v) && sameKeys(v, LNG_LAT_KEYS) ? coordProblem(v.lng, v.lat, 0) : '要是 {lng, lat}';
+}
+
+/**
+ * 經緯度在臺灣、小數 minDecimals–6 位（資料庫存 6 位）。新位置至少 4 位（不夠準）；
+ * from 是資料庫印出來的座標，尾數的 0 會不見（例 25.036000 印成 25.036），所以 from 不設下限。
+ */
+function coordProblem(lng: unknown, lat: unknown, minDecimals: number): string | null {
+  if (
+    typeof lng !== 'number' ||
+    typeof lat !== 'number' ||
+    !Number.isFinite(lng) ||
+    !Number.isFinite(lat) ||
+    !isInTaiwanBounds(lng, lat)
+  ) {
+    return '的經緯度不在臺灣（經度 118–122.5、緯度 21.5–26.5）';
+  }
+  if ([lng, lat].some((n) => decimals(n) < minDecimals || decimals(n) > 6)) {
+    return minDecimals > 0
+      ? `的經緯度小數要 ${minDecimals}–6 位（不到 ${minDecimals} 位不夠準；超過 6 位伺服器也只存 6 位）`
+      : '的經緯度小數最多 6 位（資料庫只存 6 位，多的比不到）';
+  }
+  return null;
+}
+
+/** 小數 6 位相同（和伺服器 round(…, 6) 的比法一樣） */
+function sameAt6(a: number, b: number): boolean {
+  return Math.round(a * 1e6) === Math.round(b * 1e6);
 }
 
 /** JSON 數字的小數位數；科學記號（1e-7）當成不合格 */
@@ -745,6 +803,7 @@ function decimals(n: number): number {
  *     超過 6 位伺服器只存 6 位，「位置一樣」的判斷會和看到的數字不同）。
  *   - 同一個場地只能出現一次（第二次會變成「已經確認過」，看起來像沒做）；伺服器用 normalize_zh 比名稱，
  *     這裡也用同一套正規化（normalizeZh）判斷重複，「臺中」「台中」算同一個。
+ *   - from（選填）：{lng, lat}，小數最多 6 位；不能和新位置一樣（沒有要改）；離新位置 3 公里內（伺服器找場地的範圍）。
  */
 export function checkLocations(value: unknown): string[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.locations) {
@@ -754,8 +813,8 @@ export function checkLocations(value: unknown): string[] {
   const names = new Set<string>();
   value.forEach((l: unknown, i) => {
     const at = `locations[${i}]`;
-    if (!isObject(l) || !sameKeys(l, LOCATION_KEYS)) {
-      p.push(`${at} 的欄位要剛好是 ${LOCATION_KEYS.join('、')}`);
+    if (!isObject(l) || !(sameKeys(l, LOCATION_KEYS) || sameKeys(l, LOCATION_KEYS_WITH_FROM))) {
+      p.push(`${at} 的欄位要剛好是 ${LOCATION_KEYS.join('、')}（改正原本就錯的座標再加 from）`);
       return;
     }
     const { name, lng, lat } = l;
@@ -769,19 +828,30 @@ export function checkLocations(value: unknown): string[] {
     if (typeof l.district_code !== 'string' || !DISTRICT_CODE_RE.test(l.district_code)) {
       p.push(`${at}.district_code 要是 8 碼的行政區代碼`);
     }
-    if (
-      typeof lng !== 'number' ||
-      typeof lat !== 'number' ||
-      !Number.isFinite(lng) ||
-      !Number.isFinite(lat) ||
-      !isInTaiwanBounds(lng, lat)
-    ) {
-      p.push(`${at} 的經緯度不在臺灣（經度 118–122.5、緯度 21.5–26.5）`);
-    } else if ([lng, lat].some((n) => decimals(n) < 4 || decimals(n) > 6)) {
-      p.push(`${at} 的經緯度小數要 4–6 位（不到 4 位不夠準；超過 6 位伺服器也只存 6 位）`);
-    }
+    const coord = coordProblem(lng, lat, 4);
+    if (coord) p.push(`${at} ${coord}`);
     if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
       p.push(`${at}.basis 要寫位置依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+    if ('from' in l) {
+      const from = l.from;
+      const fromProblem = lngLatObjectProblem(from);
+      if (fromProblem) {
+        p.push(`${at}.from ${fromProblem}`);
+      } else if (
+        isObject(from) &&
+        typeof from.lng === 'number' &&
+        typeof from.lat === 'number' &&
+        typeof lng === 'number' &&
+        typeof lat === 'number' &&
+        !coord
+      ) {
+        if (sameAt6(from.lng, lng) && sameAt6(from.lat, lat)) {
+          p.push(`${at}.from 和新位置一樣（沒有要改，拿掉 from）`);
+        } else if (haversineMeters(from.lng, from.lat, lng, lat) > LOCATION_FROM_MAX_M) {
+          p.push(`${at}.from 離新位置超過 ${LOCATION_FROM_MAX_M / 1000} 公里（伺服器用新位置找場地，會找不到）`);
+        }
+      }
     }
   });
   return p;

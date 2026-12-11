@@ -23,6 +23,8 @@
 --     （admin_accept_venue_location）。創辦人已經確認或改過位置的不動、刪掉的不動（只回報數量）；
 --     找不到場地、同名不只一個、改完的行政區和寫入包說的不一樣、落在行政區界外：整包不寫。
 --     原本的座標寫進稽核紀錄（稽核 trigger 對空間欄位只存 md5，沒有這一筆就改不回去）。
+--     有 from（2026-12-11，ADR-0017 補充二十一）：開放資料本身的座標就錯、當初當成確切位置寫入的場地，
+--     資料庫的座標還是 from（小數 6 位）才「只修正標記」改到新位置；不是（創辦人或之前的包改過）就不動，算「已經確認過」。
 --   - 分類調整（legal_bases，2026-12-09 加入，ADR-0018）：私人場地 ↔ 民有市場、待驗證的公有市場 → 民有市場
 --     （2026-12-11 加入，ADR-0018 補充二），走 admin_reclassify_legal_basis（來源、可信度、確認時間、狀態都不動）。
 --     用名稱＋行政區找場地（同一區沒刪除的場地不會同名，venues_district_name_uidx）；已經是新的分類、創辦人改成別的
@@ -291,10 +293,23 @@ begin
       return '位置確認要 1–100 個';
     end if;
     for f in select e from pg_catalog.jsonb_array_elements(b -> 'locations') as e loop
+      -- from（2026-12-11，ADR-0017 補充二十一）：改正開放資料原本就錯的座標時，寫當初寫入的座標
+      -- 空物件的 array_agg 是 null，null not in (…) 也是 null（if 當成不成立）：coalesce 成空陣列才會擋下
       if pg_catalog.jsonb_typeof(f) is distinct from 'object'
-         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
-            is distinct from array['basis', 'district_code', 'lat', 'lng', 'name'] then
+         or coalesce((select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k),
+                     '{}'::text[])
+            not in (array['basis', 'district_code', 'lat', 'lng', 'name'],
+                    array['basis', 'district_code', 'from', 'lat', 'lng', 'name']) then
         return '位置確認的欄位不對';
+      end if;
+      -- case 保證先確定是物件才拿掉鍵（對純量做 - 會直接出錯，不是回報問題）
+      if f ? 'from' and (
+           case when pg_catalog.jsonb_typeof(f -> 'from') = 'object'
+                then (f -> 'from') - 'lng' - 'lat' <> '{}'::jsonb
+                     or pg_catalog.jsonb_typeof(f -> 'from' -> 'lng') is distinct from 'number'
+                     or pg_catalog.jsonb_typeof(f -> 'from' -> 'lat') is distinct from 'number'
+                else true end) then
+        return '位置確認的 from 要是 {lng, lat} 兩個數字';
       end if;
       if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
          or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
@@ -307,6 +322,12 @@ begin
       if pg_catalog.jsonb_typeof(f -> 'lng') is distinct from 'number'
          or pg_catalog.jsonb_typeof(f -> 'lat') is distinct from 'number' then
         return '位置確認的經緯度要是數字';
+      end if;
+      -- from 和新位置一樣＝沒有要改（bundle.ts 也擋）；上面確定都是數字才比，比法和套用時一樣（小數 6 位）
+      if f ? 'from'
+         and pg_catalog.round((f -> 'from' ->> 'lng')::numeric, 6) = pg_catalog.round((f ->> 'lng')::numeric, 6)
+         and pg_catalog.round((f -> 'from' ->> 'lat')::numeric, 6) = pg_catalog.round((f ->> 'lat')::numeric, 6) then
+        return '位置確認的 from 和新位置一樣';
       end if;
       if pg_catalog.jsonb_typeof(f -> 'basis') is distinct from 'string'
          or pg_catalog.char_length(pg_catalog.btrim(f ->> 'basis')) = 0 or pg_catalog.char_length(f ->> 'basis') > 200 then
@@ -766,6 +787,7 @@ declare
   v_lng float8;
   v_lat float8;
   v_res jsonb;
+  v_go boolean;
   v_result text;
   v_kind text;
   v_counts jsonb := '{"moved":0,"accepted":0,"already":0,"deleted":0}'::jsonb;
@@ -784,6 +806,7 @@ begin
     v_lng := null;
     v_lat := null;
     v_res := null;
+    v_go := null;
     v_pt := extensions.st_setsrid(extensions.st_makepoint((l ->> 'lng')::float8, (l ->> 'lat')::float8), 4326)
               ::extensions.geography;
     -- 同名、在新位置 3 公里內（估計的位置可能偏很多；與匯入「疑似重複」對估計位置用的範圍相同）
@@ -810,11 +833,20 @@ begin
         and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')
         and extensions.st_dwithin(ve.location, v_pt, 3000)
       for update;
-      if not private.is_estimated_location(v_needs, v_method) then
+      -- 要不要改：有 from（開放資料原本的座標就錯，ADR-0017 補充二十一）看資料庫的座標是不是還是 from——
+      -- 是＝沒人動過，改；不是＝創辦人或之前的寫入包改過，以那個為準。沒有 from 只改「位置是估計的」。
+      if l ? 'from' then
+        v_go := pg_catalog.round(v_lng::numeric, 6) = pg_catalog.round((l -> 'from' ->> 'lng')::numeric, 6)
+                and pg_catalog.round(v_lat::numeric, 6) = pg_catalog.round((l -> 'from' ->> 'lat')::numeric, 6);
+      else
+        v_go := private.is_estimated_location(v_needs, v_method);
+      end if;
+      if not v_go then
         v_result := 'already';           -- 創辦人已經確認或改過位置：以創辦人的為準，不動
       else
         -- 子交易：改完才發現行政區不對時，連同這一筆的修改一起退回（整包本來就會不寫，這裡讓回報的原因說得準）
         begin
+          -- 有 from 時不會走到「位置沒錯」：資料庫＝from，而 from 和新位置不一樣（驗證時擋掉了）
           if pg_catalog.round(v_lng::numeric, 6) = pg_catalog.round((l ->> 'lng')::numeric, 6)
              and pg_catalog.round(v_lat::numeric, 6) = pg_catalog.round((l ->> 'lat')::numeric, 6) then
             v_res := public.admin_accept_venue_location(v_vid, v_version);
@@ -852,7 +884,7 @@ begin
     v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
       'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
       'lng', l -> 'lng', 'lat', l -> 'lat', 'previous_lng', v_lng, 'previous_lat', v_lat,
-      'basis', l ->> 'basis', 'result', coalesce(v_result, v_kind)));
+      'from', l -> 'from', 'basis', l ->> 'basis', 'result', coalesce(v_result, v_kind)));
   end loop;
 
   return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'ids', v_ids, 'log', v_log);

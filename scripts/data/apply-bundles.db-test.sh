@@ -128,8 +128,12 @@ want_estimated="$(jq -s '[.[].files[] | select(.entity_type == "venues") | .rows
 want_sessions="$(jq -s '[.[].files[] | select(.entity_type == "venue_sessions") | .rows | length] | add // 0' "$data"/*.json)"
 want_fees="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows | length] | add // 0' "$data"/*.json)"
 want_fee_items="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows[] | .raw.components | length] | add // 0' "$data"/*.json)"
-# 位置確認的場地都是前面的寫入包建立的估計位置（bundle.test.ts 檢查），全新的資料庫上每一個都會改好、發佈
+# 位置確認的場地都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一個都會改好：
+#   沒有 from＝估計的位置（草稿），改好就發佈；
+#   有 from＝開放資料原本就錯的座標（當初當成確切位置、已經發佈），from 等於當初寫入的座標，改成新位置、公開數不變
 want_located="$(jq -s '[.[].locations[]?] | length' "$data"/*.json)"
+want_located_fix="$(jq -s '[.[].locations[]? | select(has("from"))] | length' "$data"/*.json)"
+want_located_est=$((want_located - want_located_fix))
 # 分類調整的場地都是前面的寫入包建立的、當時的分類是 from（bundle.test.ts 檢查），全新的資料庫上每一個都會改
 want_reclassified="$(jq -s '[.[].legal_bases[]?] | length' "$data"/*.json)"
 want_private_market="$(jq -s '([.[].files[] | select(.entity_type == "venues") | .rows[] | select(.raw.legal_basis == "private_market")] | length)
@@ -152,9 +156,9 @@ want_stall_lists="$(jq -s '[.[].stall_lists[]? | .source.url as $u | .venues[] |
 # 招商的場地也都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一筆都會寫入；後面的包又寫同一個場地、
 # 內容完全一樣的＝不動（不會多一筆），所以用（行政區、名稱、招商內容）不重複的數量
 want_recruitments="$(jq -s '[.[].recruitments[]? | .venues[] | [.district_code, .name, .recruitment]] | unique | length' "$data"/*.json)"
-want_published=$((want_venues - want_estimated + want_located))
+want_published=$((want_venues - want_estimated + want_located_est))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆"
 
 DB=vl_sync_repo
 fresh $DB
@@ -195,7 +199,8 @@ check "寫入：同名場地的營業時段照行政區接到各自的場地（�
 check "寫入：位置確切的與確認了位置的都發佈了" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" "$want_published"
 check "寫入：沒有確認位置的估計位置留在草稿、位置要確認" eq \
   "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" \
-  "$((want_estimated - want_located))"
+  "$((want_estimated - want_located_est))"
+# 改正原本座標的場地也改成地圖選點（pin），所以這裡是全部的位置確認
 check "寫入：確認了位置的場地（地圖選點或估計的位置沒錯）都發佈了、不用再確認" eq \
   "$(val $DB "select count(*) from public.venues where status = 'published' and not needs_review and location_method in ('pin', 'geocode')")" \
   "$want_located"
@@ -518,6 +523,99 @@ after="$(footprint $DB)/$(locsum $DB)"
 run $DB apply "$tmp/pin"
 check "位置確認再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
 check "位置確認再跑一次：什麼都沒變" eq "$(footprint $DB)/$(locsum $DB)" "$after"
+
+# ---- 6b. 位置確認：改正開放資料原本就錯的座標（from，ADR-0017 補充二十一） ----
+# 開放資料本身的座標就錯、當初當成確切位置寫入（例：臺北市攤販集中場 121594 的建國假日玉市落在隔壁路段）。
+# 沒有 from 的位置確認對確切位置一律不動；有 from 而且資料庫還是 from 才改，創辦人改過的不動。
+DB=vl_sync_from
+fresh $DB
+exact_row() { # exact_row <列號> <名稱> <經度> <緯度>：開放資料給的座標（當成確切位置匯入）
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區測試路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+locf() { # locf <名稱> <行政區代碼> <經度> <緯度> <原本的經度> <原本的緯度>
+  printf '{"name":"%s","district_code":"%s","lng":%s,"lat":%s,"basis":"測試：開放資料座標錯了","from":{"lng":%s,"lat":%s}}' \
+    "$1" "$2" "$3" "$4" "$5" "$6"
+}
+# 全部在中區（66000010）：子要改正、丑創辦人改過、寅沒寫 from（確切位置不動）
+mkdir -p "$tmp/exact" "$tmp/from" "$tmp/frombad" "$tmp/fromfmt"
+cat >"$tmp/exact/20990204-test-exact.json" <<JSON
+{"format":1,"id":"20990204-test-exact","label":"測試：開放資料的座標","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(exact_row 2 測試子市場 120.68000 24.14000),$(exact_row 3 測試丑市場 120.68380 24.13940),$(exact_row 4 測試寅市場 120.67882 24.14236)]}]}
+JSON
+run $DB apply "$tmp/exact"
+check "改正座標前：3 個都是確切位置、已發佈" eq \
+  "$(val $DB "select count(*) from public.venues where status = 'published' and not needs_review and location_method <> 'geocode'")" 3
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試丑市場';
+  perform public.admin_update_venue_location(v.id, v.version, 120.68300, 24.13990, 'pin', 'fix');
+end \$\$;"
+from_before="$(val $DB "select verification_level || ':' || coalesce(verified_at::text, '-') || ':' || source_id || ':' || status from public.venues where name = '測試子市場'")"
+yin_before="$(val $DB "select extensions.st_astext(location::extensions.geometry) || ':' || location_method from public.venues where name = '測試寅市場'")"
+
+# from 對、但新位置的行政區不是寫入包說的 → 整包不寫（和估計的位置同一套檢查）
+cat >"$tmp/frombad/20990205-test-from-bad.json" <<JSON
+{"format":1,"id":"20990205-test-from-bad","label":"測試：改正座標寫不進去","made_on":"2099-01-01","publish":true,"replace_drafts":[],"files":[],
+ "locations":[$(locf 測試子市場 66000020 120.68100 24.14050 120.68 24.14)]}
+JSON
+before="$(footprint $DB)/$(locsum $DB)"
+run $DB apply "$tmp/frombad"
+check "改正座標寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "改正座標寫不進去：說得出原因類別" has "第 1 個位置確認（行政區對不上）"
+check "改正座標寫不進去：整包沒有寫入" eq "$(footprint $DB)/$(locsum $DB)" "$before"
+
+# from 的格式不對：伺服器擋下（bundle.ts 也擋，這裡確認繞過它的寫入包也寫不進去）
+for bad in '"from":{"lng":120.681,"lat":24.1405}|和新位置一樣' '"from":{"lng":120.68,"lat":24.14,"note":"x"}|要是 {lng, lat} 兩個數字' \
+           '"from":"120.68,24.14"|要是 {lng, lat} 兩個數字' '"from":{"lng":"120.68","lat":24.14}|要是 {lng, lat} 兩個數字'; do
+  cat >"$tmp/fromfmt/20990206-test-from-fmt.json" <<JSON
+{"format":1,"id":"20990206-test-from-fmt","label":"測試：from 格式不對","made_on":"2099-01-01","publish":true,"replace_drafts":[],"files":[],
+ "locations":[{"name":"測試子市場","district_code":"66000010","lng":120.68100,"lat":24.14050,"basis":"測試",${bad%%|*}}]}
+JSON
+  run $DB apply "$tmp/fromfmt"
+  check "from 格式不對（${bad%%|*}）：伺服器擋下、結束碼 1" [ "$code" -eq 1 ]
+  check "from 格式不對（${bad%%|*}）：說原因" has "寫入包格式不對：位置確認的 from ${bad##*|}"
+done
+check "from 格式不對：什麼都沒寫入" eq "$(footprint $DB)/$(locsum $DB)" "$before"
+
+cat >"$tmp/from/20990207-test-from.json" <<JSON
+{"format":1,"id":"20990207-test-from","label":"測試：改正開放資料的座標","made_on":"2099-01-01","publish":true,"replace_drafts":[],"files":[],
+ "locations":[$(locf 測試子市場 66000010 120.68100 24.14050 120.68 24.14),$(locf 測試丑市場 66000010 120.68350 24.13900 120.68380 24.1394),$(loc 測試寅市場 66000010 120.67900 24.14250)]}
+JSON
+from_line="- 20990207-test-from：位置確認 1（改位置 1、位置沒錯 0）（已經確認過、不動 2）；發佈 0"
+run $DB dry-run "$tmp/from"
+check "改正座標試跑：結束碼 0" [ "$code" -eq 0 ]
+check "改正座標試跑：預告改 1 個、不動 2 個、已發佈的不重算" has "$from_line"
+check "改正座標試跑：資料庫沒有改動" eq "$(footprint $DB)/$(locsum $DB)" "$before"
+run $DB apply "$tmp/from"
+check "改正座標：結束碼 0" [ "$code" -eq 0 ]
+check "改正座標：報告" has "$from_line"
+check "改正座標：子改到新位置、地圖選點、不用再確認、還在中區" eq \
+  "$(val $DB "select round(extensions.st_x(location::extensions.geometry)::numeric, 5) || ',' || round(extensions.st_y(location::extensions.geometry)::numeric, 5) || ':'
+              || location_method || ':' || needs_review || ':' || district_code
+              from public.venues where name = '測試子市場'")" \
+  "120.68100,24.14050:pin:false:66000010"
+check "改正座標：子只修正標記（可信度、確認時間、來源、發佈狀態都不動）" eq \
+  "$(val $DB "select verification_level || ':' || coalesce(verified_at::text, '-') || ':' || source_id || ':' || status from public.venues where name = '測試子市場'")" \
+  "$from_before"
+check "改正座標：丑是創辦人改過的（不是 from），不動" eq \
+  "$(val $DB "select round(extensions.st_x(location::extensions.geometry)::numeric, 5) || ',' || round(extensions.st_y(location::extensions.geometry)::numeric, 5) || ':'
+              || location_method from public.venues where name = '測試丑市場'")" \
+  "120.68300,24.13990:pin"
+check "改正座標：寅沒寫 from，確切位置不動" eq \
+  "$(val $DB "select extensions.st_astext(location::extensions.geometry) || ':' || location_method from public.venues where name = '測試寅市場'")" \
+  "$yin_before"
+check "改正座標：稽核紀錄有結果、原本的經度、from 的經度" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(round((x ->> 'previous_lng')::numeric, 5)::text, '-') || ':'
+                                || coalesce(x -> 'from' ->> 'lng', '-'), ',' order by (x ->> 'name') collate \"C\")
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'locations' -> 'log') as x
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990207-test-from'")" \
+  "already:120.68300:120.68380,moved:120.68000:120.68,already:120.67882:-"
+check "改正座標：公開紀錄不印位置依據" eval '! grep -q "開放資料座標錯了" "$tmp/stdout"'
+after="$(footprint $DB)/$(locsum $DB)"
+run $DB apply "$tmp/from"
+check "改正座標再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "改正座標再跑一次：什麼都沒變" eq "$(footprint $DB)/$(locsum $DB)" "$after"
 
 # ---- 7. 分類調整（測試用寫入包） ----
 DB=vl_sync_legal
@@ -1446,7 +1544,7 @@ check "招商新版：稽核紀錄有每個場地的結果；內容一樣的那�
   "1:unchanged:false,1:created:true,2:unchanged:false/1:true,2:false"
 
 for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_nostall vl_sync_norecruit \
-  vl_sync_noadmin vl_sync_loc vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit; do
+  vl_sync_noadmin vl_sync_loc vl_sync_from vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

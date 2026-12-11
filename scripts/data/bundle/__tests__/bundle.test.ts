@@ -401,6 +401,61 @@ describe('位置確認（locations）：把估計的位置改成確切的位置'
   });
 });
 
+describe('位置確認的 from（改正開放資料原本就錯的座標，ADR-0017 補充二十一）', () => {
+  // 臺北市攤販集中場 121594 的建國假日玉市：資料庫是 121.538444, 25.036（尾數的 0 印出來就不見了）
+  const fix = (over: Partial<Record<keyof BundleLocation, unknown>> = {}) =>
+    loc({ lng: 121.537888, lat: 25.038745, district_code: '63000020', from: { lng: 121.538444, lat: 25.036 }, ...over });
+
+  it('有 from 可以產生；from 不設小數下限（資料庫印出來的 25.036 就是 25.036000）；欄位順序固定、from 放最後', () => {
+    expect(checkLocations([fix()])).toEqual([]);
+    const result = buildBundle(spec({ locations: [fix(), loc({ name: '乙夜市' })] }), []);
+    const b = okBundle(result);
+    expect(Object.keys(b.locations![0]!)).toEqual(['name', 'district_code', 'lng', 'lat', 'basis', 'from']);
+    expect(b.locations![0]!.from).toEqual({ lng: 121.538444, lat: 25.036 });
+    expect('from' in b.locations![1]!).toBe(false);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['位置確認：2 個場地（其中 1 個改正開放資料原本的座標）']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('from 的鍵順序寫反也一樣（輸出固定成 lng、lat）', () => {
+    const b = okBundle(buildBundle(spec({ locations: [fix({ from: { lat: 25.036, lng: 121.538444 } })] }), []));
+    expect(Object.keys(b.locations![0]!.from!)).toEqual(['lng', 'lat']);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['from 不是物件', '121.538444,25.036', '.from 要是 {lng, lat}'],
+    ['from 是陣列', [121.538444, 25.036], '.from 要是 {lng, lat}'],
+    ['from 多一個欄位', { lng: 121.538444, lat: 25.036, note: 'x' }, '.from 要是 {lng, lat}'],
+    ['from 少一個欄位', { lng: 121.538444 }, '.from 要是 {lng, lat}'],
+    ['from 是字串數字', { lng: '121.538444', lat: 25.036 }, '.from 的經緯度不在臺灣'],
+    ['from 不在臺灣', { lng: 139.6917, lat: 35.6895 }, '.from 的經緯度不在臺灣'],
+    ['from 小數 7 位（資料庫只存 6 位，比不到）', { lng: 121.5384441, lat: 25.036 }, '.from 的經緯度小數最多 6 位'],
+    ['from 和新位置一樣（沒有要改）', { lng: 121.537888, lat: 25.038745 }, '.from 和新位置一樣'],
+    ['from 離新位置超過 3 公里（伺服器用新位置找場地，會找不到）', { lng: 121.5, lat: 25.0 }, '.from 離新位置超過 3 公里'],
+  ])('%s：不產生', (_name, from, expected) => {
+    const problems = problemsOf(buildBundle(spec({ locations: [fix({ from })] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('from 的鍵名打錯（form）：整項欄位不對，不會被當成沒有 from 而默默不改', () => {
+    const { from: _f, ...rest } = fix();
+    const typo = { ...rest, form: { lng: 121.538444, lat: 25.036 } };
+    expect(checkLocations([typo]).join('\n')).toContain('的欄位要剛好是');
+  });
+
+  it('新位置本身不對時不另外比 from（只報新位置的問題）', () => {
+    const problems = checkLocations([fix({ lng: 139.6917, lat: 35.6895 })]);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain('的經緯度不在臺灣');
+  });
+
+  it('3 公里邊界：差 2.9 公里可以', () => {
+    // 緯度 1 度約 111 公里：0.026 度約 2.9 公里
+    expect(checkLocations([fix({ from: { lng: 121.537888, lat: 25.012745 } })])).toEqual([]);
+  });
+});
+
 /** 類型調整的一項（東區，其他 → 民有市場） */
 function vk(over: Partial<Record<keyof BundleVenueKind, unknown>> = {}): BundleVenueKind {
   return {
@@ -1615,17 +1670,37 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
-  it('位置確認的每一個場地，都是排在前面的寫入包建立的「估計的位置」（寫入順序＝檔名排序）', () => {
-    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且還是估計的位置
+  it('位置確認的每一個場地，都是排在前面的寫入包建立的「估計的位置」；有 from 的，from 就是前面寫入的座標（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且真的會改：
+    //   沒有 from：還是估計的位置（伺服器只改估計的位置）；
+    //   有 from：資料庫的座標要等於 from（伺服器小數 6 位比對；不一樣會被當成創辦人改過而不動，看起來像沒做）
     const estimatedBefore = new Set<string>();
+    const coordsBefore = new Map<string, { lng: number; lat: number }>();
+    const at6 = (n: number): number => Math.round(n * 1e6);
     for (const name of bundleFiles) {
       const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
       for (const l of b.locations ?? []) {
-        expect(estimatedBefore.has(normalizeZh(l.name)) ? 'ok' : `${name}：「${l.name}」不是前面的寫入包建立的估計位置`).toBe('ok');
+        const key = normalizeZh(l.name);
+        if (l.from === undefined) {
+          expect(estimatedBefore.has(key) ? 'ok' : `${name}：「${l.name}」不是前面的寫入包建立的估計位置`).toBe('ok');
+        } else {
+          const was = coordsBefore.get(key);
+          expect(
+            was && at6(was.lng) === at6(l.from.lng) && at6(was.lat) === at6(l.from.lat)
+              ? 'ok'
+              : `${name}：「${l.name}」的 from 不是前面的寫入包寫的座標（${was ? `${was.lng}, ${was.lat}` : '沒有這個場地'}）`,
+          ).toBe('ok');
+        }
       }
+      // 位置確認改完的座標，是之後 from 要對的座標
+      for (const l of b.locations ?? []) coordsBefore.set(normalizeZh(l.name), { lng: l.lng, lat: l.lat });
       for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
         for (const r of f.rows) {
-          if (r.raw.location_estimated === true) estimatedBefore.add(normalizeZh(String(r.raw.name)));
+          const key = normalizeZh(String(r.raw.name));
+          if (r.raw.location_estimated === true) estimatedBefore.add(key);
+          if (typeof r.raw.lng === 'number' && typeof r.raw.lat === 'number') {
+            coordsBefore.set(key, { lng: r.raw.lng, lat: r.raw.lat });
+          }
         }
       }
     }

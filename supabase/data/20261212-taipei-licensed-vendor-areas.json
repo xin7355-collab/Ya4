@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "20261212-taipei-licensed-vendor-areas",
+  "label": "臺北市攤販管理試辦計畫附表二（大龍夜市、慈聖宮美食街）＋建國假日花市（管理要點）；建國假日玉市、社中街攤販集中場改正開放資料原本的座標",
+  "made_on": "2026-12-12",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市建國花市管理要點.csv",
+      "source": {"kind":"official_site","title":"臺北市建國花市管理要點","publisher":"臺北市政府","url":"https://laws.gov.taipei/law/LawSearch/LawPrint/FL002852?type=0"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"建國假日花市","venue_kind":"fair_ground","legal_basis":"public_market","address":"臺北市大安區建國南路高架橋下（仁愛路與信義路之間）","manager_org":"臺北市政府產業發展局","aliases":["建國花市"],"lng":121.537871,"lat":25.035659}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市攤販管理工作執行試辦計畫附表二.csv",
+      "source": {"kind":"official_site","title":"臺北市攤販管理工作執行試辦計畫 附表二：甲類－領有攤販營業許可證聚集區","publisher":"臺北市政府","url":"https://laws.gov.taipei/Law/File/0000409205"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"大龍夜市","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺北市大同區大龍街255號","manager_org":"臺北市市場處","aliases":["大龍街夜市"],"lng":121.515955,"lat":25.071421}},
+        {"row_no":3,"raw":{"name":"慈聖宮美食街","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"臺北市大同區保安街49巷17號","manager_org":"臺北市市場處","aliases":["慈聖宮前小吃區"],"lng":121.511961,"lat":25.060232}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市夜市資訊.csv",
+      "source": {"kind":"official_site","title":"臺北市夜市資訊（臺北市法規查詢系統附件）","publisher":"臺北市政府","url":"https://laws.gov.taipei/Law/File/0000285110"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大龍夜市","district_name":"臺北市大同區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"臺北市政府「臺北市夜市資訊」只寫營業時間、沒寫營業日（本站當作每天），請向市場處或自理組織確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市建國花市管理要點（開市日）.csv",
+      "source": {"kind":"official_site","title":"臺北市建國花市管理要點","publisher":"臺北市政府","url":"https://laws.gov.taipei/law/LawSearch/LawPrint/FL002852?type=0"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"建國假日花市","district_name":"臺北市大安區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"20:00","note":"依《臺北市建國花市管理要點》：上午9時以前進場、下午8時以前出場；連續假日的週一或週五、除夕前二日也開市。展售者以農民或自有苗圃的直接生產者為主，有餘額才公開受理園藝資材商申請並抽籤（最多一成）。實際時間請向管理單位確認"}}
+      ]
+    }
+  ],
+  "locations": [
+    {"name":"建國假日玉市","district_code":"63000030","lng":121.537888,"lat":25.038745,"basis":"國土測繪中心臺灣通用電子地圖標示「建國假日玉市(橋下)」在仁愛路以北（觀光署景點座標相距約40公尺）；地址寫靠仁愛路、濟南路區段，開放資料原本的座標落在仁愛路以南的花市路段","from":{"lng":121.538444,"lat":25.036}},
+    {"name":"社中街攤販集中場","district_code":"63000110","lng":121.509916,"lat":25.087955,"basis":"國土測繪中心臺灣通用電子地圖標示「社中街攤販集中場」（社子市場旁），社中街33巷門牌約50公尺內；地址寫延平北路六段與社中街33巷間，開放資料原本的座標在永平街一帶（偏約550公尺）","from":{"lng":121.506889,"lat":25.092056}}
+  ]
+}
