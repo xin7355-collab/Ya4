@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "id": "20261211-moea-market-hours",
+  "label": "屏東縣 21 個、雲林縣 3 個公有市場的營業時段（經濟部公有零售市場清單 59855 寫了時刻的列；清單沒寫營業日，當作每天並加備註）",
+  "made_on": "2026-12-11",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "公有零售市場基本資料（2017 年）：屏東縣.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"內埔東勢公有零售市場","district_name":"屏東縣內埔鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"10:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"竹田公有零售市場","district_name":"屏東縣竹田鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"13:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":4,"raw":{"venue_name":"建興公有零售市場","district_name":"屏東縣枋寮鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"11:30","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":5,"raw":{"venue_name":"南州公有零售市場","district_name":"屏東縣南州鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"12:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":6,"raw":{"venue_name":"恆春鎮公有零售市場","district_name":"屏東縣恆春鎮","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"18:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":7,"raw":{"venue_name":"琉球公有零售市場","district_name":"屏東縣琉球鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"11:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":8,"raw":{"venue_name":"萬巒公有零售市場","district_name":"屏東縣萬巒鄉","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"19:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":9,"raw":{"venue_name":"潮州第一公有零售市場","district_name":"屏東縣潮州鎮","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"20:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":10,"raw":{"venue_name":"內埔公有零售市場","district_name":"屏東縣內埔鄉","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"19:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":11,"raw":{"venue_name":"里港公有零售市場","district_name":"屏東縣里港鄉","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"16:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":12,"raw":{"venue_name":"東港第一公有零售市場","district_name":"屏東縣東港鎮","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"15:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":13,"raw":{"venue_name":"東港第二公有零售市場","district_name":"屏東縣東港鎮","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"15:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":14,"raw":{"venue_name":"北勢寮公有零售市場","district_name":"屏東縣枋寮鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"11:30","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":15,"raw":{"venue_name":"萬丹公有零售市場","district_name":"屏東縣萬丹鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:30","closes_at":"12:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":16,"raw":{"venue_name":"車城公有零售市場","district_name":"屏東縣車城鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":17,"raw":{"venue_name":"石光見公有零售市場","district_name":"屏東縣佳冬鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"11:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":18,"raw":{"venue_name":"石光見公有零售市場","district_name":"屏東縣佳冬鄉","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"19:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":19,"raw":{"venue_name":"新東民有零售市場","district_name":"屏東縣東港鎮","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"15:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":20,"raw":{"venue_name":"東海公有零售市場","district_name":"屏東縣枋寮鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"11:30","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":21,"raw":{"venue_name":"仙吉公有零售市場","district_name":"屏東縣新園鄉","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"17:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":22,"raw":{"venue_name":"烏龍公有零售市場","district_name":"屏東縣新園鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"14:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":23,"raw":{"venue_name":"麟洛公有零售市場","district_name":"屏東縣麟洛鄉","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"18:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "公有零售市場基本資料（2017 年）：雲林縣.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"油車公有零售市場","district_name":"雲林縣二崙鄉","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"20:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"二崙公有零售市場","district_name":"雲林縣二崙鄉","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"20:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":4,"raw":{"venue_name":"東勢公有零售市場","district_name":"雲林縣東勢鄉","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"17:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    }
+  ]
+}

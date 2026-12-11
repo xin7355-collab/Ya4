@@ -13,10 +13,12 @@ import { datasetRecords, staleOverrides } from '../datasets';
 import {
   HSINCHU_COUNTY_MARKETS,
   MOEA_MARKETS_LABEL,
+  MOEA_MARKET_NO_DAYS_NOTE,
   MOEA_ONLY_DATASETS,
   NANTOU_MARKETS,
   moeaAddress,
   moeaMarketKind,
+  moeaMarketSessions,
   moeaMarkets,
   officialPlaceName,
 } from '../moea';
@@ -87,7 +89,7 @@ const MARKETS = datasetRecords(
     row('南投縣', '兒十二鐵架市場', '南投縣埔里鎮東華路53號'),
     row('南投縣', '漁市攤販集中區', '南投縣埔里鎮南盛街88號'),
     row('南投縣', '市場夜市攤販集中區', '南投縣埔里鎮南盛街88號'),
-    // 雲林縣：營業時間寫了時刻也沒寫星期；兩個「第一公有零售市場」；地址只寫地段、溪名的兩筆
+    // 雲林縣：營業時間寫了時刻、沒寫星期的兩筆；兩個「第一公有零售市場」；地址只寫地段、溪名的兩筆
     row('雲林縣', '油車公有零售市場', '雲林縣二崙鄉油車村文化路61巷10號', '全日(08:00-20:00)'),
     row('雲林縣', '斗南鎮中興夜市', '雲林縣斗南鎮明昌中興段', '夜市'),
     row('雲林縣', '第一公有零售市場', '雲林縣北港鎮中山路142號'),
@@ -244,6 +246,27 @@ describe('經濟部公有零售市場清單（59855）：地址、名稱、類�
     const out = moeaMarkets().read([row('花蓮縣', '豐濱公有零售市場', '花年縣豐濱鄉民族街20號', '全日')], rcOf('10015'));
     expect(out.candidates.map((c) => [c.name, c.district, c.address])).toEqual([['豐濱公有零售市場', '豐濱鄉', '花蓮縣豐濱鄉民族街20號']]);
   });
+
+  it('營業時間寫了時刻的做成營業時段：當作每天、每段都加備註；兩段的拆兩段；只寫「早市」「全日」的不做（不猜時刻）', () => {
+    const shape = (raw: string) => moeaMarketSessions(raw).map((s) => [s.sessionType, s.recurrence, s.opensAt, s.closesAt]);
+    // 屏東縣的寫法（時沒有補零）
+    expect(shape('6:00-10:00')).toEqual([['早市', '每天', '06:00', '10:00']]);
+    expect(shape('15:00-19:00')).toEqual([['黃昏市場', '每天', '15:00', '19:00']]);
+    expect(shape('5:00-20:00')).toEqual([['日間市場', '每天', '05:00', '20:00']]);
+    // 石光見公有零售市場：早上一段、下午一段，中間用點隔開
+    expect(shape('7:00-11:00.15:00-19:00')).toEqual([
+      ['早市', '每天', '07:00', '11:00'],
+      ['黃昏市場', '每天', '15:00', '19:00'],
+    ]);
+    // 雲林縣的寫法：「全日」後面括號寫時刻
+    expect(shape('全日(08:00-20:00)')).toEqual([['日間市場', '每天', '08:00', '20:00']]);
+    expect(shape('全日（05:00-17:00）')).toEqual([['日間市場', '每天', '05:00', '17:00']]);
+    for (const vague of ['早市', '全日', '早市.晚市', '夜市', '黃昏市場', '']) expect(moeaMarketSessions(vague)).toEqual([]);
+    // 清單沒寫營業日：每段都提醒使用者向管理單位確認
+    const two = moeaMarketSessions('7:00-11:00.15:00-19:00');
+    expect(two.map((s) => s.note)).toEqual([MOEA_MARKET_NO_DAYS_NOTE, MOEA_MARKET_NO_DAYS_NOTE]);
+    expect(MOEA_MARKET_NO_DAYS_NOTE).toContain('沒寫營業日');
+  });
 });
 
 describe('各縣市的對照表', () => {
@@ -300,7 +323,7 @@ describe('各縣市的對照表', () => {
     expect([plan.on.label, plan.from.label, plan.to.label]).toEqual(['四維路一段', '中華路一段', '臨海路一段']);
   });
 
-  it('雲林縣：不用對照表；營業時間寫了時刻也沒寫星期，不做營業時段；兩個「第一公有零售市場」各補鎮名', () => {
+  it('雲林縣：不用對照表；營業時間寫了時刻的做成營業時段（當作每天、加備註），沒有時刻的不做；兩個「第一公有零售市場」各補鎮名', () => {
     const { defs, candidates, skipped, notes } = readCounty('10009');
     expect(defs.map((d) => d.overrides)).toEqual([undefined, undefined]);
     const markets = candidates.filter((c) => c.dataset === '59855');
@@ -312,8 +335,16 @@ describe('各縣市的對照表', () => {
       ['雲林溪攤販臨時集中場', [], '斗六市', '雲林縣斗六市雲林溪', '攤販集中區', '市集場地'],
       ['東勢公有零售市場', [], '東勢鄉', '雲林縣東勢鄉東勢東路市場巷12-1號', '公有市場', '公有市場'],
     ]);
-    // 「全日(08:00-20:00)」「早市.晚市」「午市」都沒寫星期：不猜每天
-    for (const c of markets) expect(c.sessions).toEqual([]);
+    // 「全日(08:00-20:00)」取括號裡的時間、當作每天（備註寫明）；「夜市」「早市.晚市」「午市」沒有時刻：不做
+    expect(markets.map((c) => [c.name, c.sessions.map((x) => [x.sessionType, x.recurrence, x.opensAt, x.closesAt])])).toEqual([
+      ['油車公有零售市場', [['日間市場', '每天', '08:00', '20:00']]],
+      ['斗南鎮中興夜市', []],
+      ['北港第一公有零售市場', []],
+      ['斗六第一公有零售市場', []],
+      ['雲林溪攤販臨時集中場', []],
+      ['東勢公有零售市場', [['日間市場', '每天', '05:00', '17:00']]],
+    ]);
+    for (const c of markets) for (const x of c.sessions) expect(x.note).toBe(MOEA_MARKET_NO_DAYS_NOTE);
     expect(skipped).toEqual([]);
     expect(notes).toEqual([]);
   });
@@ -436,16 +467,18 @@ describe('各縣市的對照表', () => {
     expect(merged.venues.map((v) => v.name)).toEqual(['東門觀光夜市', '蘇澳公有零售市場']);
   });
 
-  it('嘉義縣：蒜頭公有零售市場的地址補上六腳鄉；屏東縣：家具行在用的不收、寫了時刻的也沒有營業時段', () => {
+  it('嘉義縣：蒜頭公有零售市場的地址補上六腳鄉；屏東縣：家具行在用的不收、寫了時刻的做成營業時段', () => {
     const chiayi = readCounty('10010');
     expect(chiayi.candidates.map((c) => [c.name, c.district, c.address])).toEqual([
       ['蒜頭公有零售市場', '六腳鄉', '嘉義縣六腳鄉蒜頭村111號'],
     ]);
     const pingtung = readCounty('10013');
     expect(pingtung.skipped.map((s) => [s.name, s.reason])).toEqual([['潮州第三公有零售市場', expect.stringContaining('家具行')]]);
-    expect(pingtung.candidates.map((c) => [c.dataset, c.name, c.district, c.sessions])).toEqual([
+    expect(
+      pingtung.candidates.map((c) => [c.dataset, c.name, c.district, c.sessions.map((x) => [x.sessionType, x.recurrence, x.opensAt, x.closesAt, x.note])]),
+    ).toEqual([
       ['95760', '瑞光夜市', '屏東市', []],
-      ['59855', '內埔東勢公有零售市場', '內埔鄉', []],
+      ['59855', '內埔東勢公有零售市場', '內埔鄉', [['早市', '每天', '06:00', '10:00', MOEA_MARKET_NO_DAYS_NOTE]]],
     ]);
   });
 

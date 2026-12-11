@@ -8,8 +8,9 @@
  * 六都、新竹市、嘉義市有自己的清冊，59855 不用（各自的讀法檔有寫原因）。
  *
  * 59855（創辦人傳來的 data.gov.tw 匯出 JSON；CSV 連結壞掉）：縣市、市集名稱、營業時間、市集地址、備註。
- * - 營業時間大多只寫「早市」「全日」「黃昏市」；寫了時刻的（雲林縣 3 列「全日(08:00-20:00)」「全日(05:00-17:00)」）
- *   也沒寫星期，都做不成營業時段（不猜每天）。
+ * - 營業時間大多只寫「早市」「全日」「黃昏市」，沒有時刻：不做營業時段（不猜時間）。寫了時刻的（屏東縣 23 列
+ *   「5:00-11:30」「7:00-11:00.15:00-19:00」、雲林縣 3 列「全日(08:00-20:00)」）做成營業時段：也沒寫星期，當作每天、
+ *   備註寫明是 2017 年的資料、請向管理單位確認（經濟部夜市清單只寫時間時也是這樣；ADR-0017 補充十八）。
  * - 「第一公有零售市場」這種各鄉鎮都有的名稱，前面補上鄉鎮名（原本的寫法當別名）；「台東市…」寫成「臺東市…」。
  * - 地址：改制前的鄉鎮名（頭份鎮→頭份市）、「12鄰.近光路」「75.77.79.81號」「(自為公路至建國路止)」這種寫法
  *   整理成地址解析看得懂的；村里與鄰由地址解析拿掉（dropVillage）。
@@ -17,7 +18,7 @@
  * - 備註有寫的都列進審核紀錄；不收的（超市、已廢止、名稱看不懂查不到的）由各縣市的對照表指定，寫原因。
  * 2017 年的清單，市場可能已經改建、搬遷或歇業：審核紀錄與 docs/DATA_SOURCES.md 都寫明資料年份。
  */
-import { cleanText } from '../taichung/drafts';
+import { type SessionDraft, cleanText } from '../taichung/drafts';
 
 import {
   type CandidateFix,
@@ -29,7 +30,16 @@ import {
   sameCounty,
   withCandidateFixes,
 } from './datasets';
-import { type CountyContext, type LegalBasis, type ReadOutput, type SourceInfo, type VenueKind, splitNameAliases } from './national';
+import {
+  type CountyContext,
+  type LegalBasis,
+  type ReadOutput,
+  type SourceInfo,
+  type VenueKind,
+  parseTimeRanges,
+  sessionOf,
+  splitNameAliases,
+} from './national';
 
 export const MOEA_MARKETS_SOURCE: SourceInfo = {
   kind: 'gov_open_data',
@@ -77,6 +87,25 @@ export function officialPlaceName(name: string, ctx: CountyContext): string {
     if (name.startsWith(loose)) return `${form}${name.slice(loose.length)}`;
   }
   return name;
+}
+
+/**
+ * 59855 營業時間的備註：清單只寫幾點到幾點、沒寫星期幾。2017 年的資料，營業時間也可能改了，寫進備註，
+ * 場地頁看得到（出處的標題也寫了 2017 年）。
+ */
+export const MOEA_MARKET_NO_DAYS_NOTE =
+  '經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認';
+
+/**
+ * 59855 的營業時間 → 營業時段（ADR-0017 補充十八）。
+ * - 只收寫了幾點到幾點的：「5:00-11:30」、一天兩段的「7:00-11:00.15:00-19:00」（兩個時段）、「全日(08:00-20:00)」
+ *   （取括號裡的時間）。
+ * - 「早市」「全日」「黃昏市」「早市.晚市」沒有時刻：不做營業時段（補充七：不猜時間）。
+ * - 沒寫星期：當作每天，備註 MOEA_MARKET_NO_DAYS_NOTE（經濟部夜市清單只寫時間時也是這樣：nightMarketSessions）。
+ * - 類型照時間分（早市、黃昏市場、日間市場、夜市；和其他縣市同一套規則：sessionTypeOf）。
+ */
+export function moeaMarketSessions(raw: string): SessionDraft[] {
+  return parseTimeRanges(raw).map((r) => sessionOf(r, '每天', MOEA_MARKET_NO_DAYS_NOTE));
 }
 
 /** 名稱 → 合法性與場地類型（營業時間寫「夜市」的攤販集中區也算夜市：花蓮縣東大門、宜蘭縣東門） */
@@ -161,7 +190,7 @@ export function moeaMarkets(options: MoeaMarketsOptions = {}): DatasetDef {
           district,
           address,
           ...moeaMarketKind(name, cell(r, '營業時間')),
-          sessions: [],
+          sessions: moeaMarketSessions(cell(r, '營業時間')),
           coords: null,
           phone: null,
           ...(matchName ? { matchName } : {}),
