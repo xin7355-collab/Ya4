@@ -75,14 +75,28 @@ describe('credibilityView：徽章、旁邊的日期、VoiceOver 念的', () => 
     expect(v.accessibilityLabel).toBe('可信度：近期確認，2026 年 11 月 27 日確認');
   });
 
-  it('從未確認或看不懂：「資料可能過時」＋「尚未確認」（不顯示 NaN）', () => {
-    for (const at of [null, undefined, '', 'not-a-date']) {
-      const v = credibilityView('official_confirmed', at, 'venue_core', NOW);
-      expect(v.badgeText).toBe('資料可能過時');
-      expect(v.dateText).toBe('尚未確認');
-      expect(v.agingText).toBeNull();
-      expect(v.accessibilityLabel).toBe('可信度：資料可能過時，尚未確認');
+  // 開放資料寫入的場地都沒有確認時間：以前照時效（從未確認＝historical）全部標成橘色「資料可能過時」，
+  // 但沒有確認過就談不上過時；內容政策頁寫的是「收進來時先標「待驗證」」
+  it('從未確認或看不懂：一律「待驗證」＋「尚未確認」，不論等級與資料類型（不顯示 NaN）', () => {
+    const levels: VerificationLevel[] = ['official_confirmed', 'staff_verified', 'community_reported', 'unverified'];
+    for (const level of levels) {
+      for (const factType of Object.keys(FRESHNESS_POLICIES) as FreshnessFactType[]) {
+        for (const at of [null, undefined, '', 'not-a-date']) {
+          const v = credibilityView(level, at, factType, NOW);
+          expect(v.label).toBe('unverified');
+          expect(v.badgeText).toBe('待驗證');
+          expect(v.dateText).toBe('尚未確認');
+          expect(v.agingText).toBeNull();
+          expect(v.accessibilityLabel).toBe('可信度：待驗證，尚未確認');
+        }
+      }
     }
+  });
+
+  it('確認過的才會過時：場地基本資料 3 年沒確認是「資料可能過時」，不是「待驗證」', () => {
+    const v = credibilityView('unverified', '2023-11-01T10:00:00+08:00', 'venue_core', NOW);
+    expect(v.label).toBe('outdated');
+    expect(v.dateText).toBe('2023/11/01 確認');
   });
 
   it.each(Object.keys(FRESHNESS_POLICIES) as FreshnessFactType[])(
@@ -165,6 +179,18 @@ describe('credibilityInfo：點徽章看到的說明', () => {
     expect(info.meaning).toBe(CREDIBILITY.outdated.description);
     expect(info.rows[0]).toEqual({ label: '誰確認的', value: '本站人員（實地走訪或電話詢問）' });
     expect(info.rows[1]).toEqual({ label: '確認日期', value: '2024/05/01（約 2 年前）' });
+  });
+
+  it('從未確認：標題「可信度：待驗證」、誰確認的寫還沒有人確認（等級寫官方確認也一樣）、確認日期「還沒有確認過」', () => {
+    for (const level of ['unverified', 'official_confirmed'] as const) {
+      const info = credibilityInfo(level, null, 'venue_core', SOURCE, NOW);
+      expect(info.title).toBe('可信度：待驗證');
+      expect(info.meaning).toBe(CREDIBILITY.unverified.description);
+      expect(info.rows.slice(0, 2)).toEqual([
+        { label: '誰確認的', value: VERIFIED_BY.unverified },
+        { label: '確認日期', value: '還沒有確認過' },
+      ]);
+    }
   });
 
   it('今天確認：「（今天）」；從未確認：「還沒有確認過」', () => {

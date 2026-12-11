@@ -6,6 +6,9 @@
  *   staleAfter ≤ 天數 < alertAfter     → aging（開始老化，後台提醒重新確認）
  *   alertAfter ≤ 天數 < historicalAfter → stale（資料可能過時）
  *   天數 ≥ historicalAfter 或從未確認    → historical（僅供參考的歷史資料）
+ *
+ * 從未確認算 historical，是給待更新清單用的（要先處理）；畫面上的徽章不照這個標：從未確認的顯示「待驗證」，
+ * 不是「資料可能過時」（credibilityInfo.ts 的 credibilityView）。
  */
 import { diffDays, isDateOnly, taipeiToday } from '@/lib/datetime';
 import type {
@@ -55,7 +58,8 @@ export function computeFreshness(
 
 /**
  * 前端四種標籤：官方確認／近期確認／待驗證／資料可能過時。
- * - 時效 stale/historical 一律「資料可能過時」（即使曾經官方確認）
+ * - 時效 stale/historical 一律「資料可能過時」（即使曾經官方確認）。只適用確認過的資料：
+ *   從未確認的徽章走 credibilityView（「待驗證」），不要拿 computeFreshness 的 historical 來這裡判斷
  * - official_confirmed → 官方確認
  * - staff_verified → 近期確認
  * - community_reported / unverified → 待驗證

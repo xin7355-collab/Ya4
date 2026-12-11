@@ -23,7 +23,10 @@ import {
   staleSummary,
   type StaleFactItem,
   type StaleFactsPage,
+  STALE_FACT_TYPES,
 } from '@/lib/adminStaleFacts';
+import { credibilityView } from '@/lib/credibilityInfo';
+import { computeFreshness } from '@/lib/freshness';
 
 // 台灣 2026-12-03 10:00
 const NOW = new Date('2026-12-03T02:00:00Z');
@@ -280,12 +283,34 @@ describe('每一列的文字', () => {
     expect(staleAgeText(parsed({ ...RAW_SESSION, due_days: 21 }), NOW)).toBe('45 天前確認（每 21 天要確認一次）');
   });
 
-  it('場地頁已經標「資料可能過時」的才提醒（stale、historical）；fresh、aging 不提醒', () => {
-    expect(stalePublicNote({ freshness: 'stale' })).toBe('場地頁已標「資料可能過時」');
-    expect(stalePublicNote({ freshness: 'historical' })).toBe('場地頁已標「資料可能過時」');
-    expect(stalePublicNote({ freshness: 'aging' })).toBeNull();
+  it('場地頁已經標「資料可能過時」的才提醒（確認過、而且 stale、historical）；fresh、aging、從未確認不提醒', () => {
+    const verifiedAt = ago(400 * DAY);
+    expect(stalePublicNote({ freshness: 'stale', verifiedAt })).toBe('場地頁已標「資料可能過時」');
+    expect(stalePublicNote({ freshness: 'historical', verifiedAt })).toBe('場地頁已標「資料可能過時」');
+    expect(stalePublicNote({ freshness: 'aging', verifiedAt })).toBeNull();
     // 45 天沒確認的時段在清單上，但場地頁還是「近期確認」（時段的新鮮度政策是 90 天）
-    expect(stalePublicNote({ freshness: 'fresh' })).toBeNull();
+    expect(stalePublicNote({ freshness: 'fresh', verifiedAt })).toBeNull();
+    // 從未確認：伺服器算 historical，但場地頁標的是「待驗證」，不能說已標過時
+    expect(stalePublicNote({ freshness: 'historical', verifiedAt: null })).toBeNull();
+    expect(staleRowText(parsed(RAW_CORE), NOW).publicNote).toBeNull();
+  });
+
+  it('提醒與場地頁的徽章是同一個判斷：四類資料、各種天數（含門檻那天與從未確認）都一致', () => {
+    for (const factType of STALE_FACT_TYPES) {
+      for (const days of [null, 0, 13, 14, 29, 30, 89, 90, 179, 180, 364, 365, 729, 730, 1094, 1095, 3000]) {
+        const verifiedAt = days === null ? null : ago(days * DAY);
+        const freshness = computeFreshness(verifiedAt, factType, NOW);
+        for (const level of ['official_confirmed', 'staff_verified', 'unverified'] as const) {
+          const badge = credibilityView(level, verifiedAt, factType, NOW).label;
+          expect({ factType, days, level, note: stalePublicNote({ freshness, verifiedAt }) !== null }).toEqual({
+            factType,
+            days,
+            level,
+            note: badge === 'outdated',
+          });
+        }
+      }
+    }
   });
 
   it('整列：場地、行政區與代碼、哪一筆、多久沒確認；讀螢幕一次唸完（沒有的那句不唸）', () => {

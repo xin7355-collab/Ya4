@@ -786,7 +786,7 @@ flowchart TD
 
 - 依「距 `verified_at` 多久」即時計算；`verified_at` 為 null → historical。
 - 前端 `src/lib/freshness.ts` 用同一組數字；改門檻＝改 seed 02＋改前端＋改測試，同一個 PR（[APP_SPEC §5.3](./APP_SPEC.md)）。
-- UI 對應（[APP_SPEC §5.4](./APP_SPEC.md)）：stale／historical 一律顯示「資料可能過時」。
+- UI 對應（[APP_SPEC §5.4](./APP_SPEC.md)）：確認過的 stale／historical 顯示「資料可能過時」；`verified_at` 為 null 的時效雖然是 historical（待更新清單照樣列出來），畫面上顯示「待驗證」＋「尚未確認」（2026-12-11 修訂）。
 
 ### 6.5 招商「實際狀態」
 

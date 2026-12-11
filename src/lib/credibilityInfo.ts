@@ -6,6 +6,11 @@
  *   多久以前在說明裡另外寫（「2026/11/02（9 天前）」）。
  * - 不是今年的日期寫出年份（「2025/12/01 確認」）：只寫「12/01」會被當成今年的 12 月 1 日，看起來比實際新。
  * - 有一段時間沒確認（時效 aging）加一行小字；過時（stale／historical）直接換成「資料可能過時」徽章，不再加小字。
+ * - 從未確認（沒有確認時間，或看不懂）一律「待驗證」＋「尚未確認」，不論驗證等級：沒有確認過就談不上「過時」
+ *   （「資料可能過時」的說明是「距離上次確認已有一段時間」），也不能說誰確認過。開放資料寫入的場地都是這樣
+ *   （內容政策頁：「收進來時先標「待驗證」」；ADR-0014 補充十五第 4 點）。以前照時效標（從未確認＝historical），
+ *   開放資料寫入的場地全部變成橘色的「資料可能過時」。時效本身（computeFreshness、SQL freshness_of）不變：
+ *   待更新清單照樣把從未確認的列出來處理。
  * - VoiceOver 念完整日期「可信度：官方確認，2026 年 11 月 2 日確認」：「11/02」念出來聽不出是日期，
  *   開頭的「可信度：」讓人知道這個「官方確認」講的是什麼。
  * - 場地頁的徽章點得開說明：等級意義、誰確認的、確認日期、這段資料的來源、這類資料多久算過時。
@@ -72,14 +77,22 @@ export function credibilityView(
   factType: FreshnessFactType,
   now: Date,
 ): CredibilityView {
+  const date = verifiedDate(verifiedAt);
+  if (date === null) {
+    // 從未確認：「待驗證」，不論等級與時效（見檔頭）
+    const badgeText = CREDIBILITY.unverified.label;
+    return {
+      label: 'unverified',
+      badgeText,
+      dateText: '尚未確認',
+      agingText: null,
+      accessibilityLabel: `可信度：${badgeText}，尚未確認`,
+    };
+  }
   const freshness = computeFreshness(verifiedAt, factType, now);
   const label = credibilityLabel(level, freshness);
   const badgeText = CREDIBILITY[label].label;
-  const date = verifiedDate(verifiedAt);
   const agingText = freshness === 'aging' ? FRESHNESS_TEXT.aging : null;
-  if (date === null) {
-    return { label, badgeText, dateText: '尚未確認', agingText, accessibilityLabel: `可信度：${badgeText}，尚未確認` };
-  }
   // 台灣日期的年份：12/31 晚上（UTC 還是同一天）確認、元旦查看，算去年
   const sameYear = date.slice(0, 4) === taipeiToday(now).slice(0, 4);
   const shown = formatDate(date);
@@ -133,7 +146,8 @@ export function credibilityInfo(
   const date = verifiedDate(verifiedAt);
   const ago = verifiedAgo(verifiedAt, now);
   const rows: CredibilityInfoRow[] = [
-    { label: '誰確認的', value: VERIFIED_BY[level] },
+    // 從未確認的不寫「主辦或管理單位」：徽章是「待驗證」，這裡也寫還沒有人確認（見檔頭）
+    { label: '誰確認的', value: VERIFIED_BY[date ? level : 'unverified'] },
     { label: '確認日期', value: date ? `${formatDate(date)}（${ago}）` : '還沒有確認過' },
   ];
   if (source) rows.push({ label: '來源', value: source.title.trim() || '未命名的來源' });

@@ -7,8 +7,9 @@
  * - 回傳格式不對就丟錯（不默默顯示空清單）；但只有某個時段的營業日寫法 App 看不懂時，只那一行寫「看不懂」，
  *   不讓整份清單打不開（匯入的舊資料，寫法可能比表單多）。
  * - 「場地頁已標『資料可能過時』」用伺服器算的 freshness（新鮮度政策的線）：與攤販在場地頁看到的可信度徽章同一個
- *   判斷（stale／historical → 資料可能過時）。它跟清單的線不同：例如 31–89 天沒確認的時段在清單上，但場地頁還是
- *   「近期確認」，所以只在真的已經標過時的那幾筆提醒，不嚇人。
+ *   判斷（確認過、而且 stale／historical → 資料可能過時；從未確認的在場地頁是「待驗證」，credibilityView）。
+ *   它跟清單的線不同：例如 31–89 天沒確認的時段在清單上，但場地頁還是「近期確認」，所以只在真的已經標過時的
+ *   那幾筆提醒，不嚇人。
  */
 import { RECRUITMENT_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { FACT_WINDOW_DAYS, verifiedAgoText } from '@/lib/adminVenueList';
@@ -387,8 +388,9 @@ export function staleAgeText(item: StaleFactItem, now: Date): string {
   return `${ago}（每 ${item.dueDays} 天要確認一次）`;
 }
 
-/** 攤販在場地頁已經看到「資料可能過時」的那幾筆才提醒（見檔頭） */
-export function stalePublicNote(item: Pick<StaleFactItem, 'freshness'>): string | null {
+/** 攤販在場地頁已經看到「資料可能過時」的那幾筆才提醒（見檔頭）；從未確認的伺服器算 historical，但場地頁標「待驗證」 */
+export function stalePublicNote(item: Pick<StaleFactItem, 'freshness' | 'verifiedAt'>): string | null {
+  if (item.verifiedAt === null) return null;
   return item.freshness === 'stale' || item.freshness === 'historical'
     ? `場地頁已標「${CREDIBILITY_TEXT.outdated}」`
     : null;
