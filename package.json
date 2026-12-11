@@ -86,6 +86,7 @@
     "data:taichung": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/data/taichung/build-drafts.mjs",
     "data:bundle": "jest -c scripts/data/bundle/jest.config.js --ci",
     "data:national": "jest -c scripts/data/national/jest.config.js --ci",
+    "data:stalls": "jest -c scripts/data/stalls/jest.config.js --ci",
     "web:export": "expo export --platform web",
     "check": "npm run typecheck && npm run test -- --ci",
     "quality:floors": "node scripts/quality/floor-guard.mjs --tsc",
