@@ -99,8 +99,8 @@ describe('嘉義市：公有零售市場（52299）＋經濟部夜市清單（95
 `;
   const night = CHIAYI_NIGHT_MARKETS.read(exportXmlRecords(XML), rcChiayi);
 
-  it('優先順序：公有零售市場＞經濟部夜市清單', () => {
-    expect(COUNTY_DATASETS['10020']?.map((d) => d.id)).toEqual(['52299', '95760']);
+  it('優先順序：公有零售市場＞建設處的設攤路段與攤販集中場（chiayi.test.ts）＞經濟部夜市清單', () => {
+    expect(COUNTY_DATASETS['10020']?.map((d) => d.id)).toEqual(['52299', 'chiayi-zones', '95760']);
   });
 
   it('區照對照表（52299 沒有區欄）；名稱有「攤販集中」的是攤販集中區；地點開頭的「位於」拿掉', () => {

@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "id": "20261211-chiayi-city-zones-1-venues",
+  "label": "嘉義市政府建設處：湖美夜市（2023 年核准的民營攤販集中場）與公告設攤路段 3 處（共和路、永和街、南田路）用標定的位置寫入（估計位置）；設攤路段的營業時段照市府頁面",
+  "made_on": "2026-12-11",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "嘉義市政府建設處：「嘉義市湖美商展嘉義夜市攤販集中場」核准設置.csv",
+      "source": {"kind":"official_site","title":"嘉義市政府建設處：「嘉義市湖美商展嘉義夜市攤販集中場」核准設置","publisher":"嘉義市政府建設處","url":"https://economic.chiayi.gov.tw/News_Content.aspx?n=4&sms=9000&s=802311"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"湖美夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"嘉義市西區湖美八路、湖美七街、健康二路、健康三路之間","aliases":["嘉義市湖美商展嘉義夜市攤販集中場"],"location_estimated":true,"location_accuracy_m":60,"lng":120.438834,"lat":23.447361}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "嘉義市政府建設處：各公告設攤路段.csv",
+      "source": {"kind":"official_site","title":"嘉義市政府建設處：各公告設攤路段","publisher":"嘉義市政府建設處","url":"https://economic.chiayi.gov.tw/cp.aspx?n=1056"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"共和路設攤區段","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"嘉義市東區共和路(民族路至公明路)、文昌街(民族路至公明路)、忠孝路(延平街至公明路)、中正路(忠孝路至文昌街)、光彩街(忠孝路至文昌街)、蘭井街(忠孝路至文昌街)、延平街(共和路至文昌街)","location_estimated":true,"location_accuracy_m":264,"lng":120.455456,"lat":23.478552}},
+        {"row_no":3,"raw":{"name":"永和街設攤區段","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"嘉義市西區永和街(垂楊路至民族路)、康樂街(廣寧街至新民路)、廣寧街(垂楊路至康樂街)","location_estimated":true,"location_accuracy_m":135,"lng":120.440435,"lat":23.474157}},
+        {"row_no":4,"raw":{"name":"南田路設攤區段","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"嘉義市東區南田路(宣信街至興業東路)","location_estimated":true,"location_accuracy_m":151,"lng":120.456973,"lat":23.471074}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "嘉義市政府建設處：各公告設攤路段.csv",
+      "source": {"kind":"official_site","title":"嘉義市政府建設處：各公告設攤路段","publisher":"嘉義市政府建設處","url":"https://economic.chiayi.gov.tw/cp.aspx?n=1056"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"共和路設攤區段","district_name":"嘉義市東區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"13:00","note":"市府資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認；市府資料寫的是大約時間"}},
+        {"row_no":3,"raw":{"venue_name":"永和街設攤區段","district_name":"嘉義市西區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"13:00","note":"市府資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":4,"raw":{"venue_name":"南田路設攤區段","district_name":"嘉義市東區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"市府資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認；市府資料寫的是大約時間"}}
+      ]
+    }
+  ]
+}
