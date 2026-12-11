@@ -103,7 +103,7 @@
   - [x] Jest `openAppPage.test.ts` 9 項：按鈕連結＝`app.json` 的專案 ID 與 version、頻道依序 `preview`／`preview-demo`、腳本用 `--channel`、頁面引號裡的 App 文字是真的；故意改壞 8 種全部抓到。
   - [x] e2e `open-app.spec.ts`（390／320 寬）：不用左右捲、主按鈕在第一個畫面、兩個按鈕至少 44pt、只載入頁面本身、深淺色對比達 WCAG AA。
   - [x] 部署後檢查 [`check-pages-live.sh`](../../scripts/quality/check-pages-live.sh) 加讀 `/open/`（離線測試 67 項）。
-  - [ ] App Preview 實跑：摘要寫「✓ 已確認：固定連結現在打開的就是這一版」。
+  - [x] App Preview 實跑：摘要寫「✓ 已確認：固定連結現在打開的就是這一版」（2026-12-11，兩個頻道都跑過：示意資料版手動 run 48719106668 推到 `preview-demo`、正式資料版由 CI 通過後自動觸發的 run 48720245517 推到 `preview`；紀錄裡沒有錯誤或警告標示，也沒有金鑰）。
   - [ ] 創辦人 iPhone：Safari 打開入口頁 → 按「打開最新版」→ 看到現在的畫面（地圖圖例沒有「試點」、找攤位標題旁有「我要賣什麼」）；加到主畫面。
 
 ## 何時重新檢討
