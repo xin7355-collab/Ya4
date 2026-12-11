@@ -507,7 +507,10 @@ returns table (id uuid, title text, subtitle text,
 ```
 
 - 只搜場地（migration `20261204000005`）。App 的「縣市」「鄉鎮市區」兩組在手機上用地圖資料搜尋（離線也能搜），只向伺服器要場地。
-- 條件與排序和 `search_places` 的場地部分**完全相同**（測試 21 逐一比對）：`normalize_zh`；published 且未刪除；`search_norm`（名稱｜別名｜地址）包含關鍵字；`rank` 1＝名稱或別名完全符合、2＝名稱開頭、3＝其他包含；同 rank 依縣市 sort_order、名稱長度、名稱、id。
+- rank 1–3 的條件和 `search_places` 的場地部分相同（測試 21 逐一比對）：`normalize_zh`；published 且未刪除；`search_norm`（名稱｜別名｜地址）包含關鍵字；`rank` 1＝名稱或別名完全符合、2＝名稱開頭、3＝其他包含。
+- **拆解比對**（migration `20261211000004`，2026-12-11；攤販打的是平常的叫法，名稱是清冊寫法）：rank 1–3 都不符合的場地再拆開關鍵字找。開頭是縣市或鄉鎮市區名（全名、簡稱、縣市別名如「臺北縣」、縣市名＋區名），剩下的字（≥ 2 字）只在那個縣市／區裡找名稱、別名、地址；結尾是「夜市」（「觀光」不計）或「市場」（「公有」「民有」「零售」不計），前面的字在夜市類／市場類場地的名稱或別名裡找（不比地址；沒有縣市／區時前面至少 2 字）。符合的 rank 4；只符合「那個縣市／區的夜市或市場」（「台中夜市」「新化市場」的新化區其他市場）rank 5。完整規則、例子與放棄的做法寫在 migration 開頭。
+- 排序：rank、縣市 sort_order、名稱字數、名稱（字碼順序 `collate "C"`：CI 的 en_US 不分大小寫、本機 C.UTF-8 分，2026-12-11 起兩邊相同）、id。
+- 示意資料模式的 `src/lib/venueSearch.ts` 是同一套規則：共用案例 `src/lib/__tests__/fixtures/search_cases.json`（21 個場地、44 個查詢）由 Jest 與測試 22 各跑一次（`npm run db:gen-search` 嵌入 SQL，Jest 檢查兩邊同步）。App 的 `rank` 是 DB 減 1（0–4，`supabaseMappers`）。
 - `subtitle`＝縣市名＋區名（例：臺中市東區），同名的區分得出縣市；`is_demo` 給畫面標「示意」。
 - 上限同 `search_places`：`q` ≤ 100 字（正規化前，`22023`）、`p_county_code` 5 碼（`22023`）、`p_limit` 夾在 1–50（預設 20）。
 
@@ -1121,6 +1124,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `15_private_schema.sql` | anon／authenticated 對 private 每張表、序列、函式都沒權限；public 沒有 boundary；`healthcheck` anon 可呼叫；app_settings；county_interest（只寫不讀、重複、格式、縣市鎖、10,000 天花板、假 hash 灌不掉真實登記） | 46／13 |
 | `20_functions_search.sql` | `normalize_zh`（含 10,000 字上限）、`is_valid_recurrence`、`gen_short_id`、`freshness_of`；`search_places`（q ≤ 100 字、代碼格式）、`venues_in_bbox`（p_limit ≤ 300、陣列上限）、`venues_nearby`（anon） | 84／6 |
 | `21_search_venues.sql` | `search_venues`：常見字（市、區、中、台中）拿得到全部符合的場地；沒被擠掉時與 `search_places` 的場地部分逐筆相同；rank（別名／名稱完全符合、開頭、包含、地址）與排序；草稿、暫停、已刪除不出現（anon 與 bypassrls 的 service_role 都驗）；縣市篩選、`is_demo`、空白／null／`%`／`\`、q ≤ 100 字、3 MB 立即拒絕、預設 20／上限 50／下限 1、INVOKER 與 search_path、anon 可執行 | 34／3 |
+| `22_search_shared.sql` | `search_venues` 和示意資料模式（`src/lib/venueSearch.ts`）的共用案例（20261211000004）：JSON 由 `npm run db:gen-search` 嵌入；先把既有場地都標成已刪除、只留 21 個案例場地，anon 身分逐一比對 44 個查詢回傳的場地與 rank 順序（平常的叫法：水仙宮市場、六合夜市、基隆廟口、新北市新莊區第一市場、台北縣新莊第一市場；不該找到的：瑞豐夜市、中山夜市、東夜市、基隆廟、台南新莊第一市場；縣市篩選、limit、草稿不出現、名稱大小寫依字碼排序）；所有縣市與區名的 `normalize_zh` 只換「臺峯舘」（第一個字比對的前提）、行政區 ≥ 368、縣市 22 | 44 個查詢＋6／0 |
 | `25_normalize_shared.sql` | 與前端共用的正規化測試字串（JSON 由 `npm run db:gen-normalize` 嵌入，anon 身分逐組比對）、BOM／零寬字元搜尋（`search_places`）、零寬字元與 10,000 字上限；`normalize_zh` 重建後屬性不變（immutable、strict、parallel safe、search_path、execute 權限）；trigger 與同區同名唯一索引都用新規則；`private.refresh_venues_search_norm()` 只改需要的列、不跳版本、不改 `updated_at`、不寫稽核、trigger 恢復啟用、可重跑 | 33／2 |
 | `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |

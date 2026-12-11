@@ -420,7 +420,10 @@ export interface SearchResult {
   subtitle: string | null;
   lng: number | null;
   lat: number | null;
-  /** 排序：0 完全符合、1 前綴、2 包含（越小越前） */
+  /**
+   * 排序（越小越前）：0 完全符合、1 前綴、2 包含；場地另有 3 拆解比對（俗稱：「六合夜市」找到「六合二路攤販臨時集中場」）、
+   * 4 只是那個縣市／區的夜市或市場（「新化市場」裡新化區其他的市場；src/lib/venueSearch.ts）
+   */
   rank: number;
   isDemo?: boolean;
 }

@@ -3,6 +3,7 @@
  * - 「台中」「臺中」「台中市」「台 中」「台　中」（全形空白）都找到臺中市且排第一
  * - 「東區」每筆結果都標所屬縣市；每組先 5 筆＋「顯示全部 N 個…」
  * - 找不到：「找不到「關鍵字」」＋建議＋兩個去處
+ * - 用平常的叫法（「台中東區市場」「霧峰市場」）也找得到清冊名稱「…公有零售市場」的場地（拆解比對）
  * - 送出：快速輸入只送最後一次、只有空白不送、超過 100 字只送前 100 字、搜尋字不存進手機
  *   （示意資料模式數「資料層呼叫」＝正式版的 RPC 次數，見 support/requestLog.ts）
  * 飛航模式下可搜縣市與鄉鎮：offline.spec.ts。
@@ -13,9 +14,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, test } from './fixtures';
-import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, DEMO_COUNTY } from './support/demo';
+import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, DEMO_COUNTY, WUFENG_MARKET } from './support/demo';
 import { installRequestLog, searchedQueries } from './support/requestLog';
 import { queryCacheTimestamp, readQueryCache } from './support/storage';
+import { escapeRegExp } from './support/text';
 
 /** 全台鄉鎮市區名稱（從產生的地圖資產讀，不手抄數字） */
 const COUNTY_DIR = path.resolve(__dirname, '..', 'assets', 'maps', 'counties');
@@ -81,6 +83,19 @@ test.describe('搜尋結果', () => {
     const venues = await search.venueRows.all();
     expect(venues.length).toBeGreaterThan(0);
     for (const v of venues) await expect(v).toHaveAccessibleName(new RegExp(` ${DEMO_COUNTY.name}東區( |$)`));
+  });
+
+  test('用平常的叫法也找得到：「台中東區市場」「霧峰市場」找到清冊名稱是「…公有零售市場」「…公有市場」的場地', async ({ search }) => {
+    // 名稱照官方清冊寫，攤販打的是「縣市＋區＋市場」這種叫法（search_venues 的拆解比對，示意資料模式同一套：src/lib/venueSearch.ts）。
+    // 舊寫法只比「整串字有沒有出現在名稱、別名、地址裡」，這兩個都是「找不到」，看起來像沒有這個市場。
+    await search.goto();
+    await search.searchFor('台中東區市場');
+    await expect(search.venueRows.first()).toHaveAccessibleName(new RegExp(`^${escapeRegExp(EAST_MARKET.name)} `));
+    await expect(search.emptyTitle('台中東區市場')).toHaveCount(0);
+
+    await search.searchFor('霧峰市場');
+    await expect(search.venueRows.first()).toHaveAccessibleName(new RegExp(`^${escapeRegExp(WUFENG_MARKET.name)} `));
+    await expect(search.emptyTitle('霧峰市場')).toHaveCount(0);
   });
 
   test('每組先顯示 5 筆＋「顯示全部 N 個…」；換關鍵字又收回 5 筆', async ({ search }) => {

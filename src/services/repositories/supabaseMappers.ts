@@ -366,7 +366,9 @@ export function mapNearby(r: Row): NearbyVenue {
 
 /**
  * search_venues 的列 → 場地搜尋結果（migration 20261204000005；只回場地，所以 kind 固定 venue）。
- * DB 的 rank 為 1 完全符合／2 名稱開頭／3 包含；前端 SearchResult.rank 為 0／1／2（缺漏當成最後一級）。
+ * DB 的 rank 為 1 完全符合／2 名稱開頭／3 包含／4 拆解比對（俗稱，migration 20261211000004）／5 只是那個縣市／區的
+ * 夜市或市場；前端 SearchResult.rank 為 0–4（減 1；缺漏或超出範圍當成最後一級）。示意資料模式的 rank 也是 0–4
+ * （src/lib/venueSearch.ts；共用案例 searchShared.test.ts 檢查兩邊一致）。
  * isDemo 只有 true 才算（沒有這欄＝不是示意，不把讀不到當成示意）。
  */
 export function mapVenueSearchRow(r: Row): SearchResult {
@@ -377,7 +379,7 @@ export function mapVenueSearchRow(r: Row): SearchResult {
     subtitle: str(r.subtitle),
     lng: num(r.lng),
     lat: num(r.lat),
-    rank: Math.min(2, Math.max(0, (num(r.rank) ?? 3) - 1)),
+    rank: Math.min(4, Math.max(0, (num(r.rank) ?? 5) - 1)),
     isDemo: r.is_demo === true,
   };
 }

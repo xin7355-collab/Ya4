@@ -1,0 +1,117 @@
+import { describe, expect, it, jest } from '@jest/globals';
+
+import { getDistrict } from '@/features/map/adminAreas';
+import { getVenueSearchPlaces } from '@/features/search/venueSearchPlaces';
+import { searchVenuesLocal, type SearchableVenue } from '@/lib/venueSearch';
+import { mapVenueSearchRow } from '@/services/repositories/supabaseMappers';
+
+/**
+ * 場地搜尋：前端與 DB 共用的案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」）。
+ * 同一份 JSON 也嵌在 supabase/tests/22_search_shared.sql，由 `npm run db:test` 對 search_venues 跑一次。
+ * 改 JSON 後執行 `npm run db:gen-search`。
+ *
+ * 這裡檢查：
+ * 1. SQL 測試裡嵌的就是這份 JSON（忘了重新產生會在這裡失敗）
+ * 2. 示意資料模式（searchVenuesLocal）依序回傳的 [代號, rank]＝expected（rank 換成 DB 的寫法比）
+ * 3. 正式版的 rank 換算（mapVenueSearchRow：DB 1–5 → 前端 0–4）和示意資料模式一致
+ * 4. 案例本身還留著這次要防的情況（俗稱、縣市／區名開頭、舊縣市名、只是那裡的夜市、不該找到的…），以免日後改案例時刪掉
+ */
+// 讀測試資料檔：與 findShared.test.ts 相同，不載入 @types/node，只宣告用到的最小介面
+declare const __dirname: string;
+const { readFileSync } = jest.requireActual<{ readFileSync(path: string, encoding: 'utf8'): string }>('node:fs');
+const join = (...parts: string[]) => parts.join('/');
+const FIXTURE_PATH = join(__dirname, 'fixtures', 'search_cases.json');
+const SQL_TEST_PATH = join(__dirname, '..', '..', '..', 'supabase', 'tests', '22_search_shared.sql');
+const fixtureText = readFileSync(FIXTURE_PATH, 'utf8').replace(/\r\n/g, '\n').trim();
+
+interface FixtureVenue {
+  key: string;
+  id: string;
+  name: string;
+  aliases: string[];
+  venue_kind: string;
+  address: string | null;
+  district_code: string;
+  lng: number;
+  lat: number;
+  status: string;
+}
+interface FixtureQuery {
+  q: string;
+  county?: string;
+  limit?: number;
+  note: string;
+  expected: [string, number][];
+}
+const doc = JSON.parse(fixtureText) as { venues: FixtureVenue[]; queries: FixtureQuery[] };
+
+const keyById = new Map(doc.venues.map((v) => [v.id, v.key]));
+
+function toSearchable(v: FixtureVenue): SearchableVenue {
+  const d = getDistrict(v.district_code);
+  if (!d) throw new Error(`案例「${v.key}」的行政區 ${v.district_code} 不在地圖資產裡`);
+  return {
+    id: v.id,
+    name: v.name,
+    aliases: v.aliases,
+    address: v.address,
+    venueKind: v.venue_kind,
+    status: v.status,
+    countyCode: d.countyCode,
+    districtCode: d.code,
+    countyName: d.countyName,
+    districtName: d.name,
+    lng: v.lng,
+    lat: v.lat,
+    isDemo: false,
+  };
+}
+
+const venues = doc.venues.map(toSearchable);
+
+/** 示意資料模式的結果，寫成案例的樣子：[代號, DB 的 rank] */
+function localResult(q: FixtureQuery): [string, number][] {
+  return searchVenuesLocal(venues, q.q, getVenueSearchPlaces(), { countyCode: q.county ?? null, limit: q.limit }).map((r) => [
+    keyById.get(r.id) ?? `（不是案例的場地 ${r.id}）`,
+    r.rank + 1,
+  ]);
+}
+
+describe('場地搜尋共用案例（search_cases.json）', () => {
+  it('SQL 測試 22 嵌的就是這份 JSON（改 JSON 後要執行 npm run db:gen-search）', () => {
+    const sql = readFileSync(SQL_TEST_PATH, 'utf8').replace(/\r\n/g, '\n');
+    const m = /-- >>> search_cases\.json\n[\s\S]*?\nselect \$cases\$\n([\s\S]*?)\n\$cases\$::jsonb as doc;\n-- <<< search_cases\.json/.exec(sql);
+    expect(m?.[1]).toBe(fixtureText);
+  });
+
+  it.each(doc.queries.map((q) => [`${q.q}${q.county ? `（限 ${q.county}）` : ''}${q.limit ? `（${q.limit} 筆）` : ''}`, q] as const))(
+    '示意資料模式：%s',
+    (_label, q) => {
+      expect(localResult(q)).toEqual(q.expected);
+    },
+  );
+
+  it('正式版的 rank 換算與示意資料模式一致：DB 1–5 → 前端 0–4', () => {
+    for (const r of [1, 2, 3, 4, 5]) expect(mapVenueSearchRow({ id: 'v', rank: r }).rank).toBe(r - 1);
+  });
+
+  it('案例還涵蓋這次要防的情況', () => {
+    const qs = doc.queries;
+    const ranks = new Set(qs.flatMap((q) => q.expected.map(([, r]) => r)));
+    // 五種 rank 都有
+    expect([...ranks].sort()).toEqual([1, 2, 3, 4, 5]);
+    // 創辦人轉來的比對裡被當成「缺漏」的俗稱
+    for (const q of ['六合夜市', '水仙宮市場', '開元市場', '新化市場', '基隆廟口', '廟口夜市', '新莊第一市場']) {
+      expect(qs.find((x) => x.q === q)?.expected.length ?? 0).toBeGreaterThan(0);
+    }
+    // 不該找到的：沒有官方依據的俗名、地址、太短
+    for (const q of ['瑞豐夜市', '中山夜市', '東夜市', '基隆廟']) expect(qs.find((x) => x.q === q)?.expected).toEqual([]);
+    // 縣市篩選、筆數上限、舊縣市名、草稿
+    expect(qs.some((q) => q.county !== undefined && q.expected.length === 0)).toBe(true);
+    expect(qs.some((q) => q.limit !== undefined)).toBe(true);
+    expect(qs.some((q) => q.q.startsWith('臺中縣') || q.q.startsWith('台北縣'))).toBe(true);
+    expect(doc.venues.some((v) => v.status !== 'published')).toBe(true);
+    // 原本的結果（1–3）和拆解比對（4–5）同時出現時，原本的在前面
+    expect(qs.some((q) => q.expected.some(([, r]) => r <= 3) && q.expected.some(([, r]) => r >= 4))).toBe(true);
+  });
+});

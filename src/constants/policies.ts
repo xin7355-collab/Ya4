@@ -5,7 +5,8 @@
  * - 找攤位：SQL `find_venues`（order by 距離 nulls last, 名稱）、Mock 版 src/lib/findVenues.ts：有位置依距離，沒有依名稱
  * - 鄉鎮市區頁的場地清單：repositories 的 listByDistrict（依名稱）
  * - 縣市頁的鄉鎮市區：src/lib/countyDistricts.ts（依場地數由多到少）
- * - 搜尋：SQL `search_venues` 的 rank（名稱或別名完全相同 → 名稱開頭相同 → 名稱包含）
+ * - 搜尋：SQL `search_venues` 的 rank（名稱或別名完全相同 → 名稱開頭相同 → 名稱包含 → 拆解：縣市／區名開頭、夜市／市場結尾的平常叫法
+ *   → 只是那個縣市／區的夜市或市場），示意資料模式 src/lib/venueSearch.ts；下面那句「依名稱相符的程度、完全相同的排最前面」仍然成立
  * 贊助：P5 前不做；做了也只放在標明「贊助」的固定版位，自然排序與篩選永不 join 贊助表（§6.7、DATABASE §11.7）。
  */
 export const SORTING_POLICY: readonly string[] = [

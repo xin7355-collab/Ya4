@@ -1,6 +1,6 @@
 /**
  * MockVenueRepository：讀 src/data/demo 的示意資料，行為模擬 Supabase RPC/視圖
- * （清單、計數、搜尋、附近、地圖、找攤位只回營業中、搜尋用 normalizeZh、附近依距離排序、bbox 上限）。
+ * （清單、計數、搜尋、附近、地圖、找攤位只回營業中、搜尋與 search_venues 同一套比對、附近依距離排序、bbox 上限）。
  * 未設定 Supabase 環境變數時使用，Expo Go 直接可測，單元測試也用它。
  *
  * 與 DB 保持一致的規則：
@@ -9,7 +9,7 @@
  * - session_types 只算尚未結束的時段（v_venue_cards／v_district_venue_counts），依 enum 順序
  * - recruitment_status 是實際狀態（open 但已過截止 → closed）
  * - countsByCounty ＝ v_county_venue_counts；countsByDistrict ＝ v_district_venue_totals（含「其他」磚的不重複數）＋v_district_venue_counts
- * - inBBox 的 limit 夾在 1–300；search 的 q 去空白並截到 100 字
+ * - inBBox 的 limit 夾在 1–300；search 的 q 去空白並截到 100 字、拆解比對與排序見 src/lib/venueSearch.ts
  * - 離線（isOnline 回 false）：等完延遲後回「連不上伺服器」（status 0），和 Supabase 版離線時一樣（ADR-0016 §4）
  * - 攤位清單（ADR-0020）：getVenueStallLists ＝ get_venue_stall_lists 的排序；searchStallItems ＝ search_stall_items
  *   （同一個 searchStallItemsLocal，與 DB 跑同一份共用案例），參數不合格回 PT400（訊息與 DB 相同）
@@ -18,16 +18,16 @@ import { GOODS_BY_CODE } from '@/constants/goodsCategories';
 import { DEMO_STALL_LISTS, type DemoStallListRecord } from '@/data/demo/stallLists';
 import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
+import { getVenueSearchPlaces } from '@/features/search/venueSearchPlaces';
 import { taipeiToday } from '@/lib/datetime';
 import { planHasCommission, summarizeFeePlan } from '@/lib/fee';
 import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
 import { matchesTile } from '@/lib/mapMarkers';
-import { matchRank, normalizeZh } from '@/lib/normalizeZh';
 import { venueRecruitmentStatus } from '@/lib/recruitment';
-import { clampSearchQuery } from '@/lib/searchQuery';
 import { compareCodePoints, compareStallItems, searchStallItemsLocal, StallSearchInputError } from '@/lib/stallSearch';
+import { searchVenuesLocal } from '@/lib/venueSearch';
 import { normalizeVenueIds } from '@/lib/venueStatus';
 import type {
   BBox,
@@ -292,32 +292,8 @@ export class MockVenueRepository implements VenueRepository {
 
   async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {
     await this.roundTrip(opts?.signal);
-    // 與 Supabase 版相同：去空白並截到 100 字再比對
-    const needle = normalizeZh(clampSearchQuery(q));
-    if (!needle) return [];
-    const results: SearchResult[] = [];
-    for (const v of this.all()) {
-      if (opts?.countyCode && v.countyCode !== opts.countyCode) continue;
-      const ranks = [v.name, ...v.aliases]
-        .map((s) => matchRank(normalizeZh(s), needle))
-        .filter((r) => r >= 0);
-      // 地址只算「包含」
-      if (matchRank(normalizeZh(v.address), needle) >= 0) ranks.push(2);
-      if (ranks.length === 0) continue;
-      results.push({
-        kind: 'venue',
-        id: v.id,
-        title: v.name,
-        subtitle: `${v.countyName}${v.districtName}`,
-        lng: v.lng,
-        lat: v.lat,
-        rank: Math.min(...ranks),
-        isDemo: v.isDemo,
-      });
-    }
-    return results
-      .sort((a, b) => a.rank - b.rank || a.title.length - b.title.length)
-      .slice(0, opts?.limit ?? 20);
+    // 與 search_venues 同一套比對、拆解與排序（共用案例：src/lib/__tests__/fixtures/search_cases.json）
+    return searchVenuesLocal(this.all(), q, getVenueSearchPlaces(), { countyCode: opts?.countyCode, limit: opts?.limit });
   }
 
   async nearby(

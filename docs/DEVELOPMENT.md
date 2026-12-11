@@ -501,7 +501,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 
 必測：`src/lib/` 每個函式；`requestQueue`（併發上限、取消、只留最新）；SQLite kv（PRAGMA、重試）；repository mapper；Mock 與 SQL 篩選結果一致。
 
-**前後端共用案例**（同一份 JSON 由 jest 與 SQL 測試各跑一次，防止兩邊規則漂移）：正規化 `fixtures/normalize_cases.json`（`npm run db:gen-normalize` → `25_normalize_shared.sql`）、攤位費 `fixtures/fee_cases.json`（`npm run db:gen-fee` → `65_fee_shared.sql`）。jest 會檢查 SQL 檔裡嵌入的內容與 JSON 相同；改 JSON 忘了重新產生，`npm test` 就會失敗。
+**前後端共用案例**（同一份 JSON 由 jest 與 SQL 測試各跑一次，防止兩邊規則漂移）：正規化 `fixtures/normalize_cases.json`（`npm run db:gen-normalize` → `25_normalize_shared.sql`）、攤位費 `fixtures/fee_cases.json`（`npm run db:gen-fee` → `65_fee_shared.sql`）、場地電話 `fixtures/phone_cases.json`（`db:gen-phone` → `66_contact_phone.sql`）、找攤位 `fixtures/find_cases.json`（`db:gen-find` → `69_find_shared.sql`）、攤位清單查詢 `fixtures/stall_search_cases.json`（`db:gen-stall` → `64_stall_search_shared.sql`）、搜尋場地 `fixtures/search_cases.json`（`db:gen-search` → `22_search_shared.sql`）。jest 會檢查 SQL 檔裡嵌入的內容與 JSON 相同；改 JSON 忘了重新產生，`npm test` 就會失敗。
 
 ### 7.2 資料庫測試（`npm run db:test`）
 
