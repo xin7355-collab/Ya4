@@ -18,7 +18,7 @@
 1. **GitHub Actions 打包 JS，推到 EAS Update；iPhone 的 Expo Go 直接打開。**
    - 只推 JS 打包；原生模組沿用 Expo Go 內建的（本專案 P1 本來就只用 Expo Go 內建模組，CLAUDE.md §2）。
    - `app.json` 的 `runtimeVersion` 用 `appVersion` 規則（`"policy": "appVersion"`）。EAS CLI 原始碼註明 Expo Go 從 SDK 49 起支援載入這種更新。
-   - 只推 iOS（創辦人用 iPhone），推到 `preview` 分支。SDK 55 起 `eas update` 必須指定 `--environment`，這裡用 `preview`。
+   - 只推 iOS（創辦人用 iPhone），推到 `preview` 分支（2026-12-11 起改成推到同名頻道 `preview`，給固定連結，見「補充：固定連結」）。SDK 55 起 `eas update` 必須指定 `--environment`，這裡用 `preview`。
    - iPhone 的 Expo Go 要**登入擁有這個 EAS 專案的 Expo 帳號**。iOS 版 Expo Go 只能打開自己帳號（或組織）的專案。
 2. **觸發方式**（[`app-preview.yml`](../../.github/workflows/app-preview.yml)）
    - 自動：預設分支 push、而且 CI 全部通過後才推送，推的是 CI 驗證過的那個 commit。fork 的 PR 不會觸發帶 secret 的工作。
@@ -48,7 +48,7 @@
 ## 代價與風險
 
 - **原本最大的不確定**：Expo 官方文件對「iOS Expo Go 能否打開 EAS Update」的說法不一致，只能靠實機確認（當時估計七成可行）。**2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號，用 Safari 打開指定版本的連結 `exp://u.expo.dev/update/<更新 ID>`（`runtimeVersion` 為 `appVersion` 規則）。以後打不開時的退路不變：先上 TestFlight（費用要創辦人同意），或另寫 ADR 評估網頁管理介面。
-- 連結指向**某一次推送**：Expo Go 首頁「最近打開」重開的是那一版，看新版本要用新的連結（每次推送的執行摘要都有）。
+- ~~連結指向**某一次推送**：Expo Go 首頁「最近打開」重開的是那一版，看新版本要用新的連結（每次推送的執行摘要都有）。~~ 這個風險在 2026-12-11 真的發生（創辦人一直看到舊版），已改成固定連結，見「補充：固定連結」。
 - Expo Go 只支援最新 SDK（DEVELOPMENT.md §2.2）：Expo 發布 SDK 59 後，SDK 58 的更新在新版 Expo Go 打不開，要照 §9.6 升級。
 - EAS Update 免費額度（每月更新的使用者數、頻寬）以 Expo 官網為準，待確認。P1 只有創辦人一個人在用，遠低於任何上限。
 - 每次預設分支通過 CI 都會推送一次。推送的 JS 打包放在 Expo 的 CDN，打包裡有 Supabase 網址與公開金鑰（設計上公開，安全靠 RLS）。
@@ -74,6 +74,37 @@
 - 驗收（iPhone 那一項的步驟見 [IPHONE_ACCEPTANCE.md](../IPHONE_ACCEPTANCE.md) A0、B1）：
   - [x] GitHub 上跑一次「示意資料」推送：紀錄裡沒有金鑰，摘要寫「資料：示意資料」「推送分支：preview-demo」。（2026-12-04 執行 47397175064 成功：紀錄裡 `sb_secret_`、`sb_publishable_`、JWT、`supabase.co` 都是 0 筆；紀錄印出「（示意資料）」與 `EAS_BRANCH: preview-demo`。摘要的這兩行由同一組變數寫出、格式由 `eas-update.test.sh` 檢查；摘要本身 API 讀不到，在 Actions 頁面看得到。）
   - [ ] iPhone 打開示意資料版：每頁上方有示意橫幅、「我的 → 資料模式」寫示意資料、沒有「管理員登入」；再打開正式版的連結，收藏與「資料模式」都和原本一樣。
+
+## 補充：固定連結（2026-12-11）
+
+- **問題**：2026-12-11 創辦人傳來的 iPhone 截圖還是好幾天前的版本：地圖圖例寫「試點縣市（臺中市）」、找攤位寫「臺中市（試點）」，這些字在 ADR-0019（2026-12-10）就拿掉了；「我要賣什麼」也還沒出現。他的結論是「與我想像中的落差很大」，但他看的根本不是現在的 App。
+- **根本原因**：每次推送只給 `exp://u.expo.dev/update/<更新 ID>`。這條連結**只會打開那一版**，Expo Go 首頁「最近開過」記住的也是它，從那裡進去永遠是舊版。上面「代價與風險」早就寫了這個陷阱，但只靠「每次都要用新連結」的說明，沒有在流程上擋掉。
+- **決策**：
+  1. 推送改用頻道：`eas update --channel preview`（示意資料版 `preview-demo`）。頻道和分支同名；頻道不存在時 eas-cli 會建立頻道並接上同名分支，以前推到分支的更新都還在（eas-cli 27.11.0 原始碼 `getBranchFromChannelNameAndCreateAndLinkIfNotExistsAsync`）。
+  2. 給**固定連結** `exp://u.expo.dev/<專案 ID>?runtime-version=<runtime>&channel-name=<頻道>`：每次打開都向 Expo 要這個頻道的最新版，所以「最近開過」裡的這一項以後也是最新版。runtime 取自推送結果（`appVersion` 規則，現在是 `1.0.0`）。
+  3. 推送後**自動驗證**：用同一組參數向 `u.expo.dev` 要 manifest，內容要有剛推的更新 ID。拿到別版（等 5、10、20、40 秒仍是別版）或 4xx 就紅燈；連不上 Expo 只警告（這一版已經推上去，下次推送再驗）。也拿 Expo 官方 QR 服務（qr.expo.dev）算的固定連結比對格式，不同就警告。
+  4. **入口頁** `https://xin7355-collab.github.io/Ya4/open/`（`public/open/index.html`，隨網頁預覽發佈）：兩個大按鈕「打開最新版」「打開示意資料版」，加到主畫面後每次點圖示再按按鈕即可。靜態頁、沒有 JavaScript、noindex；也寫了「看到的還是舊畫面？」與藍色齒輪是什麼（Expo Go 的 Tools button，可以在開發選單關掉，TestFlight 版不會有）。
+  5. 每次推送的摘要改成先給固定連結與驗證結果，「這一版的連結」降成除錯用。
+- **放棄的方案**：
+
+| 方案 | 為什麼不用 |
+|---|---|
+| 照舊每次給新連結，請創辦人每次換 | 已經失敗過：他不會知道「最近開過」是舊版；而且每次都要去 Actions 摘要找連結 |
+| 只給 QR code | 創辦人只有一支 iPhone，沒辦法用同一支手機掃自己螢幕上的 QR code |
+| 改上 TestFlight（自動更新） | 要 Apple Developer Program 年費（US$99），不是這個問題的必要條件；仍是本 ADR 的第一退路 |
+| 入口頁用 JavaScript 去問最新的更新 ID 再跳轉 | 要在公開網頁放 Expo 的查詢，或另架代理；固定連結本身就會拿最新版，沒必要 |
+
+- **代價與限制**：
+  - 改了 `app.json` 的 `version`（或 runtime 規則）時，runtime 會變，入口頁寫死的 `runtime-version` 要一起改：Jest `openAppPage.test.ts` 對照 `app.json` 會擋；推送腳本也會用新的 runtime 組出連結並驗證。
+  - 2026-12-11 以前給的連結都還是只開那一版，創辦人手機「最近開過」裡的舊項目要改從入口頁進去（入口頁與推送摘要都寫了）。
+  - Expo Go 還開著時再按一次按鈕，可能只是把 App 叫到前面、沒有重新載入：入口頁寫了「從多工畫面滑掉 Expo Go 再按」。
+- **驗收**：
+  - [x] 推送腳本離線測試 [`eas-update.test.sh`](../../scripts/app/eas-update.test.sh) 60 項（假的 npx、curl、sleep）：用 `--channel` 推、固定連結格式、帳號轉小寫的入口頁網址、驗證 latest／stale／404／連不上四種結果、等待秒數；故意改壞 10 種（改回 `--branch`、拿到最新版不停、舊版當成功、帳號不轉小寫、連不上就紅燈、404 當可再試、連結少 runtime、不檢查 runtime 空白、不比對官方格式、等待秒數改短）全部抓到。
+  - [x] Jest `openAppPage.test.ts` 9 項：按鈕連結＝`app.json` 的專案 ID 與 version、頻道依序 `preview`／`preview-demo`、腳本用 `--channel`、頁面引號裡的 App 文字是真的；故意改壞 8 種全部抓到。
+  - [x] e2e `open-app.spec.ts`（390／320 寬）：不用左右捲、主按鈕在第一個畫面、兩個按鈕至少 44pt、只載入頁面本身、深淺色對比達 WCAG AA。
+  - [x] 部署後檢查 [`check-pages-live.sh`](../../scripts/quality/check-pages-live.sh) 加讀 `/open/`（離線測試 67 項）。
+  - [ ] App Preview 實跑：摘要寫「✓ 已確認：固定連結現在打開的就是這一版」。
+  - [ ] 創辦人 iPhone：Safari 打開入口頁 → 按「打開最新版」→ 看到現在的畫面（地圖圖例沒有「試點」、找攤位標題旁有「我要賣什麼」）；加到主畫面。
 
 ## 何時重新檢討
 

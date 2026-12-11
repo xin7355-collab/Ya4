@@ -5,8 +5,9 @@
 # - 預覽站一律 noindex（scripts/quality/inject-noindex.mjs），內容是示意資料；不設定任何 EXPO_PUBLIC_SUPABASE_* → 不連正式資料庫。
 # - index.html 另存成 404.html，/Ya4/county/66000 這類深層連結才開得起來（GitHub Pages 會以 404 狀態回這個檔，畫面正常）。
 # - public/ 的靜態頁也一起發佈：隱私權政策 /Ya4/privacy/（App「我的 → 關於」與 App Store 的隱私權政策網址都連到這裡）、
-#   內容政策 /Ya4/content-policy/（App「我的 → 關於」與投稿說明頁連到這裡）。
-#   部署完由 verify job 實際讀首頁與兩個政策頁（scripts/quality/check-pages-live.sh），網址和 App 的
+#   內容政策 /Ya4/content-policy/（App「我的 → 關於」與投稿說明頁連到這裡）、
+#   iPhone 入口頁 /Ya4/open/（創辦人打開 Expo Go 最新版的固定連結，ADR-0013 補充：固定連結）。
+#   部署完由 verify job 實際讀首頁、兩個政策頁與入口頁（scripts/quality/check-pages-live.sh），網址和 App 的
 #   PRIVACY_POLICY_URL／CONTENT_POLICY_URL 不一致也會紅燈。
 #
 # 啟用方式（只有 repo 擁有者能做）：GitHub repo → Settings → Pages → Build and deployment → Source 選「GitHub Actions」。

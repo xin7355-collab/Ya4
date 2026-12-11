@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # check-pages-live.sh 的離線自我測試：用假的 curl 與 sleep，不連網、不等待。
-# 涵蓋：App 的隱私權政策／內容政策網址和部署網址不一致就擋（不連網）、首頁與兩個政策頁都要 200＋noindex、政策頁標題、
+# 涵蓋：App 的隱私權政策／內容政策網址和部署網址不一致就擋（不連網）、首頁、兩個政策頁與 iPhone 入口頁都要 200＋noindex、標題、
 # 繞過快取的參數、404／5xx／連線失敗／內容不對都以 10、20、40、80、160 秒退避重試、重試用完紅燈、參數錯誤。
 # 執行：bash scripts/quality/check-pages-live.test.sh（CI 的 app job 也會跑）
 set -uo pipefail
@@ -30,6 +30,7 @@ printf '<html><head>%s<title>攤販人生</title></head><body>app</body></html>'
 printf '<html><head>%s<title>隱私權政策｜攤販人生</title></head><body>policy</body></html>' "$NOINDEX" >"$tmp/bodies/policy"
 printf '<html><head><title>隱私權政策｜攤販人生</title></head><body>policy</body></html>' >"$tmp/bodies/policy-no-noindex"
 printf '<html><head>%s<title>內容政策｜攤販人生</title></head><body>content</body></html>' "$NOINDEX" >"$tmp/bodies/content"
+printf '<html><head>%s<title>打開攤販人生</title></head><body>open</body></html>' "$NOINDEX" >"$tmp/bodies/open"
 # 單頁應用的 404.html（GitHub Pages 找不到路徑時回這個）：有 noindex，但標題是 App 的
 cp "$tmp/bodies/index" "$tmp/bodies/spa404"
 
@@ -95,12 +96,13 @@ no_sleep() { [ ! -s "$tmp/fake/sleeps" ]; }
 url_n() { sed -n "${1}p" "$tmp/fake/urls"; }
 OK_ALL='0 200 index
 0 200 policy
-0 200 content'
+0 200 content
+0 200 open'
 
 # ---- 成功 ----
 run "$OK_ALL"
 check "成功：結束碼 0" [ "$code" -eq 0 ]
-check "成功：讀三頁" bash -c '[ "$1" -eq 3 ]' _ "$calls"
+check "成功：讀四頁" bash -c '[ "$1" -eq 4 ]' _ "$calls"
 check "成功：不等待" no_sleep
 check "成功：先讀首頁（加繞過快取的參數）" [ "$(url_n 1)" = "${BASE}?deploy=${SHA:0:12}" ]
 check "成功：再讀政策頁" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
@@ -109,13 +111,17 @@ check "成功：寫進執行摘要" grep -qF "✓ 隱私權政策頁：${BASE}pr
 check "成功：最後讀內容政策頁" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${SHA:0:12}" ]
 check "成功：說明內容政策頁標題正確" has "✓ 內容政策頁：${BASE}content-policy/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
 check "成功：內容政策頁也寫進執行摘要" grep -qF "✓ 內容政策頁：${BASE}content-policy/" "$tmp/fake/summary"
-check "成功：最後一行說兩個政策都檢查過" has '部署後檢查通過：App 的隱私權政策與內容政策網址都開得到正確的頁面'
+check "成功：最後讀 iPhone 入口頁" [ "$(url_n 4)" = "${BASE}open/?deploy=${SHA:0:12}" ]
+check "成功：說明入口頁標題正確" has "✓ iPhone 入口頁：${BASE}open/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
+check "成功：入口頁也寫進執行摘要" grep -qF "✓ iPhone 入口頁：${BASE}open/" "$tmp/fake/summary"
+check "成功：最後一行說兩個政策與入口頁都檢查過" has '部署後檢查通過：App 的隱私權政策與內容政策網址、iPhone 入口頁都開得到正確的頁面'
 
 # ---- 網址沒有結尾斜線也一樣 ----
 run "$OK_ALL" 'https://example-user.github.io/Ya4'
 check "沒有結尾斜線：結束碼 0" [ "$code" -eq 0 ]
 check "沒有結尾斜線：政策頁網址正確" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
 check "沒有結尾斜線：內容政策頁網址正確" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${SHA:0:12}" ]
+check "沒有結尾斜線：入口頁網址正確" [ "$(url_n 4)" = "${BASE}open/?deploy=${SHA:0:12}" ]
 
 # ---- App 的網址和部署網址不一致：不連網就擋 ----
 run "$OK_ALL" "$BASE" "$tmp/policies-other.ts"
@@ -141,7 +147,8 @@ check "讀不到 App 的內容政策網址：說明" has '找不到 CONTENT_POLI
 run "0 200 index
 0 404 spa404
 0 200 policy
-0 200 content"
+0 200 content
+0 200 open"
 check "404 後成功：結束碼 0" [ "$code" -eq 0 ]
 check "404 後成功：等 10 秒" sleeps_are '10 '
 check "404 後成功：說明第 1 次的原因" has '隱私權政策頁 第 1 次沒有成功（HTTP 404），10 秒後再試'
@@ -152,7 +159,8 @@ run "6 000 index
 0 503 index
 0 200 index
 0 200 policy
-0 200 content"
+0 200 content
+0 200 open"
 check "連線失敗與 503 後成功：結束碼 0" [ "$code" -eq 0 ]
 check "連線失敗與 503 後成功：退避 10、20 秒" sleeps_are '10 20 '
 check "連線失敗：說明 curl 錯誤碼" has '連線失敗（curl 錯誤碼 6）'
@@ -183,7 +191,8 @@ check "首頁一直沒有 noindex：不讀政策頁" bash -c '! grep -qE "privac
 run "0 200 index
 0 200 policy
 0 404 spa404
-0 200 content"
+0 200 content
+0 200 open"
 check "內容政策頁 404 後成功：結束碼 0" [ "$code" -eq 0 ]
 check "內容政策頁 404 後成功：等 10 秒" sleeps_are '10 '
 check "內容政策頁 404 後成功：說明第 1 次的原因" has '內容政策頁 第 1 次沒有成功（HTTP 404），10 秒後再試'
@@ -196,6 +205,24 @@ check "內容政策網址回的是隱私權政策：失敗" [ "$code" -eq 1 ]
 check "內容政策網址回的是隱私權政策：說明標題不對" has '標題不對（不是內容政策頁）'
 check "內容政策網址回的是隱私權政策：首頁、隱私權各 1 次＋內容政策 6 次" [ "$calls" -eq 8 ]
 check "內容政策網址回的是隱私權政策：紅燈說明" has '::error title=內容政策頁 打不開或內容不對::試了 6 次'
+
+# ---- iPhone 入口頁：剛部署完先 404，之後正常；一直回 App 首頁（public/open 沒進打包）就紅燈 ----
+run "0 200 index
+0 200 policy
+0 200 content
+0 404 spa404
+0 200 open"
+check "入口頁 404 後成功：結束碼 0" [ "$code" -eq 0 ]
+check "入口頁 404 後成功：等 10 秒" sleeps_are '10 '
+check "入口頁 404 後成功：說明第 1 次的原因" has 'iPhone 入口頁 第 1 次沒有成功（HTTP 404），10 秒後再試'
+run "0 200 index
+0 200 policy
+0 200 content
+0 200 spa404"
+check "入口頁回的是 App 首頁：失敗" [ "$code" -eq 1 ]
+check "入口頁回的是 App 首頁：說明標題不對" has '標題不對（不是iPhone 入口頁）'
+check "入口頁回的是 App 首頁：前三頁各 1 次＋入口頁 6 次" [ "$calls" -eq 9 ]
+check "入口頁回的是 App 首頁：紅燈說明" has '::error title=iPhone 入口頁 打不開或內容不對::試了 6 次'
 
 # ---- 參數錯誤 ----
 run "$OK_ALL" ''

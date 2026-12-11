@@ -297,9 +297,6 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '可信度：官方確認，2026 年 11 月 2 日確認': {
     fn: () => credibilityView('official_confirmed', '2026-11-02T10:00:00+08:00', 'venue_core', NOW).accessibilityLabel,
   },
-  // 準備：Actions 摘要的「資料：…」（scripts/app/eas-update.sh）
-  '資料：示意資料': { fn: () => easSummaryDataLines() },
-  '資料：正式資料': { fn: () => easSummaryDataLines() },
   // C3：場地清單的徽章
   '時段 ✓': { fn: () => factBadge('session', 'ok').text },
   // C6：電話欄用撥號鍵盤打的分機
@@ -398,13 +395,6 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '範圍：臺中市': { template: '範圍：{}', value: adminCountyName('66000') },
 };
 
-/** eas-update.sh 寫進 Actions 摘要的「資料：…」兩種 */
-function easSummaryDataLines(): string[] {
-  const sh = read('scripts/app/eas-update.sh');
-  if (!sh.includes('echo "- 資料：$mode_label"')) throw new Error('eas-update.sh 的摘要沒有「- 資料：$mode_label」這一行');
-  return [...sh.matchAll(/mode_label='([^']+)'/g)].map((m) => `資料：${m[1]}`);
-}
-
 /** 不是 App 的字：是什麼；出自 repo 裡的檔案就寫檔名（那個檔案裡也要有這段字） */
 const NOT_APP_TEXT: Readonly<Record<string, { what: string; file?: string }>> = {
   'iOS 實機驗收（Expo Go）': { what: 'ROADMAP 的項目名稱', file: 'docs/ROADMAP.md' },
@@ -412,7 +402,8 @@ const NOT_APP_TEXT: Readonly<Record<string, { what: string; file?: string }>> = 
   '實機待驗': { what: 'APP_SPEC 的用語', file: 'docs/APP_SPEC.md' },
   '驗收': { what: 'APP_SPEC 各頁的段落名稱', file: 'docs/APP_SPEC.md' },
   '需實機驗收': { what: 'HIG_AUDIT 的段落標題', file: 'docs/audits/HIG_AUDIT.md' },
-  'App Preview (Expo Go)': { what: 'GitHub Actions 工作流程的名稱', file: '.github/workflows/app-preview.yml' },
+  打開最新版: { what: 'iPhone 入口頁的按鈕（ADR-0013 補充：固定連結）', file: 'public/open/index.html' },
+  打開示意資料版: { what: 'iPhone 入口頁的按鈕（ADR-0013 補充：固定連結）', file: 'public/open/index.html' },
   '永不': { what: 'iOS 設定的位置權限選項' },
   '使用 App 期間': { what: 'iOS 設定的位置權限選項' },
   '更大的輔助使用字級': { what: 'iOS 設定（輔助使用 → 顯示與文字大小）' },

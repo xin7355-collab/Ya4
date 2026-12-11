@@ -143,13 +143,13 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 - [x] iPhone 從 App Store 安裝 Expo Go，**登入同一個 Expo 帳號**（iOS 版 Expo Go 只能打開自己帳號的專案）（2026-12-03 完成）
 - [x] Claude 執行 `App Preview (Expo Go)` 的 `mode = init`，把印出的專案 ID 寫進 `app.json`（`extra.eas.projectId`、`updates.url`；SDK 53 起不需要 `owner`，所以不把 Expo 帳號名稱放進公開 repo）（2026-12-03 完成）
 
-**之後**：預設分支 push 且 CI 全部通過 → 自動推送；執行摘要裡有 Expo Go 連結（用 Safari 打開，選「用 Expo Go 開啟」）。
+**之後**：預設分支 push 且 CI 全部通過 → 自動推送到頻道 `preview`。iPhone 一律從**入口頁** https://xin7355-collab.github.io/Ya4/open/ 進去（Safari 打開 → 按「打開最新版」；建議加到主畫面），或用執行摘要裡的固定連結 `exp://u.expo.dev/<專案 ID>?runtime-version=<runtime>&channel-name=preview`。固定連結每次都打開這個頻道的最新版；推送後腳本會向 Expo 確認它打開的就是剛推的版本，不是就紅燈（[ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：固定連結」）。
 
-- `runtimeVersion` 用 `appVersion` 規則（`app.json`）。改了 `version`、SDK 或原生設定時，舊的 Expo Go 版本收不到新更新，要重新打開新連結。
-- 只推 iOS；正式資料版推 `preview` 分支、示意資料版推 `preview-demo`；`--environment preview`（SDK 55 起必填）；`eas-cli` 版本固定在 workflow 裡，升級時先手動跑一次。
+- `runtimeVersion` 用 `appVersion` 規則（`app.json`）：runtime＝`version`。改了 `version` 時，入口頁 `public/open/index.html` 的 `runtime-version` 要一起改（Jest `openAppPage.test.ts` 對照 `app.json` 會擋）；舊 runtime 的版本收不到新更新。
+- 只推 iOS；正式資料版推 `preview` 頻道、示意資料版推 `preview-demo` 頻道（頻道和分支同名，`eas update --channel`）；`--environment preview`（SDK 55 起必填）；`eas-cli` 版本固定在 workflow 裡，升級時先手動跑一次。
 - 網頁預覽仍是示意資料；正式資料只在 Expo Go 版本（登入同一個 Expo 帳號的人才打得開）。
-- **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」→ Run；跑完點進去看摘要，用 Safari 打開裡面的 Expo Go 連結。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，平常用的正式版連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」；要驗哪些、照什麼順序見 [IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md)。
-- **2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號後，用 Safari 打開 `exp://u.expo.dev/update/<更新 ID>` 即可。連結指向那一次推送；看新版本要用新連結（Expo Go「最近打開」重開的是舊版）。以後打不開時的退路：TestFlight（§2.3，要 Apple 年費），或另寫 ADR 評估網頁管理介面。
+- **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」→ Run；跑完從入口頁按「打開示意資料版」（或用摘要裡的固定連結）。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，正式版的固定連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」；要驗哪些、照什麼順序見 [IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md)。
+- **2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號後，用 Safari 打開推送的連結即可（當時用的是只開那一版的 `exp://u.expo.dev/update/<更新 ID>`）。**2026-12-11 起改用固定連結**：只開那一版的連結被 Expo Go「最近開過」記住，創辦人一直看到舊版。執行摘要仍附「只看這一版」的連結，只在除錯時用。以後打不開時的退路：TestFlight（§2.3，要 Apple 年費），或另寫 ADR 評估網頁管理介面。
 
 ---
 
@@ -540,7 +540,7 @@ ls dist                               # 應有 index.html、privacy/index.html�
 
 - **`public/` 會原樣複製進輸出**（Expo CLI 的行為）：隱私權政策 `public/privacy/index.html` → `dist/privacy/index.html` → 網頁預覽的 `/Ya4/privacy/`（App 內連結 `PRIVACY_POLICY_URL`，`src/constants/policies.ts`）；內容政策 `public/content-policy/index.html` → `/Ya4/content-policy/`（`CONTENT_POLICY_URL`）。這類靜態頁不經過 React，改了直接隨 Pages 發佈；頁面寫的事實由 jest 對照程式：隱私權政策 `src/constants/__tests__/privacyPolicy.test.ts`（保留天數、定位、快取），內容政策 `src/constants/__tests__/contentPolicy.test.ts`（合法性類別、可信度與過時天數、固定提醒、投稿頁不收什麼、排序、只開 https、未查證不能公開的 SQL）。改到這些程式時測試會失敗，提醒你一起改政策頁。
 - 發佈前 `scripts/quality/inject-noindex.mjs` 會替輸出裡**每一個** `.html`（含子資料夾）補 noindex，沒有 `<head>` 的頁面直接讓發佈失敗；離線自我測試 `bash scripts/quality/inject-noindex.test.sh`（CI 會跑）。
-- 部署完，`pages.yml` 的 `verify` job 從 GitHub 的機器實際讀首頁、`/privacy/` 與 `/content-policy/`（`scripts/quality/check-pages-live.sh`）：都要 200、有 noindex、政策頁標題正確；網址加 `?deploy=<commit>` 繞過 CDN 快取，失敗以 10／20／40／80／160 秒退避重試。**App 的 `PRIVACY_POLICY_URL`、`CONTENT_POLICY_URL` 和這次部署的網址不一致就紅燈**（改網域或 repo 名稱時，App 與 App Store Connect 要一起改）。離線自我測試 `bash scripts/quality/check-pages-live.test.sh`（假的 curl，CI 會跑）。
+- 部署完，`pages.yml` 的 `verify` job 從 GitHub 的機器實際讀首頁、`/privacy/`、`/content-policy/` 與 iPhone 入口頁 `/open/`（`scripts/quality/check-pages-live.sh`）：都要 200、有 noindex、政策頁與入口頁標題正確；網址加 `?deploy=<commit>` 繞過 CDN 快取，失敗以 10／20／40／80／160 秒退避重試。**App 的 `PRIVACY_POLICY_URL`、`CONTENT_POLICY_URL` 和這次部署的網址不一致就紅燈**（改網域或 repo 名稱時，App 與 App Store Connect 要一起改）。離線自我測試 `bash scripts/quality/check-pages-live.test.sh`（假的 curl，CI 會跑）。
 
 ### 7.5 Playwright 截圖驗收
 

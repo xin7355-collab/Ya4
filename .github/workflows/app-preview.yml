@@ -9,8 +9,8 @@
 #   init：第一次使用時建立 EAS 專案並印出專案 ID（由 Claude 寫進 app.json 之後 update 才能用）
 #
 # 資料（只有手動執行能選）：
-#   正式資料（預設，自動推送一律是這個）：連雲端資料庫、可以登入管理員，推到 EAS 的 preview 分支
-#   示意資料：不帶 Supabase 公開值，App 用內建的示意場地（每頁上方有「目前顯示示意資料」），推到 preview-demo 分支。
+#   正式資料（預設，自動推送一律是這個）：連雲端資料庫、可以登入管理員，推到 EAS 的 preview 頻道
+#   示意資料：不帶 Supabase 公開值，App 用內建的示意場地（每頁上方有「目前顯示示意資料」），推到 preview-demo 頻道。
 #     用途是 iPhone 實機驗收：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 都沒東西可驗（ADR-0013 補充）。
 #     本機的收藏與快取和正式版分開存（src/services/storage/kvCore.ts kvDatabaseName），不會混進正式版。
 #

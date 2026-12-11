@@ -123,6 +123,6 @@ docs/               規格與決策
 - 主要檔案：`src/app/`（畫面）、`src/services/repositories/`（資料層）、`supabase/migrations/`（資料庫）、`assets/maps/`（地圖資產，產生器 `scripts/map/`）。
 - 需要的 Secrets：資料庫部署用 GitHub Secrets `SUPABASE_DB_URL`（Session pooler 連線字串）＋`SUPABASE_DB_PASSWORD`，選填 `SUPABASE_PROJECT_REF`；**CI 不放 Supabase 存取權杖**（ADR-0011）。App 用公開值 `EXPO_PUBLIC_SUPABASE_URL`／`EXPO_PUBLIC_SUPABASE_ANON_KEY`（CI 由 Secret `EXPO_PUBLIC_SUPABASE_ANON_KEY`＋專案代碼組出，打包前擋 secret key）；推 Expo Go 需 `EXPO_TOKEN`（ADR-0013）；備份另需 `BACKUP_PASSPHRASE` 與 R2 三項（ADR-0012，見 `.github/workflows/db-backup.yml`）。
 - 寫入資料：網路上找得到的資料由 Claude 直接寫入正式資料庫，不叫創辦人在 App 匯入（創辦人 2026-12-09 決定；網路上找不到的才用 App 匯入）。政府開放資料照授權標示；官方網站、主辦單位公告只引用事實、一定附網址（ADR-0017 補充二）。Supabase Deploy 先 `data-dry-run` 看數字，再 `data-apply`（ADR-0017、docs/DATA_SOURCES.md「直接寫入」）。
-- 部署在哪：Web 預覽＝GitHub Pages（示意資料）；iPhone＝EAS Update→Expo Go（`app-preview.yml`，ADR-0013；CI 通過自動推正式資料版，手動選「示意資料」推實機驗收用的 `preview-demo`）；日後 TestFlight。
+- 部署在哪：Web 預覽＝GitHub Pages（示意資料）；iPhone＝EAS Update→Expo Go（`app-preview.yml`，ADR-0013；CI 通過自動推正式資料版到頻道 `preview`，手動選「示意資料」推實機驗收用的 `preview-demo`）。創辦人一律從入口頁 https://xin7355-collab.github.io/Ya4/open/ 的固定連結進去，不給只開單一版本的連結（ADR-0013 補充：固定連結）；日後 TestFlight。
 - 已裝技能（skl）：`.claude/skills/`；開工 hook（`.claude/hooks/skl-session-start.sh`）會先跑離線健檢。更新：`bootstrap_app.py update --target .`。
 - 特別注意：示意資料不得進正式資料庫；`assets/maps/` 禁止手改；Expo Go 只支援最新 SDK。
