@@ -25,7 +25,7 @@ function q(queryKey: unknown[], meta?: Record<string, unknown>, status: 'success
 
 describe('持久化白名單', () => {
   it('queryKey[0] 在白名單且 meta.persist === true 才持久化', () => {
-    for (const root of ['venue', 'district-venues', 'county-counts', 'find-venues']) {
+    for (const root of ['venue', 'district-venues', 'county-counts', 'find-venues', 'venue-stall-lists']) {
       expect(shouldPersistQuery(q([root, 'x'], { persist: true }))).toBe(true);
     }
   });
@@ -35,8 +35,8 @@ describe('持久化白名單', () => {
     expect(shouldPersistQuery(q(['venue', 'x'], { persist: 'yes' }))).toBe(false);
   });
 
-  it('不在白名單的 key（搜尋、附近、bbox）即使標記也不持久化', () => {
-    for (const root of ['venue-search', 'nearby', 'bbox', 'district-counts', 'recent-fees']) {
+  it('不在白名單的 key（搜尋、附近、bbox、我要賣什麼）即使標記也不持久化', () => {
+    for (const root of ['venue-search', 'nearby', 'bbox', 'district-counts', 'recent-fees', 'stall-search']) {
       expect(shouldPersistQuery(q([root, 'x'], { persist: true }))).toBe(false);
     }
   });

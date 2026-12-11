@@ -25,14 +25,26 @@ import type {
   Recurrence,
   SearchResult,
   SessionType,
+  SourceLicense,
   StallFeeComponent,
   StallFeePlan,
   StallFeePlanSummary,
+  StallListItem,
+  StallListKind,
+  StallListSource,
+  StallListSummary,
+  StallSearchGroup,
+  StallSearchOptions,
+  StallSearchResult,
+  StallSearchVenue,
   VenueCard,
   VenueClosure,
   VenueKind,
   VenuePin,
   VenueSession,
+  VenueStallList,
+  VenueStatus,
+  VerificationLevel,
 } from '@/types/domain';
 
 // ---------- 欄位清單（select 字串） ----------
@@ -513,5 +525,110 @@ export function mapFoundVenue(r: Row): FoundVenue {
     verifiedAt,
     freshness: mapFreshness(r.freshness, verifiedAt),
     isDemo: bool(r.is_demo),
+  };
+}
+
+// ---------- 攤位營業項目（ADR-0020：get_venue_stall_lists、search_stall_items） ----------
+
+export const VENUE_STALL_LISTS_RPC = 'get_venue_stall_lists';
+export const SEARCH_STALL_ITEMS_RPC = 'search_stall_items';
+
+/**
+ * 「我要賣什麼」→ search_stall_items 參數。query 是畫面送出的原文（parseStallQuery 的 text，已去頭尾空白）。
+ * 全國送 null；沒指定每組幾個就不送 p_limit（用 DB 的預設 30：共用案例 stall_search_cases.json 的 SQL 測試也這樣呼叫）。
+ */
+export function toSearchStallItemsRpcParams(query: string, opts: StallSearchOptions = {}) {
+  const params: { p_query: string; p_county_code: string | null; p_limit?: number } = {
+    p_query: query,
+    p_county_code: opts.countyCode ?? null,
+  };
+  if (opts.limit !== undefined) params.p_limit = opts.limit;
+  return params;
+}
+
+/** 看不懂的種類當成「分類攤數」：分類攤數不會讓畫面說出「清冊上沒有」，猜錯也只是說得保守 */
+function mapStallListKind(v: unknown): StallListKind {
+  return v === 'items' ? 'items' : 'categories';
+}
+
+function mapStallItems(v: unknown): StallListItem[] {
+  return arr<unknown>(v).map((x) => {
+    const r = (x ?? {}) as Row;
+    return { label: str(r.label) ?? '', stallCount: num(r.stall_count) ?? 0 };
+  });
+}
+
+function mapStallListSummary(v: unknown): StallListSummary {
+  const r = (v ?? {}) as Row;
+  return {
+    kind: mapStallListKind(r.kind),
+    // 沒寫＝不完整：不完整的清單不會讓畫面說出「清冊上沒有」
+    isComplete: bool(r.is_complete),
+    asOf: str(r.as_of) ?? '',
+    totalStalls: num(r.total_stalls) ?? 0,
+    vacantStalls: num(r.vacant_stalls),
+  };
+}
+
+function mapStallListSource(v: unknown): StallListSource | null {
+  if (!v || typeof v !== 'object') return null;
+  const r = v as Row;
+  return {
+    title: str(r.title) ?? '',
+    publisher: str(r.publisher),
+    url: str(r.url),
+    license: (str(r.license) as SourceLicense | null) ?? 'unknown',
+    attributionText: str(r.attribution_text),
+    retrievedAt: str(r.retrieved_at),
+  };
+}
+
+/** get_venue_stall_lists 的結果（jsonb 陣列；來源沒有 id，不能套 mapDataSource）→ VenueStallList[] */
+export function mapVenueStallLists(v: unknown): VenueStallList[] {
+  return arr<unknown>(v).map((x) => {
+    const r = (x ?? {}) as Row;
+    return {
+      id: String(r.id),
+      ...mapStallListSummary(r),
+      verificationLevel: (str(r.verification_level) as VerificationLevel | null) ?? 'unverified',
+      verifiedAt: str(r.verified_at),
+      datasetUrl: str(r.dataset_url) ?? '',
+      source: mapStallListSource(r.source),
+      items: mapStallItems(r.items),
+    };
+  });
+}
+
+function mapStallSearchVenue(v: unknown): StallSearchVenue {
+  const r = (v ?? {}) as Row;
+  return {
+    venueId: String(r.venue_id),
+    shortId: str(r.short_id),
+    name: str(r.name) ?? '',
+    districtCode: str(r.district_code) ?? '',
+    status: (str(r.status) as VenueStatus | null) ?? 'published',
+    list: mapStallListSummary(r.list),
+    matchedStalls: num(r.matched_stalls) ?? 0,
+    matchedItems: mapStallItems(r.matched_items),
+  };
+}
+
+function mapStallSearchGroup(v: unknown): StallSearchGroup {
+  const r = (v ?? {}) as Row;
+  return { total: num(r.total) ?? 0, venues: arr<unknown>(r.venues).map(mapStallSearchVenue) };
+}
+
+/** search_stall_items 的結果（jsonb 物件）→ StallSearchResult */
+export function mapStallSearchResult(v: unknown): StallSearchResult {
+  const r = (v ?? {}) as Row;
+  return {
+    sold: mapStallSearchGroup(r.sold),
+    notListed: mapStallSearchGroup(r.not_listed),
+    unknown: mapStallSearchGroup(r.unknown),
+    noData: num(r.no_data) ?? 0,
+    coverage: arr<unknown>(r.coverage).map((x) => {
+      const c = (x ?? {}) as Row;
+      return { countyCode: str(c.county_code) ?? '', venues: num(c.venues) ?? 0 };
+    }),
   };
 }

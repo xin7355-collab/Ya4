@@ -487,3 +487,95 @@ export interface FoundVenue {
   freshness: Freshness;
   isDemo: boolean;
 }
+
+// ---------- 攤位營業項目（ADR-0020：get_venue_stall_lists、search_stall_items） ----------
+
+/** items＝逐攤營業項目（每一攤賣什麼）；categories＝分類攤數（蔬菜幾攤、水產幾攤，分不到單一品項） */
+export type StallListKind = 'items' | 'categories';
+
+/** 清單上的一種營業項目（或分類）與攤數 */
+export interface StallListItem {
+  /** 清單上的原文（可能含攤名或品牌，例：「蕃薯潘地瓜球」；照原文純文字顯示） */
+  label: string;
+  stallCount: number;
+}
+
+/** 攤位清單的出處（get_venue_stall_lists 的 source：沒有 id，不能套 DataSourceRef） */
+export interface StallListSource {
+  title: string;
+  publisher: string | null;
+  url: string | null;
+  license: SourceLicense;
+  attributionText: string | null;
+  /** ISO 日期時間 */
+  retrievedAt: string | null;
+}
+
+/** 清單本身的摘要（場地頁的每一份清單、查詢結果的每一個場地都有） */
+export interface StallListSummary {
+  kind: StallListKind;
+  /** true＝清單涵蓋整個場地（逐攤清單才能說「清冊上沒有人賣」） */
+  isComplete: boolean;
+  /** 清單的資料日期 'YYYY-MM-DD'（資料集標示的日期，不是抓下來的日期） */
+  asOf: string;
+  /** 清單上有營業項目的攤數 */
+  totalStalls: number;
+  /** 清單上標成空攤的攤數；null＝清單沒有寫 */
+  vacantStalls: number | null;
+}
+
+/** 場地的一份攤位清單（get_venue_stall_lists 的一筆；逐攤清單在前、資料日期新的在前） */
+export interface VenueStallList extends StallListSummary {
+  id: string;
+  verificationLevel: VerificationLevel;
+  verifiedAt: string | null;
+  /** 資料集本身的網址（https://） */
+  datasetUrl: string;
+  source: StallListSource | null;
+  /** 依攤數多到少、同數依字碼 */
+  items: StallListItem[];
+}
+
+/** search_stall_items 的一個場地 */
+export interface StallSearchVenue {
+  venueId: string;
+  shortId: string | null;
+  name: string;
+  districtCode: string;
+  /** published 或 temporarily_closed（已歇業、草稿、刪除的不會出現） */
+  status: VenueStatus;
+  /** 決定這個場地結果的那一份清單 */
+  list: StallListSummary;
+  /** 符合的攤數（清冊上沒有寫到、不知道：0） */
+  matchedStalls: number;
+  /** 符合的營業項目原文（依攤數多到少、同數依字碼） */
+  matchedItems: StallListItem[];
+}
+
+export interface StallSearchGroup {
+  /** 這一組全部的場地數（venues 最多列 limit 個） */
+  total: number;
+  venues: StallSearchVenue[];
+}
+
+/** 「我要賣什麼」的查詢結果 */
+export interface StallSearchResult {
+  /** 清單上有人賣（依符合的攤數多到少） */
+  sold: StallSearchGroup;
+  /** 完整的逐攤清單上沒有寫到（依總攤數多到少）——是「清冊上沒有」，不是「確定沒人賣」 */
+  notListed: StallSearchGroup;
+  /** 只有分類攤數或不完整的清單，看不出有沒有人賣（依名稱） */
+  unknown: StallSearchGroup;
+  /** 範圍內還沒有任何攤位清單的場地數 */
+  noData: number;
+  /** 各縣市有攤位清單的場地數（不受縣市條件影響；依縣市代碼） */
+  coverage: { countyCode: string; venues: number }[];
+}
+
+/** 「我要賣什麼」的查詢條件 */
+export interface StallSearchOptions {
+  /** 5 碼縣市代碼；null＝全國 */
+  countyCode?: string | null;
+  /** 每組最多列幾個場地（1–50，預設 30） */
+  limit?: number;
+}

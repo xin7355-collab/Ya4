@@ -83,6 +83,7 @@
     "db:gen-fee": "node scripts/db/gen-fee-cases.mjs",
     "db:gen-phone": "node scripts/db/gen-phone-cases.mjs",
     "db:gen-find": "node scripts/db/gen-find-cases.mjs",
+    "db:gen-stall": "node scripts/db/gen-stall-cases.mjs",
     "data:taichung": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/data/taichung/build-drafts.mjs",
     "data:bundle": "jest -c scripts/data/bundle/jest.config.js --ci",
     "data:national": "jest -c scripts/data/national/jest.config.js --ci",

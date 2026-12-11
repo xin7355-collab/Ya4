@@ -42,6 +42,8 @@ export const PERSISTED_QUERY_ROOTS: ReadonlySet<string> = new Set([
   'district-venues',
   'county-counts',
   'find-venues',
+  // 場地頁的攤位營業項目（公開資料，跟著場地頁一起離線可看；「我要賣什麼」的查詢字不持久化）
+  'venue-stall-lists',
 ]);
 
 /**

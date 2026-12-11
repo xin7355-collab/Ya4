@@ -11,8 +11,11 @@
  * - countsByCounty ＝ v_county_venue_counts；countsByDistrict ＝ v_district_venue_totals（含「其他」磚的不重複數）＋v_district_venue_counts
  * - inBBox 的 limit 夾在 1–300；search 的 q 去空白並截到 100 字
  * - 離線（isOnline 回 false）：等完延遲後回「連不上伺服器」（status 0），和 Supabase 版離線時一樣（ADR-0016 §4）
+ * - 攤位清單（ADR-0020）：getVenueStallLists ＝ get_venue_stall_lists 的排序；searchStallItems ＝ search_stall_items
+ *   （同一個 searchStallItemsLocal，與 DB 跑同一份共用案例），參數不合格回 PT400（訊息與 DB 相同）
  */
 import { GOODS_BY_CODE } from '@/constants/goodsCategories';
+import { DEMO_STALL_LISTS, type DemoStallListRecord } from '@/data/demo/stallLists';
 import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
 import { taipeiToday } from '@/lib/datetime';
@@ -24,6 +27,7 @@ import { matchesTile } from '@/lib/mapMarkers';
 import { matchRank, normalizeZh } from '@/lib/normalizeZh';
 import { venueRecruitmentStatus } from '@/lib/recruitment';
 import { clampSearchQuery } from '@/lib/searchQuery';
+import { compareCodePoints, compareStallItems, searchStallItemsLocal, StallSearchInputError } from '@/lib/stallSearch';
 import { normalizeVenueIds } from '@/lib/venueStatus';
 import type {
   BBox,
@@ -38,9 +42,11 @@ import type {
   SessionType,
   StallFeePlan,
   StallFeePlanSummary,
+  StallSearchResult,
   VenueCard,
   VenueDetail,
   VenuePin,
+  VenueStallList,
   VenueStatus,
   VenueStatusLookup,
 } from '@/types/domain';
@@ -52,6 +58,7 @@ import {
   type NearbyOptions,
   type RequestOptions,
   type SearchOptions,
+  type StallSearchRequestOptions,
   type VenueRepository,
 } from './types';
 
@@ -61,6 +68,8 @@ export interface MockRepositoryOptions {
   /** 計算時效用的「現在」；預設為呼叫當下 */
   now?: () => Date;
   venues?: readonly DemoVenueRecord[];
+  /** 攤位清單；預設 src/data/demo/stallLists.ts */
+  stallLists?: readonly DemoStallListRecord[];
   /**
    * 目前有沒有網路；預設一律有（單元測試不受影響）。
    * App 由 src/services/repositories/index.ts 傳入 onlineManager：網頁預覽關掉網路時，示意資料也讀不到，
@@ -207,12 +216,14 @@ export class MockVenueRepository implements VenueRepository {
   private readonly latencyMs: number;
   private readonly now: () => Date;
   private readonly records: readonly DemoVenueRecord[];
+  private readonly stallLists: readonly DemoStallListRecord[];
   private readonly isOnline: () => boolean;
 
   constructor(opts: MockRepositoryOptions = {}) {
     this.latencyMs = opts.latencyMs ?? 120;
     this.now = opts.now ?? (() => new Date());
     this.records = opts.venues ?? DEMO_VENUES;
+    this.stallLists = opts.stallLists ?? DEMO_STALL_LISTS;
     this.isOnline = opts.isOnline ?? (() => true);
   }
 
@@ -400,5 +411,49 @@ export class MockVenueRepository implements VenueRepository {
       if (status) statuses.set(id, status);
     }
     return { checked, statuses, failed: 0 };
+  }
+
+  /**
+   * 模擬 get_venue_stall_lists：匿名者讀得到的場地（示意資料沒有草稿與刪除）才有；逐攤清單在前、資料日期新的在前、
+   * 再依 id；營業項目依攤數多到少、同數依字碼
+   */
+  async getVenueStallLists(venueId: string, opts?: RequestOptions): Promise<VenueStallList[]> {
+    await this.roundTrip(opts?.signal);
+    const id = venueId.toLowerCase();
+    if (!this.records.some((r) => r.id.toLowerCase() === id)) return [];
+    return this.stallLists
+      .filter((l) => l.venueId.toLowerCase() === id)
+      .sort(
+        (a, b) =>
+          Number(a.kind !== 'items') - Number(b.kind !== 'items') ||
+          compareCodePoints(b.asOf, a.asOf) ||
+          compareCodePoints(a.id.toLowerCase(), b.id.toLowerCase()),
+      )
+      .map(({ venueId: _venueId, ...l }) => ({ ...l, items: [...l.items].sort(compareStallItems) }));
+  }
+
+  /** 模擬 search_stall_items（與 DB 同一套規則與訊息；縣市代碼查地圖資產的縣市清單） */
+  async searchStallItems(query: string, opts?: StallSearchRequestOptions): Promise<StallSearchResult> {
+    await this.roundTrip(opts?.signal);
+    const venues = this.records.map((r) => ({
+      id: r.id,
+      shortId: r.shortId,
+      name: r.name,
+      districtCode: r.districtCode,
+      status: r.status ?? 'published',
+    }));
+    try {
+      return searchStallItemsLocal(
+        venues,
+        this.stallLists,
+        query,
+        { countyCode: opts?.countyCode ?? null, limit: opts?.limit },
+        (code) => getCounty(code) !== null,
+      );
+    } catch (err) {
+      // 與 Supabase 版相同：PostgREST 把 PT400 映射成 HTTP 400（分類見 src/lib/apiError.ts：invalid_input，不重試）
+      if (err instanceof StallSearchInputError) throw new RepositoryError(`查詢營業項目失敗：${err.message}`, 400, 'PT400');
+      throw err;
+    }
   }
 }

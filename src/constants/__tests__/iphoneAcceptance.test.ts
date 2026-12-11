@@ -392,6 +392,10 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   },
   // C26：管理的縣市換成臺南市（DashboardPanel：`上線門檻（${countyName}）`）
   '上線門檻（臺南市）': { template: '上線門檻（{}）', value: adminCountyName('67000') },
+  // A16：我要賣什麼（StallSearchGroup 的展開列、StallListsSection 的「顯示全部」、查詢畫面的範圍）
+  '顯示這 N 個場地': { template: '顯示這 {} 個場地', value: '2' },
+  '顯示全部 N 項': { template: '顯示全部 {} 項', value: '13' },
+  '範圍：臺中市': { template: '範圍：{}', value: adminCountyName('66000') },
 };
 
 /** eas-update.sh 寫進 Actions 摘要的「資料：…」兩種 */
@@ -426,6 +430,8 @@ const NOT_APP_TEXT: Readonly<Record<string, { what: string; file?: string }>> = 
   '驗收測試': { what: '驗收時自己寫的刪除原因' },
   '驗收別名甲、驗收別名乙': { what: '驗收時自己打的別名（用頓號隔開，看會不會自動拆成兩個）' },
   '驗收別名乙': { what: '驗收時用來搜尋的別名' },
+  '雞蛋糕': { what: '驗收時自己輸入的要賣的東西（A16 離線那一項）' },
+  '已選取': { what: 'VoiceOver 念選取狀態的用語（App 給的是 accessibilityState，不是這段字）' },
 };
 
 function quoteProblems(q: string): string[] {

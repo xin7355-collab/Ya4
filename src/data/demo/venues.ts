@@ -253,7 +253,8 @@ function recruitment(venueId: string, r: Partial<Recruitment> & Pick<Recruitment
   };
 }
 
-const V = {
+/** 示意場地的 id（攤位清單 src/data/demo/stallLists.ts 也用這組） */
+export const DEMO_VENUE_IDS = {
   eastMarket: '7b1c4a10-0001-4000-8000-000000000001',
   northNight: '7b1c4a10-0002-4000-8000-000000000002',
   xitunFair: '7b1c4a10-0003-4000-8000-000000000003',
@@ -270,6 +271,7 @@ const V = {
   wuriPaused: '7b1c4a10-0014-4000-8000-000000000014',
   qingshuiClosed: '7b1c4a10-0015-4000-8000-000000000015',
 } as const;
+const V = DEMO_VENUE_IDS;
 
 const DEMO_MANAGER = '【示意】市場管理委員會';
 

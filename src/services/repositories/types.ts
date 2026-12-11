@@ -17,9 +17,12 @@ import type {
   SearchResult,
   SessionType,
   StallFeePlanSummary,
+  StallSearchOptions,
+  StallSearchResult,
   VenueCard,
   VenueDetail,
   VenuePin,
+  VenueStallList,
   VenueStatusLookup,
 } from '@/types/domain';
 
@@ -42,6 +45,9 @@ export interface BBoxOptions extends RequestOptions {
 export interface NearbyOptions extends RequestOptions {
   limit?: number;
 }
+
+/** 「我要賣什麼」：縣市（null＝全國）、每組幾個場地（沒給＝DB 預設 30） */
+export interface StallSearchRequestOptions extends RequestOptions, StallSearchOptions {}
 
 export interface VenueRepository {
   readonly mode: DataMode;
@@ -94,6 +100,18 @@ export interface VenueRepository {
    * 只有呼叫端取消才丟出（AbortError）。
    */
   venueStatuses(ids: readonly string[], opts?: RequestOptions): Promise<VenueStatusLookup>;
+
+  /**
+   * 場地頁「攤位營業項目」（DB get_venue_stall_lists，ADR-0020）：venueId 用 uuid（getVenue 回傳的 id，
+   * 網址上的可能是 short_id）；沒有清單回 []。逐攤清單在前、資料日期新的在前；營業項目依攤數多到少、同數依字碼。
+   */
+  getVenueStallLists(venueId: string, opts?: RequestOptions): Promise<VenueStallList[]>;
+
+  /**
+   * 「我要賣什麼」（DB search_stall_items，ADR-0020）：query 送 parseStallQuery 的 text（已去頭尾空白）。
+   * 參數不合格 → RepositoryError（status 400、code PT400，訊息與 DB 相同）；畫面送出前已用 parseStallQuery 擋掉查詢字的錯誤。
+   */
+  searchStallItems(query: string, opts?: StallSearchRequestOptions): Promise<StallSearchResult>;
 }
 
 /** 由 AbortSignal 取消時拋出的錯誤 */

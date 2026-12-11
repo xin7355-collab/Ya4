@@ -1,6 +1,7 @@
 /**
  * 場地頁：名稱、類型、區、示意徽章、合法性徽章（點了看說明）、可信度徽章（點了看說明）、營業時段、攤位費模組、
- * 招商、商品分類、地址＋外部地圖、資料來源（每段資料各自的來源）與確認日期、回報錯誤（P1b），底部固定行動列（APP_SPEC §4.4 版面順序）。
+ * 招商、商品分類、攤位營業項目（有政府攤位清冊的場地才有，ADR-0020）、地址＋外部地圖、資料來源（每段資料各自的來源）
+ * 與確認日期、回報錯誤（P1b），底部固定行動列（APP_SPEC §4.4 版面順序）。
  * 攤位費與招商區塊各自固定顯示免責文字（Disclaimer，在模組內）。
  * 底部行動列（VenueActionBar）：導航｜電話｜報名／官網／社群｜收藏，捲到哪裡都按得到；收藏只在行動列。
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
@@ -40,6 +41,7 @@ import { LegalBadgeButton } from '@/components/venue/LegalBadgeButton';
 import { RecruitmentSection } from '@/components/venue/RecruitmentSection';
 import { ReportErrorButton } from '@/components/venue/ReportErrorButton';
 import { SessionList } from '@/components/venue/SessionList';
+import { StallListsSection } from '@/components/venue/StallListsSection';
 import { VenueActionBar } from '@/components/venue/VenueActionBar';
 import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
 import { VenueClosureBanner } from '@/components/venue/VenueClosureBanner';
@@ -186,6 +188,9 @@ export default function VenueScreen() {
         <SectionHeader title="常見攤販種類" />
         <GoodsChips goods={venue.goods} />
       </Card>
+
+      {/* 用場地 uuid（路由參數可能是 short_id）；沒有清單時整塊不顯示 */}
+      <StallListsSection venueId={venue.id} countyCode={venue.countyCode} today={today} />
 
       <Card>
         <SectionHeader title="地點與聯絡" />

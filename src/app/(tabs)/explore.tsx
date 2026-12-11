@@ -11,17 +11,18 @@
  *   不記位置）；翻頁、背景重新整理不記
  * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
  * - 示意資料模式：最上面放示意資料橫幅（同 Screen）。清單的示意說明只在正式資料裡混到示意場地時才出現（示意模式由橫幅說過一次）
+ * - 標題右邊「我要賣什麼」（ADR-0020）：查各場地的攤位清冊上有沒有人賣某樣東西。放標題列而不是清單頂端：地圖模式也看得到
  */
 import { FlashList } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import { useMemo, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { VenueCardItem } from '@/components/cards/VenueCardItem';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
-import { ListFilter } from '@/components/common/icons';
+import { ClipboardList, ListFilter } from '@/components/common/icons';
 import { DemoModeBanner } from '@/components/common/DemoModeBanner';
 import { NetworkBanner } from '@/components/common/NetworkBanner';
 import { ListSkeleton } from '@/components/common/Skeleton';
@@ -30,7 +31,7 @@ import { FindFilterBar } from '@/components/find/FindFilterBar';
 import { VenueMap } from '@/components/map/VenueMap';
 import { DEMO_NOTICE } from '@/constants/attribution';
 import { TAIWAN_CENTER } from '@/constants/regions';
-import { MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { findScopeLabel, toFindFilters } from '@/features/find/filters';
 import { useFindLocation } from '@/features/find/useFindLocation';
 import { COUNTIES, getCounty } from '@/features/map/adminAreas';
@@ -163,7 +164,7 @@ export default function FindScreen() {
       <DemoModeBanner />
       <NetworkBanner queries={[result]} />
       <View style={styles.titleRow}>
-        <View style={styles.flex}>
+        <View style={styles.titleText}>
           <AppText variant="display" accessibilityRole="header">
             找攤位
           </AppText>
@@ -171,6 +172,19 @@ export default function FindScreen() {
             依星期、距離、攤位費、類別與招商狀態篩選
           </AppText>
         </View>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint="輸入要賣的東西，查各場地的攤位清冊上有沒有人賣"
+          onPress={() => router.push('/stall-items')}
+          style={({ pressed }) => [
+            styles.sellButton,
+            { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
+          ]}>
+          <ClipboardList size={18} color={colors.text} />
+          <AppText variant="captionStrong" style={styles.sellLabel}>
+            我要賣什麼
+          </AppText>
+        </Pressable>
       </View>
 
       <View style={styles.flex}>
@@ -225,8 +239,10 @@ export default function FindScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
+  // 字放大（輔助字級）時「我要賣什麼」換到標題下一行，不擠扁標題（不設字級上限：DESIGN §3.1）
   titleRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
@@ -236,6 +252,18 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
     alignSelf: 'center',
   },
+  titleText: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
+  sellButton: {
+    minHeight: MIN_TOUCH,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.xs + 2,
+    paddingHorizontal: Spacing.md,
+    borderRadius: Radius.pill,
+    borderWidth: 1,
+  },
+  // 最大字級在 320pt 寬時按鈕放不下一行：字換行，不撐出畫面
+  sellLabel: { flexShrink: 1 },
   listContent: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
   listHeader: { gap: Spacing.sm, paddingBottom: Spacing.sm, maxWidth: MaxContentWidth, width: '100%', alignSelf: 'center' },
   notice: { borderRadius: Radius.sm, padding: Spacing.md },

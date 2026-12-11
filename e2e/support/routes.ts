@@ -23,4 +23,6 @@ export const MAIN_ROUTES: RouteCase[] = [
   { path: `/county/${EMPTY_COUNTY.code}`, ready: (p) => p.getByRole('heading', { name: `${EMPTY_COUNTY.name}資料建置中` }) },
   { path: `/district/${EAST_DISTRICT.code}`, ready: (p) => p.getByRole('button', { name: /^【示意】東區公有零售市場，/ }) },
   { path: `/venue/${EAST_MARKET.id}`, ready: (p) => p.getByText('每營業日固定成本估算').first() },
+  // 我要賣什麼（ADR-0020）：直接帶查詢字打開，三組結果都畫出來才算載入完成
+  { path: '/stall-items?q=地瓜球', ready: (p) => p.getByRole('heading', { name: /^資料看不出來（\d+）$/ }) },
 ];

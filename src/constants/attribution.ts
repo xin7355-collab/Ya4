@@ -80,6 +80,13 @@ export const DISCLAIMER_SHORT = '資訊僅供參考，實際以主辦／管理�
 export const DISCLAIMER_FEE_RECRUITMENT =
   '資訊僅供參考，擺攤前請向主管機關或管理單位確認。本平台不經手報名與金流，請勿先匯款。';
 
+/**
+ * 攤位營業項目（場地頁區塊、「我要賣什麼」查詢）固定顯示（ADR-0020）：清冊是政府公開資料的某一天，
+ * 不是現況；有人賣、沒人賣都要攤販自己再確認。
+ */
+export const DISCLAIMER_STALL_ITEMS =
+  '攤位清單來自政府公開資料，是資料日期當時的情形，攤位常有變動；資訊僅供參考，擺攤前請向管理單位確認。';
+
 /** 合法性未查證時，詳情頁徽章下方的說明（DESIGN §5.7） */
 export const LEGAL_UNKNOWN_NOTICE = '此地點的合法性尚未查證，擺攤前請先向主管機關確認。';
 

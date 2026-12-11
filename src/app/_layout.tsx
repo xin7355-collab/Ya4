@@ -82,6 +82,8 @@ export default function RootLayout() {
               {/* 搜尋 modal 的「完成」鍵在 search.tsx（需要 router 決定返回或回首頁） */}
               <Stack.Screen name="search" options={{ presentation: 'modal', title: '搜尋' }} />
               <Stack.Screen name="about" options={{ title: '資料來源與授權' }} />
+              {/* 我要賣什麼（ADR-0020）：從找攤位分頁與場地頁的「攤位營業項目」進來 */}
+              <Stack.Screen name="stall-items" options={{ title: '我要賣什麼' }} />
               <Stack.Screen name="event/[id]" options={{ title: '活動' }} />
               <Stack.Screen name="vendor/[id]" options={{ title: '攤商' }} />
             </Stack>

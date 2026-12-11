@@ -16,6 +16,7 @@ import { HomePage } from './pages/HomePage';
 import { NetworkBanner } from './pages/NetworkBanner';
 import { ProfilePage } from './pages/ProfilePage';
 import { SearchPage } from './pages/SearchPage';
+import { StallItemsPage } from './pages/StallItemsPage';
 import { VenuePage } from './pages/VenuePage';
 
 interface Fixtures {
@@ -26,6 +27,7 @@ interface Fixtures {
   venue: VenuePage;
   find: FindPage;
   search: SearchPage;
+  stallItems: StallItemsPage;
   favorites: FavoritesPage;
   profile: ProfilePage;
   network: NetworkBanner;
@@ -69,6 +71,7 @@ export const test = base.extend<Fixtures>({
   venue: async ({ page }, provide) => provide(new VenuePage(page)),
   find: async ({ page }, provide) => provide(new FindPage(page)),
   search: async ({ page }, provide) => provide(new SearchPage(page)),
+  stallItems: async ({ page }, provide) => provide(new StallItemsPage(page)),
   favorites: async ({ page }, provide) => provide(new FavoritesPage(page)),
   profile: async ({ page }, provide) => provide(new ProfilePage(page)),
   network: async ({ page }, provide) => provide(new NetworkBanner(page)),

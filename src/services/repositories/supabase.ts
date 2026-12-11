@@ -6,6 +6,8 @@
  *   search_venues(q, p_county_code, p_limit)（只搜場地）
  *   venues_in_bbox(min_lng, min_lat, max_lng, max_lat, p_session_types, p_limit)
  *   venues_nearby(p_lng, p_lat, p_radius_m, p_limit)
+ *   get_venue_stall_lists(p_venue_id)（場地頁攤位營業項目；回 jsonb 陣列）
+ *   search_stall_items(p_query, p_county_code[, p_limit])（我要賣什麼；回 jsonb 物件，參數不合格回 PT400）
  * 視圖（security_invoker）：v_venue_cards、v_county_venue_counts、v_district_venue_totals、
  *   v_district_venue_counts、v_stall_fee_plan_summary
  *   （v_venue_cards 也供收藏清單依 id 批次查狀態：每批 50 個、一批一批送，見 venueStatuses）
@@ -42,10 +44,12 @@ import type {
   SearchResult,
   SessionType,
   StallFeePlanSummary,
+  StallSearchResult,
   VenueCard,
   VenueClosure,
   VenueDetail,
   VenuePin,
+  VenueStallList,
   VenueStatus,
   VenueStatusLookup,
 } from '@/types/domain';
@@ -63,10 +67,12 @@ import {
   FEE_SUMMARY_COLUMNS,
   FIND_VENUES_RPC,
   RECRUITMENT_COLUMNS,
+  SEARCH_STALL_ITEMS_RPC,
   SESSION_COLUMNS,
   VENUE_CARD_COLUMNS,
   VENUE_DETAIL_COLUMNS,
   VENUE_GOODS_COLUMNS,
+  VENUE_STALL_LISTS_RPC,
   VENUE_STATUS_COLUMNS,
   buildDistrictCounts,
   mapClosure,
@@ -81,10 +87,13 @@ import {
   mapRecruitment,
   mapVenueSearchRow,
   mapSession,
+  mapStallSearchResult,
   mapVenueCard,
+  mapVenueStallLists,
   mapVersion,
   toBBoxRpcParams,
   toFindVenuesRpcParams,
+  toSearchStallItemsRpcParams,
 } from './supabaseMappers';
 import {
   RepositoryError,
@@ -92,6 +101,7 @@ import {
   type NearbyOptions,
   type RequestOptions,
   type SearchOptions,
+  type StallSearchRequestOptions,
   type VenueRepository,
 } from './types';
 
@@ -419,5 +429,23 @@ export class SupabaseVenueRepository implements VenueRepository {
       }
     }
     return { checked, statuses, failed };
+  }
+
+  async getVenueStallLists(venueId: string, opts?: RequestOptions): Promise<VenueStallList[]> {
+    // p_venue_id 是 uuid：網址上的 short_id 送過去只會得到 400，這裡直接當成沒有清單（畫面一律傳 getVenue 回傳的 id）
+    if (!UUID_RE.test(venueId)) return [];
+    const data = await this.run<unknown>('讀取攤位營業項目', opts?.signal, (s) =>
+      abortable(this.sb.rpc(VENUE_STALL_LISTS_RPC, { p_venue_id: venueId }), s),
+    );
+    return mapVenueStallLists(data);
+  }
+
+  async searchStallItems(query: string, opts?: StallSearchRequestOptions): Promise<StallSearchResult> {
+    // 參數照送（檢查在 DB：不合格回 PT400，不重試）；畫面送出前已用 parseStallQuery 擋掉空白與太長的查詢字
+    const params = toSearchStallItemsRpcParams(query, { countyCode: opts?.countyCode ?? null, limit: opts?.limit });
+    const data = await this.run<unknown>('查詢營業項目', opts?.signal, (s) =>
+      abortable(this.sb.rpc(SEARCH_STALL_ITEMS_RPC, params), s),
+    );
+    return mapStallSearchResult(data);
   }
 }
