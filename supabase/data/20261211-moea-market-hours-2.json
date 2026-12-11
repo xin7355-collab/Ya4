@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "id": "20261211-moea-market-hours-2",
+  "label": "新竹市 10 個、宜蘭縣 2 個市場的營業時段（經濟部公有零售市場清單 59855 寫了時刻的列；新竹市的營業日照市府名冊，宜蘭縣沒寫營業日當作每天並加備註）",
+  "made_on": "2026-12-11",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "公有零售市場基本資料（2017 年）：宜蘭縣.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"民生公有零售市場","district_name":"宜蘭縣羅東鎮","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"22:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"羅東第三公有零售市場","district_name":"宜蘭縣羅東鎮","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"04:00","closes_at":"19:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "公有零售市場基本資料（2017 年）：新竹市.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東門公有零售市場","district_name":"新竹市東區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:30","closes_at":"14:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"南門公有零售市場","district_name":"新竹市東區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":4,"raw":{"venue_name":"北門公有零售市場","district_name":"新竹市北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":5,"raw":{"venue_name":"中央公有零售市場","district_name":"新竹市北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":6,"raw":{"venue_name":"關東公有零售市場","district_name":"新竹市東區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"12:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":7,"raw":{"venue_name":"南寮公有零售市場","district_name":"新竹市北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":8,"raw":{"venue_name":"士林公有零售市場","district_name":"新竹市北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":9,"raw":{"venue_name":"西門公有零售市場","district_name":"新竹市北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"14:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":10,"raw":{"venue_name":"中央商場","district_name":"新竹市北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"14:00","note":"營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}},
+        {"row_no":11,"raw":{"venue_name":"體育場假日花市攤集區","district_name":"新竹市東區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"10:00","closes_at":"18:00","note":"營業日照新竹市政府的攤販市集名冊（「例假日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"體育場假日花市攤集區","district_code":"10018010","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":null,"closes_at":null,"reason":"換成有時間的時段：營業日照新竹市攤販市集名冊（例假日），時間照經濟部 2017 年的公有零售市場清單（10:00–18:00），同一包重新匯入"}
+  ]
+}

@@ -630,7 +630,9 @@ export function nightMarketDays(raw: string): { recurrence: string; note: string
   const s = raw.normalize('NFKC').replace(/\s+/g, '').replace(/星期|禮拜|周/g, '週');
   if (/例假日/.test(s)) return { recurrence: '每週六、日', note: '資料寫「例假日」' };
   const days = (list: string) => new Set([...list].map(dayIndex).filter((i) => i >= 0));
-  const range = /週([一二三四五六日])至週?([一二三四五六日])/.exec(s);
+  // 「週四至週日」「每周二~日」（新竹市公有零售市場名冊）：「~」也是範圍。只認「至」時「~」後面的日會漏掉，
+  // 變成只有週二一天
+  const range = /週([一二三四五六日])[至到~～\-－]週?([一二三四五六日])/.exec(s);
   if (range?.[1] && range[2]) {
     const out = new Set<number>();
     for (let i = dayIndex(range[1]); ; i = (i + 1) % 7) {

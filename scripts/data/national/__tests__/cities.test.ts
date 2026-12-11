@@ -9,8 +9,17 @@ import { join } from 'node:path';
 import { type DoorplatePoint, estimateTargets } from '../../taichung/drafts';
 import { CHIAYI_MARKETS, CHIAYI_MARKET_DISTRICTS, CHIAYI_NIGHT_MARKETS } from '../chiayi';
 import { COUNTY_DATASETS } from '../counties';
-import { datasetRecords, exportXmlRecords, staleOverrides } from '../datasets';
-import { HCCG_MARKETS, HCCG_STALL_MARKETS, hccgName } from '../hsinchu';
+import { datasetRecords, exportXmlRecords, nightMarketDays, staleOverrides } from '../datasets';
+import {
+  HCCG_MARKETS,
+  HCCG_MOEA_HOURS,
+  HCCG_MOEA_HOURS_DATASET,
+  HCCG_MOEA_HOURS_SKIP,
+  HCCG_STALL_MARKETS,
+  hccgHoursNote,
+  hccgName,
+} from '../hsinchu';
+import { MOEA_MARKETS_SOURCE } from '../moea';
 import {
   DATASET_COORD_MAX_STREET_M,
   coordCheckPlans,
@@ -58,8 +67,8 @@ describe('新竹市：公有零售市場名冊（67539）＋攤販市集名冊�
   const markets = HCCG_MARKETS.read(MARKETS, rcHsinchu);
   const stalls = HCCG_STALL_MARKETS.read(STALLS, rcHsinchu);
 
-  it('優先順序：公有零售市場名冊＞攤販市集名冊（經濟部 59855 不用）', () => {
-    expect(COUNTY_DATASETS['10018']?.map((d) => d.id)).toEqual(['67539', '67541']);
+  it('優先順序：公有零售市場名冊＞攤販市集名冊＞經濟部 59855（只補營業時間）', () => {
+    expect(COUNTY_DATASETS['10018']?.map((d) => d.id)).toEqual(['67539', '67541', '59855']);
   });
 
   it('名稱開頭的「新竹市」拿掉、原名當別名；只有「新竹市」三個字的不拿（不會變成空名稱）', () => {
@@ -68,7 +77,7 @@ describe('新竹市：公有零售市場名冊（67539）＋攤販市集名冊�
     expect(hccgName('新竹市')).toEqual({ name: '新竹市', aliases: [] });
   });
 
-  it('公有市場：區照 8 碼區碼（別的縣市的區碼不收）；名冊只寫「每周二~日」沒有時間，不做營業時段', () => {
+  it('公有市場：區照 8 碼區碼（別的縣市的區碼不收）；名冊只寫「每周二~日」沒有時間，時段由 59855 補', () => {
     expect(markets.candidates.map((c) => [c.name, c.district, c.address, c.aliases])).toEqual([
       ['東門公有零售市場', '東區', '新竹市大同路86號', ['新竹市東門公有零售市場']],
       ['中央商場', '北區', '新竹市中央路3巷1號', []],
@@ -86,6 +95,98 @@ describe('新竹市：公有零售市場名冊（67539）＋攤販市集名冊�
     ]);
     expect(stalls.candidates[1]).toMatchObject({ name: '測試市集', district: '香山區', sessions: [] });
     expect(stalls.notes).toEqual([{ dataset: '67541', name: '測試市集', note: '營業週期「看情況」看不懂，沒有營業時段' }]);
+  });
+
+  describe('經濟部 59855 只補營業時間：營業日照名冊、時間照 59855（ADR-0017 補充十九）', () => {
+    // 59855（data.gov.tw 匯出 JSON）：新竹市的列照原文（地址沒寫區）；另外放新竹縣一列（不讀）、對照表沒有的一列、
+    // 只寫「早市」的一列（對照表有、但沒有時刻）
+    const MOEA = datasetRecords(
+      '59855.json',
+      JSON.stringify([
+        { 序號: '238', 縣市: '新竹市', 市集名稱: '東門公有零售市場', 營業時間: '06:30-14:00', 市集地址: '新竹市大同路86號', 備註: '' },
+        { 序號: '236', 縣市: '新竹市', 市集名稱: '中央商場', 營業時間: '08:00-14:00', 市集地址: '新竹市中央里中央路三巷一號', 備註: '' },
+        { 序號: '247', 縣市: '新竹市', 市集名稱: '體育場假日花市攤集區', 營業時間: '10:00-18:00', 市集地址: '新竹市體育場周邊土地', 備註: '' },
+        { 序號: '242', 縣市: '新竹市', 市集名稱: '竹蓮公有零售市場', 營業時間: '06:00-13:00', 市集地址: '新竹市竹蓮街15號', 備註: '' },
+        { 序號: '233', 縣市: '新竹市', 市集名稱: '北門公有零售市場', 營業時間: '早市', 市集地址: '新竹市仁德街63號', 備註: '' },
+        { 序號: '999', 縣市: '新竹市', 市集名稱: '測試新市場', 營業時間: '07:00-12:00', 市集地址: '新竹市某路3號', 備註: '' },
+        { 序號: '214', 縣市: '新竹縣', 市集名稱: '竹北公有零售市場', 營業時間: '早市', 市集地址: '新竹縣竹北市三民路1號', 備註: '' },
+      ]),
+    );
+    const hours = HCCG_MOEA_HOURS_DATASET.read(MOEA, rcHsinchu);
+    const MARKET_NOTE = '營業日照新竹市政府的公有零售市場名冊（「每周二~日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認';
+    const STALL_NOTE = '營業日照新竹市政府的攤販市集名冊（「例假日」），時間照經濟部 2017 年的公有零售市場清單，請向管理單位確認';
+
+    it('對照表上的列：區照名冊、營業日照名冊的營業週期（「每周二~日」＝週一公休）、時間照 59855；只補資料、不當地址', () => {
+      expect(hccgHoursNote(HCCG_MOEA_HOURS['東門公有零售市場']!)).toBe(MARKET_NOTE);
+      expect(hours.candidates.map((c) => [c.name, c.district, c.address, c.enrichOnly, c.sessions])).toEqual([
+        ['東門公有零售市場', '東區', '', true, [{ sessionType: '早市', recurrence: '每天（週一公休）', opensAt: '06:30', closesAt: '14:00', note: MARKET_NOTE }]],
+        ['中央商場', '北區', '', true, [{ sessionType: '早市', recurrence: '每天（週一公休）', opensAt: '08:00', closesAt: '14:00', note: MARKET_NOTE }]],
+        ['體育場假日花市攤集區', '東區', '', true, [{ sessionType: '假日市集', recurrence: '每週六、日', opensAt: '10:00', closesAt: '18:00', note: STALL_NOTE }]],
+        ['北門公有零售市場', '北區', '', true, []],
+      ]);
+      for (const c of hours.candidates) expect(c.source).toEqual(MOEA_MARKETS_SOURCE);
+    });
+
+    it('不在名冊上的不收、對照表沒有的不收（都寫原因）；只寫「早市」的沒有時段（記下來）；別的縣市不讀', () => {
+      expect(hours.skipped).toEqual([
+        { dataset: '59855', name: '竹蓮公有零售市場', reason: expect.stringContaining('縣市自己的資料優先') },
+        { dataset: '59855', name: '測試新市場', reason: expect.stringContaining('HCCG_MOEA_HOURS') },
+      ]);
+      expect(hours.notes).toEqual([{ dataset: '59855', name: '北門公有零售市場', note: '營業時間「早市」沒有幾點到幾點，沒有營業時段' }]);
+    });
+
+    it('合併：名冊的場地拿到 59855 的時段（出處跟著換成 59855）；體育場只有星期的時段換成同一天、有時間的', () => {
+      const { venues, unmatched } = mergeCandidates(
+        [...markets.candidates, ...stalls.candidates, ...hours.candidates],
+        ['67539', '67541', '59855'],
+        HSINCHU,
+      );
+      const byName = new Map(venues.map((v) => [v.name, v]));
+      expect(byName.get('東門公有零售市場')).toMatchObject({
+        addresses: ['新竹市大同路86號'],
+        sessionDataset: '59855',
+        sessionSource: MOEA_MARKETS_SOURCE,
+        source: { url: 'https://data.gov.tw/dataset/67539' },
+      });
+      expect(byName.get('東門公有零售市場')?.sessions.map((x) => [x.recurrence, x.opensAt, x.closesAt])).toEqual([
+        ['每天（週一公休）', '06:30', '14:00'],
+      ]);
+      expect(byName.get('體育場假日花市攤集區')?.sessions).toEqual([
+        { sessionType: '假日市集', recurrence: '每週六、日', opensAt: '10:00', closesAt: '18:00', note: STALL_NOTE },
+      ]);
+      expect(byName.get('體育場假日花市攤集區')?.sessionDataset).toBe('59855');
+      // 名冊（測試資料）沒有北門：只補資料的列不新增場地
+      expect(byName.has('北門公有零售市場')).toBe(false);
+      expect(unmatched.map((c) => c.name)).toEqual(['北門公有零售市場']);
+    });
+
+    it('名冊的營業週期或區和對照表不一樣：停下來（不拿舊的營業日配 59855 的時間）', () => {
+      const changed = (營業週期: string, code = '10018010') =>
+        datasetRecords(
+          '67539.json',
+          JSON.stringify([{ '地址-行政區域代碼': code, 市場名稱: '新竹市東門公有零售市場', 地址: '新竹市大同路86號', 營業週期 }]),
+        );
+      expect(() => HCCG_MARKETS.read(changed('每日'), rcHsinchu)).toThrow(/東門公有零售市場.*每周二~日.*每日/);
+      expect(() => HCCG_MARKETS.read(changed('每周二~日', '10018020'), rcHsinchu)).toThrow(/東區.*北區/);
+      const stallChanged = datasetRecords(
+        '67541.json',
+        JSON.stringify([{ '地址-行政區域代碼': '10018010', 市集名稱: '體育場假日花市攤集區', 地址: '新竹市體育場周邊土地', 營業週期: '每日' }]),
+      );
+      expect(() => HCCG_STALL_MARKETS.read(stallChanged, rcHsinchu)).toThrow(/體育場假日花市攤集區/);
+    });
+
+    it('對照表：營業週期都看得懂、和不收的沒有重複；59855 新竹市 15 列都有寫（10 補、5 不收）；59855 改了寫法就停下來', () => {
+      for (const [name, plan] of Object.entries(HCCG_MOEA_HOURS)) {
+        expect([name, nightMarketDays(plan.days)]).toEqual([name, expect.objectContaining({ recurrence: expect.any(String) })]);
+        expect(HCCG_MOEA_HOURS_SKIP[name]).toBeUndefined();
+      }
+      expect(Object.keys(HCCG_MOEA_HOURS)).toHaveLength(10);
+      expect(Object.keys(HCCG_MOEA_HOURS_SKIP)).toHaveLength(5);
+      // 測試資料只有其中 4 個名稱：其他的對不到 59855 的任何一筆，轉檔會停下來
+      const stale = staleOverrides([...hours.candidates, ...hours.skipped], [HCCG_MOEA_HOURS_DATASET]);
+      expect(stale).toHaveLength(15 - 5);
+      expect(stale).toContain(`${HCCG_MOEA_HOURS_DATASET.overrides?.label}的「南門公有零售市場」對不到 59855 的任何一筆`);
+    });
   });
 });
 

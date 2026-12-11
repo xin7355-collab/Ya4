@@ -304,6 +304,11 @@ describe('營業時間的文字 → 時段', () => {
     expect(nightMarketDays('下午5點至晚上11點，週一休市')).toEqual({ recurrence: '每天（週一公休）', note: '' });
     expect(nightMarketDays('周四至周日1700-0200')).toEqual({ recurrence: '每週四、五、六、日', note: '' });
     expect(nightMarketDays('週五至週一')).toEqual({ recurrence: '每週一、五、六、日', note: '' });
+    // 「~」「-」「到」也是區間（新竹市公有零售市場名冊的「每周二~日」）；只認「至」時會變成只有週二
+    expect(nightMarketDays('每周二~日')).toEqual({ recurrence: '每天（週一公休）', note: '' });
+    expect(nightMarketDays('週一～週五')).toEqual({ recurrence: '每週一、二、三、四、五', note: '' });
+    expect(nightMarketDays('週六-日 10:00-18:00')).toEqual({ recurrence: '每週六、日', note: '' });
+    expect(nightMarketDays('週三到五')).toEqual({ recurrence: '每週三、四、五', note: '' });
     expect(nightMarketDays('每星期二、四、五、六下午6時至12時')?.recurrence).toBe('每週二、四、五、六');
     expect(nightMarketDays('例假日1000-1900')).toEqual({ recurrence: '每週六、日', note: '資料寫「例假日」' });
     expect(nightMarketDays('每日16時至24時')?.recurrence).toBe('每天');
