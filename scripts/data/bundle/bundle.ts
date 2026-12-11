@@ -34,6 +34,19 @@
  *   用名稱＋現在的區（from）找場地；已經在 to、創辦人自己指定過 from、刪掉的：不動；找不到：整包不寫。
  *   規則見 checkDistricts 與 apply-bundles.sql 的 vl_apply_districts。
  *
+ * 營業時段刪除（session_removals，2026-12-11 加入，ADR-0017 補充十二）：轉檔時建錯的時段（例：時間是 06:00–13:00
+ *   卻建成「夜市」）要換成對的。寫入包本來只會新增，舊的那一筆會一直留著；營業時段不能「改」（App 的「更正」要選
+ *   確認方式、會把可信度變成官方確認，不是這種情況），所以先刪掉建錯的（App「刪除（建錯了）」同一支
+ *   admin_delete_fact：當作沒建過、要寫原因），同一包的 files 再用原本的資料集匯入對的。
+ *   只刪「內容完全相同（類型、營業日、時間）、來源還是當初 Claude 寫入的那一份」的時段：創辦人按過「仍正確」、
+ *   更正過、自己建的都不刪；找不到要刪的時段整包不寫（不然對的時段加進去，錯的那一筆還在）。
+ *   規則見 checkSessionRemovals 與 apply-bundles.sql 的 vl_apply_session_removals（在 files 之前做）。
+ *
+ * 別名補充（aliases，2026-12-11 加入，ADR-0017 補充十二）：官方名冊的名稱常常不是大家搜尋的叫法
+ *   （名冊寫「六合二路攤販臨時集中場」，攤販搜「六合夜市」），搜尋找不到。走 App「別名與簡介」同一支
+ *   admin_update_venue_about（不算重新確認）：只加新的別名，原本的別名、簡介都不動；已經都有了就不動。
+ *   別名一定要出自官方資料（依據寫在 basis）。規則見 checkAliases 與 apply-bundles.sql 的 vl_apply_aliases。
+ *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
 
@@ -45,12 +58,12 @@ import {
   knownImportSource,
   validateImportSource,
 } from '@/lib/adminImport';
-import { VENUE_KINDS } from '@/constants/kinds';
+import { SESSION_TYPE_ORDER, VENUE_KINDS } from '@/constants/kinds';
 import { decodeCsvBytes } from '@/lib/csvFile';
 import { isInTaiwanBounds } from '@/lib/geo';
 import { type PreparedImport, prepareImport, preparedIssues, preparedRows } from '@/lib/importKinds';
 import { normalizeZh } from '@/lib/normalizeZh';
-import type { LegalBasis, VenueKind } from '@/types/domain';
+import type { LegalBasis, SessionType, VenueKind } from '@/types/domain';
 
 // ---------------------------------------------------------------------------
 // 格式
@@ -91,6 +104,16 @@ export const BUNDLE_LIMITS = {
   venueKinds: 100,
   /** 一包最多指定幾個場地的行政區 */
   districts: 100,
+  /** 一包最多刪除幾個營業時段 */
+  sessionRemovals: 100,
+  /** 刪除原因（與 admin_delete_fact 相同） */
+  reason: 200,
+  /** 一包最多補幾個場地的別名 */
+  aliases: 100,
+  /** 一個場地一次最多加幾個別名（admin_update_venue_about 整個場地最多 20 個） */
+  aliasAdds: 10,
+  /** 一個別名最多幾個字（與 admin_update_venue_about 相同） */
+  alias: 100,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -216,6 +239,53 @@ export interface BundleDistrict {
   basis: string;
 }
 
+/** 營業時段的類型代碼（順序和 App 的選項、資料庫 enum 相同） */
+export const SESSION_TYPE_CODES: readonly SessionType[] = SESSION_TYPE_ORDER;
+
+/**
+ * 營業時段刪除：刪掉轉檔時建錯的時段（同一包的 files 再匯入對的）。伺服器的做法（apply-bundles.sql
+ * vl_apply_session_removals，在 files 之前做）：
+ *   - 用名稱＋行政區找場地（同一區沒刪除的場地不會同名）；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
+ *   - 場地上類型、營業日（兩邊都轉成資料庫的固定寫法再比，例：週一到週日＝每天）、開始與結束時間都相同、
+ *     還沒刪除的時段剛好一個，而且是「Claude 寫入後沒動過」的（版本號還是 1、來源是「Claude 寫入：」的匯入紀錄）：
+ *     走 admin_delete_fact 刪除；
+ *   - 找不到這個時段、創辦人確認或改過（「仍正確」、改時段、結束都會讓版本號變大）、創辦人自己建的、同樣的時段
+ *     不只一個：整包不寫（要先查清楚，免得對的加進去、錯的還在）；已經刪掉的：不動（只回報數量）。
+ */
+export interface BundleSessionRemoval {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
+  district_code: string;
+  /** 現在的時段類型（建錯的那一筆） */
+  session_type: SessionType;
+  /** 現在的營業日：資料庫 recurrence 欄位的 JSON（例 {"kind":"daily","except_byday":[1]}；寫法要是資料庫認得的） */
+  recurrence: Record<string, unknown>;
+  /** 現在的開始時間 'HH:MM'（沒有填就是 null） */
+  opens_at: string | null;
+  /** 現在的結束時間 'HH:MM'（沒有填就是 null） */
+  closes_at: string | null;
+  /** 刪除原因（admin_delete_fact 的 p_reason，1–200 字；稽核紀錄看得到，不印到公開的 Actions 紀錄） */
+  reason: string;
+}
+
+/**
+ * 別名補充：把官方資料裡的其他叫法加進場地的別名（搜尋用）。伺服器的做法（apply-bundles.sql vl_apply_aliases）：
+ *   - 用名稱＋行政區找場地；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
+ *   - 原本的別名後面接上 add 裡還沒有的（臺／台、全形半形當成一樣，和搜尋的比對相同；原本的順序、簡介都不動），
+ *     走 admin_update_venue_about；全部都已經有了：不動；加完超過 20 個（資料庫上限）：整包不寫。
+ */
+export interface BundleAlias {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
+  district_code: string;
+  /** 要加的別名（1–10 個；每個 1–100 字，不能有逗號、頓號、分號、換行：匯入匯出用這些符號切別名） */
+  add: string[];
+  /** 依據（例：經濟部「夜市資料」的市集特色寫「六合觀光夜市位於本市新興區六合二路」）；寫進稽核紀錄 */
+  basis: string;
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
@@ -240,6 +310,10 @@ export interface WriteBundle {
   venue_kinds?: BundleVenueKind[];
   /** 行政區指定（沒有就不寫這個鍵：舊的寫入包格式不變） */
   districts?: BundleDistrict[];
+  /** 營業時段刪除（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  session_removals?: BundleSessionRemoval[];
+  /** 別名補充（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  aliases?: BundleAlias[];
 }
 
 // ---------------------------------------------------------------------------
@@ -270,6 +344,10 @@ export interface BundleSpec {
   venueKinds?: readonly BundleVenueKind[];
   /** 行政區指定（BundleDistrict）；空的或沒填＝沒有 */
   districts?: readonly BundleDistrict[];
+  /** 營業時段刪除（BundleSessionRemoval）；空的或沒填＝沒有 */
+  sessionRemovals?: readonly BundleSessionRemoval[];
+  /** 別名補充（BundleAlias）；空的或沒填＝沒有 */
+  aliases?: readonly BundleAlias[];
 }
 
 export type BuildResult =
@@ -364,8 +442,22 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   problems.push(...districtProblems);
   const districts =
     hasDistricts && districtProblems.length === 0 ? (rawDistricts as BundleDistrict[]).map(normalizeDistrict) : [];
-  if (files.length === 0 && !hasLocations && !hasLegal && !hasKinds && !hasDistricts) {
-    problems.push('沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整或行政區指定');
+  // 營業時段刪除、別名補充檔也是人寫的 JSON：同樣先檢查原本的內容
+  const rawRemovals: unknown = spec.sessionRemovals ?? [];
+  const hasRemovals = !(Array.isArray(rawRemovals) && rawRemovals.length === 0);
+  const removalProblems = hasRemovals ? checkSessionRemovals(rawRemovals) : [];
+  problems.push(...removalProblems);
+  const sessionRemovals =
+    hasRemovals && removalProblems.length === 0
+      ? (rawRemovals as BundleSessionRemoval[]).map(normalizeSessionRemoval)
+      : [];
+  const rawAliases: unknown = spec.aliases ?? [];
+  const hasAliases = !(Array.isArray(rawAliases) && rawAliases.length === 0);
+  const aliasProblems = hasAliases ? checkAliases(rawAliases) : [];
+  problems.push(...aliasProblems);
+  const aliases = hasAliases && aliasProblems.length === 0 ? (rawAliases as BundleAlias[]).map(normalizeAlias) : [];
+  if (files.length === 0 && !hasLocations && !hasLegal && !hasKinds && !hasDistricts && !hasRemovals && !hasAliases) {
+    problems.push('沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充');
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
 
@@ -441,6 +533,8 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   if (legalBases.length > 0) lines.push(`分類調整：${legalBases.length} 個場地`);
   if (venueKinds.length > 0) lines.push(`類型調整：${venueKinds.length} 個場地`);
   if (districts.length > 0) lines.push(`行政區指定：${districts.length} 個場地`);
+  if (sessionRemovals.length > 0) lines.push(`營業時段刪除：${sessionRemovals.length} 個時段`);
+  if (aliases.length > 0) lines.push(`別名補充：${aliases.length} 個場地`);
   return {
     ok: true,
     bundle: {
@@ -455,6 +549,8 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(legalBases.length > 0 ? { legal_bases: legalBases } : {}),
       ...(venueKinds.length > 0 ? { venue_kinds: venueKinds } : {}),
       ...(districts.length > 0 ? { districts } : {}),
+      ...(sessionRemovals.length > 0 ? { session_removals: sessionRemovals } : {}),
+      ...(aliases.length > 0 ? { aliases } : {}),
     },
     lines,
   };
@@ -681,6 +777,163 @@ export function checkDistricts(value: unknown): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// 營業時段刪除
+// ---------------------------------------------------------------------------
+
+const SESSION_REMOVAL_KEYS = [
+  'name',
+  'district_code',
+  'session_type',
+  'recurrence',
+  'opens_at',
+  'closes_at',
+  'reason',
+] as const;
+
+/** 'HH:MM'（00:00–23:59；和資料庫 time 欄位比對，秒數一律 0） */
+const HHMM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
+
+/** 資料庫營業日的 kind（public.is_valid_recurrence 認得的四種；其他欄位對不對由伺服器檢查） */
+const RECURRENCE_KINDS: readonly string[] = ['weekly', 'daily', 'lunar_monthly', 'irregular'];
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
+function normalizeSessionRemoval(l: BundleSessionRemoval): BundleSessionRemoval {
+  return {
+    name: l.name,
+    district_code: l.district_code,
+    session_type: l.session_type,
+    recurrence: l.recurrence,
+    opens_at: l.opens_at,
+    closes_at: l.closes_at,
+    reason: l.reason,
+  };
+}
+
+/** 鍵排好順序的 JSON（判斷兩個營業日是不是同一個：資料庫的 jsonb 比對也不管鍵的順序） */
+function canonicalJson(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(canonicalJson).join(',')}]`;
+  if (isObject(v)) {
+    return `{${Object.keys(v)
+      .sort()
+      .map((k) => `${JSON.stringify(k)}:${canonicalJson(v[k])}`)
+      .join(',')}}`;
+  }
+  return JSON.stringify(v);
+}
+
+/**
+ * 營業時段刪除的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - session_type 是時段類型的代碼；recurrence 是資料庫營業日的 JSON 物件（kind 是 weekly／daily／lunar_monthly／
+ *     irregular；其他欄位由伺服器的 is_valid_recurrence 檢查，對不上那個時段伺服器會整包不寫）；
+ *     opens_at、closes_at 是 'HH:MM' 或 null。
+ *   - reason 要寫（去頭尾空白後 1–200 字，和 admin_delete_fact 相同）：稽核紀錄看得到為什麼刪。
+ *   - 同一個時段（同一區、同名、類型、營業日、時間都相同）只能出現一次：第二次會找不到，整包不寫。
+ */
+export function checkSessionRemovals(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.sessionRemovals) {
+    return [`session_removals 要是 1–${BUNDLE_LIMITS.sessionRemovals} 個營業時段刪除`];
+  }
+  const p: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((l: unknown, i) => {
+    const at = `session_removals[${i}]`;
+    if (!isObject(l) || !sameKeys(l, SESSION_REMOVAL_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${SESSION_REMOVAL_KEYS.join('、')}`);
+      return;
+    }
+    const { name, district_code: code, session_type: type, recurrence, opens_at: opens, closes_at: closes } = l;
+    const nameOk = typeof name === 'string' && name.length > 0 && name.trim() === name && charCount(name) <= BUNDLE_LIMITS.name;
+    if (!nameOk) p.push(`${at}.name 要是 1–${BUNDLE_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
+    const codeOk = typeof code === 'string' && DISTRICT_CODE_RE.test(code);
+    if (!codeOk) p.push(`${at}.district_code 要是 8 碼的行政區代碼`);
+    const typeOk = typeof type === 'string' && (SESSION_TYPE_CODES as readonly string[]).includes(type);
+    if (!typeOk) p.push(`${at}.session_type 要是時段類型的代碼（${SESSION_TYPE_CODES.join('、')}）`);
+    const recOk = isObject(recurrence) && typeof recurrence.kind === 'string' && RECURRENCE_KINDS.includes(recurrence.kind);
+    if (!recOk) p.push(`${at}.recurrence 要是資料庫營業日的 JSON 物件（kind 是 ${RECURRENCE_KINDS.join('、')}）`);
+    const timeOk = (t: unknown): boolean => t === null || (typeof t === 'string' && HHMM_RE.test(t));
+    if (!timeOk(opens) || !timeOk(closes)) p.push(`${at} 的 opens_at、closes_at 要是 'HH:MM' 或 null`);
+    if (typeof l.reason !== 'string' || !l.reason.trim() || charCount(l.reason.trim()) > BUNDLE_LIMITS.reason) {
+      p.push(`${at}.reason 要寫刪除原因（1–${BUNDLE_LIMITS.reason} 個字）`);
+    }
+    if (nameOk && codeOk && typeOk && recOk) {
+      const key = [code, normalizeZh(name), type, canonicalJson(recurrence), String(opens), String(closes)].join('|');
+      if (seen.has(key)) p.push(`${at} 重複了（同一個時段只能刪一次）`);
+      seen.add(key);
+    }
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
+// 別名補充
+// ---------------------------------------------------------------------------
+
+const ALIAS_KEYS = ['name', 'district_code', 'add', 'basis'] as const;
+
+/** 匯入匯出用來切別名的符號（admin_update_venue_about 也擋）：逗號、頓號、分號、換行、tab */
+const ALIAS_SEPARATOR_RE = /[,、;；，\r\n\t]/;
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
+function normalizeAlias(l: BundleAlias): BundleAlias {
+  return { name: l.name, district_code: l.district_code, add: [...l.add], basis: l.basis };
+}
+
+/**
+ * 別名補充的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - add 是 1–10 個別名：每個 1–100 字、前後不能有空白、不能有切別名的符號、不能和場地名稱相同、不能重複
+ *     （臺／台、全形半形當成一樣，和搜尋的比對相同）。場地原本就有的別名伺服器會略過，不算錯。
+ *   - 同一個場地（同一區、同名）只能出現一次：要加的別名寫在同一項。
+ */
+export function checkAliases(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.aliases) {
+    return [`aliases 要是 1–${BUNDLE_LIMITS.aliases} 個別名補充`];
+  }
+  const p: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((l: unknown, i) => {
+    const at = `aliases[${i}]`;
+    if (!isObject(l) || !sameKeys(l, ALIAS_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${ALIAS_KEYS.join('、')}`);
+      return;
+    }
+    const { name, district_code: code, add } = l;
+    const nameOk = typeof name === 'string' && name.length > 0 && name.trim() === name && charCount(name) <= BUNDLE_LIMITS.name;
+    if (!nameOk) p.push(`${at}.name 要是 1–${BUNDLE_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
+    const codeOk = typeof code === 'string' && DISTRICT_CODE_RE.test(code);
+    if (!codeOk) p.push(`${at}.district_code 要是 8 碼的行政區代碼`);
+    if (nameOk && codeOk) {
+      const key = `${code}|${normalizeZh(name)}`;
+      if (seen.has(key)) p.push(`${at}.name「${name}」重複了（同一個場地的別名寫在同一項）`);
+      seen.add(key);
+    }
+    if (!Array.isArray(add) || add.length === 0 || add.length > BUNDLE_LIMITS.aliasAdds) {
+      p.push(`${at}.add 要是 1–${BUNDLE_LIMITS.aliasAdds} 個別名`);
+    } else {
+      const own = new Set<string>();
+      add.forEach((a: unknown, j) => {
+        if (typeof a !== 'string' || !a || a.trim() !== a || charCount(a) > BUNDLE_LIMITS.alias) {
+          p.push(`${at}.add[${j}] 要是 1–${BUNDLE_LIMITS.alias} 個字（前後不能有空白）`);
+        } else if (ALIAS_SEPARATOR_RE.test(a)) {
+          p.push(`${at}.add[${j}]「${a}」不能有逗號、頓號、分號、換行（匯入匯出用這些符號切別名）`);
+        } else if (typeof name === 'string' && normalizeZh(a) === normalizeZh(name)) {
+          p.push(`${at}.add[${j}]「${a}」和場地名稱一樣，不用當別名`);
+        } else if (own.has(normalizeZh(a))) {
+          p.push(`${at}.add[${j}]「${a}」重複了（臺／台、全形半形當成一樣）`);
+        } else {
+          own.add(normalizeZh(a));
+        }
+      });
+    }
+    if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
+      p.push(`${at}.basis 要寫別名的依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
 // 結構檢查（repo 裡的每一份寫入包；伺服器端 apply-bundles.sql 會再檢查一次）
 // ---------------------------------------------------------------------------
 
@@ -710,22 +963,28 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasLegal = Object.prototype.hasOwnProperty.call(value, 'legal_bases');
   const hasKinds = Object.prototype.hasOwnProperty.call(value, 'venue_kinds');
   const hasDistricts = Object.prototype.hasOwnProperty.call(value, 'districts');
+  const hasRemovals = Object.prototype.hasOwnProperty.call(value, 'session_removals');
+  const hasAliases = Object.prototype.hasOwnProperty.call(value, 'aliases');
   const keys = [
     ...BUNDLE_KEYS,
     ...(hasLocations ? ['locations'] : []),
     ...(hasLegal ? ['legal_bases'] : []),
     ...(hasKinds ? ['venue_kinds'] : []),
     ...(hasDistricts ? ['districts'] : []),
+    ...(hasRemovals ? ['session_removals'] : []),
+    ...(hasAliases ? ['aliases'] : []),
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
   if (hasLegal) p.push(...checkLegalBases(value.legal_bases));
   if (hasKinds) p.push(...checkVenueKinds(value.venue_kinds));
   if (hasDistricts) p.push(...checkDistricts(value.districts));
+  if (hasRemovals) p.push(...checkSessionRemovals(value.session_removals));
+  if (hasAliases) p.push(...checkAliases(value.aliases));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -747,9 +1006,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (
     !Array.isArray(files) ||
     files.length > BUNDLE_LIMITS.files ||
-    (files.length === 0 && !hasLocations && !hasLegal && !hasKinds && !hasDistricts)
+    (files.length === 0 && !hasLocations && !hasLegal && !hasKinds && !hasDistricts && !hasRemovals && !hasAliases)
   ) {
-    p.push(`files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整或行政區指定的寫入包可以是空的）`);
+    p.push(
+      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充的寫入包可以是空的）`,
+    );
     return p;
   }
   const venueNames = new Set<string>();
@@ -832,6 +1093,16 @@ export function formatBundle(b: WriteBundle): string {
   }
   if (b.districts) {
     blocks.push(['  "districts": [', b.districts.map((l) => `    ${j(normalizeDistrict(l))}`).join(',\n'), '  ]']);
+  }
+  if (b.session_removals) {
+    blocks.push([
+      '  "session_removals": [',
+      b.session_removals.map((l) => `    ${j(normalizeSessionRemoval(l))}`).join(',\n'),
+      '  ]',
+    ]);
+  }
+  if (b.aliases) {
+    blocks.push(['  "aliases": [', b.aliases.map((l) => `    ${j(normalizeAlias(l))}`).join(',\n'), '  ]']);
   }
   // 最後一段以外，每段的最後一行加逗號
   const body = blocks.flatMap((lines, i) =>

@@ -28,6 +28,14 @@
 #      找不到場地（含名稱對、現在的區不對）、離場地太遠的區、那一區已經有同名的場地：整包不寫；稽核紀錄有每一項的
 #      結果、原本的判定方式與依據；公開紀錄不印名稱與依據；再跑一次什麼都沒變；同一包先改類型、再改同一個場地的區，
 #      兩個都改好。repo 的寫入包另外核對：每一項行政區指定都改到新的區、是人工指定。
+#  10. 營業時段刪除：Claude 寫入後沒動過的時段軟刪除、寫原因（走 App「刪除（建錯了）」的 admin_delete_fact：內容、
+#      來源、確認時間都不動），同一包再寫入對的時段；營業日用固定寫法比對（每週七天＝每天）；已經刪掉的、場地刪掉的
+#      不動；找不到這個時段、創辦人確認過、創辦人自己建的、同樣的時段不只一個、找不到場地：整包不寫；稽核紀錄有每一項的
+#      結果與原因；anon 看不到刪掉的時段；公開紀錄不印名稱與原因；再跑一次什麼都沒變。
+#  11. 別名補充：原本的別名後面接上沒有的（臺／台當成一樣；簡介、來源、可信度、確認時間、狀態都不動，版本 +1）；
+#      全部都有了、刪掉的不動；找不到場地、加完超過 20 個：整包不寫；加上的別名搜尋找得到（search_venues）；
+#      稽核紀錄有原本的別名、加了哪些與依據；公開紀錄不印名稱與依據；再跑一次什麼都沒變。
+#      repo 的寫入包另外核對：每一項營業時段刪除都刪掉了、每一項別名補充都加上了。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -115,9 +123,14 @@ want_private_market_kind="$(jq -s '([.[].files[] | select(.entity_type == "venue
 # 行政區指定的場地都是前面的寫入包建立的、地址在 to 那一區（bundle.test.ts 檢查）；全新的資料庫用同一份區界與座標，
 # 自動判定的區和正式資料庫相同，每一個都會改
 want_districts="$(jq -s '[.[].districts[]?] | length' "$data"/*.json)"
+# 營業時段刪除的時段都是前面的寫入包建立的、還沒刪過（bundle.test.ts 檢查），全新的資料庫上每一個都會刪掉
+want_removed="$(jq -s '[.[].session_removals[]?] | length' "$data"/*.json)"
+# 別名補充要加的別名之前都沒有（bundle.test.ts 檢查），全新的資料庫上每一項都會加上
+want_alias_venues="$(jq -s '[.[].aliases[]?] | length' "$data"/*.json)"
+want_alias_added="$(jq -s '[.[].aliases[]?.add | length] | add // 0' "$data"/*.json)"
 want_published=$((want_venues - want_estimated + want_located))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）"
 
 DB=vl_sync_repo
 fresh $DB
@@ -132,7 +145,8 @@ run $DB apply "$data"
 check "寫入：結束碼 0" [ "$code" -eq 0 ]
 check "寫入：說已寫入" has "✓ 已寫入"
 check "寫入：場地數＝寫入包的列數" eq "$(val $DB "select count(*) from public.venues where deleted_at is null")" "$want_venues"
-check "寫入：營業時段數＝寫入包的列數" eq "$(val $DB "select count(*) from public.venue_sessions where deleted_at is null")" "$want_sessions"
+check "寫入：營業時段數＝寫入包的列數－刪掉的" eq "$(val $DB "select count(*) from public.venue_sessions where deleted_at is null")" \
+  "$((want_sessions - want_removed))"
 check "寫入：位置確切的與確認了位置的都發佈了" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" "$want_published"
 check "寫入：沒有確認位置的估計位置留在草稿、位置要確認" eq \
   "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" \
@@ -188,6 +202,18 @@ check "寫入：行政區指定每一項都改到新的區、是人工指定，�
                 and v.district_code = x ->> 'to' and v.district_source = 'manual'
                 and x ->> 'previous_district_source' in ('auto', 'nearest') and length(x ->> 'basis') > 0")" \
   "$want_districts"
+check "寫入：營業時段刪除每一項都刪掉了（軟刪除、寫了原因），稽核紀錄有原因" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'session_removals' -> 'log') as x,
+                     public.venue_sessions s
+              where a.table_name = 'data_sync' and x ->> 'result' = 'removed' and s.id = (x ->> 'session_id')::uuid
+                and s.deleted_at is not null and s.deleted_reason = private.trim_ws(x ->> 'reason')")" \
+  "$want_removed"
+check "寫入：別名補充每一項都加上了，稽核紀錄有加了哪些與依據" eq \
+  "$(val $DB "select count(*) || '/' || coalesce(sum(jsonb_array_length(x -> 'added')), 0)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'aliases' -> 'log') as x, public.venues v
+              where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
+                and v.aliases @> array(select jsonb_array_elements_text(x -> 'added')) and length(x ->> 'basis') > 0")" \
+  "$want_alias_venues/$want_alias_added"
 after="$(footprint $DB)"
 run $DB apply "$data"
 check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
@@ -742,8 +768,219 @@ check "類型＋行政區同一包：兩個都改好、版本 +2" eq \
   "$(val $DB "select venue_kind || ':' || district_code || ':' || district_source || ':' || (version - $ver_before) from public.venues where name = '測試巳市場'")" \
   "private_market:66000020:manual:2"
 
+# ---- 10. 營業時段刪除（測試用寫入包；走 App「刪除（建錯了）」的 admin_delete_fact） ----
+DB=vl_sync_rmsession
+fresh $DB
+sv_row() { # sv_row <列號> <名稱> <經度> <緯度>（座標都在中區）
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"other","legal_basis":"vendor_zone","address":"臺中市中區時段路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+ss_row() { # ss_row <列號> <場地名稱> <時段類型> <營業日 JSON> <開始> <結束>
+  printf '{"row_no":%s,"raw":{"venue_name":"%s","district_name":"中區","session_type":"%s","recurrence":%s,"opens_at":"%s","closes_at":"%s"}}' \
+    "$1" "$2" "$3" "$4" "$5" "$6"
+}
+rm_item() { # rm_item <名稱> <時段類型> <營業日 JSON> <開始> <結束>
+  printf '{"name":"%s","district_code":"66000010","session_type":"%s","recurrence":%s,"opens_at":"%s","closes_at":"%s","reason":"測試：早市標成夜市"}' \
+    "$1" "$2" "$3" "$4" "$5"
+}
+NOMON='{"kind":"daily","except_byday":[1]}'
+DAILY='{"kind":"daily"}'
+# 子：要刪、同一包寫入對的（早市）；丑：創辦人按過「仍正確」；寅：創辦人自己匯入的時段；卯：創辦人已經刪掉；
+# 辰：場地被刪掉；巳：同樣的時段有兩筆；午：營業日寫成每週七天（固定寫法＝每天）也要找得到
+mkdir -p "$tmp/sbase" "$tmp/sbad" "$tmp/sgood"
+cat >"$tmp/sbase/20990601-test-rmsession-base.json" <<JSON
+{"format":1,"id":"20990601-test-rmsession-base","label":"測試：營業時段刪除前的場地與時段","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(sv_row 2 測試子時段場 120.68000 24.14000),$(sv_row 3 測試丑時段場 120.68380 24.13940),$(sv_row 4 測試寅時段場 120.67882 24.14236),$(sv_row 5 測試卯時段場 120.68100 24.14100),$(sv_row 6 測試辰時段場 120.68200 24.14200),$(sv_row 7 測試巳時段場 120.67950 24.14150),$(sv_row 8 測試午時段場 120.68050 24.14050)]},
+  {"entity_type":"venue_sessions","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(ss_row 2 測試子時段場 night_market "$NOMON" 06:00 13:00),$(ss_row 3 測試丑時段場 night_market "$DAILY" 10:00 22:00),$(ss_row 4 測試卯時段場 night_market "$DAILY" 10:00 22:00),$(ss_row 5 測試巳時段場 night_market "$DAILY" 17:00 23:00),$(ss_row 6 測試午時段場 morning_market "$DAILY" 08:00 17:00)]}]}
+JSON
+run $DB apply "$tmp/sbase"
+check "時段刪除前：7 個場地、5 個時段都寫入" eq \
+  "$(val $DB "select (select count(*) from public.venues where status = 'published') || '/' || (select count(*) from public.venue_sessions)")" "7/5"
+as_admin_sql $DB "do \$\$ declare v record; b uuid; begin
+  select s.id, s.version into v from public.venue_sessions s join public.venues x on x.id = s.venue_id where x.name = '測試丑時段場';
+  perform public.admin_confirm_fact('venue_session', v.id, v.version, 'phone');
+  b := (public.admin_start_import('venue_sessions', '自己的時段.csv', '{\"kind\":\"other\",\"title\":\"自己整理的時段\",\"publisher\":null,\"url\":null}'::jsonb) ->> 'batch_id')::uuid;
+  perform public.admin_import_rows(b, '[$(ss_row 2 測試寅時段場 night_market "$DAILY" 08:00 17:00)]'::jsonb);
+  perform public.admin_apply_import_batch(b, 200);
+  select s.id, s.version into v from public.venue_sessions s join public.venues x on x.id = s.venue_id where x.name = '測試卯時段場';
+  perform public.admin_delete_fact('venue_session', v.id, v.version, '測試：創辦人自己刪的');
+  select id, version into v from public.venues where name = '測試辰時段場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+# 同樣的時段兩筆（匯入的重複檢查會擋，只能直接寫；模擬以前留下的重複資料）
+q -d $DB -c "insert into public.venue_sessions (venue_id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, source_id,
+                                                 verification_level)
+             select venue_id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, source_id, verification_level
+             from public.venue_sessions s where s.venue_id = (select id from public.venues where name = '測試巳時段場')" >/dev/null
+check "創辦人操作後：丑版本 2、寅有自己的時段、卯的時段刪掉、辰場地刪掉、巳有兩筆一樣的" eq \
+  "$(val $DB "select (select s.version from public.venue_sessions s join public.venues x on x.id = s.venue_id where x.name = '測試丑時段場')
+              || '/' || (select count(*) from public.venue_sessions s join public.venues x on x.id = s.venue_id where x.name = '測試寅時段場')
+              || '/' || (select count(*) from public.venue_sessions s join public.venues x on x.id = s.venue_id
+                         where x.name = '測試卯時段場' and s.deleted_at is not null)
+              || '/' || (select count(*) from public.venues where name = '測試辰時段場' and deleted_at is not null)
+              || '/' || (select count(*) from public.venue_sessions s join public.venues x on x.id = s.venue_id where x.name = '測試巳時段場')")" \
+  "2/1/1/1/2"
+sesssum() { # 每個時段的類型、版本、刪除、來源（失敗、試跑之後要和之前一樣）
+  val "$1" "select md5(string_agg(session_type::text || version::text || coalesce(deleted_at::text, '') || coalesce(deleted_reason, '')
+                                  || source_id::text, ',' order by id))
+            from public.venue_sessions" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+zi_before="$(val $DB "select s.source_id || ':' || coalesce(s.verified_at::text, '-') || ':' || s.verification_level from public.venue_sessions s
+                      join public.venues x on x.id = s.venue_id where x.name = '測試子時段場'")"
+
+# 第 1 個（午）刪得掉；其他都有問題 → 整包不寫（午也退回）
+cat >"$tmp/sbad/20990602-test-rmsession-bad.json" <<JSON
+{"format":1,"id":"20990602-test-rmsession-bad","label":"測試：營業時段刪除有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "session_removals":[$(rm_item 測試午時段場 morning_market "$DAILY" 08:00 17:00),$(rm_item 測試子時段場 night_market "$NOMON" 06:00 12:00),$(rm_item 測試丑時段場 night_market "$DAILY" 10:00 22:00),$(rm_item 測試寅時段場 night_market "$DAILY" 08:00 17:00),$(rm_item 測試巳時段場 night_market "$DAILY" 17:00 23:00),$(rm_item 測試不存在時段場 night_market "$DAILY" 10:00 22:00)]}
+JSON
+before="$(footprint $DB)/$(sesssum $DB)"
+run $DB apply "$tmp/sbad"
+check "時段刪除有問題：結束碼 1" [ "$code" -eq 1 ]
+check "時段刪除有問題：說得出第幾個與原因類別" \
+  has "第 2 個營業時段刪除（找不到這個時段）、第 3 個營業時段刪除（創辦人確認或改過這個時段）、第 4 個營業時段刪除（不是 Claude 寫入的時段）、第 5 個營業時段刪除（同樣的時段不只一個）、第 6 個營業時段刪除（找不到場地）"
+check "時段刪除有問題：整包沒有寫入（連刪得掉的第 1 個也退回）" eq "$(footprint $DB)/$(sesssum $DB)" "$before"
+check "時段刪除有問題：公開紀錄不印名稱與原因" eval '! grep -q "測試午時段場\|測試子時段場\|早市標成夜市" "$tmp/stdout"'
+
+# 子刪掉＋同一包寫入對的（早市）；卯已經刪掉、辰場地刪掉：不動；午用每週七天的寫法也找得到
+cat >"$tmp/sgood/20990603-test-rmsession.json" <<JSON
+{"format":1,"id":"20990603-test-rmsession","label":"測試：營業時段刪除","made_on":"2099-01-01","publish":false,"replace_drafts":[],
+ "files":[{"entity_type":"venue_sessions","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(ss_row 2 測試子時段場 morning_market "$NOMON" 06:00 13:00)]}],
+ "session_removals":[$(rm_item 測試子時段場 night_market '{"except_byday":[1],"kind":"daily"}' 06:00 13:00),$(rm_item 測試卯時段場 night_market "$DAILY" 10:00 22:00),$(rm_item 測試辰時段場 night_market "$DAILY" 10:00 22:00),$(rm_item 測試午時段場 morning_market '{"kind":"weekly","byday":[7,6,5,4,3,2,1]}' 08:00 17:00)]}
+JSON
+rm_line="- 20990603-test-rmsession：營業時段刪除 2（已經刪掉、不動 1）（場地刪除了、不動 1）；營業時段新增 1"
+run $DB dry-run "$tmp/sgood"
+check "時段刪除試跑：結束碼 0" [ "$code" -eq 0 ]
+check "時段刪除試跑：預告刪幾個、不動幾個、新增幾個" has "$rm_line"
+check "時段刪除試跑：資料庫沒有改動" eq "$(footprint $DB)/$(sesssum $DB)" "$before"
+run $DB apply "$tmp/sgood"
+check "時段刪除：結束碼 0" [ "$code" -eq 0 ]
+check "時段刪除：報告（刪除排最前面、沒有發佈那一段）" has "$rm_line"
+check "時段刪除：子只剩對的早市時段" eq \
+  "$(val $DB "select string_agg(s.session_type::text, ',') from public.venue_sessions s join public.venues x on x.id = s.venue_id
+              where x.name = '測試子時段場' and s.deleted_at is null")" "morning_market"
+check "時段刪除：子建錯的時段軟刪除、寫了原因，來源、可信度、確認時間都不動（版本 +1）" eq \
+  "$(val $DB "select s.source_id || ':' || coalesce(s.verified_at::text, '-') || ':' || s.verification_level || '/' || s.deleted_reason || '/' || s.version
+              from public.venue_sessions s join public.venues x on x.id = s.venue_id
+              where x.name = '測試子時段場' and s.session_type = 'night_market'")" "$zi_before/測試：早市標成夜市/2"
+check "時段刪除：午（每週七天＝每天）刪掉了" eq \
+  "$(val $DB "select count(*) from public.venue_sessions s join public.venues x on x.id = s.venue_id
+              where x.name = '測試午時段場' and s.deleted_at is null")" 0
+check "時段刪除：丑、寅、巳沒動" eq \
+  "$(val $DB "select string_agg(x.name || ':' || s.version || ':' || (s.deleted_at is not null), ',' order by x.name collate \"C\", s.id)
+              from public.venue_sessions s join public.venues x on x.id = s.venue_id
+              where x.name in ('測試丑時段場', '測試寅時段場', '測試巳時段場')")" \
+  "測試丑時段場:2:false,測試寅時段場:1:false,測試巳時段場:1:false,測試巳時段場:1:false"
+check "時段刪除：anon 看不到刪掉的時段（RLS）" eq \
+  "$(val $DB "set role anon; select count(*) from public.venue_sessions s join public.venues x on x.id = s.venue_id
+              where x.name in ('測試子時段場', '測試午時段場')")" 1
+check "時段刪除：稽核紀錄有每一項的結果與原因" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || (x ->> 'reason'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'session_removals' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990603-test-rmsession'")" \
+  "removed:測試：早市標成夜市,already:測試：早市標成夜市,deleted:測試：早市標成夜市,removed:測試：早市標成夜市"
+check "時段刪除：公開紀錄不印名稱與原因" eval '! grep -q "測試子時段場\|早市標成夜市" "$tmp/stdout"'
+after="$(footprint $DB)/$(sesssum $DB)"
+run $DB apply "$tmp/sgood"
+check "時段刪除再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "時段刪除再跑一次：什麼都沒變" eq "$(footprint $DB)/$(sesssum $DB)" "$after"
+
+# ---- 11. 別名補充（測試用寫入包；走 App「別名與簡介」的 admin_update_venue_about） ----
+DB=vl_sync_alias
+fresh $DB
+al_row() { # al_row <列號> <名稱> <經度> <緯度> <別名 JSON 陣列>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市中區別名路%s號","aliases":%s,"lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$5" "$3" "$4"
+}
+al_item() { # al_item <名稱> <要加的別名 JSON 陣列>
+  printf '{"name":"%s","district_code":"66000010","add":%s,"basis":"測試：經濟部夜市資料的市集特色"}' "$1" "$2"
+}
+many="$(jq -c -n '[range(19) | "辰別名\(.)"]')"
+# 子：沒有別名、有簡介（簡介要留著）；丑：原本有一個、要加的有一個已經有了；寅：創辦人已經加過（寫「台」）；卯：刪掉；
+# 辰：已經有 19 個，再加 2 個會超過 20 個
+mkdir -p "$tmp/abase" "$tmp/abad" "$tmp/agood"
+cat >"$tmp/abase/20990701-test-alias-base.json" <<JSON
+{"format":1,"id":"20990701-test-alias-base","label":"測試：別名補充前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(al_row 2 測試子夜市 120.68000 24.14000 '[]'),$(al_row 3 測試丑夜市 120.68380 24.13940 '["丑夜市"]'),$(al_row 4 測試寅夜市 120.67882 24.14236 '[]'),$(al_row 5 測試卯夜市 120.68100 24.14100 '[]'),$(al_row 6 測試辰夜市 120.68200 24.14200 "$many")]}]}
+JSON
+run $DB apply "$tmp/abase"
+check "別名補充前：5 個場地都寫入、發佈" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" 5
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試子夜市';
+  perform public.admin_update_venue_about(v.id, v.version, '{}', '測試簡介：週末人最多');
+  select id, version into v from public.venues where name = '測試寅夜市';
+  perform public.admin_update_venue_about(v.id, v.version, array['台寅觀光夜市'], null);
+  select id, version into v from public.venues where name = '測試卯夜市';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+aliassum() { # 每個場地的別名、簡介、版本（失敗、試跑之後要和之前一樣）
+  val "$1" "select md5(string_agg(name || coalesce(array_to_string(aliases, '|'), '') || coalesce(description, '') || version
+                                  || coalesce(deleted_at::text, ''), ',' order by id))
+            from public.venues" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+alias_facts() { # 子除了別名、版本以外的事實（別名補充之後要和之前一樣）
+  val "$1" "select source_id || ':' || verification_level || ':' || coalesce(verified_at::text, '-') || ':' || status || ':'
+                   || coalesce(description, '-') || ':' || legal_basis || ':' || venue_kind || ':' || district_code
+            from public.venues where name = '測試子夜市'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+alias_facts_before="$(alias_facts $DB)"
+ver_before="$(val $DB "select version from public.venues where name = '測試子夜市'")"
+
+# 第 1 個加得上；第 2 個找不到；第 3 個加完超過 20 個 → 整包不寫（第 1 個也退回）
+cat >"$tmp/abad/20990702-test-alias-bad.json" <<JSON
+{"format":1,"id":"20990702-test-alias-bad","label":"測試：別名補充有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "aliases":[$(al_item 測試子夜市 '["子觀光夜市"]'),$(al_item 測試不存在夜市 '["不存在觀光夜市"]'),$(al_item 測試辰夜市 '["辰觀光夜市","辰夜市美食街"]')]}
+JSON
+before="$(footprint $DB)/$(aliassum $DB)"
+run $DB apply "$tmp/abad"
+check "別名補充有問題：結束碼 1" [ "$code" -eq 1 ]
+check "別名補充有問題：說得出第幾個與原因類別" has "第 2 個別名補充（找不到場地）、第 3 個別名補充（加完超過 20 個別名）"
+check "別名補充有問題：整包沒有寫入（連加得上的第 1 個也退回）" eq "$(footprint $DB)/$(aliassum $DB)" "$before"
+
+cat >"$tmp/agood/20990703-test-alias.json" <<JSON
+{"format":1,"id":"20990703-test-alias","label":"測試：別名補充","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "aliases":[$(al_item 測試子夜市 '["子觀光夜市","子夜市美食街"]'),$(al_item 測試丑夜市 '["丑夜市","臺丑觀光夜市"]'),$(al_item 測試寅夜市 '["臺寅觀光夜市"]'),$(al_item 測試卯夜市 '["卯觀光夜市"]'),$(al_item 測試辰夜市 '["辰觀光夜市"]')]}
+JSON
+alias_line="- 20990703-test-alias：別名補充 3 個場地（加了 4 個別名）（別名都已經有了、不動 1）（刪除了、不動 1）"
+run $DB dry-run "$tmp/agood"
+check "別名補充試跑：結束碼 0" [ "$code" -eq 0 ]
+check "別名補充試跑：預告加幾個、不動幾個" has "$alias_line"
+check "別名補充試跑：資料庫沒有改動" eq "$(footprint $DB)/$(aliassum $DB)" "$before"
+run $DB apply "$tmp/agood"
+check "別名補充：結束碼 0" [ "$code" -eq 0 ]
+check "別名補充：報告（不發佈，沒有發佈那一段）" has "$alias_line"
+check "別名補充：子加上兩個、丑只加沒有的（原本的在前面）、辰剛好 20 個" eq \
+  "$(val $DB "select string_agg(name || '=' || array_to_string(aliases, '|'), ',' order by name collate \"C\")
+              from public.venues where name in ('測試子夜市', '測試丑夜市')")
+$(val $DB "select cardinality(aliases) from public.venues where name = '測試辰夜市'")" \
+  "測試丑夜市=丑夜市|臺丑觀光夜市,測試子夜市=子觀光夜市|子夜市美食街
+20"
+check "別名補充：子只改別名（簡介、來源、可信度、確認時間、狀態、分類、類型、行政區都不動），版本 +1" eq \
+  "$(alias_facts $DB)/$(val $DB "select version - $ver_before from public.venues where name = '測試子夜市'")" "$alias_facts_before/1"
+check "別名補充：寅（創辦人寫「台」）沒有重複加「臺」" eq \
+  "$(val $DB "select array_to_string(aliases, '|') from public.venues where name = '測試寅夜市'")" "台寅觀光夜市"
+check "別名補充：搜尋新的別名找得到（anon、search_venues）" eq \
+  "$(val $DB "set role anon; select title from public.search_venues('子觀光夜市')")" "測試子夜市"
+check "別名補充：稽核紀錄有每一項的結果、原本的別名、加了哪些與依據" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x -> 'previous_aliases', 'null'::jsonb)::text || ':'
+                                || coalesce(x -> 'added', 'null'::jsonb)::text, ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'aliases' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990703-test-alias'")
+$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'aliases' -> 'log') as x
+           where a.diff ->> 'bundle' = '20990703-test-alias' and x ->> 'basis' = '測試：經濟部夜市資料的市集特色'")" \
+  'changed:[]:["子觀光夜市", "子夜市美食街"],changed:["丑夜市"]:["臺丑觀光夜市"],already:["台寅觀光夜市"]:[],deleted:null:null,changed:'"$(jq -c -n --argjson m "$many" '$m' | sed 's/","/", "/g')"':["辰觀光夜市"]
+5'
+check "別名補充：公開紀錄不印名稱與依據" eval '! grep -q "測試子夜市\|子觀光夜市\|經濟部夜市資料的市集特色" "$tmp/stdout"'
+after="$(footprint $DB)/$(aliassum $DB)"
+run $DB apply "$tmp/agood"
+check "別名補充再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "別名補充再跑一次：什麼都沒變" eq "$(footprint $DB)/$(aliassum $DB)" "$after"
+
 for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc vl_sync_legal vl_sync_kind \
-  vl_sync_district; do
+  vl_sync_district vl_sync_rmsession vl_sync_alias; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

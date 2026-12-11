@@ -35,6 +35,15 @@
 --     （人工指定：位置、來源、可信度、確認時間、狀態都不動，之後改位置也不會自動換區）。用名稱＋現在的區（from）找場地；
 --     已經在新的區（to）、創辦人自己指定過現在的區、刪掉的：不動（只回報數量）；找不到、伺服器擋下（離場地超過 2 公里、
 --     那一區已經有同名的場地）：整包不寫。在最後做（同一包的位置確認、分類調整、類型調整寫的是原本的區）。不發佈任何東西。
+--   - 營業時段刪除（session_removals，2026-12-11 加入，ADR-0017 補充十二）：之前的寫入包建錯的時段（例：早市標成夜市），
+--     走 App「刪除（建錯了）」的 admin_delete_fact（軟刪除、寫原因；來源與確認時間不動）。正確的時段由同一包的
+--     營業時段檔案重新寫入，所以在檔案之前做。用名稱＋行政區找場地，再用類型、營業日（固定寫法後比對）、開始與結束時間
+--     找時段；只刪「Claude 寫入後沒動過」的（版本號還是 1、資料來源是「Claude 寫入：」的匯入紀錄）。創辦人確認、
+--     改過或自己建的時段、找不到、同樣的時段不只一個：整包不寫。已經刪掉的、場地刪掉的：不動（只回報數量）。
+--   - 別名補充（aliases，2026-12-11 加入，ADR-0017 補充十二）：把官方資料裡的其他叫法（例：「士林觀光夜市」）加進
+--     場地別名，搜尋找得到。走 App「別名與簡介」的 admin_update_venue_about（整份換掉，所以先讀原本的別名再接上；
+--     簡介照舊；來源、可信度、確認時間不動）。原本就有的（臺／台當成一樣）不重複加；全部都有了、場地刪掉的：不動
+--     （只回報數量）；找不到場地、加完超過 20 個：整包不寫。在行政區指定之前做（用原本的區找場地）。
 --   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的、合法性還沒查證的留在草稿
 --     （伺服器本來就不讓發佈）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
 --   - 輸出只有數字、列號與原因類別：Actions 紀錄是公開的，不印 id、名稱、錯誤全文。
@@ -66,6 +75,12 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_reclassify_legal_basis(uuid,integer,text)') is null
     or pg_catalog.to_regprocedure('public.admin_reclassify_venue_kind(uuid,integer,text)') is null
     or pg_catalog.to_regprocedure('public.admin_set_venue_district(uuid,integer,text)') is null
+    or pg_catalog.to_regprocedure('public.admin_delete_fact(text,uuid,integer,text)') is null
+    or pg_catalog.to_regprocedure('public.admin_update_venue_about(uuid,integer,text[],text)') is null
+    or pg_catalog.to_regprocedure('public.is_valid_recurrence(jsonb)') is null
+    or pg_catalog.to_regprocedure('private.normalize_recurrence(jsonb)') is null
+    or pg_catalog.to_regprocedure('private.clean_alias_list(text[])') is null
+    or pg_catalog.to_regprocedure('private.trim_ws(text)') is null
   as vl_missing \gset
 \if :vl_missing
   select pg_catalog.json_build_object('ok', false, 'apply', :'apply'::boolean, 'reason', 'not_deployed')::text
@@ -195,10 +210,11 @@ declare
   v_problem text;
 begin
   if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
-  -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）、districts（行政區指定）可有可無；
-  -- 排序用 C 定序，不受資料庫語系影響
+  -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）、districts（行政區指定）、
+  -- session_removals（營業時段刪除）、aliases（別名補充）可有可無；排序用 C 定序，不受資料庫語系影響
   if (select pg_catalog.array_agg(k order by k collate "C")
-        from pg_catalog.jsonb_object_keys(b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts') as k)
+        from pg_catalog.jsonb_object_keys(
+               b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts' - 'session_removals' - 'aliases') as k)
      is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
     return '最上層的欄位不對';
   end if;
@@ -220,8 +236,9 @@ begin
   end if;
   if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
   n := pg_catalog.jsonb_array_length(b -> 'files');
-  -- 只有位置確認、分類調整、類型調整或行政區指定的寫入包可以沒有檔案
-  if n > 100 or (n = 0 and not b ? 'locations' and not b ? 'legal_bases' and not b ? 'venue_kinds' and not b ? 'districts') then
+  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充的寫入包可以沒有檔案
+  if n > 100 or (n = 0 and not b ?| array['locations', 'legal_bases', 'venue_kinds', 'districts',
+                                          'session_removals', 'aliases']) then
     return '檔案要 1–100 個';
   end if;
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
@@ -324,6 +341,110 @@ begin
           from pg_catalog.jsonb_array_elements(b -> 'districts') as e)
        <> pg_catalog.jsonb_array_length(b -> 'districts') then
       return '行政區指定有重複的場地';
+    end if;
+  end if;
+  -- 營業時段刪除（bundle.ts checkSessionRemovals 的伺服器版；找不找得到那個時段由 vl_apply_session_removals 判斷）
+  if b ? 'session_removals' then
+    if pg_catalog.jsonb_typeof(b -> 'session_removals') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'session_removals') not between 1 and 100 then
+      return '營業時段刪除要 1–100 個';
+    end if;
+    for f in select e from pg_catalog.jsonb_array_elements(b -> 'session_removals') as e loop
+      if pg_catalog.jsonb_typeof(f) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+            is distinct from array['closes_at', 'district_code', 'name', 'opens_at', 'reason', 'recurrence',
+                                   'session_type'] then
+        return '營業時段刪除的欄位不對';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
+         or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
+        return '營業時段刪除的場地名稱要 1–100 字';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'district_code') is distinct from 'string'
+         or (f ->> 'district_code') !~ '^[0-9]{8}$' then
+        return '營業時段刪除的行政區代碼要是 8 碼';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'session_type') is distinct from 'string'
+         or (f ->> 'session_type') <> all (pg_catalog.enum_range(null::public.session_type)::text[]) then
+        return '營業時段刪除的時段類型不對';
+      end if;
+      -- 營業日要是資料庫認得的寫法（is_valid_recurrence 對不認得的 kind 回 false、不會出錯）：不然一定找不到
+      if pg_catalog.jsonb_typeof(f -> 'recurrence') is distinct from 'object'
+         or not public.is_valid_recurrence(f -> 'recurrence') then
+        return '營業時段刪除的營業日寫法不對';
+      end if;
+      if (pg_catalog.jsonb_typeof(f -> 'opens_at') is distinct from 'null'
+          and (pg_catalog.jsonb_typeof(f -> 'opens_at') is distinct from 'string'
+               or (f ->> 'opens_at') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'))
+         or (pg_catalog.jsonb_typeof(f -> 'closes_at') is distinct from 'null'
+             and (pg_catalog.jsonb_typeof(f -> 'closes_at') is distinct from 'string'
+                  or (f ->> 'closes_at') !~ '^([01][0-9]|2[0-3]):[0-5][0-9]$')) then
+        return '營業時段刪除的開始、結束時間要是 HH:MM 或 null';
+      end if;
+      -- 原因的規則與 admin_delete_fact 相同（去頭尾空白後 1–200 字）
+      if pg_catalog.jsonb_typeof(f -> 'reason') is distinct from 'string'
+         or private.trim_ws(f ->> 'reason') is null or pg_catalog.char_length(private.trim_ws(f ->> 'reason')) > 200 then
+        return '營業時段刪除的原因要 1–200 字';
+      end if;
+    end loop;
+    -- 同一個時段刪兩次，第二次會變成「已經刪掉了」，看起來像沒做
+    if (select pg_catalog.count(distinct (e ->> 'district_code') || '|' || public.normalize_zh(e ->> 'name') || '|'
+                                         || (e ->> 'session_type') || '|'
+                                         || private.normalize_recurrence(e -> 'recurrence')::text || '|'
+                                         || coalesce(e ->> 'opens_at', '-') || '|' || coalesce(e ->> 'closes_at', '-'))
+          from pg_catalog.jsonb_array_elements(b -> 'session_removals') as e)
+       <> pg_catalog.jsonb_array_length(b -> 'session_removals') then
+      return '營業時段刪除有重複的時段';
+    end if;
+  end if;
+  -- 別名補充（bundle.ts checkAliases 的伺服器版；加完會不會超過 20 個由 vl_apply_aliases 判斷）
+  if b ? 'aliases' then
+    if pg_catalog.jsonb_typeof(b -> 'aliases') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'aliases') not between 1 and 100 then
+      return '別名補充要 1–100 個';
+    end if;
+    for f in select e from pg_catalog.jsonb_array_elements(b -> 'aliases') as e loop
+      if pg_catalog.jsonb_typeof(f) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+            is distinct from array['add', 'basis', 'district_code', 'name'] then
+        return '別名補充的欄位不對';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
+         or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
+        return '別名補充的場地名稱要 1–100 字';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'district_code') is distinct from 'string'
+         or (f ->> 'district_code') !~ '^[0-9]{8}$' then
+        return '別名補充的行政區代碼要是 8 碼';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'add') is distinct from 'array'
+         or pg_catalog.jsonb_array_length(f -> 'add') not between 1 and 10 then
+        return '別名補充每個場地要加 1–10 個別名';
+      end if;
+      -- 每個別名：文字、1–100 字、前後沒有空白、沒有切別名的符號（admin_update_venue_about 也擋）、和場地名稱不同
+      if exists (
+        select 1 from pg_catalog.jsonb_array_elements(f -> 'add') as a
+        where pg_catalog.jsonb_typeof(a) is distinct from 'string'
+           or private.trim_ws(a #>> '{}') is distinct from (a #>> '{}')
+           or pg_catalog.char_length(a #>> '{}') > 100
+           or (a #>> '{}') ~ E'[,、;；，\r\n\t]'
+           or public.normalize_zh(a #>> '{}') = public.normalize_zh(f ->> 'name')) then
+        return '別名補充的別名要 1–100 字、前後沒有空白、沒有逗號頓號分號換行、和場地名稱不同';
+      end if;
+      if (select pg_catalog.count(distinct public.normalize_zh(a)) from pg_catalog.jsonb_array_elements_text(f -> 'add') as a)
+         <> pg_catalog.jsonb_array_length(f -> 'add') then
+        return '別名補充有重複的別名';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'basis') is distinct from 'string'
+         or pg_catalog.char_length(pg_catalog.btrim(f ->> 'basis')) = 0 or pg_catalog.char_length(f ->> 'basis') > 200 then
+        return '別名補充的依據要 1–200 字';
+      end if;
+    end loop;
+    -- 同一個場地寫成兩項：要加的別名寫在同一項（報告的「加了幾個場地」才對得上，稽核紀錄一個場地一筆）
+    if (select pg_catalog.count(distinct (e ->> 'district_code') || '|' || public.normalize_zh(e ->> 'name'))
+          from pg_catalog.jsonb_array_elements(b -> 'aliases') as e)
+       <> pg_catalog.jsonb_array_length(b -> 'aliases') then
+      return '別名補充有重複的場地';
     end if;
   end if;
   return null;
@@ -769,6 +890,220 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
+-- 營業時段刪除（見檔頭）→ {"removed","already","deleted","errors":[{"index","kind"}],"log":[…]}
+--   index 從 1 開始（第幾個刪除）；log：每一項的場地、時段、名稱、行政區、類型、營業日、時間、原因與結果
+--   （只寫進稽核紀錄，不印到公開的 Actions 紀錄）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_session_removals(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  l jsonb;
+  v_i int := 0;
+  -- 找到的場地與時段（純量變數：找不到時稽核紀錄也要寫得出 null）
+  v_vid uuid;
+  v_sid uuid;
+  v_version int;
+  v_by_claude boolean;
+  v_live int;
+  v_rule jsonb;
+  v_result text;
+  v_kind text;
+  v_counts jsonb := '{"removed":0,"already":0,"deleted":0}'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+begin
+  for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'session_removals', '[]'::jsonb)) as e loop
+    v_i := v_i + 1;
+    v_result := null;
+    v_kind := null;
+    v_vid := null;
+    v_sid := null;
+    v_version := null;
+    v_by_claude := null;
+    -- 營業日比對前先轉成固定寫法（排序、7 天→每天…），和 App 改時段的重複檢查相同；vl_check_bundle 已確認寫法有效
+    v_rule := private.normalize_recurrence(l -> 'recurrence');
+    -- 同一區、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個
+    select ve.id into v_vid
+    from public.venues ve
+    where ve.deleted_at is null and ve.status <> 'merged'
+      and ve.district_code = (l ->> 'district_code')
+      and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name');
+
+    if v_vid is null then
+      if exists (
+        select 1 from public.venues ve
+        where (ve.deleted_at is not null or ve.status = 'merged')
+          and ve.district_code = (l ->> 'district_code')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'deleted';           -- 創辦人刪掉或合併了場地：不動
+      else
+        v_kind := '找不到場地';
+      end if;
+    else
+      select pg_catalog.count(*) into v_live
+      from public.venue_sessions s
+      where s.venue_id = v_vid and s.deleted_at is null
+        and s.session_type::text = (l ->> 'session_type')
+        and private.normalize_recurrence(s.recurrence) = v_rule
+        and s.opens_at is not distinct from (l ->> 'opens_at')::time
+        and s.closes_at is not distinct from (l ->> 'closes_at')::time;
+
+      if v_live > 1 then
+        v_kind := '同樣的時段不只一個';
+      elsif v_live = 0 then
+        if exists (
+          select 1 from public.venue_sessions s
+          where s.venue_id = v_vid and s.deleted_at is not null
+            and s.session_type::text = (l ->> 'session_type')
+            and private.normalize_recurrence(s.recurrence) = v_rule
+            and s.opens_at is not distinct from (l ->> 'opens_at')::time
+            and s.closes_at is not distinct from (l ->> 'closes_at')::time) then
+          v_result := 'already';         -- 已經刪掉了（創辦人刪的，或 App 更正時換掉了）：不動
+        else
+          v_kind := '找不到這個時段';
+        end if;
+      else
+        select s.id, s.version,
+               exists (select 1 from private.import_batches ib
+                       where ib.source_id = s.source_id and ib.file_name like 'Claude 寫入：%')
+          into v_sid, v_version, v_by_claude
+        from public.venue_sessions s
+        where s.venue_id = v_vid and s.deleted_at is null
+          and s.session_type::text = (l ->> 'session_type')
+          and private.normalize_recurrence(s.recurrence) = v_rule
+          and s.opens_at is not distinct from (l ->> 'opens_at')::time
+          and s.closes_at is not distinct from (l ->> 'closes_at')::time
+        for update;
+        -- 先看版本號：「仍正確」會把來源換成創辦人的確認，看來源會誤報成「不是 Claude 寫入的」
+        if v_version <> 1 then
+          v_kind := '創辦人確認或改過這個時段'; -- 「仍正確」、改時段、結束都會讓版本號變大：以創辦人的為準，要人看過
+        elsif not v_by_claude then
+          v_kind := '不是 Claude 寫入的時段';   -- 創辦人自己建的（表單、App 匯入）：以創辦人的為準，要人看過
+        else
+          -- 子交易：RPC 擋下時只記「第幾個」（整包本來就會不寫；這一列剛鎖住、版本號也剛讀，照理不會被擋）
+          begin
+            perform public.admin_delete_fact('venue_session', v_sid, v_version, l ->> 'reason');
+            v_result := 'removed';
+          exception
+            when others then v_kind := '其他';
+          end;
+        end if;
+      end if;
+    end if;
+
+    if v_kind is not null then
+      v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('index', v_i, 'kind', v_kind));
+    else
+      v_counts := v_counts || pg_catalog.jsonb_build_object(v_result, (v_counts ->> v_result)::int + 1);
+    end if;
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'venue_id', v_vid, 'session_id', v_sid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+      'session_type', l ->> 'session_type', 'recurrence', l -> 'recurrence',
+      'opens_at', l -> 'opens_at', 'closes_at', l -> 'closes_at',
+      'reason', l ->> 'reason', 'result', coalesce(v_result, v_kind)));
+  end loop;
+
+  return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
+-- 別名補充（見檔頭）→ {"changed","already","deleted","added","errors":[{"index","kind"}],"log":[…]}
+--   index 從 1 開始（第幾個場地）；added：實際加上的別名總數；log：每一項的場地、名稱、行政區、原本的別名、
+--   實際加上的別名、依據與結果（只寫進稽核紀錄，不印到公開的 Actions 紀錄）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_aliases(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  l jsonb;
+  v_i int := 0;
+  -- 找到的場地（純量變數：找不到場地時稽核紀錄也要寫得出 null）
+  v_vid uuid;
+  v_version int;
+  v_vname text;
+  v_old text[];
+  v_desc text;
+  v_new text[];
+  v_add text[];
+  v_result text;
+  v_kind text;
+  v_added int := 0;
+  v_counts jsonb := '{"changed":0,"already":0,"deleted":0}'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+begin
+  for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'aliases', '[]'::jsonb)) as e loop
+    v_i := v_i + 1;
+    v_result := null;
+    v_kind := null;
+    v_vid := null;
+    v_version := null;
+    v_vname := null;
+    v_old := null;
+    v_desc := null;
+    v_add := null;
+    -- 同一區、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個
+    select ve.id, ve.version, ve.name, coalesce(ve.aliases, '{}'), ve.description
+      into v_vid, v_version, v_vname, v_old, v_desc
+    from public.venues ve
+    where ve.deleted_at is null and ve.status <> 'merged'
+      and ve.district_code = (l ->> 'district_code')
+      and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')
+    for update;
+
+    if v_vid is null then
+      if exists (
+        select 1 from public.venues ve
+        where (ve.deleted_at is not null or ve.status = 'merged')
+          and ve.district_code = (l ->> 'district_code')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'deleted';           -- 創辦人刪掉或合併了：不動
+      else
+        v_kind := '找不到場地';
+      end if;
+    else
+      -- 原本就有的（臺／台、全形半形當成一樣，搜尋也是這樣比）不重複加；順序照寫入包
+      v_add := array(
+        select a.t
+        from pg_catalog.jsonb_array_elements_text(l -> 'add') with ordinality as a(t, o)
+        where public.normalize_zh(a.t) <> public.normalize_zh(v_vname)
+          and not exists (select 1 from pg_catalog.unnest(v_old) as x where public.normalize_zh(x) = public.normalize_zh(a.t))
+        order by a.o);
+      if pg_catalog.cardinality(v_add) = 0 then
+        v_result := 'already';           -- 全部都有了（創辦人自己加過）：不動
+      else
+        v_new := private.clean_alias_list(v_old || v_add);
+        if pg_catalog.cardinality(v_new) > 20 then
+          v_kind := '加完超過 20 個別名';
+        else
+          -- 子交易：RPC 擋下時只記「第幾個」（整包本來就會不寫；這一列剛鎖住、版本號也剛讀，照理不會被擋）
+          begin
+            perform public.admin_update_venue_about(v_vid, v_version, v_new, v_desc);
+            v_result := 'changed';
+            v_added := v_added + pg_catalog.cardinality(v_add);
+          exception
+            when others then v_kind := '其他';
+          end;
+        end if;
+      end if;
+    end if;
+
+    if v_kind is not null then
+      v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('index', v_i, 'kind', v_kind));
+    else
+      v_counts := v_counts || pg_catalog.jsonb_build_object(v_result, (v_counts ->> v_result)::int + 1);
+    end if;
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+      'previous_aliases', pg_catalog.to_jsonb(v_old), 'added', pg_catalog.to_jsonb(v_add),
+      'basis', l ->> 'basis', 'result', coalesce(v_result, v_kind)));
+  end loop;
+
+  return v_counts || pg_catalog.jsonb_build_object('added', v_added, 'errors', v_errors, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
 -- 發佈這包新建的場地與確認了位置的場地（p_extra）
 --   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated","kept_legal"}
 -- ---------------------------------------------------------------------
@@ -829,11 +1164,12 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- 一包 → {"id","ok","status":"written"|"already","replace":{…},"files":[…],"locations":{…}?,"legal_bases":{…}?,
---          "venue_kinds":{…}?,"districts":{…}?,"publish":{…}}
+-- 一包 → {"id","ok","status":"written"|"already","replace":{…},"session_removals":{…}?,"files":[…],"locations":{…}?,
+--          "legal_bases":{…}?,"venue_kinds":{…}?,"aliases":{…}?,"districts":{…}?,"publish":{…}}
 --   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列、位置確認、分類調整、
---   類型調整或行政區指定失敗）
---   locations、legal_bases、venue_kinds、districts 只在寫入包有那一段時出現（舊的寫入包輸出不變）
+--   類型調整、行政區指定、營業時段刪除或別名補充失敗）
+--   session_removals、locations、legal_bases、venue_kinds、aliases、districts 只在寫入包有那一段時出現
+--   （舊的寫入包輸出不變）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
 language plpgsql as $$
@@ -851,6 +1187,8 @@ declare
   v_legal jsonb := null;
   v_vkinds jsonb := null;
   v_districts jsonb := null;
+  v_removals jsonb := null;
+  v_aliases jsonb := null;
   v_publish jsonb := null;
 begin
   if v_problem is not null then
@@ -862,6 +1200,15 @@ begin
   end if;
 
   v_replace := pg_temp.vl_replace_drafts(b);
+
+  -- 營業時段刪除在檔案之前：建錯的時段先刪掉，正確的時段再由同一包的營業時段檔案寫入
+  -- （有錯也照跑後面的，一次回報所有問題）
+  if b ? 'session_removals' then
+    v_removals := pg_temp.vl_apply_session_removals(b);
+    if pg_catalog.jsonb_array_length(v_removals -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
 
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
     v_fr := pg_temp.vl_import_file(f);
@@ -894,6 +1241,13 @@ begin
       v_failed := true;
     end if;
   end if;
+  -- 別名補充在行政區指定之前（用原本的區找場地；有錯也照跑，一次回報所有問題）
+  if b ? 'aliases' then
+    v_aliases := pg_temp.vl_apply_aliases(b);
+    if pg_catalog.jsonb_array_length(v_aliases -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
   -- 行政區指定最後做：位置確認核對的、分類調整與類型調整用來找場地的，都是原本的區；同一個場地要先在原本的區改完
   if b ? 'districts' then
     v_districts := pg_temp.vl_apply_districts(b);
@@ -911,7 +1265,11 @@ begin
       || case when v_vkinds is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds - 'log') end
       || case when v_districts is null then '{}'::jsonb
-              else pg_catalog.jsonb_build_object('districts', v_districts - 'log') end;
+              else pg_catalog.jsonb_build_object('districts', v_districts - 'log') end
+      || case when v_removals is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('session_removals', v_removals - 'log') end
+      || case when v_aliases is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end;
   end if;
 
   if (b ->> 'publish')::boolean
@@ -932,7 +1290,11 @@ begin
           || case when v_vkinds is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds) end
           || case when v_districts is null then '{}'::jsonb
-                  else pg_catalog.jsonb_build_object('districts', v_districts) end,
+                  else pg_catalog.jsonb_build_object('districts', v_districts) end
+          || case when v_removals is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('session_removals', v_removals) end
+          || case when v_aliases is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('aliases', v_aliases) end,
           null);
 
   return pg_catalog.jsonb_build_object(
@@ -944,7 +1306,11 @@ begin
     || case when v_vkinds is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('venue_kinds', v_vkinds - 'log') end
     || case when v_districts is null then '{}'::jsonb
-            else pg_catalog.jsonb_build_object('districts', v_districts - 'log') end;
+            else pg_catalog.jsonb_build_object('districts', v_districts - 'log') end
+    || case when v_removals is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('session_removals', v_removals - 'log') end
+    || case when v_aliases is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end;
 end
 $$;
 

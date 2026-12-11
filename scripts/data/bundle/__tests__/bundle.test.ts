@@ -11,7 +11,7 @@ import { describe, expect, it } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { LEGAL_BASIS, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
+import { LEGAL_BASIS, SESSION_TYPE_ORDER, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { validateImportSource } from '@/lib/adminImport';
 import { parseContactPhone } from '@/lib/contactPhone';
@@ -26,21 +26,26 @@ import {
   BUNDLE_FORMAT,
   BUNDLE_ID_RE,
   BUNDLE_LIMITS,
+  type BundleAlias,
   type BundleDistrict,
   type BundleInputFile,
   type BundleLegalBasis,
   type BundleLocation,
+  type BundleSessionRemoval,
   type BundleSpec,
   type BundleVenueKind,
   RECLASSIFY_PAIR,
+  SESSION_TYPE_CODES,
   VENUE_KIND_CODES,
   type WriteBundle,
   buildBundle,
   bundleCounts,
+  checkAliases,
   checkBundle,
   checkDistricts,
   checkLegalBases,
   checkLocations,
+  checkSessionRemovals,
   checkVenueKinds,
   folderOrder,
   formatBundle,
@@ -434,10 +439,11 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場', () => 
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整或行政區指定：不產生', () => {
-    expect(
-      problemsOf(buildBundle(spec({ locations: [], legalBases: [], venueKinds: [], districts: [] }), [])).join('\n'),
-    ).toContain('沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整或行政區指定');
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除或別名補充：不產生', () => {
+    const empty = spec({ locations: [], legalBases: [], venueKinds: [], districts: [], sessionRemovals: [], aliases: [] });
+    expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充',
+    );
   });
 
   it('只能在私人場地與民有市場之間（和伺服器的 admin_reclassify_legal_basis 相同）', () => {
@@ -640,6 +646,190 @@ describe('行政區指定（districts）：交界處被判到隔壁區的場地�
   });
 });
 
+/** 營業時段刪除的一項（烏日區：早市標成了夜市的那一筆） */
+function sr(over: Partial<Record<keyof BundleSessionRemoval, unknown>> = {}): BundleSessionRemoval {
+  return {
+    name: '甲市場',
+    district_code: '66000230',
+    session_type: 'night_market',
+    recurrence: { kind: 'daily', except_byday: [1] },
+    opens_at: '06:00',
+    closes_at: '13:00',
+    reason: '官方資料的營業時間是 06:00–13:00，是早市不是夜市；改用正確的時段重新寫入',
+    ...over,
+  } as BundleSessionRemoval;
+}
+
+/** 別名補充的一項（士林區） */
+function al(over: Partial<Record<keyof BundleAlias, unknown>> = {}): BundleAlias {
+  return {
+    name: '甲夜市',
+    district_code: '63000110',
+    add: ['甲觀光夜市'],
+    basis: '經濟部夜市資料的市集特色寫「甲觀光夜市」',
+    ...over,
+  } as BundleAlias;
+}
+
+describe('營業時段刪除（session_removals）：刪掉之前的寫入包建錯的時段，同一包再寫入對的', () => {
+  it('只有營業時段刪除的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffled = {
+      reason: '原因',
+      closes_at: null,
+      opens_at: null,
+      recurrence: { kind: 'daily' },
+      session_type: 'night_market',
+      district_code: '64000010',
+      name: '乙市場',
+    };
+    const result = buildBundle(
+      spec({ publish: false, sessionRemovals: [sr(), shuffled as unknown as BundleSessionRemoval] }),
+      [],
+    );
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.session_removals).toHaveLength(2);
+    expect(Object.keys(b.session_removals![1]!)).toEqual([
+      'name',
+      'district_code',
+      'session_type',
+      'recurrence',
+      'opens_at',
+      'closes_at',
+      'reason',
+    ]);
+    expect('aliases' in b || 'districts' in b || 'locations' in b).toBe(false);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['營業時段刪除：2 個時段']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('同一個場地的不同時段可以一起刪；時間沒填（null）也可以；營業日 JSON 的鍵順序不同算同一個', () => {
+    expect(
+      checkSessionRemovals([
+        sr(),
+        sr({ session_type: 'morning_market' }),
+        sr({ opens_at: null, closes_at: null }),
+        sr({ recurrence: { kind: 'weekly', byday: [6, 7] } }),
+      ]),
+    ).toEqual([]);
+    const sameRule = [
+      sr({ recurrence: { kind: 'daily', except_byday: [1] } }),
+      sr({ recurrence: { except_byday: [1], kind: 'daily' } }),
+    ];
+    expect(checkSessionRemovals(sameRule).join('\n')).toContain('重複了');
+  });
+
+  it('時段類型＝App 的時段類型、和資料庫 enum 一模一樣（含順序）', () => {
+    expect(SESSION_TYPE_CODES).toEqual(SESSION_TYPE_ORDER);
+    const migration = readFileSync(join(ROOT, 'supabase/migrations/20261130000005_venues.sql'), 'utf8');
+    const m = /create type public\.session_type as enum \(([^)]*)\)/.exec(migration);
+    expect(m).not.toBeNull();
+    expect([...m![1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1])).toEqual([...SESSION_TYPE_CODES]);
+    // 之後的 migration 沒有再加時段類型（有的話這裡要一起改）
+    for (const f of readdirSync(join(ROOT, 'supabase/migrations'))) {
+      const text = readFileSync(join(ROOT, 'supabase/migrations', f), 'utf8');
+      expect(/alter type public\.session_type/i.test(text) ? f : 'ok').toBe('ok');
+    }
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位（打錯字的欄位不能默默丟掉）', [{ ...sr(), note: 'x' }], '欄位要剛好是'],
+    ['少一個欄位（沒寫結束時間要寫 null，不能省略）', [(({ closes_at: _c, ...rest }) => rest)(sr())], '欄位要剛好是'],
+    ['不是物件', ['甲市場'], '欄位要剛好是'],
+    ['名稱前後有空白（要和資料庫一字不差）', [sr({ name: '甲市場 ' })], '前後不能有空白'],
+    ['名稱太長', [sr({ name: '字'.repeat(BUNDLE_LIMITS.name + 1) })], '.name 要是'],
+    ['行政區代碼不是 8 碼', [sr({ district_code: '66000' })], 'district_code 要是 8 碼'],
+    ['時段類型用中文（要用代碼）', [sr({ session_type: '夜市' })], 'session_type 要是時段類型的代碼'],
+    ['時段類型不存在', [sr({ session_type: 'day_market' })], 'session_type 要是時段類型的代碼'],
+    ['營業日是 App 的寫法（資料庫是 except_byday、不是 exceptByday）', [sr({ recurrence: '每天' })], 'recurrence 要是'],
+    ['營業日沒有 kind', [sr({ recurrence: { except_byday: [1] } })], 'recurrence 要是'],
+    ['營業日的 kind 資料庫不認得', [sr({ recurrence: { kind: 'monthly' } })], 'recurrence 要是'],
+    ['時間不是 HH:MM（24:00）', [sr({ closes_at: '24:00' })], "opens_at、closes_at 要是 'HH:MM' 或 null"],
+    ['時間少了前面的 0', [sr({ opens_at: '6:00' })], "opens_at、closes_at 要是 'HH:MM' 或 null"],
+    ['時間帶秒數', [sr({ opens_at: '06:00:00' })], "opens_at、closes_at 要是 'HH:MM' 或 null"],
+    ['時間是空字串（沒填要寫 null）', [sr({ opens_at: '' })], "opens_at、closes_at 要是 'HH:MM' 或 null"],
+    ['沒有原因', [sr({ reason: '  ' })], 'reason 要寫刪除原因'],
+    ['原因太長', [sr({ reason: '字'.repeat(BUNDLE_LIMITS.reason + 1) })], 'reason 要寫刪除原因'],
+    ['同一個時段兩次（臺／台算同一個場地）', [sr({ name: '臺中市場' }), sr({ name: '台中市場' })], '重複了'],
+    ['不是陣列', { name: '甲市場' }, `session_removals 要是 1–${BUNDLE_LIMITS.sessionRemovals} 個營業時段刪除`],
+    [
+      `超過 ${BUNDLE_LIMITS.sessionRemovals} 個`,
+      Array.from({ length: BUNDLE_LIMITS.sessionRemovals + 1 }, (_, i) => sr({ name: `場地${i}` })),
+      `session_removals 要是 1–${BUNDLE_LIMITS.sessionRemovals} 個營業時段刪除`,
+    ],
+  ])('%s：不產生', (_name, removals, expected) => {
+    const problems = problemsOf(buildBundle(spec({ sessionRemovals: removals as BundleSessionRemoval[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('原因去掉頭尾空白後 200 字剛好可以（和 admin_delete_fact 相同）', () => {
+    expect(checkSessionRemovals([sr({ reason: ` ${'字'.repeat(BUNDLE_LIMITS.reason)} ` })])).toEqual([]);
+  });
+});
+
+describe('別名補充（aliases）：官方資料裡的其他叫法加進場地別名，搜尋找得到', () => {
+  it('只有別名補充的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffled = { basis: '依據', add: ['乙觀光夜市', '乙夜市美食街'], district_code: '64000010', name: '乙市場' };
+    const result = buildBundle(spec({ publish: false, aliases: [al(), shuffled as unknown as BundleAlias] }), []);
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.aliases![1]).toEqual({ name: '乙市場', district_code: '64000010', add: ['乙觀光夜市', '乙夜市美食街'], basis: '依據' });
+    expect(Object.keys(b.aliases![1]!)).toEqual(['name', 'district_code', 'add', 'basis']);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['別名補充：2 個場地']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('同名但不同區算不同場地；一個場地最多一次加 10 個', () => {
+    expect(checkAliases([al(), al({ district_code: '64000010' })])).toEqual([]);
+    expect(
+      checkAliases([al({ add: Array.from({ length: BUNDLE_LIMITS.aliasAdds }, (_, i) => `甲夜市別名${i}`) })]),
+    ).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位', [{ ...al(), note: 'x' }], '欄位要剛好是'],
+    ['用 aliases 當欄位名稱（要用 add：只加不換）', [{ name: '甲夜市', district_code: '63000110', aliases: ['x'], basis: 'y' }], '欄位要剛好是'],
+    ['名稱前後有空白', [al({ name: ' 甲夜市' })], '前後不能有空白'],
+    ['行政區代碼不是 8 碼', [al({ district_code: '63000' })], 'district_code 要是 8 碼'],
+    ['同一個場地兩項（臺／台算同一個；要寫在同一項）', [al({ name: '臺北夜市' }), al({ name: '台北夜市', add: ['x'] })], '重複了'],
+    ['add 不是陣列', [al({ add: '甲觀光夜市' })], 'add 要是 1–'],
+    ['add 是空的', [al({ add: [] })], 'add 要是 1–'],
+    [`add 超過 ${BUNDLE_LIMITS.aliasAdds} 個`, [al({ add: Array.from({ length: BUNDLE_LIMITS.aliasAdds + 1 }, (_, i) => `別名${i}`) })], 'add 要是 1–'],
+    ['別名是空字串', [al({ add: [''] })], '.add[0] 要是'],
+    ['別名前後有空白', [al({ add: ['甲觀光夜市 '] })], '.add[0] 要是'],
+    ['別名有全形空白在前面', [al({ add: ['　甲觀光夜市'] })], '.add[0] 要是'],
+    ['別名太長', [al({ add: ['字'.repeat(BUNDLE_LIMITS.alias + 1)] })], '.add[0] 要是'],
+    ['別名不是文字', [al({ add: [1] })], '.add[0] 要是'],
+    ['別名有頓號（匯入匯出用來切別名）', [al({ add: ['甲夜市、甲觀光夜市'] })], '不能有逗號、頓號、分號'],
+    ['別名有逗號', [al({ add: ['甲,乙'] })], '不能有逗號、頓號、分號'],
+    ['別名有全形分號', [al({ add: ['甲；乙'] })], '不能有逗號、頓號、分號'],
+    ['別名有換行', [al({ add: ['甲\n乙'] })], '不能有逗號、頓號、分號'],
+    ['別名和場地名稱一樣（臺／台也算一樣）', [al({ name: '臺北夜市', add: ['台北夜市'] })], '和場地名稱一樣'],
+    ['同一項裡別名重複（臺／台也算重複）', [al({ add: ['臺中觀光夜市', '台中觀光夜市'] })], '重複了'],
+    ['沒有依據', [al({ basis: '' })], 'basis 要寫別名的依據'],
+    ['依據太長', [al({ basis: '字'.repeat(BUNDLE_LIMITS.basis + 1) })], 'basis 要寫別名的依據'],
+    ['不是陣列', { name: '甲夜市' }, `aliases 要是 1–${BUNDLE_LIMITS.aliases} 個別名補充`],
+    [
+      `超過 ${BUNDLE_LIMITS.aliases} 個場地`,
+      Array.from({ length: BUNDLE_LIMITS.aliases + 1 }, (_, i) => al({ name: `場地${i}` })),
+      `aliases 要是 1–${BUNDLE_LIMITS.aliases} 個別名補充`,
+    ],
+  ])('%s：不產生', (_name, aliases, expected) => {
+    const problems = problemsOf(buildBundle(spec({ aliases: aliases as BundleAlias[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('每個場地的別名上限和 App「別名與簡介」相同（20 個、每個 100 字）', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261204000007_admin_venue_about.sql'), 'utf8');
+    expect(rpc).toContain('cardinality(v_aliases) > 20');
+    expect(rpc).toContain(`char_length(a) > ${BUNDLE_LIMITS.alias}`);
+    // 切別名的符號：和 RPC 擋的同一組
+    expect(rpc).toContain("a ~ E'[,、;；，\\r\\n\\t]'");
+  });
+});
+
 describe('checkBundle：寫入包的結構', () => {
   const good = (): WriteBundle =>
     okBundle(
@@ -734,6 +924,29 @@ describe('checkBundle：寫入包的結構', () => {
     delete b.districts;
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
   });
+
+  it('只有營業時段刪除或別名補充的寫入包：files 可以是空的；兩段都沒有時不行', () => {
+    const r = okBundle(buildBundle(spec({ sessionRemovals: [sr()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(r, '20261209-test-bundle')).toEqual([]);
+    const a = okBundle(buildBundle(spec({ aliases: [al()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(a, '20261209-test-bundle')).toEqual([]);
+    delete r.session_removals;
+    expect(checkBundle(r, '20261209-test-bundle').join('\n')).toContain('files 要是');
+    delete a.aliases;
+    expect(checkBundle(a, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('營業時段刪除、別名補充的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
+    const b = okBundle(buildBundle(spec({ sessionRemovals: [sr()], aliases: [al()] }), [])) as unknown as {
+      session_removals: Record<string, unknown>[];
+      aliases: Record<string, unknown>[];
+    };
+    b.session_removals[0]!.opens_at = '6:00';
+    b.aliases[0]!.add = ['甲夜市、乙夜市'];
+    const problems = checkBundle(b, '20261209-test-bundle').join('\n');
+    expect(problems).toContain("opens_at、closes_at 要是 'HH:MM' 或 null");
+    expect(problems).toContain('不能有逗號、頓號、分號');
+  });
 });
 
 describe('formatBundle：固定格式', () => {
@@ -826,6 +1039,28 @@ describe('formatBundle：固定格式', () => {
     expect(allText.indexOf('"venue_kinds"')).toBeLessThan(allText.indexOf('"districts"'));
     expect(allText).toContain('\n  ],\n  "districts": [\n');
     expect(formatBundle(okBundle(buildBundle(spec({ venueKinds: [vk()] }), [])))).not.toContain('districts');
+  });
+
+  it('營業時段刪除、別名補充：接在行政區指定後面、一項一行；只有這兩段時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ sessionRemovals: [sr(), sr({ name: '乙市場' })], aliases: [al()] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain('  "files": [],\n  "session_removals": [\n    {"name":"甲市場","district_code":"66000230",');
+    expect(text).toContain('\n  ],\n  "aliases": [\n    {"name":"甲夜市","district_code":"63000110","add":["甲觀光夜市"],');
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(3);
+    expect(text.endsWith('  ]\n}\n')).toBe(true);
+
+    const all = okBundle(
+      buildBundle(spec({ districts: [dc()], sessionRemovals: [sr()], aliases: [al()] }), [sessionFile('甲夜市')]),
+    );
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // files → … → districts → session_removals → aliases（檔案裡的順序；寫入的順序見 apply-bundles.sql）
+    expect(allText.indexOf('"districts"')).toBeLessThan(allText.indexOf('"session_removals"'));
+    expect(allText.indexOf('"session_removals"')).toBeLessThan(allText.indexOf('"aliases"'));
+    const plain = formatBundle(okBundle(buildBundle(spec({ districts: [dc()] }), [])));
+    expect(plain).not.toContain('session_removals');
+    expect(plain).not.toContain('aliases');
   });
 });
 
@@ -985,9 +1220,9 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
     expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
-    // 只有位置確認、分類調整、類型調整或行政區指定的寫入包，jq 的格式檢查也要放行
+    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) > 0)',
     );
   });
 
@@ -1037,5 +1272,121 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain("to_regprocedure('public.admin_set_venue_district(uuid,integer,text)')");
     expect(sql).toContain("perform public.admin_set_venue_district(v_vid, v_version, l ->> 'to')");
     expect(sh).toContain('((has("districts") | not) or (.districts | type == "array"))');
+  });
+
+  it('營業時段刪除的每一個時段，都是排在前面的寫入包建立的、還沒被刪過；場地地址在那個行政區（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要剛好找到一個、而且是 Claude 寫入的那一筆
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const districtName = new Map([...seed.matchAll(/\('(\d{8})', '\d{5}', '([^']+)'/g)].map((m) => [m[1]!, m[2]!]));
+    const canon = (v: unknown): string =>
+      Array.isArray(v)
+        ? `[${v.map(canon).join(',')}]`
+        : typeof v === 'object' && v !== null
+          ? `{${Object.keys(v)
+              .sort()
+              .map((k) => `${JSON.stringify(k)}:${canon((v as Record<string, unknown>)[k])}`)
+              .join(',')}}`
+          : JSON.stringify(v);
+    const addresses = new Map<string, string[]>();
+    const sessions: { key: string; removed: boolean }[] = [];
+    const sessionKey = (venue: string, type: unknown, rec: unknown, opens: unknown, closes: unknown): string =>
+      [normalizeZh(venue), String(type), canon(rec), String(opens ?? null), String(closes ?? null)].join('|');
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      // 刪除在同一包的檔案之前做：先比對前面的寫入包建立的時段
+      for (const l of b.session_removals ?? []) {
+        const where = `${name}：「${l.name}」的 ${l.session_type}`;
+        const key = sessionKey(l.name, l.session_type, l.recurrence, l.opens_at, l.closes_at);
+        const live = sessions.filter((x) => x.key === key && !x.removed);
+        expect(live.length === 1 ? 'ok' : `${where}在前面的寫入包有 ${live.length} 個（要剛好 1 個）`).toBe('ok');
+        live.forEach((x) => (x.removed = true));
+        const district = districtName.get(l.district_code) ?? '（不存在的代碼）';
+        const found = (addresses.get(normalizeZh(l.name)) ?? []).some((a) => a.includes(district));
+        expect(found ? 'ok' : `${where}的場地地址不在${district}`).toBe('ok');
+      }
+      for (const f of b.files) {
+        for (const r of f.rows) {
+          if (f.entity_type === 'venues') {
+            const key = normalizeZh(String(r.raw.name));
+            addresses.set(key, [...(addresses.get(key) ?? []), String(r.raw.address ?? '')]);
+          } else if (f.entity_type === 'venue_sessions') {
+            const raw = r.raw;
+            sessions.push({
+              key: sessionKey(String(raw.venue_name), raw.session_type, raw.recurrence, raw.opens_at, raw.closes_at),
+              removed: false,
+            });
+          }
+        }
+      }
+    }
+  });
+
+  it('別名補充的每一個場地，都是排在前面的寫入包建立的、地址在那個行政區；要加的別名之前都沒有（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一項都要真的加上別名（不是「都已經有了」）
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const districtName = new Map([...seed.matchAll(/\('(\d{8})', '\d{5}', '([^']+)'/g)].map((m) => [m[1]!, m[2]!]));
+    const venues = new Map<string, { address: string; aliases: Set<string> }[]>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          const key = normalizeZh(String(r.raw.name));
+          const own = Array.isArray(r.raw.aliases) ? (r.raw.aliases as unknown[]).map((a) => normalizeZh(String(a))) : [];
+          venues.set(key, [...(venues.get(key) ?? []), { address: String(r.raw.address ?? ''), aliases: new Set(own) }]);
+        }
+      }
+      for (const l of b.aliases ?? []) {
+        const where = `${name}：「${l.name}」`;
+        const district = districtName.get(l.district_code) ?? '（不存在的代碼）';
+        const matches = (venues.get(normalizeZh(l.name)) ?? []).filter((v) => v.address.includes(district));
+        expect(matches.length === 1 ? 'ok' : `${where}在前面的寫入包、地址在${district}的有 ${matches.length} 個（要剛好 1 個）`).toBe(
+          'ok',
+        );
+        const v = matches[0];
+        if (!v) continue;
+        for (const a of l.add) {
+          expect(v.aliases.has(normalizeZh(a)) ? `${where}的「${a}」之前就有了` : 'ok').toBe('ok');
+          v.aliases.add(normalizeZh(a));
+        }
+        expect(v.aliases.size <= 20 ? 'ok' : `${where}加完有 ${v.aliases.size} 個別名（上限 20）`).toBe('ok');
+      }
+    }
+  });
+
+  it('伺服器端腳本用同一組營業時段刪除規則（欄位、數量、時段類型、原因長度、走 App「刪除（建錯了）」的 RPC）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const keys = Object.keys(sr()).sort();
+    // SQL 裡這個陣列換了行：比對前把連續空白縮成一個
+    expect(sql.replace(/\s+/g, ' ')).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain(`jsonb_array_length(b -> 'session_removals') not between 1 and ${BUNDLE_LIMITS.sessionRemovals}`);
+    expect(sql).toContain('enum_range(null::public.session_type)');
+    expect(sql).toContain("'^([01][0-9]|2[0-3]):[0-5][0-9]$'");
+    expect(sql).toContain(`char_length(private.trim_ws(f ->> 'reason')) > ${BUNDLE_LIMITS.reason}`);
+    // 營業日兩邊都轉成固定寫法再比（和 App 改時段的重複檢查相同）
+    expect(sql).toContain('private.normalize_recurrence(s.recurrence) = v_rule');
+    // 只刪 Claude 寫入後沒動過的：版本號 1＋來源是「Claude 寫入：」的匯入紀錄
+    expect(sql).toContain(`ib.file_name like '${BUNDLE_FILE_PREFIX}%'`);
+    expect(sql).toContain('v_version <> 1');
+    expect(sql).toContain("to_regprocedure('public.admin_delete_fact(text,uuid,integer,text)')");
+    expect(sql).toContain("perform public.admin_delete_fact('venue_session', v_sid, v_version, l ->> 'reason')");
+    expect(sh).toContain('((has("session_removals") | not) or (.session_removals | type == "array"))');
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261204000008_admin_delete_fact.sql'), 'utf8');
+    expect(rpc).toContain(`char_length(v_reason) > ${BUNDLE_LIMITS.reason}`);
+  });
+
+  it('伺服器端腳本用同一組別名補充規則（欄位、數量、別名長度與符號、走 App「別名與簡介」的 RPC）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const keys = Object.keys(al()).sort();
+    expect(keys).toEqual(['add', 'basis', 'district_code', 'name']);
+    expect(sql).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain(`jsonb_array_length(b -> 'aliases') not between 1 and ${BUNDLE_LIMITS.aliases}`);
+    expect(sql).toContain(`jsonb_array_length(f -> 'add') not between 1 and ${BUNDLE_LIMITS.aliasAdds}`);
+    expect(sql).toContain(`char_length(a #>> '{}') > ${BUNDLE_LIMITS.alias}`);
+    expect(sql).toContain("(a #>> '{}') ~ E'[,、;；，\\r\\n\\t]'");
+    expect(sql).toContain("to_regprocedure('public.admin_update_venue_about(uuid,integer,text[],text)')");
+    expect(sql).toContain('perform public.admin_update_venue_about(v_vid, v_version, v_new, v_desc)');
+    expect(sh).toContain('((has("aliases") | not) or (.aliases | type == "array"))');
   });
 });

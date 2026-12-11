@@ -149,6 +149,9 @@ VL_BUNDLE_REPLACE='上景興市場、烏日光日市場' npm run data:bundle
 - 比 App 嚴格：任何一列有問題、手機號碼、座標小數不到 4 位、App 不會匯入的欄位、說不出資料來源、來源沒附網址或是「其他」，整包不產生。
 - 資料來源：檔名是核對過的資料集（`src/constants/openDataSources.ts`）就自動帶入；其他來源（官方網站、主辦單位公告）用 `VL_BUNDLE_SOURCES` 指定（說明在 `scripts/data/bundle/make-bundle.gen.ts` 開頭）。不是開放資料的來源只引用事實（ADR-0017 補充二）。
 - 其他選項：`VL_BUNDLE_FOLDERS`（只收某些資料夾）、`VL_BUNDLE_NO_PUBLISH=1`（全部留在草稿）、`VL_BUNDLE_TODAY`。
+- 不新增場地、只改現有場地的段落（都是 JSON 陣列檔，格式寫在 `make-bundle.gen.ts` 開頭；只有這些時 `VL_BUNDLE_IN` 可以不填）：`VL_BUNDLE_LOCATIONS` 位置確認（ADR-0017 補充一）、`VL_BUNDLE_LEGAL_BASES` 分類調整（補充三）、`VL_BUNDLE_VENUE_KINDS` 類型調整（補充四）、`VL_BUNDLE_DISTRICTS` 行政區指定（補充十一）、`VL_BUNDLE_SESSION_REMOVALS` 營業時段刪除、`VL_BUNDLE_ALIASES` 別名補充（都是補充十二）。
+  - 營業時段刪除：寫錯的時段（例如早市被寫成夜市）要先刪掉再匯入正確的，因為匯入會把「同場地、同時段類型、同營業日、同時間」當成重複而略過，換了時段類型就會兩筆並存。只刪 Claude 寫入、而且建立後沒人動過（版本號 1）的時段；創辦人確認或改過的不動、已經刪掉的不動，找不到或同樣的時段不只一個整包不寫。刪除在這一包的 CSV 之前做，所以同一包可以「刪舊的＋匯入新的」。
+  - 別名補充：只加不刪；已經有的（臺／台、全形半形視為相同）不重複加，和場地名稱一樣的不加，加完超過 20 個整包不寫。依據寫查到這個別名的出處（只存在稽核紀錄）。
 - **寫入過的寫入包不改**（產生器不會覆蓋）：要補資料或更正，換一個代碼做新的一包。
 
 **2. 寫入**（GitHub Actions → Supabase Deploy）：

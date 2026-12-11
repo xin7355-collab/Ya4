@@ -54,7 +54,8 @@ if [ "${#files[@]}" -eq 0 ] || [ ! -e "${files[0]}" ]; then
 fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
-  # 至少要有一個檔案、位置確認、分類調整、類型調整或行政區指定（只有後四種的寫入包 files 是空陣列）
+  # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充
+  # （只有後六種的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
@@ -63,7 +64,9 @@ for f in "${files[@]}"; do
       and ((has("legal_bases") | not) or (.legal_bases | type == "array"))
       and ((has("venue_kinds") | not) or (.venue_kinds | type == "array"))
       and ((has("districts") | not) or (.districts | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((has("session_removals") | not) or (.session_removals | type == "array"))
+      and ((has("aliases") | not) or (.aliases | type == "array"))
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -113,6 +116,7 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #   「位置確認 21（改位置 19、位置沒錯 2）；發佈 21」（只有位置確認的寫入包沒有檔案那一段）
 #   「分類調整 11」「類型調整 11」（只有分類／類型調整的寫入包：只換分類、不發佈，所以沒有發佈那一段）
 #   「行政區指定 3」（只有行政區指定的寫入包：只換場地歸哪一區、不發佈，所以也沒有發佈那一段）
+#   「營業時段刪除 5；營業時段新增 6；…；別名補充 28 個場地（加了 40 個別名）」（時段刪除在檔案之前做，所以排最前面）
 kind_label='{"venues":"場地","venue_sessions":"營業時段","stall_fee_plans":"攤位費方案"}'
 while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_label" '
   .bundles[]? as $b
@@ -120,7 +124,13 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
     elif ($b.ok | not) and $b.reason == "invalid" then "- 寫入包格式不對：\($b.detail)"
     else
       ("- \($b.id)："
-        + ([([($b.files // []) | group_by(.entity_type)
+        + ([(if $b.session_removals != null then
+               ($b.session_removals | "營業時段刪除 \(.removed)"
+                 + (if .already > 0 then "（已經刪掉、不動 \(.already)）" else "" end)
+                 + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（刪不掉 \(.errors | length)）" else "" end))
+             else "" end),
+            ([($b.files // []) | group_by(.entity_type)
                 | sort_by(.[0].entity_type as $t | ["venues", "venue_sessions", "stall_fee_plans"] | index($t))[]
                 | {t: .[0].entity_type, c: (map(.created) | add), d: (map(.duplicates) | add),
                    s: (map(.skipped_deleted) | add), e: (map(.errors | length) | add)}
@@ -146,6 +156,12 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                ($b.venue_kinds | "類型調整 \(.changed)"
                  + (if .already > 0 then "（已經是新的類型、不動 \(.already)）" else "" end)
                  + (if .kept > 0 then "（創辦人改成別的類型、不動 \(.kept)）" else "" end)
+                 + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
+            (if $b.aliases != null then
+               ($b.aliases | "別名補充 \(.changed) 個場地（加了 \(.added) 個別名）"
+                 + (if .already > 0 then "（別名都已經有了、不動 \(.already)）" else "" end)
                  + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
@@ -179,9 +195,11 @@ if [ "$(j '.ok')" != true ]; then
     bundle_failed)
       failed_id="$(jq -r '[.bundles[] | select(.ok | not)][0] | (.id // "（代碼不明）")' "$tmp/result.json")"
       rows="$(jq -r '[.bundles[] | select(.ok | not)][0]
-        | [(.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"), (.locations.errors[]? | "第 \(.index) 個位置確認（\(.kind)）"),
+        | [(.session_removals.errors[]? | "第 \(.index) 個營業時段刪除（\(.kind)）"),
+           (.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"), (.locations.errors[]? | "第 \(.index) 個位置確認（\(.kind)）"),
            (.legal_bases.errors[]? | "第 \(.index) 個分類調整（\(.kind)）"),
            (.venue_kinds.errors[]? | "第 \(.index) 個類型調整（\(.kind)）"),
+           (.aliases.errors[]? | "第 \(.index) 個別名補充（\(.kind)）"),
            (.districts.errors[]? | "第 \(.index) 個行政區指定（\(.kind)）")]
         | .[:20] | join("、")' "$tmp/result.json")"
       if [ "$(jq -r '[.bundles[] | select(.ok | not)][0].reason' "$tmp/result.json")" = invalid ]; then

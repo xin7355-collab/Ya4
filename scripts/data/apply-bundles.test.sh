@@ -93,7 +93,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 # ---- jq 先擋格式不對的寫入包（不連資料庫） ----
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
-  kinds-not-array empty-kinds districts-not-array empty-districts; do
+  kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -114,6 +114,13 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     # 五段都是空的：什麼都沒有，不送
     empty-districts)
       printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[]}' >"$bad_dir/20261209-x.json"
+      ;;
+    removals-not-array) printf '{"format":1,"id":"20261209-x","files":[],"session_removals":{"name":"a"}}' >"$bad_dir/20261209-x.json" ;;
+    aliases-not-array) printf '{"format":1,"id":"20261209-x","files":[],"aliases":"甲夜市"}' >"$bad_dir/20261209-x.json" ;;
+    # 七段都是空的：什麼都沒有，不送
+    empty-all)
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[]}' \
+        >"$bad_dir/20261209-x.json"
       ;;
   esac
   run apply "$bad_dir"
@@ -162,6 +169,26 @@ run dry-run "$dist_dir"
 check "只有行政區指定：通過格式檢查、有連資料庫" psql_called
 check "只有行政區指定：結束碼 0" [ "$code" -eq 0 ]
 check "只有行政區指定：行政區指定有送出" [ "$(jq -r '.[0].districts | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有營業時段刪除的寫入包（files 是空的）：可以送
+rm_dir="$tmp/rm"
+mkdir -p "$rm_dir"
+printf '{"format":1,"id":"20261211-rm","label":"測試","made_on":"2026-12-11","publish":false,"replace_drafts":[],"files":[],"session_removals":[{"name":"甲市場","district_code":"66000230","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","reason":"測試刪除原因"}]}\n' \
+  >"$rm_dir/20261211-rm.json"
+run dry-run "$rm_dir"
+check "只有營業時段刪除：通過格式檢查、有連資料庫" psql_called
+check "只有營業時段刪除：結束碼 0" [ "$code" -eq 0 ]
+check "只有營業時段刪除：刪除有送出" [ "$(jq -r '.[0].session_removals | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有別名補充的寫入包（files 是空的）：可以送
+alias_dir="$tmp/alias"
+mkdir -p "$alias_dir"
+printf '{"format":1,"id":"20261211-alias","label":"測試","made_on":"2026-12-11","publish":false,"replace_drafts":[],"files":[],"aliases":[{"name":"甲夜市","district_code":"63000110","add":["甲觀光夜市"],"basis":"測試別名依據"}]}\n' \
+  >"$alias_dir/20261211-alias.json"
+run dry-run "$alias_dir"
+check "只有別名補充：通過格式檢查、有連資料庫" psql_called
+check "只有別名補充：結束碼 0" [ "$code" -eq 0 ]
+check "只有別名補充：別名補充有送出" [ "$(jq -r '.[0].aliases | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # ---- psql 失敗 ----
 FAKE_EXIT=2 FAKE_ERR='psql: error: connection to server at "aws-1-ap-northeast-1.pooler.supabase.com" (1.2.3.4), port 5432 failed: FATAL:  password authentication failed for user "postgres.abcdefghijklmnopqrst"'
@@ -292,6 +319,27 @@ run apply "$dist_dir"
 check "行政區指定：全部改好時只寫數字" has "- 20261211-district：行政區指定 3"
 check "行政區指定：全部改好時沒有括號說明" lacks "行政區指定 3（"
 
+# ---- 營業時段刪除＋檔案＋別名補充（夜市修正包的樣子）：刪除排最前面（先刪錯的再寫對的），別名在行政區指定之前 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].session_removals = {"removed":5,"already":0,"deleted":0,"errors":[]}
+  | .bundles[1].venue_kinds = {"changed":3,"already":0,"kept":0,"deleted":0,"errors":[]}
+  | .bundles[1].aliases = {"changed":28,"already":0,"deleted":0,"added":40,"errors":[]}
+  | .bundles[1].districts = {"changed":1,"already":0,"kept":0,"deleted":0,"errors":[]}')"
+run apply
+check "刪除＋檔案＋別名：各段的順序" \
+  has "- 20261210-second：營業時段刪除 5；場地新增 64（已經有 1）（刪除過、不重建 1）、營業時段新增 50；類型調整 3；別名補充 28 個場地（加了 40 個別名）；行政區指定 1；換掉來源不對的舊草稿 2；發佈 44"
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].session_removals = {"removed":3,"already":1,"deleted":1,"errors":[]}
+  | .bundles[1].aliases = {"changed":2,"already":1,"deleted":1,"added":3,"errors":[]}')"
+run apply
+check "刪除：已經刪掉、場地刪除了的分開寫" has "營業時段刪除 3（已經刪掉、不動 1）（場地刪除了、不動 1）；"
+check "別名：都已經有了、刪除了的分開寫" has "別名補充 2 個場地（加了 3 個別名）（別名都已經有了、不動 1）（刪除了、不動 1）"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261211-rm" | .files = [] | .publish = null | .replace.replaced = 0
+  | .session_removals = {"removed":1,"already":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$rm_dir"
+check "只有營業時段刪除：只寫數字、不發佈" has "- 20261211-rm：營業時段刪除 1"
+check "只有營業時段刪除：沒有括號說明、沒有發佈那一段" lacks "營業時段刪除 1（"
+check "只有營業時段刪除：不印名稱" lacks "甲市場"
+check "只有營業時段刪除：不印原因" lacks "測試刪除原因"
+
 # 檔案＋位置確認同一包：檔案那一段在前
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1,"accepted":0,"already":0,"deleted":0,"errors":[]}')"
 run apply
@@ -391,6 +439,21 @@ check "行政區指定寫不進去：第幾個與原因類別" has "第 2 個行
 check "行政區指定寫不進去：每包一行標出數量" has "行政區指定 1（寫不進去 2）"
 check "行政區指定寫不進去：不說已寫入" lacks "已寫入。"
 check "行政區指定寫不進去：不印名稱" lacks "甲市場"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261211-rm","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},
+   "session_removals":{"removed":3,"already":0,"deleted":0,
+                       "errors":[{"index":2,"kind":"找不到這個時段"},{"index":4,"kind":"創辦人確認或改過這個時段"}]},
+   "files":[{"entity_type":"venue_sessions","rows":3,"sent":3,"created":2,"duplicates":0,"skipped_deleted":0,
+             "errors":[{"row_no":4,"kind":"找不到場地"}],"status":"written"}],
+   "aliases":{"changed":5,"already":0,"deleted":0,"added":7,"errors":[{"index":6,"kind":"加完超過 20 個別名"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$rm_dir"
+check "刪除與別名寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "刪除與別名寫不進去：第幾個與原因類別（照寫入順序：刪除→檔案→別名）" \
+  has "第 2 個營業時段刪除（找不到這個時段）、第 4 個營業時段刪除（創辦人確認或改過這個時段）、第 4 列（找不到場地）、第 6 個別名補充（加完超過 20 個別名）"
+check "刪除寫不進去：每包一行標出數量" has "營業時段刪除 3（刪不掉 2）；營業時段新增 2（寫不進去 1）；別名補充 5 個場地（加了 7 個別名）（寫不進去 1）"
+check "刪除與別名寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
 run apply
