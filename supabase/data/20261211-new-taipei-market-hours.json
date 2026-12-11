@@ -1,0 +1,298 @@
+{
+  "format": 1,
+  "id": "20261211-new-taipei-market-hours",
+  "label": "新北市 36 個公有市場與攤販集中區的營業時段（新北市政府市場處各市場頁）",
+  "made_on": "2026-12-11",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：三峽區公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：三峽區公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=39&chk=428ab4a2-56f6-4e56-bdb2-c1f2b2389b8b"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三峽公有市場","district_name":"新北市三峽區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00","note":"1、2 樓"}},
+        {"row_no":3,"raw":{"venue_name":"三峽公有市場","district_name":"新北市三峽區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"16:00","note":"3 樓"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：下庄公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：下庄公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=6&chk=0d6c6624-4d90-4206-afaf-37a9ffcf3be9"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"下庄公有市場","district_name":"新北市八里區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"13:00"}},
+        {"row_no":3,"raw":{"venue_name":"下庄公有市場","district_name":"新北市八里區","session_type":"evening_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"16:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：中央公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：中央公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=24&chk=49b48234-3e7b-4e8a-8cee-00f1b8c95812"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中央公有市場","district_name":"新北市三重區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00","note":"早市：生鮮肉品、蔬果、素食、貢丸、衣物、多肉植物等"}},
+        {"row_no":3,"raw":{"venue_name":"中央公有市場","district_name":"新北市三重區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"09:00","closes_at":"23:00","note":"外店鋪熟食：滷味、甜甜圈、飲品、簡餐等"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：五股公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：五股公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=53&chk=25abfed3-e259-4655-9479-4afefb7e8186"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"五股公有零售市場","district_name":"新北市五股區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"19:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：保安攤販集中區.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：保安攤販集中區","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=9&chk=5b7c443c-1eff-4131-83c9-baae18facec9"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"樹林保安攤集區","district_name":"新北市樹林區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"早市"}},
+        {"row_no":3,"raw":{"venue_name":"樹林保安攤集區","district_name":"新北市樹林區","session_type":"night_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"15:00","closes_at":"00:00","note":"夜市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：光明公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：光明公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=26&chk=aec39e36-9040-427e-b027-2c7ade1c44a2"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"光明公有市場","district_name":"新北市三重區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：厚德公有零售市場(原忠厚公有零售市場).csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：厚德公有零售市場(原忠厚公有零售市場)","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=49&chk=6327450e-e9b0-4d72-8f88-bf5a80ce3c64"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"厚德公有市場","district_name":"新北市汐止區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：和平街臨時攤販集中區.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：和平街臨時攤販集中區","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=35&chk=8551ce58-551c-45ef-aadf-e97e4d501227"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"和平街攤販集中區","district_name":"新北市中和區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"19:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：土城公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：土城公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=31&chk=15721fde-9dbe-4c7c-9f95-1ce13d17725a"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"土城公有零售市場","district_name":"新北市土城區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00"}},
+        {"row_no":3,"raw":{"venue_name":"土城公有零售市場","district_name":"新北市土城區","session_type":"evening_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"16:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：後埔公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：後埔公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=29&chk=7e6f21fc-50f0-4a74-9f2f-74678d723ad3"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"後埔公有市場","district_name":"新北市板橋區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"13:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：新莊第一公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：新莊第一公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=8&chk=55817a9c-70a5-4e1d-b9e2-d2031bf12263"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"第一公有市場","district_name":"新北市新莊區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"04:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：枋寮公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：枋寮公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=33&chk=8fb97a3d-527e-4276-a886-7f835a4cc24f"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"枋寮公有市場","district_name":"新北市中和區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：林口公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：林口公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=17&chk=25cb05e5-a87a-4d44-b836-c2d7317a57a5"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"林口公有市場","district_name":"新北市林口區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：林口東勢公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：林口東勢公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=18&chk=49562242-54f7-4b4e-857d-9aa5180b624a"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東勢公有市場","district_name":"新北市林口區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：林森攤販集中場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：林森攤販集中場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=44&chk=72d28e60-2030-4040-80d8-825d09de1528"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"汐止林森攤集區","district_name":"新北市汐止區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"13:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：民享公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：民享公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=32&chk=c67cef89-8332-49b0-a8e9-022e89c8f461"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"民享公有市場","district_name":"新北市中和區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：永安公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：永安公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=36&chk=a95e9e76-3f4b-4e68-b15d-70ea968d0aa8"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永安公有市場","district_name":"新北市永和區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：永平公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：永平公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=20&chk=004ca102-bfaf-4b4d-88dd-c96d2e1af5a4"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永平公有市場","district_name":"新北市蘆洲區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：泰山公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：泰山公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=7&chk=648eb6ec-8ce7-446f-945b-590b1a41d765"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"泰山公有市場","district_name":"新北市泰山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"16:00","note":"每月排定一個週一休市（哪一天請向管理單位確認）"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：淡水中山公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：淡水中山公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=2&chk=f498b0c5-7375-496a-afd1-93088286fa34"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中山公有零售市場","district_name":"新北市淡水區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：淡水中正美食廣場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：淡水中正美食廣場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=16&chk=10ca6d18-8dbb-4557-a787-b93b7f993979"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中正美食廣場","district_name":"新北市淡水區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,2,3,5]},"opens_at":"11:00","closes_at":"20:00","note":"週四休市；市場處沒寫週日有沒有營業，請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"中正美食廣場","district_name":"新北市淡水區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"11:00","closes_at":"21:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：湳興公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：湳興公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=28&chk=5b4bff49-207c-4c76-b017-c20884207127"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"湳興公有市場","district_name":"新北市板橋區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：溪洲公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：溪洲公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=38&chk=e7b3c34b-7dac-4d31-b4ef-e4888265433f"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"溪洲公有市場","district_name":"新北市永和區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：澳底公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：澳底公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=11&chk=9876ff24-f66e-4ca5-b55e-90311a6f0484"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"澳底公有市場","district_name":"新北市貢寮區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：瑞芳第一公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：瑞芳第一公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=13&chk=95cc58bd-40d3-4530-86b7-dccf553cbbab"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"第一公有市場","district_name":"新北市瑞芳區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：瑞芳美食廣場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：瑞芳美食廣場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=14&chk=c61fbadc-012a-4497-9439-d9073c3fd815"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"瑞芳美食廣場","district_name":"新北市瑞芳區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"21:00","note":"每月最後一週的週一休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：碧潭公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：碧潭公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=41&chk=6c63bb06-7d44-4fca-8fc4-fc188fda3787"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"碧潭公有市場","district_name":"新北市新店區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：秀豐公有零售市場(原黃昏攤集場).csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：秀豐公有零售市場(原黃昏攤集場)","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=45&chk=d6f04b9a-998b-4ed3-ae62-885b4358d7dc"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"汐止秀豐市場","district_name":"新北市汐止區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"20:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：萬里公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：萬里公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=5&chk=3a8c66c3-906d-44a8-8504-eea7b0d84eda"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"萬里公有市場","district_name":"新北市萬里區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"13:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：萬里野柳臨時賣店區.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：萬里野柳臨時賣店區","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=4&chk=2538ddfb-c400-4b11-9110-cb45d7188f6b"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"萬里野柳攤集區","district_name":"新北市萬里區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"09:00","closes_at":"17:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：蘆洲公有零售市場（蘆洲美食廣場）.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：蘆洲公有零售市場（蘆洲美食廣場）","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=22&chk=1ecabfff-0ffe-4e82-aa2d-b3d0d6a120c3"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"蘆洲公有市場","district_name":"新北市蘆洲區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"10:00","closes_at":"14:00"}},
+        {"row_no":3,"raw":{"venue_name":"蘆洲公有市場","district_name":"新北市蘆洲區","session_type":"evening_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"17:00","closes_at":"20:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：重新公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：重新公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=25&chk=34a1d3f8-2e43-4aaa-b8c9-61339b05770c"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"重新公有市場","district_name":"新北市三重區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：金龍公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：金龍公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=47&chk=38966bfa-ab0d-41a8-b368-a4e8c236785e"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"金龍公有市場","district_name":"新北市汐止區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：雙溪公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：雙溪公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=12&chk=4b8c01d2-0108-4061-90ed-7151f9e06dd8"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"雙溪公有市場","district_name":"新北市雙溪區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「公有零售市場」：鶯歌公有零售市場.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「公有零售市場」：鶯歌公有零售市場","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=10&chk=622431df-03d0-4e83-b0cb-33872dfd9d48"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鶯歌公有市場","district_name":"新北市鶯歌區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"13:00","note":"1 樓及地下一樓早市"}},
+        {"row_no":3,"raw":{"venue_name":"鶯歌美食廣場","district_name":"新北市鶯歌區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"11:00","closes_at":"20:00","note":"2 樓美食廣場；部分攤位上午 7 點開始"}}
+      ]
+    }
+  ]
+}

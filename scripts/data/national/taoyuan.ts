@@ -8,10 +8,17 @@
  */
 import { type SessionDraft, cleanText, normalizeText } from '../taichung/drafts';
 
-import { type DatasetDef, type SessionSpec, cell, defineDataset, moeaNightMarkets, nightMarketDays, session } from './datasets';
+import {
+  type DatasetDef,
+  type SessionSpec,
+  MON_OFF,
+  cell,
+  defineDataset,
+  moeaNightMarkets,
+  nightMarketDays,
+  session,
+} from './datasets';
 import { type ReadOutput, districtOf, officePhone, splitNameAliases } from './national';
-
-const MON_OFF = '每天（週一公休）';
 
 /**
  * 委外經營的市場（名稱後面寫「-委外」）：多半是租給連鎖超市，不是攤販擺攤的市場。逐筆看過市府的介紹再決定，

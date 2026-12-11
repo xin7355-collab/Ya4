@@ -12,7 +12,8 @@
  *   市府的「公有零售市場」資料集（130556）是 108 年的，市場改建、搬遷後沒更新（南門市場還寫中繼市場），
  *   改用市場處網站的現況。
  * 新北市（65000）：公有攤販集中場清冊（125838）＞公有市場及超市清冊（125863，超市、店家不收）＞市場處網站「迺夜市」
- *   （newtaipei.ts，只收合法夜市）＞經濟部夜市清單（市場處列為「列管夜市」的興仁夜市不收）。
+ *   （newtaipei.ts，只收合法夜市）＞市場處網站「公有零售市場」（newtaipei.ts，只補營業時段）＞經濟部夜市清單
+ *   （市場處列為「列管夜市」的興仁夜市不收）。
  * 經濟部的公有零售市場清單（59855）是 2017 年的，比兩市自己的清冊舊，兩市都不用。
  */
 import { TextDecoder } from 'node:util';
@@ -230,7 +231,8 @@ export function session(opensAt: string, closesAt: string, recurrence: string, n
 export const TCMA_LIST_URL = 'https://www.tcma.gov.taipei/News.aspx?n=1A4C7120ABFD0F9F&sms=26C5BF03E7963F4E';
 const TCMA_PAGE_RE = /^https:\/\/www\.tcma\.gov\.taipei\/News_Content\.aspx\?[\w=&]+$/;
 const TCMA_PREFIX_RE = /^(?:臺北市|台北市|臺北|台北)(?:公有)?/;
-const MON_OFF = '每天（週一公休）';
+/** 每週一休市（公有市場最常見的寫法；各縣市的讀法共用） */
+export const MON_OFF = '每天（週一公休）';
 
 export type SessionSpec = readonly [opensAt: string, closesAt: string, recurrence: string, note?: string, sessionType?: string];
 
@@ -834,15 +836,23 @@ export const TAIPEI_NIGHT_MARKET_MATCH: Readonly<Record<string, string>> = {
 /**
  * 對照表裡對不到任何一筆資料的名稱（DatasetInfo.overrides；有的話 build-national.gen.ts 停下來）。
  * rows 要包含不收的列（Skipped）：「這一筆不收」的對照表（桃園市的委外市場）對的就是不收的那些。
+ * 對照表的名稱可以是讀出來的名稱，或「區＋名稱」（有區的那幾筆）。
  */
 export function staleOverrides(
-  rows: readonly Pick<Candidate, 'dataset' | 'name'>[],
+  rows: readonly (Pick<Candidate, 'dataset' | 'name'> & { district?: string | null })[],
   datasets: readonly DatasetDef[],
 ): string[] {
   const out: string[] = [];
   for (const d of datasets) {
     if (!d.overrides) continue;
-    const names = new Set(rows.filter((c) => c.dataset === d.id).map((c) => c.name));
+    const names = new Set<string>();
+    for (const c of rows) {
+      if (c.dataset !== d.id) continue;
+      names.add(c.name);
+      // 「區＋名稱」也算：同一個縣市有兩個同名的場地（新北市新莊區、瑞芳區都有「第一公有市場」），只寫名稱的話
+      // 其中一個對不到也看不出來，對照表可以寫「新莊區第一公有市場」
+      if (c.district) names.add(`${c.district}${c.name}`);
+    }
     for (const n of d.overrides.names) {
       if (!names.has(n)) out.push(`${d.overrides.label}的「${n}」對不到 ${d.id} 的任何一筆`);
     }

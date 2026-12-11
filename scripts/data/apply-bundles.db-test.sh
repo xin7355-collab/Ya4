@@ -10,6 +10,7 @@
 #      位置確認過的場地）；公開的場地 anon 看得到、草稿看不到；開放資料的出處有授權標示、官方網頁與主辦單位公告的
 #      出處只引用事實（ADR-0017 補充二）；可信度是待驗證；匯入紀錄的檔名以
 #      「Claude 寫入：」開頭；位置確認的稽核紀錄有原本的座標與依據；再跑一次「已經寫入過」、什麼都沒多。
+#      同名的場地（新北市新莊區、瑞芳區都有「第一公有市場」）營業時段照行政區欄接到各自的場地。
 #   2. 正式資料庫目前的狀況（2026-12-06 來源選錯的 2 個草稿）：寫入時換掉（軟刪除＋原因），新建的出處正確。
 #   3. 換掉舊草稿的條件：有營業時段的、匯入後改過的不換；刪除過的場地不重建；同名就近的算「已經有」。
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
@@ -171,6 +172,16 @@ check "寫入：攤位費方案一律待驗證、從寫入那天起適用、出�
               where p.deleted_at is null and p.verification_level = 'unverified' and p.verified_at is null
                 and lower(p.valid_during) = public.taipei_today() and upper_inf(p.valid_during) and s.url like 'https://%'")" \
   "$want_fees"
+# 同一個縣市有同名的場地（新北市新莊區、瑞芳區都有「第一公有市場」，第八十九包各寫一個營業時段）：伺服器要照
+# 行政區欄把時段接到各自的場地。接錯（兩個都接到同一個）時總數照樣對，上面的數量檢查抓不到
+check "寫入：同名場地的營業時段照行政區接到各自的場地（新莊區 04:00、瑞芳區 06:00 開）" eq \
+  "$(val $DB "select count(*) filter (where v.district_code = '65000050' and s.opens_at = '04:00')
+                || '/' || count(*) filter (where v.district_code = '65000120' and s.opens_at = '06:00')
+                || '/' || count(*) filter (where v.district_code = '65000050' and s.opens_at = '06:00')
+                || '/' || count(*) filter (where v.district_code = '65000120' and s.opens_at = '04:00')
+              from public.venue_sessions s join public.venues v on v.id = s.venue_id
+              where v.name = '第一公有市場' and s.deleted_at is null and v.deleted_at is null")" \
+  "1/1/0/0"
 check "寫入：位置確切的與確認了位置的都發佈了" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" "$want_published"
 check "寫入：沒有確認位置的估計位置留在草稿、位置要確認" eq \
   "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" \
