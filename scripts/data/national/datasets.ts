@@ -11,7 +11,8 @@
  *   經濟部夜市清單（95760）的臺北市 11 列都是攤販集中場：只把對得上的標成夜市、補上別名，不另外新增。
  *   市府的「公有零售市場」資料集（130556）是 108 年的，市場改建、搬遷後沒更新（南門市場還寫中繼市場），
  *   改用市場處網站的現況。
- * 新北市（65000）：公有攤販集中場清冊（125838）＞公有市場及超市清冊（125863，超市、店家不收）＞經濟部夜市清單。
+ * 新北市（65000）：公有攤販集中場清冊（125838）＞公有市場及超市清冊（125863，超市、店家不收）＞市場處網站「迺夜市」
+ *   （newtaipei.ts，只收合法夜市）＞經濟部夜市清單（市場處列為「列管夜市」的興仁夜市不收）。
  * 經濟部的公有零售市場清單（59855）是 2017 年的，比兩市自己的清冊舊，兩市都不用。
  */
 import { TextDecoder } from 'node:util';
@@ -616,6 +617,12 @@ const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'] as const;
 const dayIndex = (ch: string) => WEEKDAYS.indexOf(ch as (typeof WEEKDAYS)[number]);
 const ALL_DAYS = () => new Set([0, 1, 2, 3, 4, 5, 6]);
 
+// 星期的清單：「、」「,」「及」「和」分開，後面可以再寫一次「週」（新北市市場處「每周三、五、六及日」、
+// 「週六及週日」）。只認「、」時「及日」的週日會漏掉，時段少一天
+const DAY_LIST = '[一二三四五六日](?:[、,及和]?週?[一二三四五六日])*';
+const EXCEPT_DAYS_RE = new RegExp(`除週?(${DAY_LIST})`);
+const LIST_DAYS_RE = new RegExp(`週(${DAY_LIST})`);
+
 /** 營業時間裡的星期 → App 的營業日；沒寫星期回傳 null */
 export function nightMarketDays(raw: string): { recurrence: string; note: string } | null {
   const s = raw.normalize('NFKC').replace(/\s+/g, '').replace(/星期|禮拜|周/g, '週');
@@ -631,14 +638,14 @@ export function nightMarketDays(raw: string): { recurrence: string; note: string
     const r = formatWeekdays(out);
     return r ? { recurrence: r, note: '' } : null;
   }
-  const except = /除週?([一二三四五六日](?:[、,]?[一二三四五六日])*)/.exec(s) ?? /週([一二三四五六日])(?:休市|公休|休)/.exec(s);
+  const except = EXCEPT_DAYS_RE.exec(s) ?? /週([一二三四五六日])(?:休市|公休|休)/.exec(s);
   if (except?.[1]) {
     const open = ALL_DAYS();
     for (const d of days(except[1])) open.delete(d);
     const r = formatWeekdays(open);
     return r ? { recurrence: r, note: '' } : null;
   }
-  const list = /週([一二三四五六日](?:[、,]?[一二三四五六日])*)/.exec(s);
+  const list = LIST_DAYS_RE.exec(s);
   if (list?.[1]) {
     const r = formatWeekdays(days(list[1]));
     return r ? { recurrence: r, note: '' } : null;
@@ -666,9 +673,13 @@ const minutesOf = (hhmm: string) => {
 /**
  * 夜市清單的營業時間 → 時段。夜市清單上的都是夜市：開到 21 點以後或過午夜的算夜市（「1000~2400」的羅東夜市也是）；
  * 早一點收的照時間判斷。沒寫星期的看名稱（「瑞穗週二夜市」只寫「0800-2100」），名稱也沒有就當作每天，
- * 兩種都在備註寫清楚是推定的。
+ * 兩種都在備註寫清楚是推定的。label 是備註裡的資料名稱（新北市市場處的夜市頁也用這個讀法，備註不能寫成經濟部）。
  */
-export function nightMarketSessions(raw: string, name = ''): { sessions: SessionDraft[]; problem: string | null } {
+export function nightMarketSessions(
+  raw: string,
+  name = '',
+  label = '經濟部資料',
+): { sessions: SessionDraft[]; problem: string | null } {
   const t = raw
     .normalize('NFKC')
     .replace(/(\d{1,2}:\d{2})\s*(?:AM|PM)/gi, '$1')
@@ -685,8 +696,8 @@ export function nightMarketSessions(raw: string, name = ''): { sessions: Session
     own
       ? ''
       : fromName
-        ? `經濟部資料的營業時間沒寫營業日（本站照名稱當作${fromName.recurrence}），請向管理單位確認`
-        : '經濟部資料只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認',
+        ? `${label}的營業時間沒寫營業日（本站照名稱當作${fromName.recurrence}），請向管理單位確認`
+        : `${label}只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認`,
   ];
   const note = notes.filter(Boolean).join('；');
   let ranges = parseTimeRanges(t);
@@ -713,16 +724,26 @@ export interface NightMarketOptions {
   enrichOnly?: boolean;
   /** 經濟部的名稱 → 市府清冊的名稱（寫法不同、名稱鍵對不上的） */
   matchNames?: Readonly<Record<string, string>>;
+  /**
+   * 不收的夜市（經濟部的名稱 → 原因；審核紀錄列出）。經濟部清單每一列都被當成合法夜市，資料集說明卻只寫
+   * 「各縣市夜市基本資料」；地方政府較新的官方資料寫明不是合法夜市的（新北市市場處列為「列管夜市」的興仁夜市），
+   * 照地方政府的不收。名稱對不到任何一列時轉檔會停（staleOverrides），不讓排除默默失效。
+   */
+  exclude?: Readonly<Record<string, string>>;
 }
 
 export function moeaNightMarkets(options: NightMarketOptions = {}): DatasetDef {
+  const tables = [
+    ...(options.matchNames ? [{ label: '經濟部夜市名稱對照表', names: Object.keys(options.matchNames) }] : []),
+    ...(options.exclude ? [{ label: '經濟部夜市排除名單', names: Object.keys(options.exclude) }] : []),
+  ];
   return defineDataset(
     {
       id: '95760',
       file: '95760.xml',
       source: { kind: 'gov_open_data', title: '夜市資料（2018 年）', publisher: '經濟部商業發展署', url: 'https://data.gov.tw/dataset/95760' },
-      ...(options.matchNames
-        ? { overrides: { label: '經濟部夜市名稱對照表', names: Object.keys(options.matchNames) } }
+      ...(tables.length > 0
+        ? { overrides: { label: tables.map((t) => t.label).join('、'), names: tables.flatMap((t) => t.names) } }
         : {}),
     },
     (records, { ctx }, info) => {
@@ -731,6 +752,11 @@ export function moeaNightMarkets(options: NightMarketOptions = {}): DatasetDef {
         const rawName = cell(r, '夜市名稱');
         if (!rawName || !sameCounty(cell(r, '縣市'), ctx)) continue;
         const { name, aliases } = splitNameAliases(rawName);
+        const excluded = options.exclude?.[name];
+        if (excluded) {
+          out.skipped.push({ dataset: info.id, name, reason: excluded });
+          continue;
+        }
         const address = cell(r, '地址');
         const district = districtOf(cell(r, '鄉鎮市區'), ctx) ?? districtInAddress(address, ctx);
         const hours = nightMarketSessions(r['營業時間'] ?? '', name);

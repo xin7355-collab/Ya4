@@ -1,7 +1,7 @@
 /**
  * 全國轉檔的各縣市設定：用哪幾份資料集、門牌檔的欄位（npm run data:national；docs/DATA_SOURCES.md「全國」）。
- * 讀法在 datasets.ts（臺北市、新北市、經濟部夜市清單）、各縣市自己的檔案（taoyuan.ts、tainan.ts、hsinchu.ts、
- * chiayi.ts、kaohsiung.ts），只有經濟部清單的縣市在 moea.ts。沒有門牌檔的縣市（DOORPLATE_COLUMNS 沒有的）
+ * 讀法在 datasets.ts（臺北市、新北市、經濟部夜市清單）、各縣市自己的檔案（newtaipei.ts、taoyuan.ts、tainan.ts、
+ * hsinchu.ts、chiayi.ts、kaohsiung.ts），只有經濟部清單的縣市在 moea.ts。沒有門牌檔的縣市（DOORPLATE_COLUMNS 沒有的）
  * 座標用環境部公廁資料（toilets.ts）。
  */
 import {
@@ -19,6 +19,7 @@ import { HSINCHU_CITY_DATASETS } from './hsinchu';
 import { KAOHSIUNG_DATASETS } from './kaohsiung';
 import { MOEA_ONLY_DATASETS } from './moea';
 import { type DoorplateColumns } from './national';
+import { NTPC_MOEA_NIGHT_EXCLUDE, NTPC_NIGHT_MARKETS } from './newtaipei';
 import { TAINAN_DATASETS } from './tainan';
 import { TAOYUAN_DATASETS } from './taoyuan';
 
@@ -30,7 +31,8 @@ export const COUNTY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>> = 
     TAIPEI_STALL_ZONES,
     moeaNightMarkets({ enrichOnly: true, matchNames: TAIPEI_NIGHT_MARKET_MATCH }),
   ],
-  '65000': [NTPC_STALL_ZONES, NTPC_MARKETS, moeaNightMarkets()],
+  // 新北市：市場處網站的夜市（只收合法夜市）排在經濟部清單前面：營業時段用市場處寫明營業日的
+  '65000': [NTPC_STALL_ZONES, NTPC_MARKETS, NTPC_NIGHT_MARKETS, moeaNightMarkets({ exclude: NTPC_MOEA_NIGHT_EXCLUDE })],
   '67000': TAINAN_DATASETS,
   '68000': TAOYUAN_DATASETS,
   '10018': HSINCHU_CITY_DATASETS,

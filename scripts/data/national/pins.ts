@@ -13,18 +13,22 @@
  * 避開的失敗情境（都停下來，不默默略過）：
  * - 名稱打錯、區寫錯：標定點對不到場地
  * - 兩個標定點是同一個場地、兩個場地同名同區分不出來
- * - 資料改版後這個場地已經對得到門牌或公廁資料：標定點不用（不蓋掉資料的位置），要從標定檔拿掉
+ * - 資料改版後這個場地已經對得到門牌或公廁資料：標定點不用（不蓋掉資料的位置），要從標定檔拿掉；
+ *   標定點比資料的位置準、要取代它時，標定點要寫 replaces（為什麼），審核紀錄列出資料原本的位置和相距幾公尺
  * - 標定點落在別的縣市、離寫的區太遠（多半是經緯度抄錯一位）
  */
 import { isInTaiwanBounds } from '@/lib/geo';
 import { normalizeZh } from '@/lib/normalizeZh';
 
+import { distanceM } from '../taichung/drafts';
 import {
   type CountyContext,
   type DistrictBoundary,
   type NationalEstimate,
+  type NationalLocated,
   type NationalOutcome,
   type NationalVenue,
+  type ReadNote,
   districtAt,
   inDistrictBox,
 } from './national';
@@ -41,9 +45,18 @@ export interface NationalPin {
   error_m: number;
   /** 位置依據（寫入後的位置確認也用這句，稽核紀錄看得到） */
   basis: string;
+  /**
+   * 選填：資料自己找得到位置（門牌、公廁資料），但標定點比較準、要取代它時，寫為什麼（一行）。
+   * 新北市場處的夜市營業範圍是一段路：門牌比對只對到範圍一端的門牌（南雅夜市），或兩條路的路口
+   * （龍鳳夜市「鳳鳴路、龍三路與龍五路間」，估的點離底圖標示約 200 公尺）。
+   * 沒寫的照原本的規則：資料找得到位置就不用標定點（pinOutcomeProblems 請你從標定檔拿掉）。
+   */
+  replaces?: string;
 }
 
 export const PIN_KEYS = ['name', 'district', 'lng', 'lat', 'error_m', 'basis'] as const;
+/** 可以不寫的欄位 */
+export const PIN_OPTIONAL_KEYS = ['replaces'] as const;
 
 export const PIN_LIMITS = {
   /** 一份標定檔最多幾個點（寫入包一包最多確認 100 個位置，多的分兩包） */
@@ -51,7 +64,7 @@ export const PIN_LIMITS = {
   /** 誤差（公尺，整數）：路段最長 800 公尺，一半是 400；超過 500 的不算標定，留給人工 */
   errorMin: 10,
   errorMax: 500,
-  /** 依據的字數（和寫入包位置確認的 basis 相同） */
+  /** 依據的字數（和寫入包位置確認的 basis 相同）；replaces 也是這個上限 */
   basis: 200,
   /** 名稱的字數（和匯入相同） */
   name: 100,
@@ -83,6 +96,10 @@ function decimals(n: number): number {
 
 const pinKey = (name: string, district: string) => `${normalizeZh(name)}|${district}`;
 
+/** basis、replaces：1–200 個字、一行、前後沒有空白 */
+const isOneLine = (s: unknown): s is string =>
+  typeof s === 'string' && s.trim() !== '' && s.trim() === s && !/[\r\n]/.test(s) && charCount(s) <= PIN_LIMITS.basis;
+
 /**
  * 讀標定檔（JSON 陣列）並逐項檢查；有問題回傳問題清單（白話，第幾項、哪一欄），pins 是空的。
  * 經緯度要 4–6 位小數（寫入包的位置確認同一條規則：不到 4 位不夠準，超過 6 位伺服器只存 6 位），
@@ -102,11 +119,17 @@ export function parsePins(text: string, ctx: CountyContext): { pins: NationalPin
   const seen = new Set<string>();
   value.forEach((item: unknown, i) => {
     const at = `第 ${i + 1} 個點`;
-    if (!isObject(item) || Object.keys(item).sort().join() !== [...PIN_KEYS].sort().join()) {
-      problems.push(`${at}的欄位要剛好是 ${PIN_KEYS.join('、')}`);
+    const keys = isObject(item) ? Object.keys(item) : [];
+    const optional: readonly string[] = PIN_OPTIONAL_KEYS;
+    if (
+      !isObject(item) ||
+      PIN_KEYS.some((k) => !keys.includes(k)) ||
+      keys.some((k) => !(PIN_KEYS as readonly string[]).includes(k) && !optional.includes(k))
+    ) {
+      problems.push(`${at}的欄位要剛好是 ${PIN_KEYS.join('、')}（可以多一欄 ${PIN_OPTIONAL_KEYS.join('、')}）`);
       return;
     }
-    const { name, district, lng, lat, error_m: errorM, basis } = item;
+    const { name, district, lng, lat, error_m: errorM, basis, replaces } = item;
     const label = typeof name === 'string' && name ? `${at}（${name}）` : at;
     if (typeof name !== 'string' || !name || name.trim() !== name || charCount(name) > PIN_LIMITS.name) {
       problems.push(`${label}的 name 要是 1–${PIN_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
@@ -130,8 +153,11 @@ export function parsePins(text: string, ctx: CountyContext): { pins: NationalPin
     ) {
       problems.push(`${label}的 error_m 要是 ${PIN_LIMITS.errorMin}–${PIN_LIMITS.errorMax} 的整數（公尺）`);
     }
-    if (typeof basis !== 'string' || !basis.trim() || basis.trim() !== basis || /[\r\n]/.test(basis) || charCount(basis) > PIN_LIMITS.basis) {
+    if (!isOneLine(basis)) {
       problems.push(`${label}的 basis 要寫位置依據（1–${PIN_LIMITS.basis} 個字、一行、前後不能有空白）`);
+    }
+    if (replaces !== undefined && !isOneLine(replaces)) {
+      problems.push(`${label}的 replaces 要寫為什麼不用資料的位置（1–${PIN_LIMITS.basis} 個字、一行、前後不能有空白）`);
     }
     if (typeof name === 'string' && typeof district === 'string') {
       const key = pinKey(name, district);
@@ -191,6 +217,7 @@ export function pinEstimate(pin: NationalPin, v: NationalVenue): NationalEstimat
  * 估計位置加上標定點：沒有標定點的場地照資料估；有標定點的，資料估不出來、或資料估的點落在縣市的區界外
  * （澎湖赤崁：三間公廁有一間登在 5 公里外，平均落在海上，轉檔列「要手動」、沒有寫入）才用標定點。
  * 資料估得出來、又在區界內的不換成標定點：那個場地之前的轉檔已經寫入，pinOutcomeProblems 會請你從標定檔拿掉。
+ * 標定點寫了 replaces 的一律用標定點（確切位置也不用：locateWithPins）。
  */
 export function estimateWithPins(
   dataEstimate: (v: NationalVenue) => NationalEstimate | null,
@@ -198,11 +225,58 @@ export function estimateWithPins(
   boundaries: readonly DistrictBoundary[],
 ): (v: NationalVenue) => NationalEstimate | null {
   return (v) => {
-    const e = dataEstimate(v);
     const pin = byVenue.get(v.id);
+    if (pin?.replaces) return pinEstimate(pin, v);
+    const e = dataEstimate(v);
     if (!pin || (e && districtAt(boundaries, e) !== null)) return e;
     return pinEstimate(pin, v);
   };
+}
+
+/** 確切位置加上標定點：標定點寫了 replaces 的不用資料的確切位置（改用標定點估計，下一包確認） */
+export function locateWithPins(
+  dataLocate: (v: NationalVenue) => NationalLocated | null,
+  byVenue: ReadonlyMap<string, NationalPin>,
+): (v: NationalVenue) => NationalLocated | null {
+  return (v) => (byVenue.get(v.id)?.replaces ? null : dataLocate(v));
+}
+
+const LOCATED_LABEL: Readonly<Record<NationalLocated['method'], string>> = {
+  dataset: '資料集座標',
+  doorplate_exact: '門牌',
+  doorplate_base: '主號門牌',
+  toilet: '公廁資料',
+};
+
+/**
+ * 標定點取代了資料的哪個位置（審核紀錄的備註）：資料原本的位置、離標定點幾公尺、為什麼取代。
+ * 資料本來就找不到位置的 replaces 是多寫的（照原本的規則標定點就會用上）：列問題，請你拿掉，標定檔才不會越寫越亂。
+ */
+export function pinReplacements(
+  venues: readonly NationalVenue[],
+  byVenue: ReadonlyMap<string, NationalPin>,
+  dataLocate: (v: NationalVenue) => NationalLocated | null,
+  dataEstimate: (v: NationalVenue) => NationalEstimate | null,
+): { notes: ReadNote[]; problems: string[] } {
+  const notes: ReadNote[] = [];
+  const problems: string[] = [];
+  for (const v of venues) {
+    const pin = byVenue.get(v.id);
+    if (!pin?.replaces) continue;
+    const located = dataLocate(v);
+    const estimate = located ? null : dataEstimate(v);
+    const at = located ?? estimate;
+    if (!at) {
+      problems.push(`「${v.name}」（${v.id}）資料本來就找不到位置，標定點的 replaces 用不到：請拿掉 replaces`);
+      continue;
+    }
+    const what = located
+      ? `${LOCATED_LABEL[located.method]}確切位置${located.address ? `（${located.address}）` : ''}`
+      : `估計位置（誤差約 ${estimate?.errorM ?? '?'} 公尺）`;
+    const meters = Math.round(distanceM(at, pin));
+    notes.push({ dataset: v.dataset, name: v.name, note: `標定點取代資料的${what}，相距 ${meters} 公尺：${pin.replaces}` });
+  }
+  return { notes, problems };
 }
 
 export const isPinned = (o: NationalOutcome): boolean => o.group === 'estimated' && o.estimate?.method === 'pin';

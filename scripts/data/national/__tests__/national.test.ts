@@ -539,8 +539,11 @@ describe('新北市：公有攤販集中場清冊（125838）＋公有市場及�
   });
 
   it('合併：攤集區清冊、市場清冊、經濟部夜市清單是同一個地方的合成一個，夜市時段來自經濟部', () => {
-    const moea = moeaNightMarkets().read(exportXmlRecords(MOEA_XML), rcNewTaipei);
-    expect(moea.candidates.map((c) => c.name)).toEqual(['興仁夜市', '觀光夜市']);
+    // 新北市實際用的經濟部讀法（排除名單：市場處列為列管夜市的興仁夜市不收；newtaipei.test.ts）
+    const moeaDef = COUNTY_DATASETS['65000']?.find((d) => d.id === '95760') ?? moeaNightMarkets();
+    const moea = moeaDef.read(exportXmlRecords(MOEA_XML), rcNewTaipei);
+    expect(moea.candidates.map((c) => c.name)).toEqual(['觀光夜市']);
+    expect(moea.skipped.map((s) => s.name)).toEqual(['興仁夜市']);
     const merged = mergeCandidates(
       [...stalls.candidates, ...markets.candidates, ...moea.candidates],
       COUNTY_DATASETS['65000']?.map((d) => d.id) ?? [],
@@ -556,8 +559,8 @@ describe('新北市：公有攤販集中場清冊（125838）＋公有市場及�
     });
     expect(tourist?.aliases).toEqual(['觀光攤販集中區', '觀光夜市']);
     expect(merged.venues.find((v) => v.name === '汐止林森攤集區')?.aliases).toEqual(['林森攤販集中區']);
-    expect(merged.venues.find((v) => v.name === '興仁夜市')).toMatchObject({ legal: '合法夜市', kind: '夜市' });
-    expect(merged.venues).toHaveLength(5);
+    expect(merged.venues.some((v) => v.name === '興仁夜市')).toBe(false);
+    expect(merged.venues).toHaveLength(4);
   });
 });
 

@@ -1,0 +1,78 @@
+{
+  "format": 1,
+  "id": "20261211-new-taipei-night-markets-1-venues",
+  "label": "新北市政府市場處「迺夜市」：合法夜市 3 個（新興、龍鳳、南雅）用底圖標定的位置寫入（估計位置）；板橋湳雅、樂華觀光夜市的營業時段改用市場處的資料",
+  "made_on": "2026-12-11",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：南雅夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：南雅夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=72&chk=93b3bf3a-9a22-4419-a777-220175107e6f"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"南雅夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"新北市鶯歌區南雅路26號至52號、南雅路29號至55號及建國路232巷1號至3號、建國路232巷2號","location_estimated":true,"location_accuracy_m":70,"lng":121.348685,"lat":24.954072}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：新興夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：新興夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=56&chk=bfe64417-0795-4b42-aedc-9ab71f511b8b"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"新興夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"新北市板橋區新興路9至59、22至72號","location_estimated":true,"location_accuracy_m":60,"lng":121.455608,"lat":25.006748}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：龍鳳夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：龍鳳夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=73&chk=0893b8d8-00f6-492c-b971-a777d0c00b63"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"龍鳳夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"新北市鶯歌區鳳鳴路、龍三路與龍五路間","location_estimated":true,"location_accuracy_m":30,"lng":121.332965,"lat":24.973464}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：南雅夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：南雅夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=72&chk=93b3bf3a-9a22-4419-a777-220175107e6f"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"南雅夜市","district_name":"新北市鶯歌區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"23:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：新興夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：新興夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=56&chk=bfe64417-0795-4b42-aedc-9ab71f511b8b"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新興夜市","district_name":"新北市板橋區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：樂華觀光夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：樂華觀光夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=54&chk=431b0cc8-5ed7-414d-9b08-448a8077d7f9"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"樂華觀光夜市","district_name":"新北市永和區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：湳雅觀光夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：湳雅觀光夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=55&chk=dbc6f460-a420-4116-b368-a05f3cf247d5"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"板橋湳雅夜市","district_name":"新北市板橋區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：龍鳳夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：龍鳳夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=73&chk=0893b8d8-00f6-492c-b971-a777d0c00b63"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"龍鳳夜市","district_name":"新北市鶯歌區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5,6]},"opens_at":"16:30","closes_at":"21:30"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"板橋湳雅夜市","district_code":"65000010","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00","reason":"營業日改用新北市政府市場處「迺夜市」的資料（每日下午4時至凌晨12時）：經濟部資料沒寫營業日，本站原本當作每天並請使用者確認；同一包用市場處的資料重新匯入（時間相同，來源改成市場處）"},
+    {"name":"樂華觀光夜市","district_code":"65000040","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00","reason":"營業日改用新北市政府市場處「迺夜市」的資料（每日下午4時至凌晨12時）：經濟部資料沒寫營業日，本站原本當作每天並請使用者確認；同一包用市場處的資料重新匯入（時間相同，來源改成市場處）"}
+  ]
+}

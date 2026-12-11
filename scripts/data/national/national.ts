@@ -550,8 +550,9 @@ function hhmm(h: number, m: number): string | null {
   return `${pad2(h === 24 ? 0 : h)}:${pad2(m)}`;
 }
 
-// 「下」是官網漏字（「上午5時至下6時」）；長的寫在前面，「下午」不會被當成「下」
-const ZH_PERIOD = '凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|夜間|下';
+// 「下」是官網漏字（「上午5時至下6時」）；長的寫在前面，「下午」不會被當成「下」。
+// 「晚間」：新北市市場處的夜市頁寫「下午4時30分至晚間9時30分」，沒有它會整段看不懂、沒有營業時段
+const ZH_PERIOD = '凌晨|清晨|早上|上午|中午|下午|傍晚|晚上|晚間|夜間|下';
 // 「翌日凌晨3時」「次日凌晨1時」「隔天12時」：隔天只表示過了午夜，時刻照後面的寫法
 const ZH_NEXT_DAY = '隔天|隔日|翌日|次日';
 const ZH_TIME = `(?:${ZH_NEXT_DAY})?(${ZH_PERIOD})?(\\d{1,2})[時點](?:(\\d{1,2})分?|分|半)?`;
@@ -559,7 +560,7 @@ const ZH_RANGE_RE = new RegExp(`${ZH_TIME}(?:起)?[至到~～\\-－]${ZH_TIME}`,
 // 「06:00-12:00」「0800~1600」「1700-0200」（四位數的只認 ~ 與 -，前後不能再接數字）
 const DIGIT_RANGE_RE = /(\d{1,2})[:：](\d{2})\s*[~～\-－至到]\s*(\d{1,2})[:：](\d{2})|\b(\d{2})(\d{2})\s*[~～\-－]\s*(\d{2})(\d{2})\b/g;
 
-const PM_PERIODS: ReadonlySet<string> = new Set(['下午', '傍晚', '晚上', '夜間', '下']);
+const PM_PERIODS: ReadonlySet<string> = new Set(['下午', '傍晚', '晚上', '晚間', '夜間', '下']);
 
 /** 「下午 3 時」→ 15；「凌晨 12 時」→ 0；「下 6 時」（官網漏字）當下午 */
 function zhHour(period: string | undefined, h: number): number {
@@ -578,7 +579,7 @@ export interface TimeRange {
  * 「上午7時至下午3時」「上午8時30分至下午10時」「上午6時分至下午2時」（官網少了數字，當整點）、
  * 「凌晨2時至隔天12時」「上午7時至12時，下午5時至凌晨12時」「下午5時至翌日凌晨3時」、
  * 「下午6時至12時」（後面沒寫上下午、又比前面早：跟著前面的下午，12 時是午夜）、
- * 「06:00-12:00」「0800~1600」「1700-0200」。
+ * 「下午4時30分至晚間9時30分」、「06:00-12:00」「0800~1600」「1700-0200」。
  */
 export function parseTimeRanges(raw: string): TimeRange[] {
   const t = raw.normalize('NFKC').replace(/\s+/g, '');
@@ -956,11 +957,18 @@ export interface NationalOutcome {
   reason: string | null;
 }
 
-/** 輸出用的地址：補縣市與區、去掉里鄰；多個門牌只留第一個（「7號、9號」→「7號」） */
+/**
+ * 一串門牌只留第一個（「7號、9號」→「7號」）；門牌範圍不動：「永平路1號至187號、2號至194號」（新北市市場處的
+ * 夜市營業範圍）原本會被當成「187號、2號」兩個門牌，縮成「1號至187號至194號」，地址變成錯的。
+ * 前面接「至」或數字（範圍的結尾、數字的中間）、後面接「至」（下一段範圍的開頭）的都不算一串門牌。
+ */
+const DOORPLATE_LIST_RE = /(?<![至\d])(\d+(?:之\d+)?號)(?:[、,，]\d+(?:之\d+)?號(?!至))+/;
+
+/** 輸出用的地址：補縣市與區、去掉里鄰；多個門牌只留第一個（DOORPLATE_LIST_RE） */
 export function outputAddress(v: NationalVenue, located: NationalLocated | null, ctx: CountyContext): string {
   const raw = located?.address ?? v.addresses[0] ?? '';
   const first = raw.split(/\r?\n/)[0] ?? '';
-  const single = first.replace(/(\d+(?:之\d+)?號)(?:[、,，]\d+(?:之\d+)?號)+/, '$1');
+  const single = first.replace(DOORPLATE_LIST_RE, '$1');
   return cleanAddress(single, located?.district ?? v.district, ctx.region);
 }
 

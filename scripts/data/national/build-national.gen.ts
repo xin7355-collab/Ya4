@@ -15,7 +15,8 @@
  *                     VL_NAT_DOORPLATE、VL_NAT_TOILETS 至少要給一個
  *   VL_NAT_PINS       選填，標定檔（JSON 陣列：[{name, district, lng, lat, error_m, basis}]；pins.ts）：對照國土測繪中心
  *                     底圖標定的點，給門牌、公廁資料都對不到的場地用。給了就只輸出標定的場地（其他場地之前的轉檔
- *                     已經寫入），另外輸出位置確認.json（寫入包的 VL_BUNDLE_LOCATIONS，下一包確認並發佈）
+ *                     已經寫入），另外輸出位置確認.json（寫入包的 VL_BUNDLE_LOCATIONS，下一包確認並發佈）。
+ *                     資料找得到位置、但標定點比較準的，那一點多寫 replaces（為什麼），標定點取代資料的位置
  *   VL_NAT_OUT        輸出資料夾：不存在或是空的，而且不能在專案裡（原始資料、審核紀錄不進 repo）
  *   VL_NAT_TODAY      選填，台灣日期 YYYY-MM-DD（營業時段的匯入檢查用；預設今天）
  * 輸出：
@@ -66,7 +67,17 @@ import {
   nationalPlans,
   parseDistrictBoundaries,
 } from './national';
-import { type NationalPin, estimateWithPins, isPinned, matchPins, parsePins, pinLocations, pinOutcomeProblems } from './pins';
+import {
+  type NationalPin,
+  estimateWithPins,
+  isPinned,
+  locateWithPins,
+  matchPins,
+  parsePins,
+  pinLocations,
+  pinOutcomeProblems,
+  pinReplacements,
+} from './pins';
 import { reviewMarkdown } from './report';
 import { type ToiletRecord, type ToiletResult, groupToilets, parseToiletPage, toiletResult } from './toilets';
 
@@ -300,12 +311,17 @@ test(
 
     // 4. 分類、輸出前檢查
     // 換座標的順序：資料集座標、門牌（完全相同、主號）→ 公廁確切位置 → 門牌估計 → 公廁估計 → 標定點
-    // （資料估的點落在區界外時標定點優先：estimateWithPins）
+    // （資料估的點落在區界外時標定點優先：estimateWithPins；標定點寫了 replaces 的一律用標定點，
+    // 資料原本的位置和相距幾公尺記在審核紀錄：pinReplacements）
+    const dataLocate = (v: (typeof merged.venues)[number]) =>
+      locateNational(v, scan, ctx) ?? toiletResults.get(v.id)?.located ?? null;
     const dataEstimate = (v: (typeof merged.venues)[number]) =>
       estimateNational(v, estimates, ctx) ?? toiletResults.get(v.id)?.estimate ?? null;
+    const replaced = pinMatch ? pinReplacements(merged.venues, pinMatch.byVenue, dataLocate, dataEstimate) : null;
+    if (replaced) notes.push(...replaced.notes);
     const outcomes = classifyOutcomes(
       merged.venues,
-      (v) => locateNational(v, scan, ctx) ?? toiletResults.get(v.id)?.located ?? null,
+      pinMatch ? locateWithPins(dataLocate, pinMatch.byVenue) : dataLocate,
       pinMatch ? estimateWithPins(dataEstimate, pinMatch.byVenue, boundaries) : dataEstimate,
       boundaries,
       ctx,
@@ -314,6 +330,7 @@ test(
     // 給了標定檔：只輸出標定的場地（其他場地之前已經寫入）；重複的檢查還是看全部（標定的場地和已經寫入的同名就會被擋）
     const files = buildNationalFiles(pinMatch ? outcomes.filter(isPinned) : outcomes, ctx);
     const problems = [
+      ...(replaced?.problems ?? []),
       ...(pinMatch ? pinOutcomeProblems(outcomes, pinMatch.byVenue) : []),
       ...duplicateProblems(outcomes),
       ...checkNationalFiles(files, today),

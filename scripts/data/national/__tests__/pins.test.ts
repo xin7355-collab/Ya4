@@ -27,11 +27,13 @@ import {
   PIN_LIMITS,
   estimateWithPins,
   isPinned,
+  locateWithPins,
   matchPins,
   parsePins,
   pinEstimate,
   pinLocations,
   pinOutcomeProblems,
+  pinReplacements,
 } from '../pins';
 import { reviewMarkdown } from '../report';
 
@@ -97,8 +99,8 @@ describe('標定檔的讀法（parsePins）', () => {
     expect(parse(Array.from({ length: PIN_LIMITS.count + 1 }, () => JIUQUTANG)).problems).toEqual(whole);
   });
 
-  it('欄位要剛好六個：多一欄、少一欄、不是物件都不行', () => {
-    const keys = '的欄位要剛好是 name、district、lng、lat、error_m、basis';
+  it('欄位要剛好六個（可以多一欄 replaces）：多別的欄、少一欄、不是物件都不行', () => {
+    const keys = '的欄位要剛好是 name、district、lng、lat、error_m、basis（可以多一欄 replaces）';
     expect(parse([{ ...JIUQUTANG, note: '多的' }]).problems).toEqual([`第 1 個點${keys}`]);
     const { basis: _drop, ...missing } = JIUQUTANG;
     expect(parse([JIUQUTANG, missing]).problems).toEqual([`第 2 個點${keys}`]);
@@ -140,6 +142,24 @@ describe('標定檔的讀法（parsePins）', () => {
     const many = parse([pin({ error_m: 0, basis: '' }), ZHONGDU, pin({ name: '測試市場', lng: 1 })]);
     expect(many.pins).toEqual([]);
     expect(many.problems).toHaveLength(3);
+  });
+
+  it('replaces（為什麼取代資料的位置）可以多寫；要一行、1–200 個字、前後沒有空白', () => {
+    expect(parse([pin({ replaces: '營業範圍是一段路，門牌只對到範圍一端' })])).toEqual({
+      pins: [{ ...JIUQUTANG, replaces: '營業範圍是一段路，門牌只對到範圍一端' }],
+      problems: [],
+    });
+    const bad = '的 replaces 要寫為什麼不用資料的位置（1–200 個字、一行、前後不能有空白）';
+    expect(
+      parse([
+        pin({ replaces: '' }),
+        pin({ name: '測試乙', replaces: ' 前面有空白' }),
+        pin({ name: '測試丙', replaces: '兩\n行' }),
+        pin({ name: '測試丁', replaces: '字'.repeat(201) }),
+        pin({ name: '測試戊', replaces: 1 }),
+        pin({ name: '測試己', replaces: '字'.repeat(200) }),
+      ]).problems,
+    ).toEqual(['九曲堂市場', '測試乙', '測試丙', '測試丁', '測試戊'].map((n, i) => `第 ${i + 1} 個點（${n}）${bad}`));
   });
 
   it('同一個場地（同名同區）只能標一個點；同名不同區可以（兩個場地）', () => {
@@ -284,6 +304,53 @@ describe('估計位置加上標定點、分類、只輸出標定的場地', () =
       '「測試乙市場」（N061）資料已經找得到確切位置，標定點不用：請從標定檔拿掉',
       '標定點「測試丁市場」：估計位置不在本縣市的區界內',
     ]);
+  });
+
+  it('標定點寫了 replaces：資料的確切位置、估計位置都換成標定點，審核紀錄寫資料原本的位置和相距幾公尺', () => {
+    const replacing: NationalPin[] = [
+      { ...ZHONGDU, name: '測試甲市場', lng: 120.3001, replaces: '測試用：營業範圍是一段路' },
+      { ...ZHONGDU, name: '測試乙市場', lng: 120.3002, replaces: '測試用：門牌只對到範圍一端' },
+    ];
+    const match = matchPins(replacing, venues);
+    const dataLocate = (v: NationalVenue) => located.get(v.id) ?? null;
+    const result = classifyOutcomes(
+      venues,
+      locateWithPins(dataLocate, match.byVenue),
+      estimateWithPins(dataEstimate, match.byVenue, KAOHSIUNG_BOUNDARIES),
+      KAOHSIUNG_BOUNDARIES,
+      KAOHSIUNG,
+      { doorplate: false, toilets: true },
+    );
+    const of = (id: string) => result.find((o) => o.venue.id === id);
+    expect(of('N060')).toMatchObject({ group: 'estimated', located: null, estimate: { method: 'pin', lng: 120.3001, lat: 22.6456 } });
+    expect(of('N061')).toMatchObject({ group: 'estimated', located: null, estimate: { method: 'pin', lng: 120.3002, lat: 22.6456 } });
+    // 沒有標定點的不受影響
+    expect(of('N064')).toMatchObject({ group: 'manual' });
+    expect(pinOutcomeProblems(result, match.byVenue)).toEqual([]);
+    expect(pinLocations(result, KAOHSIUNG).map((l) => l.name)).toEqual(['測試甲市場', '測試乙市場']);
+    expect(pinReplacements(venues, match.byVenue, dataLocate, dataEstimate)).toEqual({
+      notes: [
+        { dataset: '59855', name: '測試甲市場', note: '標定點取代資料的估計位置（誤差約 500 公尺），相距 1128 公尺：測試用：營業範圍是一段路' },
+        {
+          dataset: '59855',
+          name: '測試乙市場',
+          note: '標定點取代資料的資料集座標確切位置（高雄市三民區測試路3號），相距 490 公尺：測試用：門牌只對到範圍一端',
+        },
+      ],
+      problems: [],
+    });
+  });
+
+  it('replaces 只用在資料找得到位置的場地：資料本來就找不到位置的列問題（請拿掉 replaces）；沒寫的照原本的規則', () => {
+    const match = matchPins([{ ...JIUQUTANG, replaces: '測試用：多寫的' }, ZHONGDU], venues);
+    const dataLocate = (v: NationalVenue) => located.get(v.id) ?? null;
+    expect(pinReplacements(venues, match.byVenue, dataLocate, dataEstimate)).toEqual({
+      notes: [],
+      problems: ['「九曲堂市場」（N027）資料本來就找不到位置，標定點的 replaces 用不到：請拿掉 replaces'],
+    });
+    // 沒寫 replaces：locateWithPins 不改資料的確切位置
+    const plain = locateWithPins(dataLocate, byVenue);
+    for (const v of venues) expect(plain(v)).toBe(dataLocate(v));
   });
 
   it('只輸出標定的場地：估計位置 CSV＋有時段的才有時段 CSV；經緯度、誤差就是標定點；過 App 的匯入檢查', () => {
