@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "20261211-reclassify-chiayi-fude-market",
+  "label": "嘉義縣大林鎮福德市場：合法性與場地類型從公有市場改成民有市場（只限待驗證的場地），加官方資料裡的名稱當別名",
+  "made_on": "2026-12-11",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [],
+  "legal_bases": [
+    {"name":"福德市場","district_code":"10010040","from":"public_market","to":"private_market","basis":"環境部全國公廁建檔資料（data.gov.tw 30794）在大林鎮中山路這處市場的公廁寫「福德民有市場」；國土測繪中心通用版電子地圖同一處標示「大林民有零售市場」。經濟部2017年公有零售市場基本資料把它列進公有市場，轉檔照抄"}
+  ],
+  "venue_kinds": [
+    {"name":"福德市場","district_code":"10010040","from":"public_market","to":"private_market","basis":"同分類調整：環境部全國公廁建檔資料寫「福德民有市場」、國土測繪中心通用版電子地圖標示「大林民有零售市場」，場地類型跟著改成民有市場"}
+  ],
+  "aliases": [
+    {"name":"福德市場","district_code":"10010040","add":["福德民有市場","大林民有零售市場"],"basis":"環境部全國公廁建檔資料（data.gov.tw 30794）的公廁名稱寫「福德民有市場」；國土測繪中心通用版電子地圖標示「大林民有零售市場」"}
+  ]
+}

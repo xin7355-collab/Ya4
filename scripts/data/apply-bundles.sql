@@ -23,10 +23,11 @@
 --     （admin_accept_venue_location）。創辦人已經確認或改過位置的不動、刪掉的不動（只回報數量）；
 --     找不到場地、同名不只一個、改完的行政區和寫入包說的不一樣、落在行政區界外：整包不寫。
 --     原本的座標寫進稽核紀錄（稽核 trigger 對空間欄位只存 md5，沒有這一筆就改不回去）。
---   - 分類調整（legal_bases，2026-12-09 加入，ADR-0018）：只在「私人場地」與「民有市場」之間改合法性分類，
---     走 admin_reclassify_legal_basis（來源、可信度、確認時間、狀態都不動）。用名稱＋行政區找場地（同一區沒刪除的場地
---     不會同名，venues_district_name_uidx）；已經是新的分類、創辦人改成別的分類、刪掉的：不動（只回報數量）；
---     找不到場地：整包不寫。不發佈任何東西（只是換分類，草稿還是草稿）。
+--   - 分類調整（legal_bases，2026-12-09 加入，ADR-0018）：私人場地 ↔ 民有市場、待驗證的公有市場 → 民有市場
+--     （2026-12-11 加入，ADR-0018 補充二），走 admin_reclassify_legal_basis（來源、可信度、確認時間、狀態都不動）。
+--     用名稱＋行政區找場地（同一區沒刪除的場地不會同名，venues_district_name_uidx）；已經是新的分類、創辦人改成別的
+--     分類、刪掉的：不動（只回報數量）；公有市場 → 民有市場、但場地已經有人查證過（可信度不是待驗證）：以查證的為準，
+--     不動（只回報數量）；找不到場地：整包不寫。不發佈任何東西（只是換分類，草稿還是草稿）。
 --   - 類型調整（venue_kinds，2026-12-10 加入，ADR-0018 補充一）：改場地類型（例：其他 → 民有市場），走
 --     admin_reclassify_venue_kind（來源、可信度、確認時間、狀態、合法性都不動）。類型只是顯示用的分類，任何兩個
 --     類型之間都可以改；找場地、不動的情況、找不到整包不寫、不發佈，都和分類調整相同（同一支 vl_apply_reclassify）。
@@ -73,6 +74,10 @@ select pg_catalog.to_regtype('extensions.geography') is null
          'public.admin_update_venue_location(uuid,integer,double precision,double precision,text,text,text,text)') is null
     or pg_catalog.to_regprocedure('public.admin_accept_venue_location(uuid,integer)') is null
     or pg_catalog.to_regprocedure('public.admin_reclassify_legal_basis(uuid,integer,text)') is null
+    -- 20261211000001 的新版（多收「待驗證的公有市場>民有市場」）：舊版會擋下，整包退回卻看不出是 migration 還沒套用
+    or coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(
+         pg_catalog.to_regprocedure('public.admin_reclassify_legal_basis(uuid,integer,text)')),
+         'public_market>private_market'), 0) = 0
     or pg_catalog.to_regprocedure('public.admin_reclassify_venue_kind(uuid,integer,text)') is null
     or pg_catalog.to_regprocedure('public.admin_set_venue_district(uuid,integer,text)') is null
     or pg_catalog.to_regprocedure('public.admin_delete_fact(text,uuid,integer,text)') is null
@@ -149,10 +154,12 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 分類調整、類型調整的結構（bundle.ts checkReclass 的伺服器版）：同一套欄位與規則，只差 from、to 可以填什麼
---   p_key：寫入包裡的鍵；p_noun：白話名稱；p_allowed：from、to 可以填的值；p_allowed_msg：不在裡面時的說明
+--   p_key：寫入包裡的鍵；p_noun：白話名稱；p_allowed：from、to 可以填的值；
+--   p_pairs：有的話，「from>to」還要是其中一組（null＝p_allowed 裡任何兩個不同的值都可以）；p_allowed_msg：不合規則時的說明
 -- 回傳第一個問題（白話），沒問題回傳 null
 -- ---------------------------------------------------------------------
-create function pg_temp.vl_check_reclass(b jsonb, p_key text, p_noun text, p_allowed text[], p_allowed_msg text)
+create function pg_temp.vl_check_reclass(b jsonb, p_key text, p_noun text, p_allowed text[], p_pairs text[],
+                                         p_allowed_msg text)
 returns text
 language plpgsql immutable as $$
 declare
@@ -180,7 +187,8 @@ begin
        or pg_catalog.jsonb_typeof(f -> 'to') is distinct from 'string'
        or (f ->> 'from') <> all (p_allowed)
        or (f ->> 'to') <> all (p_allowed)
-       or (f ->> 'from') = (f ->> 'to') then
+       or (f ->> 'from') = (f ->> 'to')
+       or (p_pairs is not null and ((f ->> 'from') || '>' || (f ->> 'to')) <> all (p_pairs)) then
       return p_allowed_msg;
     end if;
     if pg_catalog.jsonb_typeof(f -> 'basis') is distinct from 'string'
@@ -294,16 +302,18 @@ begin
     end if;
   end if;
 
-  -- 分類調整：只在私人場地與民有市場之間（admin_reclassify_legal_basis 也只收這兩個；其他的要有人確認）
+  -- 分類調整：只收這幾種改法（和 admin_reclassify_legal_basis 的 v_moves 相同；其他的要有人確認）
   if b ? 'legal_bases' then
-    v_problem := pg_temp.vl_check_reclass(b, 'legal_bases', '分類調整', array['private_land', 'private_market'],
-                                          '分類調整只能在私人場地與民有市場之間');
+    v_problem := pg_temp.vl_check_reclass(b, 'legal_bases', '分類調整',
+                                          array['private_land', 'private_market', 'public_market'],
+                                          array['private_land>private_market', 'private_market>private_land', 'public_market>private_market'],
+                                          '分類調整只能是私人場地↔民有市場、待驗證的公有市場→民有市場');
     if v_problem is not null then return v_problem; end if;
   end if;
   -- 類型調整：任何兩個場地類型之間（類型只是顯示用的分類；和 admin_reclassify_venue_kind 一樣用 enum 檢查）
   if b ? 'venue_kinds' then
     v_problem := pg_temp.vl_check_reclass(b, 'venue_kinds', '類型調整',
-                                          pg_catalog.enum_range(null::public.venue_kind)::text[],
+                                          pg_catalog.enum_range(null::public.venue_kind)::text[], null,
                                           '類型調整的 from、to 要是場地類型，而且不一樣');
     if v_problem is not null then return v_problem; end if;
   end if;
@@ -726,6 +736,7 @@ $$;
 -- ---------------------------------------------------------------------
 -- 分類調整（p_key='legal_bases'）、類型調整（p_key='venue_kinds'）（見檔頭）
 --   → {"changed","already","kept","deleted","errors":[{"index","kind"}],"log":[…]}
+--   分類調整多一個 "verified"：公有市場 → 民有市場、但場地已經有人查證過（可信度不是待驗證）的數量
 --   index 從 1 開始（第幾個調整）；log：每一項的場地、名稱、行政區、原本的值（previous_legal_basis／
 --   previous_venue_kind）、要改的值、依據與結果（只寫進稽核紀錄，不印到公開的 Actions 紀錄）
 -- ---------------------------------------------------------------------
@@ -738,6 +749,7 @@ declare
   v_vid uuid;
   v_version int;
   v_current text;
+  v_verification text;
   v_result text;
   v_kind text;
   v_counts jsonb := '{"changed":0,"already":0,"kept":0,"deleted":0}'::jsonb;
@@ -747,6 +759,9 @@ begin
   if p_key not in ('legal_bases', 'venue_kinds') then
     raise exception 'vl_apply_reclassify：不認得的鍵 %', p_key;
   end if;
+  if p_key = 'legal_bases' then
+    v_counts := v_counts || '{"verified":0}'::jsonb;
+  end if;
   for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> p_key, '[]'::jsonb)) as e loop
     v_i := v_i + 1;
     v_result := null;
@@ -754,10 +769,12 @@ begin
     v_vid := null;
     v_version := null;
     v_current := null;
+    v_verification := null;
     -- 同一區、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個
     select ve.id, ve.version,
-           case when p_key = 'legal_bases' then ve.legal_basis::text else ve.venue_kind::text end
-      into v_vid, v_version, v_current
+           case when p_key = 'legal_bases' then ve.legal_basis::text else ve.venue_kind::text end,
+           ve.verification_level::text
+      into v_vid, v_version, v_current, v_verification
     from public.venues ve
     where ve.deleted_at is null and ve.status <> 'merged'
       and ve.district_code = (l ->> 'district_code')
@@ -778,6 +795,8 @@ begin
       v_result := 'already';             -- 已經是新的值（創辦人自己改好了）：不動
     elsif v_current <> (l ->> 'from') then
       v_result := 'kept';                -- 創辦人改成別的：以創辦人的為準，不動
+    elsif p_key = 'legal_bases' and v_current = 'public_market' and v_verification <> 'unverified' then
+      v_result := 'verified';            -- 公有市場已經有人查證過：以查證的為準，不動（RPC 也會擋，PT409）
     else
       -- 子交易：RPC 擋下時只記「第幾個」（整包本來就會不寫；這一列剛鎖住、值也剛查過，照理不會被擋）
       begin

@@ -34,7 +34,7 @@ import {
   type BundleSessionRemoval,
   type BundleSpec,
   type BundleVenueKind,
-  RECLASSIFY_PAIR,
+  LEGAL_BASIS_RECLASSIFICATIONS,
   SESSION_TYPE_CODES,
   VENUE_KIND_CODES,
   type WriteBundle,
@@ -404,7 +404,7 @@ function vk(over: Partial<Record<keyof BundleVenueKind, unknown>> = {}): BundleV
   } as BundleVenueKind;
 }
 
-describe('分類調整（legal_bases）：私人場地 ↔ 民有市場', () => {
+describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗證的公有市場 → 民有市場', () => {
   it('只有分類調整的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
     const shuffled = { basis: '依據', to: 'private_market', from: 'private_land', district_code: '66000020', name: '甲市場' };
     const result = buildBundle(spec({ legalBases: [shuffled as unknown as BundleLegalBasis, lb({ name: '乙市場' })] }), []);
@@ -421,8 +421,10 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場', () => 
     expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
   });
 
-  it('改回來（民有市場 → 私人場地）也可以；同名但不同區算不同場地', () => {
+  it('改回來（民有市場 → 私人場地）、公有市場 → 民有市場也可以；同名但不同區算不同場地', () => {
     expect(checkLegalBases([lb({ from: 'private_market', to: 'private_land' })])).toEqual([]);
+    // 公有市場 → 民有市場：結構上可以，「只限待驗證的場地」由伺服器看正式資料庫判斷（ADR-0018 補充二）
+    expect(checkLegalBases([lb({ from: 'public_market', to: 'private_market' })])).toEqual([]);
     expect(checkLegalBases([lb(), lb({ district_code: '66000040' })])).toEqual([]);
   });
 
@@ -446,9 +448,15 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場', () => 
     );
   });
 
-  it('只能在私人場地與民有市場之間（和伺服器的 admin_reclassify_legal_basis 相同）', () => {
-    expect([...RECLASSIFY_PAIR]).toEqual(['private_land', 'private_market']);
-    expect(LEGAL_BASIS.private_land.verified && LEGAL_BASIS.private_market.verified).toBe(true);
+  it('只收這三種改法（和伺服器的 admin_reclassify_legal_basis 相同）；改前改後都是查證過的類別，找攤位預設照樣列出', () => {
+    expect(LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}>${t}`)).toEqual([
+      'private_land>private_market',
+      'private_market>private_land',
+      'public_market>private_market',
+    ]);
+    for (const [from, to] of LEGAL_BASIS_RECLASSIFICATIONS) {
+      expect(`${from}:${LEGAL_BASIS[from].verified}>${to}:${LEGAL_BASIS[to].verified}`).toBe(`${from}:true>${to}:true`);
+    }
   });
 
   it.each<[string, unknown, string]>([
@@ -461,7 +469,10 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場', () => 
     ['行政區代碼不是 8 碼', [lb({ district_code: '6600002' })], 'district_code 要是 8 碼'],
     ['行政區代碼是數字', [lb({ district_code: 66000020 })], 'district_code 要是 8 碼'],
     ['改成公有市場（要有人確認，不能直接寫入）', [lb({ to: 'public_market' })], 'from、to 只能是'],
+    ['民有市場改成公有市場（反方向不開放）', [lb({ from: 'private_market', to: 'public_market' })], 'from、to 只能是'],
+    ['公有市場改成私人場地（沒有開放）', [lb({ from: 'public_market', to: 'private_land' })], 'from、to 只能是'],
     ['從未查證改過來', [lb({ from: 'unknown' })], 'from、to 只能是'],
+    ['攤販集中區改成民有市場（只開放公有市場）', [lb({ from: 'vendor_zone' })], 'from、to 只能是'],
     ['用中文名稱（要用代碼）', [lb({ to: '民有市場' })], 'from、to 只能是'],
     ['from 和 to 一樣', [lb({ to: 'private_land' })], '沒有要改的'],
     ['沒有依據', [lb({ basis: ' ' })], 'basis 要寫調整的依據'],
@@ -1226,19 +1237,32 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     );
   });
 
-  it('伺服器端腳本用同一組分類調整規則（欄位、數量、只在兩個分類之間）', () => {
+  it('伺服器端腳本、資料庫的 RPC 用同一組分類調整規則（欄位、數量、只收這幾種改法）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const keys = Object.keys(lb()).sort();
     expect(sql).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
-    // 分類調整與類型調整共用 vl_check_reclass（欄位、數量、名稱與依據的長度相同），分類調整只收這一組
+    // 分類調整與類型調整共用 vl_check_reclass（欄位、數量、名稱與依據的長度相同），分類調整多比對「from>to」
     expect(sql).toContain(`jsonb_array_length(b -> p_key) not between 1 and ${BUNDLE_LIMITS.legalBases}`);
-    const pair = `array[${RECLASSIFY_PAIR.map((k) => `'${k}'`).join(', ')}]`;
-    expect(sql).toContain(`pg_temp.vl_check_reclass(b, 'legal_bases', '分類調整', ${pair},`);
+    const list = (xs: readonly string[]) => `array[${xs.map((k) => `'${k}'`).join(', ')}]`;
+    const moves = list(LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}>${t}`));
+    const values = list([...new Set(LEGAL_BASIS_RECLASSIFICATIONS.flat())]);
+    expect(sql.replace(/\s+/g, ' ')).toContain(`pg_temp.vl_check_reclass(b, 'legal_bases', '分類調整', ${values}, ${moves},`);
     expect(sql).toContain("(f ->> 'from') <> all (p_allowed)");
     expect(sql).toContain("(f ->> 'to') <> all (p_allowed)");
-    // 資料庫的 RPC 也只收這兩個（migration 裡的白名單）
-    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261209000002_admin_reclassify_legal_basis.sql'), 'utf8');
-    expect(rpc).toContain(`array[${RECLASSIFY_PAIR.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain("((f ->> 'from') || '>' || (f ->> 'to')) <> all (p_pairs)");
+    // 資料庫的 RPC（最新一支定義它的 migration）也只收這幾種改法；公有市場那一種只限待驗證
+    const dir = join(ROOT, 'supabase/migrations');
+    const latest = readdirSync(dir)
+      .filter((f) => readFileSync(join(dir, f), 'utf8').includes('create or replace function public.admin_reclassify_legal_basis('))
+      .sort()
+      .at(-1);
+    expect(latest).toBe('20261211000001_reclassify_unverified_public_market.sql');
+    const rpc = readFileSync(join(dir, latest!), 'utf8');
+    expect(rpc).toContain(`v_moves constant text[] := ${moves};`);
+    expect(rpc).toContain(`v_targets constant text[] := ${list([...new Set(LEGAL_BASIS_RECLASSIFICATIONS.map(([, t]) => t))].sort())};`);
+    expect(rpc).toContain("v_unverified_only constant text[] := array['public_market>private_market'];");
+    // 寫入前檢查正式資料庫的 RPC 是不是這一版（舊版會擋下，整包退回卻看不出原因）
+    expect(sql).toContain("'public_market>private_market'), 0) = 0");
   });
 
   it('伺服器端腳本用同一組類型調整規則（欄位、數量、資料庫 enum 的類型）', () => {

@@ -13,12 +13,13 @@
 #   2. 正式資料庫目前的狀況（2026-12-06 來源選錯的 2 個草稿）：寫入時換掉（軟刪除＋原因），新建的出處正確。
 #   3. 換掉舊草稿的條件：有營業時段的、匯入後改過的不換；刪除過的場地不重建；同名就近的算「已經有」。
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
-#   5. 還沒部署、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
+#   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版）、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
 #   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
 #      刪掉的不動；找不到場地、行政區對不上：整包不寫（連已經改好的也退回）；公開紀錄不印名稱與依據。
 #   7. 分類調整：私人場地改成民有市場（只改分類：來源、可信度、確認時間、狀態都不動，版本 +1）；已經是新的分類、
 #      創辦人改成別的分類、刪掉的不動；找不到場地（含名稱對、行政區不對）：整包不寫；稽核紀錄有每一項的結果與依據；
-#      公開紀錄不印名稱與依據；再跑一次什麼都沒變。
+#      公開紀錄不印名稱與依據；再跑一次什麼都沒變。待驗證的公有市場改成民有市場（還是待驗證），創辦人查證過的
+#      公有市場不動、只回報數量（ADR-0018 補充二）。
 #   8. 類型調整：其他改成民有市場（只改類型：來源、可信度、確認時間、狀態、合法性都不動，版本 +1）；已經是新的類型、
 #      創辦人改成別的類型、刪掉的不動；找不到場地：整包不寫；稽核紀錄有每一項的結果、原本的類型與依據；公開紀錄不印
 #      名稱與依據；再跑一次什麼都沒變；同一包先改分類、再改同一個場地的類型，兩個都改好（第二個讀到新的版本號）。
@@ -327,6 +328,16 @@ run $DB apply "$data"
 check "還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 
+# 分類調整還是舊版（20261211000001 還沒套用，認不得「待驗證的公有市場→民有市場」）：也算還沒部署，不是整包退回
+DB=vl_sync_oldrpc
+fresh $DB
+q -d $DB -f "$ROOT/supabase/migrations/20261209000002_admin_reclassify_legal_basis.sql" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "分類調整還是舊版：結束碼 1" [ "$code" -eq 1 ]
+check "分類調整還是舊版：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "分類調整還是舊版：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
 DB=vl_sync_noadmin
 fresh $DB
 q -d $DB -c "delete from private.user_roles" >/dev/null
@@ -524,6 +535,49 @@ after="$(footprint $DB)/$(legalsum $DB)"
 run $DB apply "$tmp/lgood"
 check "分類調整再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
 check "分類調整再跑一次：什麼都沒變" eq "$(footprint $DB)/$(legalsum $DB)" "$after"
+
+# 公有市場 → 民有市場（20261211000001，ADR-0018 補充二）：只限待驗證的場地
+#   寅是寫入包建的（待驗證）→ 改；辰是創辦人在 App 新增、電話確認過的（本站查證）→ 不動，只回報數量
+as_admin_sql $DB "select public.admin_create_venue('{\"name\":\"測試辰市場\",\"venue_kind\":\"public_market\",\"legal_basis\":\"public_market\",\"address\":\"臺中市中區測試路9號\",\"lng\":120.68250,\"lat\":24.14050}', 'phone');"
+check "公有市場改民有市場前：寅待驗證、辰本站查證" eq \
+  "$(val $DB "select string_agg(name || ':' || legal_basis || ':' || verification_level, ',' order by name collate \"C\")
+              from public.venues where name in ('測試寅市場', '測試辰市場')")" \
+  "測試寅市場:public_market:unverified,測試辰市場:public_market:staff_verified"
+lbp() { # lbp <名稱> <行政區代碼>：公有市場 → 民有市場
+  printf '{"name":"%s","district_code":"%s","from":"public_market","to":"private_market","basis":"測試：公廁資料寫民有市場"}' "$1" "$2"
+}
+mkdir -p "$tmp/lpublic"
+cat >"$tmp/lpublic/20990304-test-legal-public.json" <<JSON
+{"format":1,"id":"20990304-test-legal-public","label":"測試：公有市場改成民有市場","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "legal_bases":[$(lbp 測試寅市場 66000010),$(lbp 測試辰市場 66000010)]}
+JSON
+yin_facts() { # yin_facts <資料庫> <版本號的位移>：寅的來源、可信度、確認時間、狀態、版本（改完之後版本 -1 要和改之前一樣）
+  val "$1" "select coalesce(source_id::text, '-') || ':' || verification_level || ':' || coalesce(verified_at::text, '-')
+                   || ':' || status || ':' || (version - $2) from public.venues where name = '測試寅市場'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+chen_facts() { # 辰的整列（不動＝完全一樣）
+  val "$1" "select md5(to_jsonb(v)::text) from public.venues v where name = '測試辰市場'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+yin_before="$(yin_facts $DB 0)"
+chen_before="$(chen_facts $DB)"
+before="$(footprint $DB)/$(legalsum $DB)"
+public_line="- 20990304-test-legal-public：分類調整 1（公有市場已經有人查證過、不動 1）"
+run $DB dry-run "$tmp/lpublic"
+check "公有市場改民有市場試跑：結束碼 0" [ "$code" -eq 0 ]
+check "公有市場改民有市場試跑：預告改 1 個、查證過的不動 1 個" has "$public_line"
+check "公有市場改民有市場試跑：資料庫沒有改動" eq "$(footprint $DB)/$(legalsum $DB)" "$before"
+run $DB apply "$tmp/lpublic"
+check "公有市場改民有市場：結束碼 0" [ "$code" -eq 0 ]
+check "公有市場改民有市場：報告" has "$public_line"
+check "公有市場改民有市場：寅改成民有市場" eq "$(val $DB "select legal_basis from public.venues where name = '測試寅市場'")" "private_market"
+check "公有市場改民有市場：寅只改分類（還是待驗證；來源、確認時間、狀態不動；版本 +1）" eq "$(yin_facts $DB 1)" "$yin_before"
+check "公有市場改民有市場：辰（本站查證過）整列都沒動" eq "$(chen_facts $DB)" "$chen_before"
+check "公有市場改民有市場：稽核紀錄有每一項的結果與原本的分類" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_legal_basis', '-'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'legal_bases' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990304-test-legal-public'")" \
+  "changed:public_market,verified:public_market"
+check "公有市場改民有市場：公開紀錄不印依據" eval '! grep -q "公廁資料寫民有市場" "$tmp/stdout"'
 
 # ---- 8. 類型調整（測試用寫入包；規則和分類調整相同，只差改的是場地類型、任何兩個類型之間都可以） ----
 DB=vl_sync_kind

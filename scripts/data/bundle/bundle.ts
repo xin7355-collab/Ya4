@@ -20,8 +20,9 @@
  *
  * 分類調整（legal_bases，2026-12-09 加入，ADR-0018）：新增「民有市場」分類後，把當初寫成「私人場地」的民有市場
  *   改過去（之後要在這兩個之間改也一樣）。伺服器走 admin_reclassify_legal_basis：只改分類，來源、可信度、確認時間、
- *   狀態都不動。只收這兩個分類之間的調整——其他合法性的修改要有人確認，用 App「修改基本資料」。
- *   規則見 checkLegalBases 與 apply-bundles.sql 的 vl_apply_reclassify。
+ *   狀態都不動。2026-12-11 多一種改法：「待驗證」的公有市場改成民有市場（經濟部公有零售市場資料把民有市場也列進去，
+ *   轉檔照抄成公有市場；ADR-0018 補充二）。只收 LEGAL_BASIS_RECLASSIFICATIONS 這幾種——其他合法性的修改要有人確認，
+ *   用 App「修改基本資料」。規則見 checkLegalBases 與 apply-bundles.sql 的 vl_apply_reclassify。
  *
  * 類型調整（venue_kinds，2026-12-10 加入，ADR-0018 補充一）：新增「民有市場」場地類型後，把當初類型寫成「其他」的
  *   民有市場改過去。伺服器走 admin_reclassify_venue_kind：只改類型，來源、可信度、確認時間、狀態、合法性都不動。
@@ -173,16 +174,27 @@ export interface BundleLocation {
   basis: string;
 }
 
-/** 分類調整只能在這兩個之間（與 admin_reclassify_legal_basis 相同）；其他合法性的修改要有人確認，用 App「修改基本資料」 */
-export const RECLASSIFY_PAIR = ['private_land', 'private_market'] as const satisfies readonly LegalBasis[];
-export type ReclassifiableLegalBasis = (typeof RECLASSIFY_PAIR)[number];
+/**
+ * 分類調整可以做的改法（[from, to]；和 admin_reclassify_legal_basis 的 v_moves、apply-bundles.sql 相同，Jest 比對）：
+ *   - 私人場地 ↔ 民有市場：都是民間經營，差別只在有沒有列管為零售市場（ADR-0018）。
+ *   - 公有市場 → 民有市場：只限可信度是「待驗證」的場地（伺服器檢查；有人查證過的不動、只回報數量）。
+ *     經濟部「公有零售市場基本資料」把一些民有市場也列進去，轉檔照抄成公有市場（ADR-0018 補充二）。
+ * 其他合法性的修改（改成公有市場、未查證改成任何分類…）是實質變更，要有人確認，用 App「修改基本資料」。
+ */
+export const LEGAL_BASIS_RECLASSIFICATIONS = [
+  ['private_land', 'private_market'],
+  ['private_market', 'private_land'],
+  ['public_market', 'private_market'],
+] as const satisfies readonly (readonly [LegalBasis, LegalBasis])[];
+type LegalBasisReclassification = (typeof LEGAL_BASIS_RECLASSIFICATIONS)[number];
 
 /**
- * 分類調整：把場地的合法性分類在「私人場地」與「民有市場」之間改過去。伺服器的做法（apply-bundles.sql vl_apply_reclassify）：
+ * 分類調整：把場地的合法性分類照 LEGAL_BASIS_RECLASSIFICATIONS 改過去。伺服器的做法（apply-bundles.sql vl_apply_reclassify）：
  *   - 用名稱（normalize_zh，臺／台互通）＋行政區找場地：資料庫保證同一區沒刪除的場地不會同名（venues_district_name_uidx），
  *     所以最多找到一個，不會改到別的區的同名場地；
  *   - 現在的分類是 from：改成 to（admin_reclassify_legal_basis）；已經是 to：不動（之前改過）；
  *     兩個都不是：創辦人改成別的分類了，以創辦人的為準，不動；刪掉的、合併的：不動（只回報數量）；
+ *     公有市場 → 民有市場、但場地已經有人查證過（可信度不是待驗證）：以查證的為準，不動（只回報數量）；
  *   - 找不到場地：整包不寫。
  */
 export interface BundleLegalBasis {
@@ -191,9 +203,9 @@ export interface BundleLegalBasis {
   /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
   district_code: string;
   /** 現在的分類（正式資料庫不是這個就不動：以創辦人改的為準） */
-  from: ReclassifiableLegalBasis;
-  /** 要改成的分類 */
-  to: ReclassifiableLegalBasis;
+  from: LegalBasisReclassification[0];
+  /** 要改成的分類（from → to 要是 LEGAL_BASIS_RECLASSIFICATIONS 其中一種） */
+  to: LegalBasisReclassification[1];
   /** 依據（例：臺中市民有零售市場概況表列為民有市場）；寫進稽核紀錄，不印到公開的 Actions 紀錄 */
   basis: string;
 }
@@ -633,16 +645,17 @@ export function checkLocations(value: unknown): string[] {
 
 const RECLASS_KEYS = ['name', 'district_code', 'from', 'to', 'basis'] as const;
 
-interface ReclassItem<T extends string> {
+/** from、to 分開的型別參數：分類調整的 from、to 可以填的值不一樣（公有市場只能當 from），合成一個會讓 to 也收公有市場 */
+interface ReclassItem<F extends string, T extends string> {
   name: string;
   district_code: string;
-  from: T;
+  from: F;
   to: T;
   basis: string;
 }
 
 /** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
-function normalizeReclass<T extends string>(l: ReclassItem<T>): ReclassItem<T> {
+function normalizeReclass<F extends string, T extends string>(l: ReclassItem<F, T>): ReclassItem<F, T> {
   return { name: l.name, district_code: l.district_code, from: l.from, to: l.to, basis: l.basis };
 }
 
@@ -655,14 +668,16 @@ interface ReclassRule {
   noun: string;
   /** from、to 可以填的值 */
   allowed: readonly string[];
-  /** from、to 不在 allowed 時的說明（接在「from、to 」後面） */
+  /** 有的話：from → to 還要是其中一組（沒有＝allowed 裡任何兩個不同的值都可以） */
+  pairs?: readonly (readonly [string, string])[];
+  /** from、to 不合規則時的說明（接在「from、to 」後面） */
   allowedHint: string;
 }
 
 /**
  * 分類調整、類型調整的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
  * 回傳問題清單，空的＝沒問題。
- *   - from、to 只能是 rule.allowed 裡的值，而且不一樣。
+ *   - from、to 只能是 rule.allowed 裡的值，而且不一樣；有 rule.pairs 時，from → to 還要是其中一組。
  *   - 同一個場地（同一區、同名；名稱用 normalizeZh，和伺服器的 normalize_zh 相同）只能出現一次：
  *     第二次會變成「已經改過」，看起來像沒做。
  */
@@ -673,6 +688,8 @@ function checkReclass(value: unknown, rule: ReclassRule): string[] {
   const p: string[] = [];
   const seen = new Set<string>();
   const ok = (v: unknown): boolean => typeof v === 'string' && rule.allowed.includes(v);
+  const pairOk = (from: unknown, to: unknown): boolean =>
+    !rule.pairs || from === to || rule.pairs.some(([f, t]) => f === from && t === to);
   value.forEach((l: unknown, i) => {
     const at = `${rule.key}[${i}]`;
     if (!isObject(l) || !sameKeys(l, RECLASS_KEYS)) {
@@ -689,7 +706,7 @@ function checkReclass(value: unknown, rule: ReclassRule): string[] {
       if (seen.has(key)) p.push(`${at}.name「${name}」重複了（同一個場地只能調整一次）`);
       seen.add(key);
     }
-    if (!ok(l.from) || !ok(l.to)) {
+    if (!ok(l.from) || !ok(l.to) || !pairOk(l.from, l.to)) {
       p.push(`${at} 的 from、to ${rule.allowedHint}`);
     } else if (l.from === l.to) {
       p.push(`${at} 的 from 和 to 一樣，沒有要改的`);
@@ -702,16 +719,17 @@ function checkReclass(value: unknown, rule: ReclassRule): string[] {
 }
 
 /**
- * 分類調整（legal_bases）：from、to 只能是私人場地／民有市場（admin_reclassify_legal_basis 只收這兩個；
- * 其他合法性的修改是實質變更，要有人確認）。
+ * 分類調整（legal_bases）：from → to 只能是 LEGAL_BASIS_RECLASSIFICATIONS 其中一種（admin_reclassify_legal_basis
+ * 只收這幾種；其他合法性的修改是實質變更，要有人確認）。
  */
 export function checkLegalBases(value: unknown): string[] {
   return checkReclass(value, {
     key: 'legal_bases',
     limit: BUNDLE_LIMITS.legalBases,
     noun: '分類調整',
-    allowed: RECLASSIFY_PAIR,
-    allowedHint: `只能是 ${RECLASSIFY_PAIR.join('、')}（其他合法性的修改要有人確認，用 App「修改基本資料」）`,
+    allowed: [...new Set(LEGAL_BASIS_RECLASSIFICATIONS.flat())],
+    pairs: LEGAL_BASIS_RECLASSIFICATIONS,
+    allowedHint: `只能是 ${LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}→${t}`).join('、')}（公有市場只限待驗證的場地；其他合法性的修改要有人確認，用 App「修改基本資料」）`,
   });
 }
 

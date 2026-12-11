@@ -1,16 +1,18 @@
 -- =====================================================================
--- 測試 72：合法性依據「民有市場」（20261209000001）＋只調整分類的 admin_reclassify_legal_basis（20261209000002）
+-- 測試 72：合法性依據「民有市場」（20261209000001）＋只調整分類的 admin_reclassify_legal_basis
+--   （20261209000002；20261211000001 多開放「待驗證的公有市場 → 民有市場」，ADR-0018 補充二）
 --     - enum 有 private_market（排在 private_land 後面）；新增／修改場地的伺服器檢查自動認得新值
 --     - 結構：SECURITY DEFINER、固定 search_path；anon 不能執行，authenticated 可呼叫（函式內檢查管理員）
 --     - 權限：anon → 42501；一般帳號、審核員、沒完成兩步驟驗證的管理員 → PT403，什麼都沒寫入
---     - 參數錯誤 → PT400，什麼都沒寫入：缺 id、缺版本號（null、0）、缺分類、要改成這一組以外的值
+--     - 參數錯誤 → PT400，什麼都沒寫入：缺 id、缺版本號（null、0）、缺分類、要改成私人場地與民有市場以外的值
 --       （公有市場、未查證、不存在的值、空字串、大小寫不同）；檢查的先後順序
 --     - PT404：場地不存在、已刪除、已合併（找不到在版本號之前）；PT409：版本號不符（含連按兩次）、
---       場地現在不是「私人場地」或「民有市場」（例：公有市場、未查證）
+--       不能直接這樣改（公有市場→私人場地、未查證→任何分類，連待驗證的也不行）、
+--       已經有人查證過的公有市場（官方確認、本站查證、使用者回報）→ 民有市場
 --     - 分類和原本一樣 → PT400
---     - 成功：私人場地 → 民有市場、民有市場 → 私人場地都可以；版本號＋1；只改分類：來源、可信度、確認時間、狀態、
---       名稱、位置、行政區、搜尋字串都不變；沒有新來源；稽核記到管理員、只記分類與版本號；
---       草稿、暫停營業、已歇業都可以改（狀態不變）
+--     - 成功：私人場地 → 民有市場、民有市場 → 私人場地、待驗證的公有市場 → 民有市場；版本號＋1；只改分類：
+--       來源、可信度（還是待驗證）、確認時間、狀態、名稱、位置、行政區、搜尋字串都不變；沒有新來源；
+--       稽核記到管理員、只記分類與版本號；草稿、暫停營業、已歇業都可以改（狀態不變）
 --     - 公開端：anon 看得到已發佈場地的新分類；民有市場和其他已查證的依據一樣，「找攤位」預設會列出
 -- 全部在交易內執行，最後 rollback。
 -- =====================================================================
@@ -116,10 +118,21 @@ begin
   perform vltest.mk_venue('deleted', '分類測試已刪除', 'draft', 'private_land');
   perform vltest.mk_venue('merge_target', '分類測試合併目標', 'published', 'private_land');
   perform vltest.mk_venue('merged', '分類測試已合併', 'draft', 'private_land');
+  -- 公有市場：待驗證（開放資料寫入、沒人查證過）的可以改成民有市場；有人查證過的不行
+  perform vltest.mk_venue('pub_unv', '分類測試待驗證公有市場', 'published', 'public_market');
+  perform vltest.mk_venue('pub_unv2', '分類測試待驗證公有市場二', 'published', 'public_market');
+  perform vltest.mk_venue('pub_unv_draft', '分類測試待驗證公有市場草稿', 'draft', 'public_market');
+  perform vltest.mk_venue('pub_staff', '分類測試本站查證公有市場', 'published', 'public_market');
+  perform vltest.mk_venue('pub_comm', '分類測試使用者回報公有市場', 'published', 'public_market');
+  perform vltest.mk_venue('unknown_unv', '分類測試待驗證未查證', 'draft', 'unknown');
 end
 $$;
 update public.venues set deleted_at = now(), deleted_reason = '測試' where id = vltest.v('deleted');
 update public.venues set status = 'merged', merged_into_id = vltest.v('merge_target') where id = vltest.v('merged');
+update public.venues set verification_level = 'unverified', verified_at = null
+ where id in (vltest.v('pub_unv'), vltest.v('pub_unv2'), vltest.v('pub_unv_draft'), vltest.v('unknown_unv'));
+update public.venues set verification_level = 'staff_verified' where id = vltest.v('pub_staff');
+update public.venues set verification_level = 'community_reported' where id = vltest.v('pub_comm');
 
 -- ---------------------------------------------------------------------
 -- enum 與結構、權限設定
@@ -192,19 +205,22 @@ begin
   perform vltest.expect_reclass_error(null, 1, 'private_market', 'PT400', '缺少場地 id', '缺 id');
   perform vltest.expect_reclass_error(m, null, 'private_market', 'PT400', '缺少版本號%', '缺版本號');
   perform vltest.expect_reclass_error(m, 0, 'private_market', 'PT400', '缺少版本號（請重新整理後再修改）', '版本號 0');
-  -- 這一組以外的值：實質變更要用「修改基本資料」選確認方式
+  -- 私人場地與民有市場以外的值（改成公有市場也是）：實質變更要用「修改基本資料」選確認方式
   foreach v_bad in array array['public_market', 'vendor_zone', 'licensed_night_market', 'event_permit', 'unknown',
                                'private_markets', '', 'PRIVATE_MARKET', ' private_market'] loop
     perform vltest.expect_reclass_error(m, 1, v_bad, 'PT400',
-      '這裡只能在「私人場地」和「民有市場」之間調整分類；其他合法性的修改請用「修改基本資料」（要選確認方式）',
+      '這裡只能改成「私人場地」或「民有市場」；其他合法性的修改請用「修改基本資料」（要選確認方式）',
       '改成這一組以外的值：' || pg_catalog.to_jsonb(v_bad)::text);
   end loop;
-  perform vltest.expect_reclass_error(m, 1, null, 'PT400', '這裡只能在「私人場地」和「民有市場」之間%', '缺分類');
+  perform vltest.expect_reclass_error(m, 1, null, 'PT400', '這裡只能改成「私人場地」或「民有市場」%', '缺分類');
+  -- 反方向（民有市場 → 公有市場）不開放：「是政府設的市場」是查證過的判斷
+  perform vltest.expect_reclass_error(vltest.v('back'), vltest.ver('back'), 'public_market', 'PT400',
+    '這裡只能改成「私人場地」或「民有市場」%', '民有市場改成公有市場');
 
-  -- 先後順序：id → 版本號 → 分類 → 找場地 → 版本號 → 分類沒改 → 現在的分類不在這一組
+  -- 先後順序：id → 版本號 → 分類 → 找場地 → 版本號 → 分類沒改 → 不能這樣改 → 有人查證過
   perform vltest.expect_reclass_error(null, null, null, 'PT400', '缺少場地 id', '順序：id 最先');
   perform vltest.expect_reclass_error(m, null, 'unknown', 'PT400', '缺少版本號%', '順序：版本號在分類之前');
-  perform vltest.expect_reclass_error(x, 1, 'unknown', 'PT400', '這裡只能在%', '順序：分類在找場地之前');
+  perform vltest.expect_reclass_error(x, 1, 'unknown', 'PT400', '這裡只能改成%', '順序：分類在找場地之前');
   perform vltest.expect_reclass_error(x, 1, 'private_market', 'PT404', '找不到這個場地（可能已經刪除或合併）', '場地不存在');
   perform vltest.expect_reclass_error(vltest.v('deleted'), 99, 'private_market', 'PT404', '找不到這個場地%',
     '場地已刪除（順序：找不到在版本號之前）');
@@ -215,12 +231,28 @@ begin
   perform vltest.expect_reclass_error(m, 2, 'private_market', 'PT409',
     '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改', '版本號不符');
   perform vltest.expect_reclass_error(m, 1, 'private_land', 'PT400', '分類和原本一樣，沒有要改的地方', '分類和原本一樣');
-  -- 現在不是私人場地或民有市場：不能用這裡改（公有市場改成民有市場是實質變更）
-  perform vltest.expect_reclass_error(vltest.v('public'), vltest.ver('public'), 'private_market', 'PT409',
-    '這個場地的合法性不是「私人場地」或「民有市場」，不能直接調整分類；請用「修改基本資料」並選確認方式',
-    '公有市場改成民有市場');
+  -- 不能直接這樣改：公有市場 → 私人場地（連待驗證的也不行）、未查證 → 任何分類（未查證的不能發佈，改掉等於查證）
+  perform vltest.expect_reclass_error(vltest.v('pub_unv2'), vltest.ver('pub_unv2'), 'private_land', 'PT409',
+    '這個場地的合法性不能直接這樣調整（只能私人場地↔民有市場、待驗證的公有市場→民有市場）；請用「修改基本資料」並選確認方式',
+    '待驗證的公有市場改成私人場地');
   perform vltest.expect_reclass_error(vltest.v('unknown'), vltest.ver('unknown'), 'private_land', 'PT409',
-    '這個場地的合法性不是「私人場地」或「民有市場」%', '未查證改成私人場地（未查證要查證後再改）');
+    '這個場地的合法性不能直接這樣調整%', '未查證改成私人場地（未查證要查證後再改）');
+  perform vltest.expect_reclass_error(vltest.v('unknown_unv'), vltest.ver('unknown_unv'), 'private_market', 'PT409',
+    '這個場地的合法性不能直接這樣調整%', '待驗證的未查證改成民有市場');
+  -- 有人查證過的公有市場（官方確認、本站查證、使用者回報）：那是查證過的判斷，要用「修改基本資料」
+  perform vltest.expect_reclass_error(vltest.v('public'), vltest.ver('public'), 'private_market', 'PT409',
+    '這個場地已經有人查證過（可信度不是「待驗證」），公有市場不能直接改成民有市場；請用「修改基本資料」並選確認方式',
+    '官方確認的公有市場改成民有市場');
+  perform vltest.expect_reclass_error(vltest.v('pub_staff'), vltest.ver('pub_staff'), 'private_market', 'PT409',
+    '這個場地已經有人查證過%', '本站查證的公有市場改成民有市場');
+  perform vltest.expect_reclass_error(vltest.v('pub_comm'), vltest.ver('pub_comm'), 'private_market', 'PT409',
+    '這個場地已經有人查證過%', '使用者回報的公有市場改成民有市場');
+  -- 順序：不能這樣改，在有人查證過之前（官方確認的公有市場改成私人場地，說的是「不能這樣改」）
+  perform vltest.expect_reclass_error(vltest.v('public'), vltest.ver('public'), 'private_land', 'PT409',
+    '這個場地的合法性不能直接這樣調整%', '順序：不能這樣改在有人查證過之前');
+  -- 順序：版本號在有人查證過之前
+  perform vltest.expect_reclass_error(vltest.v('public'), vltest.ver('public') + 1, 'private_market', 'PT409',
+    '這個場地在你打開之後被改過了%', '順序：版本號在有人查證過之前');
 end
 $$;
 
@@ -283,6 +315,48 @@ begin
 end
 $$;
 
+-- 待驗證的公有市場 → 民有市場（20261211000001）：只改分類，還是待驗證、沒有確認時間、沒有新來源
+do $$
+declare
+  p constant uuid := vltest.v('pub_unv');
+  v_before jsonb := vltest.row_of('public.venues', vltest.v('pub_unv'));
+  v_n bigint := vltest.n_sources();
+  v_res jsonb;
+  v_row jsonb;
+  v_audit jsonb;
+  v_keys text[];
+begin
+  v_res := public.admin_reclassify_legal_basis(p, vltest.ver('pub_unv'), 'private_market');
+  assert v_res ->> 'legal_basis' = 'private_market' and v_res ->> 'previous_legal_basis' = 'public_market',
+    '待驗證的公有市場改成民有市場：' || v_res::text;
+  assert (v_res ->> 'version')::int = (v_before ->> 'version')::int + 1, '版本號＋1';
+  assert v_res ->> 'verification_level' = 'unverified' and v_res -> 'verified_at' = 'null'::jsonb
+     and v_res ->> 'status' = 'published' and v_res ->> 'source_id' = vltest.src()::text,
+    '還是待驗證、沒有確認時間、狀態與來源不變：' || v_res::text;
+  assert vltest.n_sources() = v_n, '沒有建立來源';
+  v_row := vltest.row_of('public.venues', p);
+  assert (v_row - 'legal_basis' - 'version' - 'updated_at') = (v_before - 'legal_basis' - 'version' - 'updated_at'),
+    '只改分類：來源、可信度、確認時間、狀態、名稱、位置、行政區、搜尋字串都不變';
+  v_audit := vltest.last_audit('venues', p);
+  select pg_catalog.array_agg(k order by k) into v_keys from pg_catalog.jsonb_object_keys(v_audit -> 'diff') as k;
+  assert v_keys = array['legal_basis', 'version'] and (v_audit ->> 'actor')::uuid = vltest.admin_id(),
+    '稽核記到管理員、只記分類與版本號：' || v_audit::text;
+  assert v_audit -> 'diff' -> 'legal_basis' ->> 'old' = 'public_market'
+     and v_audit -> 'diff' -> 'legal_basis' ->> 'new' = 'private_market', '稽核記下改前與改後';
+
+  -- 改好之後：同樣的再送一次（分類一樣）、改回公有市場（不開放）
+  perform vltest.expect_reclass_error(p, vltest.ver('pub_unv'), 'private_market', 'PT400', '分類和原本一樣%',
+    '改好之後分類一樣');
+  perform vltest.expect_reclass_error(p, vltest.ver('pub_unv'), 'public_market', 'PT400', '這裡只能改成%',
+    '改好之後不能改回公有市場');
+
+  -- 草稿也可以（狀態不變）
+  v_res := public.admin_reclassify_legal_basis(vltest.v('pub_unv_draft'), vltest.ver('pub_unv_draft'), 'private_market');
+  assert v_res ->> 'legal_basis' = 'private_market' and v_res ->> 'status' = 'draft'
+     and v_res ->> 'verification_level' = 'unverified', '待驗證的公有市場草稿：' || v_res::text;
+end
+$$;
+
 -- 「修改基本資料」（查證後修改）也能直接選民有市場（伺服器用 enum_range 檢查，自動認得新值）
 do $$
 declare
@@ -312,6 +386,13 @@ begin
     select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f
     where f.id = vltest.v('main') and f.legal_basis = 'private_market'),
     '找攤位預設會列出民有市場（只排除未查證）';
+  assert (select v.legal_basis::text || ':' || v.verification_level::text from public.venues v
+          where v.id = vltest.v('pub_unv')) = 'private_market:unverified',
+    'anon 看得到公有市場改成的民有市場（還是待驗證）';
+  assert exists (
+    select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f
+    where f.id = vltest.v('pub_unv') and f.legal_basis = 'private_market'),
+    '公有市場改成民有市場之後，找攤位預設照樣列出（兩個都是查證過的類別）';
 end
 $$;
 reset role;

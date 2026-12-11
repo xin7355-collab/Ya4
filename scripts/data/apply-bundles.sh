@@ -149,6 +149,7 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                ($b.legal_bases | "分類調整 \(.changed)"
                  + (if .already > 0 then "（已經是新的分類、不動 \(.already)）" else "" end)
                  + (if .kept > 0 then "（創辦人改成別的分類、不動 \(.kept)）" else "" end)
+                 + (if (.verified // 0) > 0 then "（公有市場已經有人查證過、不動 \(.verified)）" else "" end)
                  + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
