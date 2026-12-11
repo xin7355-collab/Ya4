@@ -71,6 +71,9 @@ erDiagram
   venues ||--o{ favorites : venue_id
   venues ||--o{ photos : venue_id
   venues ||--o{ content_reports : venue_id
+  venues ||--o{ venue_stall_lists : venue_id
+  data_sources ||--o{ venue_stall_lists : "source_id 必填"
+  venue_stall_lists ||--o{ venue_stall_list_items : list_id
   auth_users ||--|| profiles : id
   auth_users ||--o{ favorites : user_id
   auth_users |o--o{ submissions : submitter_id
@@ -80,7 +83,7 @@ erDiagram
 
 - `auth_users`＝`auth.users`。`venue_sessions`、`venue_closures`、`recruitments` 也有選填的 `source_id → data_sources`（圖中省略）。
 - `submissions.target_id` 指向四張表之一（`target_table` 決定），**沒有 FK**（由 trigger 檢查存在）。
-- 子表（時段、休市、類別、攤位費、招商、收藏、照片、檢舉）對 `venues` 都是 `on delete cascade`；使用者刪除時投稿／檢舉／照片的使用者欄位 `set null`（匿名化）。
+- 子表（時段、休市、類別、攤位費、招商、收藏、照片、檢舉、攤位清單）對 `venues` 都是 `on delete cascade`（攤位清單的營業項目對清單也是）；使用者刪除時投稿／檢舉／照片的使用者欄位 `set null`（匿名化）。
 
 ### 1.3 private 表與外鍵
 
@@ -342,6 +345,21 @@ P1 建 schema、**不顯示照片**；P1b 管理員上傳；P4 使用者照片�
 - 計算視圖 `private.v_analytics_weekly_ns`、`v_analytics_weekly_funnel`、`v_analytics_weekly_zero_results`（`security_invoker`，不對 API 開放）都呼叫同一個 `private.analytics_compute(from, to)`，指標只定義一次。
 - 門檻在 `private.app_settings.analytics_limits`（§6.9）。
 
+### 3.15 攤位清單（[20261211000002](../supabase/migrations/20261211000002_venue_stall_lists.sql)、[ADR-0020](./adr/0020-stall-item-lists.md)）
+
+政府開放資料裡「每個場地的攤位營業項目（或分類攤數）」。只到「場地＋營業項目＋攤數」：**不存攤號、攤商姓名、電話、攤位位置**（APP_SPEC：第三方不替自然人攤商建檔；攤商名錄是 P2）。
+
+| 表 | 重要欄位與約束 | 怎麼用 |
+|---|---|---|
+| `venue_stall_lists` | `venue_id`（cascade）、`source_id`（必填）、`dataset_url`（`https://`、≤ 2048 字）、`kind`（`stall_list_kind`）、`is_complete`（涵蓋整個場地）、`as_of`（清單的資料日期，≥ 2000-01-01）、`total_stalls` 1–5000、`vacant_stalls` 0–5000 或 null（清單沒寫）、`verification_level`、`verified_at`、`created_by`（不公開）；UNIQUE `(venue_id, dataset_url)`（一個場地、一份資料集一列） | 寫入只經 `admin_put_stall_lists`（寫入包，ADR-0017 補充十三）；公開讀只看得到不是草稿、沒刪除的場地的清單 |
+| `venue_stall_list_items` | `list_id`（cascade）、`label`（原文，1–40 字、沒有控制字元）、`label_norm`（generated：`normalize_zh(label)`，不能是空的）、`stall_count` 1–5000；PK `(list_id, label)`、UNIQUE `(list_id, label_norm)` | 查詢用 `label_norm` 子字串比對 |
+
+- **逐攤清單**（`items`）：`total_stalls`＝各項攤數加總。**分類攤數**（`categories`）：各項加總 ≤ `total_stalls`（有些攤沒有分類）。
+- 營業項目照清冊原文（去頭尾空白），可能含攤名或品牌；不拆出攤名、不另外建檔。
+- 同一份資料集出新版：整份換掉（刪掉舊的列、新增新的；營業項目跟著 cascade，都有稽核）。內容完全一樣就不寫。
+- 兩張表都有 `t99_audit`；欄位層級授權不含 `created_by`；管理員（RLS `is_admin()`）可以直接改表，平常走 RPC。
+- ⚠ `normalize_zh` 以後改版時，要在同一支 migration 重算 `label_norm`（`update ... set label = label`）。
+
 ---
 
 ## 4. Enum 一覽
@@ -360,6 +378,7 @@ P1 建 schema、**不顯示照片**；P1b 管理員上傳；P4 使用者照片�
 | `session_type` | venue_sessions | `morning_market` 早市／`evening_market` 黃昏市場／`night_market` 夜市／`weekend_fair` 假日市集／`temple_fair` 廟會／`daytime_market` 日間市場／`other` 其他 |
 | `closure_reason` | venue_closures | `lunar_new_year` 春節／`typhoon` 颱風／`renovation` 整修／`festival` 節慶／`other` 其他 |
 | `goods_scope` | stall_fee_plans | `any` 不限／`food` 熟食／`non_food` 非食品／`drink` 飲料／`other` 其他 |
+| `stall_list_kind` | venue_stall_lists | `items` 逐攤營業項目（每一攤賣什麼）／`categories` 分類攤數（蔬菜幾攤、水產幾攤；20261211000002） |
 | `fee_component` | stall_fee_components | `rent` 攤位租金／`management` 管理費／`cleaning` 清潔費／`electricity` 電費／`water` 水費／`association_dues` 自治會會費／`application` 報名費／`lottery` 抽籤費／`deposit` 押金／`commission` 抽成 |
 | `fee_unit` | stall_fee_components | `per_operating_day` 每營業日／`per_calendar_day` 每日曆日／`per_week` 每週／`per_month` 每月／`per_quarter` 每季／`per_year` 每年／`per_event` 每檔／`per_kwh` 每度／`per_lamp` 每盞燈／`one_time` 一次性 |
 | `recruitment_status` | recruitments | `not_announced` 尚未公告／`open` 招商中／`closed` 已截止／`full` 已額滿／`always_open` 常態招商 |
@@ -392,6 +411,7 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | `search_places` | INVOKER | anon、登入者 | 縣市／鄉鎮／場地一起搜（舊版 App；新版只用 `search_venues`） |
 | `venues_in_bbox` | INVOKER | anon、登入者 | 地圖可視範圍標記 |
 | `venues_nearby` | INVOKER | anon、登入者 | 附近場地（KNN） |
+| `get_venue_stall_lists`、`search_stall_items` | INVOKER | anon、登入者 | 場地頁「攤位營業項目」、「我要賣什麼」查詢（§5.2、[ADR-0020](./adr/0020-stall-item-lists.md)） |
 | `healthcheck` | DEFINER、唯讀 | anon、登入者、service_role | 外部保活排程 |
 | `is_admin`／`has_role` | DEFINER | anon、登入者 | 權限判斷（RLS 也用；工作人員都要 aal2） |
 | `my_roles` | DEFINER | 登入者 | App 決定是否顯示管理區、提示 MFA |
@@ -405,6 +425,7 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | `track_events` | DEFINER（會取鎖計數） | anon、登入者（**刻意公開**） | 匿名使用統計的唯一寫入入口（§6.13） |
 | `admin_analytics_weekly`、`admin_analytics_export` | DEFINER | 登入者（內部要求 `is_admin()`，否則 `PT403`） | 統計週報、交叉驗證用匯出（§5.4） |
 | `admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_replace_session`、`admin_add_fee_plan`、`admin_replace_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_stale_facts`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_update_venue_about`、`admin_set_venue_status`、`admin_publish_venues`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_delete_fact`、`admin_add_closure`、`admin_delete_closure`、`admin_update_venue_location`、`admin_accept_venue_location`、`admin_venue_district_options`、`admin_set_venue_district`、`admin_reclassify_legal_basis`、`admin_reclassify_venue_kind` | DEFINER | 登入者（內部要求 `is_admin()`，否則 `PT403`） | App「新增場地」（自動建來源）、管理首頁的上線門檻統計、場地清單（三項缺什麼）、新增與修改／結束營業時段、新增與修改攤位費（改價／更正）、新增與更新招商、仍正確、待更新清單、修改基本資料（含只改錯字）、別名與簡介、發佈／改回草稿、一次發佈草稿、下架（暫停營業／已歇業／恢復營業、刪除建錯的場地）、刪除建錯的營業時段／攤位費方案／招商、新增與取消休市、改位置、位置沒錯與改行政區（§5.4、[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)）；只調整合法性分類（私人場地↔民有市場，Claude 的寫入包用，[ADR-0018](./adr/0018-private-market-legal-basis.md)） |
+| `admin_put_stall_lists` | DEFINER | 登入者（內部要求 `is_admin()`，否則 `PT403`） | 寫入一份資料集的場地攤位清單（Claude 的寫入包用，§3.15、[ADR-0020](./adr/0020-stall-item-lists.md)） |
 | `freshness_of`、`recruitment_effective_status`、`venue_operating_days_per_month`、`stall_fee_daily_estimate`、`venue_daily_fee_range`、`taipei_today`、`normalize_zh`、`gen_short_id`、`is_valid_recurrence`、`assert_text_array_param` | 輔助（INVOKER） | anon、登入者 | 視圖、約束、RPC 內部使用；也可直接呼叫 |
 | `photo_object_is_public(name)` | DEFINER、STABLE | anon、登入者 | photos-public 的 Storage 讀取政策用（只回答「這個檔案現在是否公開」） |
 | `storage_pending_upload_ok(name)` | DEFINER（會取鎖計數） | 登入者 | photos-pending 的 Storage 上傳政策用 |
@@ -511,6 +532,25 @@ returns table (id uuid, short_id text, name text, venue_kind venue_kind, legal_b
 ```
 
 - 只回 published；KNN 排序；半徑夾在 1 m–100 km；`p_limit` 夾在 1–200。
+
+#### `get_venue_stall_lists`、`search_stall_items`（20261211000002，[ADR-0020](./adr/0020-stall-item-lists.md)）
+
+```sql
+public.get_venue_stall_lists(p_venue_id uuid) returns jsonb
+  -- [{"id","kind","is_complete","as_of","total_stalls","vacant_stalls","verification_level","verified_at",
+  --   "dataset_url","source":{"title","publisher","url","license","attribution_text","retrieved_at"},
+  --   "items":[{"label","stall_count"}]}]
+public.search_stall_items(p_query text, p_county_code text default null, p_limit int default 30) returns jsonb
+  -- {"sold":{"total","venues":[…]},"not_listed":{…},"unknown":{…},"no_data":n,"coverage":[{"county_code","venues"}]}
+```
+
+- `get_venue_stall_lists`：逐攤清單在前、資料日期新的在前；營業項目依攤數多到少、同數依字碼。RLS 決定看得到哪些。
+- `search_stall_items`：查詢字正規化後和 `label_norm` 做子字串比對（台／臺、全半形、空白標點對齊）。
+  - 每份清單各自判斷：有符合 → 有人賣；完整的逐攤清單沒有 → 清冊上沒有；分類攤數或不完整的清單沒有 → 判斷不了。
+  - 每個場地挑「判斷得出來的清單裡資料日期最新的一份」（同一天有符合的優先、再來逐攤清單）；全部判斷不了 → `unknown`。
+  - `not_listed` 是「清冊上沒有人賣」，不是「確定沒人賣」；`no_data` 是範圍內還沒有任何清單的場地數，不是「沒人賣」。
+  - 只看公開、營業中或暫停營業的場地。`sold` 依符合的攤數多到少、`not_listed` 依總攤數多到少、`unknown` 依名稱；每組最多 `p_limit`（1–50）筆，`total` 是全部的數量。
+  - 參數：查詢字原文 ≤ 100 字、正規化後 1–40 字；縣市 5 碼或 null（全國）。錯了 `PT400`。
 
 #### `healthcheck`
 
@@ -865,7 +905,7 @@ App（20261203000014，[APP_SPEC §4.10](./APP_SPEC.md)）：`admin_start_import
 
 ### 6.8 稽核（`private.audit_log`）
 
-- AFTER trigger `t99_audit` 掛在（insert／update／delete）：`venues`、`venue_sessions`、`venue_closures`、`venue_goods`、`stall_fee_plans`、`stall_fee_components`、`recruitments`、`photos`、`data_sources`、`goods_categories`、`freshness_policies`；`submissions`、`content_reports` 只稽核 **update**（狀態變更，只記 diff）。
+- AFTER trigger `t99_audit` 掛在（insert／update／delete）：`venues`、`venue_sessions`、`venue_closures`、`venue_goods`、`stall_fee_plans`、`stall_fee_components`、`recruitments`、`photos`、`data_sources`、`goods_categories`、`freshness_policies`、`venue_stall_lists`、`venue_stall_list_items`；`submissions`、`content_reports` 只稽核 **update**（狀態變更，只記 diff）。
 - **只存差異**：insert → `{"欄位":{"new":值}}`（略過 null）；update → `{"欄位":{"old":…,"new":…}}`（只列有變的）；delete → `{"欄位":{"old":值}}`。忽略 `updated_at`、`search_norm`；沒有實際變更的 update 不記。
 - **空間欄位只存雜湊**：`"md5:<32 碼>"`（venues.location）。
 - `actor_id = auth.uid()`（在 Dashboard SQL Editor 直接改表時為 null → 日常維護優先用 App 管理模式）；`submission_id` 來自核准投稿時設定的 `app.submission_id`。
@@ -986,6 +1026,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 | submission_field_whitelist | 讀 | 讀 | 讀 | 讀（寫只能 SQL） |
 | venues、venue_sessions、stall_fee_plans、stall_fee_components、recruitments | 讀公開列 | 讀公開列 | 讀全部列 | 讀寫 |
 | venue_closures、venue_goods | 讀公開列 | 讀公開列 | 讀公開列 | 讀寫 |
+| venue_stall_lists、venue_stall_list_items | 讀公開列 | 讀公開列 | 讀公開列 | 讀寫（平常經 `admin_put_stall_lists`） |
 | v_venue_cards、v_stall_fee_plan_summary | 讀（依底層 RLS） | 同 | 同（看得到草稿） | 同 |
 | v_county_venue_counts、v_district_venue_totals、v_district_venue_counts | 讀（只算 published） | 同 | 同（數字相同） | 同 |
 | profiles | ✕ | 讀自己；改自己暱稱 | 同登入者 | 讀全部 |
@@ -1021,6 +1062,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 | `venues` | `created_by`、`deleted_reason` | — |
 | `venue_sessions`、`stall_fee_plans`、`recruitments` | `created_by`、`deleted_reason` | `venue_sessions.note`、`stall_fee_plans.note`、`stall_fee_plans.restrictions`（有電／有水也公開，20261203000003 補授權） |
 | `venue_closures` | `created_by` | `note`（例：春節休市） |
+| `venue_stall_lists` | `created_by` | —（`venue_stall_list_items` 沒有內部欄位，整張表可讀） |
 | `stall_fee_components` | — | `note` |
 | `data_sources` | `note`（內部備註）、`created_by` | — |
 | `submissions`（只有 authenticated） | `reviewer_id`、`dedupe_key` | 審核結果看 `status`／`review_note`／`reviewed_at` |
@@ -1089,6 +1131,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `61_fee_plan_power_water.sql` | 攤位費有電／有水／限制（20261203000003）：型別、可為 null、沒有預設值（舊資料＝未知）；anon／登入者讀得到三欄（欄位層級），整表 select 仍不開放；限制 500 字可以、501 字與空字串、各種只有空白（全形空白、tab、換行、不換行空白、BOM）拒絕；改價後舊列三欄保留；CSV 匯入三個鍵（布林、字串、yes／0、沒給＝未知；空字串、看不懂、太長、未知鍵只錯那一列）；匯入函式換掉後權限不變；三欄不在投稿白名單（`22023`，白名單仍 44 列） | 75／11 |
 | `65_fee_shared.sql` | 與前端共用的攤位費案例（35 個情境，JSON 由 `npm run db:gen-fee` 嵌入，§6.3）：在交易內建成真的場地，以 anon 身分逐一比對每個方案的估算、`reason`、`blocked_by`、`v_stall_fee_plan_summary` 列、`has_commission`，場地的 `venue_daily_fee_range` 與 `find_venues` 列，以及 19 個費用上限各自回傳哪些場地 | 15（迴圈內逐案）／0 |
 | `66_contact_phone.sql` | 場地電話（20261204000003，§6.14）：共用案例 83 組（JSON 由 `npm run db:gen-phone` 嵌入；統一寫法、原因代碼、統一寫法再解析不變、訊息與 App 相同）；`private.require_contact_phone`；三個輔助函式的屬性與權限、trigger 結構；trigger（新增、修改都整理，寫法不同但號碼一樣不加版本號，看不懂 `22023` 且沒寫入，舊的看不懂的值改別的欄位不擋，管理員經 API 直接寫表也整理與擋下）；`admin_create_venue`（選填、null、沒送、看不懂與不是文字 `PT400` 且什麼都沒寫入）；`admin_update_venue`（沒送＝不改、清空、只改電話也算有改、只差寫法算一樣、舊值的相容）；`admin_fix_venue_typo`（回傳有電話、送電話 `PT400`）；匯入（統一寫法、空白、JSON null、看不懂 `22023`）；匯出有電話；anon 從 `v_venue_cards` 讀得到 |
+| `68_stall_lists.sql` | 攤位清單（20261211000002，§3.15）：兩張表開 RLS、有 t99_audit、`created_by` 不公開；`admin_put_stall_lists` 是 DEFINER＋固定 search_path、anon 不能執行，兩支查詢是 INVOKER；寫入權限（anon `42501`，一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入）；參數錯誤 `PT400`／`PT404`（第二筆錯第一筆也不寫）；新增（建來源、授權照開放資料）、內容一樣不寫（不建來源、沒有稽核）、新版整份換掉、不同資料集並存、草稿場地可寫、一律待驗證；anon 只看得到公開場地的清單；`search_stall_items` 的三種結果、正規化、縣市範圍、只算公開還在營業的、最新清單說了算、每組上限、各縣市有清單的場地數 | 69／80 |
 | `70_import.sql` | 非 admin 全擋；≤ 200 列；3826 → 4326；錯誤列略過；150 m 同名重複候選；臺灣範圍；resolve 後再套用；時段與攤位費匯入；`PT404`／`PT409` | 52／24 |
 | `71_admin_reclassify_venue_kind.sql` | 場地類型「民有市場」（20261210000001）與只調整場地類型（20261210000002）：enum 有 `private_market`、排在 `public_market` 後面，欄位說明列出民有市場；`admin_reclassify_venue_kind` 是 DEFINER＋固定 search_path，anon／PUBLIC 不能執行；anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入；缺 id、版本號（null、0）、缺類型、不是類型的值（不存在的值、合法性的值、空字串、大小寫不同、前後空白；太長的只印前 40 字）`PT400`；檢查順序；不存在、已刪除、已合併 `PT404`；版本號不符 `PT409`；類型和原本一樣 `PT400`；成功：其他→民有市場、版本號＋1、整列只有類型變（來源、可信度、確認時間、狀態、合法性、名稱、位置、行政區、搜尋字串不變）、沒有新來源、稽核只記類型與版本號；連按兩次 `PT409`、改好再送 `PT400`；改回其他、公有市場→夜市（合法性不跟著變）；草稿、已歇業都可以改（狀態不變）；「新增場地」「修改基本資料」也收民有市場；anon 看得到已發佈場地的新類型、草稿還是看不到；`find_venues` 回傳新類型 |
 | `72_admin_reclassify_legal_basis.sql` | 民有市場（20261209000001）與只調整合法性分類（20261209000002；20261211000001 多開放待驗證的公有市場→民有市場）：enum 有 `private_market`、排在 `private_land` 後面；`admin_reclassify_legal_basis` 是 DEFINER＋固定 search_path，anon／PUBLIC 不能執行；anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入；缺 id、版本號（null、0）、缺分類、這一組以外的值（公有市場、未查證、不存在的值、空字串、大小寫不同）`PT400`；檢查順序；不存在、已刪除（版本號錯也是 `PT404`）、已合併 `PT404`；版本號不符 `PT409`；分類和原本一樣 `PT400`；不在可以改的組合（待驗證的公有市場→私人場地、未查證→私人場地或民有市場，連待驗證的也不行）`PT409`；官方確認、本站查證、使用者回報的公有市場→民有市場 `PT409`；改成公有市場（含民有市場改回公有市場）`PT400`；檢查順序（不能這樣改在有人查證過之前、版本號在有人查證過之前）；成功：私人場地與民有市場兩個方向都可以、待驗證的公有市場→民有市場（還是待驗證、沒有確認時間、沒有新來源，已發佈與草稿都可以，改好之後不能改回公有市場）、版本號＋1、整列只有分類變（來源、可信度、確認時間、狀態、位置、搜尋字串不變）、沒有新來源、稽核只記分類與版本號（改前改後、操作者）；連按兩次 `PT409`、改好再送 `PT400`；草稿、暫停營業、已歇業都可以改（狀態不變）；「修改基本資料」也能改成民有市場（要選確認方式）；anon 看得到新分類、找攤位預設會列出民有市場 |

@@ -863,6 +863,23 @@ begin
     v5, (select version from public.venues where id = v5)));
   assert v ->> 'venue_kind' = 'private_market' and v ->> 'previous_venue_kind' = 'other', '改類型：' || v::text;
 
+  -- 攤位清單（ADR-0020）：新增（建來源＋清單＋營業項目）、內容一樣（什麼都不寫）、新版整份換掉（刪舊的、連營業項目）
+  v := vltest.a46_step('攤位清單（新增）', format($q$select public.admin_put_stall_lists(%L, %L)$q$,
+    '{"kind":"gov_open_data","title":"稽核測試攤位清單","publisher":"臺中市政府","url":"https://opendata.taichung.gov.tw/dataset/a46-stalls"}',
+    jsonb_build_array(jsonb_build_object('venue_id', v2, 'kind', 'items', 'is_complete', true, 'as_of', '2026-01-02',
+      'total_stalls', 3, 'vacant_stalls', 1, 'items', '[["地瓜球",2],["雞排",1]]'::jsonb))));
+  assert (v ->> 'created')::int = 1, '攤位清單新增：' || v::text;
+  v := vltest.a46_step('攤位清單（內容一樣）', format($q$select public.admin_put_stall_lists(%L, %L)$q$,
+    '{"kind":"gov_open_data","title":"稽核測試攤位清單","publisher":"臺中市政府","url":"https://opendata.taichung.gov.tw/dataset/a46-stalls"}',
+    jsonb_build_array(jsonb_build_object('venue_id', v2, 'kind', 'items', 'is_complete', true, 'as_of', '2026-01-02',
+      'total_stalls', 3, 'vacant_stalls', 1, 'items', '[["雞排",1],["地瓜球",2]]'::jsonb))));
+  assert (v ->> 'unchanged')::int = 1, '攤位清單內容一樣：' || v::text;
+  v := vltest.a46_step('攤位清單（新版換掉）', format($q$select public.admin_put_stall_lists(%L, %L)$q$,
+    '{"kind":"gov_open_data","title":"稽核測試攤位清單","publisher":"臺中市政府","url":"https://opendata.taichung.gov.tw/dataset/a46-stalls"}',
+    jsonb_build_array(jsonb_build_object('venue_id', v2, 'kind', 'items', 'is_complete', true, 'as_of', '2026-02-03',
+      'total_stalls', 4, 'items', '[["地瓜球",3],["雞排",1]]'::jsonb))));
+  assert (v ->> 'replaced')::int = 1, '攤位清單新版：' || v::text;
+
   -- Dashboard 用的舊 RPC
   v := vltest.a46_step('admin_upsert_venue（新增）',
     $q$select public.admin_upsert_venue('{"name":"稽核測試 upsert 市場","venue_kind":"public_market","legal_basis":"public_market","lng":120.6800,"lat":24.1580,"status":"published"}')$q$);

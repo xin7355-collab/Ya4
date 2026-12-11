@@ -13,7 +13,8 @@
 #   2. 正式資料庫目前的狀況（2026-12-06 來源選錯的 2 個草稿）：寫入時換掉（軟刪除＋原因），新建的出處正確。
 #   3. 換掉舊草稿的條件：有營業時段的、匯入後改過的不換；刪除過的場地不重建；同名就近的算「已經有」。
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
-#   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版）、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
+#   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版、攤位清單的 20261211000002 還沒套用）、沒有管理員、
+#      寫入包格式不對：結束碼 1，資料庫沒有改動。
 #   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
 #      刪掉的不動；找不到場地、行政區對不上：整包不寫（連已經改好的也退回）；公開紀錄不印名稱與依據。
 #   7. 分類調整：私人場地改成民有市場（只改分類：來源、可信度、確認時間、狀態都不動，版本 +1）；已經是新的分類、
@@ -37,6 +38,12 @@
 #      全部都有了、刪掉的不動；找不到場地、加完超過 20 個：整包不寫；加上的別名搜尋找得到（search_venues）；
 #      稽核紀錄有原本的別名、加了哪些與依據；公開紀錄不印名稱與依據；再跑一次什麼都沒變。
 #      repo 的寫入包另外核對：每一項營業時段刪除都刪掉了、每一項別名補充都加上了。
+#  12. 攤位清單：每組（一份資料集）的場地用行政區＋名稱找到，走 admin_put_stall_lists 寫入（待驗證、出處有授權標示）；
+#      同一份資料集已經有的：內容一樣不動（營業項目順序不同也算一樣）、不一樣整份換掉；不同資料集並存；刪掉的場地不動；
+#      找不到場地（含名稱對、行政區不對）、伺服器擋下的（攤數、資料日期、營業項目、來源）：整包不寫，說得出第幾組
+#      第幾個場地（伺服器只拿到找得到的場地，第幾筆要換回那一組的第幾個）與原因類別；同一份資料集分兩組、同一組
+#      同一個場地兩次：格式不對；「我要賣什麼」查得到；稽核紀錄有每個場地的結果與清單代碼；公開紀錄不印名稱、
+#      營業項目與資料名稱；再跑一次什麼都沒變；總數有攤位清單幾份。repo 的寫入包另外核對：每一份都寫進去了。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -129,9 +136,12 @@ want_removed="$(jq -s '[.[].session_removals[]?] | length' "$data"/*.json)"
 # 別名補充要加的別名之前都沒有（bundle.test.ts 檢查），全新的資料庫上每一項都會加上
 want_alias_venues="$(jq -s '[.[].aliases[]?] | length' "$data"/*.json)"
 want_alias_added="$(jq -s '[.[].aliases[]?.add | length] | add // 0' "$data"/*.json)"
+# 攤位清單的場地都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一份都會寫入；後面的包又寫同一份資料集
+# （網址）、同一個場地＝新版（換掉，不會多一份），所以用（網址、行政區、名稱）不重複的數量
+want_stall_lists="$(jq -s '[.[].stall_lists[]? | .source.url as $u | .venues[] | [$u, .district_code, .name]] | unique | length' "$data"/*.json)"
 want_published=$((want_venues - want_estimated + want_located))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份"
 
 DB=vl_sync_repo
 fresh $DB
@@ -215,6 +225,11 @@ check "寫入：別名補充每一項都加上了，稽核紀錄有加了哪些�
               where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
                 and v.aliases @> array(select jsonb_array_elements_text(x -> 'added')) and length(x ->> 'basis') > 0")" \
   "$want_alias_venues/$want_alias_added"
+check "寫入：攤位清單每一份都寫進去了（待驗證、出處的網址就是資料集網址）" eq \
+  "$(val $DB "select count(*) from public.venue_stall_lists l join public.data_sources s on s.id = l.source_id
+              where l.verification_level = 'unverified' and l.verified_at is null and s.url = l.dataset_url")" \
+  "$want_stall_lists"
+check "寫入：總數有攤位清單幾份" has "攤位清單 $want_stall_lists 份"
 after="$(footprint $DB)"
 run $DB apply "$data"
 check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
@@ -337,6 +352,16 @@ run $DB apply "$data"
 check "分類調整還是舊版：結束碼 1" [ "$code" -eq 1 ]
 check "分類調整還是舊版：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "分類調整還是舊版：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 攤位清單的 migration（20261211000002）還沒套用：也算還沒部署（不是整包退回、不寫一半）
+DB=vl_sync_nostall
+fresh $DB
+q -d $DB -c "drop function public.admin_put_stall_lists(jsonb, jsonb)" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "攤位清單還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "攤位清單還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "攤位清單還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 DB=vl_sync_noadmin
 fresh $DB
@@ -1033,8 +1058,163 @@ run $DB apply "$tmp/agood"
 check "別名補充再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
 check "別名補充再跑一次：什麼都沒變" eq "$(footprint $DB)/$(aliassum $DB)" "$after"
 
-for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_noadmin vl_sync_loc vl_sync_legal vl_sync_kind \
-  vl_sync_district vl_sync_rmsession vl_sync_alias; do
+# ---- 12. 攤位清單（測試用寫入包；走 admin_put_stall_lists，ADR-0020） ----
+DB=vl_sync_stall
+fresh $DB
+st_row() { # st_row <列號> <名稱> <經度> <緯度>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"night_market","legal_basis":"vendor_zone","address":"臺中市中區攤位路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+st_venue() { # st_venue <名稱> <行政區代碼> <總攤數> <空攤數或 null> <營業項目 JSON 陣列>
+  printf '{"name":"%s","district_code":"%s","total_stalls":%s,"vacant_stalls":%s,"items":%s}' "$1" "$2" "$3" "$4" "$5"
+}
+st_group() { # st_group <網址> <種類> <涵蓋整個場地> <資料日期> <場地（st_venue，逗號分隔）>
+  printf '{"source":{"kind":"gov_open_data","title":"測試攤位清冊","publisher":"測試機關","url":"%s"},"kind":"%s","is_complete":%s,"as_of":"%s","venues":[%s]}' \
+    "$1" "$2" "$3" "$4" "$5"
+}
+U1=https://data.gov.tw/dataset/990001 # 逐攤營業項目（完整）
+U2=https://data.gov.tw/dataset/990002 # 分類攤數（不完整）
+mkdir -p "$tmp/stbase" "$tmp/stbad" "$tmp/stinvalid" "$tmp/stgood" "$tmp/stnew"
+# 甲、乙、丁：一般場地；丙：寫入後刪掉
+cat >"$tmp/stbase/20990801-test-stall-base.json" <<JSON
+{"format":1,"id":"20990801-test-stall-base","label":"測試：攤位清單前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(st_row 2 測試甲夜市 120.68000 24.14000),$(st_row 3 測試乙夜市 120.68380 24.13940),$(st_row 4 測試丙夜市 120.67882 24.14236),$(st_row 5 測試丁夜市 120.68100 24.14100)]}]}
+JSON
+run $DB apply "$tmp/stbase"
+check "攤位清單前：4 個場地都寫入、發佈" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" 4
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試丙夜市';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+stallsum() { # 所有清單與營業項目（失敗、試跑之後要和之前一樣）
+  val "$1" "select coalesce(md5(string_agg(l.id || l.dataset_url || l.kind || l.is_complete || l.as_of || l.total_stalls
+                                        || coalesce(l.vacant_stalls::text, '-') || coalesce((
+                                          select string_agg(i.label || i.stall_count, '|' order by i.label collate \"C\")
+                                          from public.venue_stall_list_items i where i.list_id = l.id), ''),
+                                        ',' order by l.id)), '沒有清單')
+            from public.venue_stall_lists l" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+stall_view() { # 每個場地的清單內容（看得懂的寫法）
+  val "$1" "select string_agg(v.name || ':' || l.kind || ':' || l.is_complete || ':' || l.as_of || ':' || l.total_stalls || ':'
+                            || coalesce(l.vacant_stalls::text, '-') || ':' || (
+                              select string_agg(i.label || i.stall_count, '|' order by i.label collate \"C\")
+                              from public.venue_stall_list_items i where i.list_id = l.id),
+                            ',' order by v.name collate \"C\", l.dataset_url)
+            from public.venue_stall_lists l join public.venues v on v.id = l.venue_id" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+st_search() { # st_search <營業項目>：anon 查臺中市 → 有人賣/清冊上沒有/不知道/沒有清單的場地數
+  val "$1" "set role anon; select (r -> 'sold' ->> 'total') || '/' || (r -> 'not_listed' ->> 'total') || '/'
+                                  || (r -> 'unknown' ->> 'total') || '/' || (r ->> 'no_data')
+            from (select public.search_stall_items('$2', '66000', 10) as r) as x" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+
+# 第 1 組：甲對、甲的行政區不對（找不到）；第 2 組：不存在（找不到）、乙對、丁的總攤數≠加總（伺服器擋下：
+# 第 2 筆清單→那一組的第 3 個場地）；第 3 組：網址不是 https（整組的來源問題）；第 4 組：資料日期在未來；
+# 第 5 組：營業項目寫法只差台／臺（重複）→ 整包不寫（連寫得進去的第 1 組也退回）
+cat >"$tmp/stbad/20990802-test-stall-bad.json" <<JSON
+{"format":1,"id":"20990802-test-stall-bad","label":"測試：攤位清單有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "stall_lists":[
+  $(st_group "$U1" items true 2025-12-31 "$(st_venue 測試甲夜市 66000010 3 null '[["地瓜球",2],["雞排",1]]'),$(st_venue 測試甲夜市 66000020 2 null '[["地瓜球",2]]')"),
+  $(st_group "$U2" items true 2025-12-31 "$(st_venue 測試不存在夜市 66000010 1 null '[["雞排",1]]'),$(st_venue 測試乙夜市 66000010 1 null '[["雞排",1]]'),$(st_venue 測試丁夜市 66000010 5 null '[["地瓜球",3]]')"),
+  $(st_group http://data.gov.tw/dataset/990003 items true 2025-12-31 "$(st_venue 測試甲夜市 66000010 1 null '[["雞排",1]]')"),
+  $(st_group https://data.gov.tw/dataset/990004 items true 2099-01-01 "$(st_venue 測試乙夜市 66000010 1 null '[["雞排",1]]')"),
+  $(st_group https://data.gov.tw/dataset/990005 items true 2025-12-31 "$(st_venue 測試丁夜市 66000010 2 null '[["臺灣小吃",1],["台灣小吃",1]]')")]}
+JSON
+before="$(footprint $DB)/$(stallsum $DB)"
+run $DB apply "$tmp/stbad"
+check "攤位清單有問題：結束碼 1" [ "$code" -eq 1 ]
+check "攤位清單有問題：說得出第幾組第幾個場地與原因類別（伺服器擋下的換回那一組的第幾個）" has \
+  "寫不進去的：第 1 組攤位清單的第 2 個場地（找不到場地）、第 2 組攤位清單的第 1 個場地（找不到場地）、第 2 組攤位清單的第 3 個場地（攤數不對）、第 3 組攤位清單（資料來源不對）、第 4 組攤位清單的第 1 個場地（資料日期不對）、第 5 組攤位清單的第 1 個場地（營業項目不對）。"
+check "攤位清單有問題：整包沒有寫入（連寫得進去的第 1 組也退回）" eq "$(footprint $DB)/$(stallsum $DB)" "$before"
+check "攤位清單有問題：公開紀錄不印名稱與營業項目" eval '! grep -q "測試甲夜市\|測試不存在夜市\|地瓜球\|台灣小吃" "$tmp/stdout"'
+
+# 格式不對（伺服器的 vl_check_bundle）：同一份資料集分成兩組、同一組同一個場地兩次（名稱只差空白也算同一個）
+jq '.id = "20990805-test-stall-invalid" | .stall_lists[1].source.url = .stall_lists[0].source.url' \
+  "$tmp/stbad/20990802-test-stall-bad.json" >"$tmp/stinvalid/20990805-test-stall-invalid.json"
+run $DB apply "$tmp/stinvalid"
+check "攤位清單同一份資料集分兩組：格式不對、結束碼 1、說得出原因" eval \
+  '[ "$code" -eq 1 ] && has "寫入包格式不對：攤位清單有兩組是同一份資料集（網址相同）"'
+jq '.id = "20990805-test-stall-invalid" | .stall_lists = [.stall_lists[0] | .venues[1].district_code = "66000010" | .venues[1].name = "測試甲 夜市"]' \
+  "$tmp/stbad/20990802-test-stall-bad.json" >"$tmp/stinvalid/20990805-test-stall-invalid.json"
+run $DB apply "$tmp/stinvalid"
+check "攤位清單同一組同一個場地兩次：格式不對、結束碼 1、說得出原因" eval \
+  '[ "$code" -eq 1 ] && has "寫入包格式不對：攤位清單同一組有重複的場地"'
+check "攤位清單格式不對：資料庫沒有改動" eq "$(footprint $DB)/$(stallsum $DB)" "$before"
+
+# 第 1 組（逐攤、完整）：甲、乙新增，丙刪掉了不動；第 2 組（分類攤數、不完整、資料日期比第 1 組新）：甲新增（不同資料集並存）
+cat >"$tmp/stgood/20990803-test-stall.json" <<JSON
+{"format":1,"id":"20990803-test-stall","label":"測試：攤位清單","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "stall_lists":[
+  $(st_group "$U1" items true 2025-12-31 "$(st_venue 測試甲夜市 66000010 3 1 '[["地瓜球",2],["雞排",1]]'),$(st_venue 測試乙夜市 66000010 2 null '[["珍珠奶茶",1],["雞排",1]]'),$(st_venue 測試丙夜市 66000010 1 null '[["雞排",1]]')"),
+  $(st_group "$U2" categories false 2026-06-30 "$(st_venue 測試甲夜市 66000010 10 2 '[["蔬果",5],["小吃",3]]')")]}
+JSON
+stall_line="- 20990803-test-stall：攤位清單新增 3、換新版 0（場地刪除了、不動 1）"
+run $DB dry-run "$tmp/stgood"
+check "攤位清單試跑：結束碼 0" [ "$code" -eq 0 ]
+check "攤位清單試跑：預告新增幾份、不動幾個" has "$stall_line"
+check "攤位清單試跑：總數是試跑後的樣子" has "攤位清單 3 份"
+check "攤位清單試跑：資料庫沒有改動" eq "$(footprint $DB)/$(stallsum $DB)" "$before"
+run $DB apply "$tmp/stgood"
+check "攤位清單：結束碼 0" [ "$code" -eq 0 ]
+check "攤位清單：報告（不發佈，沒有發佈那一段）" has "$stall_line"
+check "攤位清單：總數 3 份" has "攤位清單 3 份"
+check "攤位清單：甲有兩份（不同資料集並存）、乙一份，內容照寫入包（營業項目、攤數、空攤數、資料日期）" eq "$(stall_view $DB)" \
+  "測試乙夜市:items:true:2025-12-31:2:-:珍珠奶茶1|雞排1,測試甲夜市:items:true:2025-12-31:3:1:地瓜球2|雞排1,測試甲夜市:categories:false:2026-06-30:10:2:小吃3|蔬果5"
+check "攤位清單：都是待驗證、沒有驗證時間，出處是開放資料、有授權標示、網址＝資料集網址" eq \
+  "$(val $DB "select count(*) from public.venue_stall_lists l join public.data_sources s on s.id = l.source_id
+              where l.verification_level = 'unverified' and l.verified_at is null and s.kind = 'gov_open_data'
+                and s.license = 'ogdl_tw_v1' and s.attribution_text like '%政府資料開放授權條款第1版%' and s.url = l.dataset_url")" 3
+check "攤位清單：anon 在場地頁看得到甲的兩份（逐攤清單在前）" eq \
+  "$(val $DB "set role anon; select string_agg(x ->> 'kind', ',' order by n)
+              from jsonb_array_elements(public.get_venue_stall_lists((select id from public.venues where name = '測試甲夜市')))
+                   with ordinality as t(x, n)")" "items,categories"
+# 甲的分類攤數比較新：查得到的以它為準；查不到（分類攤數判斷不了）就往舊的逐攤清單看
+check "攤位清單：查地瓜球＝甲有人賣（較新的分類攤數判斷不了，看逐攤清單）、乙清冊上沒有、丁沒有清單（刪掉的丙不算）" eq \
+  "$(st_search $DB 地瓜球)" "1/1/0/1"
+check "攤位清單：查蔬果＝甲有人賣（較新的分類攤數）、乙清冊上沒有" eq "$(st_search $DB 蔬果)" "1/1/0/1"
+check "攤位清單：稽核紀錄有每個場地的結果、清單代碼，與每組的來源、資料日期" eq \
+  "$(val $DB "select string_agg((g ->> 'group') || ':' || (x ->> 'result') || ':' || (x ->> 'list_id' is not null)::text, ','
+                                order by (g ->> 'group')::int, (x ->> 'index')::int)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'stall_lists' -> 'log') as g,
+                   jsonb_array_elements(g -> 'venues') as x
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990803-test-stall'")
+$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'stall_lists' -> 'log') as g
+           where a.diff ->> 'bundle' = '20990803-test-stall' and g -> 'source' ->> 'url' in ('$U1', '$U2')
+             and g ->> 'as_of' in ('2025-12-31', '2026-06-30') and g ->> 'source_id' is not null")
+$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'stall_lists' -> 'log') as g,
+                  jsonb_array_elements(g -> 'venues') as x, public.venue_stall_lists l
+           where a.diff ->> 'bundle' = '20990803-test-stall' and l.id = (x ->> 'list_id')::uuid
+             and l.venue_id = (x ->> 'venue_id')::uuid")" \
+  "1:created:true,1:created:true,1:deleted:false,2:created:true
+2
+3"
+check "攤位清單：公開紀錄不印名稱、營業項目與資料名稱" eval '! grep -q "測試甲夜市\|地瓜球\|珍珠奶茶\|測試攤位清冊" "$tmp/stdout"'
+after="$(footprint $DB)/$(stallsum $DB)"
+run $DB apply "$tmp/stgood"
+check "攤位清單再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "攤位清單再跑一次：什麼都沒變" eq "$(footprint $DB)/$(stallsum $DB)" "$after"
+
+# 新的一包、同一份資料集（U1）：甲內容一樣（營業項目順序不同）→ 不動；乙改了 → 整份換掉；丁新增。U2 沒寫 → 甲的分類攤數留著
+cat >"$tmp/stnew/20990804-test-stall-new.json" <<JSON
+{"format":1,"id":"20990804-test-stall-new","label":"測試：攤位清單新版","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "stall_lists":[
+  $(st_group "$U1" items true 2025-12-31 "$(st_venue 測試甲夜市 66000010 3 1 '[["雞排",1],["地瓜球",2]]'),$(st_venue 測試乙夜市 66000010 3 null '[["地瓜球",1],["珍珠奶茶",2]]'),$(st_venue 測試丁夜市 66000010 1 0 '[["雞排",1]]')")]}
+JSON
+list_a="$(val $DB "select l.id from public.venue_stall_lists l join public.venues v on v.id = l.venue_id where v.name = '測試甲夜市' and l.dataset_url = '$U1'")"
+list_b="$(val $DB "select l.id from public.venue_stall_lists l join public.venues v on v.id = l.venue_id where v.name = '測試乙夜市'")"
+run $DB apply "$tmp/stnew"
+check "攤位清單新版：結束碼 0" [ "$code" -eq 0 ]
+check "攤位清單新版：報告新增、換新版、內容一樣不動" has "- 20990804-test-stall-new：攤位清單新增 1、換新版 1（內容一樣、不動 1）"
+check "攤位清單新版：總數 4 份" has "攤位清單 4 份"
+check "攤位清單新版：乙整份換掉（舊的營業項目不留）、丁新增、甲兩份都不動" eq "$(stall_view $DB)" \
+  "測試丁夜市:items:true:2025-12-31:1:0:雞排1,測試乙夜市:items:true:2025-12-31:3:-:地瓜球1|珍珠奶茶2,測試甲夜市:items:true:2025-12-31:3:1:地瓜球2|雞排1,測試甲夜市:categories:false:2026-06-30:10:2:小吃3|蔬果5"
+check "攤位清單新版：甲的清單代碼沒變（不動）、乙的換成新的（舊的連營業項目一起刪掉）" eq \
+  "$(val $DB "select count(*) from public.venue_stall_lists where id = '$list_a'")/$(val $DB "select count(*) from public.venue_stall_lists where id = '$list_b'")/$(val $DB "select count(*) from public.venue_stall_list_items where list_id = '$list_b'")" "1/0/0"
+check "攤位清單新版：查地瓜球＝甲、乙有人賣，丁清冊上沒有" eq "$(st_search $DB 地瓜球)" "2/1/0/0"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_nostall vl_sync_noadmin \
+  vl_sync_loc vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

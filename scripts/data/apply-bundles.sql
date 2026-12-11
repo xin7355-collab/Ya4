@@ -45,6 +45,11 @@
 --     場地別名，搜尋找得到。走 App「別名與簡介」的 admin_update_venue_about（整份換掉，所以先讀原本的別名再接上；
 --     簡介照舊；來源、可信度、確認時間不動）。原本就有的（臺／台當成一樣）不重複加；全部都有了、場地刪掉的：不動
 --     （只回報數量）；找不到場地、加完超過 20 個：整包不寫。在行政區指定之前做（用原本的區找場地）。
+--   - 攤位清單（stall_lists，2026-12-11 加入，ADR-0020）：政府開放資料裡每個場地的攤位營業項目（或分類攤數），
+--     走 admin_put_stall_lists（同一個場地、同一份資料集〔網址〕已經有清單時：內容一樣的不動、不一樣的整份換掉；
+--     資料來源一組建一筆，真的有寫入才建）。用名稱＋行政區找場地；刪掉、合併的：不動（只回報數量）；找不到、
+--     RPC 擋下（營業項目、攤數、資料日期、來源不對）：整包不寫，只印原因類別與第幾組第幾個場地（RPC 的錯誤訊息含
+--     營業項目原文）。在別名補充之後、行政區指定之前做（同一包新建的場地也找得到、用原本的區找場地）。不發佈任何東西。
 --   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的、合法性還沒查證的留在草稿
 --     （伺服器本來就不讓發佈）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
 --   - 輸出只有數字、列號與原因類別：Actions 紀錄是公開的，不印 id、名稱、錯誤全文。
@@ -86,6 +91,8 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('private.normalize_recurrence(jsonb)') is null
     or pg_catalog.to_regprocedure('private.clean_alias_list(text[])') is null
     or pg_catalog.to_regprocedure('private.trim_ws(text)') is null
+    -- 20261211000002（攤位清單）：沒有這支，攤位清單寫不進去、最後的總數也查不到那張表
+    or pg_catalog.to_regprocedure('public.admin_put_stall_lists(jsonb,jsonb)') is null
   as vl_missing \gset
 \if :vl_missing
   select pg_catalog.json_build_object('ok', false, 'apply', :'apply'::boolean, 'reason', 'not_deployed')::text
@@ -214,15 +221,19 @@ create function pg_temp.vl_check_bundle(b jsonb) returns text
 language plpgsql immutable as $$
 declare
   f jsonb;
+  g jsonb;
+  l jsonb;
   n int;
   v_problem text;
 begin
   if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
   -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）、districts（行政區指定）、
-  -- session_removals（營業時段刪除）、aliases（別名補充）可有可無；排序用 C 定序，不受資料庫語系影響
+  -- session_removals（營業時段刪除）、aliases（別名補充）、stall_lists（攤位清單）可有可無；
+  -- 排序用 C 定序，不受資料庫語系影響
   if (select pg_catalog.array_agg(k order by k collate "C")
         from pg_catalog.jsonb_object_keys(
-               b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts' - 'session_removals' - 'aliases') as k)
+               b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts' - 'session_removals' - 'aliases'
+                 - 'stall_lists') as k)
      is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
     return '最上層的欄位不對';
   end if;
@@ -244,9 +255,9 @@ begin
   end if;
   if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
   n := pg_catalog.jsonb_array_length(b -> 'files');
-  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充的寫入包可以沒有檔案
+  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單的寫入包可以沒有檔案
   if n > 100 or (n = 0 and not b ?| array['locations', 'legal_bases', 'venue_kinds', 'districts',
-                                          'session_removals', 'aliases']) then
+                                          'session_removals', 'aliases', 'stall_lists']) then
     return '檔案要 1–100 個';
   end if;
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
@@ -455,6 +466,59 @@ begin
           from pg_catalog.jsonb_array_elements(b -> 'aliases') as e)
        <> pg_catalog.jsonb_array_length(b -> 'aliases') then
       return '別名補充有重複的場地';
+    end if;
+  end if;
+  -- 攤位清單（bundle.ts checkStallLists 的伺服器版：結構、數量、同一份資料集不分兩組、同一組不重複場地）。
+  -- 營業項目、攤數、資料日期、來源的內容由 admin_put_stall_lists 檢查（vl_apply_stall_lists），錯了整包不寫
+  if b ? 'stall_lists' then
+    if pg_catalog.jsonb_typeof(b -> 'stall_lists') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'stall_lists') not between 1 and 20 then
+      return '攤位清單要 1–20 組';
+    end if;
+    for g in select e from pg_catalog.jsonb_array_elements(b -> 'stall_lists') as e loop
+      if pg_catalog.jsonb_typeof(g) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(g) as k)
+            is distinct from array['as_of', 'is_complete', 'kind', 'source', 'venues'] then
+        return '攤位清單的欄位不對';
+      end if;
+      -- 網址是認出「同一份資料集」的鍵（admin_put_stall_lists 也一定要有）
+      if pg_catalog.jsonb_typeof(g -> 'source') is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(g -> 'source') as k)
+            is distinct from array['kind', 'publisher', 'title', 'url']
+         or pg_catalog.jsonb_typeof(g -> 'source' -> 'url') is distinct from 'string' then
+        return '攤位清單的資料來源欄位不對（一定要有網址）';
+      end if;
+      if pg_catalog.jsonb_typeof(g -> 'venues') is distinct from 'array'
+         or pg_catalog.jsonb_array_length(g -> 'venues') not between 1 and 200 then
+        return '攤位清單每組要 1–200 個場地';
+      end if;
+      for l in select e from pg_catalog.jsonb_array_elements(g -> 'venues') as e loop
+        if pg_catalog.jsonb_typeof(l) is distinct from 'object'
+           or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(l) as k)
+              is distinct from array['district_code', 'items', 'name', 'total_stalls', 'vacant_stalls'] then
+          return '攤位清單的場地欄位不對';
+        end if;
+        if pg_catalog.jsonb_typeof(l -> 'name') is distinct from 'string'
+           or pg_catalog.char_length(l ->> 'name') not between 1 and 100 then
+          return '攤位清單的場地名稱要 1–100 字';
+        end if;
+        if pg_catalog.jsonb_typeof(l -> 'district_code') is distinct from 'string'
+           or (l ->> 'district_code') !~ '^[0-9]{8}$' then
+          return '攤位清單的行政區代碼要是 8 碼';
+        end if;
+      end loop;
+      -- 同一組裡同一個場地兩次：admin_put_stall_lists 會整批擋下，這裡先說清楚
+      if (select pg_catalog.count(distinct (e ->> 'district_code') || '|' || public.normalize_zh(e ->> 'name'))
+            from pg_catalog.jsonb_array_elements(g -> 'venues') as e)
+         <> pg_catalog.jsonb_array_length(g -> 'venues') then
+        return '攤位清單同一組有重複的場地';
+      end if;
+    end loop;
+    -- 同一份資料集分成兩組：同一個場地會被寫兩次（第二次把第一次換掉），報告的數字也對不上
+    if (select pg_catalog.count(distinct e -> 'source' ->> 'url')
+          from pg_catalog.jsonb_array_elements(b -> 'stall_lists') as e)
+       <> pg_catalog.jsonb_array_length(b -> 'stall_lists') then
+      return '攤位清單有兩組是同一份資料集（網址相同）';
     end if;
   end if;
   return null;
@@ -1123,6 +1187,126 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
+-- 攤位清單（見檔頭）→ {"created","replaced","unchanged","deleted","errors":[{"group","index","kind"}],"log":[…]}
+--   group：第幾組（從 1 開始）；index：那一組的第幾個場地（整組的問題，例如來源不對，是 null）；
+--   kind：原因類別（RPC 的錯誤訊息含營業項目原文，只把類別印到公開紀錄）；
+--   log：每一組的來源、種類、資料日期、來源代碼，與每個場地的名稱、行政區、結果
+--   （只寫進稽核紀錄，不印到公開的 Actions 紀錄）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_stall_lists(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  g jsonb;
+  l jsonb;
+  v_gi int := 0;
+  v_vi int;
+  v_k int;
+  v_vid uuid;
+  v_result text;
+  -- 這一組找到的場地：v_lists 是交給 admin_put_stall_lists 的清單，v_map[第幾筆清單]＝那一組的第幾個場地
+  v_lists jsonb;
+  v_map int[];
+  v_vlog jsonb;
+  v_res jsonb;
+  v_msg text;
+  v_state text;
+  v_pos int;
+  v_kind text;
+  v_counts jsonb := '{"created":0,"replaced":0,"unchanged":0,"deleted":0}'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+begin
+  for g in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'stall_lists', '[]'::jsonb)) as e loop
+    v_gi := v_gi + 1;
+    v_vi := 0;
+    v_lists := '[]'::jsonb;
+    v_map := '{}';
+    v_vlog := '[]'::jsonb;
+    v_res := null;
+    for l in select e from pg_catalog.jsonb_array_elements(g -> 'venues') as e loop
+      v_vi := v_vi + 1;
+      v_vid := null;
+      v_result := null;
+      -- 同一區、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個
+      select ve.id into v_vid
+      from public.venues ve
+      where ve.deleted_at is null and ve.status <> 'merged'
+        and ve.district_code = (l ->> 'district_code')
+        and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name');
+      if v_vid is not null then
+        v_lists := v_lists || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+          'venue_id', v_vid, 'kind', g -> 'kind', 'is_complete', g -> 'is_complete', 'as_of', g -> 'as_of',
+          'total_stalls', l -> 'total_stalls', 'vacant_stalls', l -> 'vacant_stalls', 'items', l -> 'items'));
+        v_map := v_map || v_vi;
+      elsif exists (
+        select 1 from public.venues ve
+        where (ve.deleted_at is not null or ve.status = 'merged')
+          and ve.district_code = (l ->> 'district_code')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'deleted';           -- 創辦人刪掉或合併了：不動
+        v_counts := v_counts || pg_catalog.jsonb_build_object('deleted', (v_counts ->> 'deleted')::int + 1);
+      else
+        v_result := '找不到場地';
+        v_errors := v_errors || pg_catalog.jsonb_build_array(
+          pg_catalog.jsonb_build_object('group', v_gi, 'index', v_vi, 'kind', v_result));
+      end if;
+      -- 結果晚點再填（找到的場地要等 RPC 回來）；v_vlog 的第 v_vi - 1 項＝這個場地
+      v_vlog := v_vlog || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+        'index', v_vi, 'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+        'result', v_result));
+    end loop;
+
+    if pg_catalog.jsonb_array_length(v_lists) > 0 then
+      -- 子交易：RPC 擋下時只記類別與第幾個場地（整包本來就會不寫）
+      begin
+        v_res := public.admin_put_stall_lists(g -> 'source', v_lists);
+      exception
+        when others then
+          get stacked diagnostics v_msg = message_text, v_state = returned_sqlstate;
+          -- 訊息開頭「第 n 筆清單」的 n 是交給 RPC 的第幾筆（只含找到的場地），換回那一組的第幾個場地
+          v_pos := pg_catalog.substring(v_msg, '^第 ([0-9]+) 筆清單')::int;
+          -- 順序有關係：種類的訊息裡有「營業項目」，逐攤清單加總的訊息也有「營業項目」
+          v_kind := case
+            when v_state = 'PT404' then '找不到場地'
+            when v_state = 'PT403' then '權限不足'
+            when v_state <> 'PT400' then '其他'
+            when v_msg ~ '種類|涵蓋整個場地' then '清單種類不對'
+            when v_msg ~ '資料日期' then '資料日期不對'
+            when v_msg ~ '個營業項目|營業項目重複|營業項目要|沒有營業項目' then '營業項目不對'
+            when v_msg ~ '攤數' then '攤數不對'
+            when v_msg ~ '來源|資料名稱|發布|網址' then '資料來源不對'
+            when v_msg ~ '出現兩次' then '同一個場地出現兩次'
+            else '其他' end;
+          v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+            'group', v_gi, 'index', case when v_pos between 1 and pg_catalog.cardinality(v_map) then v_map[v_pos] end,
+            'kind', v_kind));
+      end;
+    end if;
+
+    if v_res is not null then
+      v_counts := v_counts || pg_catalog.jsonb_build_object(
+        'created', (v_counts ->> 'created')::int + (v_res ->> 'created')::int,
+        'replaced', (v_counts ->> 'replaced')::int + (v_res ->> 'replaced')::int,
+        'unchanged', (v_counts ->> 'unchanged')::int + (v_res ->> 'unchanged')::int);
+      -- RPC 回傳的 lists 順序同 v_lists：第 k 筆是那一組的第 v_map[k] 個場地
+      for v_k in 1 .. pg_catalog.jsonb_array_length(v_res -> 'lists') loop
+        v_vlog := pg_catalog.jsonb_set(v_vlog, array[(v_map[v_k] - 1)::text, 'result'],
+                                       v_res -> 'lists' -> (v_k - 1) -> 'action');
+        v_vlog := pg_catalog.jsonb_set(v_vlog, array[(v_map[v_k] - 1)::text, 'list_id'],
+                                       v_res -> 'lists' -> (v_k - 1) -> 'list_id');
+      end loop;
+    end if;
+
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'group', v_gi, 'source', g -> 'source', 'kind', g ->> 'kind', 'is_complete', g -> 'is_complete',
+      'as_of', g ->> 'as_of', 'source_id', v_res -> 'source_id', 'venues', v_vlog));
+  end loop;
+
+  return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
 -- 發佈這包新建的場地與確認了位置的場地（p_extra）
 --   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated","kept_legal"}
 -- ---------------------------------------------------------------------
@@ -1184,10 +1368,10 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 一包 → {"id","ok","status":"written"|"already","replace":{…},"session_removals":{…}?,"files":[…],"locations":{…}?,
---          "legal_bases":{…}?,"venue_kinds":{…}?,"aliases":{…}?,"districts":{…}?,"publish":{…}}
+--          "legal_bases":{…}?,"venue_kinds":{…}?,"aliases":{…}?,"stall_lists":{…}?,"districts":{…}?,"publish":{…}}
 --   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列、位置確認、分類調整、
---   類型調整、行政區指定、營業時段刪除或別名補充失敗）
---   session_removals、locations、legal_bases、venue_kinds、aliases、districts 只在寫入包有那一段時出現
+--   類型調整、行政區指定、營業時段刪除、別名補充或攤位清單失敗）
+--   session_removals、locations、legal_bases、venue_kinds、aliases、stall_lists、districts 只在寫入包有那一段時出現
 --   （舊的寫入包輸出不變）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
@@ -1208,6 +1392,7 @@ declare
   v_districts jsonb := null;
   v_removals jsonb := null;
   v_aliases jsonb := null;
+  v_stall jsonb := null;
   v_publish jsonb := null;
 begin
   if v_problem is not null then
@@ -1267,6 +1452,13 @@ begin
       v_failed := true;
     end if;
   end if;
+  -- 攤位清單在別名補充之後、行政區指定之前（同一包新建的場地也找得到；用原本的區找場地；有錯也照跑）
+  if b ? 'stall_lists' then
+    v_stall := pg_temp.vl_apply_stall_lists(b);
+    if pg_catalog.jsonb_array_length(v_stall -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
   -- 行政區指定最後做：位置確認核對的、分類調整與類型調整用來找場地的，都是原本的區；同一個場地要先在原本的區改完
   if b ? 'districts' then
     v_districts := pg_temp.vl_apply_districts(b);
@@ -1288,7 +1480,9 @@ begin
       || case when v_removals is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('session_removals', v_removals - 'log') end
       || case when v_aliases is null then '{}'::jsonb
-              else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end;
+              else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end
+      || case when v_stall is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end;
   end if;
 
   if (b ->> 'publish')::boolean
@@ -1313,7 +1507,9 @@ begin
           || case when v_removals is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('session_removals', v_removals) end
           || case when v_aliases is null then '{}'::jsonb
-                  else pg_catalog.jsonb_build_object('aliases', v_aliases) end,
+                  else pg_catalog.jsonb_build_object('aliases', v_aliases) end
+          || case when v_stall is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('stall_lists', v_stall) end,
           null);
 
   return pg_catalog.jsonb_build_object(
@@ -1329,7 +1525,9 @@ begin
     || case when v_removals is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('session_removals', v_removals - 'log') end
     || case when v_aliases is null then '{}'::jsonb
-            else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end;
+            else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end
+    || case when v_stall is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end;
 end
 $$;
 
@@ -1387,7 +1585,11 @@ begin
           where ve.status = 'draft' and private.is_estimated_location(ve.needs_review, ve.location_method)),
         'sessions', (select pg_catalog.count(*) from public.venue_sessions s
                       join public.venues sv on sv.id = s.venue_id
-                     where s.deleted_at is null and sv.deleted_at is null))
+                     where s.deleted_at is null and sv.deleted_at is null),
+        -- 攤位清單：沒刪除、沒合併的場地上有幾份（一個場地可能有不同資料集的好幾份）
+        'stall_lists', (select pg_catalog.count(*) from public.venue_stall_lists sl
+                         join public.venues lv on lv.id = sl.venue_id
+                        where lv.deleted_at is null and lv.status <> 'merged'))
       from public.venues ve
       where ve.deleted_at is null and ve.status <> 'merged'));
 end

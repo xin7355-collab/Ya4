@@ -33,9 +33,12 @@ import {
   type BundleLocation,
   type BundleSessionRemoval,
   type BundleSpec,
+  type BundleStallList,
+  type BundleStallListVenue,
   type BundleVenueKind,
   LEGAL_BASIS_RECLASSIFICATIONS,
   SESSION_TYPE_CODES,
+  STALL_LIST_KINDS,
   VENUE_KIND_CODES,
   type WriteBundle,
   buildBundle,
@@ -46,6 +49,7 @@ import {
   checkLegalBases,
   checkLocations,
   checkSessionRemovals,
+  checkStallLists,
   checkVenueKinds,
   folderOrder,
   formatBundle,
@@ -441,10 +445,18 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除或別名補充：不產生', () => {
-    const empty = spec({ locations: [], legalBases: [], venueKinds: [], districts: [], sessionRemovals: [], aliases: [] });
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單：不產生', () => {
+    const empty = spec({
+      locations: [],
+      legalBases: [],
+      venueKinds: [],
+      districts: [],
+      sessionRemovals: [],
+      aliases: [],
+      stallLists: [],
+    });
     expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充或攤位清單',
     );
   });
 
@@ -841,6 +853,179 @@ describe('別名補充（aliases）：官方資料裡的其他叫法加進場地
   });
 });
 
+/** 攤位清單裡的一個場地（逐攤清單：3 攤、沒寫空攤） */
+function slv(over: Partial<Record<keyof BundleStallListVenue, unknown>> = {}): BundleStallListVenue {
+  return {
+    name: '甲夜市',
+    district_code: '67000010',
+    total_stalls: 3,
+    vacant_stalls: null,
+    items: [
+      ['地瓜球', 2],
+      ['雞排', 1],
+    ],
+    ...over,
+  } as BundleStallListVenue;
+}
+
+/** 攤位清單的一組（一份資料集） */
+function sl(over: Partial<Record<keyof BundleStallList, unknown>> = {}): BundleStallList {
+  return {
+    source: {
+      kind: 'gov_open_data',
+      title: '測試夜市攤位營業項目',
+      publisher: '臺南市政府',
+      url: 'https://data.gov.tw/dataset/128848',
+    },
+    kind: 'items',
+    is_complete: true,
+    as_of: '2026-06-30',
+    venues: [slv()],
+    ...over,
+  } as BundleStallList;
+}
+
+describe('攤位清單（stall_lists）：每個場地的攤位賣什麼（逐攤營業項目或分類攤數），給「我要賣什麼」查詢用', () => {
+  it('只有攤位清單的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffledVenue = { items: [['蔬菜', 12]], vacant_stalls: 3, total_stalls: 40, district_code: '63000020', name: '乙市場' };
+    const shuffled = {
+      venues: [shuffledVenue],
+      as_of: '2025-12-31',
+      is_complete: true,
+      kind: 'categories',
+      source: { url: 'https://data.gov.tw/dataset/130555', publisher: '臺北市市場處', title: '臺北市市場攤位數', kind: 'gov_open_data' },
+    };
+    const result = buildBundle(
+      spec({ publish: false, stallLists: [sl({ venues: [slv(), slv({ name: '丙夜市' })] }), shuffled as unknown as BundleStallList] }),
+      [],
+    );
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(Object.keys(b.stall_lists![1]!)).toEqual(['source', 'kind', 'is_complete', 'as_of', 'venues']);
+    expect(Object.keys(b.stall_lists![1]!.source)).toEqual(['kind', 'title', 'publisher', 'url']);
+    expect(Object.keys(b.stall_lists![1]!.venues[0]!)).toEqual(['name', 'district_code', 'total_stalls', 'vacant_stalls', 'items']);
+    expect(b.stall_lists![1]!.venues[0]).toEqual({
+      name: '乙市場',
+      district_code: '63000020',
+      total_stalls: 40,
+      vacant_stalls: 3,
+      items: [['蔬菜', 12]],
+    });
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['攤位清單：2 份資料集、3 個場地']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('種類只有逐攤營業項目、分類攤數兩種（和資料庫 stall_list_kind 相同）', () => {
+    expect([...STALL_LIST_KINDS]).toEqual(['items', 'categories']);
+    const mig = readFileSync(join(ROOT, 'supabase/migrations/20261211000002_venue_stall_lists.sql'), 'utf8');
+    expect(mig).toContain("create type public.stall_list_kind as enum ('items', 'categories');");
+  });
+
+  it('可以：分類攤數比總攤數少（有些攤沒有分類）、空攤 0、資料日期就是產生日期、上限剛好', () => {
+    expect(checkStallLists([sl({ kind: 'categories', venues: [slv({ total_stalls: 40, vacant_stalls: 0 })] })])).toEqual([]);
+    expect(checkStallLists([sl({ as_of: TODAY })], TODAY)).toEqual([]);
+    expect(checkStallLists([sl({ as_of: '2024-02-29' })])).toEqual([]);
+    const max = BUNDLE_LIMITS.stalls;
+    expect(checkStallLists([sl({ venues: [slv({ total_stalls: max, vacant_stalls: max, items: [['字'.repeat(BUNDLE_LIMITS.stallLabel), max]] })] })])).toEqual([]);
+    const many = Array.from({ length: BUNDLE_LIMITS.stallItems }, (_, i) => [`品項${i}`, 1]);
+    expect(checkStallLists([sl({ venues: [slv({ total_stalls: many.length, items: many })] })])).toEqual([]);
+    const venues = Array.from({ length: BUNDLE_LIMITS.stallListVenues }, (_, i) => slv({ name: `場地${i}` }));
+    expect(checkStallLists([sl({ venues })])).toEqual([]);
+  });
+
+  it('同一個場地可以出現在不同資料集（網址不同）；同名不同區算不同場地', () => {
+    const other = sl({ source: { kind: 'official_site', title: '甲夜市自治會攤位表', publisher: null, url: 'https://example.org/a' } });
+    expect(checkStallLists([sl(), other])).toEqual([]);
+    expect(checkStallLists([sl({ venues: [slv(), slv({ district_code: '67000020' })] })])).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['不是陣列', sl(), `stall_lists 要是 1–${BUNDLE_LIMITS.stallLists} 組攤位清單`],
+    [
+      `超過 ${BUNDLE_LIMITS.stallLists} 組`,
+      Array.from({ length: BUNDLE_LIMITS.stallLists + 1 }, (_, i) =>
+        sl({ source: { kind: 'gov_open_data', title: 't', publisher: 'p', url: `https://data.gov.tw/dataset/${i}` } }),
+      ),
+      `stall_lists 要是 1–${BUNDLE_LIMITS.stallLists} 組攤位清單`,
+    ],
+    ['一組多一個欄位', [{ ...sl(), note: 'x' }], '的欄位要剛好是 source、kind、is_complete、as_of、venues'],
+    ['來源少欄位', [sl({ source: { kind: 'gov_open_data', title: 'x', publisher: 'y' } })], '.source 的欄位要剛好是'],
+    ['來源類型是其他（直接寫入不收）', [sl({ source: { kind: 'other', title: 'x', publisher: null, url: 'https://a.org' } })], '直接寫入只收'],
+    [
+      '主辦單位公告沒附網址（App 放行、直接寫入不行）',
+      [sl({ source: { kind: 'organizer_notice', title: 'x', publisher: null, url: null } })],
+      '一定要附網址',
+    ],
+    ['來源網址不是 https', [sl({ source: { kind: 'gov_open_data', title: 'x', publisher: 'y', url: 'http://data.gov.tw/x' } })], '.source 不對'],
+    ['政府開放資料沒寫發布機關', [sl({ source: { kind: 'gov_open_data', title: 'x', publisher: null, url: 'https://data.gov.tw/x' } })], '.source 不對'],
+    ['來源名稱前後有空白', [sl({ source: { kind: 'gov_open_data', title: ' x', publisher: 'y', url: 'https://data.gov.tw/x' } })], '整理好的樣子'],
+    ['沒有發布單位寫成空字串（要寫 null）', [sl({ source: { kind: 'official_site', title: 'x', publisher: '', url: 'https://a.org' } })], '整理好的樣子'],
+    ['兩組是同一份資料集（網址相同：同一個場地會被寫兩次）', [sl(), sl({ venues: [slv({ name: '乙夜市' })] })], '和前面的組重複了'],
+    ['種類不對', [sl({ kind: 'stalls' })], 'kind 要是 items（逐攤營業項目）或 categories（分類攤數）'],
+    ['is_complete 不是布林', [sl({ is_complete: 'true' })], 'is_complete 要是 true 或 false'],
+    ['資料日期格式不對', [sl({ as_of: '2026/06/30' })], 'as_of 要是真的日期'],
+    ['資料日期沒有這一天', [sl({ as_of: '2026-02-30' })], 'as_of 要是真的日期'],
+    ['資料日期年份太早（資料庫只收 2000 年以後）', [sl({ as_of: '1999-12-31' })], 'as_of 要是真的日期'],
+    ['資料日期比產生日期晚', [sl({ as_of: '2026-12-10' })], '比產生日期 2026-12-09 晚'],
+    ['venues 是空的', [sl({ venues: [] })], `venues 要是 1–${BUNDLE_LIMITS.stallListVenues} 個場地`],
+    [
+      `venues 超過 ${BUNDLE_LIMITS.stallListVenues} 個`,
+      [sl({ venues: Array.from({ length: BUNDLE_LIMITS.stallListVenues + 1 }, (_, i) => slv({ name: `場地${i}` })) })],
+      `venues 要是 1–${BUNDLE_LIMITS.stallListVenues} 個場地`,
+    ],
+    ['場地多一個欄位（例：攤號）', [sl({ venues: [{ ...slv(), stall_no: 'A01' }] })], 'venues[0] 的欄位要剛好是'],
+    ['場地沒有 vacant_stalls（沒寫要寫 null）', [sl({ venues: [{ name: '甲夜市', district_code: '67000010', total_stalls: 3, items: [['地瓜球', 3]] }] })], 'venues[0] 的欄位要剛好是'],
+    ['場地名稱前後有空白', [sl({ venues: [slv({ name: '甲夜市 ' })] })], '前後不能有空白'],
+    ['行政區代碼不是 8 碼', [sl({ venues: [slv({ district_code: '67000' })] })], 'district_code 要是 8 碼'],
+    ['同一組裡同一個場地兩次（臺／台算同一個）', [sl({ venues: [slv({ name: '臺南夜市' }), slv({ name: '台南夜市' })] })], '同一份資料集裡一個場地只有一份清單'],
+    ['總攤數是 0', [sl({ venues: [slv({ total_stalls: 0 })] })], `total_stalls 要是 1–${BUNDLE_LIMITS.stalls} 的整數`],
+    ['總攤數是小數', [sl({ venues: [slv({ total_stalls: 2.5 })] })], 'total_stalls 要是'],
+    ['總攤數超過上限', [sl({ venues: [slv({ total_stalls: BUNDLE_LIMITS.stalls + 1 })] })], 'total_stalls 要是'],
+    ['空攤數是負數', [sl({ venues: [slv({ vacant_stalls: -1 })] })], `vacant_stalls 要是 0–${BUNDLE_LIMITS.stalls} 的整數`],
+    ['空攤數是文字', [sl({ venues: [slv({ vacant_stalls: '1' })] })], 'vacant_stalls 要是'],
+    ['營業項目是空的', [sl({ venues: [slv({ items: [] })] })], `items 要是 1–${BUNDLE_LIMITS.stallItems} 種營業項目`],
+    [
+      `營業項目超過 ${BUNDLE_LIMITS.stallItems} 種`,
+      [sl({ venues: [slv({ total_stalls: 1001, items: Array.from({ length: BUNDLE_LIMITS.stallItems + 1 }, (_, i) => [`品項${i}`, 1]) })] })],
+      `items 要是 1–${BUNDLE_LIMITS.stallItems} 種營業項目`,
+    ],
+    ['營業項目少了攤數', [sl({ venues: [slv({ items: [['地瓜球']] })] })], '要寫成 ["營業項目", 攤數]'],
+    ['攤數是 0', [sl({ venues: [slv({ items: [['地瓜球', 0]] })] })], '要寫成 ["營業項目", 攤數]'],
+    ['攤數是文字', [sl({ venues: [slv({ items: [['地瓜球', '3']] })] })], '要寫成 ["營業項目", 攤數]'],
+    ['營業項目寫成物件', [sl({ venues: [slv({ items: [{ label: '地瓜球', count: 3 }] })] })], '要寫成 ["營業項目", 攤數]'],
+    ['營業項目前後有空白', [sl({ venues: [slv({ items: [[' 地瓜球', 2], ['雞排', 1]] })] })], '前後不能有空白'],
+    ['營業項目前面有全形空白', [sl({ venues: [slv({ items: [['　地瓜球', 2], ['雞排', 1]] })] })], '前後不能有空白'],
+    ['營業項目超過 40 字', [sl({ venues: [slv({ items: [['字'.repeat(BUNDLE_LIMITS.stallLabel + 1), 3]] })] })], `要 1–${BUNDLE_LIMITS.stallLabel} 個字`],
+    ['營業項目有換行', [sl({ venues: [slv({ items: [['地瓜\n球', 3]] })] })], '控制字元'],
+    ['營業項目有行分隔符（U+2028）', [sl({ venues: [slv({ items: [['地瓜 球', 3]] })] })], '控制字元'],
+    ['營業項目只有標點', [sl({ venues: [slv({ items: [['（）', 3]] })] })], '只有標點或空白'],
+    ['營業項目重複（臺／台）', [sl({ venues: [slv({ total_stalls: 2, items: [['臺式香腸', 1], ['台式香腸', 1]] })] })], '要合併成一項'],
+    ['營業項目重複（全形／半形、大小寫）', [sl({ venues: [slv({ total_stalls: 2, items: [['ＱＱ蛋', 1], ['qq蛋', 1]] })] })], '要合併成一項'],
+    ['營業項目重複（只差空白標點）', [sl({ venues: [slv({ total_stalls: 2, items: [['地瓜球', 1], ['地瓜 球', 1]] })] })], '要合併成一項'],
+    ['逐攤清單的總攤數不等於加總', [sl({ venues: [slv({ total_stalls: 4 })] })], '要等於各項攤數加總（3）'],
+    ['分類攤數的加總比總攤數多', [sl({ kind: 'categories', venues: [slv({ total_stalls: 2 })] })], '各分類攤數加總（3）比 total_stalls（2）多'],
+  ])('%s：不產生', (_name, lists, expected) => {
+    const problems = problemsOf(buildBundle(spec({ stallLists: lists as BundleStallList[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('上限、攤數規則和資料庫的 admin_put_stall_lists 相同', () => {
+    const mig = readFileSync(join(ROOT, 'supabase/migrations/20261211000002_venue_stall_lists.sql'), 'utf8');
+    expect(mig).toContain(`if v_n < 1 or v_n > ${BUNDLE_LIMITS.stallListVenues} then`);
+    expect(mig).toContain(`if v_m < 1 or v_m > ${BUNDLE_LIMITS.stallItems} then`);
+    expect(mig).toContain(`label text not null check (char_length(label) between 1 and ${BUNDLE_LIMITS.stallLabel}`);
+    expect(mig).toContain(`total_stalls integer not null check (total_stalls between 1 and ${BUNDLE_LIMITS.stalls})`);
+    expect(mig).toContain(`vacant_stalls integer check (vacant_stalls between 0 and ${BUNDLE_LIMITS.stalls})`);
+    expect(mig).toContain(`stall_count integer not null check (stall_count between 1 and ${BUNDLE_LIMITS.stalls})`);
+    // 逐攤清單：總攤數＝加總；分類攤數：加總不能超過總攤數
+    expect(mig).toContain("if v_list_kind = 'items' and v_sum <> v_total then");
+    expect(mig).toContain("if v_list_kind = 'categories' and v_sum > v_total then");
+    // 正規化後重複：伺服器用 normalize_zh（和 normalizeZh 同一套規則）
+    expect(mig).toContain('group by public.normalize_zh(private.trim_ws(x.v ->> 0))');
+  });
+});
+
 describe('checkBundle：寫入包的結構', () => {
   const good = (): WriteBundle =>
     okBundle(
@@ -876,6 +1061,9 @@ describe('checkBundle：寫入包的結構', () => {
     ['venue_kinds 有問題', (b) => (b.venue_kinds = [vk({ to: 'unknown' })]), 'from、to 要是場地類型的代碼'],
     ['districts 是空的', (b) => (b.districts = []), 'districts 要是'],
     ['districts 有問題', (b) => (b.districts = [dc({ to: '66000010' })]), '沒有要改的'],
+    ['stall_lists 是空的', (b) => (b.stall_lists = []), 'stall_lists 要是'],
+    ['stall_lists 有問題', (b) => (b.stall_lists = [sl({ kind: 'x' })]), 'kind 要是 items'],
+    ['stall_lists 的資料日期比產生日期晚', (b) => (b.stall_lists = [sl({ as_of: '2026-12-10' })]), '比產生日期 2026-12-09 晚'],
   ])('%s', (_name, mutate, expected) => {
     const b = good() as unknown as Record<string, unknown>;
     mutate(b);
@@ -945,6 +1133,19 @@ describe('checkBundle：寫入包的結構', () => {
     expect(checkBundle(r, '20261209-test-bundle').join('\n')).toContain('files 要是');
     delete a.aliases;
     expect(checkBundle(a, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('只有攤位清單的寫入包：files 可以是空的；沒有 stall_lists 時不行', () => {
+    const b = okBundle(buildBundle(spec({ stallLists: [sl()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.stall_lists;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('攤位清單的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
+    const b = okBundle(buildBundle(spec({ stallLists: [sl()] }), [])) as unknown as { stall_lists: BundleStallList[] };
+    b.stall_lists[0]!.venues[0]!.items = [['地瓜球', 2], ['地瓜 球', 1]];
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('要合併成一項');
   });
 
   it('營業時段刪除、別名補充的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
@@ -1072,6 +1273,30 @@ describe('formatBundle：固定格式', () => {
     const plain = formatBundle(okBundle(buildBundle(spec({ districts: [dc()] }), [])));
     expect(plain).not.toContain('session_removals');
     expect(plain).not.toContain('aliases');
+  });
+
+  it('攤位清單：接在別名補充後面（最後一段）；一組一個物件、一個場地一行；只有攤位清單時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ stallLists: [sl({ venues: [slv(), slv({ name: '乙夜市' })] })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain(
+      '  "files": [],\n  "stall_lists": [\n    {\n      "source": {"kind":"gov_open_data","title":"測試夜市攤位營業項目",',
+    );
+    expect(text).toContain('\n      "kind": "items",\n      "is_complete": true,\n      "as_of": "2026-06-30",\n      "venues": [\n');
+    expect(text).toContain(
+      '\n        {"name":"甲夜市","district_code":"67000010","total_stalls":3,"vacant_stalls":null,"items":[["地瓜球",2],["雞排",1]]},\n',
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('        {"name"'))).toHaveLength(2);
+    expect(text.endsWith('      ]\n    }\n  ]\n}\n')).toBe(true);
+
+    const all = okBundle(buildBundle(spec({ aliases: [al()], stallLists: [sl(), sl({ source: { ...sl().source, url: 'https://data.gov.tw/dataset/2' } })] }), [sessionFile('甲夜市')]));
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // files → … → aliases → stall_lists；兩組之間用逗號分開
+    expect(allText.indexOf('"aliases"')).toBeLessThan(allText.indexOf('"stall_lists"'));
+    expect(allText).toContain('\n  ],\n  "stall_lists": [\n');
+    expect(allText).toContain('\n      ]\n    },\n    {\n      "source": ');
+    expect(formatBundle(okBundle(buildBundle(spec({ aliases: [al()] }), [])))).not.toContain('stall_lists');
   });
 });
 
@@ -1233,7 +1458,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
     // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除或別名補充的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) > 0)',
     );
   });
 
@@ -1375,6 +1600,60 @@ describe('repo 裡的寫入包（supabase/data）', () => {
         expect(v.aliases.size <= 20 ? 'ok' : `${where}加完有 ${v.aliases.size} 個別名（上限 20）`).toBe('ok');
       }
     }
+  });
+
+  it('攤位清單的每一個場地，都是排在前面（或同一包的檔案）建立的、地址在那個縣市＋行政區（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到（找不到整包不寫）。
+    // 區名會重複（東區、北區好幾個縣市都有），所以比對「縣市＋區名」；攤位清單在同一包的檔案之後寫入
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const district = new Map(
+      [...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, { county: m[2]!, name: m[3]! }]),
+    );
+    const countyName = new Map([...seed.matchAll(/^ {2}\('(\d{5})', '([^']+)', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => [m[1]!, m[2]!]));
+    const addresses = new Map<string, string[]>();
+    // 行政區指定改過的場地：之後用新的區找（名稱 → 新的區代碼）
+    const moved = new Map<string, string>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          const key = normalizeZh(String(r.raw.name));
+          addresses.set(key, [...(addresses.get(key) ?? []), normalizeZh(String(r.raw.address ?? ''))]);
+        }
+      }
+      for (const g of b.stall_lists ?? []) {
+        for (const v of g.venues) {
+          const where = `${name}：「${v.name}」`;
+          const d = district.get(v.district_code);
+          expect(d ? 'ok' : `${where}的 district_code 不是鄉鎮市區代碼`).toBe('ok');
+          if (!d) continue;
+          const target = normalizeZh(`${countyName.get(d.county)}${d.name}`);
+          const found =
+            (addresses.get(normalizeZh(v.name)) ?? []).some((a) => a.includes(target)) ||
+            moved.get(normalizeZh(v.name)) === v.district_code;
+          expect(found ? 'ok' : `${where}不是前面的寫入包建立的、地址在${countyName.get(d.county)}${d.name}的場地`).toBe('ok');
+        }
+      }
+      for (const l of b.districts ?? []) moved.set(normalizeZh(l.name), l.to);
+    }
+  });
+
+  it('伺服器端腳本用同一組攤位清單規則（欄位、數量、走 admin_put_stall_lists）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const list = (xs: readonly string[]) => `array[${[...xs].sort().map((k) => `'${k}'`).join(', ')}]`;
+    expect(sql).toContain(list(Object.keys(sl())));
+    expect(sql).toContain(list(Object.keys(sl().source)));
+    expect(sql).toContain(list(Object.keys(slv())));
+    expect(sql).toContain(`jsonb_array_length(b -> 'stall_lists') not between 1 and ${BUNDLE_LIMITS.stallLists}`);
+    expect(sql).toContain(`jsonb_array_length(g -> 'venues') not between 1 and ${BUNDLE_LIMITS.stallListVenues}`);
+    expect(sql).toContain(`char_length(l ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
+    // 同一組裡同一個場地＝同一區＋normalize_zh 後同名（和 checkStallLists 的 normalizeZh 相同）
+    expect(sql).toContain("(e ->> 'district_code') || '|' || public.normalize_zh(e ->> 'name')");
+    expect(sql).toContain("to_regprocedure('public.admin_put_stall_lists(jsonb,jsonb)')");
+    expect(sql).toContain("public.admin_put_stall_lists(g -> 'source', v_lists)");
+    expect(sh).toContain('((has("stall_lists") | not) or (.stall_lists | type == "array"))');
+    expect(sh).toContain('((.stall_lists // []) | length)');
   });
 
   it('伺服器端腳本用同一組營業時段刪除規則（欄位、數量、時段類型、原因長度、走 App「刪除（建錯了）」的 RPC）', () => {
