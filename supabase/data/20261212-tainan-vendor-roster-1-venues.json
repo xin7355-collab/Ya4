@@ -1,0 +1,66 @@
+{
+  "format": 1,
+  "id": "20261212-tainan-vendor-roster-1-venues",
+  "label": "臺南市列管集合攤販名冊：App 還沒有的 14 處寫入（估計位置；名冊的 13 處合法性未查證，禹帝宮鹽行夜市是市府夜市名冊（53634）的合法夜市）＋營業時段 14 筆",
+  "made_on": "2026-12-13",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺南市列管集合攤販名冊（115 年 11 月更新，市場處網站「市場夜市名冊」）.csv",
+      "source": {"kind":"official_site","title":"臺南市列管集合攤販名冊（115 年 11 月更新，市場處網站「市場夜市名冊」）","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News.aspx?n=24453&sms=18848"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"新永華夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市安平區郡平路與建平七街交界處廣場","location_estimated":true,"location_accuracy_m":90,"lng":120.17404,"lat":22.988977}},
+        {"row_no":3,"raw":{"name":"府中街市集","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺南市中西區府中街(南門路至開山路)","location_estimated":true,"location_accuracy_m":175,"lng":120.206318,"lat":22.990406}},
+        {"row_no":4,"raw":{"name":"新成功夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市北區西門路四段171巷2號","location_estimated":true,"location_accuracy_m":60,"lng":120.207922,"lat":23.010568}},
+        {"row_no":5,"raw":{"name":"新同安夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市安南區同安路與大安街交叉口","location_estimated":true,"location_accuracy_m":100,"lng":120.190545,"lat":23.040609}},
+        {"row_no":6,"raw":{"name":"土城聖母廟夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市安南區城安路160號(正統鹿耳門聖母廟廣場)","location_estimated":true,"location_accuracy_m":120,"lng":120.128202,"lat":23.067018}},
+        {"row_no":7,"raw":{"name":"永大夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市永康區永大路二段、大同街740巷交叉口","location_estimated":true,"location_accuracy_m":160,"lng":120.26334,"lat":23.019477}},
+        {"row_no":8,"raw":{"name":"正新路夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市新化區正新路(中山路至忠孝路)、長青路(正新路至忠孝路161巷)、正新路251巷(正新路至忠孝路243巷)","location_estimated":true,"location_accuracy_m":150,"lng":120.303146,"lat":23.036702}},
+        {"row_no":9,"raw":{"name":"善化夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市善化區建國路與興華路交叉口旁廣場","location_estimated":true,"location_accuracy_m":100,"lng":120.297146,"lat":23.127357}},
+        {"row_no":10,"raw":{"name":"保安宮前夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市安定區保安宮前道路(保安宮至安定區公所)、保安宮前廣場","location_estimated":true,"location_accuracy_m":100,"lng":120.236574,"lat":23.120834}},
+        {"row_no":11,"raw":{"name":"安西夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市佳里區佳西路、佳西路299巷及同安寮路所圍之區域","location_estimated":true,"location_accuracy_m":60,"lng":120.167218,"lat":23.164805}},
+        {"row_no":12,"raw":{"name":"內庄夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市大內區南182鄉道(與南181鄉道交接處起約150公尺路段)","location_estimated":true,"location_accuracy_m":150,"lng":120.357306,"lat":23.118604}},
+        {"row_no":13,"raw":{"name":"麻豆夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市麻豆區三民路(中山路至新興街路段)、光復路(中華街與興民街路段)、中華街(中山路至光復路路段)、振興街、自強街","location_estimated":true,"location_accuracy_m":200,"lng":120.246517,"lat":23.184387}},
+        {"row_no":14,"raw":{"name":"中華路夜市","venue_kind":"night_market","legal_basis":"unknown","address":"臺南市新營區中華路(33號至81之8號、36號至90之2號)。民生路(1至37號、2號至48號)。","location_estimated":true,"location_accuracy_m":240,"lng":120.310346,"lat":23.304718}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺南市已取得設置許可夜市名冊.csv",
+      "source": {"kind":"gov_open_data","title":"臺南市已取得設置許可夜市名冊","publisher":"臺南市政府經濟發展局","url":"https://data.gov.tw/dataset/53634"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"禹帝宮鹽行夜市","venue_kind":"night_market","legal_basis":"licensed_night_market","address":"臺南市永康區鹽行路東側三村段667地號往北延伸至鹽行路83號","location_estimated":true,"location_accuracy_m":150,"lng":120.235822,"lat":23.042167}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "夜市資料（2018 年）.csv",
+      "source": {"kind":"gov_open_data","title":"夜市資料（2018 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/95760"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"禹帝宮鹽行夜市","district_name":"臺南市永康區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1]},"opens_at":"16:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市列管集合攤販名冊（115 年 11 月更新，市場處網站「市場夜市名冊」）.csv",
+      "source": {"kind":"official_site","title":"臺南市列管集合攤販名冊（115 年 11 月更新，市場處網站「市場夜市名冊」）","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News.aspx?n=24453&sms=18848"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新永華夜市","district_name":"臺南市安平區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,7]}}},
+        {"row_no":3,"raw":{"venue_name":"府中街市集","district_name":"臺南市中西區","session_type":"other","recurrence":{"kind":"weekly","byday":[6,7]},"note":"名冊寫「每周六、日及有連續休假之國定假日」：連假的國定假日也有，請向管理單位確認"}},
+        {"row_no":4,"raw":{"venue_name":"新成功夜市","district_name":"臺南市北區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5]}}},
+        {"row_no":5,"raw":{"venue_name":"新同安夜市","district_name":"臺南市安南區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5]}}},
+        {"row_no":6,"raw":{"venue_name":"土城聖母廟夜市","district_name":"臺南市安南區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,6]}}},
+        {"row_no":7,"raw":{"venue_name":"永大夜市","district_name":"臺南市永康區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1,4,6,7]}}},
+        {"row_no":8,"raw":{"venue_name":"正新路夜市","district_name":"臺南市新化區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2]}}},
+        {"row_no":9,"raw":{"venue_name":"善化夜市","district_name":"臺南市善化區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5,7]}}},
+        {"row_no":10,"raw":{"venue_name":"保安宮前夜市","district_name":"臺南市安定區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]}}},
+        {"row_no":11,"raw":{"venue_name":"安西夜市","district_name":"臺南市佳里區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,6]}}},
+        {"row_no":12,"raw":{"venue_name":"內庄夜市","district_name":"臺南市大內區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4]}}},
+        {"row_no":13,"raw":{"venue_name":"麻豆夜市","district_name":"臺南市麻豆區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1]}}},
+        {"row_no":14,"raw":{"venue_name":"中華路夜市","district_name":"臺南市新營區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]}}}
+      ]
+    }
+  ]
+}
