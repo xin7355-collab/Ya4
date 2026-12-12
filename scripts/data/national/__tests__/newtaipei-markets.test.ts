@@ -339,7 +339,7 @@ describe('新北市的合併：清冊的場地補上市場處的營業時段', (
   const find = (district: string, name: string) => merged.venues.find((v) => v.district === district && v.name === name);
 
   it('順序：兩份清冊、市場處夜市、市場處市場頁（只補營業時段）、經濟部夜市清單', () => {
-    expect(order).toEqual(['125838', '125863', 'ntpc-night', 'ntpc-market', '95760']);
+    expect(order).toEqual(['125838', '125863', 'ntpc-night', 'ntpc-market', '95760', 'ntpc-roster', 'ntpc-vendor']);
   });
 
   it('場地只有清冊的；市場頁對不到清冊場地的不新增（列在只補資料、沒對上的）', () => {

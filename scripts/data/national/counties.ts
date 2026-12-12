@@ -19,7 +19,13 @@ import { HSINCHU_CITY_DATASETS } from './hsinchu';
 import { KAOHSIUNG_DATASETS } from './kaohsiung';
 import { MOEA_ONLY_DATASETS } from './moea';
 import { type DoorplateColumns } from './national';
-import { NTPC_MOEA_NIGHT_EXCLUDE, NTPC_NIGHT_MARKETS, NTPC_PUBLIC_MARKETS } from './newtaipei';
+import {
+  NTPC_MOEA_NIGHT_EXCLUDE,
+  NTPC_NIGHT_MARKETS,
+  NTPC_PUBLIC_MARKETS,
+  NTPC_VENDOR_PAGES,
+  NTPC_VENDOR_ROSTER,
+} from './newtaipei';
 import { TAINAN_DATASETS } from './tainan';
 import { TAOYUAN_DATASETS } from './taoyuan';
 
@@ -31,7 +37,7 @@ export const COUNTY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>> = 
     TAIPEI_STALL_ZONES,
     moeaNightMarkets({ enrichOnly: true, matchNames: TAIPEI_NIGHT_MARKET_MATCH }),
   ],
-  // 新北市：市場處網站的夜市（只收合法夜市）排在經濟部清單前面：營業時段用市場處寫明營業日的。
+  // 新北市：市場處網站的夜市（合法夜市；列管夜市標合法性未查證，ADR-0021）排在經濟部清單前面：營業時段用市場處寫明營業日的。
   // 市場處的市場頁只補營業時段（兩份清冊沒有營業時間），對不到清冊場地的不新增
   '65000': [
     NTPC_STALL_ZONES,
@@ -39,6 +45,10 @@ export const COUNTY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>> = 
     NTPC_NIGHT_MARKETS,
     NTPC_PUBLIC_MARKETS,
     moeaNightMarkets({ exclude: NTPC_MOEA_NIGHT_EXCLUDE }),
+    // 集合攤販名冊在經濟部夜市清單之後：名冊的夜市都在略過表（App 已經有），名冊只新增攤集區、集合攤販；
+    // 市場處「集合攤販」頁只補營業時段（enrichOnly），要排在名冊後面才找得到場地
+    NTPC_VENDOR_ROSTER,
+    NTPC_VENDOR_PAGES,
   ],
   '67000': TAINAN_DATASETS,
   '68000': TAOYUAN_DATASETS,

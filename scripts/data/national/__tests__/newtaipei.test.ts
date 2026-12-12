@@ -341,7 +341,7 @@ describe('新北市的合併（清冊＞市場處夜市＞經濟部夜市清單�
   const find = (name: string) => merged.venues.find((v) => v.name === name);
 
   it('順序：兩份清冊、市場處夜市、市場處市場頁（只補營業時段）、經濟部夜市清單', () => {
-    expect(order).toEqual(['125838', '125863', 'ntpc-night', 'ntpc-market', '95760']);
+    expect(order).toEqual(['125838', '125863', 'ntpc-night', 'ntpc-market', '95760', 'ntpc-roster', 'ntpc-vendor']);
   });
 
   it('湳雅、樂華和經濟部的合成一個：名稱是 App 已有的，營業時段用市場處寫明營業日的（出處是那一頁）', () => {
@@ -368,8 +368,10 @@ describe('新北市的合併（清冊＞市場處夜市＞經濟部夜市清單�
   });
 
   it('對照表、排除名單都對得到資料；官網或經濟部資料改了寫法、對不到時列出來（轉檔會停）', () => {
-    // 市場處市場頁（ntpc-market）的對照表在 newtaipei-markets.test.ts 檢查：這裡沒有市場頁的資料
-    const datasets = (COUNTY_DATASETS['65000'] ?? []).filter((d) => d.id !== 'ntpc-market');
+    // 市場處市場頁（ntpc-market）的對照表在 newtaipei-markets.test.ts、集合攤販名冊（ntpc-roster）與市場處集合攤販頁
+    // （ntpc-vendor）的在 newtaipei-vendors.test.ts 檢查：這裡沒有那幾份的資料
+    const elsewhere = new Set(['ntpc-market', 'ntpc-roster', 'ntpc-vendor']);
+    const datasets = (COUNTY_DATASETS['65000'] ?? []).filter((d) => !elsewhere.has(d.id));
     const rows = [...night.candidates, ...night.skipped, ...moea.candidates, ...moea.skipped];
     expect(staleOverrides(rows, datasets)).toEqual([]);
     const noNanya = NTPC_NIGHT_MARKETS.read(RECORDS.filter((r) => !r.title?.includes('湳雅') && !r.title?.includes('興仁')), rc);
