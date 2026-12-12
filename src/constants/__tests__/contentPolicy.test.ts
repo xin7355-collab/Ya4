@@ -1,7 +1,7 @@
 /**
  * 內容政策（public/content-policy/index.html；APP_SPEC §4.8.1、§4.9「政策連結」、§6）寫的每件事都要是真的。
  * 頁面上寫到 App 行為的地方，逐一對照程式、常數與 SQL：改了合法性類別與說明、可信度標籤與過時天數、固定提醒文字、
- * 投稿頁的「我們不收什麼」、排序與贊助、只開 https 連結、不公開合法性未查證的新地點、不顯示照片，卻忘了改政策，
+ * 投稿頁的「我們不收什麼」、排序與贊助、只開 https 連結、合法性未查證的地點照樣公開（ADR-0021）、不顯示照片，卻忘了改政策，
  * 測試就會失敗——政策說的和 App 做的不一樣，就是對使用者說謊。
  * 也檢查頁面本身（與隱私權政策頁同一套規則，privacyPolicy.test.ts）：noindex、手機寬度、沒有 JavaScript 與外部資源。
  */
@@ -150,18 +150,17 @@ describe('收錄哪些地點：合法性類別＝App 的徽章與說明', () => 
     expect(read('src', 'components', 'find', 'FindFilterBar.tsx')).toContain('label="含合法性未查證"');
   });
 
-  it('「合法性還沒查證的新地點先存成草稿、不公開」：每一條把場地公開的管理路徑都擋未查證', () => {
-    expect(TEXT).toContain(squash('合法性還沒查證的新地點，我們先存成草稿、不公開，查證後才放上來'));
-    // 新增場地：只能存草稿
-    expect(latestFunctionSql('admin_create_venue')).toMatch(
-      /if v_status = 'published' and v_legal = 'unknown' then\s+raise exception '合法性還沒查證的場地只能先存草稿'/,
-    );
-    // 草稿 → 發佈
-    expect(latestFunctionSql('admin_set_venue_status')).toContain('合法性還沒查證的場地不能發佈');
-    // 暫停營業／已歇業 → 恢復營業
-    expect(latestFunctionSql('admin_set_venue_operating_status')).toContain('合法性還沒查證的場地不能恢復營業');
-    // 已公開的場地不能改回未查證
-    expect(latestFunctionSql('admin_update_venue')).toContain('已公開的場地不能把合法性改回「未查證」');
+  it('「合法性還沒查到依據的地點也會放上來、標灰色」：把場地公開的管理路徑都不擋未查證（ADR-0021）', () => {
+    expect(TEXT).toContain(squash('合法性還沒查到依據的地點，只要有管理單位或主辦單位、也有官方出處，一樣會放上來，標示灰色的「合法性未查證」'));
+    // 政策不能再說「先存成草稿、不公開」（20261212000002 之前的規則）
+    expect(TEXT).not.toContain(squash('先存成草稿、不公開'));
+    // 新增場地、草稿 → 發佈、恢復營業、修改基本資料：最新一版都不再因為合法性未查證擋下
+    for (const fn of ['admin_create_venue', 'admin_set_venue_status', 'admin_set_venue_operating_status', 'admin_update_venue']) {
+      const sql = latestFunctionSql(fn);
+      expect(sql).toContain('ADR-0021');
+      expect(sql).not.toMatch(/raise exception '[^']*合法性(還沒|未)查證/);
+      expect(sql).not.toContain('不能把合法性改回');
+    }
   });
 
   it('CSV 匯入的場地：檔案裡多加「狀態」「可信度」欄也不會送出（伺服器沒給就是草稿、待驗證）', () => {

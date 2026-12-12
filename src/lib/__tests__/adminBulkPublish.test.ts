@@ -6,7 +6,6 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   BULK_PUBLISH_BLOCKED_ESTIMATED,
-  BULK_PUBLISH_BLOCKED_LEGAL,
   BULK_PUBLISH_MAX,
   BULK_PUBLISH_PAGE_SIZE,
   BULK_PUBLISH_UNSURE_MESSAGE,
@@ -51,20 +50,19 @@ function item(n: number, patch: Partial<AdminVenueListItem> = {}): AdminVenueLis
 }
 
 describe('publishCandidates', () => {
-  it('合法性已查證的草稿可以勾；未查證、已經不是草稿的不能勾，寫原因', () => {
+  it('草稿可以勾（合法性未查證也可以，ADR-0021）；已經不是草稿的不能勾，寫原因', () => {
     const [ok, unknown, published, closed] = publishCandidates([
       item(1),
       item(2, { legalBasis: 'unknown' }),
       item(3, { status: 'published' }),
-      item(4, { status: 'temporarily_closed', legalBasis: 'unknown' }),
+      item(4, { status: 'temporarily_closed', locationEstimated: true }),
     ]);
     expect(ok?.blockedReason).toBeNull();
-    expect(unknown?.blockedReason).toBe(BULK_PUBLISH_BLOCKED_LEGAL);
-    expect(BULK_PUBLISH_BLOCKED_LEGAL).toContain('「打開」');
-    expect(BULK_PUBLISH_BLOCKED_LEGAL).toContain('「修改基本資料」');
+    // 合法性未查證也可以發佈（migration 20261212000002）：場地頁標「合法性未查證」、找攤位預設不列
+    expect(unknown?.blockedReason).toBeNull();
     expect(published?.blockedReason).toContain('「已發佈」');
     expect(published?.blockedReason).toContain('重新整理');
-    // 不是草稿優先說：合法性的原因要等狀態對了才有意義
+    // 不是草稿優先說：估計位置的原因要等狀態對了才有意義
     expect(closed?.blockedReason).toContain('「暫停營業」');
   });
 
@@ -78,8 +76,8 @@ describe('publishCandidates', () => {
     expect(BULK_PUBLISH_BLOCKED_ESTIMATED).toContain('「打開」');
     expect(BULK_PUBLISH_BLOCKED_ESTIMATED).toContain('「改位置」');
     expect(BULK_PUBLISH_BLOCKED_ESTIMATED).toContain('「位置沒錯」');
-    // 合法性先說（伺服器也是先檢查合法性）
-    expect(both?.blockedReason).toBe(BULK_PUBLISH_BLOCKED_LEGAL);
+    // 合法性未查證不影響：只說位置（伺服器也只擋位置）
+    expect(both?.blockedReason).toBe(BULK_PUBLISH_BLOCKED_ESTIMATED);
     // 只在區界外（不是估計的）：照樣可以勾
     expect(outside?.blockedReason).toBeNull();
     // 「全選」不會選到不能勾的
@@ -94,7 +92,7 @@ describe('publishCandidates', () => {
 
 describe('draftListSummary', () => {
   it('共幾個、列了幾個、幾個能發佈、幾個不行', () => {
-    const cands = publishCandidates([item(1), item(2, { legalBasis: 'unknown' }), item(3)]);
+    const cands = publishCandidates([item(1), item(2, { locationEstimated: true }), item(3)]);
     expect(draftListSummary(3, cands)).toBe('草稿共 3 個：可以發佈 2 個、不能發佈 1 個（原因寫在那一列）');
     expect(draftListSummary(80, cands)).toBe('草稿共 80 個（已列出 3 個）：可以發佈 2 個、不能發佈 1 個（原因寫在那一列）');
     expect(draftListSummary(1, publishCandidates([item(1)]))).toBe('草稿共 1 個：可以發佈 1 個');
@@ -102,7 +100,7 @@ describe('draftListSummary', () => {
 });
 
 describe('togglePublishPick／pickedCandidates', () => {
-  const cands = publishCandidates([item(1), item(2, { legalBasis: 'unknown' }), item(3), item(4)]);
+  const cands = publishCandidates([item(1), item(2, { locationEstimated: true }), item(3), item(4)]);
 
   it('勾、取消；不能發佈的、清單上沒有的勾不進去', () => {
     expect(togglePublishPick(cands, [], uuid(1))).toEqual([uuid(1)]);
@@ -127,7 +125,7 @@ describe('togglePublishPick／pickedCandidates', () => {
 
 describe('selectAllPublishable／selectionState', () => {
   it('全選：照清單順序、跳過不能發佈的', () => {
-    const cands = publishCandidates([item(1), item(2, { legalBasis: 'unknown' }), item(3)]);
+    const cands = publishCandidates([item(1), item(2, { locationEstimated: true }), item(3)]);
     expect(selectAllPublishable(cands, [])).toEqual([uuid(1), uuid(3)]);
     expect(selectionState(cands, [])).toEqual({
       publishable: 2,
@@ -165,7 +163,7 @@ describe('selectAllPublishable／selectionState', () => {
   });
 
   it('沒有可以發佈的：不算勾滿（全選按鈕不會變成「全部取消」）', () => {
-    const cands = publishCandidates([item(1, { legalBasis: 'unknown' })]);
+    const cands = publishCandidates([item(1, { locationEstimated: true })]);
     expect(selectionState(cands, [])).toMatchObject({ publishable: 0, full: false, toggleAllLabel: '全選可以發佈的（0 個）' });
     expect(selectAllPublishable(cands, [])).toEqual([]);
   });
@@ -176,7 +174,7 @@ describe('publishPicks／publishRequest／bulkPublishConfirmCopy', () => {
     item(1, { fee: 'missing' }),
     item(2, { session: 'stale', fee: 'stale', recruitment: 'stale' }),
     item(3, { needsReview: true, recruitment: 'missing' }),
-    item(4, { legalBasis: 'unknown' }),
+    item(4, { locationEstimated: true }),
   ]);
 
   it('照清單順序帶上清單讀到的版本號；只缺「要更新」不算沒有資料', () => {

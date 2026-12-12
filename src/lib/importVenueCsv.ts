@@ -93,7 +93,7 @@ export const VENUE_IMPORT_COLUMNS: readonly VenueImportColumn[] = [
     label: '合法性',
     required: false,
     aliases: ['合法依據', '合法性依據', 'legal_basis'],
-    hint: `${LEGAL_LABELS.join('、')}；空白＝未查證（只能存草稿）`,
+    hint: `${LEGAL_LABELS.join('、')}；空白＝未查證（一樣可以發佈，場地頁標「合法性未查證」）`,
   },
   { field: 'address', label: '地址', required: false, aliases: ['場地地址', '市場地址', 'address'], hint: '最多 200 字' },
   {

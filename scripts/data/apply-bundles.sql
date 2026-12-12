@@ -58,8 +58,9 @@
 --     用名稱＋行政區找場地；刪掉、合併的：不動（只回報數量）；找不到、RPC 擋下（狀態、日期、名額、網址、文字、來源
 --     不對）：整包不寫，只印原因類別與第幾組第幾個場地。在攤位清單之後、行政區指定之前做（同一包新建的場地也找得到、
 --     用原本的區找場地）。不發佈任何東西。
---   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的、合法性還沒查證的留在草稿
---     （伺服器本來就不讓發佈）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
+--   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的留在草稿（伺服器本來就不讓發佈）。
+--     合法性未查證的照樣發佈（2026-12-12 起，ADR-0021／migration 20261212000002：場地頁標「合法性未查證」、
+--     找攤位預設不列）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
 --   - 輸出只有數字、列號與原因類別：Actions 紀錄是公開的，不印 id、名稱、錯誤全文。
 --
 -- psql 變數：bundles_file（全部寫入包合成的 JSON 陣列檔，依代碼排序）、apply（true／false）
@@ -103,6 +104,10 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_put_stall_lists(jsonb,jsonb)') is null
     -- 20261211000003（招商）：沒有這支，招商寫不進去
     or pg_catalog.to_regprocedure('public.admin_put_recruitments(jsonb,jsonb)') is null
+    -- 20261212000002（合法性未查證可以發佈，ADR-0021）：舊版的 admin_set_venue_status 會擋下未查證的場地，
+    -- 寫入包照樣標成寫過、那些場地卻永遠留在草稿（同一包不會再寫一次）。新版函式本體有「ADR-0021」這行註解
+    or coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(
+         pg_catalog.to_regprocedure('public.admin_set_venue_status(uuid,integer,text)')), 'ADR-0021'), 0) = 0
   as vl_missing \gset
 \if :vl_missing
   select pg_catalog.json_build_object('ok', false, 'apply', :'apply'::boolean, 'reason', 'not_deployed')::text
@@ -1525,14 +1530,13 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 發佈這包新建的場地與確認了位置的場地（p_extra）
---   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated","kept_legal"}
+--   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated"}
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_publish(p_batches uuid[], p_extra uuid[]) returns jsonb
 language plpgsql as $$
 declare
   v_items jsonb;
   v_estimated int;
-  v_legal int;
   v_n int;
   v_i int := 0;
   v_res jsonb;
@@ -1542,12 +1546,9 @@ declare
   v_code text;
 begin
   select coalesce(pg_catalog.jsonb_agg(pg_catalog.jsonb_build_object('id', ve.id, 'version', ve.version) order by ve.id)
-                    filter (where ve.legal_basis <> 'unknown'
-                              and not private.is_estimated_location(ve.needs_review, ve.location_method)), '[]'::jsonb),
-         pg_catalog.count(*) filter (where private.is_estimated_location(ve.needs_review, ve.location_method)),
-         pg_catalog.count(*) filter (where ve.legal_basis = 'unknown'
-                                       and not private.is_estimated_location(ve.needs_review, ve.location_method))
-    into v_items, v_estimated, v_legal
+                    filter (where not private.is_estimated_location(ve.needs_review, ve.location_method)), '[]'::jsonb),
+         pg_catalog.count(*) filter (where private.is_estimated_location(ve.needs_review, ve.location_method))
+    into v_items, v_estimated
   from public.venues ve
   where ve.deleted_at is null
     and ve.status = 'draft'
@@ -1579,7 +1580,7 @@ begin
 
   return pg_catalog.jsonb_build_object(
     'published', v_ok, 'failed', v_failed, 'failed_kinds', v_kinds,
-    'kept_estimated', v_estimated, 'kept_legal', v_legal);
+    'kept_estimated', v_estimated);
 end
 $$;
 

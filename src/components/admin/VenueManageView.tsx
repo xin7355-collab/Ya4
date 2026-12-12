@@ -141,13 +141,9 @@ export function VenueManageView({
             {phone.text}
           </AppText>
         ) : null}
-        {/* 未查證的標籤本身就是「合法性未查證」，不再加「合法性：」前綴；匯入時就公開的未查證場地不寫「不能發佈」 */}
+        {/* 未查證的標籤本身就是「合法性未查證」，不再加「合法性：」前綴；未查證也可以發佈（ADR-0021），不寫「不能發佈」 */}
         <AppText variant="caption" color={venue.legalBasis === 'unknown' ? 'warningText' : 'textSecondary'}>
-          {venue.legalBasis !== 'unknown'
-            ? `合法性：${LEGAL_BASIS[venue.legalBasis].label}`
-            : venue.status === 'draft'
-              ? `${LEGAL_BASIS.unknown.label}（查證前不能發佈）`
-              : LEGAL_BASIS.unknown.label}
+          {venue.legalBasis !== 'unknown' ? `合法性：${LEGAL_BASIS[venue.legalBasis].label}` : LEGAL_BASIS.unknown.label}
         </AppText>
         {/* 網址是使用者輸入的內容：管理頁只當文字顯示（公開場地頁才做成按鈕） */}
         {venue.websiteUrl ? (

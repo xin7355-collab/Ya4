@@ -425,7 +425,8 @@ export async function updateVenueAbout(req: UpdateVenueAboutRequest): Promise<Up
 
 /**
  * 發佈／改回草稿：只改狀態（不建立來源、不改確認時間）。帶管理頁讀到的場地版本號（被改過 → PT409）。
- * 合法性未查證、上層場地沒公開、還有公開的下層場地 → 伺服器擋下，訊息是中文、有那個場地的名稱與代碼。
+ * 位置是估計的、上層場地沒公開、還有公開的下層場地 → 伺服器擋下，訊息是中文、有那個場地的名稱與代碼；
+ * 合法性未查證也可以發佈（ADR-0021）。
  */
 export async function setVenueStatus(req: SetVenueStatusRequest): Promise<VenueStatusResult> {
   const c = client();
@@ -461,7 +462,7 @@ export async function publishVenues(items: readonly PublishItemRequest[]): Promi
  * 下架：暫停營業／已歇業／恢復營業（APP_SPEC §4.10 第 5 項）。帶打開畫面時的版本號（被改過、連按兩次 → PT409）。
  * 確認方式必選、官方公告附網址：伺服器依確認方式建來源、確認時間＝現在（場地頁寫得出「某天確認暫停營業」）。
  * p_evidence_url 一定送（不是官方公告就送 null），與修改基本資料相同：參數組合固定，PostgREST 才找得到函式。
- * 草稿、合法性未查證的恢復營業、已經是那個狀態 → 伺服器擋下（PT409，中文訊息）。
+ * 草稿、已經是那個狀態 → 伺服器擋下（PT409，中文訊息）；合法性未查證也可以恢復營業（ADR-0021）。
  */
 export async function setVenueOperatingStatus(req: SetOperatingStatusRequest): Promise<OperatingStatusResult> {
   const c = client();

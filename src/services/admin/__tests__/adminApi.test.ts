@@ -1039,7 +1039,7 @@ describe('updateVenue（修改基本資料）', () => {
       ['PT409', 409, '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改'],
       ['PT409', 409, '同一區已經有同名的場地「臺中第五市場」，請換一個名稱，或確認是不是同一個地方建了兩筆'],
       ['PT404', 404, '找不到這個場地（可能已經刪除或合併）'],
-      ['PT400', 400, '已公開的場地不能把合法性改回「未查證」；要先改回草稿，再改合法性'],
+      ['PT400', 400, '場地名稱要 1 到 100 個字'],
     ] as const) {
       mockFake.res = { data: null, error: { message, code }, status };
       expect(adminErrorInfo(await caught(updateVenue(UPDATE_VENUE)), 'update_venue').message).toBe(message);
@@ -1472,9 +1472,9 @@ describe('setVenueStatus（發佈／改回草稿）', () => {
     expect(r).toEqual({ id: PUBLISH.venueId, shortId: 'V7K2Q9', name: '臺中第五市場', version: 8, status: 'published' });
   });
 
-  it('伺服器擋下的理由（合法性未查證、上層沒公開、還有公開的下層）→ 保留中文說明', async () => {
+  it('伺服器擋下的理由（位置還沒確認、上層沒公開、還有公開的下層）→ 保留中文說明', async () => {
     for (const message of [
-      '合法性還沒查證的場地不能發佈；請先在「修改基本資料」選合法性依據',
+      '這個場地的位置是估計的，還沒確認，不能發佈；請先用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」',
       '這個場地屬於「臺中第五市場」（代碼 V7K2Q9），那個場地還沒公開；請先發佈它（已刪除的話請找 Claude）',
       '還有公開的場地「第五市場夜市」（代碼 V7K2R0）屬於這個場地；請先把它改回草稿',
     ]) {
@@ -1517,7 +1517,7 @@ describe('publishVenues（一次發佈草稿）', () => {
         failed: 1,
         results: [
           { id: BULK[0]!.id, short_id: 'k7m2q9xa', name: '臺中測試市場', version: 3, status: 'published', ok: true },
-          { id: BULK[1]!.id, ok: false, code: 'PT409', message: '合法性還沒查證的場地不能發佈；請先在「修改基本資料」選合法性依據' },
+          { id: BULK[1]!.id, ok: false, code: 'PT409', message: '這個場地的位置是估計的，還沒確認，不能發佈；請先用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」' },
         ],
       },
       error: null,
@@ -1536,7 +1536,7 @@ describe('publishVenues（一次發佈草稿）', () => {
       id: BULK[1]!.id,
       ok: false,
       code: 'PT409',
-      message: '合法性還沒查證的場地不能發佈；請先在「修改基本資料」選合法性依據',
+      message: '這個場地的位置是估計的，還沒確認，不能發佈；請先用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」',
     });
   });
 

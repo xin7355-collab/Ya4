@@ -20,7 +20,7 @@ import {
   type TakedownForm,
   type TakedownSubmit,
 } from '@/lib/adminTakedown';
-import type { LegalBasis, VenueStatus } from '@/types/domain';
+import type { VenueStatus } from '@/types/domain';
 
 // 用 fromCodePoint 寫：原始碼裡不放看不見的字元（隱形字元檢查會擋）
 const FULL_WIDTH_SPACE = String.fromCodePoint(0x3000);
@@ -30,15 +30,9 @@ const ASTRAL = String.fromCodePoint(0x20000);
 const VID = '5f0c7a8e-2b1d-4c3e-9a6f-1e2d3c4b5a69';
 const STATUSES: readonly VenueStatus[] = ['draft', 'published', 'temporarily_closed', 'permanently_closed', 'merged'];
 
-const venue = (status: VenueStatus = 'published', legalBasis: LegalBasis = 'public_market') => ({
-  id: VID,
-  version: 7,
-  status,
-  legalBasis,
-});
+const venue = (status: VenueStatus = 'published') => ({ id: VID, version: 7, status });
 const form = (patch: Partial<TakedownForm> = {}): TakedownForm => ({ ...emptyTakedownForm(), ...patch });
-const values = (status: VenueStatus, legalBasis: LegalBasis = 'public_market') =>
-  takedownChoices({ status, legalBasis }).options.map((o) => o.value);
+const values = (status: VenueStatus) => takedownChoices({ status }).options.map((o) => o.value);
 const errorsOf = (r: ReturnType<typeof validateTakedown>) => (r.ok ? {} : r.errors);
 const submitOf = (r: ReturnType<typeof validateTakedown>): TakedownSubmit => {
   if (!r.ok) throw new Error(`預期通過檢查，實際：${JSON.stringify(r.errors)}`);
@@ -47,7 +41,7 @@ const submitOf = (r: ReturnType<typeof validateTakedown>): TakedownSubmit => {
 
 describe('takedownChoices（每種狀態能做什麼；與伺服器的條件相同）', () => {
   it('營業中：暫停營業、已歇業、刪除', () => {
-    expect(takedownChoices({ status: 'published', legalBasis: 'public_market' })).toEqual({
+    expect(takedownChoices({ status: 'published' })).toEqual({
       options: [
         expect.objectContaining({ value: 'pause', label: '暫停營業' }),
         expect.objectContaining({ value: 'close', label: '已歇業' }),
@@ -59,32 +53,21 @@ describe('takedownChoices（每種狀態能做什麼；與伺服器的條件相�
 
   it('暫停營業：恢復營業、已歇業、刪除（不再列「暫停營業」）', () => {
     expect(values('temporarily_closed')).toEqual(['reopen', 'close', 'delete']);
-    expect(takedownChoices({ status: 'temporarily_closed', legalBasis: 'event_permit' }).note).toBeNull();
+    expect(takedownChoices({ status: 'temporarily_closed' }).note).toBeNull();
   });
 
   it('已歇業：恢復營業、暫停營業、刪除（以為歇業其實只是暫停，也改得回來）', () => {
     expect(values('permanently_closed')).toEqual(['reopen', 'pause', 'delete']);
   });
 
-  it('合法性還沒查證：不給恢復營業，寫原因與下一步（恢復後會出現在地圖，規則同發佈）', () => {
-    const paused = takedownChoices({ status: 'temporarily_closed', legalBasis: 'unknown' });
-    expect(paused.options.map((o) => o.value)).toEqual(['close', 'delete']);
-    expect(paused.note).toBe(
-      '合法性還沒查證，不能恢復營業（恢復後會出現在地圖與搜尋）：先回場地管理頁按「修改基本資料」選合法性依據。',
-    );
-    expect(values('permanently_closed', 'unknown')).toEqual(['pause', 'delete']);
-    // 營業中的場地未查證（匯入時就是）也可以暫停或歇業：那是讓它消失，不是讓它出現
-    expect(values('published', 'unknown')).toEqual(['pause', 'close', 'delete']);
-  });
-
   it('草稿：只能刪除（改成暫停營業會變成公開，等於繞過發佈的檢查）', () => {
-    const draft = takedownChoices({ status: 'draft', legalBasis: 'public_market' });
+    const draft = takedownChoices({ status: 'draft' });
     expect(draft.options.map((o) => o.value)).toEqual(['delete']);
     expect(draft.note).toBe('草稿還沒公開，不用暫停營業或歇業；要公開請回場地管理頁按「發佈這個場地」。');
   });
 
   it('已合併：什麼都不能做', () => {
-    expect(takedownChoices({ status: 'merged', legalBasis: 'public_market' })).toEqual({
+    expect(takedownChoices({ status: 'merged' })).toEqual({
       options: [],
       note: '這個場地已經合併到別的場地，不能下架或刪除（要處理請找 Claude）。',
     });
@@ -97,7 +80,7 @@ describe('takedownChoices（每種狀態能做什麼；與伺服器的條件相�
       permanently_closed: 'close',
     };
     for (const status of STATUSES) {
-      for (const o of takedownChoices({ status, legalBasis: 'public_market' }).options) {
+      for (const o of takedownChoices({ status }).options) {
         expect(o.label.length).toBeGreaterThan(0);
         expect(o.hint.length).toBeGreaterThan(0);
         expect(o.value).not.toBe(same[status]);
@@ -137,7 +120,7 @@ describe('takedownEntryLabel（場地管理頁的入口按鈕）', () => {
 
   it('有入口的狀態一定至少有一個選項（按進去不會是空的）', () => {
     for (const status of STATUSES) {
-      const hasOptions = takedownChoices({ status, legalBasis: 'unknown' }).options.length > 0;
+      const hasOptions = takedownChoices({ status }).options.length > 0;
       expect(takedownEntryLabel(status) !== null).toBe(hasOptions);
     }
   });
@@ -149,17 +132,16 @@ describe('validateTakedown：要做什麼', () => {
   });
 
   it('這個狀態不能做的（例如畫面打開後狀態被改了）：擋下，不送伺服器一定會擋的組合', () => {
-    const blocked: [VenueStatus, LegalBasis, TakedownAction][] = [
-      ['published', 'public_market', 'reopen'],
-      ['temporarily_closed', 'public_market', 'pause'],
-      ['permanently_closed', 'public_market', 'close'],
-      ['temporarily_closed', 'unknown', 'reopen'],
-      ['draft', 'public_market', 'pause'],
-      ['draft', 'public_market', 'reopen'],
-      ['merged', 'public_market', 'delete'],
+    const blocked: [VenueStatus, TakedownAction][] = [
+      ['published', 'reopen'],
+      ['temporarily_closed', 'pause'],
+      ['permanently_closed', 'close'],
+      ['draft', 'pause'],
+      ['draft', 'reopen'],
+      ['merged', 'delete'],
     ];
-    for (const [status, legalBasis, action] of blocked) {
-      const r = validateTakedown(venue(status, legalBasis), form({ action, method: 'phone', reason: '重複建立' }));
+    for (const [status, action] of blocked) {
+      const r = validateTakedown(venue(status), form({ action, method: 'phone', reason: '重複建立' }));
       expect(errorsOf(r)).toEqual({ action: '這個場地現在不能這樣改：請回場地管理頁重新整理後再試。' });
     }
   });
@@ -254,9 +236,9 @@ describe('validateTakedown：刪除（建錯了）要寫原因', () => {
     expect(validateTakedown(venue(), form({ action: 'delete', reason: `  ${ok}  ` })).ok).toBe(true);
   });
 
-  it('草稿、暫停營業、已歇業都可以刪；合法性未查證也可以', () => {
+  it('草稿、暫停營業、已歇業都可以刪', () => {
     for (const status of ['draft', 'temporarily_closed', 'permanently_closed'] as const) {
-      expect(validateTakedown(venue(status, 'unknown'), form({ action: 'delete', reason: '建錯了' })).ok).toBe(true);
+      expect(validateTakedown(venue(status), form({ action: 'delete', reason: '建錯了' })).ok).toBe(true);
     }
   });
 });

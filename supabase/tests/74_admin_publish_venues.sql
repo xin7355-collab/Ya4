@@ -6,12 +6,13 @@
 --     - 參數錯誤 → PT400、一個都不發佈：null、不是陣列、空陣列、超過 50 個、元素不是物件、id 不是字串或不是標準 uuid
 --       （沒有連字號的也不收）、version 不是正整數（字串、0、負數、小數、1.0、太大）、第 2 個才錯（第 1 個也不發佈）、
 --       同一個場地兩次（大小寫不同也算）
---     - 各自成功或失敗、結果照送來的順序：合法性未查證、已經發佈、暫停營業、已刪除、不存在、版本號不對 → 失敗原因
---       就是 admin_set_venue_status 的錯誤碼與訊息；成功的回傳代碼、名稱、新版本號
+--     - 各自成功或失敗、結果照送來的順序：估計的位置還沒確認、已經發佈、暫停營業、已刪除、不存在、版本號不對 → 失敗原因
+--       就是 admin_set_venue_status 的錯誤碼與訊息；成功的回傳代碼、名稱、新版本號；合法性未查證的照樣發佈
+--       （20261212000002，ADR-0021）
 --     - 成功的只改狀態（版本號＋1，來源、可信度、確認時間不變），每個場地一筆稽核、只記狀態與版本號、操作者是管理員；
 --       失敗的完全沒變（含稽核）；anon 看得到發佈的、看不到失敗的
 --     - 上下層：下層的 id 排在前面（先處理）也能發佈（上層發佈後再試）；三層也可以；上層不在這一批或這一批發佈失敗 →
---       下層失敗、訊息說上層還沒公開
+--       下層失敗、訊息說上層還沒公開（這一批發佈失敗的上層用估計的位置）
 --     - 再送一次同一批：全部失敗（版本號不對）、什麼都沒變
 --     - 其他錯誤（測試用 trigger 模擬）：整批不發佈、照原樣回報
 --     - 剛好 50 個可以；清單上的版本號（admin_list_venues）直接拿來發佈就成功；發佈後草稿清單與首頁的草稿數跟著少
@@ -135,6 +136,7 @@ begin
   perform vltest.mk_venue('b', '一次發佈乙市集', 'draft', 'vendor_zone');
   perform vltest.mk_venue('c', '一次發佈丙夜市', 'draft', 'licensed_night_market');
   perform vltest.mk_venue('unknown', '一次發佈未查證', 'draft', 'unknown');
+  perform vltest.mk_venue('est', '一次發佈估計位置', 'draft', 'public_market');
   perform vltest.mk_venue('pub', '一次發佈已公開', 'published', 'public_market');
   perform vltest.mk_venue('closed', '一次發佈暫停營業', 'temporarily_closed', 'public_market');
   perform vltest.mk_venue('deleted', '一次發佈已刪除', 'draft', 'public_market');
@@ -146,11 +148,11 @@ begin
   perform vltest.mk_venue('l3', '一次發佈第三層', 'draft', 'public_market', 'b3000000-0000-4000-8000-000000000001');
   perform vltest.mk_venue('l2', '一次發佈第二層', 'draft', 'public_market', 'b3000000-0000-4000-8000-000000000002');
   perform vltest.mk_venue('l1', '一次發佈第一層', 'draft', 'public_market', 'b3000000-0000-4000-8000-000000000003');
-  -- 上層不在這一批（還是草稿）；上層在這一批但發佈失敗（未查證）
+  -- 上層不在這一批（還是草稿）；上層在這一批但發佈失敗（估計的位置還沒確認）
   perform vltest.mk_venue('outside_parent', '一次發佈批外上層', 'draft', 'public_market');
   perform vltest.mk_venue('orphan', '一次發佈批外下層', 'draft', 'public_market');
-  perform vltest.mk_venue('bad_parent', '一次發佈未查證上層', 'draft', 'unknown', 'b4000000-0000-4000-8000-000000000002');
-  perform vltest.mk_venue('bad_child', '一次發佈未查證的下層', 'draft', 'public_market', 'b4000000-0000-4000-8000-000000000001');
+  perform vltest.mk_venue('bad_parent', '一次發佈估計位置上層', 'draft', 'public_market', 'b4000000-0000-4000-8000-000000000002');
+  perform vltest.mk_venue('bad_child', '一次發佈估計位置的下層', 'draft', 'public_market', 'b4000000-0000-4000-8000-000000000001');
   perform vltest.mk_venue('boom', '一次發佈爆炸', 'draft', 'public_market');
   perform vltest.mk_venue('boom_ok', '一次發佈爆炸同批', 'draft', 'public_market');
 end
@@ -161,6 +163,8 @@ update public.venues set parent_venue_id = vltest.v('l2') where id = vltest.v('l
 update public.venues set parent_venue_id = vltest.v('l1') where id = vltest.v('l2');
 update public.venues set parent_venue_id = vltest.v('outside_parent') where id = vltest.v('orphan');
 update public.venues set parent_venue_id = vltest.v('bad_parent') where id = vltest.v('bad_child');
+-- 估計的位置還沒確認（private.is_estimated_location：geocode＋位置要確認）：發佈一定失敗
+update public.venues set location_method = 'geocode', needs_review = true where id in (vltest.v('est'), vltest.v('bad_parent'));
 -- 被改過：版本號變成 2（清單是在改之前列的）
 update public.venues set manager_org = '測試管理委員會（改）' where id = vltest.v('stale');
 -- 批量：剛好 50 個草稿
@@ -321,26 +325,27 @@ declare
 begin
   select pg_catalog.jsonb_object_agg(k, vltest.row_of(vltest.v(k)))
     into v_fail_rows
-    from pg_catalog.unnest(array['unknown', 'pub', 'closed', 'deleted', 'stale']) k;
+    from pg_catalog.unnest(array['est', 'pub', 'closed', 'deleted', 'stale']) k;
 
   v_res := public.admin_publish_venues(pg_catalog.jsonb_build_array(
-    vltest.item('unknown'),
+    vltest.item('est'),
     vltest.item('a'),
     vltest.item('pub'),
     vltest.item('closed'),
     vltest.item('deleted'),
     pg_catalog.jsonb_build_object('id', v_ghost, 'version', 1),
     vltest.item('stale', 1),
-    vltest.item('b')));
+    vltest.item('b'),
+    vltest.item('unknown')));
 
-  assert (v_res ->> 'published')::int = 2 and (v_res ->> 'failed')::int = 6, '2 個成功、6 個失敗：' || v_res::text;
+  assert (v_res ->> 'published')::int = 3 and (v_res ->> 'failed')::int = 6, '3 個成功、6 個失敗：' || v_res::text;
   assert (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(v_res) k)
          = array['failed', 'published', 'results'], '回傳的欄位';
-  assert pg_catalog.jsonb_array_length(v_res -> 'results') = 8, '每個場地一個結果';
+  assert pg_catalog.jsonb_array_length(v_res -> 'results') = 9, '每個場地一個結果';
   assert (select pg_catalog.array_agg(e ->> 'id' order by o) from pg_catalog.jsonb_array_elements(v_res -> 'results')
             with ordinality as x(e, o))
-         = array[vltest.v('unknown'), vltest.v('a'), vltest.v('pub'), vltest.v('closed'), vltest.v('deleted'), v_ghost,
-                 vltest.v('stale'), vltest.v('b')]::text[], '結果照送來的順序';
+         = array[vltest.v('est'), vltest.v('a'), vltest.v('pub'), vltest.v('closed'), vltest.v('deleted'), v_ghost,
+                 vltest.v('stale'), vltest.v('b'), vltest.v('unknown')]::text[], '結果照送來的順序';
 
   -- 成功的：代碼、名稱、新版本號、狀態
   v_r := v_res -> 'results' -> 1;
@@ -349,12 +354,16 @@ begin
   assert (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(v_r) k)
          = array['id', 'name', 'ok', 'short_id', 'status', 'version'], '成功的欄位：' || v_r::text;
   assert (v_res -> 'results' -> 7 ->> 'ok')::boolean and v_res -> 'results' -> 7 ->> 'name' = '一次發佈乙市集', '乙成功';
+  -- 合法性未查證也發佈成功（20261212000002，ADR-0021）
+  assert (v_res -> 'results' -> 8 ->> 'ok')::boolean and v_res -> 'results' -> 8 ->> 'name' = '一次發佈未查證'
+     and v_res -> 'results' -> 8 ->> 'status' = 'published', '未查證也發佈：' || (v_res -> 'results' -> 8)::text;
+  assert vltest.row_of(vltest.v('unknown')) ->> 'legal_basis' = 'unknown', '發佈不改合法性';
 
   -- 失敗的：錯誤碼與訊息就是「發佈這個場地」的
   assert (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(v_res -> 'results' -> 0) k)
          = array['code', 'id', 'message', 'ok'], '失敗的欄位';
   assert not (v_res -> 'results' -> 0 ->> 'ok')::boolean and v_res -> 'results' -> 0 ->> 'code' = 'PT409'
-     and v_res -> 'results' -> 0 ->> 'message' like '合法性還沒查證的場地不能發佈%', '未查證：' || (v_res -> 'results' -> 0)::text;
+     and v_res -> 'results' -> 0 ->> 'message' like '這個場地的位置是估計的，還沒確認，不能發佈%', '估計的位置：' || (v_res -> 'results' -> 0)::text;
   assert v_res -> 'results' -> 2 ->> 'code' = 'PT409' and v_res -> 'results' -> 2 ->> 'message' = '這個場地已經是已發佈了',
     '已經發佈：' || (v_res -> 'results' -> 2)::text;
   assert v_res -> 'results' -> 3 ->> 'code' = 'PT409' and v_res -> 'results' -> 3 ->> 'message' like '這個場地目前是「暫停營業」%',
@@ -380,8 +389,8 @@ begin
                           and vltest.audits_after(vltest.v(k), v_after) = '[]'::jsonb)
             from pg_catalog.jsonb_object_keys(v_fail_rows) k), '失敗的場地沒有被改到、也沒有稽核';
 
-  -- 首頁的草稿數少 2
-  assert (public.admin_dashboard_stats() ->> 'drafts')::int = v_drafts_before - 2, '首頁草稿數';
+  -- 首頁的草稿數少 3
+  assert (public.admin_dashboard_stats() ->> 'drafts')::int = v_drafts_before - 3, '首頁草稿數';
 
   -- 再送一次同一批（例如網路斷了以為沒送出）：剛發佈的兩個版本號不對、其他照舊失敗，什麼都沒變
   perform pg_catalog.set_config('vltest.before_again', vltest.pub_state()::text, true);
@@ -399,9 +408,9 @@ select set_config('request.jwt.claims', '', true);
 set local role anon;
 do $$
 begin
-  assert (select pg_catalog.count(*) from public.venues v where v.id in (vltest.v('a'), vltest.v('b'))) = 2,
-    'anon 看得到剛發佈的兩個';
-  assert (select pg_catalog.count(*) from public.venues v where v.id in (vltest.v('unknown'), vltest.v('stale'))) = 0,
+  assert (select pg_catalog.count(*) from public.venues v where v.id in (vltest.v('a'), vltest.v('b'), vltest.v('unknown'))) = 3,
+    'anon 看得到剛發佈的三個（含合法性未查證）';
+  assert (select pg_catalog.count(*) from public.venues v where v.id in (vltest.v('est'), vltest.v('stale'))) = 0,
     'anon 看不到沒發佈成功的草稿';
 end
 $$;
@@ -431,13 +440,13 @@ begin
   assert (select bool_and(vltest.row_of(vltest.v(k)) ->> 'status' = 'published') from pg_catalog.unnest(array['l1', 'l2', 'l3']) k),
     '三層都寫入';
 
-  -- 上層不在這一批（還是草稿）、上層在這一批但未查證：下層失敗，訊息說上層還沒公開
+  -- 上層不在這一批（還是草稿）、上層在這一批但發佈失敗（估計的位置）：下層失敗，訊息說上層還沒公開
   v_res := public.admin_publish_venues(pg_catalog.jsonb_build_array(
     vltest.item('orphan'), vltest.item('bad_child'), vltest.item('bad_parent')));
   assert (v_res ->> 'published')::int = 0 and (v_res ->> 'failed')::int = 3, '三個都失敗：' || v_res::text;
   assert v_res -> 'results' -> 0 ->> 'message' like '這個場地屬於「一次發佈批外上層」%那個場地還沒公開%', '批外上層：' || v_res::text;
-  assert v_res -> 'results' -> 1 ->> 'message' like '這個場地屬於「一次發佈未查證上層」%', '上層發佈失敗：' || v_res::text;
-  assert v_res -> 'results' -> 2 ->> 'message' like '合法性還沒查證的場地不能發佈%', '上層未查證';
+  assert v_res -> 'results' -> 1 ->> 'message' like '這個場地屬於「一次發佈估計位置上層」%', '上層發佈失敗：' || v_res::text;
+  assert v_res -> 'results' -> 2 ->> 'message' like '這個場地的位置是估計的，還沒確認，不能發佈%', '上層是估計的位置';
 end
 $$;
 reset role;

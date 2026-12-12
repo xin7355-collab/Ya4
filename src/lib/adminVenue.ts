@@ -9,7 +9,8 @@
  *   migration 20261204000003），送出統一寫法
  * - 位置必填，且在臺灣範圍內；定位方式只有地圖選點（pin）與手機定位（gps）
  * - 確認方式必選（電話／現場／官方公告），官方公告要附 https:// 網址（不收帳號密碼、空白、控制字元）
- * - 合法性「未查證」只能存草稿（CLAUDE.md §8：只收錄有管理或主辦單位的地點，發佈前要查證）
+ * - 合法性「未查證」也可以發佈（ADR-0021，migration 20261212000002）：收錄看的是有沒有管理或主辦單位
+ *   （CLAUDE.md §8），合法性照證據標；場地頁標灰色「合法性未查證」，找攤位預設不列
  * - 可信度、驗證時間、來源、示意旗標不在表單裡：由伺服器依確認方式決定
  */
 import { parseContactPhone } from '@/lib/contactPhone';
@@ -68,8 +69,7 @@ export type NewVenueField =
   | 'managerOrg'
   | 'contactPhone'
   | 'method'
-  | 'evidenceUrl'
-  | 'status';
+  | 'evidenceUrl';
 
 export interface CreateVenueRequest {
   venue: {
@@ -98,10 +98,12 @@ export function charCount(s: string): number {
   return Array.from(s).length;
 }
 
-/** 合法性未查證不能發佈 */
-export function canPublish(legalBasis: LegalBasis): boolean {
-  return legalBasis !== 'unknown';
-}
+/**
+ * 新增、修改場地的合法性選項底下的說明。合法性未查證也可以發佈（ADR-0021）：收不收看有沒有管理或主辦單位，
+ * 合法性照查到的證據選；說出未查證在攤販那邊看起來是什麼樣子，選的人才知道後果。
+ */
+export const LEGAL_BASIS_HINT =
+  '只收錄有管理或主辦單位的地點。查到依據就選；還沒查到選「合法性未查證」：一樣可以發佈，場地頁會標「合法性未查證」，找攤位預設不列。';
 
 function hasControlOrSpace(s: string): boolean {
   for (const ch of s) {
@@ -158,9 +160,6 @@ export function validateNewVenue(form: NewVenueForm): NewVenueValidation {
   else if (form.method === 'official_notice') {
     const urlError = evidenceUrlError(form.evidenceUrl);
     if (urlError) errors.evidenceUrl = urlError;
-  }
-  if (form.status === 'published' && !canPublish(form.legalBasis)) {
-    errors.status = '合法性還沒查證的場地只能先存草稿。';
   }
 
   if (Object.keys(errors).length > 0 || !loc || !form.venueKind || !form.method) return { ok: false, errors };

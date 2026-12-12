@@ -11,8 +11,8 @@
 --       類型與合法性（沒選、不認得）、地址 201 字、管理單位 101 字、選填欄位不是文字、官方網站與社群專頁的網址、
 --       公告網址（鎖住場地之後才檢查，一樣什麼都沒寫入）；檢查的先後順序
 --     - PT404：場地不存在、已刪除、已合併；PT409：版本號不符（含連按兩次）、同一區同名（含台／臺、中間空白）
---     - 已公開（已發佈、暫停營業）的場地不能把合法性從已查證改回未查證；草稿可以；
---       匯入時本來就未查證的公開場地維持未查證可以存、之後查證了可以改、改了就不能再改回去
+--     - 合法性可以改回未查證（20261212000002，ADR-0021）：已發佈、暫停營業（連同其他欄位）、草稿都可以，狀態不變；
+--       匯入時本來就未查證的公開場地維持未查證可以存、之後查證了可以改、也可以再改回未查證
 --     - 內容和原本一樣 → PT400（頭尾空白、全形空白、空字串＝null、舊資料頭尾有空白都不算差別）；
 --       七個欄位只改其中一個（含清空）都算有改
 --     - 成功：七個欄位整份換掉（去頭尾空白、空的存 null）、版本號＋1、來源依確認方式（電話：攤販人生；
@@ -20,10 +20,11 @@
 --       search_norm 跟著名稱與地址；稽核記到管理員；台／臺改自己的名稱可以；別區同名可以；
 --       100／200／100／2048 字的上限剛好可以；暫停營業的場地可以改名稱（狀態不變）
 --     - 發佈／改回草稿：權限同上；參數錯誤 PT400（含不認得的狀態、暫停營業等不能從這裡設定）；PT404 同上；
---       PT409：版本號不符（含連按兩次）、暫停營業與已結束營業、已經是那個狀態、未查證不能發佈、
+--       PT409：版本號不符（含連按兩次）、暫停營業與已結束營業、已經是那個狀態、
 --       上層場地沒公開（草稿、已刪除）、還有公開的下層場地、有場地合併到它
 --     - 發佈成功：狀態改了、版本號＋1、來源與可信度與確認時間都沒變、沒有新來源、稽核只記狀態（和版本號）、
---       anon 看得到；改回草稿後 anon 看不到；先發佈上層再發佈下層、先改回下層再改回上層都可以
+--       anon 看得到；改回草稿後 anon 看不到；先發佈上層再發佈下層、先改回下層再改回上層都可以；
+--       合法性未查證的草稿也能直接發佈，發佈後合法性仍是未查證（20261212000002，ADR-0021）
 -- 全部在交易內執行，最後 rollback。
 -- =====================================================================
 \o /dev/null
@@ -391,16 +392,8 @@ begin
   perform vltest.expect_update_error(m, 2, c, 'phone', null, 'PT409',
     '這個場地在你打開之後被改過了（剛剛按過的話，就是已經改好了）；請重新整理，看過最新內容再修改', '版本號不符');
   perform vltest.expect_update_error(m, 2, b || '{"legal_basis":"unknown"}', 'phone', null, 'PT409', '這個場地在你打開之後被改過了%',
-    '順序：版本號在合法性之前');
-
-  -- 已公開的場地不能把合法性改回未查證
-  perform vltest.expect_update_error(m, 1, b || '{"legal_basis":"unknown"}', 'phone', null, 'PT400',
-    '已公開的場地不能把合法性改回「未查證」；要先改回草稿，再改合法性', '已發佈改回未查證');
-  perform vltest.expect_update_error(m, 1, c || '{"legal_basis":"unknown"}', 'phone', null, 'PT400',
-    '已公開的場地不能把合法性改回「未查證」%', '已發佈改回未查證（連同其他欄位）');
-  perform vltest.expect_update_error(vltest.v('closed'), vltest.ver('closed'),
-    vltest.body('改場地暫停營業', '{"legal_basis":"unknown"}'), 'phone', null, 'PT400', '已公開的場地不能把合法性改回%',
-    '暫停營業改回未查證');
+    '版本號不符（改成未查證也一樣先擋版本號）');
+  -- 已公開的場地改回未查證：20261212000002 起可以（ADR-0021），成功案例在後面「合法性改回未查證」段
 
   -- 內容和原本一樣
   perform vltest.expect_update_error(m, 1, b, 'phone', null, 'PT400',
@@ -533,16 +526,25 @@ begin
     vltest.body('改場地草稿二', '{"legal_basis":"unknown"}'), 'phone', null);
   assert v_res ->> 'legal_basis' = 'unknown', '草稿可以改回未查證';
 
-  -- 匯入時本來就未查證的公開場地：維持未查證可以存；查證之後可以改；改了就不能再改回未查證
+  -- 匯入時本來就未查證的公開場地：維持未查證可以存；查證之後可以改；也可以再改回未查證（ADR-0021）
   v_res := public.admin_update_venue(vltest.v('legacy_unknown'), vltest.ver('legacy_unknown'),
     vltest.body('改場地匯入未查證', '{"legal_basis":"unknown","address":"臺中市東區測試路3號"}'), 'phone', null);
   assert v_res ->> 'legal_basis' = 'unknown' and v_res ->> 'address' = '臺中市東區測試路3號', '未查證的公開場地維持未查證可以改地址';
   v_res := public.admin_update_venue(vltest.v('legacy_unknown'), vltest.ver('legacy_unknown'),
     vltest.body('改場地匯入未查證', '{"legal_basis":"vendor_zone","address":"臺中市東區測試路3號"}'), 'phone', null);
   assert v_res ->> 'legal_basis' = 'vendor_zone' and v_res ->> 'status' = 'published', '查證之後可以改合法性';
-  perform vltest.expect_update_error(vltest.v('legacy_unknown'), vltest.ver('legacy_unknown'),
-    vltest.body('改場地匯入未查證', '{"legal_basis":"unknown","address":"臺中市東區測試路3號"}'), 'phone', null, 'PT400',
-    '已公開的場地不能把合法性改回%', '查證過的公開場地不能再改回未查證');
+  v_res := public.admin_update_venue(vltest.v('legacy_unknown'), vltest.ver('legacy_unknown'),
+    vltest.body('改場地匯入未查證', '{"legal_basis":"unknown","address":"臺中市東區測試路3號"}'), 'phone', null);
+  assert v_res ->> 'legal_basis' = 'unknown' and v_res ->> 'status' = 'published', '查證過的公開場地可以再改回未查證，狀態不變';
+
+  -- 合法性改回未查證：已發佈（連同其他欄位）、暫停營業都可以，狀態不變（20261212000002，ADR-0021）
+  v_res := public.admin_update_venue(vltest.v('dup'), vltest.ver('dup'),
+    vltest.body('臺中改場地同名', '{"legal_basis":"unknown","address":"臺中市東區測試路5號"}'), 'phone', null);
+  assert v_res ->> 'legal_basis' = 'unknown' and v_res ->> 'address' = '臺中市東區測試路5號' and v_res ->> 'status' = 'published',
+    '已發佈改回未查證（連同其他欄位），仍是已發佈';
+  v_res := public.admin_update_venue(vltest.v('closed'), vltest.ver('closed'),
+    vltest.body('改場地暫停營業', '{"legal_basis":"unknown"}'), 'phone', null);
+  assert v_res ->> 'legal_basis' = 'unknown' and v_res ->> 'status' = 'temporarily_closed', '暫停營業改回未查證，仍是暫停營業';
 
   -- 暫停營業的場地可以改名稱，狀態不變
   v_res := public.admin_update_venue(vltest.v('closed'), vltest.ver('closed'), vltest.body('改場地暫停營業（新）'), 'phone', null);
@@ -611,8 +613,6 @@ begin
     '已結束營業不能改回草稿');
   perform vltest.expect_status_error(p, 1, 'draft', 'PT409', '這個場地已經是草稿了', '已經是草稿');
   perform vltest.expect_status_error(vltest.v('dup'), vltest.ver('dup'), 'published', 'PT409', '這個場地已經是已發佈了', '已經發佈');
-  perform vltest.expect_status_error(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), 'published', 'PT409',
-    '合法性還沒查證的場地不能發佈；請先在「修改基本資料」選合法性依據', '未查證不能發佈');
   perform vltest.expect_status_error(vltest.v('child'), vltest.ver('child'), 'published', 'PT409',
     '這個場地屬於「改場地上層」（代碼 %），那個場地還沒公開；請先發佈它（已刪除的話請找 Claude）', '上層是草稿');
   perform vltest.expect_status_error(vltest.v('orphan'), vltest.ver('orphan'), 'published', 'PT409',
@@ -649,11 +649,10 @@ begin
   perform vltest.expect_status_error(p, 1, 'published', 'PT409', '這個場地在你打開之後被改過了%', '連按兩次發佈');
   perform vltest.expect_status_error(p, 2, 'published', 'PT409', '這個場地已經是已發佈了', '發佈之後再發佈');
 
-  -- 查證之後就能發佈（修改基本資料 → 發佈）
-  v_res := public.admin_update_venue(vltest.v('unknown_pub'), vltest.ver('unknown_pub'),
-    vltest.body('改場地未查證發佈', '{"legal_basis":"event_permit"}'), 'phone', null);
-  v_res := public.admin_set_venue_status(vltest.v('unknown_pub'), (v_res ->> 'version')::int, 'published');
-  assert v_res ->> 'status' = 'published', '查證之後可以發佈';
+  -- 合法性未查證的草稿可以直接發佈，發佈不會改合法性（20261212000002，ADR-0021）
+  v_res := public.admin_set_venue_status(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), 'published');
+  assert v_res ->> 'status' = 'published', '未查證的草稿可以直接發佈';
+  assert vltest.row_of('public.venues', vltest.v('unknown_pub')) ->> 'legal_basis' = 'unknown', '發佈後合法性仍是未查證';
 
   -- 上層與下層：先發佈上層再發佈下層；改回草稿要先下層再上層
   v_res := public.admin_set_venue_status(vltest.v('parent'), vltest.ver('parent'), 'published');

@@ -246,7 +246,7 @@ ok_result='{"ok":true,"apply":true,"bundles":[
    {"entity_type":"venue_sessions","rows":50,"sent":50,"created":50,"duplicates":0,"skipped_deleted":0,"errors":[],"status":"written"},
    {"entity_type":"venues","rows":45,"sent":45,"created":44,"duplicates":1,"skipped_deleted":0,"errors":[],"status":"written"},
    {"entity_type":"venues","rows":21,"sent":20,"created":20,"duplicates":0,"skipped_deleted":1,"errors":[],"status":"written"}],
-  "publish":{"published":44,"failed":0,"failed_kinds":{},"kept_estimated":20,"kept_legal":0}}],
+  "publish":{"published":44,"failed":0,"failed_kinds":{},"kept_estimated":20}}],
  "totals":{"published":44,"closed":0,"draft":20,"draft_estimated":20,"sessions":50}}'
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c .)"
 run apply
@@ -277,7 +277,7 @@ check "試跑：不說已寫入" lacks "已寫入。"
 loc_result='{"ok":true,"apply":true,"bundles":[
  {"id":"20261209-pin","ok":true,"status":"written","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
   "locations":{"moved":19,"accepted":2,"already":1,"deleted":1,"errors":[]},
-  "publish":{"published":21,"failed":0,"failed_kinds":{},"kept_estimated":0,"kept_legal":0}}],
+  "publish":{"published":21,"failed":0,"failed_kinds":{},"kept_estimated":0}}],
  "totals":{"published":66,"closed":0,"draft":0,"draft_estimated":0,"sessions":50}}'
 FAKE_OUT="$(printf '%s' "$loc_result" | jq -c .)"
 run apply "$loc_dir"

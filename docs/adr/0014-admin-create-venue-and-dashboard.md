@@ -2,6 +2,7 @@
 
 - 狀態：已核准、已實作，尚未採用（等 iPhone 實機驗收）
 - 日期：2026-12-03
+- 修訂：2026-12-12 起「合法性未查證」的規則由 [ADR-0021](./0021-inclusion-standard-unknown-legal.md) 取代：未查證也可以新增成已發佈、發佈、一次發佈、恢復營業，已公開的場地也可以改回未查證（決策 1、補充九、補充十一、補充二十二、補充二十四寫的「未查證不能…」「先擋合法性」都不再成立；估計的位置還沒確認仍然不能發佈）
 - 相關：[ADR-0003](./0003-admin-in-app.md)（管理模式只在 iOS／Android）、[ADR-0004](./0004-auth-and-roles.md)（aal2）、[ADR-0005](./0005-data-model-core.md)（資料模型）、[ADR-0006](./0006-offline-cache-and-request-control.md) §6（座標隱私）、[APP_SPEC](../APP_SPEC.md) §2.4、§4.10、[DATABASE](../DATABASE.md) §5.4
 
 ## 背景

@@ -5,7 +5,7 @@
 --     - 表單以外的欄位（is_demo、可信度、來源、行政區…）送不進來；名稱、座標、類型、狀態、確認方式、
 --       公告網址（只收 https、不帶帳號密碼）不合 → PT400，而且什麼都沒寫入（來源也沒有）
 --     - 座標在海上 500～1000 公尺：行政區 trigger 不收，這裡先擋成 PT400「重新選擇位置」
---     - 合法性未查證只能存草稿；可信度由確認方式決定（官方公告 → 官方確認，電話／現場 → 本站確認）
+--     - 合法性未查證也可以直接發佈（20261212000002，ADR-0021）；可信度由確認方式決定（官方公告 → 官方確認，電話／現場 → 本站確認）
 --     - 來源同時建立（現場 → field_visit「攤販人生」，官方公告 → organizer_notice、標題是網址主機）
 --     - 同一區同名（台／臺視為相同）→ PT409，先建立的來源也一起退回
 --     - 稽核紀錄的操作者是管理員本人
@@ -211,9 +211,6 @@ begin
       (v_ok || '{"location_method":"geocode"}', 'onsite', null, '定位方式只能是%', '地址轉座標不是表單選項'),
       (v_ok || '{"status":"merged"}', 'onsite', null, '新增的場地只能存草稿（draft）或發佈（published）', '狀態 merged'),
       (v_ok || '{"status":"temporarily_closed"}', 'onsite', null, '新增的場地只能存草稿%', '狀態暫停營業'),
-      (v_ok || '{"status":"published"}', 'onsite', null, '合法性還沒查證的場地只能先存草稿', '發佈但沒填合法性'),
-      (v_ok || '{"status":"published","legal_basis":"unknown"}', 'onsite', null, '合法性還沒查證的場地只能先存草稿',
-        '發佈但合法性未查證'),
       -- 確認方式與公告網址
       (v_ok, 'email', null, '確認方式只能是%', '確認方式 email'),
       (v_ok, null, null, '確認方式只能是%', '沒有確認方式'),
@@ -312,6 +309,18 @@ begin
   v_src := vltest.row_of('public.data_sources', (v_res ->> 'source_id')::uuid);
   assert v_src ->> 'kind' = 'phone_call' and v_src ->> 'title' = '攤販人生', '電話 → phone_call';
   assert vltest.row_of('public.venues', (v_res ->> 'id')::uuid) ->> 'verification_level' = 'staff_verified', '電話 → 本站確認';
+
+  -- 3b) 發佈＋合法性未查證（20261212000002 起可以）：狀態是已發佈、合法性維持未查證
+  v_res := public.admin_create_venue(
+    '{"name":"臺中測試未查證夜市","venue_kind":"night_market","legal_basis":"unknown","lng":120.52331,"lat":24.25303,'
+    '"status":"published"}', 'onsite');
+  assert v_res ->> 'status' = 'published', '未查證也可以直接發佈：' || v_res::text;
+  v_venue := vltest.row_of('public.venues', (v_res ->> 'id')::uuid);
+  assert v_venue ->> 'status' = 'published' and v_venue ->> 'legal_basis' = 'unknown', '存成已發佈＋合法性未查證';
+  -- 沒填合法性也一樣（預設未查證）
+  v_res := public.admin_create_venue('{"name":"臺中測試沒填合法性","lng":120.52331,"lat":24.25303,"status":"published"}', 'phone');
+  assert v_res ->> 'status' = 'published'
+     and vltest.row_of('public.venues', (v_res ->> 'id')::uuid) ->> 'legal_basis' = 'unknown', '沒填合法性也可以發佈';
 
   -- 4) 同一區同名（台／臺、前後空白都視為相同）→ PT409，來源也退回
   v_sources := vltest.n('public.data_sources');

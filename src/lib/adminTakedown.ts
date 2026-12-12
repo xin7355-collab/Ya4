@@ -2,12 +2,14 @@
  * App「下架」（APP_SPEC §4.10 第 5 項）：暫停營業／已歇業／恢復營業與刪除建錯的場地——能選哪些、檢查規則、
  * 確認對話框文字、送出內容與回傳解析（純函式）。
  *
- * 規則與伺服器 public.admin_set_venue_operating_status、public.admin_delete_venue（migration 20261203000012）相同：
+ * 規則與伺服器 public.admin_set_venue_operating_status、public.admin_delete_venue（migration 20261203000012；
+ * 合法性未查證也能恢復營業：20261212000002，ADR-0021）相同：
  * 先在手機上擋，讓創辦人當場看到哪裡要補；伺服器仍會再檢查一次（App 的檢查只是方便，不是安全邊界）。
  * - 能選什麼看「打開畫面時」的狀態（takedownChoices）：
  *   營業中 → 暫停營業／已歇業／刪除；暫停營業 → 恢復營業／已歇業／刪除；已歇業 → 恢復營業／暫停營業／刪除；
- *   草稿 → 只能刪除（草稿改成暫停營業會變成公開，等於繞過「合法性查證後才能發佈」；要公開請發佈）；
- *   已合併 → 都不行。合法性還沒查證的不給恢復營業（恢復後會出現在地圖與搜尋，規則同發佈），寫原因與下一步。
+ *   草稿 → 只能刪除（草稿改成暫停營業會變成公開，等於繞過發佈前的檢查：估計位置要先確認、上層場地要先公開；
+ *   要公開請發佈）；已合併 → 都不行。合法性未查證也可以恢復營業（和發佈同一條規則：場地頁照樣標
+ *   「合法性未查證」、找攤位預設不列），所以能選什麼只看狀態。
  *   不預選：三種狀態的後果差很多（暫停＝之後會再開、歇業＝不會再開、刪除＝當作沒建過），一定要自己選。
  * - 暫停營業、已歇業、恢復營業是現場的事實（攤販看到「暫停營業」就不會去），所以和「修改基本資料」一樣要選
  *   怎麼確認的、官方公告要附網址（checkConfirmMethod 同一套）；伺服器依確認方式建來源，確認時間＝現在，
@@ -18,11 +20,11 @@
  * - 送出的版本號是「打開畫面時」讀到的：別人先改過、剛剛其實已經改好（連按兩次），伺服器都會擋下（PT409）。
  * - 按下去之前一定再確認一次（takedownConfirmCopy；恢復營業以外都是破壞性樣式），刪除的確認對話框把原因也念一次。
  */
-import { canPublish, charCount, type ConfirmMethod } from '@/lib/adminVenue';
+import { charCount, type ConfirmMethod } from '@/lib/adminVenue';
 import { updatedVenueTrustLine } from '@/lib/adminVenueEdit';
 import { venueLineText } from '@/lib/adminVenueLocation';
 import { checkConfirmMethod } from '@/lib/sessionInput';
-import type { LegalBasis, VenueStatus, VerificationLevel } from '@/types/domain';
+import type { VenueStatus, VerificationLevel } from '@/types/domain';
 
 /** 「下架」能設定的營業狀態（草稿、已合併不在這裡） */
 export type OperatingStatus = 'published' | 'temporarily_closed' | 'permanently_closed';
@@ -61,25 +63,17 @@ export interface TakedownChoices {
   note: string | null;
 }
 
-type TakedownVenue = { status: VenueStatus; legalBasis: LegalBasis };
-
-const REOPEN_BLOCKED_NOTE =
-  '合法性還沒查證，不能恢復營業（恢復後會出現在地圖與搜尋）：先回場地管理頁按「修改基本資料」選合法性依據。';
+type TakedownVenue = { status: VenueStatus };
 
 /** 這個場地現在能做哪些事（依打開畫面時的狀態；與伺服器的條件相同） */
 export function takedownChoices(v: TakedownVenue): TakedownChoices {
-  const reopen = canPublish(v.legalBasis);
   switch (v.status) {
     case 'published':
       return { options: [OPTION.pause, OPTION.close, OPTION.delete], note: null };
     case 'temporarily_closed':
-      return reopen
-        ? { options: [OPTION.reopen, OPTION.close, OPTION.delete], note: null }
-        : { options: [OPTION.close, OPTION.delete], note: REOPEN_BLOCKED_NOTE };
+      return { options: [OPTION.reopen, OPTION.close, OPTION.delete], note: null };
     case 'permanently_closed':
-      return reopen
-        ? { options: [OPTION.reopen, OPTION.pause, OPTION.delete], note: null }
-        : { options: [OPTION.pause, OPTION.delete], note: REOPEN_BLOCKED_NOTE };
+      return { options: [OPTION.reopen, OPTION.pause, OPTION.delete], note: null };
     case 'draft':
       return {
         options: [OPTION.delete],

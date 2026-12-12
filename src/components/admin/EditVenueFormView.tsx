@@ -3,7 +3,7 @@
  * 先選怎麼改（VenueEditModeCard）：查證後修改＝基本資料、聯絡方式（電話、網址）、怎麼確認的三段；只改錯字＝只有
  * 名稱、地址、管理單位（TypoFixCard）。還沒選之前不顯示欄位與送出按鈕。
  * 欄位錯誤在第一次按「儲存修改」之後才顯示（打開時內容本來就和原本一樣，不先跳「沒有要改的地方」）；
- * 「已公開的場地不能改回未查證」與「只改錯字存不了的修改」立即提示，因為那是選了就會被擋的組合。
+ * 「只改錯字存不了的修改」立即提示，因為那是選了就會被擋的組合。
  * 位置與狀態不在這裡：位置在場地管理頁的「改位置」，發佈／改回草稿也在場地管理頁。
  */
 import type { ReactNode } from 'react';
@@ -16,7 +16,7 @@ import { Check } from '@/components/common/icons';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { TextField } from '@/components/common/TextField';
 import { Spacing } from '@/constants/theme';
-import { CONFIRM_METHODS, NEW_VENUE_LIMITS, type ConfirmMethod } from '@/lib/adminVenue';
+import { CONFIRM_METHODS, LEGAL_BASIS_HINT, NEW_VENUE_LIMITS, type ConfirmMethod } from '@/lib/adminVenue';
 import type { EditVenueErrors, EditVenueField, EditVenueForm, VenueEditMode } from '@/lib/adminVenueEdit';
 
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
@@ -42,13 +42,11 @@ interface Props {
   onRevertTypoConflicts: () => void;
   form: EditVenueForm;
   onChange: (patch: Partial<EditVenueForm>) => void;
-  /** 檢查結果；showErrors 為 false 時只顯示合法性的錯誤 */
+  /** 檢查結果；showErrors 為 false 時不顯示欄位錯誤（只改錯字存不了的修改另外立即顯示） */
   errors: EditVenueErrors;
   /** 標紅色的欄位有幾個（不含「內容和原本一樣」） */
   fieldErrorCount: number;
   showErrors: boolean;
-  /** 合法性選項底下的說明（依打開時的狀態） */
-  legalHint: string;
   busy: boolean;
   submitError: string | null;
   submitAction?: ReactNode;
@@ -67,13 +65,12 @@ export function EditVenueFormView({
   errors,
   fieldErrorCount,
   showErrors,
-  legalHint,
   busy,
   submitError,
   submitAction,
   onSubmit,
 }: Props) {
-  const err = (f: EditVenueField) => (showErrors || f === 'legalBasis' ? (errors[f] ?? null) : null);
+  const err = (f: EditVenueField) => (showErrors ? (errors[f] ?? null) : null);
   const contentError = showErrors ? (errors.content ?? null) : null;
   // 只改錯字時的 mode 錯誤＝存不了的修改（typoConflicts）：切過來就看得到，不等按送出
   const conflictMessage = mode === 'typo' ? (errors.mode ?? null) : null;
@@ -88,7 +85,7 @@ export function EditVenueFormView({
         onRevertConflicts={onRevertTypoConflicts}
       />
       {mode === 'typo' ? <TypoFixCard form={form} onChange={onChange} err={err} fields={typoFields} note={typoNote} /> : null}
-      {mode === 'verified' ? <VerifiedFields form={form} onChange={onChange} err={err} legalHint={legalHint} /> : null}
+      {mode === 'verified' ? <VerifiedFields form={form} onChange={onChange} err={err} /> : null}
 
       {mode !== null ? (
         <>
@@ -123,11 +120,10 @@ interface VerifiedFieldsProps {
   form: EditVenueForm;
   onChange: (patch: Partial<EditVenueForm>) => void;
   err: (f: EditVenueField) => string | null;
-  legalHint: string;
 }
 
 /** 查證後修改：基本資料、聯絡方式、怎麼確認的三段（八個欄位整份送，確認方式必選） */
-function VerifiedFields({ form, onChange, err, legalHint }: VerifiedFieldsProps) {
+function VerifiedFields({ form, onChange, err }: VerifiedFieldsProps) {
   return (
     <>
       <Card>
@@ -147,8 +143,7 @@ function VerifiedFields({ form, onChange, err, legalHint }: VerifiedFieldsProps)
             options={LEGAL_OPTIONS}
             value={form.legalBasis}
             onChange={(legalBasis) => onChange({ legalBasis })}
-            hint={legalHint}
-            error={err('legalBasis')}
+            hint={LEGAL_BASIS_HINT}
           />
           <TextField
             label="地址（選填）"

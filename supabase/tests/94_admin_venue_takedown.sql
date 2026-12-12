@@ -6,7 +6,8 @@
 --     - 權限：anon → 42501；一般帳號、審核員、沒完成兩步驟驗證的管理員 → PT403，什麼都沒寫入
 --     - 參數錯誤 → PT400，什麼都沒寫入；檢查的先後順序（參數錯誤在找場地之前、找不到在版本號之前）
 --     - PT404：場地不存在、已刪除、已合併；PT409：版本號不符（含連按兩次）
---     - 營業狀態：草稿不能用、已經是那個狀態、恢復營業要合法性已查證（PT409）；三種狀態之間互換；
+--     - 營業狀態：草稿不能用、已經是那個狀態（PT409）；三種狀態之間互換；
+--       合法性未查證也可以恢復營業、合法性不變（20261212000002，ADR-0021）；
 --       來源依確認方式（電話、現場、官方公告＋網址；網址不安全、官方公告沒網址 → PT400），
 --       可信度依確認方式、確認時間＝現在；名稱、合法性、位置等其他欄位不變；
 --       稽核只記狀態、來源、可信度、確認時間、版本號；有公開子場地的場地可以暫停
@@ -365,18 +366,21 @@ begin
   v_res := public.admin_set_venue_operating_status(vltest.v('pub2'), vltest.ver('pub2'), 'temporarily_closed', 'phone');
   assert v_res ->> 'previous_status' = 'permanently_closed' and v_res ->> 'status' = 'temporarily_closed', '已歇業可以改回暫停營業';
 
-  -- 合法性未查證的公開場地：可以暫停，不能恢復營業；查證後可以
+  -- 合法性未查證的公開場地：可以暫停，也可以直接恢復營業、合法性不變（20261212000002，ADR-0021）；
+  -- 暫停營業時也可以補上合法性，補完一樣可以恢復營業
   v_res := public.admin_set_venue_operating_status(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), 'temporarily_closed', 'phone');
   assert v_res ->> 'status' = 'temporarily_closed', '合法性未查證的公開場地可以暫停營業';
-  perform vltest.expect_td_error(vltest.op_sql(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), 'published', 'phone'),
-    'PT409', '合法性還沒查證的場地不能恢復營業%', '未查證不能恢復營業');
+  v_res := public.admin_set_venue_operating_status(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), 'published', 'phone');
+  assert v_res ->> 'status' = 'published', '合法性未查證的場地可以恢復營業';
+  assert (vltest.row_of('public.venues', vltest.v('unknown_pub')) ->> 'legal_basis') = 'unknown', '恢復營業不會改合法性';
+  v_res := public.admin_set_venue_operating_status(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), 'temporarily_closed', 'phone');
   v_res := public.admin_update_venue(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), pg_catalog.jsonb_build_object(
     'name', '下架未查證公開', 'venue_kind', 'public_market', 'legal_basis', 'vendor_zone',
     'address', '臺中市東區下架路1號', 'manager_org', '下架測試管理委員會', 'website_url', null, 'social_url', null),
     'phone', null);
   assert v_res ->> 'status' = 'temporarily_closed' and v_res ->> 'legal_basis' = 'vendor_zone', '暫停營業的場地可以補上合法性';
   v_res := public.admin_set_venue_operating_status(vltest.v('unknown_pub'), vltest.ver('unknown_pub'), 'published', 'onsite');
-  assert v_res ->> 'status' = 'published', '查證後可以恢復營業';
+  assert v_res ->> 'status' = 'published', '補上合法性後也可以恢復營業';
 
   -- 有公開下層場地的場地可以暫停（暫停的場地還算公開，下層不受影響）
   v_res := public.admin_set_venue_operating_status(vltest.v('parent'), vltest.ver('parent'), 'temporarily_closed', 'phone');

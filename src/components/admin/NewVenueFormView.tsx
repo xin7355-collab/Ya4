@@ -1,8 +1,7 @@
 /**
  * 「新增場地」表單（只負責顯示與輸入；檢查規則在 src/lib/adminVenue.ts，送出在畫面）。
  * 順序照現場作業：先定位置 → 名稱與類型 → 怎麼確認的 → 存草稿或發佈。
- * 欄位錯誤在第一次按「建立場地」之後才顯示（不在還沒填時就一片紅）；
- * 「合法性未查證不能發佈」立即提示，因為那是選了就會被擋的組合。
+ * 欄位錯誤在第一次按「建立場地」之後才顯示（不在還沒填時就一片紅）。
  */
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -16,8 +15,8 @@ import { TextField } from '@/components/common/TextField';
 import { Spacing } from '@/constants/theme';
 import {
   CONFIRM_METHODS,
+  LEGAL_BASIS_HINT,
   NEW_VENUE_LIMITS,
-  canPublish,
   type ConfirmMethod,
   type NewVenueField,
   type NewVenueForm,
@@ -66,7 +65,7 @@ export function NewVenueFormView({
   submitAction,
   onSubmit,
 }: Props) {
-  const err = (f: NewVenueField) => (showErrors || f === 'status' ? (errors[f] ?? null) : null);
+  const err = (f: NewVenueField) => (showErrors ? (errors[f] ?? null) : null);
   const errorCount = Object.keys(errors).length;
 
   return (
@@ -100,7 +99,7 @@ export function NewVenueFormView({
             options={LEGAL_OPTIONS}
             value={form.legalBasis}
             onChange={(legalBasis) => onChange({ legalBasis })}
-            hint="只收錄有管理或主辦單位的地點。還沒查證就選「合法性未查證」，先存草稿。"
+            hint={LEGAL_BASIS_HINT}
           />
           <TextField
             label="地址（選填）"
@@ -152,8 +151,11 @@ export function NewVenueFormView({
           options={STATUS_OPTIONS}
           value={form.status}
           onChange={(status) => onChange({ status })}
-          hint={canPublish(form.legalBasis) ? '發佈後所有人都看得到。' : '合法性還沒查證，只能先存草稿。'}
-          error={err('status')}
+          hint={
+            form.legalBasis === 'unknown'
+              ? '發佈後所有人都看得到；場地頁會標「合法性未查證」，找攤位預設不列。'
+              : '發佈後所有人都看得到。'
+          }
         />
       </Card>
 

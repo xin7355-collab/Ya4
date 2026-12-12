@@ -28,7 +28,6 @@ import { useAdminVenue, useFixVenueTypo, useUpdateVenue } from '@/features/admin
 import { adminErrorInfo } from '@/lib/adminError';
 import {
   countEditVenueFieldErrors,
-  legalBasisHint,
   typoConflicts,
   typoEditableFields,
   typoModeNote,
@@ -124,7 +123,7 @@ function VenueEditor({
 }) {
   const update = useUpdateVenue();
   const fix = useFixVenueTypo();
-  // 打開表單那一刻的場地：送出的版本號、「內容有沒有改」、合法性能不能改回未查證、只改錯字看得到哪幾格
+  // 打開表單那一刻的場地：送出的版本號、「內容有沒有改」、只改錯字看得到哪幾格
   // 都跟它比（見檔頭）
   const [opened] = useState(original);
   const [form, setForm] = useState<EditVenueForm>(() => venueToEditForm(opened));
@@ -172,7 +171,6 @@ function VenueEditor({
         errors={errors}
         fieldErrorCount={countEditVenueFieldErrors(errors)}
         showErrors={showErrors}
-        legalHint={legalBasisHint(opened)}
         busy={busy}
         submitError={errorInfo?.message || null}
         submitAction={errorInfo?.signOut ? <ReLoginButton /> : null}

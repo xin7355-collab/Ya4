@@ -14,15 +14,15 @@
  * - 電話：管理或主辦單位的一支電話（src/lib/contactPhone.ts，與伺服器 private.parse_contact_phone 同一套），
  *   送統一寫法。比較「有沒有改」用 contactPhoneKey：0422223333 與 04-2222-3333 是同一支。
  *   20261204000003 之前存的看不懂的舊值：帶進表單會在按送出時標紅，要改成看得懂的或清空才能存。
- * - 已公開（已發佈、暫停營業、已歇業）的場地不能把合法性從已查證改回未查證：「找攤位」預設排除未查證的
- *   場地，公開中的場地不能用這個方法悄悄消失；已發佈的要先改回草稿。匯入時本來就未查證的公開場地維持未查證
- *   可以存（不會因此連地址都改不了）。
+ * - 合法性可以在任何狀態改成「未查證」（ADR-0021，migration 20261212000002）：查到原本的依據不成立時，
+ *   不用先改回草稿讓場地從地圖消失；場地頁改標「合法性未查證」，找攤位預設不列。
  * - 內容跟原本一模一樣：擋下，請人改用「確認資料仍正確」（不然只是白白換掉來源與確認時間）；舊資料頭尾空白
  *   不算差別。
  * - 確認方式必選，官方公告要附網址（checkConfirmMethod，與新增、修改營業時段同一套）。
  * - 送出的版本號是「打開表單時」讀到的：別人先改過、剛剛其實已經改好、或剛按過「確認資料仍正確」，伺服器都會
  *   擋下（PT409），不會蓋掉較新的內容。
- * - 發佈／改回草稿只在這兩個狀態之間切換；發佈要合法性已查證。暫停營業、已歇業、恢復營業與刪除在「下架」畫面
+ * - 發佈／改回草稿只在這兩個狀態之間切換；合法性未查證也可以發佈（ADR-0021），估計的位置要先確認。
+ *   暫停營業、已歇業、恢復營業與刪除在「下架」畫面
  *   （src/lib/adminTakedown.ts），這裡只說去哪裡按。上層場地沒公開、還有公開的下層或合併到它的場地，
  *   由伺服器擋（App 不知道上下層關係，直接顯示伺服器寫好的中文訊息，裡面有那個場地的名稱與代碼）。
  *
@@ -37,7 +37,7 @@
  * - 錯字由管理員判斷（伺服器與 App 都不用編輯距離之類的規則假裝分得出「市埸→市場」與「第五→第六」）。
  */
 import { CREDIBILITY, LEGAL_BASIS, VENUE_KINDS } from '@/constants/kinds';
-import { NEW_VENUE_LIMITS, canPublish, charCount, isSafeHttpsUrl, type ConfirmMethod } from '@/lib/adminVenue';
+import { NEW_VENUE_LIMITS, charCount, isSafeHttpsUrl, type ConfirmMethod } from '@/lib/adminVenue';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { contactPhoneKey } from '@/lib/contactPhoneAdmin';
 import { VENUE_STATUS_LABELS } from '@/lib/adminVenueList';
@@ -57,7 +57,7 @@ export interface VenueBasics {
   socialUrl: string | null;
 }
 
-/** 打開表單時的場地：送出的版本號、合法性能不能改回未查證都看它 */
+/** 打開表單時的場地：送出的版本號、「內容有沒有改」都看它 */
 export type EditableVenue = VenueBasics & Pick<VenueDetail, 'id' | 'version' | 'status'>;
 
 export interface EditVenueForm {
@@ -77,7 +77,6 @@ export interface EditVenueForm {
 export type EditVenueField =
   | 'mode'
   | 'name'
-  | 'legalBasis'
   | 'address'
   | 'managerOrg'
   | 'contactPhone'
@@ -173,29 +172,6 @@ export function venueUrlError(field: 'websiteUrl' | 'socialUrl', raw: string): s
   return null;
 }
 
-/**
- * 選了會被伺服器擋的合法性：已公開的場地從已查證改回未查證（條件與伺服器相同）。沒問題回傳 null。
- * 選了就會被擋，所以畫面不等按送出就顯示。
- */
-export function legalBasisError(original: Pick<EditableVenue, 'status' | 'legalBasis'>, legalBasis: LegalBasis): string | null {
-  if (original.status === 'draft' || legalBasis !== 'unknown' || original.legalBasis === 'unknown') return null;
-  if (original.status === 'published') {
-    return '已發佈的場地不能把合法性改回「未查證」：要先在場地管理頁按「改回草稿」，再來改合法性。';
-  }
-  return `「${VENUE_STATUS_LABELS[original.status]}」的場地不能把合法性改回「未查證」（要處理請找 Claude）。`;
-}
-
-/** 合法性選項底下的說明（依打開時的狀態；選了會被擋的組合另外由 legalBasisError 立即顯示） */
-export function legalBasisHint(original: Pick<EditableVenue, 'status' | 'legalBasis'>): string {
-  if (original.status === 'draft') return '只收錄有管理或主辦單位的地點；合法性未查證的場地不能發佈。';
-  if (original.legalBasis === 'unknown') {
-    return '這個場地匯入時就沒查證。查證後選依據；選了之後就不能再改回未查證。';
-  }
-  return original.status === 'published'
-    ? '已發佈的場地不能改回「合法性未查證」（要先改回草稿）。'
-    : `「${VENUE_STATUS_LABELS[original.status]}」的場地不能改回「合法性未查證」。`;
-}
-
 /** 標紅色的欄位有幾個（「內容和原本一樣」不是哪一欄的錯，另外顯示） */
 export function countEditVenueFieldErrors(errors: EditVenueErrors): number {
   return Object.keys(errors).filter((k) => k !== 'content').length;
@@ -218,8 +194,6 @@ export function validateEditVenue(original: EditableVenue, form: EditVenueForm):
 
   if (!name) errors.name = '請輸入場地名稱。';
   else if (charCount(name) > NEW_VENUE_LIMITS.name) errors.name = `名稱最多 ${NEW_VENUE_LIMITS.name} 個字。`;
-  const legal = legalBasisError(original, form.legalBasis);
-  if (legal) errors.legalBasis = legal;
   if (payload.address && charCount(payload.address) > NEW_VENUE_LIMITS.address) {
     errors.address = `地址最多 ${NEW_VENUE_LIMITS.address} 個字。`;
   }
@@ -559,11 +533,7 @@ export function updatedVenueOutcomeLines(before: VenueBasics, after: UpdatedVenu
   if (after.status === 'published') {
     lines.push('場地頁、地圖與搜尋會顯示新的內容。');
   } else if (after.status === 'draft') {
-    lines.push(
-      canPublish(after.legalBasis)
-        ? '這個場地還是草稿，只有管理員看得到；資料齊了就在場地管理頁按「發佈這個場地」。'
-        : '這個場地還是草稿，只有管理員看得到；合法性查證後才能發佈。',
-    );
+    lines.push('這個場地還是草稿，只有管理員看得到；資料齊了就在場地管理頁按「發佈這個場地」。');
   } else {
     lines.push(`這個場地目前是「${VENUE_STATUS_LABELS[after.status]}」，場地頁會顯示新的內容。`);
   }
@@ -594,18 +564,15 @@ export const PUBLISH_BLOCKED_ESTIMATED =
   '位置是估計的，還沒確認，不能發佈：先在上面的「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」。';
 
 /**
- * 能不能發佈／改回草稿。條件的順序與伺服器相同：合法性先擋，再擋估計的位置。
+ * 能不能發佈／改回草稿（條件與伺服器相同）。合法性未查證也可以發佈（ADR-0021）；估計的位置要先確認。
  * @param locationEstimated 位置是估計的、還沒確認（isEstimatedLocation；還沒讀到定位方式時傳 false，伺服器仍會擋）
  */
 export function venueStatusAction(
-  v: Pick<VenueDetail, 'id' | 'version' | 'status' | 'legalBasis'>,
+  v: Pick<VenueDetail, 'id' | 'version' | 'status'>,
   locationEstimated: boolean,
 ): VenueStatusAction {
   switch (v.status) {
     case 'draft':
-      if (!canPublish(v.legalBasis)) {
-        return { kind: 'blocked', reason: '合法性還沒查證，不能發佈：先按上面的「修改基本資料」選合法性依據。' };
-      }
       if (locationEstimated) return { kind: 'blocked', reason: PUBLISH_BLOCKED_ESTIMATED };
       return { kind: 'publish', request: { venueId: v.id, version: v.version, status: 'published' } };
     case 'published':

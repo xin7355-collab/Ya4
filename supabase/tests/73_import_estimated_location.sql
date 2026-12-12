@@ -401,9 +401,9 @@ begin
   perform vltest.est_expect_error(vltest.est_publish_sql(v_a), v_a, 'PT409',
     '這個場地的位置是估計的，還沒確認，不能發佈；請先用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」',
     '估計甲：發佈這個場地');
-  -- 合法性還沒查證的估計位置：先說合法性（原本的訊息與順序）
+  -- 合法性還沒查證的估計位置：未查證可以發佈（20261212000002，ADR-0021），所以擋下的理由是估計的位置
   perform vltest.est_expect_error(vltest.est_publish_sql(vltest.est_id('估計戊草稿')), vltest.est_id('估計戊草稿'), 'PT409',
-    '合法性還沒查證的場地不能發佈%', '估計戊（合法性未查證）');
+    '這個場地的位置是估計的，還沒確認，不能發佈%', '估計戊（合法性未查證）');
 
   -- 一次發佈：估計的失敗（同一個訊息），一般的成功
   v_res := public.admin_publish_venues(pg_catalog.jsonb_build_array(

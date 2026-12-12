@@ -7,8 +7,6 @@ import {
   VenueStatusFormatError,
   changedVenueFields,
   countEditVenueFieldErrors,
-  legalBasisError,
-  legalBasisHint,
   parseFixedVenueTypo,
   parseUpdatedVenue,
   parseVenueStatusResult,
@@ -207,19 +205,12 @@ describe('validateEditVenue：擋下', () => {
     expect(venueUrlError('socialUrl', '   ')).toBeNull();
   });
 
-  it('已發佈的場地不能把合法性改回未查證（請先改回草稿）', () => {
-    expect(errorsOf(venue(), edited(venue(), { legalBasis: 'unknown' })).legalBasis).toBe(
-      '已發佈的場地不能把合法性改回「未查證」：要先在場地管理頁按「改回草稿」，再來改合法性。',
-    );
-  });
-
-  it('暫停營業、已歇業的場地也不行（這裡改不回草稿，請找 Claude）', () => {
-    const closed = venue({ status: 'temporarily_closed' });
-    expect(errorsOf(closed, edited(closed, { legalBasis: 'unknown' })).legalBasis).toBe(
-      '「暫停營業」的場地不能把合法性改回「未查證」（要處理請找 Claude）。',
-    );
-    const ended = venue({ status: 'permanently_closed' });
-    expect(errorsOf(ended, edited(ended, { legalBasis: 'unknown' })).legalBasis).toContain('「已歇業」');
+  it('已發佈、暫停營業、已歇業的場地也可以把合法性改回未查證（ADR-0021，migration 20261212000002）', () => {
+    // 查到原本的依據不成立時直接改，不用先改回草稿讓場地從地圖消失
+    for (const status of ['published', 'temporarily_closed', 'permanently_closed'] as const) {
+      const v = venue({ status });
+      expect(requestOf(v, edited(v, { legalBasis: 'unknown' })).venue.legal_basis).toBe('unknown');
+    }
   });
 
   it('內容和原本一樣：請改用「確認資料仍正確」', () => {
@@ -252,35 +243,6 @@ describe('validateEditVenue：擋下', () => {
     const e = errorsOf(venue(), edited(venue(), { name: '' }));
     expect(e.name).toBeDefined();
     expect(e.content).toBeUndefined();
-  });
-});
-
-describe('legalBasisError', () => {
-  it.each([
-    ['草稿改回未查證', 'draft', 'public_market', 'unknown', false],
-    ['已發佈換成另一個依據', 'published', 'public_market', 'vendor_zone', false],
-    ['已發佈本來就未查證', 'published', 'unknown', 'unknown', false],
-    ['已發佈改回未查證', 'published', 'public_market', 'unknown', true],
-    ['暫停營業改回未查證', 'temporarily_closed', 'event_permit', 'unknown', true],
-  ] as const)('%s', (_label, status, from, to, blocked) => {
-    expect(legalBasisError({ status, legalBasis: from }, to) !== null).toBe(blocked);
-  });
-});
-
-describe('legalBasisHint', () => {
-  it('依打開時的狀態說明合法性能怎麼選', () => {
-    expect(legalBasisHint({ status: 'draft', legalBasis: 'unknown' })).toBe(
-      '只收錄有管理或主辦單位的地點；合法性未查證的場地不能發佈。',
-    );
-    expect(legalBasisHint({ status: 'published', legalBasis: 'unknown' })).toBe(
-      '這個場地匯入時就沒查證。查證後選依據；選了之後就不能再改回未查證。',
-    );
-    expect(legalBasisHint({ status: 'published', legalBasis: 'vendor_zone' })).toBe(
-      '已發佈的場地不能改回「合法性未查證」（要先改回草稿）。',
-    );
-    expect(legalBasisHint({ status: 'permanently_closed', legalBasis: 'vendor_zone' })).toBe(
-      '「已歇業」的場地不能改回「合法性未查證」。',
-    );
   });
 });
 
@@ -372,14 +334,14 @@ describe('updatedVenueOutcomeLines', () => {
     ]);
   });
 
-  it('草稿：合法性查證過就提醒可以發佈，沒查證就說查證後才能發佈', () => {
+  it('草稿：提醒資料齊了可以發佈（合法性未查證也一樣，ADR-0021）', () => {
     const draft = venue({ status: 'draft' });
     expect(updatedVenueOutcomeLines(draft, after({ status: 'draft' }))[1]).toBe(
       '這個場地還是草稿，只有管理員看得到；資料齊了就在場地管理頁按「發佈這個場地」。',
     );
     expect(updatedVenueOutcomeLines(draft, after({ status: 'draft', legalBasis: 'unknown' }))).toEqual([
       '改了：名稱、合法性、管理單位。',
-      '這個場地還是草稿，只有管理員看得到；合法性查證後才能發佈。',
+      '這個場地還是草稿，只有管理員看得到；資料齊了就在場地管理頁按「發佈這個場地」。',
     ]);
   });
 
@@ -391,17 +353,14 @@ describe('updatedVenueOutcomeLines', () => {
 });
 
 describe('venueStatusAction', () => {
-  it('草稿、合法性查證過：可以發佈（帶管理頁讀到的版本號）', () => {
+  it('草稿：可以發佈（帶管理頁讀到的版本號）；合法性未查證也可以（ADR-0021，migration 20261212000002）', () => {
     expect(venueStatusAction(venue({ status: 'draft' }), false)).toEqual({
       kind: 'publish',
       request: { venueId: VID, version: 7, status: 'published' },
     });
-  });
-
-  it('草稿、合法性未查證：不能發佈，說明下一步', () => {
     expect(venueStatusAction(venue({ status: 'draft', legalBasis: 'unknown' }), false)).toEqual({
-      kind: 'blocked',
-      reason: '合法性還沒查證，不能發佈：先按上面的「修改基本資料」選合法性依據。',
+      kind: 'publish',
+      request: { venueId: VID, version: 7, status: 'published' },
     });
   });
 
@@ -436,10 +395,10 @@ describe('venueStatusAction', () => {
     expect(PUBLISH_BLOCKED_ESTIMATED).toContain('「位置沒錯」');
   });
 
-  it('合法性未查證又是估計的位置：先說合法性（伺服器也是先檢查合法性）', () => {
+  it('合法性未查證又是估計的位置：只說位置（合法性不擋發佈，伺服器也只擋位置）', () => {
     expect(venueStatusAction(venue({ status: 'draft', legalBasis: 'unknown' }), true)).toEqual({
       kind: 'blocked',
-      reason: '合法性還沒查證，不能發佈：先按上面的「修改基本資料」選合法性依據。',
+      reason: PUBLISH_BLOCKED_ESTIMATED,
     });
   });
 

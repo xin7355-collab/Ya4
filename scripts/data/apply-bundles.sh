@@ -193,7 +193,6 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
             (if $b.publish != null then
                "發佈 \($b.publish.published)"
                + (if $b.publish.kept_estimated > 0 then "（位置要確認、留在草稿 \($b.publish.kept_estimated)）" else "" end)
-               + (if $b.publish.kept_legal > 0 then "（合法性待查、留在草稿 \($b.publish.kept_legal)）" else "" end)
              else "" end)]
            | map(select(. != "")) | join("；")))
     end' "$tmp/result.json")

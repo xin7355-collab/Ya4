@@ -15,8 +15,8 @@ const readRepo = (rel: string) => readFileSync([__dirname, '..', '..', '..', rel
 
 describe('adminErrorInfo', () => {
   it('我們自己的 PT400／PT409／PT404：直接顯示伺服器的中文說明', () => {
-    expect(adminErrorInfo(pg(400, 'PT400', '合法性還沒查證的場地只能先存草稿'), 'create')).toEqual({
-      message: '合法性還沒查證的場地只能先存草稿',
+    expect(adminErrorInfo(pg(400, 'PT400', '座標不在臺灣範圍內，請重新選擇位置'), 'create')).toEqual({
+      message: '座標不在臺灣範圍內，請重新選擇位置',
       signOut: false,
     });
     expect(adminErrorInfo(pg(409, 'PT409', '同一區已經有同名的場地「臺中測試市場」'), 'create').message).toBe(
@@ -137,7 +137,7 @@ describe('adminErrorInfo', () => {
     expect(adminErrorInfo(pg(409, 'PT409', stale), 'set_venue_status').message).toBe(stale);
     // 伺服器擋下的理由直接顯示（裡面有下一步、上下層場地的名稱與代碼）
     for (const [code, msg] of [
-      ['PT400', '已公開的場地不能把合法性改回「未查證」；要先改回草稿，再改合法性'],
+      ['PT409', '這個場地的位置是估計的，還沒確認，不能發佈；請先用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」'],
       ['PT400', '內容和原本一樣，沒有要改的地方；資料仍正確請用「確認資料仍正確」'],
       ['PT404', '找不到這個場地（可能已經刪除或合併）'],
       ['PT409', '同一區已經有同名的場地「臺中第五市場」，請換一個名稱，或確認是不是同一個地方建了兩筆'],
@@ -180,7 +180,7 @@ describe('adminErrorInfo', () => {
       [
         'set_operating_status',
         'PT409',
-        '合法性還沒查證的場地不能恢復營業（恢復後會出現在地圖與搜尋）；請先在「修改基本資料」選合法性依據',
+        '草稿還沒公開，不用暫停營業或歇業；要公開請按「發佈這個場地」，建錯了請用「刪除（建錯了）」',
       ],
       ['delete_venue', 'PT400', '請寫刪除原因（例：重複建立、資料建錯）'],
       ['delete_venue', 'PT404', gone],

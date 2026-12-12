@@ -242,18 +242,6 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
   ];
 
   const alerts: DashboardAlert[] = [];
-  if (s.publishedUnknownLegal > 0) {
-    const label = '看已發佈的場地';
-    alerts.push({
-      key: 'unknown_legal',
-      tone: 'danger',
-      // 說出在哪裡處理（按鈕打開已發佈的場地 → 列上標「合法性未查證」→ 管理頁的兩個按鈕），不只說「要處理」。
-      // 伺服器沒有「合法性未查證」的篩選：清單只先篩「已發佈」，未查證的要從列上的標示找。
-      // 示意資料、來源 App 還改不了，那兩則才說「請 Claude 處理」，不叫創辦人去找不存在的按鈕
-      text: `${s.publishedUnknownLegal} 個已發佈的場地還沒查證合法性，不算進上線門檻：按「${label}」，打開標「合法性未查證」的場地，查證後按「修改基本資料」選依據；查不到就按「改回草稿」。`,
-      link: { label, to: 'venue_list', filters: { status: 'published' } },
-    });
-  }
   if (s.demoVenues > 0) {
     alerts.push({
       key: 'demo',
@@ -282,6 +270,18 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
       tone: 'warning',
       text: `草稿只有管理員看得到，攤販在地圖、搜尋都看不到：按「${label}」，勾選要公開的場地。`,
       link: { label, to: 'bulk_publish' },
+    });
+  }
+  if (s.publishedUnknownLegal > 0) {
+    const label = '看已發佈的場地';
+    alerts.push({
+      key: 'unknown_legal',
+      // 合法性未查證可以發佈（ADR-0021，migration 20261212000002）：不是錯誤，排在最後、用提醒色。
+      // 還是要說出為什麼上線門檻的場地數比已發佈少、查到依據時在哪裡補（按鈕打開已發佈的場地 → 列上標
+      // 「合法性未查證」→ 管理頁的「修改基本資料」）。伺服器沒有「合法性未查證」的篩選：清單只先篩「已發佈」
+      tone: 'warning',
+      text: `${s.publishedUnknownLegal} 個已發佈的場地合法性未查證：場地頁標灰色、找攤位預設不列，也不算進上線門檻。查到依據時按「${label}」，打開標「合法性未查證」的場地，按「修改基本資料」選依據。`,
+      link: { label, to: 'venue_list', filters: { status: 'published' } },
     });
   }
 

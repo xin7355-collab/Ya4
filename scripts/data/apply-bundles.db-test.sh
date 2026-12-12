@@ -13,9 +13,10 @@
 #      同名的場地（新北市新莊區、瑞芳區都有「第一公有市場」）營業時段照行政區欄接到各自的場地。
 #   2. 正式資料庫目前的狀況（2026-12-06 來源選錯的 2 個草稿）：寫入時換掉（軟刪除＋原因），新建的出處正確。
 #   3. 換掉舊草稿的條件：有營業時段的、匯入後改過的不換；刪除過的場地不重建；同名就近的算「已經有」。
+#      合法性未查證的場地（寫明 unknown 或沒寫）照樣發佈、anon 看得到（2026-12-12 起，ADR-0021）。
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
-#   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版、攤位清單的 20261211000002、招商的 20261211000003
-#      還沒套用）、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
+#   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版、攤位清單的 20261211000002、招商的 20261211000003、
+#      合法性未查證可以發佈的 20261212000002 還沒套用）、沒有管理員、寫入包格式不對：結束碼 1，資料庫沒有改動。
 #   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
 #      刪掉的不動；找不到場地、行政區對不上：整包不寫（連已經改好的也退回）；公開紀錄不印名稱與依據。
 #   7. 分類調整：私人場地改成民有市場（只改分類：來源、可信度、確認時間、狀態都不動，版本 +1）；已經是新的分類、
@@ -82,6 +83,7 @@ check() { # check <說明> <條件成立時為 0 的指令…>
 }
 eq() { [ "$1" = "$2" ] || { echo "    期望「$2」，實際「$1」" >&2; return 1; }; }
 has() { grep -qF -- "$1" "$tmp/stdout"; }
+lacks() { ! grep -qF -- "$1" "$tmp/stdout"; }
 fresh() { # fresh <資料庫>：從範本複製一個乾淨的資料庫
   q -d postgres -c "drop database if exists $1 with (force)" -c "create database $1 template $TPL"
 }
@@ -363,6 +365,25 @@ check "全部已經有：結束碼 0" [ "$code" -eq 0 ]
 check "全部已經有：沒有多出匯入紀錄" eq "$(val $DB "select count(*) from private.import_batches")" "$batches"
 check "全部已經有：寫入包記為寫過" eq "$(val $DB "select count(*) from private.audit_log where table_name = 'data_sync' and diff ->> 'bundle' = '20990102-test-dup'")" 1
 
+# 合法性未查證的場地照樣發佈（2026-12-12 起，ADR-0021／migration 20261212000002）：以前留在草稿，
+# 現在發佈、場地頁標「合法性未查證」、找攤位預設不列。寫明 unknown 的與沒寫合法性的（CSV 空白）都一樣。
+mkdir -p "$tmp/unknown"
+cat >"$tmp/unknown/20990104-test-unknown.json" <<JSON
+{"format":1,"id":"20990104-test-unknown","label":"測試：合法性未查證照樣發佈","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+           "rows":[{"row_no":2,"raw":{"name":"測試未查證夜市","venue_kind":"other","legal_basis":"unknown","address":"臺中市中區測試路90號","lng":120.68200,"lat":24.14200}},
+                   {"row_no":3,"raw":{"name":"測試沒寫合法性市集","venue_kind":"other","address":"臺中市中區測試路91號","lng":120.68250,"lat":24.14250}}]}]}
+JSON
+run $DB apply "$tmp/unknown"
+check "未查證：結束碼 0" [ "$code" -eq 0 ]
+check "未查證：兩個都發佈了、合法性還是未查證（沒有被改成別的類別）" eq \
+  "$(val $DB "select string_agg(status || ':' || legal_basis, ',' order by name) from public.venues where name in ('測試未查證夜市', '測試沒寫合法性市集') and deleted_at is null")" \
+  "published:unknown,published:unknown"
+check "未查證：anon 看得到（地圖、清單、搜尋照常列出）" eq \
+  "$(val $DB "set role anon; select count(*) from public.venues where name in ('測試未查證夜市', '測試沒寫合法性市集')")" 2
+check "未查證：報告寫發佈 2、沒有「留在草稿」" has "發佈 2"
+check "未查證：報告沒有合法性待查的說法" lacks "合法性待查"
+
 # ---- 4. 有一列寫不進去 → 整包不寫 ----
 DB=vl_sync_bad
 fresh $DB
@@ -417,6 +438,18 @@ run $DB apply "$data"
 check "招商還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "招商還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "招商還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 合法性未查證可以發佈的 migration（20261212000002）還沒套用：也算還沒部署。舊版的發佈會擋下未查證的場地，
+# 寫入包卻照樣記成寫過（不會再寫一次），那些場地就永遠留在草稿。用拿掉「ADR-0021」註解的同一支函式模擬舊版
+DB=vl_sync_oldpublish
+fresh $DB
+q -d $DB -c "do \$\$ begin execute pg_catalog.replace(pg_catalog.pg_get_functiondef(
+  'public.admin_set_venue_status(uuid,integer,text)'::regprocedure), 'ADR-0021', 'ADR-舊版'); end \$\$" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "未查證還不能發佈的舊版：結束碼 1" [ "$code" -eq 1 ]
+check "未查證還不能發佈的舊版：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "未查證還不能發佈的舊版：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 DB=vl_sync_noadmin
 fresh $DB

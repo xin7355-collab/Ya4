@@ -2,7 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   CreatedVenueFormatError,
-  canPublish,
+  LEGAL_BASIS_HINT,
   charCount,
   emptyNewVenueForm,
   evidenceUrlError,
@@ -97,7 +97,7 @@ describe('validateNewVenue：通過', () => {
   it('切換成電話確認後，之前打的網址不會被偷偷送出', () => {
     expect(requestOf(filled({ method: 'phone', evidenceUrl: 'https://www.taichung.gov.tw/' })).evidenceUrl).toBeNull();
   });
-  it('合法性已查證才可以發佈', () => {
+  it('合法性已查證可以發佈', () => {
     expect(requestOf(filled({ status: 'published', legalBasis: 'public_market' })).venue.status).toBe('published');
   });
   it('名稱剛好 100 字；emoji 算 1 個字（與資料庫的 char_length 相同）', () => {
@@ -135,8 +135,10 @@ describe('validateNewVenue：擋下', () => {
       /^網址要以 https:\/\//,
     );
   });
-  it('合法性未查證卻要發佈', () => {
-    expect(errorsOf(filled({ status: 'published' })).status).toBe('合法性還沒查證的場地只能先存草稿。');
+  it('合法性未查證也可以直接發佈（ADR-0021，migration 20261212000002）', () => {
+    const venue = requestOf(filled({ status: 'published' })).venue;
+    expect(venue.status).toBe('published');
+    expect(venue.legal_basis).toBe('unknown');
   });
   it('一次列出所有要改的欄位', () => {
     expect(Object.keys(errorsOf(emptyNewVenueForm())).sort()).toEqual(['location', 'method', 'name', 'venueKind']);
@@ -190,16 +192,18 @@ describe('evidenceUrlError（與伺服器 create_staff_source 同一套規則）
   });
 });
 
-describe('charCount／canPublish', () => {
+describe('charCount／LEGAL_BASIS_HINT', () => {
   it('Unicode 字元數', () => {
     expect(charCount('臺中')).toBe(2);
     expect(charCount('🏪a')).toBe(2);
   });
-  it('只有未查證不能發佈', () => {
-    expect(canPublish('unknown')).toBe(false);
-    expect(canPublish('public_market')).toBe(true);
-    expect(canPublish('private_land')).toBe(true);
-    expect(canPublish('private_market')).toBe(true);
+  it('合法性說明：收錄條件、未查證也能發佈、攤販那邊看起來的樣子都講到', () => {
+    expect(LEGAL_BASIS_HINT).toContain('只收錄有管理或主辦單位的地點');
+    expect(LEGAL_BASIS_HINT).toContain('一樣可以發佈');
+    expect(LEGAL_BASIS_HINT).toContain('場地頁會標「合法性未查證」');
+    expect(LEGAL_BASIS_HINT).toContain('找攤位預設不列');
+    // 舊規則的說法不能留著（會讓人以為未查證只能存草稿）
+    expect(LEGAL_BASIS_HINT).not.toContain('先存草稿');
   });
 });
 

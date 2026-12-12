@@ -1,16 +1,15 @@
 /**
  * 「一次發佈草稿」的規則（純函式；ADR-0014 補充二十二，伺服器 admin_publish_venues，migration 20261205000001）。
  *
- * - 清單：場地清單的草稿篩選（admin_list_venues，一次 50 個）。合法性沒查證的不能勾：伺服器一定會擋
- *   （與「發佈這個場地」同一條規則，canPublish），先在清單上寫原因，讓人打開場地修改。
- *   位置是估計的、還沒確認的也不能勾（伺服器同樣會擋，migration 20261206000001）。
+ * - 清單：場地清單的草稿篩選（admin_list_venues，一次 50 個）。位置是估計的、還沒確認的不能勾：伺服器一定會擋
+ *   （與「發佈這個場地」同一條規則，migration 20261206000001），先在清單上寫原因，讓人打開場地修改。
+ *   合法性未查證的可以勾（ADR-0021，migration 20261212000002）：場地頁標「合法性未查證」、找攤位預設不列。
  * - 勾選：一次最多 50 個（伺服器一次的上限）。預設一個都不勾：發佈＝對外公開，要自己看過、自己勾。
  * - 送出：[{id, version}]，版本號是清單上讀到的；列出之後被改過的那一個，伺服器擋下（PT409），其他照常發佈。
  * - 結果：每個場地各自成功或失敗，失敗的原因是伺服器寫的中文（原樣顯示）。
  * - 斷線、逾時、看不懂回傳：不知道伺服器做了沒，不自動重送；請他重新整理清單看
  *   （發佈了的不會再出現在草稿裡；同一批再送一次，已經發佈的會被擋下，不會重複發佈）。
  */
-import { canPublish } from '@/lib/adminVenue';
 import { adminErrorInfo, type AdminErrorInfo } from '@/lib/adminError';
 import { VENUE_STATUS_LABELS, type AdminVenueListItem } from '@/lib/adminVenueList';
 
@@ -19,7 +18,6 @@ export const BULK_PUBLISH_MAX = 50;
 /** 草稿清單一頁幾個（伺服器 admin_list_venues 的上限；全選一頁剛好是一次能送的量） */
 export const BULK_PUBLISH_PAGE_SIZE = 50;
 
-export const BULK_PUBLISH_BLOCKED_LEGAL = '合法性還沒查證，不能發佈：按「打開」，在「修改基本資料」選合法性依據。';
 export const BULK_PUBLISH_BLOCKED_ESTIMATED =
   '位置是估計的，還沒確認，不能發佈：按「打開」，在「位置」用「改位置」放到正確的地方，或確認沒錯後按「位置沒錯」。';
 
@@ -39,7 +37,6 @@ function blockedReasonOf(item: AdminVenueListItem): string | null {
   if (item.status !== 'draft') {
     return `這個場地目前是「${VENUE_STATUS_LABELS[item.status]}」，不是草稿；下拉重新整理清單。`;
   }
-  if (!canPublish(item.legalBasis)) return BULK_PUBLISH_BLOCKED_LEGAL;
   if (item.locationEstimated) return BULK_PUBLISH_BLOCKED_ESTIMATED;
   return null;
 }
