@@ -418,6 +418,15 @@ run $DB apply "$data"
 check "分類調整還是舊版：結束碼 1" [ "$code" -eq 1 ]
 check "分類調整還是舊版：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "分類調整還是舊版：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+# 分類調整是 20261211000001 那一版（20261212000003 還沒套用，認不得「待驗證的合法夜市→合法性未查證」）：也算還沒部署
+DB=vl_sync_oldrpc2
+fresh $DB
+q -d $DB -f "$ROOT/supabase/migrations/20261211000001_reclassify_unverified_public_market.sql" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "分類調整是上一版：結束碼 1" [ "$code" -eq 1 ]
+check "分類調整是上一版：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "分類調整是上一版：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 攤位清單的 migration（20261211000002）還沒套用：也算還沒部署（不是整包退回、不寫一半）
 DB=vl_sync_nostall
@@ -767,7 +776,7 @@ chen_facts() { # 辰的整列（不動＝完全一樣）
 yin_before="$(yin_facts $DB 0)"
 chen_before="$(chen_facts $DB)"
 before="$(footprint $DB)/$(legalsum $DB)"
-public_line="- 20990304-test-legal-public：分類調整 1（公有市場已經有人查證過、不動 1）"
+public_line="- 20990304-test-legal-public：分類調整 1（已經有人查證過、不動 1）"
 run $DB dry-run "$tmp/lpublic"
 check "公有市場改民有市場試跑：結束碼 0" [ "$code" -eq 0 ]
 check "公有市場改民有市場試跑：預告改 1 個、查證過的不動 1 個" has "$public_line"
@@ -784,6 +793,68 @@ check "公有市場改民有市場：稽核紀錄有每一項的結果與原本�
               where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990304-test-legal-public'")" \
   "changed:public_market,verified:public_market"
 check "公有市場改民有市場：公開紀錄不印依據" eval '! grep -q "公廁資料寫民有市場" "$tmp/stdout"'
+
+# 合法夜市 → 合法性未查證（20261212000003，ADR-0021 補充一）：只限待驗證的場地；已發佈的改完還是已發佈
+#   巳是寫入包建的（經濟部夜市清單照抄成合法夜市：待驗證、已發佈）→ 改；
+#   午是創辦人在 App 新增、電話確認過的合法夜市（本站查證）→ 不動，只回報數量
+mkdir -p "$tmp/lnbase" "$tmp/lnight"
+cat >"$tmp/lnbase/20990305-test-legal-night-base.json" <<JSON
+{"format":1,"id":"20990305-test-legal-night-base","label":"測試：照抄成合法夜市的夜市","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(lb_row 6 測試巳夜市 licensed_night_market 120.68050 24.14050)]}]}
+JSON
+run $DB apply "$tmp/lnbase"
+check "合法夜市改未查證前：巳寫入、發佈（待驗證）" eq \
+  "$(val $DB "select legal_basis || ':' || verification_level || ':' || status from public.venues where name = '測試巳夜市'")" \
+  "licensed_night_market:unverified:published"
+as_admin_sql $DB "select public.admin_create_venue('{\"name\":\"測試午夜市\",\"venue_kind\":\"other\",\"legal_basis\":\"licensed_night_market\",\"address\":\"臺中市中區測試路10號\",\"lng\":120.68175,\"lat\":24.14075}', 'phone');"
+check "合法夜市改未查證前：午是本站查證的合法夜市" eq \
+  "$(val $DB "select legal_basis || ':' || verification_level from public.venues where name = '測試午夜市'")" \
+  "licensed_night_market:staff_verified"
+lbn() { # lbn <名稱> <行政區代碼>：合法夜市 → 合法性未查證
+  printf '{"name":"%s","district_code":"%s","from":"licensed_night_market","to":"unknown","basis":"測試：夜市清單沒寫合不合法"}' "$1" "$2"
+}
+cat >"$tmp/lnight/20990306-test-legal-night.json" <<JSON
+{"format":1,"id":"20990306-test-legal-night","label":"測試：合法夜市改成合法性未查證","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "legal_bases":[$(lbn 測試巳夜市 66000010),$(lbn 測試午夜市 66000010)]}
+JSON
+si_facts() { # si_facts <資料庫> <版本號的位移>：巳的來源、可信度、確認時間、狀態、版本（改完之後版本 -1 要和改之前一樣）
+  val "$1" "select coalesce(source_id::text, '-') || ':' || verification_level || ':' || coalesce(verified_at::text, '-')
+                   || ':' || status || ':' || (version - $2) from public.venues where name = '測試巳夜市'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+wu_facts() { # 午的整列（不動＝完全一樣）
+  val "$1" "select md5(to_jsonb(v)::text) from public.venues v where name = '測試午夜市'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+si_before="$(si_facts $DB 0)"
+wu_before="$(wu_facts $DB)"
+before="$(footprint $DB)/$(legalsum $DB)"
+night_line="- 20990306-test-legal-night：分類調整 1（已經有人查證過、不動 1）"
+run $DB dry-run "$tmp/lnight"
+check "合法夜市改未查證試跑：結束碼 0" [ "$code" -eq 0 ]
+check "合法夜市改未查證試跑：預告改 1 個、查證過的不動 1 個" has "$night_line"
+check "合法夜市改未查證試跑：資料庫沒有改動" eq "$(footprint $DB)/$(legalsum $DB)" "$before"
+run $DB apply "$tmp/lnight"
+check "合法夜市改未查證：結束碼 0" [ "$code" -eq 0 ]
+check "合法夜市改未查證：報告" has "$night_line"
+check "合法夜市改未查證：巳改成合法性未查證" eq "$(val $DB "select legal_basis from public.venues where name = '測試巳夜市'")" "unknown"
+check "合法夜市改未查證：巳只改分類（還是待驗證、還是已發佈；來源、確認時間不動；版本 +1）" eq "$(si_facts $DB 1)" "$si_before"
+check "合法夜市改未查證：午（本站查證過）整列都沒動" eq "$(wu_facts $DB)" "$wu_before"
+check "合法夜市改未查證：anon 看得到巳、分類是合法性未查證（RLS）" eq \
+  "$(val $DB "set role anon; select legal_basis from public.venues where name = '測試巳夜市'")" "unknown"
+check "合法夜市改未查證：找攤位預設不列巳，打開「含合法性未查證」才列" eq \
+  "$(val $DB "set role anon;
+              select (select count(*) from public.find_venues(p_district_code => '66000010', p_limit => 50) f
+                      where f.name = '測試巳夜市')
+                     || ':' || (select count(*) from public.find_venues(p_district_code => '66000010',
+                                                                       p_include_unknown_legal => true, p_limit => 50) f
+                                where f.name = '測試巳夜市')")" \
+  "0:1"
+check "合法夜市改未查證：稽核紀錄有每一項的結果與原本的分類" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_legal_basis', '-'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'legal_bases' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990306-test-legal-night'")" \
+  "changed:licensed_night_market,verified:licensed_night_market"
+check "合法夜市改未查證：公開紀錄不印依據" eval '! grep -q "夜市清單沒寫合不合法" "$tmp/stdout"'
 
 # ---- 8. 類型調整（測試用寫入包；規則和分類調整相同，只差改的是場地類型、任何兩個類型之間都可以） ----
 DB=vl_sync_kind

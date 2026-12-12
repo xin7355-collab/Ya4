@@ -3,7 +3,7 @@
 - 狀態：已核准、已實作，尚未採用（部署與實機驗收見下方「部署」）
 - 日期：2026-12-12
 - 取代：[ADR-0014](./0014-admin-create-venue-and-dashboard.md) 決策 1「合法性依據是『未查證』時只能存草稿」、補充九「已公開的場地不能改回未查證」「合法性未查證不能發佈」、補充十一「恢復營業要合法性已查證」；[ADR-0017](./0017-direct-data-writes.md)「合法性還沒查證的留在草稿」
-- 相關：[CLAUDE.md](../../CLAUDE.md) §8、[APP_SPEC](../APP_SPEC.md) §4.4、§4.5、§6.1、[DATA_SOURCES.md「收錄標準」](../DATA_SOURCES.md#收錄標準2026-12-12)、[ADR-0018](./0018-private-market-legal-basis.md)（合法性分類）、內容政策頁 `public/content-policy/index.html`、`supabase/migrations/20261212000002_publish_unknown_legal.sql`、`scripts/data/apply-bundles.sql`
+- 相關：[CLAUDE.md](../../CLAUDE.md) §8、[APP_SPEC](../APP_SPEC.md) §4.4、§4.5、§6.1、[DATA_SOURCES.md「收錄標準」](../DATA_SOURCES.md#收錄標準2026-12-12)、[ADR-0018](./0018-private-market-legal-basis.md)（合法性分類）、內容政策頁 `public/content-policy/index.html`、`supabase/migrations/20261212000002_publish_unknown_legal.sql`、`supabase/migrations/20261212000003_reclassify_unverified_night_market.sql`（補充一）、`scripts/data/apply-bundles.sql`
 
 ## 背景
 
@@ -104,5 +104,25 @@
 照順序：
 
 1. CI 通過後，App Preview 推新版 App（App 先更新：舊版只是比較嚴）。
-2. Supabase Deploy 試跑 migration（只有 `20261212000002`）→ 套用。
-3. 之後才寫入含未查證場地的寫入包。正式資料庫還是舊版時，寫入包整個不寫（見決策 4）。
+2. Supabase Deploy 試跑 migration（`20261212000002` 與補充一的 `20261212000003`）→ 套用。
+3. 之後才寫入含未查證場地的寫入包。正式資料庫還是舊版時，寫入包整個不寫（見決策 4、補充一）。
+
+## 補充一（2026-12-12）：分類調整多一種改法「待驗證的合法夜市 → 合法性未查證」
+
+- **背景**：經濟部「各縣市夜市基本資料」（2018 年，data.gov.tw 95760）的說明只寫「夜市基本資料」，沒寫合不合法，轉檔一律標成「合法夜市」（ROADMAP #237）。這是決策 1「不為了公開去猜一個類別」說的猜測。
+  - 新北市樹林區興仁夜市：新北市政府市場處把它列為「列管夜市」（沒有取得設置許可）。
+  - 其他只有經濟部夜市清單一個出處的 22 個：19 個找不到縣府或公所寫明設置依據的網頁（[DATA_SOURCES.md](../DATA_SOURCES.md#新北市政府市場處的夜市2026-12-11)）。
+- **為什麼不用「修改基本資料」改**：那會建新的來源、確認時間換成現在、可信度變成「官方確認」或「本站查證」。沒人查證過的資料會看起來查證過，場地頁還會同時出現「官方確認」與「合法性未查證」（同 [ADR-0018 補充二](./0018-private-market-legal-basis.md) 的理由）。
+- **決策**（migration `20261212000003`，`admin_reclassify_legal_basis` 新版本，`create or replace`、參數不變）：
+  - 要改成的分類多一個 `unknown`；可以直接改的組合多一組 `licensed_night_market>unknown`。
+  - **只限可信度是「待驗證」的場地**（和「公有市場 → 民有市場」同一張 `v_unverified_only`）。有人查證過的合法夜市是查證過的判斷，`PT409`，要用「修改基本資料」選確認方式（決策 2 起可以直接改成未查證）。
+  - 只改 `legal_basis`：來源、可信度、確認時間、狀態都不動。已發佈的改完還是已發佈：場地頁標「合法性未查證」，找攤位預設不列，地圖、縣市頁、鄉鎮頁、搜尋照常列出。
+  - **其他分類 → 合法性未查證不開放**：目前沒有這種資料錯誤，要改時再評估（`PT409`）。
+  - 「合法性未查證」改成任何分類照舊不開放（決策 2）：改成合法夜市、公有市場是 `PT400`，改成私人場地、民有市場是 `PT409`。
+  - 錯誤訊息多寫這一種改法；「有人查證過」的訊息照現在的分類寫（公有市場、合法夜市）。
+- **寫入包**：
+  - `bundle.ts` 的 `LEGAL_BASIS_RECLASSIFICATIONS` 多一組，新增 `LEGAL_BASIS_UNVERIFIED_ONLY`；`apply-bundles.sql` 的 `vl_check_reclass` 與 `vl_apply_reclassify` 用同一份。Jest 比對它們和 migration 的 `v_moves`、`v_unverified_only` 一致。
+  - 有人查證過的場地不動、只回報數量。報告從「公有市場已經有人查證過、不動」改成「已經有人查證過、不動」（兩種改法共用）。
+  - 寫入前的部署檢查改認 `licensed_night_market>unknown`：正式資料庫還是上一版（`20261211000001`）時回報 `not_deployed`，整包不寫。
+- **驗證**：SQL 測試 72 多 25 項檢查（待驗證的合法夜市已發佈與草稿都可以改、改完不能改回、官方確認與本站查證的擋下、私人場地／公有市場／民有市場改成未查證擋下、找攤位預設不列與打開篩選才列）；CI 同款的寫入測試 335 項（多 17 項：上一版函式整包不寫、合法夜市改未查證的試跑與寫入、查證過的不動、anon 看得到、找攤位預設不列）；突變測試：部署檢查改回認上一版、`vl_apply_reclassify` 漏掉這一種改法，335 項裡失敗 12 項（報告出現「寫不進去 1」），證明新檢查擋得住。
+- **之後**：興仁夜市與經濟部夜市清單其他只有一個出處、找不到設置依據的合法夜市，用寫入包的分類調整改成合法性未查證（#259、#237）。

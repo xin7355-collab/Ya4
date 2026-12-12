@@ -41,6 +41,7 @@ import {
   type BundleStallListVenue,
   type BundleVenueKind,
   LEGAL_BASIS_RECLASSIFICATIONS,
+  LEGAL_BASIS_UNVERIFIED_ONLY,
   SESSION_TYPE_CODES,
   STALL_LIST_KINDS,
   VENUE_KIND_CODES,
@@ -521,15 +522,22 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     );
   });
 
-  it('只收這三種改法（和伺服器的 admin_reclassify_legal_basis 相同）；改前改後都是查證過的類別，找攤位預設照樣列出', () => {
+  it('只收這四種改法（和伺服器的 admin_reclassify_legal_basis 相同）；只有改成「合法性未查證」那一種會讓找攤位預設不列', () => {
     expect(LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}>${t}`)).toEqual([
       'private_land>private_market',
       'private_market>private_land',
       'public_market>private_market',
+      'licensed_night_market>unknown',
     ]);
+    // 改前都是查證過的類別（未查證改成任何分類都等於查證，不開放）；改後是查證過的類別，或改回未查證
     for (const [from, to] of LEGAL_BASIS_RECLASSIFICATIONS) {
-      expect(`${from}:${LEGAL_BASIS[from].verified}>${to}:${LEGAL_BASIS[to].verified}`).toBe(`${from}:true>${to}:true`);
+      expect(`${from}:${LEGAL_BASIS[from].verified}`).toBe(`${from}:true`);
+      expect(`${to}:${LEGAL_BASIS[to].verified}`).toBe(`${to}:${to !== 'unknown'}`);
     }
+    // 改回未查證、從公有市場改走的，都只限待驗證的場地（開放資料照抄或轉檔猜的分類；有人查證過的以查證的為準）
+    expect(LEGAL_BASIS_UNVERIFIED_ONLY).toEqual(['public_market>private_market', 'licensed_night_market>unknown']);
+    const moves = LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}>${t}`);
+    for (const m of LEGAL_BASIS_UNVERIFIED_ONLY) expect(moves).toContain(m);
   });
 
   it.each<[string, unknown, string]>([
@@ -1840,13 +1848,16 @@ describe('repo 裡的寫入包（supabase/data）', () => {
       .filter((f) => readFileSync(join(dir, f), 'utf8').includes('create or replace function public.admin_reclassify_legal_basis('))
       .sort()
       .at(-1);
-    expect(latest).toBe('20261211000001_reclassify_unverified_public_market.sql');
+    expect(latest).toBe('20261212000003_reclassify_unverified_night_market.sql');
     const rpc = readFileSync(join(dir, latest!), 'utf8');
     expect(rpc).toContain(`v_moves constant text[] := ${moves};`);
     expect(rpc).toContain(`v_targets constant text[] := ${list([...new Set(LEGAL_BASIS_RECLASSIFICATIONS.map(([, t]) => t))].sort())};`);
-    expect(rpc).toContain("v_unverified_only constant text[] := array['public_market>private_market'];");
-    // 寫入前檢查正式資料庫的 RPC 是不是這一版（舊版會擋下，整包退回卻看不出原因）
-    expect(sql).toContain("'public_market>private_market'), 0) = 0");
+    const unverifiedOnly = list(LEGAL_BASIS_UNVERIFIED_ONLY);
+    expect(rpc).toContain(`v_unverified_only constant text[] := ${unverifiedOnly};`);
+    // 寫入包遇到有人查證過的場地不動、只回報數量：判斷的改法和 RPC 的 v_unverified_only 相同
+    expect(sql.replace(/\s+/g, ' ')).toContain(`(v_current || '>' || (l ->> 'to')) = any (${unverifiedOnly})`);
+    // 寫入前檢查正式資料庫的 RPC 是不是最新這一版（舊版會擋下，整包退回卻看不出原因）：用最新加的那一種改法認
+    expect(sql).toContain(`'${moves.match(/'([^']+)'\]$/)![1]}'), 0) = 0`);
   });
 
   it('伺服器端腳本用同一組類型調整規則（欄位、數量、資料庫 enum 的類型）', () => {
