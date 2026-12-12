@@ -60,6 +60,23 @@ describe('takedownChoices（每種狀態能做什麼；與伺服器的條件相�
     expect(values('permanently_closed')).toEqual(['reopen', 'pause', 'delete']);
   });
 
+  it('合法性未查證也可以恢復營業（ADR-0021：未查證的場地可以公開，場地頁標「合法性未查證」）', () => {
+    // 管理頁傳進來的是整個場地（有合法性欄位）：合法性不影響能做什麼，和查證過的一樣
+    const paused = { ...venue('temporarily_closed'), legalBasis: 'unknown' as const };
+    const ended = { ...venue('permanently_closed'), legalBasis: 'unknown' as const };
+    const publishedUnknown = { ...venue('published'), legalBasis: 'unknown' as const };
+    expect(takedownChoices(paused)).toEqual(takedownChoices(venue('temporarily_closed')));
+    expect(takedownChoices(paused).options.map((o) => o.value)).toEqual(['reopen', 'close', 'delete']);
+    expect(takedownChoices(paused).note).toBeNull();
+    expect(takedownChoices(ended).options.map((o) => o.value)).toEqual(['reopen', 'pause', 'delete']);
+    expect(takedownChoices(publishedUnknown).options.map((o) => o.value)).toEqual(['pause', 'close', 'delete']);
+    // 送出的請求和查證過的場地一樣（伺服器 20261212000002 起也不擋）
+    expect(submitOf(validateTakedown(paused, form({ action: 'reopen', method: 'phone' })))).toEqual({
+      kind: 'status',
+      request: { venueId: VID, version: 7, status: 'published', method: 'phone', evidenceUrl: null },
+    });
+  });
+
   it('草稿：只能刪除（改成暫停營業會變成公開，等於繞過發佈的檢查）', () => {
     const draft = takedownChoices({ status: 'draft' });
     expect(draft.options.map((o) => o.value)).toEqual(['delete']);

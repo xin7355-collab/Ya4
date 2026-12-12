@@ -526,6 +526,14 @@ export function updatedVenueTrustLine(
   return `不算重新確認：來源、可信度與確認時間都維持原本的（${formatVerifiedAgo(v.verifiedAt, now)}）`;
 }
 
+/**
+ * 已公開（或暫停營業、已歇業）的場地改成「合法性未查證」時多說的一行：2026-12-12 起可以直接改（ADR-0021），
+ * 場地不會從地圖消失，但攤販看到的會變（灰色徽章與提醒、找攤位預設不列）。管理員要知道改了之後的影響，
+ * 不是只看到「顯示新的內容」。
+ */
+export const UNKNOWN_LEGAL_OUTCOME =
+  '合法性改成「合法性未查證」：場地頁會標灰色徽章並提醒擺攤前先向主管機關確認；找攤位預設不列（地圖與搜尋照常列出）。';
+
 /** 成功畫面的說明：改了哪些、大家看不看得到 */
 export function updatedVenueOutcomeLines(before: VenueBasics, after: UpdatedVenue): string[] {
   const changed = changedVenueFields(before, after).map((k) => VENUE_BASICS_LABELS[k]);
@@ -536,6 +544,10 @@ export function updatedVenueOutcomeLines(before: VenueBasics, after: UpdatedVenu
     lines.push('這個場地還是草稿，只有管理員看得到；資料齊了就在場地管理頁按「發佈這個場地」。');
   } else {
     lines.push(`這個場地目前是「${VENUE_STATUS_LABELS[after.status]}」，場地頁會顯示新的內容。`);
+  }
+  // 草稿還沒公開，攤販看不到，不用多說；本來就是未查證的沒有變化
+  if (after.legalBasis === 'unknown' && before.legalBasis !== 'unknown' && after.status !== 'draft') {
+    lines.push(UNKNOWN_LEGAL_OUTCOME);
   }
   return lines;
 }

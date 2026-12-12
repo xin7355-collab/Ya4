@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   PUBLISH_BLOCKED_ESTIMATED,
+  UNKNOWN_LEGAL_OUTCOME,
   UpdatedVenueFormatError,
   VENUE_EDIT_MODE_OPTIONS,
   VenueStatusFormatError,
@@ -29,7 +30,9 @@ import {
   type EditableVenue,
   type UpdatedVenue,
 } from '@/lib/adminVenueEdit';
+import { LEGAL_BASIS } from '@/constants/kinds';
 import { CONTACT_PHONE_MESSAGES } from '@/lib/contactPhone';
+import type { LegalBasis } from '@/types/domain';
 
 // 用 fromCodePoint 寫：原始碼裡不放看不見的字元（隱形字元檢查會擋）
 const FULL_WIDTH_SPACE = String.fromCodePoint(0x3000);
@@ -350,6 +353,32 @@ describe('updatedVenueOutcomeLines', () => {
       '這個場地目前是「暫停營業」，場地頁會顯示新的內容。',
     );
   });
+
+  it('已公開的場地改成合法性未查證：多一行說明攤販看到的會怎麼變（ADR-0021：不用先改回草稿）', () => {
+    expect(updatedVenueOutcomeLines(venue(), after({ legalBasis: 'unknown' }))).toEqual([
+      '改了：名稱、合法性、管理單位。',
+      '場地頁、地圖與搜尋會顯示新的內容。',
+      UNKNOWN_LEGAL_OUTCOME,
+    ]);
+    expect(UNKNOWN_LEGAL_OUTCOME).toContain('「合法性未查證」');
+    expect(UNKNOWN_LEGAL_OUTCOME).toContain('找攤位預設不列');
+    // 暫停營業、已歇業也說（恢復營業後就會公開）
+    for (const status of ['temporarily_closed', 'permanently_closed'] as const) {
+      expect(updatedVenueOutcomeLines(venue({ status }), after({ status, legalBasis: 'unknown' })).at(-1)).toBe(
+        UNKNOWN_LEGAL_OUTCOME,
+      );
+    }
+    // 草稿（還沒公開）、本來就是未查證（沒有變化）、改成查證過的類別：不說
+    expect(updatedVenueOutcomeLines(venue({ status: 'draft' }), after({ status: 'draft', legalBasis: 'unknown' }))).not.toContain(
+      UNKNOWN_LEGAL_OUTCOME,
+    );
+    expect(updatedVenueOutcomeLines(venue({ legalBasis: 'unknown' }), after({ legalBasis: 'unknown' }))).not.toContain(
+      UNKNOWN_LEGAL_OUTCOME,
+    );
+    expect(updatedVenueOutcomeLines(venue({ legalBasis: 'unknown' }), after({ legalBasis: 'vendor_zone' }))).not.toContain(
+      UNKNOWN_LEGAL_OUTCOME,
+    );
+  });
 });
 
 describe('venueStatusAction', () => {
@@ -366,6 +395,23 @@ describe('venueStatusAction', () => {
 
   it('已發佈：可以改回草稿', () => {
     expect(venueStatusAction(venue(), false)).toEqual({
+      kind: 'unpublish',
+      request: { venueId: VID, version: 7, status: 'draft' },
+    });
+  });
+
+  it('合法性不影響發佈與改回草稿：每一種合法性在每一種狀態的結果都和查證過的一樣（ADR-0021）', () => {
+    for (const legalBasis of Object.keys(LEGAL_BASIS) as LegalBasis[]) {
+      for (const status of ['draft', 'published', 'temporarily_closed', 'permanently_closed', 'merged'] as const) {
+        for (const estimated of [false, true]) {
+          expect(venueStatusAction(venue({ status, legalBasis }), estimated)).toEqual(
+            venueStatusAction(venue({ status, legalBasis: 'public_market' }), estimated),
+          );
+        }
+      }
+    }
+    // 已發佈、未查證：照樣可以改回草稿（匯入時就是未查證的已發佈場地）
+    expect(venueStatusAction(venue({ status: 'published', legalBasis: 'unknown' }), false)).toEqual({
       kind: 'unpublish',
       request: { venueId: VID, version: 7, status: 'draft' },
     });

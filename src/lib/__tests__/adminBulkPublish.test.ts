@@ -90,6 +90,20 @@ describe('publishCandidates', () => {
   });
 });
 
+describe('合法性未查證的草稿（ADR-0021：可以發佈，場地頁標「合法性未查證」、找攤位預設不列）', () => {
+  it('可以勾、全選選得到、算在可以發佈的數量裡；估計的位置照樣擋', () => {
+    const cands = publishCandidates([
+      item(1, { legalBasis: 'unknown' }),
+      item(2, { legalBasis: 'unknown', locationEstimated: true }),
+      item(3),
+    ]);
+    expect(cands.map((c) => c.blockedReason)).toEqual([null, BULK_PUBLISH_BLOCKED_ESTIMATED, null]);
+    expect(togglePublishPick(cands, [], uuid(1))).toEqual([uuid(1)]);
+    expect(selectAllPublishable(cands, [])).toEqual([uuid(1), uuid(3)]);
+    expect(draftListSummary(3, cands)).toBe('草稿共 3 個：可以發佈 2 個、不能發佈 1 個（原因寫在那一列）');
+  });
+});
+
 describe('draftListSummary', () => {
   it('共幾個、列了幾個、幾個能發佈、幾個不行', () => {
     const cands = publishCandidates([item(1), item(2, { locationEstimated: true }), item(3)]);
