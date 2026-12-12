@@ -61,7 +61,11 @@ import {
 /** App 匯入認得的場地類型（importVenueCsv 的標籤；這裡只用得到這幾個） */
 export type VenueKind = '公有市場' | '民有市場' | '夜市' | '市集場地';
 /** App 匯入認得的合法性（kinds.ts LEGAL_BASIS 的標籤；這裡只用得到這幾個） */
-export type LegalBasis = '公有市場' | '攤販集中區' | '合法夜市' | '民有市場';
+/**
+ * 寫進 CSV「合法性」欄的值（App 匯入檢查認得的名稱）。「合法性未查證」：有政府來源與管理單位、但沒有可以選的分類
+ * （新北市政府市場處的「列管夜市」），照證據標、不猜一個（ADR-0021）
+ */
+export type LegalBasis = '公有市場' | '攤販集中區' | '合法夜市' | '民有市場' | '合法性未查證';
 
 /** 寫入包的資料來源（bundle.ts BundleSource 的欄位；一份 CSV＝一個來源） */
 export interface SourceInfo {

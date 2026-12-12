@@ -1,0 +1,219 @@
+{
+  "format": 1,
+  "id": "20261212-new-taipei-listed-night-markets-1-venues",
+  "label": "新北市政府市場處「迺夜市」：列管夜市 12 個用底圖標定的位置寫入（估計位置、合法性未查證）；樹林興仁夜市（市場處列為列管夜市）分類改成合法性未查證、營業時段改用市場處的資料、加別名「興仁花園夜市」",
+  "made_on": "2026-12-12",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：興仁花園夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：興仁花園夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=64&chk=a44e35b2-4ab3-4b83-b55f-f3b16a8d59d8"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興仁夜市","district_name":"新北市樹林區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5,6,7]},"opens_at":"17:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：三和觀光夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：三和觀光夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=67&chk=e867df0b-0631-408b-9917-b2ffc6eaa8c2"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"三和觀光夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市三重區中央北路、長壽街","location_estimated":true,"location_accuracy_m":300,"lng":121.499562,"lat":25.068032}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：信義路攤集區.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：信義路攤集區","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=70&chk=f7f9ba4a-48ae-4d4c-a589-1a745e46599e"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"信義路攤集區","venue_kind":"night_market","legal_basis":"unknown","address":"新北市蘆洲區信義路224號-306號、信義路273號-365號,民族路35號-83號","location_estimated":true,"location_accuracy_m":200,"lng":121.478353,"lat":25.086348}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：廟口形象商圈夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：廟口形象商圈夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=66&chk=43db6c9a-15e4-4a9d-87d1-1d9f94caa6ba"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"廟口形象商圈夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市蘆洲區成功路、得勝街","location_estimated":true,"location_accuracy_m":300,"lng":121.47169,"lat":25.08318}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：文化北路攤集區.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：文化北路攤集區","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=68&chk=576d777b-ce03-48e7-9abc-7c80b2b30902"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"文化北路攤集區","venue_kind":"night_market","legal_basis":"unknown","address":"新北市三重區文化北路、長壽西街1至12號、長壽街1至1-3號、長元西街1號、信義西街10號、正義北路107巷68號及自強路1段27至69號","location_estimated":true,"location_accuracy_m":440,"lng":121.49837,"lat":25.066767}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：林口夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：林口夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=69&chk=48372f2d-c979-458b-a32e-b6ef7d775c15"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"林口夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市林口區中山路旁,佳林路與竹林路之間","location_estimated":true,"location_accuracy_m":150,"lng":121.387376,"lat":25.079363}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：樟樹灣夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：樟樹灣夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=61&chk=0d97d351-1ac1-4585-8e7d-3594e8735fcc"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"樟樹灣夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市汐止區樟樹二路120號對面18公尺處空地","location_estimated":true,"location_accuracy_m":30,"lng":121.639595,"lat":25.06507}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：樹林夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：樹林夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=63&chk=db7c8652-b0d0-4f74-8ec6-0bcd917abc01"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"樹林夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市樹林區博愛街(保安街一段至鎮前街97巷)","location_estimated":true,"location_accuracy_m":320,"lng":121.426715,"lat":24.991661}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：民安街夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：民安街夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=62&chk=0e389a80-a18f-4dfc-ad48-4e111b7d783f"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"民安街夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市中和區(單號:民安街員山路交叉口至民安街25巷不含民安街31至45號;雙號:民安街員山路交叉口至積穗國中)","location_estimated":true,"location_accuracy_m":70,"lng":121.480495,"lat":25.000729}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：沙崙夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：沙崙夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=71&chk=8e33057f-f05b-47e4-9546-aad2fa14b504"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"沙崙夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市淡水區沙崙路181巷6弄","location_estimated":true,"location_accuracy_m":40,"lng":121.424542,"lat":25.184607}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：英專夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：英專夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=65&chk=37241eba-c835-4a84-a899-a5399320ba1b"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"英專夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市淡水區英專路1號至97號、2號至106號","location_estimated":true,"location_accuracy_m":190,"lng":121.445653,"lat":25.170718}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：莒光路夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：莒光路夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=60&chk=b1c9224e-b6ef-490d-81c8-ffca535ac77a"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"莒光路夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市板橋區莒光路8號至60號、45至67號,以及39巷口、40巷、28巷口、莊敬路167-175號、莊敬路上右側、莒光路40巷7弄","location_estimated":true,"location_accuracy_m":110,"lng":121.470568,"lat":25.024365}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市政府市場處「迺夜市」：裕民街夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：裕民街夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=57&chk=a3cf73a8-704e-438f-bb85-3ab8758cdc43"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"裕民街夜市","venue_kind":"night_market","legal_basis":"unknown","address":"新北市板橋區裕民街1號至147號、2號至134號","location_estimated":true,"location_accuracy_m":250,"lng":121.460662,"lat":25.028227}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：三和觀光夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：三和觀光夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=67&chk=e867df0b-0631-408b-9917-b2ffc6eaa8c2"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三和觀光夜市","district_name":"新北市三重區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：信義路攤集區.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：信義路攤集區","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=70&chk=f7f9ba4a-48ae-4d4c-a589-1a745e46599e"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"信義路攤集區","district_name":"新北市蘆洲區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：廟口形象商圈夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：廟口形象商圈夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=66&chk=43db6c9a-15e4-4a9d-87d1-1d9f94caa6ba"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"廟口形象商圈夜市","district_name":"新北市蘆洲區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"23:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：文化北路攤集區.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：文化北路攤集區","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=68&chk=576d777b-ce03-48e7-9abc-7c80b2b30902"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"文化北路攤集區","district_name":"新北市三重區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：林口夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：林口夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=69&chk=48372f2d-c979-458b-a32e-b6ef7d775c15"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"林口夜市","district_name":"新北市林口區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,7]},"opens_at":"17:00","closes_at":"23:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：樟樹灣夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：樟樹灣夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=61&chk=0d97d351-1ac1-4585-8e7d-3594e8735fcc"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"樟樹灣夜市","district_name":"新北市汐止區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,6,7]},"opens_at":"17:00","closes_at":"23:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：樹林夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：樹林夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=63&chk=db7c8652-b0d0-4f74-8ec6-0bcd917abc01"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"樹林夜市","district_name":"新北市樹林區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：民安街夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：民安街夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=62&chk=0e389a80-a18f-4dfc-ad48-4e111b7d783f"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"民安街夜市","district_name":"新北市中和區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：沙崙夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：沙崙夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=71&chk=8e33057f-f05b-47e4-9546-aad2fa14b504"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"沙崙夜市","district_name":"新北市淡水區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5,7]},"opens_at":"17:00","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：英專夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：英專夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=65&chk=37241eba-c835-4a84-a899-a5399320ba1b"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"英專夜市","district_name":"新北市淡水區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：莒光路夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：莒光路夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=60&chk=b1c9224e-b6ef-490d-81c8-ffca535ac77a"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"莒光路夜市","district_name":"新北市板橋區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"22:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市政府市場處「迺夜市」：裕民街夜市.csv",
+      "source": {"kind":"official_site","title":"新北市政府市場處「迺夜市」：裕民街夜市","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=57&chk=a3cf73a8-704e-438f-bb85-3ab8758cdc43"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"裕民街夜市","district_name":"新北市板橋區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"23:00"}}
+      ]
+    }
+  ],
+  "legal_bases": [
+    {"name":"興仁夜市","district_code":"65000070","from":"licensed_night_market","to":"unknown","basis":"新北市政府市場處「迺夜市」把它（興仁花園夜市）列為「列管夜市」（列冊管理、沒有取得設置許可；113年8月7日更新）；經濟部資料（2018 年）寫 105 年通過營業許可，集合攤販的許可只有三年"}
+  ],
+  "session_removals": [
+    {"name":"興仁夜市","district_code":"65000070","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,4,5,6,7]},"opens_at":"17:00","closes_at":"00:00","reason":"營業日改用新北市政府市場處「迺夜市」的資料（興仁花園夜市：每週三、五、六及日下午5時至凌晨12時，113年8月7日更新）：經濟部資料（2018 年）寫週三至週日；同一包用市場處的資料重新匯入（來源改成市場處）"}
+  ],
+  "aliases": [
+    {"name":"興仁夜市","district_code":"65000070","add":["興仁花園夜市"],"basis":"新北市政府市場處「迺夜市」的頁面名稱「樹林區興仁花園夜市（列管夜市）」，營業範圍保安街2段70號（App 的地址是保安街2段68號旁）"}
+  ]
+}
