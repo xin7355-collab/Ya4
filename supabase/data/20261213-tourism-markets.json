@@ -1,0 +1,43 @@
+{
+  "format": 1,
+  "id": "20261213-tourism-markets",
+  "label": "觀光署觀光資訊資料庫介紹、App 沒有的市場與市集 9 個（黃石市場是新北市公有市場，其他 8 個合法性未查證）、營業時段 5 個；西門市場等 3 個場地補觀光署的名稱當別名",
+  "made_on": "2026-12-13",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "景點 - 觀光資訊資料庫.csv",
+      "source": {"kind":"gov_open_data","title":"景點 - 觀光資訊資料庫","publisher":"交通部觀光署","url":"https://data.gov.tw/dataset/7777"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東港漁港漁產品直銷中心","venue_kind":"fair_ground","legal_basis":"unknown","address":"屏東縣東港鎮朝隆路39號","aliases":["華僑市場"],"lng":120.443448,"lat":22.468128}},
+        {"row_no":3,"raw":{"name":"吉安黃昏市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"花蓮縣吉安鄉中山路三段2號","aliases":["吉安市場"],"lng":121.578945,"lat":23.974151}},
+        {"row_no":4,"raw":{"name":"古蹟市集","venue_kind":"fair_ground","legal_basis":"unknown","address":"新竹縣關西鎮中正路92號","lng":121.176709,"lat":24.78995}},
+        {"row_no":5,"raw":{"name":"大山背農民市集","venue_kind":"fair_ground","legal_basis":"unknown","address":"新竹縣橫山鄉大山背32號","lng":121.139386,"lat":24.698334}},
+        {"row_no":6,"raw":{"name":"泰平假日農夫市集","venue_kind":"fair_ground","legal_basis":"unknown","address":"新北市雙溪區泰平里溪尾寮45號","aliases":["壽山宮假日農夫市集"],"lng":121.82142,"lat":24.96838}},
+        {"row_no":7,"raw":{"name":"國光假日花市","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺中市大里區國光路二段100號","aliases":["國光花市"],"lng":120.68242,"lat":24.10322}},
+        {"row_no":8,"raw":{"name":"台中文心玉市天目城","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺中市南屯區五權西路二段957號","aliases":["文心玉市","天目城"],"lng":120.63277,"lat":24.14507}},
+        {"row_no":9,"raw":{"name":"十三好市集","venue_kind":"fair_ground","legal_basis":"unknown","address":"新竹縣竹北市文興路一段123號","aliases":["13好市集"],"lng":121.027269,"lat":24.812057}},
+        {"row_no":10,"raw":{"name":"黃石市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市板橋區北門街11號","aliases":["板橋黃石市場"],"lng":121.45708,"lat":25.01084}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "景點 - 觀光資訊資料庫.csv",
+      "source": {"kind":"gov_open_data","title":"景點 - 觀光資訊資料庫","publisher":"交通部觀光署","url":"https://data.gov.tw/dataset/7777"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東港漁港漁產品直銷中心","district_name":"屏東縣東港鎮","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"12:00","closes_at":"20:00","note":"觀光署觀光資訊資料庫寫「12:00~20:00 每個月第一個星期二為清潔日公休」"}},
+        {"row_no":3,"raw":{"venue_name":"古蹟市集","district_name":"新竹縣關西鎮","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"觀光署觀光資訊資料庫只寫「每逢週末假日」，沒寫時刻；國定假日有沒有擺攤請先確認"}},
+        {"row_no":4,"raw":{"venue_name":"大山背農民市集","district_name":"新竹縣橫山鄉","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"觀光署觀光資訊資料庫只寫「每逢週末假日」，沒寫時刻；國定假日有沒有擺攤請先確認"}},
+        {"row_no":5,"raw":{"venue_name":"泰平假日農夫市集","district_name":"新北市雙溪區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"12:00","note":"觀光署觀光資訊資料庫寫「每週六日及國定假日上午 9 時至中午 12 時營業」：國定假日也有"}},
+        {"row_no":6,"raw":{"venue_name":"十三好市集","district_name":"新竹縣竹北市","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6]},"note":"觀光署觀光資訊資料庫只寫「擺攤時間僅固定在每週六」，沒寫時刻，也沒寫在新瓦屋園區的哪裡，請先確認"}}
+      ]
+    }
+  ],
+  "aliases": [
+    {"name":"西門市場","district_code":"67000370","add":["西市場","大菜市"],"basis":"交通部觀光署觀光資訊資料庫（臺南市政府提供）的景點「西市場(大菜市)」：範圍寫「西門路、中正路、正興街與國華街街廓內」，座標離 App 的西門市場 65 公尺，介紹寫西市場「俗稱「大菜市」」"},
+    {"name":"西區公有零售市場","district_code":"10013010","add":["西市場"],"basis":"交通部觀光署觀光資訊資料庫（屏東縣政府提供）的景點「屏東西市場」：地址和平路320號，座標離 App 的西區公有零售市場 12 公尺，介紹寫「來西市場一次購足」"},
+    {"name":"永樂市場","district_code":"63000060","add":["永樂布業商場"],"basis":"交通部觀光署觀光資訊資料庫（臺北市政府提供）的景點「永樂布業商場_永樂市場」：座標離 App 的永樂市場 64 公尺"}
+  ]
+}
