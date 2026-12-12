@@ -24,7 +24,7 @@ import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
 import { bulkPublishConfirmCopy, summarizeBulkPublish, type PublishPick } from '@/lib/adminBulkPublish';
 import { closureDateHints, emptyClosureForm } from '@/lib/adminClosure';
 import { deleteFactSubmitLabel, deletedFactDone, type DeleteTarget } from '@/lib/adminDeleteFact';
-import { EXPORT_HEADERS, EXPORT_KINDS } from '@/lib/adminExport';
+import { EXPORT_HEADERS, EXPORT_KINDS, exportProgressText } from '@/lib/adminExport';
 import { importOutcomeSummary, type ImportOutcome } from '@/lib/adminImport';
 import { aliasPreview } from '@/lib/adminVenueAbout';
 import { updatedVenueTrustLine } from '@/lib/adminVenueEdit';
@@ -330,6 +330,10 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '選擇營業時段的 CSV 檔': { template: '選擇{}的 CSV 檔', value: IMPORT_KINDS.venue_sessions.label },
   '新增 1 個時段': { fn: () => importOutcomeSummary(outcome({ entityType: 'venue_sessions', added: 1 })) },
   '新增 1 個方案': { fn: () => importOutcomeSummary(outcome({ entityType: 'stall_fee_plans', added: 1 })) },
+  // C27：比對用的匯出（ExportKindCard：`匯出${meta.label}`；進度 exportProgressText）
+  '匯出全部場地總表': { template: '匯出{}', value: EXPORT_KINDS.overview.label },
+  '匯出縣市摘要': { template: '匯出{}', value: EXPORT_KINDS.counties.label },
+  '已讀 N／N 個場地': { fn: () => exportProgressText('overview', { kind: 'overview', done: 822, total: 822, lines: 822 }) },
   // C16：別名欄下方的預覽（頓號自動拆開）
   '會存成 2 個別名：驗收別名甲、驗收別名乙': { fn: () => aliasPreview('驗收別名甲、驗收別名乙') },
   // C17：刪除建錯的早市（送出按鈕、成功畫面的標題）

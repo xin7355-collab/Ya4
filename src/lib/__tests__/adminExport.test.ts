@@ -1,22 +1,31 @@
 /**
  * CSV 匯出（純函式＋分頁迴圈）：回傳格式檢查、每一種檔案的格子、場地「匯出後不改任何值再匯入，結果相同」、
- * 營業時段與攤位費的 CSV 不失真、防公式注入的 ' 匯入時還原、分頁與重試、停止、伺服器出錯時不無限迴圈。
+ * 營業時段與攤位費的 CSV 不失真、防公式注入的 ' 匯入時還原、分頁與重試、停止、伺服器出錯時不無限迴圈；
+ * 比對用的全部場地總表（營業時段一格的寫法、期間後綴、狀態與來源寫法）與縣市摘要（類型欄、件數）。
  */
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { ADMIN_ERROR_MESSAGES, AdminApiError } from '@/lib/adminError';
+import { VENUE_KINDS } from '@/constants/kinds';
 import {
   EXPORT_FORMAT_MESSAGE,
   EXPORT_HEADERS,
+  EXPORT_KIND_ORDER,
   EXPORT_KINDS,
   EXPORT_PROBLEM_MESSAGES,
   ExportFormatError,
   ExportProblem,
+  OVERVIEW_NO_SESSIONS,
+  countyCells,
   exportErrorInfo,
   exportFileName,
   exportProgressText,
   exportResultText,
   feePlanRecords,
+  overviewCells,
+  overviewSessionText,
+  overviewSessionsText,
+  overviewSourceText,
   pageRecords,
   parseExportPage,
   periodState,
@@ -139,6 +148,152 @@ const FEE = {
   ],
 };
 
+/** 總表的營業時段（伺服器只給現行與還沒開始的；順序是伺服器排好的） */
+const OV_MORNING = {
+  session_type: 'morning_market',
+  recurrence: { kind: 'daily', except_byday: [1] },
+  opens_at: '06:00',
+  closes_at: '12:30',
+  closes_next_day: false,
+  valid_from: '2026-01-01',
+  valid_until: null,
+};
+/** 跨午夜、已經開始、有結束日 */
+const OV_NIGHT = {
+  session_type: 'night_market',
+  recurrence: { kind: 'weekly', byday: [5, 6] },
+  opens_at: '17:00',
+  closes_at: '01:00',
+  closes_next_day: true,
+  valid_from: null,
+  valid_until: '2027-01-01',
+};
+/** 還沒開始、有結束日 */
+const OV_FAIR = {
+  session_type: 'weekend_fair',
+  recurrence: { kind: 'weekly', byday: [6, 7] },
+  opens_at: '10:00',
+  closes_at: '18:00',
+  closes_next_day: false,
+  valid_from: '2027-01-01',
+  valid_until: '2027-03-01',
+};
+/** 還沒開始、沒有結束日、沒有時間 */
+const OV_TEMPLE = {
+  session_type: 'temple_fair',
+  recurrence: { kind: 'lunar_monthly', days: [1, 15] },
+  opens_at: null,
+  closes_at: null,
+  closes_next_day: false,
+  valid_from: '2027-02-01',
+  valid_until: null,
+};
+
+const OVERVIEW = {
+  short_id: 'k7m2q9xa',
+  name: '東區測試市場',
+  aliases: ['東區市場', '測試市場'],
+  venue_kind: 'public_market',
+  legal_basis: 'public_market',
+  county_name: '臺中市',
+  district_name: '東區',
+  address: '臺中市東區測試路 1 號',
+  status: 'published',
+  location_estimated: false,
+  lng: 120.697035,
+  lat: 24.137335,
+  sessions: [OV_MORNING, OV_NIGHT, OV_FAIR, OV_TEMPLE],
+  stall_total: 90,
+  fee_plans: 2,
+  open_recruitments: 1,
+  verification_level: 'official_confirmed',
+  verified_on: '2026-12-01',
+  source_title: '公有零售市場一覽表',
+  source_publisher: '臺中市政府經濟發展局',
+  source_url: 'https://data.gov.tw/dataset/1',
+};
+
+/** 草稿、估計位置、合法性未查證、沒有時段／清單／攤位費／招商／來源 */
+const OVERVIEW_MINIMAL = {
+  ...OVERVIEW,
+  short_id: 'p3n8w2zr',
+  name: '西屯草稿市集',
+  aliases: [],
+  venue_kind: 'other',
+  legal_basis: 'unknown',
+  county_name: null,
+  district_name: null,
+  address: null,
+  status: 'draft',
+  location_estimated: true,
+  lng: 120.5,
+  lat: 24.1,
+  sessions: [],
+  stall_total: null,
+  fee_plans: 0,
+  open_recruitments: 0,
+  verification_level: 'unverified',
+  verified_on: null,
+  source_title: null,
+  source_publisher: null,
+  source_url: null,
+};
+
+const ZERO_KINDS = Object.fromEntries(Object.keys(VENUE_KINDS).map((k) => [k, 0]));
+
+const COUNTY = {
+  county_code: '66000',
+  county_name: '臺中市',
+  total: 12,
+  published: 8,
+  draft: 2,
+  temporarily_closed: 1,
+  permanently_closed: 1,
+  location_estimated: 3,
+  // 照資料庫 enum 的順序以外的順序給（jsonb 的鍵沒有順序）：欄位要照類型順序排，不是照伺服器給的順序
+  kinds: {
+    other: 1,
+    night_market: 4,
+    public_market: 5,
+    event_ground: 0,
+    private_market: 2,
+    shopping_district: 0,
+    fair_ground: 0,
+    temple: 0,
+    tourist_spot: 0,
+  },
+  night_market_any: 5,
+  with_sessions: 7,
+  with_stall_list: 3,
+  with_fees: 1,
+  recruiting: 1,
+  legal_unknown: 2,
+  districts_with_venues: 6,
+  district_count: 29,
+};
+
+/** 還沒有資料的縣市也有一列（全部 0） */
+const COUNTY_EMPTY = {
+  ...COUNTY,
+  county_code: '09007',
+  county_name: '連江縣',
+  total: 0,
+  published: 0,
+  draft: 0,
+  temporarily_closed: 0,
+  permanently_closed: 0,
+  location_estimated: 0,
+  kinds: ZERO_KINDS,
+  night_market_any: 0,
+  with_sessions: 0,
+  with_stall_list: 0,
+  with_fees: 0,
+  recruiting: 0,
+  legal_unknown: 0,
+  districts_with_venues: 0,
+  district_count: 4,
+};
+
 function page(kind: ExportKind, rows: unknown[], next: string | null = null, total = rows.length): ExportPage {
   return parseExportPage(kind, { rows, next, total });
 }
@@ -171,6 +326,15 @@ function fakeServer(kind: ExportKind, pages: unknown[][], total = pages.flat().l
   return { fetchPage, seen };
 }
 
+/** 檔案內容（含 BOM）→ 和「CSV 匯入」一樣解碼、解析，拿到標題與每一列的格子 */
+function readCsv(content: string): { header: string[]; rows: string[][] } {
+  const decoded = decodeCsvBytes(new TextEncoder().encode(content));
+  if (!decoded.ok) throw new Error(decoded.message);
+  const parsed = parseCsv(decoded.text, 10_000);
+  if (!parsed.ok) throw new Error(parsed.problem);
+  return { header: parsed.header, rows: parsed.rows.map((r) => r.cells) };
+}
+
 async function caught(p: Promise<unknown>): Promise<unknown> {
   try {
     await p;
@@ -200,6 +364,8 @@ describe('標題列', () => {
 
   it('每一種檔案的每一列格數都和標題一樣（Excel 才不會錯欄）', () => {
     const cases: [ExportKind, unknown[]][] = [
+      ['overview', [OVERVIEW, OVERVIEW_MINIMAL]],
+      ['counties', [COUNTY, COUNTY_EMPTY]],
       ['venues', [VENUE, VENUE_MINIMAL]],
       ['sessions', [SESSION, { ...SESSION, opens_at: null, closes_at: null, note: null }]],
       ['fees', [FEE, { ...FEE, components: [] }]],
@@ -209,6 +375,27 @@ describe('標題列', () => {
       expect(records.length).toBeGreaterThan(0);
       for (const r of records) expect(r).toHaveLength(EXPORT_HEADERS[kind].length);
     }
+  });
+
+  it('總表：19 欄（和 #231 手動匯出的檔同樣的前 8 欄）', () => {
+    expect(EXPORT_HEADERS.overview).toHaveLength(19);
+    expect(EXPORT_HEADERS.overview.slice(0, 8)).toEqual([
+      '縣市',
+      '鄉鎮市區',
+      '名稱',
+      '別名',
+      '場地類型',
+      '合法性',
+      '營業時段',
+      '地址',
+    ]);
+  });
+
+  it('縣市摘要：每一種場地類型各一欄（照資料庫的順序），前面加「類型：」免得和合法性搞混', () => {
+    const kindCols = EXPORT_HEADERS.counties.filter((h) => h.startsWith('類型：'));
+    expect(kindCols).toEqual(Object.values(VENUE_KINDS).map((k) => `類型：${k.label}`));
+    expect(kindCols).toHaveLength(9);
+    expect(new Set(EXPORT_HEADERS.counties).size).toBe(EXPORT_HEADERS.counties.length);
   });
 
   it('沒有內部欄位的欄名', () => {
@@ -229,6 +416,54 @@ describe('parseExportPage（回傳格式）', () => {
     const f = page('fees', [FEE]);
     expect(f.rows[0]).toMatchObject({ planLabel: '固定攤', powerAvailable: true, waterAvailable: null });
     if (f.kind === 'fees') expect(f.rows[0]?.components).toHaveLength(3);
+  });
+
+  it('總表、縣市摘要的正常回傳', () => {
+    const o = page('overview', [OVERVIEW, OVERVIEW_MINIMAL], 'p1', 822);
+    expect(o).toMatchObject({ kind: 'overview', total: 822, next: 'p1' });
+    if (o.kind !== 'overview') throw new Error('kind');
+    expect(o.rows[0]).toMatchObject({
+      shortId: 'k7m2q9xa',
+      countyName: '臺中市',
+      locationEstimated: false,
+      stallTotal: 90,
+      feePlans: 2,
+      openRecruitments: 1,
+      sourcePublisher: '臺中市政府經濟發展局',
+    });
+    expect(o.rows[0]?.sessions[1]).toEqual({
+      sessionType: 'night_market',
+      recurrence: { kind: 'weekly', byday: [5, 6] },
+      opensAt: '17:00',
+      closesAt: '01:00',
+      closesNextDay: true,
+      validFrom: null,
+      validUntil: '2027-01-01',
+    });
+    expect(o.rows[1]).toMatchObject({ stallTotal: null, sessions: [], locationEstimated: true, legalBasis: 'unknown' });
+
+    const c = page('counties', [COUNTY, COUNTY_EMPTY], null, 22);
+    expect(c).toMatchObject({ kind: 'counties', total: 22, next: null });
+    if (c.kind !== 'counties') throw new Error('kind');
+    expect(c.rows[0]).toMatchObject({ countyCode: '66000', total: 12, temporarilyClosed: 1, districtCount: 29 });
+    expect(c.rows[0]?.kinds).toEqual({
+      public_market: 5,
+      private_market: 2,
+      night_market: 4,
+      shopping_district: 0,
+      fair_ground: 0,
+      temple: 0,
+      tourist_spot: 0,
+      event_ground: 0,
+      other: 1,
+    });
+  });
+
+  it('縣市摘要：伺服器多給的類型（例：日後新增的類型、App 還沒更新）不會多出欄位', () => {
+    const c = page('counties', [{ ...COUNTY, kinds: { ...COUNTY.kinds, flea_market: 7 } }]);
+    if (c.kind !== 'counties') throw new Error('kind');
+    expect(Object.keys(c.rows[0]!.kinds)).toEqual(Object.keys(VENUE_KINDS));
+    expect(countyCells(c.rows[0]!)).toHaveLength(EXPORT_HEADERS.counties.length);
   });
 
   it('伺服器多給的欄位（例：內部欄位）不會出現在 CSV', () => {
@@ -283,9 +518,231 @@ describe('parseExportPage（回傳格式）', () => {
       'fees',
       { rows: [{ ...FEE, components: [{ ...FEE.components[1], refundable: null }] }], next: null, total: 1 },
     ],
+    ['總表：少了位置待確認', 'overview', { rows: [{ ...OVERVIEW, location_estimated: undefined }], next: null, total: 1 }],
+    ['總表：位置待確認是文字', 'overview', { rows: [{ ...OVERVIEW, location_estimated: 'false' }], next: null, total: 1 }],
+    ['總表：營業時段不是陣列', 'overview', { rows: [{ ...OVERVIEW, sessions: null }], next: null, total: 1 }],
+    [
+      '總表：時段的隔天收攤不是布林（null 會被當成當天收攤）',
+      'overview',
+      { rows: [{ ...OVERVIEW, sessions: [{ ...OV_NIGHT, closes_next_day: null }] }], next: null, total: 1 },
+    ],
+    [
+      '總表：時段類型不認得',
+      'overview',
+      { rows: [{ ...OVERVIEW, sessions: [{ ...OV_NIGHT, session_type: 'brunch' }] }], next: null, total: 1 },
+    ],
+    [
+      '總表：時段的營業日格式不對',
+      'overview',
+      { rows: [{ ...OVERVIEW, sessions: [{ ...OV_NIGHT, recurrence: { kind: 'weekly', byday: [] } }] }], next: null, total: 1 },
+    ],
+    [
+      '總表：時段的適用迄日格式不對',
+      'overview',
+      { rows: [{ ...OVERVIEW, sessions: [{ ...OV_NIGHT, valid_until: 'infinity' }] }], next: null, total: 1 },
+    ],
+    ['總表：攤數是文字', 'overview', { rows: [{ ...OVERVIEW, stall_total: '90' }], next: null, total: 1 }],
+    ['總表：攤位費方案數是負數', 'overview', { rows: [{ ...OVERVIEW, fee_plans: -1 }], next: null, total: 1 }],
+    ['總表：招商筆數是 null', 'overview', { rows: [{ ...OVERVIEW, open_recruitments: null }], next: null, total: 1 }],
+    ['總表：發布單位是數字', 'overview', { rows: [{ ...OVERVIEW, source_publisher: 1 }], next: null, total: 1 }],
+    ['總表：狀態不認得', 'overview', { rows: [{ ...OVERVIEW, status: 'gone' }], next: null, total: 1 }],
+    ['總表：緯度是 null', 'overview', { rows: [{ ...OVERVIEW, lat: null }], next: null, total: 1 }],
+    ['縣市摘要：少了縣市名稱', 'counties', { rows: [{ ...COUNTY, county_name: null }], next: null, total: 1 }],
+    ['縣市摘要：合計是文字', 'counties', { rows: [{ ...COUNTY, total: '12' }], next: null, total: 1 }],
+    ['縣市摘要：件數不是整數', 'counties', { rows: [{ ...COUNTY, recruiting: 0.5 }], next: null, total: 1 }],
+    ['縣市摘要：少了鄉鎮總數', 'counties', { rows: [{ ...COUNTY, district_count: undefined }], next: null, total: 1 }],
+    ['縣市摘要：類型不是物件', 'counties', { rows: [{ ...COUNTY, kinds: [5, 2] }], next: null, total: 1 }],
+    [
+      '縣市摘要：少了一種類型（分不出 0 個還是沒算）',
+      'counties',
+      { rows: [{ ...COUNTY, kinds: { ...COUNTY.kinds, temple: undefined } }], next: null, total: 1 },
+    ],
+    ['縣市摘要：類型件數是負數', 'counties', { rows: [{ ...COUNTY, kinds: { ...COUNTY.kinds, other: -1 } }], next: null, total: 1 }],
   ];
   it.each(bad)('%s → ExportFormatError（整個匯出停下來，不輸出缺欄位的檔案）', (_name, kind, raw) => {
     expect(() => parseExportPage(kind, raw)).toThrow(ExportFormatError);
+  });
+});
+
+describe('總表的格子', () => {
+  it('一個場地一列：類型、合法性寫中文；營業時段一格；招商、攤位清單、攤位費寫數量；座標到小數 6 位', () => {
+    const [cells] = pageRecords(page('overview', [OVERVIEW]), TODAY);
+    expect(cells).toEqual([
+      '臺中市',
+      '東區',
+      '東區測試市場',
+      '東區市場、測試市場',
+      '公有市場',
+      '公有市場',
+      '早市 每天（週一公休） 06:00–12:30；' +
+        '夜市 每週五、六 17:00–翌日01:00（至 2026/12/31）；' +
+        '假日市集 每週六、日 10:00–18:00（2027/01/01 至 2027/02/28）；' +
+        '廟會 農曆每月初一、十五 時間未提供（2027/02/01 起）',
+      '臺中市東區測試路 1 號',
+      '已發佈',
+      '',
+      '有（90 攤）',
+      '有（2 個方案）',
+      '招商中',
+      '公有零售市場一覽表－臺中市政府經濟發展局',
+      'https://data.gov.tw/dataset/1',
+      '2026-12-01',
+      'k7m2q9xa',
+      '24.137335',
+      '120.697035',
+    ]);
+  });
+
+  it('沒有的資料空白；沒有營業時段寫「（尚無）」（看得出不是漏抓）；草稿講明 App 上看不到；合法性未查證寫全名', () => {
+    const p = page('overview', [OVERVIEW_MINIMAL]);
+    if (p.kind !== 'overview') throw new Error('kind');
+    expect(overviewCells(p.rows[0]!, TODAY)).toEqual([
+      '',
+      '',
+      '西屯草稿市集',
+      '',
+      '其他',
+      '合法性未查證',
+      OVERVIEW_NO_SESSIONS,
+      '',
+      '草稿（App 上看不到）',
+      '是',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      'p3n8w2zr',
+      '24.100000',
+      '120.500000',
+    ]);
+    expect(OVERVIEW_NO_SESSIONS).toBe('（尚無）');
+  });
+
+  it('暫停營業、已歇業照實寫；招商多筆寫筆數', () => {
+    const rows = [
+      { ...OVERVIEW, status: 'temporarily_closed', open_recruitments: 3 },
+      { ...OVERVIEW, status: 'permanently_closed', open_recruitments: 0 },
+    ];
+    const records = pageRecords(page('overview', rows), TODAY);
+    expect(records.map((r) => [r[8], r[12]])).toEqual([
+      ['暫停營業', '招商中（3 筆）'],
+      ['已歇業', ''],
+    ]);
+  });
+
+  it('營業時段的期間：起日是今天＝已經開始（不加「起」）；迄日寫最後一天；明天開始＝還沒開始', () => {
+    const p = page('overview', [
+      {
+        ...OVERVIEW,
+        sessions: [
+          { ...OV_FAIR, valid_from: TODAY, valid_until: null },
+          { ...OV_FAIR, valid_from: '2026-12-05', valid_until: null },
+          { ...OV_FAIR, valid_from: TODAY, valid_until: '2026-12-05' },
+        ],
+      },
+    ]);
+    if (p.kind !== 'overview') throw new Error('kind');
+    const [startsToday, startsTomorrow, lastDayToday] = p.rows[0]!.sessions;
+    expect(overviewSessionText(startsToday!, TODAY)).toBe('假日市集 每週六、日 10:00–18:00');
+    expect(overviewSessionText(startsTomorrow!, TODAY)).toBe('假日市集 每週六、日 10:00–18:00（2026/12/05 起）');
+    expect(overviewSessionText(lastDayToday!, TODAY)).toBe('假日市集 每週六、日 10:00–18:00（至 2026/12/04）');
+  });
+
+  it('只有開始或只有結束時間、不定期的營業日', () => {
+    const p = page('overview', [
+      {
+        ...OVERVIEW,
+        sessions: [
+          { ...OV_MORNING, closes_at: null, valid_from: null },
+          { ...OV_NIGHT, opens_at: null, valid_until: null },
+          { ...OV_MORNING, recurrence: { kind: 'irregular', note: '依廟方公告' }, valid_from: null },
+        ],
+      },
+    ]);
+    if (p.kind !== 'overview') throw new Error('kind');
+    expect(overviewSessionsText(p.rows[0]!.sessions, TODAY)).toBe(
+      '早市 每天（週一公休） 06:00 起；夜市 每週五、六 至翌日01:00；早市 不定期（依廟方公告） 06:00–12:30',
+    );
+  });
+
+  it('資料來源：標題－發布單位；標題已經有發布單位就不重複；只有其中一個就寫那一個', () => {
+    expect(overviewSourceText('公有零售市場一覽表', '臺中市政府經濟發展局')).toBe('公有零售市場一覽表－臺中市政府經濟發展局');
+    expect(overviewSourceText('臺北市市場處「傳統市(商)場」：中崙市場', '臺北市市場處')).toBe(
+      '臺北市市場處「傳統市(商)場」：中崙市場',
+    );
+    expect(overviewSourceText('自治會公告', null)).toBe('自治會公告');
+    expect(overviewSourceText(null, '經濟部')).toBe('經濟部');
+    expect(overviewSourceText(null, null)).toBe('');
+  });
+
+  it("會被當成公式的名稱、別名、地址：檔案裡前面有 '（Excel 不會執行），讀回來和原本一樣", async () => {
+    const tricky = { ...OVERVIEW, name: '=HYPERLINK("https://x.example")', aliases: ['-夜市'], address: '+886 臺中市' };
+    const { state, sink } = memorySink();
+    await runExport({ kind: 'overview', fetchPage: fakeServer('overview', [[tricky]]).fetchPage, sink, today: TODAY });
+    expect(state.content).toContain(`"'=HYPERLINK(""https://x.example"")"`);
+    expect(state.content).toContain(`,'-夜市,`);
+    expect(state.content).toContain(`,'+886 臺中市,`);
+    const { rows } = readCsv(state.content);
+    expect(rows[0]?.slice(2, 4)).toEqual(['=HYPERLINK("https://x.example")', '-夜市']);
+    expect(rows[0]?.[7]).toBe('+886 臺中市');
+  });
+});
+
+describe('縣市摘要的格子', () => {
+  it('件數照標題順序；類型欄照資料庫的類型順序（不是伺服器給的鍵順序）', () => {
+    const p = page('counties', [COUNTY]);
+    if (p.kind !== 'counties') throw new Error('kind');
+    const cells = countyCells(p.rows[0]!);
+    const byHeader = Object.fromEntries(EXPORT_HEADERS.counties.map((h, i) => [h, cells[i]]));
+    expect(byHeader).toEqual({
+      縣市: '臺中市',
+      合計: '12',
+      已發佈: '8',
+      草稿: '2',
+      暫停營業: '1',
+      已歇業: '1',
+      位置待確認: '3',
+      '類型：公有市場': '5',
+      '類型：民有市場': '2',
+      '類型：夜市': '4',
+      '類型：商圈': '0',
+      '類型：市集場地': '0',
+      '類型：宮廟': '0',
+      '類型：觀光景點': '0',
+      '類型：活動場地': '0',
+      '類型：其他': '1',
+      '夜市（類型或時段）': '5',
+      有營業時段: '7',
+      有攤位清單: '3',
+      有攤位費: '1',
+      招商中: '1',
+      合法性未查證: '2',
+      有場地的鄉鎮: '6',
+      鄉鎮總數: '29',
+    });
+  });
+
+  it('還沒有資料的縣市：每一格都是 0（不是空白），鄉鎮總數照實寫', () => {
+    const [cells] = pageRecords(page('counties', [COUNTY_EMPTY]), TODAY);
+    expect(cells?.[0]).toBe('連江縣');
+    expect(cells?.slice(1, -1).every((c) => c === '0')).toBe(true);
+    expect(cells?.at(-1)).toBe('4');
+  });
+});
+
+describe('縣市摘要：整個檔案', () => {
+  it('22 個縣市一頁讀完；讀回來的每一格和寫出去的一樣', async () => {
+    const rows = Array.from({ length: 22 }, (_, i) => ({ ...COUNTY_EMPTY, county_code: `c${i}`, county_name: `縣市${i}` }));
+    rows[8] = COUNTY;
+    const { state, sink } = memorySink();
+    const result = await runExport({ kind: 'counties', fetchPage: fakeServer('counties', [rows]).fetchPage, sink, today: TODAY });
+    expect(result).toEqual({ kind: 'counties', count: 22, lines: 22 });
+    const csv = readCsv(state.content);
+    expect(csv.header).toEqual([...EXPORT_HEADERS.counties]);
+    expect(csv.rows).toEqual(pageRecords(page('counties', rows), TODAY));
+    expect(csv.rows[8]?.[0]).toBe('臺中市');
   });
 });
 
@@ -551,6 +1008,19 @@ describe('runExport（分頁迴圈）', () => {
     expect(state.content.startsWith('﻿' + EXPORT_HEADERS.sessions.join(',') + '\r\n')).toBe(true);
   });
 
+  it('總表分兩頁：標題一次、每個場地一列，讀回來的每一格和寫出去的一樣', async () => {
+    const server = fakeServer('overview', [[OVERVIEW], [OVERVIEW_MINIMAL]]);
+    const { state, sink } = memorySink();
+    const result = await runExport({ kind: 'overview', fetchPage: server.fetchPage, sink, today: TODAY });
+    expect(result).toEqual({ kind: 'overview', count: 2, lines: 2 });
+    expect(server.seen).toEqual([null, 'p1']);
+    const { header, rows } = readCsv(state.content);
+    expect(header).toEqual([...EXPORT_HEADERS.overview]);
+    expect(rows).toEqual(pageRecords(page('overview', [OVERVIEW, OVERVIEW_MINIMAL]), TODAY));
+    expect(rows[0]?.[6]).toContain('夜市 每週五、六 17:00–翌日01:00（至 2026/12/31）');
+    expect(rows[1]?.[6]).toBe('（尚無）');
+  });
+
   it('攤位費：數方案，也數列（一個費用項目一列）', async () => {
     const { sink } = memorySink();
     const result = await runExport({
@@ -759,6 +1229,14 @@ describe('檔名與畫面文字', () => {
     expect(exportFileName('venues', TODAY)).toBe('venues-2026-12-04.csv');
     expect(exportFileName('sessions', TODAY)).toBe('sessions-2026-12-04.csv');
     expect(exportFileName('fees', TODAY)).toBe('fees-2026-12-04.csv');
+    expect(exportFileName('overview', TODAY)).toBe('all-venues-2026-12-04.csv');
+    expect(exportFileName('counties', TODAY)).toBe('county-summary-2026-12-04.csv');
+  });
+
+  it('畫面上的順序：五種各一次，比對用的兩種在最前面', () => {
+    expect([...EXPORT_KIND_ORDER].sort()).toEqual(Object.keys(EXPORT_KINDS).sort());
+    expect(new Set(EXPORT_KIND_ORDER).size).toBe(EXPORT_KIND_ORDER.length);
+    expect(EXPORT_KIND_ORDER.slice(0, 2)).toEqual(['overview', 'counties']);
   });
 
   it('進度與結果', () => {
@@ -767,6 +1245,10 @@ describe('檔名與畫面文字', () => {
     expect(exportResultText({ kind: 'venues', count: 120, lines: 120 })).toBe('匯出 120 個場地。');
     expect(exportResultText({ kind: 'fees', count: 35, lines: 80 })).toBe('匯出 35 個方案、共 80 列（一個費用項目一列）。');
     expect(exportResultText({ kind: 'sessions', count: 0, lines: 0 })).toBe('沒有可以匯出的營業時段（示意資料不匯出）。');
+    expect(exportProgressText('overview', null)).toBe('正在讀取全部場地總表…');
+    expect(exportProgressText('counties', { kind: 'counties', done: 22, total: 22, lines: 22 })).toBe('已讀 22／22 個縣市');
+    expect(exportResultText({ kind: 'overview', count: 822, lines: 822 })).toBe('匯出 822 個場地。');
+    expect(exportResultText({ kind: 'counties', count: 22, lines: 22 })).toBe('匯出 22 個縣市。');
   });
 
   it('每頁筆數不超過伺服器上限 500', () => {

@@ -13,7 +13,8 @@
  * 場地的定位方式與誤差（直接讀 venues 的兩欄：是不是估計的位置）、
  * CSV 匯入（admin_start_import → admin_import_rows → admin_apply_import_batch → admin_get_import_batch；
  * 「最近的匯入」admin_list_import_batches、放棄 admin_cancel_import_batch）、
- * CSV 匯出（admin_export_venues／admin_export_sessions／admin_export_fee_plans，一次讀一頁）。
+ * CSV 匯出（比對用的全部場地總表 admin_export_overview、縣市摘要 admin_export_county_summary；
+ * 匯入範本格式的 admin_export_venues／admin_export_sessions／admin_export_fee_plans；一次讀一頁）。
  * 只給 iOS／Android 的管理畫面使用（網頁版沒有管理介面，ADR-0003）。
  *
  * - 每個呼叫都經過全域 requestQueue（同時最多 2 個，CLAUDE.md §7）
@@ -726,6 +727,8 @@ export async function cancelImportBatch(batchId: string): Promise<CancelResult> 
 }
 
 const EXPORT_RPC: Readonly<Record<ExportKind, string>> = {
+  overview: 'admin_export_overview',
+  counties: 'admin_export_county_summary',
   venues: 'admin_export_venues',
   sessions: 'admin_export_sessions',
   fees: 'admin_export_fee_plans',

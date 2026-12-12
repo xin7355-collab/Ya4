@@ -662,7 +662,7 @@ flowchart LR
 | 6 | 拖曳 pin | 地圖上拖標記定位（`location_method='pin'`）；存檔後顯示自動判定的區，`needs_review` 時提示（2026-12-03 實作：「改位置」`admin_update_venue_location`、「位置沒錯」`admin_accept_venue_location`，見下「改位置」）；位置沒錯、區不對（場地屬於隔壁的區）時人工指定行政區或改回依位置自動判定（2026-12-04 實作：「改行政區」`admin_venue_district_options`、`admin_set_venue_district`，見下「改行政區」） | P1 |
 | 7 | CSV 匯入 | 見下 | P1 |
 | 8 | 審核回報 | 待審清單、新舊差異、證據連結；一鍵核准／退回（附原因）／需要補充；版本衝突顯示差異；處理檢舉。**不能審核自己的回報**；把可信度設為官方確認／本站確認、設定合法性只限管理員 | P1b |
-| 9 | CSV 匯出 | 場地、營業時段、攤位費各一個 CSV UTF-8 檔，內部備份與用 Excel 核對（2026-12-04 實作，`admin_export_venues`／`admin_export_sessions`／`admin_export_fee_plans`，見下「CSV 匯出」；V1.0 對照 [SPEC_V1_RECONCILIATION §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)） | P1 |
+| 9 | CSV 匯出 | 比對用的全部場地總表、縣市摘要（2026-12-12 實作，`admin_export_overview`／`admin_export_county_summary`），以及場地、營業時段、攤位費各一個 CSV UTF-8 檔，內部備份與用 Excel 核對（2026-12-04 實作，`admin_export_venues`／`admin_export_sessions`／`admin_export_fee_plans`，見下「CSV 匯出」；V1.0 對照 [SPEC_V1_RECONCILIATION §4.2](./SPEC_V1_RECONCILIATION.md#42-csv-匯出管理員)） | P1 |
 
 場地的名稱、類型、合法性、地址、管理單位、網址在 App 內「修改基本資料」，位置在「改位置」，行政區在「改行政區」，發佈／改回草稿在場地管理頁（見下）；臨時大量修改用 Supabase Dashboard。
 
@@ -854,8 +854,11 @@ flowchart LR
    - 估計的位置（2026-12-06，補充二十四）：場地檔另外認得「估計經度」「估計緯度」「估計誤差（公尺）」（不放進範本：一般場地用不到；轉檔程式產生的「3 估計位置的場地」用）。一列只能填一組座標（經緯度和估計經緯度都填是錯誤列）；匯入後是草稿＋位置要確認，確認之前不能發佈（上面「位置要確認」）。匯入前的檢查寫「N 列的位置是估計的」，結果最上面說明確認之前不能發佈並附「看位置要確認的場地」；估計的位置可能偏很多，疑似重複的範圍從 150 公尺放寬到 3 公里。比這次舊的 App 看到這種檔案會說缺少座標、整份不匯入（不會當成一般座標）。
 7. 匯出錯誤列時，以 `= + - @` 開頭的儲存格前面加 `'`（防公式注入）。實作：「分享不會匯入的列」「分享沒有匯入的列」（列號、名稱、原因）；iOS 分享成檔案（加 UTF-8 BOM），Android 分享成文字。
 
-**CSV 匯出**（2026-12-04 實作，路由 `/manage/export`，管理首頁「CSV 匯出（備份、用 Excel 核對）」；決策見 [ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充十四）
-1. 三種資料各一個檔案，一次匯出一種；只給管理員（admin＋`aal2`），一般使用者不能下載（很多來源不能原樣轉載）。
+**CSV 匯出**（2026-12-04 實作，路由 `/manage/export`，管理首頁「CSV 匯出（總表、縣市摘要、備份）」（2026-12-12 前叫「CSV 匯出（備份、用 Excel 核對）」）；決策見 [ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md) 補充十四、補充二十五）
+0. 比對用的兩種（2026-12-12 加，放在最前面；創辦人拿去給其他 AI、政府名冊比對漏了哪些，不用再請 Claude 手動匯出；不能拿去匯入）：
+   - 全部場地總表（19 欄，`all-venues-2026-12-12.csv`）：一個場地一列，縣市、鄉鎮市區、名稱、別名、場地類型、合法性、營業時段、地址、App 狀態（草稿寫「草稿（App 上看不到）」）、位置待確認、攤位清單（「有（90 攤）」）、攤位費（「有（2 個方案）」）、招商（「招商中」）、資料來源（標題－發布單位）、來源網址、最後確認、App 代碼、緯度、經度；照縣市順序→行政區→名稱排。營業時段寫成一格：「早市 每天（週一公休） 06:00–12:30；夜市 每週五、六 17:00–翌日01:00」，只列現行與還沒開始的（還沒開始的加「（2027/01/01 起）」、有結束日的加「（至 2026/12/31）」），沒有時段寫「（尚無）」（和空白分開，看得出不是漏抓）。
+   - 縣市摘要（24 欄，`county-summary-2026-12-12.csv`）：22 個縣市各一列（還沒有資料的縣市也列，件數寫 0）：合計、已發佈、草稿、暫停營業、已歇業、位置待確認、9 種場地類型各一欄（欄名「類型：公有市場」，免得和合法性的「公有市場」搞混）、夜市（類型或時段）、有營業時段、有攤位清單、有攤位費、招商中、合法性未查證、有場地的鄉鎮、鄉鎮總數。各縣市「合計」加起來等於總表的列數。
+1. 匯入範本格式的三種資料各一個檔案，一次匯出一種；只給管理員（admin＋`aal2`），一般使用者不能下載（很多來源不能原樣轉載）。
    - 場地（19 欄）：名稱、類型、合法性、地址、管理或主辦單位、電話、經度、緯度、別名、官方網站、社群專頁（前 11 欄＝匯入範本，同樣的欄名與寫法；「電話」2026-12-04 加入），再加代碼、縣市、行政區、狀態、可信度、最後確認、資料來源、來源網址。
    - 營業時段（15 欄）：場地代碼、場地名稱、行政區、時段、營業日（和場地頁一樣的文字）、開始時間、結束時間（24 小時制，結束早於開始＝隔天收攤）、備註、適用起日、適用迄日、狀態，再加可信度、最後確認、資料來源、來源網址。
    - 攤位費（25 欄）：一個費用項目一列，方案的欄位每一列都重複；場地代碼、場地名稱、行政區、方案、品項、費用項目、最低、最高、單位、退還（只有押金）、項目備註、攤位寬與深（公尺）、尺寸說明、有電、有水、擺攤限制、方案備註、適用起日、適用迄日、狀態，再加可信度、最後確認、資料來源、來源網址。
@@ -865,7 +868,7 @@ flowchart LR
 5. 完成後打開分享選單：iPhone 是檔案（`venues-2026-12-04.csv`；開頭有 UTF-8 BOM，Excel 打開中文不亂碼）→「儲存到檔案」；Android 是 CSV 文字（超過 20 萬字請改用 iPhone）。之後可以「再分享一次」，不用重新讀。
 6. 三種檔案都可以直接拿去「CSV 匯入」，但匯入只會新增：已經有的場地會被列為疑似重複，一樣的時段、同名的現行攤位費方案會被列為「已經有」（還不能用檔案批次修改既有資料）；已結束、還沒開始的時段與方案不匯入。
 
-**資料來源**：`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_add_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_replace_fee_plan`、`admin_stale_facts`、`admin_replace_session`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location`（2026-12-03 已實作；Dashboard 改位置用 `admin_set_venue_location`）、改行政區 `admin_venue_district_options`、`admin_set_venue_district`（2026-12-04 已實作）、CSV 匯入 `admin_start_import`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_list_import_batches`、`admin_cancel_import_batch`（2026-12-03 已實作）、CSV 匯出 `admin_export_venues`、`admin_export_sessions`、`admin_export_fee_plans`（2026-12-04 已實作）、別名與簡介 `admin_update_venue_about`（2026-12-04 已實作）、刪除建錯的營業時段／攤位費方案／招商 `admin_delete_fact`（2026-12-04 已實作）、休市 `admin_add_closure`、`admin_delete_closure`（2026-12-04 已實作）、一次發佈草稿 `admin_publish_venues`（2026-12-05 已實作）、`approve_submission`、`reject_submission`。之後的功能若現有 RPC／視圖不足，**新增管理 RPC**（名稱以 [DATABASE.md](./DATABASE.md) 為準，每支 RPC 需有成功與拒絕兩種 SQL 測試）。
+**資料來源**：`admin_create_venue`、`admin_dashboard_stats`、`admin_list_venues`、`admin_add_session`、`admin_add_fee_plan`、`admin_add_recruitment`、`admin_update_recruitment`、`admin_confirm_fact`、`admin_replace_fee_plan`、`admin_stale_facts`、`admin_replace_session`、`admin_update_venue`、`admin_fix_venue_typo`、`admin_set_venue_status`、`admin_set_venue_operating_status`、`admin_delete_venue`、`admin_update_venue_location`、`admin_accept_venue_location`（2026-12-03 已實作；Dashboard 改位置用 `admin_set_venue_location`）、改行政區 `admin_venue_district_options`、`admin_set_venue_district`（2026-12-04 已實作）、CSV 匯入 `admin_start_import`、`admin_import_rows`、`admin_apply_import_batch`、`admin_get_import_batch`、`admin_list_import_batches`、`admin_cancel_import_batch`（2026-12-03 已實作）、CSV 匯出 `admin_export_venues`、`admin_export_sessions`、`admin_export_fee_plans`（2026-12-04 已實作）與比對用的 `admin_export_overview`、`admin_export_county_summary`（2026-12-12 已實作）、別名與簡介 `admin_update_venue_about`（2026-12-04 已實作）、刪除建錯的營業時段／攤位費方案／招商 `admin_delete_fact`（2026-12-04 已實作）、休市 `admin_add_closure`、`admin_delete_closure`（2026-12-04 已實作）、一次發佈草稿 `admin_publish_venues`（2026-12-05 已實作）、`approve_submission`、`reject_submission`。之後的功能若現有 RPC／視圖不足，**新增管理 RPC**（名稱以 [DATABASE.md](./DATABASE.md) 為準，每支 RPC 需有成功與拒絕兩種 SQL 測試）。
 
 **空狀態**：待更新清單空 →「全部都在期限內確認過」（篩選某一類時「營業時段都在期限內確認過」，2026-12-03 實作）；匯入無資料列 →「檔案沒有資料」；沒有可以匯入的列 →「共 N 列，沒有可以匯入的列（原因列在下面）」，不出現開始按鈕；還沒匯入過 →「還沒有匯入過。」（2026-12-03 實作）；匯出沒有資料 →「沒有可以匯出的營業時段（示意資料不匯出）。」（2026-12-04 實作）。
 
@@ -894,6 +897,7 @@ flowchart LR
 - [x] 休市：沒有 admin 角色或沒有 `aal2` 時被拒（在所有參數檢查之前）；新增的每一種參數錯誤（多的鍵、少了最後一天的鍵、日期格式與不存在的日期、早於第一天、已經過了、366 天後、367 天、原因、說明 201 字與 201 個 emoji、網址）都不寫入、也不留下來源；和還沒結束的休市重疊被擋並寫出最早重疊的那一段，前後相接、已結束的、別的場地的不算；邊界（今天結束、第一天剛好 365 天後、剛好 366 天、恢復日期未定從 365 天前開始）可以；三種確認方式的來源、稽核、場地鎖；取消：不存在、已結束、場地已刪除或合併被擋，連按兩次 `PT404`，只刪那一段、來源留著，取消後同一段可以重新新增（SQL 測試 77，故意改壞 44 處全抓到；46 的稽核情境加入新增與取消）；日期解析（最後一天對第一天推算年份、2/29、不推到 2100 年）、每條檢查與邊界、重疊、送出內容（last_day 一定送）、預覽、提醒、管理頁清單、確認對話框、回傳解析、結果文字，上限、訊息與原因的字和 migration 相同（Jest，故意改壞 24 處全抓到）；網頁版導回首頁、不出現新增與取消按鈕（Playwright）。iPhone 實機待驗
 - [x] 一次發佈草稿：沒有 admin 角色或沒有 `aal2` 時被拒（在參數檢查之前）；清單不是陣列、空的、超過 50 個、格式不對、同一個場地兩次都一個也不發佈；每個場地各自成功或失敗（合法性未查證、已經發佈、暫停營業、已刪除、不存在、版本號不對），錯誤碼與訊息和「發佈這個場地」相同；上下層一起送不管順序；其他錯誤整批不發佈；成功的只改狀態並留稽核（SQL 測試 74、46，故意改壞 31 處全抓到）；能不能勾與原因、上限 50、全選、確認文案、送出內容（只有 id 與版本號）、回傳解析、結果排序、斷線與看不懂的回傳都說不確定（Jest，故意改壞 31 處全抓到）；網頁版導回首頁、不出現勾選框與發佈按鈕（Playwright）。iPhone 實機待驗
 - [x] 新增攤位費：沒有 admin 角色或沒有 `aal2` 時被拒；約 70 種格式錯誤（含百分比帶單位、只有空白的名稱、第 13 項）都不寫入、也不留下來源；同名同品項的現行或未來方案被擋；費用項目依送出順序存、固定金額不變成範圍（SQL 測試 87）；表單檢查、預覽與伺服器回傳解析（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗
+- [x] CSV 匯出比對用的兩種（2026-12-12）：總表與縣市摘要的權限、參數、排序、每一欄的值、只列現行與還沒開始的時段、22 個縣市都有一列、各縣市合計＝總表筆數、分頁接著讀與一次讀完相同（SQL 測試 62；故意改壞 8 處全抓到）；營業時段一格的寫法與期間、跨午夜「翌日」、（尚無）、草稿與狀態、來源去重、類型欄順序、壞格式擋下、整個檔案讀回來每一格相同（Jest；故意改壞 12 處全抓到）。正式資料庫試跑：822 個場地、22 個縣市，總表 27 毫秒、縣市摘要 9 毫秒。iPhone 實機待驗（[IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md) C27）
 - [x] CSV 匯出：沒有 admin 角色或沒有 `aal2` 時匯不出來；不含內部欄位與示意、已刪除、已合併的資料；排序鍵分頁接著讀與一次讀完完全相同（SQL 測試 98）；場地 round trip（匯出 → 匯入的解碼與檢查 → 和原本的資料一樣）、`= + - @` 加 `'` 與匯入時還原、每一格的寫法、分頁、重試與停止、寫檔失敗（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗（分享選單存到「檔案」、Excel 打開）
 - [x] 待更新清單：各類的線與邊界（剛好等於線不列）、已結束的時段與方案不列、招商看實際狀態、只剩已截止／已額滿時只列最近一筆且超過 30 天才列、草稿／示意／其他縣市不列、分頁接起來不重複不遺漏、首頁待更新數＝清單數量、按「仍正確」後消失（SQL 測試 81）；回傳解析與每列文字（Jest）；網頁版導回首頁（Playwright）。iPhone 實機待驗
 

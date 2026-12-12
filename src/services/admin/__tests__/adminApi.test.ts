@@ -2163,7 +2163,7 @@ describe('CSV 匯出（fetchExportPage）', () => {
     source_url: null,
   };
 
-  it('三種資料各叫自己的函式；第一頁 p_after 是 null，之後帶上一頁的 next；每頁筆數不超過伺服器上限；帶取消訊號', async () => {
+  it('五種資料各叫自己的函式；第一頁 p_after 是 null，之後帶上一頁的 next；每頁筆數不超過伺服器上限；帶取消訊號', async () => {
     mockFake.res = { data: { rows: [VENUE_ROW], next: '66000020:k7m2q9xa', total: 2 }, error: null, status: 200 };
     const first = await fetchExportPage('venues', null, new AbortController().signal);
     expect(first).toMatchObject({ kind: 'venues', total: 2, next: '66000020:k7m2q9xa' });
@@ -2172,11 +2172,83 @@ describe('CSV 匯出（fetchExportPage）', () => {
     mockFake.res = { data: { rows: [], next: null, total: 0 }, error: null, status: 200 };
     await fetchExportPage('sessions', '66000020:k7m2q9xa:17:00:03:id');
     await fetchExportPage('fees', null);
+    await fetchExportPage('overview', '09:66000020:臺中測試市場:k7m2q9xa');
+    await fetchExportPage('counties', null);
     expect(mockFake.calls).toEqual([
       { fn: 'admin_export_venues', args: { p_after: null, p_limit: 500 }, signal: true },
       { fn: 'admin_export_sessions', args: { p_after: '66000020:k7m2q9xa:17:00:03:id', p_limit: 500 }, signal: false },
       { fn: 'admin_export_fee_plans', args: { p_after: null, p_limit: 200 }, signal: false },
+      { fn: 'admin_export_overview', args: { p_after: '09:66000020:臺中測試市場:k7m2q9xa', p_limit: 500 }, signal: false },
+      { fn: 'admin_export_county_summary', args: { p_after: null, p_limit: 500 }, signal: false },
     ]);
+  });
+
+  it('總表、縣市摘要：回傳轉成 App 的格式（伺服器的欄名不會直接進 CSV）', async () => {
+    mockFake.res = {
+      data: {
+        rows: [
+          {
+            ...VENUE_ROW,
+            location_estimated: true,
+            sessions: [],
+            stall_total: null,
+            fee_plans: 0,
+            open_recruitments: 0,
+            source_publisher: null,
+          },
+        ],
+        next: null,
+        total: 1,
+      },
+      error: null,
+      status: 200,
+    };
+    const overview = await fetchExportPage('overview', null);
+    expect(overview).toMatchObject({ kind: 'overview', total: 1, next: null });
+    expect(overview.rows[0]).toMatchObject({ shortId: 'k7m2q9xa', locationEstimated: true, stallTotal: null });
+
+    mockFake.res = {
+      data: {
+        rows: [
+          {
+            county_code: '66000',
+            county_name: '臺中市',
+            total: 1,
+            published: 0,
+            draft: 1,
+            temporarily_closed: 0,
+            permanently_closed: 0,
+            location_estimated: 1,
+            kinds: {
+              public_market: 1,
+              private_market: 0,
+              night_market: 0,
+              shopping_district: 0,
+              fair_ground: 0,
+              temple: 0,
+              tourist_spot: 0,
+              event_ground: 0,
+              other: 0,
+            },
+            night_market_any: 0,
+            with_sessions: 0,
+            with_stall_list: 0,
+            with_fees: 0,
+            recruiting: 0,
+            legal_unknown: 0,
+            districts_with_venues: 1,
+            district_count: 29,
+          },
+        ],
+        next: null,
+        total: 22,
+      },
+      error: null,
+      status: 200,
+    };
+    const counties = await fetchExportPage('counties', null);
+    expect(counties).toMatchObject({ kind: 'counties', total: 22 });
+    expect(counties.rows[0]).toMatchObject({ countyName: '臺中市', draft: 1, districtCount: 29 });
   });
 
   it('沒有 admin 角色或沒有 aal2（PT403）→ 要求重新登入', async () => {

@@ -2,7 +2,7 @@
  * 完成兩步驟驗證後的管理模式首頁。權限以資料庫的 my_roles() 為準（is_admin＝有 admin 角色且 aal2）；
  * 這裡只決定顯示什麼，真正的權限在 RLS 與 RPC（ADR-0004）。
  * 管理員看到：新增場地、CSV 匯入（場地、營業時段、攤位費）、場地清單（補營業時段、攤位費、招商，都在場地管理頁）、
- * 待更新清單（跨場地列出該重新確認的資料）、CSV 匯出（備份、用 Excel 核對）、上線門檻進度（dashboard，由畫面傳入）。
+ * 待更新清單（跨場地列出該重新確認的資料）、CSV 匯出（比對用的總表與縣市摘要、備份）、上線門檻進度（dashboard，由畫面傳入）。
  * 「管理的縣市」（countyPicker，由畫面傳入）放在功能按鈕上面：場地清單、待更新清單、數字與新增場地的地圖都跟著它（#183）。
  */
 import type { ReactNode } from 'react';
@@ -136,10 +136,10 @@ export function AdminHome({
         onPress={onStaleList}
       />
       <Button
-        label="CSV 匯出（備份、用 Excel 核對）"
+        label="CSV 匯出（總表、縣市摘要、備份）"
         icon={FileDown}
         variant="outline"
-        accessibilityHint="把場地、營業時段、攤位費匯出成 CSV 檔，可以存到「檔案」"
+        accessibilityHint="把全部場地總表、縣市摘要，或場地、營業時段、攤位費匯出成 CSV 檔，可以傳給 AI 比對或存到「檔案」"
         onPress={onExport}
       />
       {dashboard}

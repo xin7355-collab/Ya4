@@ -1,9 +1,11 @@
 /**
  * 管理模式「CSV 匯出」（路由 /manage/export；只在 iOS／Android，網頁版 ExportScreen.tsx 導回首頁，ADR-0003）。
- * APP_SPEC §4.10 第 9 項；伺服器 migration 20261204000001，規則在 src/lib/adminExport.ts，
+ * APP_SPEC §4.10 第 9 項；伺服器 migration 20261204000001（匯入範本格式三種）、20261212000001（總表、縣市摘要），
+ * 規則在 src/lib/adminExport.ts，
  * 寫檔與分享在 src/services/files/shareCsv.ts。
  *
- * - 場地、營業時段、攤位費各一個檔案，一次匯出一種（每一頁都經 requestQueue，同時匯出兩種只會互相拖慢）
+ * - 五種資料（比對用的全部場地總表、縣市摘要；匯入範本格式的場地、營業時段、攤位費）各一個檔案，
+ *   一次匯出一種（每一頁都經 requestQueue，同時匯出兩種只會互相拖慢）
  * - 匯出中：螢幕不自動鎖定（鎖定後 App 會暫停、請求中斷）；要離開畫面先確認，離開＝停止匯出。
  *   和匯入不同：匯出沒有寫到伺服器，停下來不會留下做一半的資料，再匯出一次就好
  * - 完成後自動打開分享選單（iPhone 選「儲存到檔案」）；之後可以「再分享一次」，不用重新讀
@@ -27,7 +29,8 @@ import { createCsvExportFile, type CsvExportFile } from '@/services/files/shareC
 
 type CardStates = Readonly<Record<ExportKind, ExportCardState>>;
 
-const IDLE: CardStates = { venues: { status: 'idle' }, sessions: { status: 'idle' }, fees: { status: 'idle' } };
+// 由 EXPORT_KIND_ORDER 產生：新增一種匯出時不會漏掉這裡（漏了卡片會讀到 undefined）
+const IDLE = Object.fromEntries(EXPORT_KIND_ORDER.map((k) => [k, { status: 'idle' }])) as CardStates;
 
 /** 沒有對應說明的錯誤（理論上不會發生）：至少告訴他可以再試 */
 const FALLBACK_MESSAGE = '匯出停下來了，請再匯出一次；一直失敗就把畫面截圖給 Claude 看。';
