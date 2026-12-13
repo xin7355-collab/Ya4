@@ -28,6 +28,7 @@ import {
   BUNDLE_FORMAT,
   BUNDLE_ID_RE,
   BUNDLE_LIMITS,
+  type BundleAddress,
   type BundleAlias,
   type BundleDistrict,
   type BundleInputFile,
@@ -48,6 +49,7 @@ import {
   type WriteBundle,
   buildBundle,
   bundleCounts,
+  checkAddresses,
   checkAliases,
   checkBundle,
   checkDistricts,
@@ -506,7 +508,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商：不產生', () => {
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正：不產生', () => {
     const empty = spec({
       locations: [],
       legalBases: [],
@@ -516,9 +518,10 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       aliases: [],
       stallLists: [],
       recruitments: [],
+      addresses: [],
     });
     expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正',
     );
   });
 
@@ -763,6 +766,18 @@ function al(over: Partial<Record<keyof BundleAlias, unknown>> = {}): BundleAlias
   } as BundleAlias;
 }
 
+/** 地址改正的一項（西屯區：名冊地址在北屯區住宅區的那一個市場） */
+function ad(over: Partial<Record<keyof BundleAddress, unknown>> = {}): BundleAddress {
+  return {
+    name: '甲市場',
+    district_code: '66000060',
+    from: '臺中市北屯區甲街24巷48號',
+    to: '臺中市西屯區乙路二段189巷57號',
+    basis: '觀光署觀光資訊資料庫寫的地址；門牌檔有這個門牌；底圖的市場標示在這個街廓',
+    ...over,
+  } as BundleAddress;
+}
+
 describe('營業時段刪除（session_removals）：刪掉之前的寫入包建錯的時段，同一包再寫入對的', () => {
   it('只有營業時段刪除的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
     const shuffled = {
@@ -919,6 +934,79 @@ describe('別名補充（aliases）：官方資料裡的其他叫法加進場地
     expect(rpc).toContain(`char_length(a) > ${BUNDLE_LIMITS.alias}`);
     // 切別名的符號：和 RPC 擋的同一組
     expect(rpc).toContain("a ~ E'[,、;；，\\r\\n\\t]'");
+  });
+});
+
+describe('地址改正（addresses）：搬家的場地、名冊地址不是場地所在，改成官方資料寫的地址', () => {
+  it('只有地址改正的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffled = { basis: '依據', to: '新竹縣芎林鄉文德一街8號', from: '新竹縣芎林鄉文仁街9號', district_code: '10004070', name: '乙市場' };
+    const result = buildBundle(spec({ publish: false, addresses: [ad(), shuffled as unknown as BundleAddress] }), []);
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.addresses![1]).toEqual({
+      name: '乙市場',
+      district_code: '10004070',
+      from: '新竹縣芎林鄉文仁街9號',
+      to: '新竹縣芎林鄉文德一街8號',
+      basis: '依據',
+    });
+    expect(Object.keys(b.addresses![1]!)).toEqual(['name', 'district_code', 'from', 'to', 'basis']);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['地址改正：2 個場地']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('同名但不同區算不同場地；地址剛好 200 字可以；只差一個字也算要改', () => {
+    expect(checkAddresses([ad(), ad({ district_code: '66000070' })])).toEqual([]);
+    expect(checkAddresses([ad({ to: '字'.repeat(BUNDLE_LIMITS.address) })])).toEqual([]);
+    expect(checkAddresses([ad({ from: '臺中市西屯區乙路二段189巷57號', to: '臺中市西屯區乙路二段189巷59號' })])).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位', [{ ...ad(), note: 'x' }], '欄位要剛好是'],
+    ['少了 from（一定要寫現在的地址：資料庫還是這個才改）', [{ name: '甲市場', district_code: '66000060', to: 'x', basis: 'y' }], '欄位要剛好是'],
+    ['用 address 當欄位名稱', [{ name: '甲市場', district_code: '66000060', from: 'x', address: 'y', basis: 'z' }], '欄位要剛好是'],
+    ['不是物件', ['甲市場'], '欄位要剛好是'],
+    ['名稱是空的', [ad({ name: '' })], '.name 要是 1–'],
+    ['名稱前後有空白', [ad({ name: '甲市場 ' })], '前後不能有空白'],
+    ['名稱太長', [ad({ name: '字'.repeat(BUNDLE_LIMITS.name + 1) })], '.name 要是 1–'],
+    ['行政區代碼不是 8 碼', [ad({ district_code: '66000' })], 'district_code 要是 8 碼'],
+    ['行政區代碼是數字', [ad({ district_code: 66000060 })], 'district_code 要是 8 碼'],
+    ['同一個場地兩項（臺／台算同一個）', [ad({ name: '臺中市場' }), ad({ name: '台中市場', to: '臺中市西屯區丙路1號' })], '重複了'],
+    ['from 是空的（沒有地址的場地不能用只改錯字補上）', [ad({ from: '' })], '.from 要是 1–'],
+    ['from 是 null', [ad({ from: null })], '.from 要是 1–'],
+    ['to 是空的（不能用來清空地址）', [ad({ to: '' })], '.to 要是 1–'],
+    ['to 前後有空白', [ad({ to: '臺中市西屯區乙路二段189巷57號 ' })], '.to 要是 1–'],
+    ['to 前面有全形空白', [ad({ to: '　臺中市西屯區乙路二段189巷57號' })], '.to 要是 1–'],
+    ['from 後面有換行', [ad({ from: '臺中市北屯區甲街24巷48號\n' })], '.from 要是 1–'],
+    ['to 中間有換行', [ad({ to: '臺中市西屯區\n乙路二段189巷57號' })], '.to 要是 1–'],
+    ['to 中間有 tab', [ad({ to: '臺中市西屯區\t乙路二段189巷57號' })], '.to 要是 1–'],
+    ['to 太長', [ad({ to: '字'.repeat(BUNDLE_LIMITS.address + 1) })], '.to 要是 1–'],
+    ['to 不是文字', [ad({ to: 57 })], '.to 要是 1–'],
+    ['from 和 to 一樣', [ad({ from: '臺中市西屯區乙路二段189巷57號' })], 'from 和 to 一樣'],
+    ['from 和 to 只差臺／台', [ad({ from: '台中市西屯區乙路二段189巷57號' })], 'from 和 to 一樣'],
+    ['from 和 to 只差全形數字與空白', [ad({ from: '臺中市西屯區乙路二段１８９巷５７號', to: '臺中市西屯區 乙路二段189巷57號' })], 'from 和 to 一樣'],
+    ['沒有依據', [ad({ basis: '' })], 'basis 要寫地址的依據'],
+    ['依據只有空白', [ad({ basis: '   ' })], 'basis 要寫地址的依據'],
+    ['依據太長', [ad({ basis: '字'.repeat(BUNDLE_LIMITS.basis + 1) })], 'basis 要寫地址的依據'],
+    ['不是陣列', ad(), `addresses 要是 1–${BUNDLE_LIMITS.addresses} 個地址改正`],
+    [
+      `超過 ${BUNDLE_LIMITS.addresses} 個場地`,
+      Array.from({ length: BUNDLE_LIMITS.addresses + 1 }, (_, i) => ad({ name: `場地${i}` })),
+      `addresses 要是 1–${BUNDLE_LIMITS.addresses} 個地址改正`,
+    ],
+  ])('%s：不產生', (_name, addresses, expected) => {
+    const problems = problemsOf(buildBundle(spec({ addresses: addresses as BundleAddress[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('地址的上限和 App「只改錯字（不算重新確認）」相同（200 字）', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261204000003_venue_contact_phone.sql'), 'utf8');
+    const fix = rpc.slice(rpc.indexOf('create or replace function public.admin_fix_venue_typo('));
+    expect(fix.length).toBeLessThan(rpc.length);
+    expect(fix).toContain(`if pg_catalog.char_length(v_address) > ${BUNDLE_LIMITS.address} then`);
+    // 只改錯字不能新增或清空地址：from、to 都一定要有（checkAddresses 擋空的）
+    expect(fix).toContain('只改錯字不能新增或清空地址');
   });
 });
 
@@ -1457,6 +1545,22 @@ describe('checkBundle：寫入包的結構', () => {
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
   });
 
+  it('只有地址改正的寫入包：files 可以是空的；沒有 addresses 時不行', () => {
+    const b = okBundle(buildBundle(spec({ addresses: [ad()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.addresses;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('地址改正的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
+    const b = okBundle(buildBundle(spec({ addresses: [ad()] }), [])) as unknown as { addresses: Record<string, unknown>[] };
+    b.addresses[0]!.to = '台中市北屯區甲街24巷48號';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('from 和 to 一樣');
+    b.addresses[0]!.to = '臺中市西屯區乙路二段189巷57號';
+    b.addresses[0]!.note = 'x';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('欄位要剛好是');
+  });
+
   it('招商的內容在 checkBundle 也會檢查；招商中的期限和寫入包自己的產生日期比（不是今天）', () => {
     const b = okBundle(buildBundle(spec({ recruitments: [rn()] }), [])) as unknown as {
       made_on: string;
@@ -1645,6 +1749,26 @@ describe('formatBundle：固定格式', () => {
     expect(allText).toContain('\n      ]\n    },\n    {\n      "source": ');
     expect(formatBundle(okBundle(buildBundle(spec({ stallLists: [sl()] }), [])))).not.toContain('recruitments');
   });
+
+  it('地址改正：接在招商後面（最後一段）；一個場地一行；只有地址改正時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ addresses: [ad(), ad({ name: '乙市場' })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain(
+      '  "files": [],\n  "addresses": [\n    {"name":"甲市場","district_code":"66000060","from":"臺中市北屯區甲街24巷48號","to":"臺中市西屯區乙路二段189巷57號","basis":',
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
+    expect(text.endsWith('"}\n  ]\n}\n')).toBe(true);
+
+    const all = okBundle(buildBundle(spec({ locations: [loc()], recruitments: [rn()], addresses: [ad()] }), []));
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // locations → … → recruitments → addresses（檔案裡的順序；寫入的順序見 apply-bundles.sql：地址改正在位置確認之後）
+    expect(allText.indexOf('"locations"')).toBeLessThan(allText.indexOf('"recruitments"'));
+    expect(allText.indexOf('"recruitments"')).toBeLessThan(allText.indexOf('"addresses"'));
+    expect(allText).toContain('\n  ],\n  "addresses": [\n');
+    expect(formatBundle(okBundle(buildBundle(spec({ recruitments: [rn()] }), [])))).not.toContain('addresses');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1803,6 +1927,37 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
+  it('地址改正的每一個場地，都是排在前面的寫入包建立的、當時的地址是 from、to 在 district_code 那一區（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一項都要找得到、而且地址真的會改（地址不是 from 會被
+    // 當成創辦人改過而不動，看起來像沒做）。同名的場地可能不只一個，所以用名稱＋當時的地址找；區名也會重複，比對「縣市＋區名」
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const district = new Map(
+      [...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, { county: m[2]!, name: m[3]! }]),
+    );
+    const countyName = new Map([...seed.matchAll(/^ {2}\('(\d{5})', '([^']+)', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => [m[1]!, m[2]!]));
+    const venues = new Map<string, { address: string }[]>(); // normalizeZh(場地名稱) → 每一個同名場地（地址改正會換掉地址）
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          const key = normalizeZh(String(r.raw.name));
+          venues.set(key, [...(venues.get(key) ?? []), { address: String(r.raw.address ?? '') }]);
+        }
+      }
+      for (const l of b.addresses ?? []) {
+        const where = `${name}：「${l.name}」`;
+        const d = district.get(l.district_code);
+        expect(d ? 'ok' : `${where}的 district_code 不是鄉鎮市區代碼`).toBe('ok');
+        if (!d) continue;
+        const target = `${countyName.get(d.county)}${d.name}`;
+        expect(normalizeZh(l.to).includes(normalizeZh(target)) ? 'ok' : `${where}的新地址「${l.to}」不在${target}`).toBe('ok');
+        const v = (venues.get(normalizeZh(l.name)) ?? []).find((x) => normalizeZh(x.address) === normalizeZh(l.from));
+        expect(v ? 'ok' : `${where}不是前面的寫入包建立的、地址是「${l.from}」的場地`).toBe('ok');
+        if (v) v.address = l.to;
+      }
+    }
+  });
+
   it('伺服器端腳本用同一組規則（代碼格式、匯入紀錄檔名前綴）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
@@ -1823,9 +1978,10 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
     expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
-    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商的寫入包，jq 的格式檢查也要放行
+    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正的寫入包，
+    // jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) > 0)',
     );
   });
 
@@ -2077,5 +2233,23 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain("to_regprocedure('public.admin_update_venue_about(uuid,integer,text[],text)')");
     expect(sql).toContain('perform public.admin_update_venue_about(v_vid, v_version, v_new, v_desc)');
     expect(sh).toContain('((has("aliases") | not) or (.aliases | type == "array"))');
+  });
+
+  it('伺服器端腳本用同一組地址改正規則（欄位、數量、地址長度、走 App「只改錯字」的 RPC、在位置確認之後）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const keys = Object.keys(ad()).sort();
+    expect(keys).toEqual(['basis', 'district_code', 'from', 'name', 'to']);
+    expect(sql).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain(`jsonb_array_length(b -> 'addresses') not between 1 and ${BUNDLE_LIMITS.addresses}`);
+    expect(sql).toContain(`char_length(f ->> 'from') > ${BUNDLE_LIMITS.address} or pg_catalog.char_length(f ->> 'to') > ${BUNDLE_LIMITS.address}`);
+    expect(sql).toContain("(f ->> 'from') ~ E'[\\r\\n\\t]' or (f ->> 'to') ~ E'[\\r\\n\\t]'");
+    expect(sql).toContain("to_regprocedure('public.admin_fix_venue_typo(uuid,integer,jsonb)')");
+    expect(sql).toContain("perform public.admin_fix_venue_typo(");
+    // 搬到別區的場地：同一包的位置確認先把區改好，地址改正才用新的區找得到
+    const body = sql.slice(sql.indexOf('create function pg_temp.vl_apply_bundle('));
+    expect(body.indexOf('pg_temp.vl_apply_locations(')).toBeGreaterThan(0);
+    expect(body.indexOf('pg_temp.vl_apply_addresses(')).toBeGreaterThan(body.indexOf('pg_temp.vl_apply_locations('));
+    expect(sh).toContain('((has("addresses") | not) or (.addresses | type == "array"))');
   });
 });

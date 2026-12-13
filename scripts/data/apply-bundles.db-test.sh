@@ -53,6 +53,11 @@
 #      公告分兩組、同一組同一個場地兩次、招商內容不是物件、來源沒有網址：格式不對；anon 看得到招商與場地的實際狀態
 #      （招商中但報名期限已過＝已截止）；稽核紀錄有每個場地的結果與招商代碼；公開紀錄不印名稱與招商內容；再跑一次
 #      什麼都沒變；總數有招商幾筆。repo 的寫入包另外核對：每一筆都寫進去了。
+#  14. 地址改正：地址還是 from 的場地改成 to（走 App「只改錯字（不算重新確認）」的 admin_fix_venue_typo：名稱、
+#      管理單位、來源、可信度、確認時間、狀態都不動，版本 +1）；已經是新的地址（臺／台當成一樣）、創辦人改成別的地址、
+#      沒有地址、刪掉的不動；找不到場地（含名稱對、行政區不對）：整包不寫；同一包先改位置把場地搬到別區，再用新的區
+#      找到、改好地址；稽核紀錄有原本的地址與依據；公開紀錄不印名稱、地址與依據；再跑一次什麼都沒變。
+#      repo 的寫入包另外核對：每一項地址改正都改好了。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -158,9 +163,11 @@ want_stall_lists="$(jq -s '[.[].stall_lists[]? | .source.url as $u | .venues[] |
 # 招商的場地也都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一筆都會寫入；後面的包又寫同一個場地、
 # 內容完全一樣的＝不動（不會多一筆），所以用（行政區、名稱、招商內容）不重複的數量
 want_recruitments="$(jq -s '[.[].recruitments[]? | .venues[] | [.district_code, .name, .recruitment]] | unique | length' "$data"/*.json)"
+# 地址改正的場地都是前面的寫入包建立的、當時的地址是 from（bundle.test.ts 檢查），全新的資料庫上每一項都會改
+want_addresses="$(jq -s '[.[].addresses[]?] | length' "$data"/*.json)"
 want_published=$((want_venues - want_estimated + want_located_est))
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses"
 
 DB=vl_sync_repo
 fresh $DB
@@ -277,6 +284,11 @@ check "寫入：招商每一筆都寫進去了（待驗證、沒有確認時間�
                 and s.license = 'fact_only' and s.url like 'https://%'")" \
   "$want_recruitments"
 check "寫入：總數有招商幾筆" has "招商 $want_recruitments 筆"
+check "寫入：地址改正每一項都改好了（地址＝to），稽核紀錄有原本的地址與依據" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'addresses' -> 'log') as x, public.venues v
+              where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
+                and v.address = x ->> 'to' and x ->> 'previous_address' = x ->> 'from' and length(x ->> 'basis') > 0")" \
+  "$want_addresses"
 after="$(footprint $DB)"
 run $DB apply "$data"
 check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
@@ -447,6 +459,16 @@ run $DB apply "$data"
 check "招商還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "招商還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "招商還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 地址改正走的「只改錯字」（20261203000011）不在：也算還沒部署（正式資料庫早就有，這裡確認檢查有接上）
+DB=vl_sync_nofix
+fresh $DB
+q -d $DB -c "drop function public.admin_fix_venue_typo(uuid, integer, jsonb)" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "只改錯字還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "只改錯字還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "只改錯字還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 合法性未查證可以發佈的 migration（20261212000002）還沒套用：也算還沒部署。舊版的發佈會擋下未查證的場地，
 # 寫入包卻照樣記成寫過（不會再寫一次），那些場地就永遠留在草稿。用拿掉「ADR-0021」註解的同一支函式模擬舊版
@@ -1647,8 +1669,131 @@ check "招商新版：稽核紀錄有每個場地的結果；內容一樣的那�
               where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990904-test-recruit-new'")" \
   "1:unchanged:false,1:created:true,2:unchanged:false/1:true,2:false"
 
-for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_nostall vl_sync_norecruit \
-  vl_sync_noadmin vl_sync_loc vl_sync_from vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit; do
+# ---- 14. 地址改正（測試用寫入包；走 App「只改錯字（不算重新確認）」的 admin_fix_venue_typo，ADR-0017 補充二十三） ----
+DB=vl_sync_address
+fresh $DB
+ad_row() { # ad_row <列號> <名稱> <經度> <緯度> <地址>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"%s","manager_org":"測試市場管理處","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$5" "$3" "$4"
+}
+ad_item() { # ad_item <名稱> <行政區代碼> <from> <to>
+  printf '{"name":"%s","district_code":"%s","from":"%s","to":"%s","basis":"測試：觀光署寫的地址"}' "$1" "$2" "$3" "$4"
+}
+# 全部在中區（66000010）：子要改；丑創辦人已經改成新的地址（寫「台」）；寅創辦人改成別的地址；卯沒有地址（只改錯字
+# 不能從沒有改成有）；辰刪掉；巳搬家到東區（同一包先改位置與區、再用新的區找場地）
+mkdir -p "$tmp/adbase" "$tmp/adbad" "$tmp/adgood" "$tmp/admove"
+ad_noaddr='{"row_no":5,"raw":{"name":"測試卯市場","venue_kind":"public_market","legal_basis":"public_market","lng":120.68100,"lat":24.14100}}'
+cat >"$tmp/adbase/20991001-test-address-base.json" <<JSON
+{"format":1,"id":"20991001-test-address-base","label":"測試：地址改正前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(ad_row 2 測試子市場 120.68000 24.14000 臺中市中區甲路1號),$(ad_row 3 測試丑市場 120.68380 24.13940 臺中市中區甲路3號),$(ad_row 4 測試寅市場 120.67882 24.14236 臺中市中區甲路4號),$ad_noaddr,$(ad_row 6 測試辰市場 120.68200 24.14200 臺中市中區甲路6號),$(ad_row 7 測試巳市場 120.68250 24.14050 臺中市中區甲路7號)]}]}
+JSON
+run $DB apply "$tmp/adbase"
+check "地址改正前：6 個場地都寫入、發佈；卯沒有地址" eq \
+  "$(val $DB "select count(*) filter (where status = 'published') || '/' || count(*) filter (where address is null) from public.venues")" "6/1"
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version, name, manager_org into v from public.venues where name = '測試丑市場';
+  perform public.admin_fix_venue_typo(v.id, v.version,
+    jsonb_build_object('name', v.name, 'address', '台中市中區乙路3號', 'manager_org', v.manager_org));
+  select id, version, name, manager_org into v from public.venues where name = '測試寅市場';
+  perform public.admin_fix_venue_typo(v.id, v.version,
+    jsonb_build_object('name', v.name, 'address', '臺中市中區丙路4號', 'manager_org', v.manager_org));
+  select id, version into v from public.venues where name = '測試辰市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+addrsum() { # 每個場地的名稱、地址、管理單位、區、版本（失敗、試跑之後要和之前一樣）
+  val "$1" "select md5(string_agg(name || coalesce(address, '-') || coalesce(manager_org, '-') || district_code || version
+                                  || coalesce(deleted_at::text, ''), ',' order by id))
+            from public.venues" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+address_facts() { # 子除了地址、版本以外的事實（地址改正之後要和之前一樣）
+  val "$1" "select name || ':' || coalesce(manager_org, '-') || ':' || source_id || ':' || verification_level || ':'
+                   || coalesce(verified_at::text, '-') || ':' || status || ':' || legal_basis || ':' || venue_kind || ':'
+                   || district_code || ':' || location_method || ':' || extensions.st_astext(location::extensions.geometry)
+            from public.venues where name = '測試子市場'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+address_facts_before="$(address_facts $DB)"
+ad_ver_before="$(val $DB "select version from public.venues where name = '測試子市場'")"
+
+# 第 1 個改得了；第 2 個找不到；第 3 個名稱對、行政區不對（巳還在中區）→ 整包不寫（第 1 個也退回）
+cat >"$tmp/adbad/20991002-test-address-bad.json" <<JSON
+{"format":1,"id":"20991002-test-address-bad","label":"測試：地址改正有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "addresses":[$(ad_item 測試子市場 66000010 臺中市中區甲路1號 臺中市中區乙路1號),$(ad_item 測試不存在市場 66000010 臺中市中區甲路9號 臺中市中區乙路9號),$(ad_item 測試巳市場 66000020 臺中市中區甲路7號 臺中市東區乙路7號)]}
+JSON
+before="$(footprint $DB)/$(addrsum $DB)"
+run $DB apply "$tmp/adbad"
+check "地址改正有問題：結束碼 1" [ "$code" -eq 1 ]
+check "地址改正有問題：說得出第幾個與原因類別" has "第 2 個地址改正（找不到場地）、第 3 個地址改正（找不到場地）"
+check "地址改正有問題：整包沒有寫入（連改得了的第 1 個也退回）" eq "$(footprint $DB)/$(addrsum $DB)" "$before"
+
+# from 和 to 一樣、多一個欄位、to 有換行：伺服器擋下（bundle.ts 也擋，這裡確認繞過它的寫入包也寫不進去）
+for bad in '"from":"臺中市中區甲路1號","to":"台中市中區甲路1號"|from 和 to 一樣' \
+           '"from":"臺中市中區甲路1號","to":"臺中市中區乙路1號","note":"x"|欄位不對' \
+           '"from":"臺中市中區甲路1號","to":"臺中市中區\n乙路1號"|要是 1–200 字的地址' \
+           '"from":"","to":"臺中市中區乙路1號"|要是 1–200 字的地址'; do
+  cat >"$tmp/adbad/20991002-test-address-bad.json" <<JSON
+{"format":1,"id":"20991002-test-address-bad","label":"測試：地址改正格式不對","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "addresses":[{"name":"測試子市場","district_code":"66000010",${bad%%|*},"basis":"測試"}]}
+JSON
+  run $DB apply "$tmp/adbad"
+  check "地址改正格式不對（${bad%%|*}）：伺服器擋下、結束碼 1" [ "$code" -eq 1 ]
+  check "地址改正格式不對（${bad%%|*}）：說原因" has "寫入包格式不對：地址改正的"
+  check "地址改正格式不對（${bad%%|*}）：原因對" has "${bad##*|}"
+done
+check "地址改正格式不對：什麼都沒寫入" eq "$(footprint $DB)/$(addrsum $DB)" "$before"
+
+cat >"$tmp/adgood/20991003-test-address.json" <<JSON
+{"format":1,"id":"20991003-test-address","label":"測試：地址改正","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "addresses":[$(ad_item 測試子市場 66000010 臺中市中區甲路1號 臺中市中區乙路1號),$(ad_item 測試丑市場 66000010 臺中市中區甲路3號 臺中市中區乙路3號),$(ad_item 測試寅市場 66000010 臺中市中區甲路4號 臺中市中區乙路4號),$(ad_item 測試卯市場 66000010 臺中市中區甲路5號 臺中市中區乙路5號),$(ad_item 測試辰市場 66000010 臺中市中區甲路6號 臺中市中區乙路6號)]}
+JSON
+ad_line="- 20991003-test-address：地址改正 1（已經是新的地址、不動 1）（地址被改過或沒有地址、不動 2）（刪除了、不動 1）"
+run $DB dry-run "$tmp/adgood"
+check "地址改正試跑：結束碼 0" [ "$code" -eq 0 ]
+check "地址改正試跑：預告改幾個、不動幾個" has "$ad_line"
+check "地址改正試跑：資料庫沒有改動" eq "$(footprint $DB)/$(addrsum $DB)" "$before"
+run $DB apply "$tmp/adgood"
+check "地址改正：結束碼 0" [ "$code" -eq 0 ]
+check "地址改正：報告（不發佈，沒有發佈那一段）" has "$ad_line"
+check "地址改正：子改成新的地址；丑（創辦人寫「台」）、寅（創辦人改的）、卯（沒有地址）不動" eq \
+  "$(val $DB "select string_agg(name || '=' || coalesce(address, '-'), ',' order by name collate \"C\")
+              from public.venues where deleted_at is null and name in ('測試子市場', '測試丑市場', '測試寅市場', '測試卯市場')")" \
+  "測試丑市場=台中市中區乙路3號,測試卯市場=-,測試子市場=臺中市中區乙路1號,測試寅市場=臺中市中區丙路4號"
+check "地址改正：子只改地址（名稱、管理單位、來源、可信度、確認時間、狀態、分類、類型、區、位置都不動），版本 +1" eq \
+  "$(address_facts $DB)/$(val $DB "select version - $ad_ver_before from public.venues where name = '測試子市場'")" "$address_facts_before/1"
+check "地址改正：anon 看得到新的地址" eq \
+  "$(val $DB "set role anon; select count(*) from public.venues where name = '測試子市場' and address = '臺中市中區乙路1號'")" 1
+check "地址改正：稽核紀錄有每一項的結果、原本的地址與依據" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_address', '-'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'addresses' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991003-test-address'")
+$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'addresses' -> 'log') as x
+           where a.diff ->> 'bundle' = '20991003-test-address' and x ->> 'basis' = '測試：觀光署寫的地址'")" \
+  "changed:臺中市中區甲路1號,already:台中市中區乙路3號,kept:臺中市中區丙路4號,kept:-,deleted:-
+5"
+check "地址改正：公開紀錄不印名稱、地址與依據" eval '! grep -q "測試子市場\|乙路1號\|甲路1號\|觀光署寫的地址" "$tmp/stdout"'
+after="$(footprint $DB)/$(addrsum $DB)"
+run $DB apply "$tmp/adgood"
+check "地址改正再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "地址改正再跑一次：什麼都沒變" eq "$(footprint $DB)/$(addrsum $DB)" "$after"
+
+# 搬家到別區：同一包先用位置確認（from）把巳搬到東區，地址改正再用新的區（東區）找到、改好地址
+cat >"$tmp/admove/20991004-test-address-move.json" <<JSON
+{"format":1,"id":"20991004-test-address-move","label":"測試：搬家到別區","made_on":"2099-01-01","publish":true,"replace_drafts":[],"files":[],
+ "locations":[{"name":"測試巳市場","district_code":"66000020","lng":120.69000,"lat":24.14000,"basis":"測試：搬到新大樓","from":{"lng":120.6825,"lat":24.1405}}],
+ "addresses":[$(ad_item 測試巳市場 66000020 臺中市中區甲路7號 臺中市東區乙路7號)]}
+JSON
+run $DB apply "$tmp/admove"
+check "搬家到別區：結束碼 0" [ "$code" -eq 0 ]
+check "搬家到別區：報告位置確認與地址改正" has "- 20991004-test-address-move：位置確認 1（改位置 1、位置沒錯 0）；地址改正 1；發佈 0"
+check "搬家到別區：巳在東區的新位置、地址是新的、還是公開的" eq \
+  "$(val $DB "select district_code || ':' || address || ':' || status || ':'
+                     || round(extensions.st_x(location::extensions.geometry)::numeric, 5)
+              from public.venues where name = '測試巳市場'")" \
+  "66000020:臺中市東區乙路7號:published:120.69000"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_oldrpc2 vl_sync_nostall \
+  vl_sync_norecruit vl_sync_nofix vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from vl_sync_legal vl_sync_kind \
+  vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit vl_sync_address; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

@@ -68,6 +68,13 @@
  *   電子信箱（公告常列承辦人的分機與信箱，那是個人的聯絡方式；攤販從公告網址查）。
  *   規則見 checkRecruitments 與 apply-bundles.sql 的 vl_apply_recruitments。
  *
+ * 地址改正（addresses，2026-12-13 加入，ADR-0017 補充二十三）：場地搬家（例：芎林鄉公有零售市場搬進重劃區的新大樓）、
+ *   名冊寫的地址根本不是場地所在（例：水湳市場的名冊地址在北屯區的住宅區，市場在西屯區），寫入包本來改不了地址，
+ *   場地頁會一直顯示舊地址。伺服器走 App「只改錯字（不算重新確認）」同一支 admin_fix_venue_typo：只改地址，
+ *   名稱、管理單位、來源、可信度、確認時間都不動（Claude 寫入的資料一律待驗證，不能算有人確認過）。
+ *   用名稱＋行政區找場地，地址還是 from 才改（創辦人改過的不動）；搬到別區的場地，同一包的位置確認先把區改好，
+ *   所以 district_code 寫改完位置後的區。規則見 checkAddresses 與 apply-bundles.sql 的 vl_apply_addresses。
+ *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
 
@@ -154,6 +161,10 @@ export const BUNDLE_LIMITS = {
   recruitments: 20,
   /** 一份公告最多幾個場地（與 admin_put_recruitments 一次的上限相同） */
   recruitmentVenues: 200,
+  /** 一包最多改幾個場地的地址 */
+  addresses: 100,
+  /** 地址最多幾個字（與 admin_fix_venue_typo 相同） */
+  address: 200,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -428,6 +439,26 @@ export interface BundleRecruitmentNotice {
   venues: BundleRecruitmentVenue[];
 }
 
+/**
+ * 地址改正：場地搬家、名冊地址不是場地所在時，把地址改成官方資料寫的。伺服器的做法（apply-bundles.sql
+ * vl_apply_addresses，在位置確認、分類調整、類型調整之後，別名補充、行政區指定之前）：
+ *   - 用名稱＋行政區找場地（同一區沒刪除的場地不會同名）；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
+ *   - 地址（臺／台、全形半形、空白標點當成一樣，和搜尋的比對相同）是 from：走 admin_fix_venue_typo 改成 to；
+ *     已經是 to：不動；是別的地址（創辦人改過）或沒有地址（只改錯字不能從沒有改成有）：不動（只回報數量）。
+ */
+export interface BundleAddress {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地。同一包有位置確認把場地搬到別區時，寫搬過去的區 */
+  district_code: string;
+  /** 現在的地址（當初寫入的；資料庫還是這個才改） */
+  from: string;
+  /** 新的地址（1–200 字，前後不能有空白、不能換行） */
+  to: string;
+  /** 依據（例：觀光署觀光資訊資料庫寫的地址、門牌檔有這個門牌、底圖的市場標示在這裡）；寫進稽核紀錄 */
+  basis: string;
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
@@ -460,6 +491,8 @@ export interface WriteBundle {
   stall_lists?: BundleStallList[];
   /** 招商（沒有就不寫這個鍵：舊的寫入包格式不變） */
   recruitments?: BundleRecruitmentNotice[];
+  /** 地址改正（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  addresses?: BundleAddress[];
 }
 
 // ---------------------------------------------------------------------------
@@ -498,6 +531,8 @@ export interface BundleSpec {
   stallLists?: readonly BundleStallList[];
   /** 招商（BundleRecruitmentNotice）；空的或沒填＝沒有 */
   recruitments?: readonly BundleRecruitmentNotice[];
+  /** 地址改正（BundleAddress）；空的或沒填＝沒有 */
+  addresses?: readonly BundleAddress[];
 }
 
 export type BuildResult =
@@ -622,6 +657,13 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     hasRecruit && recruitProblems.length === 0
       ? (rawRecruit as BundleRecruitmentNotice[]).map(normalizeRecruitmentNotice)
       : [];
+  // 地址改正檔也是人寫的 JSON：同樣先檢查原本的內容
+  const rawAddresses: unknown = spec.addresses ?? [];
+  const hasAddresses = !(Array.isArray(rawAddresses) && rawAddresses.length === 0);
+  const addressProblems = hasAddresses ? checkAddresses(rawAddresses) : [];
+  problems.push(...addressProblems);
+  const addresses =
+    hasAddresses && addressProblems.length === 0 ? (rawAddresses as BundleAddress[]).map(normalizeAddress) : [];
   if (
     files.length === 0 &&
     !hasLocations &&
@@ -631,10 +673,11 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     !hasRemovals &&
     !hasAliases &&
     !hasStall &&
-    !hasRecruit
+    !hasRecruit &&
+    !hasAddresses
   ) {
     problems.push(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正',
     );
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
@@ -724,6 +767,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     const venues = recruitments.reduce((n, g) => n + g.venues.length, 0);
     lines.push(`招商：${recruitments.length} 份公告、${venues} 個場地`);
   }
+  if (addresses.length > 0) lines.push(`地址改正：${addresses.length} 個場地`);
   return {
     ok: true,
     bundle: {
@@ -742,6 +786,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(aliases.length > 0 ? { aliases } : {}),
       ...(stallLists.length > 0 ? { stall_lists: stallLists } : {}),
       ...(recruitments.length > 0 ? { recruitments } : {}),
+      ...(addresses.length > 0 ? { addresses } : {}),
     },
     lines,
   };
@@ -1614,6 +1659,74 @@ export function checkRecruitments(value: unknown, madeOn?: string): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// 地址改正
+// ---------------------------------------------------------------------------
+
+const ADDRESS_KEYS = ['name', 'district_code', 'from', 'to', 'basis'] as const;
+
+/** 地址只有一行：不能有換行、tab（場地頁、匯出都照原樣顯示；apply-bundles.sql 也擋） */
+const ADDRESS_BREAK_RE = /[\r\n\t]/;
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
+function normalizeAddress(l: BundleAddress): BundleAddress {
+  return { name: l.name, district_code: l.district_code, from: l.from, to: l.to, basis: l.basis };
+}
+
+/** from、to 是不是 1–200 字、前後沒有空白、沒有換行的地址 */
+function isAddressText(v: unknown): v is string {
+  return (
+    typeof v === 'string' &&
+    v.length > 0 &&
+    v.trim() === v &&
+    charCount(v) <= BUNDLE_LIMITS.address &&
+    !ADDRESS_BREAK_RE.test(v)
+  );
+}
+
+/**
+ * 地址改正的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - from、to 都是 1–200 字的地址（前後不能有空白、不能換行）；兩個不能一樣（臺／台、全形半形、空白標點當成一樣，
+ *     伺服器比對地址也是這樣：只差這些的改了也會被當成「已經是新的地址」）。
+ *   - 同一個場地（同一區、同名）只能出現一次（改兩次，第二次會變成「地址被改過、不動」，看起來像沒做）。
+ */
+export function checkAddresses(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.addresses) {
+    return [`addresses 要是 1–${BUNDLE_LIMITS.addresses} 個地址改正`];
+  }
+  const p: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((l: unknown, i) => {
+    const at = `addresses[${i}]`;
+    if (!isObject(l) || !sameKeys(l, ADDRESS_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${ADDRESS_KEYS.join('、')}`);
+      return;
+    }
+    const { name, district_code: code, from, to } = l;
+    const nameOk = typeof name === 'string' && name.length > 0 && name.trim() === name && charCount(name) <= BUNDLE_LIMITS.name;
+    if (!nameOk) p.push(`${at}.name 要是 1–${BUNDLE_LIMITS.name} 個字的場地名稱（前後不能有空白）`);
+    const codeOk = typeof code === 'string' && DISTRICT_CODE_RE.test(code);
+    if (!codeOk) p.push(`${at}.district_code 要是 8 碼的行政區代碼`);
+    if (nameOk && codeOk) {
+      const key = `${code}|${normalizeZh(name)}`;
+      if (seen.has(key)) p.push(`${at}.name「${name}」重複了（同一個場地只能改一次地址）`);
+      seen.add(key);
+    }
+    const fromOk = isAddressText(from);
+    const toOk = isAddressText(to);
+    if (!fromOk) p.push(`${at}.from 要是 1–${BUNDLE_LIMITS.address} 個字的地址（前後不能有空白、不能換行）`);
+    if (!toOk) p.push(`${at}.to 要是 1–${BUNDLE_LIMITS.address} 個字的地址（前後不能有空白、不能換行）`);
+    if (fromOk && toOk && normalizeZh(from) === normalizeZh(to)) {
+      p.push(`${at} 的 from 和 to 一樣（臺／台、全形半形、空白標點當成一樣），沒有要改的`);
+    }
+    if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
+      p.push(`${at}.basis 要寫地址的依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
 // 結構檢查（repo 裡的每一份寫入包；伺服器端 apply-bundles.sql 會再檢查一次）
 // ---------------------------------------------------------------------------
 
@@ -1647,6 +1760,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasAliases = Object.prototype.hasOwnProperty.call(value, 'aliases');
   const hasStall = Object.prototype.hasOwnProperty.call(value, 'stall_lists');
   const hasRecruit = Object.prototype.hasOwnProperty.call(value, 'recruitments');
+  const hasAddresses = Object.prototype.hasOwnProperty.call(value, 'addresses');
   const keys = [
     ...BUNDLE_KEYS,
     ...(hasLocations ? ['locations'] : []),
@@ -1657,10 +1771,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
     ...(hasAliases ? ['aliases'] : []),
     ...(hasStall ? ['stall_lists'] : []),
     ...(hasRecruit ? ['recruitments'] : []),
+    ...(hasAddresses ? ['addresses'] : []),
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
@@ -1673,6 +1788,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const madeOn = typeof value.made_on === 'string' && isDateOnly(value.made_on) ? value.made_on : undefined;
   if (hasStall) p.push(...checkStallLists(value.stall_lists, madeOn));
   if (hasRecruit) p.push(...checkRecruitments(value.recruitments, madeOn));
+  if (hasAddresses) p.push(...checkAddresses(value.addresses));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -1702,10 +1818,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       !hasRemovals &&
       !hasAliases &&
       !hasStall &&
-      !hasRecruit)
+      !hasRecruit &&
+      !hasAddresses)
   ) {
     p.push(
-      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商的寫入包可以是空的）`,
+      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正的寫入包可以是空的）`,
     );
     return p;
   }
@@ -1776,7 +1893,7 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商依序接在 files 後面（一個場地一行）；
+  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正依序接在 files 後面（一個場地一行）；
   // 沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
@@ -1833,6 +1950,9 @@ export function formatBundle(b: WriteBundle): string {
       ].join('\n');
     });
     blocks.push(['  "recruitments": [', groups.join(',\n'), '  ]']);
+  }
+  if (b.addresses) {
+    blocks.push(['  "addresses": [', b.addresses.map((l) => `    ${j(normalizeAddress(l))}`).join(',\n'), '  ]']);
   }
   // 最後一段以外，每段的最後一行加逗號
   const body = blocks.flatMap((lines, i) =>

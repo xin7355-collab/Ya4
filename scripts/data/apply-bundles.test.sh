@@ -94,7 +94,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
   kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array stall-not-array \
-  recruit-not-array empty-all; do
+  recruit-not-array addresses-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -120,9 +120,10 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     aliases-not-array) printf '{"format":1,"id":"20261209-x","files":[],"aliases":"甲夜市"}' >"$bad_dir/20261209-x.json" ;;
     stall-not-array) printf '{"format":1,"id":"20261209-x","files":[],"stall_lists":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     recruit-not-array) printf '{"format":1,"id":"20261209-x","files":[],"recruitments":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
-    # 九段都是空的：什麼都沒有，不送
+    addresses-not-array) printf '{"format":1,"id":"20261209-x","files":[],"addresses":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
+    # 十段都是空的：什麼都沒有，不送
     empty-all)
-      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[]}' \
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[]}' \
         >"$bad_dir/20261209-x.json"
       ;;
   esac
@@ -192,6 +193,16 @@ run dry-run "$alias_dir"
 check "只有別名補充：通過格式檢查、有連資料庫" psql_called
 check "只有別名補充：結束碼 0" [ "$code" -eq 0 ]
 check "只有別名補充：別名補充有送出" [ "$(jq -r '.[0].aliases | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有地址改正的寫入包（files 是空的）：可以送
+addr_dir="$tmp/addr"
+mkdir -p "$addr_dir"
+printf '{"format":1,"id":"20261213-addr","label":"測試","made_on":"2026-12-13","publish":false,"replace_drafts":[],"files":[],"addresses":[{"name":"甲市場","district_code":"66000060","from":"臺中市北屯區甲街1號","to":"臺中市西屯區乙路2號","basis":"測試地址依據"}]}\n' \
+  >"$addr_dir/20261213-addr.json"
+run dry-run "$addr_dir"
+check "只有地址改正：通過格式檢查、有連資料庫" psql_called
+check "只有地址改正：結束碼 0" [ "$code" -eq 0 ]
+check "只有地址改正：地址改正有送出" [ "$(jq -r '.[0].addresses | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # 只有攤位清單的寫入包（files 是空的）：可以送
 stall_dir="$tmp/stall"
@@ -399,6 +410,22 @@ check "只有營業時段刪除：沒有括號說明、沒有發佈那一段" la
 check "只有營業時段刪除：不印名稱" lacks "甲市場"
 check "只有營業時段刪除：不印原因" lacks "測試刪除原因"
 
+# ---- 地址改正：接在類型調整後面、別名補充前面（寫入的順序：搬家的場地先改位置與區，再用新的區找場地改地址） ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":2,"accepted":0,"already":0,"deleted":0,"errors":[]}
+  | .bundles[1].venue_kinds = {"changed":3,"already":0,"kept":0,"deleted":0,"errors":[]}
+  | .bundles[1].addresses = {"changed":2,"already":1,"kept":1,"deleted":1,"errors":[]}
+  | .bundles[1].aliases = {"changed":1,"already":0,"deleted":0,"added":1,"errors":[]}')"
+run apply
+check "地址改正：各段的順序（位置確認 → 類型調整 → 地址改正 → 別名補充）" \
+  has "營業時段新增 50；位置確認 2（改位置 2、位置沒錯 0）；類型調整 3；地址改正 2（已經是新的地址、不動 1）（地址被改過或沒有地址、不動 1）（刪除了、不動 1）；別名補充 1 個場地（加了 1 個別名）；換掉來源不對的舊草稿 2；發佈 44"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261213-addr" | .files = [] | .publish = null | .replace.replaced = 0
+  | .addresses = {"changed":1,"already":0,"kept":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$addr_dir"
+check "只有地址改正：只寫數字、不發佈" has "- 20261213-addr：地址改正 1"
+check "只有地址改正：沒有括號說明、沒有發佈那一段" lacks "地址改正 1（"
+check "只有地址改正：不印名稱（公開紀錄）" lacks "甲市場"
+check "只有地址改正：不印地址與依據" bash -c "! grep -qE '乙路2號|甲街1號|測試地址依據' '$tmp/stdout'"
+
 # 檔案＋位置確認同一包：檔案那一段在前
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1,"accepted":0,"already":0,"deleted":0,"errors":[]}')"
 run apply
@@ -513,6 +540,19 @@ check "刪除與別名寫不進去：第幾個與原因類別（照寫入順序�
   has "第 2 個營業時段刪除（找不到這個時段）、第 4 個營業時段刪除（創辦人確認或改過這個時段）、第 4 列（找不到場地）、第 6 個別名補充（加完超過 20 個別名）"
 check "刪除寫不進去：每包一行標出數量" has "營業時段刪除 3（刪不掉 2）；營業時段新增 2（寫不進去 1）；別名補充 5 個場地（加了 7 個別名）（寫不進去 1）"
 check "刪除與別名寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261213-addr","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "venue_kinds":{"changed":1,"already":0,"kept":0,"deleted":0,"errors":[{"index":2,"kind":"找不到場地"}]},
+   "addresses":{"changed":1,"already":0,"kept":0,"deleted":0,"errors":[{"index":2,"kind":"找不到場地"},{"index":3,"kind":"其他"}]},
+   "aliases":{"changed":1,"already":0,"deleted":0,"added":1,"errors":[{"index":1,"kind":"找不到場地"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$addr_dir"
+check "地址改正寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "地址改正寫不進去：第幾個與原因類別（照寫入順序：類型調整→地址改正→別名）" \
+  has "第 2 個類型調整（找不到場地）、第 2 個地址改正（找不到場地）、第 3 個地址改正（其他）、第 1 個別名補充（找不到場地）"
+check "地址改正寫不進去：每包一行標出數量" has "類型調整 1（寫不進去 1）；地址改正 1（寫不進去 2）；別名補充 1 個場地（加了 1 個別名）（寫不進去 1）"
+check "地址改正寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
   {"id":"20261211-stall","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],

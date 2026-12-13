@@ -7,7 +7,8 @@
  *
  * 環境變數：
  *   VL_BUNDLE_IN       轉檔程式的輸出資料夾（npm run data:taichung 的 --out；只讀有編號的子資料夾裡的 CSV）；
- *                      只做位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商時可以不填
+ *                      只做位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正時
+ *                      可以不填
  *   VL_BUNDLE_LOCATIONS 選填，位置確認檔（JSON 陣列：[{name, district_code, lng, lat, basis}]；bundle.ts BundleLocation）
  *   VL_BUNDLE_LEGAL_BASES 選填，分類調整檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleLegalBasis）
  *   VL_BUNDLE_VENUE_KINDS 選填，類型調整檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleVenueKind）
@@ -20,6 +21,7 @@
  *   VL_BUNDLE_RECRUITMENTS 選填，招商檔（JSON 陣列：[{source, venues:[{name, district_code, recruitment:{status,
  *                      apply_start, apply_end, deadline_taipei, …（App 送出的招商欄位，全部都要寫）}}]}]；
  *                      bundle.ts BundleRecruitmentNotice）
+ *   VL_BUNDLE_ADDRESSES 選填，地址改正檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleAddress）
  *   VL_BUNDLE_ID       寫入包代碼（例 20261209-taichung-open-data；也是檔名）。寫入順序＝檔名排序：
  *                      確認位置、調整分類或類型、指定行政區的場地是前一包寫入的，代碼要排在那一包後面（__tests__ 會檢查）
  *   VL_BUNDLE_LABEL    說明（稽核紀錄、Actions 紀錄看得到；不要寫個人資料）
@@ -40,6 +42,7 @@ import { CSV_MAX_BYTES } from '@/lib/csvFile';
 import { taipeiToday } from '@/lib/datetime';
 
 import {
+  type BundleAddress,
   type BundleAlias,
   type BundleDistrict,
   type BundleInputFile,
@@ -121,8 +124,13 @@ test('產生寫入包', () => {
   const recruitments = recruitPath
     ? (JSON.parse(readFileSync(resolve(recruitPath), 'utf8')) as BundleRecruitmentNotice[])
     : undefined;
+  // 地址改正檔：內容由 buildBundle 的 checkAddresses 逐項檢查，這裡只負責讀
+  const addressesPath = process.env.VL_BUNDLE_ADDRESSES?.trim();
+  const addresses = addressesPath
+    ? (JSON.parse(readFileSync(resolve(addressesPath), 'utf8')) as BundleAddress[])
+    : undefined;
   const inRaw = process.env.VL_BUNDLE_IN?.trim();
-  // 只做位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單或招商時可以不填；
+  // 只做位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正時可以不填；
   // 都沒填才請他設定 VL_BUNDLE_IN
   const inDir = inRaw
     ? resolve(inRaw)
@@ -133,7 +141,8 @@ test('產生寫入包', () => {
         removalsPath ||
         aliasesPath ||
         stallPath ||
-        recruitPath
+        recruitPath ||
+        addressesPath
       ? null
       : resolve(need('VL_BUNDLE_IN'));
   const id = need('VL_BUNDLE_ID');
@@ -170,6 +179,7 @@ test('產生寫入包', () => {
       aliases,
       stallLists,
       recruitments,
+      addresses,
     },
     inDir ? readInputFiles(inDir, only) : [],
   );
@@ -184,7 +194,7 @@ test('產生寫入包', () => {
     [
       `已產生 ${outPath}`,
       ...result.lines,
-      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}、位置確認 ${result.bundle.locations?.length ?? 0}、分類調整 ${result.bundle.legal_bases?.length ?? 0}、類型調整 ${result.bundle.venue_kinds?.length ?? 0}、行政區指定 ${result.bundle.districts?.length ?? 0}、營業時段刪除 ${result.bundle.session_removals?.length ?? 0}、別名補充 ${result.bundle.aliases?.length ?? 0}、攤位清單 ${(result.bundle.stall_lists ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地、招商 ${(result.bundle.recruitments ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地`,
+      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}、位置確認 ${result.bundle.locations?.length ?? 0}、分類調整 ${result.bundle.legal_bases?.length ?? 0}、類型調整 ${result.bundle.venue_kinds?.length ?? 0}、行政區指定 ${result.bundle.districts?.length ?? 0}、營業時段刪除 ${result.bundle.session_removals?.length ?? 0}、別名補充 ${result.bundle.aliases?.length ?? 0}、攤位清單 ${(result.bundle.stall_lists ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地、招商 ${(result.bundle.recruitments ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地、地址改正 ${result.bundle.addresses?.length ?? 0}`,
       result.bundle.replace_drafts.length > 0 ? `要換掉的舊草稿：${result.bundle.replace_drafts.join('、')}` : '',
     ]
       .filter(Boolean)
