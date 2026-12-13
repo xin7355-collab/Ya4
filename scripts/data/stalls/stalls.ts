@@ -612,7 +612,8 @@ export const TAINAN_CATEGORY_VENUES: Readonly<Record<string, VenueTarget>> = {
 
 export const TAINAN_CATEGORY_SKIPS: Readonly<Record<string, string>> = {
   一康公有零售市場: '正式資料庫沒有這個場地（臺南市公有零售市場名冊 53576 也沒有）',
-  楠西公有零售市場: '正式資料庫沒有這個場地（臺南市公有零售市場名冊寫「重建中」，轉檔時沒有建）',
+  // 場地 2026-12-13 第一百一十包才建（中繼市場）；攤數不寫的原因見 docs/DATA_SOURCES.md「臺南市場處市場夜市巡禮的營業時間」
+  楠西公有零售市場: '攤數像是改建前的數字（111～114 年都是 120 攤左右），和市場處寫的中繼市場 28 攤對不起來',
 };
 
 export function convertTainanCategories(header: readonly string[], rows: readonly (readonly string[])[]): StallDatasetResult {
