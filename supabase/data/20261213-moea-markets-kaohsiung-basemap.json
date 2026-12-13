@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "id": "20261213-moea-markets-kaohsiung-basemap",
+  "label": "經濟部公有零售市場清單（59855）以前沒收、2026 年國土測繪中心底圖仍標示的高雄市場 3 處（路竹、仁武、共同）",
+  "made_on": "2026-12-13",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "經濟部公有零售市場清單.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"路竹公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"高雄市路竹區民強街1號","aliases":["路竹市場","路竹公有市場"],"lng":120.262315,"lat":22.854287}},
+        {"row_no":3,"raw":{"name":"仁武民有零售市場","venue_kind":"private_market","legal_basis":"unknown","address":"高雄市仁武區仁德巷6之9號","aliases":["仁武市場"],"lng":120.351377,"lat":22.701982}},
+        {"row_no":4,"raw":{"name":"共同市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"高雄市鳳山區工協街2號","aliases":["鳳山共同市場"],"lng":120.372895,"lat":22.630253}}
+      ]
+    }
+  ]
+}
