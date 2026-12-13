@@ -113,5 +113,27 @@ describe('場地搜尋共用案例（search_cases.json）', () => {
     expect(doc.venues.some((v) => v.status !== 'published')).toBe(true);
     // 原本的結果（1–3）和拆解比對（4–5）同時出現時，原本的在前面
     expect(qs.some((q) => q.expected.some(([, r]) => r <= 3) && q.expected.some(([, r]) => r >= 4))).toBe(true);
+    // 新竹、嘉義（簡稱就是全名）去掉市／縣也拆得開（20261213000001）；舊名不去字
+    for (const q of ['新竹竹蓮市場', '嘉義文化路夜市']) {
+      expect(qs.find((x) => x.q === q)?.expected.length ?? 0).toBeGreaterThan(0);
+    }
+    expect(qs.find((x) => x.q === '台北新莊第一市場')?.expected).toEqual([]);
+  });
+
+  it('縣市名稱清單（示意資料模式）：新竹、嘉義的市與縣都有去掉市／縣的開頭；舊名不去字、名稱不重複', () => {
+    const byCode = new Map(getVenueSearchPlaces().counties.map((c) => [c.code, c.names]));
+    for (const [code, stem] of [
+      ['10018', '新竹'],
+      ['10004', '新竹'],
+      ['10020', '嘉義'],
+      ['10010', '嘉義'],
+      ['09007', '連江'],
+    ] as const) {
+      expect(byCode.get(code)).toContain(stem);
+    }
+    // 新北市的舊名臺北縣不會變成「臺北」（那是臺北市的開頭）
+    expect(byCode.get('65000')).toContain('臺北縣');
+    expect(byCode.get('65000')).not.toContain('臺北');
+    for (const names of byCode.values()) expect(new Set(names).size).toBe(names.length);
   });
 });

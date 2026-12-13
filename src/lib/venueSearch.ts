@@ -1,13 +1,14 @@
 /**
  * 場地搜尋（示意資料模式）：與 DB public.search_venues 同一套比對與排序（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的
- * 篩選邏輯」；migration 20261211000004）。
+ * 篩選邏輯」；migration 20261211000004、20261213000001）。
  *
  * rank（前端；DB 的 rank 減 1，見 supabaseMappers.mapVenueSearchRow）：
  *   0 名稱或別名完全符合、1 名稱開頭、2 名稱／別名／地址包含整個關鍵字；
  *   3 拆解比對：名稱照官方清冊寫（「水仙宮公有零售市場」「六合二路攤販臨時集中場」「廟口」），攤販打的是平常的叫法
  *     （「水仙宮市場」「六合夜市」「基隆廟口」），0–2 都不符合時再看三種拆法：
- *     a. 開頭是縣市名（全名、簡稱、舊名）、區名（全名；≥ 3 字且結尾是區鄉鎮市時，去掉最後一字的簡稱）或縣市名＋區名：
- *        剩下的字（至少 2 個字）只在那個縣市／區找名稱、別名、地址（kind 'any'）。
+ *     a. 開頭是縣市名（全名、簡稱、全名去掉「市／縣」、舊名）、區名（全名；≥ 3 字且結尾是區鄉鎮市時，去掉最後一字的
+ *        簡稱）或縣市名＋區名：剩下的字（至少 2 個字）只在那個縣市／區找名稱、別名、地址（kind 'any'）。
+ *        「新竹」「嘉義」同時是兩個縣市（市、縣）的開頭，兩個都找（countyStem）。
  *     b. 結尾是「夜市」：前面的字（「觀光」不計）在夜市類場地（類型是夜市，或名稱／別名有「夜市」）的名稱或別名裡。
  *     c. 結尾是「市場」：前面的字（「公有」「民有」「零售」不計）在市場類場地（公有或民有市場，或名稱／別名有「市場」）
  *        的名稱或別名裡。
@@ -15,7 +16,7 @@
  *     （「中山夜市」不該列出開在中山路的夜市）；跟 a 一起用時可以只剩「夜市」「市場」（weak）。
  *   4 只符合「那個縣市／區所有的夜市或市場」（weak；「新化市場」裡新化區其他的市場）。
  * 排序：rank → 縣市排序 → 名稱字數 → 名稱（字碼順序）→ id，最多 limit 筆（預設 20）。
- *   DB 的名稱比較用資料庫預設的排序規則；兩邊只有「同 rank、同縣市、同字數」時才可能對調，共用案例刻意避開。
+ *   DB 的名稱比較也用字碼順序（collate "C"，migration 20261211000004 起），兩邊的順序相同。
  *
  * 不做的：「瑞豐夜市」不會找到「瑞豐市場」（市場類、不是夜市類：沒有官方資料說是同一處）——要有官方依據才加別名。
  * 共用案例：src/lib/__tests__/fixtures/search_cases.json（jest：searchShared.test.ts；SQL：supabase/tests/22_search_shared.sql）。
@@ -25,7 +26,7 @@ import { clampSearchQuery } from '@/lib/searchQuery';
 import { compareCodePoints } from '@/lib/stallSearch';
 import type { SearchResult } from '@/types/domain';
 
-/** 縣市（names：全名、簡稱、舊名；原始字串，這裡才正規化） */
+/** 縣市（names：全名、簡稱、全名去掉「市／縣」（countyStem）、舊名；原始字串，這裡才正規化） */
 export interface SearchCounty {
   code: string;
   names: readonly string[];
@@ -82,6 +83,7 @@ const NIGHT_IGNORED = /觀光/g;
 const MARKET_IGNORED = /公有|民有|零售/g;
 const MARKET_KINDS: ReadonlySet<string> = new Set(['public_market', 'private_market']);
 const DISTRICT_SUFFIXES: ReadonlySet<string> = new Set(['區', '鄉', '鎮', '市']);
+const COUNTY_SUFFIXES: ReadonlySet<string> = new Set(['市', '縣']);
 
 /** 字數（code point；與 SQL 的 char_length 相同，罕用字不會算成 2 個字） */
 function charLength(s: string): number {
@@ -93,6 +95,19 @@ export function districtShortName(name: string): string | null {
   const chars = Array.from(name);
   const last = chars[chars.length - 1];
   if (chars.length >= 3 && last !== undefined && DISTRICT_SUFFIXES.has(last)) return chars.slice(0, -1).join('');
+  return null;
+}
+
+/**
+ * 縣市全名去掉最後的「市／縣」（≥ 3 字才去）：新竹市、新竹縣→新竹，嘉義市、嘉義縣→嘉義，連江縣→連江。
+ * 為什麼：這幾個縣市的簡稱就是全名（連江縣的簡稱是馬祖），攤販打「新竹竹蓮市場」「嘉義文化路夜市」時拆不開、0 筆。
+ * 只拿官方全名算、不拿舊名：臺北縣（新北市的舊名）去字會變成「臺北」，「台北…」就會被誤拆到新北市。
+ * 其他縣市去字後就是原本的簡稱（臺北市→臺北＝台北），不會多出新的拆法。DB 端同一條規則在 search_venues。
+ */
+export function countyStem(name: string): string | null {
+  const chars = Array.from(name);
+  const last = chars[chars.length - 1];
+  if (chars.length >= 3 && last !== undefined && COUNTY_SUFFIXES.has(last)) return chars.slice(0, -1).join('');
   return null;
 }
 

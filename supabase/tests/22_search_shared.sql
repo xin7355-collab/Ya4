@@ -1,6 +1,7 @@
 -- =====================================================================
 -- 測試 22：場地搜尋——前端與 DB 共用案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」）
 --          ＋ migration 20261211000004_search_venues_decompose（俗稱也找得到：拆解比對，rank 4／5）
+--          ＋ migration 20261213000001_search_venues_county_stem（開頭打「新竹」「嘉義」也會拆開：縣市全名去掉市／縣）
 --
 --   案例在 src/lib/__tests__/fixtures/search_cases.json；下方標記之間的區塊由
 --   scripts/db/gen-search-cases.mjs 產生（npm run db:gen-search），jest（src/lib/__tests__/searchShared.test.ts）
@@ -23,7 +24,7 @@ select set_config('request.jwt.claims', '', true);
 create temporary table search_cases_doc on commit drop as
 select $cases$
 {
-  "$comment": "場地搜尋：前端（src/lib/venueSearch.ts searchVenuesLocal，示意資料模式）與 DB（public.search_venues）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」；migration 20261211000004 的拆解比對）。jest：src/lib/__tests__/searchShared.test.ts；SQL：supabase/tests/22_search_shared.sql（改完本檔執行 npm run db:gen-search 同步，jest 會檢查兩邊一致）。兩邊看到的場地完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地交給 searchVenuesLocal。venues[].key 是案例裡的代號（名稱可以重複，代號不行）；queries[].expected 是依序應回傳的 [代號, rank]，rank 用 DB 的寫法（1 名稱或別名完全符合、2 名稱開頭、3 名稱／別名／地址包含、4 拆解比對、5 只是那個縣市／區的夜市或市場；前端的 rank 是這個減 1）。county、limit 是 search_venues 的 p_county_code、p_limit，沒寫＝不限、20。名稱是照真實的官方名稱與俗稱挑的（這次要修的就是「名稱照清冊寫、攤販打俗稱」），所在的區與類型只為了測試方便，不代表真實資料。排序：同 rank 先比縣市排序、再比名稱字數；兩邊只有「同 rank、同縣市、同字數、不同名稱」時，DB 的預設排序規則與前端的字碼順序可能對調，產生器會擋下這種案例；同名的場地（新莊、瑞芳的第一公有市場）依 id 排。",
+  "$comment": "場地搜尋：前端（src/lib/venueSearch.ts searchVenuesLocal，示意資料模式）與 DB（public.search_venues）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」；migration 20261211000004 的拆解比對、20261213000001 的縣市全名去掉市／縣（新竹、嘉義））。jest：src/lib/__tests__/searchShared.test.ts；SQL：supabase/tests/22_search_shared.sql（改完本檔執行 npm run db:gen-search 同步，jest 會檢查兩邊一致）。兩邊看到的場地完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地交給 searchVenuesLocal。venues[].key 是案例裡的代號（名稱可以重複，代號不行）；queries[].expected 是依序應回傳的 [代號, rank]，rank 用 DB 的寫法（1 名稱或別名完全符合、2 名稱開頭、3 名稱／別名／地址包含、4 拆解比對、5 只是那個縣市／區的夜市或市場；前端的 rank 是這個減 1）。county、limit 是 search_venues 的 p_county_code、p_limit，沒寫＝不限、20。名稱是照真實的官方名稱與俗稱挑的（這次要修的就是「名稱照清冊寫、攤販打俗稱」），所在的區與類型只為了測試方便，不代表真實資料。排序：同 rank 先比縣市排序、再比名稱字數；兩邊只有「同 rank、同縣市、同字數、不同名稱」時，DB 的預設排序規則與前端的字碼順序可能對調，產生器會擋下這種案例；同名的場地（新莊、瑞芳的第一公有市場）依 id 排。",
   "venues": [
     { "key": "水仙宮公有", "id": "2c5e0000-0000-4000-a000-000000000001", "name": "水仙宮公有零售市場", "aliases": [], "venue_kind": "public_market", "address": null, "district_code": "67000370", "lng": 120.19928, "lat": 22.99312, "status": "published" },
     { "key": "水仙宮民有", "id": "2c5e0000-0000-4000-a000-000000000002", "name": "水仙宮民有市場", "aliases": [], "venue_kind": "private_market", "address": null, "district_code": "67000370", "lng": 120.1995, "lat": 22.9933, "status": "published" },
@@ -45,7 +46,10 @@ select $cases$
     { "key": "台東觀光", "id": "2c5e0000-0000-4000-a000-000000000018", "name": "台東觀光夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "10014010", "lng": 121.1505, "lat": 22.756, "status": "published" },
     { "key": "四維", "id": "2c5e0000-0000-4000-a000-000000000019", "name": "四維夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "10014010", "lng": 121.145, "lat": 22.754, "status": "published" },
     { "key": "大寫B", "id": "2c5e0000-0000-4000-a000-000000000020", "name": "搜尋案例B夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "66000010", "lng": 120.681, "lat": 24.142, "status": "published" },
-    { "key": "小寫a", "id": "2c5e0000-0000-4000-a000-000000000021", "name": "搜尋案例a夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "66000010", "lng": 120.682, "lat": 24.143, "status": "published" }
+    { "key": "小寫a", "id": "2c5e0000-0000-4000-a000-000000000021", "name": "搜尋案例a夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "66000010", "lng": 120.682, "lat": 24.143, "status": "published" },
+    { "key": "竹蓮公有", "id": "2c5e0000-0000-4000-a000-000000000022", "name": "竹蓮公有零售市場", "aliases": ["竹蓮市場"], "venue_kind": "public_market", "address": null, "district_code": "10018020", "lng": 120.9585, "lat": 24.8205, "status": "published" },
+    { "key": "竹北夜市", "id": "2c5e0000-0000-4000-a000-000000000023", "name": "竹北夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "10004010", "lng": 120.993, "lat": 24.8335, "status": "published" },
+    { "key": "文化路", "id": "2c5e0000-0000-4000-a000-000000000024", "name": "文化路夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "10020010", "lng": 120.4497, "lat": 23.4806, "status": "published" }
   ],
   "queries": [
     { "q": "水仙宮市場", "note": "「…市場」：前面的字在市場類場地的名稱裡（公有、民有、零售不計）；同 rank 名稱短的在前", "expected": [["水仙宮民有", 4], ["水仙宮公有", 4]] },
@@ -91,7 +95,12 @@ select $cases$
     { "q": "台東夜市", "note": "名稱有「台東」的夜市排 4（觀光不計）；臺東其他的夜市排 5", "expected": [["台東觀光", 4], ["四維", 5]] },
     { "q": "臺東觀光夜市", "note": "完全符合排第一；「台東＋觀光夜市」也會列出臺東其他的夜市（5，排在後面）", "expected": [["台東觀光", 1], ["四維", 5]] },
     { "q": "夜市", "county": "64000", "note": "只打「夜市」不拆（不會列出所有夜市類場地）：南華路攤販臨時集中場名稱沒有夜市", "expected": [["六合", 3]] },
-    { "q": "市場", "county": "64000", "note": "只打「市場」不拆", "expected": [["瑞豐", 3]] }
+    { "q": "市場", "county": "64000", "note": "只打「市場」不拆", "expected": [["瑞豐", 3]] },
+    { "q": "新竹竹蓮市場", "note": "「新竹」是新竹市、新竹縣共同的開頭：這兩個縣市的簡稱就是全名，全名去掉市／縣才拆得開（20261213000001）", "expected": [["竹蓮公有", 4]] },
+    { "q": "新竹夜市", "note": "新竹＋夜市＝新竹市、新竹縣所有的夜市（5）", "expected": [["竹北夜市", 5]] },
+    { "q": "新竹市場", "note": "新竹＋市場＝新竹市、新竹縣所有的市場（5）；照全名「新竹市」拆只剩「場」一個字，不拆", "expected": [["竹蓮公有", 5]] },
+    { "q": "嘉義文化路夜市", "note": "「嘉義」是嘉義市、嘉義縣共同的開頭", "expected": [["文化路", 4]] },
+    { "q": "台北新莊第一市場", "note": "只有官方全名去掉市／縣，舊名不去字：臺北縣（新北市的舊名）不會變成「臺北」，台北只拆到臺北市", "expected": [] }
   ]
 }
 $cases$::jsonb as doc;
@@ -188,6 +197,9 @@ begin
       union all select a from public.districts d cross join lateral pg_catalog.unnest(d.aliases) as a
       union all select c.name from public.counties c
       union all select c.short_name from public.counties c
+      -- 全名去掉「市／縣」（migration 20261213000001）：和 search_venues 同一個條件
+      union all select pg_catalog.left(c.name, -1) from public.counties c
+       where pg_catalog.char_length(c.name) >= 3 and pg_catalog.right(c.name, 1) in ('市', '縣')
       union all select a from public.counties c cross join lateral pg_catalog.unnest(c.aliases) as a
     ) as x
    where public.normalize_zh(x.nm) is distinct from pg_catalog.translate(x.nm, '臺峯舘', '台峰館');

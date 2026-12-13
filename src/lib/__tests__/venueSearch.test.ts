@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  countyStem,
   decomposeQuery,
   decomposeRank,
   districtShortName,
@@ -62,6 +63,26 @@ describe('districtShortName', () => {
   });
 });
 
+describe('countyStem', () => {
+  it('縣市全名 ≥ 3 字、結尾是市或縣 → 去掉最後一字', () => {
+    expect(countyStem('新竹市')).toBe('新竹');
+    expect(countyStem('新竹縣')).toBe('新竹');
+    expect(countyStem('嘉義市')).toBe('嘉義');
+    expect(countyStem('連江縣')).toBe('連江');
+    // 其他縣市去字後就是原本的簡稱（臺北＝台北，正規化後相同）
+    expect(countyStem('臺北市')).toBe('臺北');
+    expect(countyStem('宜蘭縣')).toBe('宜蘭');
+  });
+
+  it('不是市／縣結尾、或去字後不到 2 個字（依字數，罕用字算 1 個）：沒有', () => {
+    expect(countyStem('東區')).toBeNull();
+    expect(countyStem('新莊區')).toBeNull();
+    expect(countyStem('台北')).toBeNull();
+    expect(countyStem('𠮷縣')).toBeNull();
+    expect(countyStem('𠮷𠮷縣')).toBe('𠮷𠮷');
+  });
+});
+
 describe('decomposeQuery', () => {
   it('空字串沒有拆法；不是縣市／區名開頭、也不是夜市／市場結尾的沒有拆法', () => {
     expect(decomposeQuery('', PLACES)).toEqual([]);
@@ -110,6 +131,34 @@ describe('decomposeQuery', () => {
       { countyCode: '66000', districtCode: '66000020', kind: 'market', stem: '', weak: true },
       { countyCode: '67000', districtCode: '67000020', kind: 'market', stem: '', weak: true },
     ]);
+  });
+
+  it('同一個開頭對到兩個縣市（新竹市、新竹縣的「新竹」）：兩個縣市各自一個範圍', () => {
+    const hsinchu: SearchPlaces = {
+      counties: [
+        { code: '10018', names: ['新竹市', '新竹'], sort: 5 },
+        { code: '10004', names: ['新竹縣', '新竹'], sort: 6 },
+      ],
+      districts: [
+        { code: '10018020', countyCode: '10018', name: '北區' },
+        { code: '10004010', countyCode: '10004', name: '竹北市' },
+      ],
+    };
+    expect(decomposeQuery('新竹竹蓮市場', hsinchu)).toEqual([
+      { countyCode: null, districtCode: null, kind: 'market', stem: '新竹竹蓮', weak: false },
+      { countyCode: '10018', districtCode: null, kind: 'any', stem: '竹蓮市場', weak: false },
+      { countyCode: '10018', districtCode: null, kind: 'market', stem: '竹蓮', weak: false },
+      { countyCode: '10004', districtCode: null, kind: 'any', stem: '竹蓮市場', weak: false },
+      { countyCode: '10004', districtCode: null, kind: 'market', stem: '竹蓮', weak: false },
+    ]);
+    // 開頭＋區名（新竹竹北）只在那個區
+    expect(decomposeQuery('新竹竹北夜市', hsinchu)).toContainEqual({
+      countyCode: '10004',
+      districtCode: '10004010',
+      kind: 'night',
+      stem: '',
+      weak: true,
+    });
   });
 
   it('縣市／區名後面至少剩 2 個字（依字數，罕用字算 1 個）', () => {
