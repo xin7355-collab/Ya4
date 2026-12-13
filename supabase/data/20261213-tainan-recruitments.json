@@ -1,0 +1,17 @@
+{
+  "format": 1,
+  "id": "20261213-tainan-recruitments",
+  "label": "臺南市新營第一公有零售市場空攤（鋪）位申請（115 年 12 月，受理到 12/18 中午）",
+  "made_on": "2026-12-13",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [],
+  "recruitments": [
+    {
+      "source": {"kind":"official_site","title":"臺南市市場處-新營區新營第一公有零售市場空攤（鋪）位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850804"},
+      "venues": [
+        {"name":"新營第一公有零售市場","district_code":"67000010","recruitment":{"status":"open","apply_start":"2026-12-11","apply_end":"2026-12-18","deadline_taipei":"2026-12-18 12:00","result_announce_taipei":null,"apply_method":"other","apply_url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850804","selection":"lottery","quota":15,"goods_restrictions":"公告列的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品（申請時在營業種類確認表勾選）","food_safety_req":null,"required_documents":["臺南市公有零售市場攤（鋪）位使用申請書（市場處網站表單下載「空攤申請書」）","申請人（含配偶）記事欄不省略的全戶戶籍謄本（3 個月內；配偶不同戶籍且沒有共同生活事實的免附配偶的）","保證人記事欄不省略的戶籍謄本（3 個月內）","營業種類確認表","身心障礙證明文件（限身心障礙者）"],"contact_note":"空攤 15 個：攤位 6 個（每月使用費 464–557 元）、鋪位 9 個（598–7,343 元），清潔費 0 元，攤號見公告附件。申請資格：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人。送件：受理期間內送到新營第一公有零售市場管理室（新營區復興路1號2樓），或掛號寄臺南市市場處（仁德區正義一街39號4樓）收發室；掛號以交寄郵戳為準，其他方式以市場處收文時間為準。只有一人申請就直接通知簽約，兩人以上由市場處通知公開抽籤。電話見公告。"}}
+      ]
+    }
+  ]
+}

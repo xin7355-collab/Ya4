@@ -1,0 +1,163 @@
+{
+  "format": 1,
+  "id": "20261213-tainan-market-fees",
+  "label": "臺南市 19 座公有市場的攤位使用費（市場處 115 年空攤公告）",
+  "made_on": "2026-12-13",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月佳興公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-佳里區佳興公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8839355"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"佳興公有零售市場","district_name":"臺南市佳里區","plan_label":"攤位","components":[{"component":"rent","amount_min":359,"amount_max":717,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"12 個空攤位：31 號 717 元，5、6、9、10 號 430 元，其他 7 個 359 元"},{"component":"cleaning","amount_min":20,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 20 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告佳興公有零售市場空攤申請使用（受理 115 年 10 月 7 日至 16 日），列出 12 個空攤位的每月使用費和清潔費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月光復公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-佳里區光復公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8840071"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"光復公有零售市場","district_name":"臺南市佳里區","plan_label":"攤位","components":[{"component":"rent","amount_min":778,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"6 個空攤位都是 778 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告光復公有零售市場空攤申請使用（受理 115 年 10 月 8 日至 14 日），列出 6 個空攤位的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月北門公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-北門區北門公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8840331"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"北門公有零售市場","district_name":"臺南市北門區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"3 個空攤位都是 300 元"},{"component":"cleaning","amount_min":100,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 100 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告北門公有零售市場空攤申請使用（受理 115 年 10 月 7 日至 21 日），列出 3 個空攤位的每月使用費和清潔費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月大內公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-大內區大內公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8842033"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大內公有零售市場","district_name":"臺南市大內區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":805,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"14 個空攤位：11 個 300 元，另外 442、632、805 元各 1 個"},{"component":"cleaning","amount_min":200,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 200 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告大內公有零售市場空攤申請使用（受理 115 年 10 月 15 日至 21 日），列出 14 個空攤位的每月使用費和清潔費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月新營第三公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-新營區新營第三公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8840228"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新營第三公有零售市場","district_name":"臺南市新營區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"5 個空攤位都是 300 元（定期契約使用費）"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告新營第三公有零售市場空攤申請使用（受理 115 年 10 月 13 日至 19 日），列出 5 個空攤位的每月使用費；公告的清潔費是每月 0 元。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月東山公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-東山區東山公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8840227"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東山公有零售市場","district_name":"臺南市東山區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"22 個空攤位都是 300 元（定期契約使用費）"},{"component":"cleaning","amount_min":30,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 30 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告東山公有零售市場空攤申請使用（受理 115 年 10 月 13 日至 19 日），列出 22 個空攤位的每月使用費和清潔費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月漚汪公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-將軍區漚汪公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8839664"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"漚汪公有零售市場","district_name":"臺南市將軍區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":316,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"16 個空攤位：300 元 4 個、315 元 4 個、316 元 8 個"},{"component":"cleaning","amount_min":20,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 20 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告漚汪公有零售市場空攤申請使用（受理 115 年 10 月 2 日至 20 日），列出 16 個空攤位的每月使用費和清潔費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月隆田公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-官田區隆田公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8844235"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"隆田公有零售市場","district_name":"臺南市官田區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":589,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"15 個空攤位：A10 號 589 元，其他 14 個 300 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告隆田公有零售市場空攤申請使用（受理 115 年 10 月 30 日至 11 月 5 日），列出 15 個空攤位的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月麻豆市五公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-麻豆區市五公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8842645"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"麻豆市五公有零售市場","district_name":"臺南市麻豆區","plan_label":"攤位","components":[{"component":"rent","amount_min":435,"amount_max":522,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"43 個空攤位的使用費，依攤位不同（435、507 或 522 元）"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 10 月公告麻豆市五公有零售市場空攤申請使用（受理 115 年 10 月 21 日至 27 日），列出 43 個空攤位的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年11月新化公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-新化區新化公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8847065"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新化公有零售市場","district_name":"臺南市新化區","plan_label":"攤位","components":[{"component":"rent","amount_min":360,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"4 個空攤位都是 360 元"}],"restrictions":"這次的 4 個空攤位各有營業種類：30 號蔬菜、31 號水產、55 號畜肉、71 號禽肉。","note":"臺南市市場處 115 年 11 月公告新化公有零售市場空攤申請使用（受理 115 年 11 月 18 日至 25 日下午 5 時），列出 4 個空攤位的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年12月新營第一公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-新營區新營第一公有零售市場空攤（鋪）位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850804"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新營第一公有零售市場","district_name":"臺南市新營區","plan_label":"攤位","components":[{"component":"rent","amount_min":464,"amount_max":557,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"6 個空攤位：0330、0337 號 557 元，其他 4 個 464 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 12 月公告新營第一公有零售市場空攤申請使用（受理 115 年 12 月 11 日上午 8 時至 18 日中午 12 時），列出 15 個空攤（鋪）位：攤位 6 個、鋪位 9 個（鋪位是另一個方案）；公告的清潔費是每月 0 元。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}},
+        {"row_no":3,"raw":{"venue_name":"新營第一公有零售市場","district_name":"臺南市新營區","plan_label":"鋪位","components":[{"component":"rent","amount_min":598,"amount_max":7343,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"9 個空鋪位：0339 號 7,343 元，其他 8 個 598–1,191 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 12 月公告新營第一公有零售市場空攤申請使用（受理 115 年 12 月 11 日上午 8 時至 18 日中午 12 時），列出 15 個空攤（鋪）位：攤位 6 個（攤位是另一個方案）、鋪位 9 個；公告的清潔費是每月 0 元。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年12月沙卡里巴公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-中西區沙卡里巴公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850155"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"沙卡里巴公有零售市場","district_name":"臺南市中西區","plan_label":"鋪位","components":[{"component":"rent","amount_min":4749,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"168 號鋪位"}],"goods_scope":"food","restrictions":"營業種類限飲食（可以內用的餐飲）。","note":"臺南市市場處 115 年 12 月公告沙卡里巴公有零售市場空攤申請使用（受理 115 年 12 月 4 日至 10 日），列出 1 個空鋪位（168 號）的每月使用費；公告註明水電設施由使用人自費申辦。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年12月鹽水觀光美食城空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-鹽水區鹽水觀光美食城空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850187"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹽水觀光美食城","district_name":"臺南市鹽水區","plan_label":"攤位","components":[{"component":"rent","amount_min":3605,"amount_max":4375,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"6 個空攤位：17、19 號 4,375 元，24、26、27、28 號 3,605 元"}],"goods_scope":"food","restrictions":"營業種類限飲食（可以內用的餐飲）、食品（不能內用的餐飲）。","note":"臺南市市場處 115 年 12 月公告鹽水觀光美食城空攤申請使用（受理 115 年 12 月 5 日至 11 日），列出 6 個空攤位的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年3月中營公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-下營區中營公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8802940"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中營公有零售市場","district_name":"臺南市下營區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"3 個空攤位都是 300 元"},{"component":"cleaning","amount_min":10,"amount_max":30,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，依攤位不同（10、20、30 元）"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 3 月公告中營公有零售市場空攤申請使用（受理 115 年 3 月 20 日至 26 日），列出 3 個空攤位的每月使用費和清潔費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年3月玉井公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-玉井區玉井公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8800960"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"玉井公有零售市場","district_name":"臺南市玉井區","plan_label":"附攤","components":[{"component":"rent","amount_min":1075,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"124 號附攤"}],"goods_scope":"food","restrictions":"營業種類限食品（不能內用的餐飲）。","note":"臺南市市場處 115 年 3 月公告玉井公有零售市場空攤申請使用（受理 115 年 3 月 20 日至 26 日），列出 1 個空附攤（124 號）的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年3月開元公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-北區開元公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8802473"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"開元公有零售市場","district_name":"臺南市北區","plan_label":"攤位","components":[{"component":"rent","amount_min":1200,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"30 個空攤位都是 1,200 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 3 月公告開元公有零售市場空攤申請使用（受理 115 年 3 月 16 日至 27 日），列出 30 個空攤位的每月使用費（同年 7 月的空攤公告沒有附使用費表）。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年5月仁德公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-仁德區仁德公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8814813"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"仁德公有零售市場","district_name":"臺南市仁德區","plan_label":"攤位","components":[{"component":"rent","amount_min":539,"amount_max":883,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"28 個空攤位的使用費，依攤位不同"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 5 月公告仁德公有零售市場空攤申請使用（受理 115 年 5 月 19 日至 25 日），列出 28 個空攤位的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年6月下營公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-下營區下營公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8819240"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"下營公有零售市場","district_name":"臺南市下營區","plan_label":"攤位","components":[{"component":"rent","amount_min":2349,"amount_max":3550,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"11 個空攤位的使用費，依攤位不同"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 6 月公告下營公有零售市場空攤申請使用（受理 115 年 6 月 24 日至 30 日），列出 11 個空攤位的每月使用費；公告的清潔費是每月 0 元。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年9月第一小康公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-中西區第一小康公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8834661"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"第一小康公有零售市場","district_name":"臺南市中西區","plan_label":"攤位","components":[{"component":"rent","amount_min":2053,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"35 個空攤位都是 2,053 元"}],"restrictions":"這次的空攤位營業種類是食品、飲食、蔬菜、青果、其他（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 9 月公告第一小康公有零售市場空攤申請使用（受理 115 年 9 月 10 日至 17 日），列出 35 個空攤位的每月使用費。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    }
+  ]
+}
