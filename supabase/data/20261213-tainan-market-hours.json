@@ -1,0 +1,442 @@
+{
+  "format": 1,
+  "id": "20261213-tainan-market-hours",
+  "label": "臺南市 46 座公有市場的營業時段、5 個夜市的時刻、楠西中繼市場（臺南市市場處市場夜市巡禮）",
+  "made_on": "2026-12-13",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺南市市場處「市場夜市巡禮」：楠西市場(中繼市場).csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：楠西市場(中繼市場)","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44698&s=8756865"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"楠西公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"臺南市楠西區東勢路（休閒公園旁空地，重建期間的中繼市場）","aliases":["楠西市場","楠西中繼市場"],"lng":120.485223,"lat":23.177038}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：下營市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：下營市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44639&s=8756726"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"下營公有零售市場","district_name":"臺南市下營區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"11:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：中營市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：中營市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44639&s=8756723"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中營公有零售市場","district_name":"臺南市下營區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：仁德市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：仁德市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44693&s=8749372"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"仁德公有零售市場","district_name":"臺南市仁德區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"12:30","note":"農曆每月十七日也休市（遇到星期假日改休週一）"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：佳興市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：佳興市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44649&s=8756904"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"佳興公有零售市場","district_name":"臺南市佳里區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：佳里中山市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：佳里中山市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44649&s=8756910"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中山公有零售市場","district_name":"臺南市佳里區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：保安市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：保安市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44648&s=8749319"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"保安公有零售市場","district_name":"臺南市中西區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"農曆每月十七日也休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：光復市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：光復市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44649&s=8765832"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"光復公有零售市場","district_name":"臺南市佳里區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：六甲市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：六甲市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44641&s=8747642"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"六甲公有零售市場","district_name":"臺南市六甲區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：北門市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：北門市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44668&s=8756869"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"北門公有零售市場","district_name":"臺南市北門區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：友愛市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：友愛市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44648&s=8749313"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"友愛公有零售市場","district_name":"臺南市中西區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","note":"農曆每月十七日休市"}},
+        {"row_no":3,"raw":{"venue_name":"友愛公有零售市場","district_name":"臺南市中西區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"21:00","note":"市場處寫「夜間」；農曆每月十七日休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：和順市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：和順市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44659&s=8749361"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"和順公有零售市場","district_name":"臺南市安南區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"11:00","note":"農曆每月十七日休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：土城市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：土城市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44659&s=8752539"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"土城公有零售市場","district_name":"臺南市安南區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"11:00","note":"農曆每月十七日也休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：大內市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：大內市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44646&s=8756856"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大內公有零售市場","district_name":"臺南市大內區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：學甲市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：學甲市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44652&s=8756874"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"學甲市場公有零售市場","district_name":"臺南市學甲區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：安平市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：安平市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44654&s=8749162"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"安平公有零售市場","district_name":"臺南市安平區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"20:00","note":"市場處寫「早市.08:00~20:00」，本站照時間寫成日間市場"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：安溪市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：安溪市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44633&s=8755313"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"安溪公有零售市場","district_name":"臺南市後壁區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：將軍市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：將軍市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44665&s=8756871"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"將軍公有零售市場","district_name":"臺南市將軍區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：小腳腿市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：小腳腿市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44631&s=8755309"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"小腳腿公有零售市場","district_name":"臺南市柳營區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：崇德市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：崇德市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44672&s=8749352"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"崇德公有零售市場","district_name":"臺南市東區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"11:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：後營市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：後營市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44657&s=8756867"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"後營公有零售市場","district_name":"臺南市西港區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：文華市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：文華市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44667&s=8747458"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"文華公有零售市場","district_name":"臺南市南區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"23:00","note":"市場處寫「早市. 08:00-23:00 . 無固定公休日」，本站照時間寫成日間市場；請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：新市市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：新市市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44679&s=8752297"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新市公有零售市場","district_name":"臺南市新市區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"11:30","note":"農曆正月初一休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：新營第一市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：新營第一市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44624&s=8741397"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新營第一公有零售市場","district_name":"臺南市新營區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：新營第三市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：新營第三市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44624&s=8755288"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新營第三公有零售市場","district_name":"臺南市新營區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：本淵寮市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：本淵寮市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44659&s=8749171"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"本淵寮公有零售市場","district_name":"臺南市安南區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"11:00","note":"農曆每月初三、十七日休市（遇週六照休，遇週日照常營業）"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：東山市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：東山市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44634&s=8755315"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東山公有零售市場","district_name":"臺南市東山區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：東菜市 市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：東菜市 市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44648&s=8749275"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東菜市公有零售市場","district_name":"臺南市中西區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"12:00","note":"農曆每月十七日也休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：柳營市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：柳營市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44631&s=8755308"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"柳營公有零售市場","district_name":"臺南市柳營區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：楠西市場(中繼市場).csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：楠西市場(中繼市場)","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44698&s=8756865"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"楠西公有零售市場","district_name":"臺南市楠西區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"重建期間在中繼市場（東勢路，休閒公園旁空地）營業"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：歸仁市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：歸仁市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44689&s=8752350"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"歸仁公有零售市場","district_name":"臺南市歸仁區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:30","closes_at":"11:00","note":"農曆每月十七日休市（遇週六、日照常營業，隔天補休）"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：永康市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：永康市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44677&s=8752381"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永康公有零售市場","district_name":"臺南市永康區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"11:30","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：漚汪市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：漚汪市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44665&s=8756872"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"漚汪公有零售市場","district_name":"臺南市將軍區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：玉井市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：玉井市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44691&s=8756864"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"玉井公有零售市場","district_name":"臺南市玉井區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：白河市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：白河市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44629&s=8755303"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"白河公有零售市場","district_name":"臺南市白河區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：第一小康.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：第一小康","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44648&s=8752628"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"第一小康公有零售市場","district_name":"臺南市中西區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：菁寮市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：菁寮市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44633&s=8755310"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"菁寮公有零售市場","district_name":"臺南市後壁區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：虎尾寮市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：虎尾寮市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44672&s=8752411"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"虎尾寮公有零售市場","district_name":"臺南市東區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"12:00","note":"農曆每月十七日也休市"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：西港市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：西港市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44657&s=8756866"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西港公有零售市場","district_name":"臺南市西港區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：金華市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：金華市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44667&s=8749294"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"金華公有零售市場","district_name":"臺南市南區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"農曆每月十七日休市（遇週六、日照常營業，改休下週一）"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：關廟市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：關廟市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44685&s=8752374"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"關廟公有零售市場","district_name":"臺南市關廟區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：隆田市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：隆田市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44642&s=8756732"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"隆田公有零售市場","district_name":"臺南市官田區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：頂洲市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：頂洲市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44652&s=8756876"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"頂洲市場公有零售市場","district_name":"臺南市學甲區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：鴨母寮市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：鴨母寮市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44663&s=8742531"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鴨母寮公有零售市場","district_name":"臺南市北區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：鹽水市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：鹽水市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44626&s=8755194"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹽水公有零售市場","district_name":"臺南市鹽水區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：鹽水觀光美食城.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：鹽水觀光美食城","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44626&s=8748994"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹽水觀光美食城","district_name":"臺南市鹽水區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"16:00","note":"市場處只寫營業時間、沒寫休市日（本站當作每天），請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：麻豆市三市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：麻豆市三市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44637&s=8756708"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"麻豆市三公有零售市場","district_name":"臺南市麻豆區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：麻豆市五市場.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：麻豆市五市場","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44637&s=8756721"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"麻豆市五公有零售市場","district_name":"臺南市麻豆區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：什二佃夜市(合法夜市).csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：什二佃夜市(合法夜市)","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44661&s=8747675"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"什二佃夜市","district_name":"臺南市安南區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1]},"opens_at":"15:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：埔園夜市(合法夜市).csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：埔園夜市(合法夜市)","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44678&s=8747607"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"埔園夜市","district_name":"臺南市永康區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"opens_at":"16:00","closes_at":"23:30"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：安中夜市(合法夜市).csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：安中夜市(合法夜市)","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44661&s=8747673"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"安中夜市","district_name":"臺南市安南區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,6]},"opens_at":"17:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：樺谷夜市(合法夜市).csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：樺谷夜市(合法夜市)","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44661&s=8747674"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"樺谷夜市","district_name":"臺南市安南區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"16:00","closes_at":"23:30"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺南市市場處「市場夜市巡禮」：關廟夜市(合法夜市).csv",
+      "source": {"kind":"official_site","title":"臺南市市場處「市場夜市巡禮」：關廟夜市(合法夜市)","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44686&s=8747518"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"關廟夜市","district_name":"臺南市關廟區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1,5]},"opens_at":"16:00","closes_at":"22:00"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"安中夜市","district_code":"67000350","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,6]},"opens_at":null,"closes_at":null,"reason":"改用臺南市市場處「市場夜市巡禮」安中夜市(合法夜市)頁寫的時刻（每週三、六 17:00~24:00）：原本的時段來自市府夜市名冊，只有星期沒有時刻；同一包重新寫入有時刻的時段"},
+    {"name":"樺谷夜市","district_code":"67000350","session_type":"night_market","recurrence":{"kind":"weekly","byday":[7]},"opens_at":null,"closes_at":null,"reason":"改用臺南市市場處「市場夜市巡禮」樺谷夜市(合法夜市)頁寫的時刻（每週日 16:00~23:30）：原本的時段來自市府夜市名冊，只有星期沒有時刻；同一包重新寫入有時刻的時段"},
+    {"name":"什二佃夜市","district_code":"67000350","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1]},"opens_at":null,"closes_at":null,"reason":"改用臺南市市場處「市場夜市巡禮」什二佃夜市(合法夜市)頁寫的時刻（每週一 15:00~24:00）：原本的時段來自市府夜市名冊，只有星期沒有時刻；同一包重新寫入有時刻的時段"},
+    {"name":"埔園夜市","district_code":"67000310","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"opens_at":null,"closes_at":null,"reason":"改用臺南市市場處「市場夜市巡禮」埔園夜市(合法夜市)頁寫的時刻（每週三 16:00~23:30）：原本的時段來自市府夜市名冊，只有星期沒有時刻；同一包重新寫入有時刻的時段"},
+    {"name":"關廟夜市","district_code":"67000290","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1,5]},"opens_at":null,"closes_at":null,"reason":"改用臺南市市場處「市場夜市巡禮」關廟夜市(合法夜市)頁寫的時刻（每周一、五 16：00~22：00）：原本的時段來自市府夜市名冊，只有星期沒有時刻；同一包重新寫入有時刻的時段"}
+  ]
+}
