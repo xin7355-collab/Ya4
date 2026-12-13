@@ -1,0 +1,44 @@
+{
+  "format": 1,
+  "id": "20261213-moea-markets-on-basemap",
+  "label": "經濟部公有零售市場清單（59855）以前沒收、2026 年國土測繪中心底圖仍標示的市場 18 處",
+  "made_on": "2026-12-13",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "經濟部公有零售市場清單.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"竹蓮公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新竹市東區竹蓮街15號","aliases":["竹蓮市場"],"lng":120.971821,"lat":24.796952}},
+        {"row_no":3,"raw":{"name":"新源市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"新竹市東區新源街18-1號","lng":120.992204,"lat":24.799955}},
+        {"row_no":4,"raw":{"name":"南門市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺中市南區瑞豐街19巷8弄4號","lng":120.684227,"lat":24.127241}},
+        {"row_no":5,"raw":{"name":"東勢第三公有零售市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺中市東勢區中盛巷6號","aliases":["東勢第三市場"],"lng":120.829212,"lat":24.258163}},
+        {"row_no":6,"raw":{"name":"三德民有零售市場","venue_kind":"private_market","legal_basis":"private_market","address":"桃園市八德區介壽路二段1141巷","aliases":["三德市場"],"lng":121.29799,"lat":24.93217}},
+        {"row_no":7,"raw":{"name":"興仁市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市中壢區興安二街12號","aliases":["中壢市興仁市場"],"lng":121.262627,"lat":24.966432}},
+        {"row_no":8,"raw":{"name":"忠孝黃昏市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市中壢區忠孝路476號","lng":121.253193,"lat":24.982548}},
+        {"row_no":9,"raw":{"name":"幸福新村黃昏市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市中壢區新中北路二段216號","aliases":["中壢市幸福新村黃昏市場","幸福黃昏市場"],"lng":121.264712,"lat":24.955612}},
+        {"row_no":10,"raw":{"name":"中福黃昏市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市中壢區福州二街428號","aliases":["中壢市中福黃昏市場"],"lng":121.232721,"lat":24.967813}},
+        {"row_no":11,"raw":{"name":"中北黃昏市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市中壢區中北路二段501號","aliases":["中壢市中北黃昏市場"],"lng":121.234209,"lat":24.95518}},
+        {"row_no":12,"raw":{"name":"南勢黃昏市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市平鎮區中豐路南勢二段326-1號","lng":121.210775,"lat":24.911318}},
+        {"row_no":13,"raw":{"name":"力行觀光市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市桃園區力行路123號","lng":121.302263,"lat":25.001397}},
+        {"row_no":14,"raw":{"name":"大竹商場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市蘆竹區大新路53號","aliases":["大竹新市場"],"lng":121.25636,"lat":25.024667}},
+        {"row_no":15,"raw":{"name":"南華市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市蘆竹區南農街1號","lng":121.292652,"lat":25.04815}},
+        {"row_no":16,"raw":{"name":"仁愛黃昏市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"桃園市蘆竹區仁愛路一段31號","lng":121.29368,"lat":25.051053}},
+        {"row_no":17,"raw":{"name":"中興市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺南市永康區中華一路1巷","lng":120.238848,"lat":23.004269}},
+        {"row_no":18,"raw":{"name":"聖大市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺南市東區裕農路288巷124號","lng":120.229838,"lat":22.98605}},
+        {"row_no":19,"raw":{"name":"東安市場","venue_kind":"fair_ground","legal_basis":"unknown","address":"臺南市東區東門路二段3巷18號","lng":120.219168,"lat":22.987082}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "經濟部公有零售市場清單.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"竹蓮公有零售市場","district_name":"新竹市東區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"新源市場","district_name":"新竹市東區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"經濟部 2017 年的公有零售市場清單只寫營業時間、沒寫營業日（本站當作每天），請向管理單位確認"}}
+      ]
+    }
+  ]
+}
