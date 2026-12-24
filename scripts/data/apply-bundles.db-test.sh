@@ -16,7 +16,8 @@
 #      合法性未查證的場地（寫明 unknown 或沒寫）照樣發佈、anon 看得到（2026-12-12 起，ADR-0021）。
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
 #   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版、攤位清單的 20261211000002、招商的 20261211000003、
-#      歇業註記的 20261224000001、管理單位與電話的 20261225000001、合法性未查證可以發佈的 20261212000002 還沒套用）、
+#      歇業註記的 20261224000001、管理單位與電話的 20261225000001、結束攤位費方案的 20261225000002、
+#      合法性未查證可以發佈的 20261212000002 還沒套用）、
 #      沒有管理員、寫入包格式不對：
 #      結束碼 1，資料庫沒有改動。
 #   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
@@ -55,6 +56,8 @@
 #      公告分兩組、同一組同一個場地兩次、招商內容不是物件、來源沒有網址：格式不對；anon 看得到招商與場地的實際狀態
 #      （招商中但報名期限已過＝已截止）；稽核紀錄有每個場地的結果與招商代碼；公開紀錄不印名稱與招商內容；再跑一次
 #      什麼都沒變；總數有招商幾筆。repo 的寫入包另外核對：每一筆都寫進去了。
+#      換掉舊公告的（replaces）：同一筆換成新內容與新來源（不是多一筆，總數不變）、可以和新增放在同一份公告；找不到那份
+#      公告寫的招商、不只一筆、已經有另一筆一樣的、創辦人確認或改過的、刪掉的：整包不寫（不會改成新增）。
 #  14. 地址改正：地址還是 from 的場地改成 to（走 App「只改錯字（不算重新確認）」的 admin_fix_venue_typo：名稱、
 #      管理單位、來源、可信度、確認時間、狀態都不動，版本 +1）；已經是新的地址（臺／台當成一樣）、創辦人改成別的地址、
 #      沒有地址、刪掉的不動；找不到場地（含名稱對、行政區不對）：整包不寫；同一包先改位置把場地搬到別區，再用新的區
@@ -70,6 +73,12 @@
 #      找不到場地（含名稱對、行政區不對）、手機、看不懂的電話：整包不寫；同一包新建的場地也找得到（電話在匯入之後補）；
 #      稽核紀錄有原本的值、補了哪些、出處網址與依據；公開紀錄不印名稱、管理單位、電話、網址與依據；再跑一次什麼都沒變。
 #      repo 的寫入包另外核對：每一項都補上了（場地現在的管理單位與電話＝寫入包寫的）。
+#  17. 攤位費方案結束：Claude 寫入後沒動過的方案有效到昨天、舊的留著當紀錄（走寫入包專用的 admin_end_fee_plan：內容、
+#      費用項目、來源都不動），今天才開始的改成軟刪除；同一包的攤位費檔案再寫入同名的新方案（在檔案之前結束，不會被當成
+#      重複而略過）；下個月再換一次也可以；已經結束的、場地刪掉的不動；找不到場地（含名稱對、行政區不對）、找不到方案
+#      （含品項範圍不同）、同名的不只一個、創辦人確認過、自己建的、刪掉的：整包不寫；稽核紀錄有每一項的結果、有效到
+#      哪一天與原因；anon 現行的方案只有新的；公開紀錄不印名稱、方案與原因；再跑一次什麼都沒變。
+#      repo 的寫入包另外核對：每一項都結束了。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -172,9 +181,18 @@ want_alias_added="$(jq -s '[.[].aliases[]?.add | length] | add // 0' "$data"/*.j
 # 攤位清單的場地都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一份都會寫入；後面的包又寫同一份資料集
 # （網址）、同一個場地＝新版（換掉，不會多一份），所以用（網址、行政區、名稱）不重複的數量
 want_stall_lists="$(jq -s '[.[].stall_lists[]? | .source.url as $u | .venues[] | [$u, .district_code, .name]] | unique | length' "$data"/*.json)"
-# 招商的場地也都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一筆都會寫入；後面的包又寫同一個場地、
-# 內容完全一樣的＝不動（不會多一筆），所以用（行政區、名稱、招商內容）不重複的數量
-want_recruitments="$(jq -s '[.[].recruitments[]? | .venues[] | [.district_code, .name, .recruitment]] | unique | length' "$data"/*.json)"
+# 招商的場地也都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一筆都會寫入。照寫入順序走一遍：
+# 同一個場地內容完全一樣的＝不動（不會多一筆）；有 replaces 的＝把那份公告寫的那一筆換掉（也不會多一筆）
+want_recruitments="$(jq -s 'reduce (.[] | .recruitments[]? | .source.url as $u | .venues[] | . + {url: $u}) as $v ({};
+    ([$v.district_code, $v.name] | tojson) as $k
+    | (.[$k] // []) as $old
+    | if $v.replaces then .[$k] = ($old | map(if .url == $v.replaces then {url: $v.url, r: $v.recruitment} else . end))
+      elif any($old[]; .r == $v.recruitment) then .
+      else .[$k] = $old + [{url: $v.url, r: $v.recruitment}] end)
+  | [.[] | length] | add // 0' "$data"/*.json)"
+# 攤位費方案結束的方案都是前面的寫入包建立的、還沒結束過（bundle.test.ts 檢查）；全新的資料庫上全部的包同一天寫入，
+# 要結束的方案都是「今天才開始」：每一個都會軟刪除，現行的方案數＝列數－結束的
+want_fee_ends="$(jq -s '[.[].fee_ends[]?] | length' "$data"/*.json)"
 # 地址改正的場地都是前面的寫入包建立的、當時的地址是 from（bundle.test.ts 檢查），全新的資料庫上每一項都會改
 want_addresses="$(jq -s '[.[].addresses[]?] | length' "$data"/*.json)"
 # 歇業註記的場地都是前面的寫入包建立的、之前沒有標過（bundle.test.ts 檢查），全新的資料庫上每一項都會標成已歇業：
@@ -185,7 +203,7 @@ want_published=$((want_venues - want_estimated + want_located_est - want_closed)
 want_contacts="$(jq -s '[.[].contacts[]?] | length' "$data"/*.json)"
 want_contact_phones="$(jq -s '[.[].contacts[]? | select(.contact_phone != null)] | length' "$data"/*.json)"
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、攤位費方案結束 $want_fee_ends"
 
 DB=vl_sync_repo
 fresh $DB
@@ -203,16 +221,21 @@ check "寫入：場地數＝寫入包的列數" eq "$(val $DB "select count(*) f
 check "寫入：營業時段數＝寫入包的列數－刪掉的" eq "$(val $DB "select count(*) from public.venue_sessions where deleted_at is null")" \
   "$((want_sessions - want_removed))"
 # 攤位費：同一個場地已經有同名（同品項範圍）的現行方案時，伺服器當成「重複」略過、不算錯誤，寫入照樣成功；
-# 方案數、費用項目數都要等於寫入包的列數，寫入包裡不小心重複的方案才不會默默少一個
-check "寫入：攤位費方案數＝寫入包的列數" eq "$(val $DB "select count(*) from public.stall_fee_plans where deleted_at is null")" "$want_fees"
-check "寫入：攤位費的費用項目數＝寫入包的項目數" eq \
-  "$(val $DB "select count(*) from public.stall_fee_components c join public.stall_fee_plans p on p.id = c.plan_id where p.deleted_at is null")" \
-  "$want_fee_items"
-check "寫入：攤位費方案一律待驗證、從寫入那天起適用、出處附 https 網址" eq \
+# 方案數、費用項目數都要等於寫入包的列數（含後面的包結束掉的），寫入包裡不小心重複的方案才不會默默少一個
+check "寫入：攤位費方案數（含結束的）＝寫入包的列數" eq "$(val $DB "select count(*) from public.stall_fee_plans")" "$want_fees"
+check "寫入：攤位費的費用項目數（含結束的）＝寫入包的項目數" eq \
+  "$(val $DB "select count(*) from public.stall_fee_components")" "$want_fee_items"
+check "寫入：現行的攤位費方案一律待驗證、從寫入那天起適用、出處附 https 網址" eq \
   "$(val $DB "select count(*) from public.stall_fee_plans p join public.data_sources s on s.id = p.source_id
               where p.deleted_at is null and p.verification_level = 'unverified' and p.verified_at is null
                 and lower(p.valid_during) = public.taipei_today() and upper_inf(p.valid_during) and s.url like 'https://%'")" \
-  "$want_fees"
+  "$((want_fees - want_fee_ends))"
+check "寫入：攤位費方案結束每一項都結束了，稽核紀錄有原因" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'fee_ends' -> 'log') as x, public.stall_fee_plans p
+              where a.table_name = 'data_sync' and x ->> 'result' in ('ended', 'removed') and p.id = (x ->> 'plan_id')::uuid
+                and p.plan_label = x ->> 'plan_label' and (p.deleted_at is not null or upper(p.valid_during) <= public.taipei_today())
+                and length(x ->> 'reason') > 0")" \
+  "$want_fee_ends"
 # 同一個縣市有同名的場地（新北市新莊區、瑞芳區都有「第一公有市場」，第八十九包各寫一個營業時段）：伺服器要照
 # 行政區欄把時段接到各自的場地。接錯（兩個都接到同一個）時總數照樣對，上面的數量檢查抓不到
 check "寫入：同名場地的營業時段照行政區接到各自的場地（新莊區 04:00、瑞芳區 06:00 開）" eq \
@@ -522,6 +545,16 @@ run $DB apply "$data"
 check "管理單位與電話還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "管理單位與電話還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "管理單位與電話還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 結束攤位費方案的 migration（20261225000002，招商的 replaces 也在同一支）還沒套用：也算還沒部署
+DB=vl_sync_noend
+fresh $DB
+q -d $DB -c "drop function public.admin_end_fee_plan(uuid, integer)" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "結束攤位費方案還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "結束攤位費方案還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "結束攤位費方案還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 地址改正走的「只改錯字」（20261203000011）不在：也算還沒部署（正式資料庫早就有，這裡確認檢查有接上）
 DB=vl_sync_nofix
@@ -1732,6 +1765,113 @@ check "招商新版：稽核紀錄有每個場地的結果；內容一樣的那�
               where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990904-test-recruit-new'")" \
   "1:unchanged:false,1:created:true,2:unchanged:false/1:true,2:false"
 
+# 換掉舊公告的（replaces，ADR-0017 補充三十）：現在甲有招商中（R1）與常態招商（R2）、乙有已截止與已額滿（都是 R1）、
+# 丁有招商中（R1）。R4 是新的公告；丁的公告網址沒變（同一頁每月更新）也能換
+R4="https://www.example.org/vacant/3"
+rc_swap() { # rc_swap <名稱> <行政區代碼> <招商內容 JSON> <要換掉的舊公告網址>
+  jq -c -n --arg n "$1" --arg d "$2" --argjson r "$3" --arg u "$4" '{name: $n, district_code: $d, recruitment: $r, replaces: $u}'
+}
+rc_rows() { # 沒刪除的招商：場地:狀態:名額:版本:出處網址的最後一段
+  val "$1" "select string_agg(v.name || ':' || r.status || ':' || coalesce(r.quota::text, '-') || ':' || r.version || ':'
+                              || regexp_replace(s.url, '^.*/', ''), ',' order by v.name collate \"C\", r.status, s.url collate \"C\")
+            from public.recruitments r join public.venues v on v.id = r.venue_id join public.data_sources s on s.id = r.source_id
+            where r.deleted_at is null" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+full_rc="$(rc '{status:"full",apply_start:null,apply_end:null,deadline_taipei:null,apply_method:null,apply_url:null,selection:null,quota:null,goods_restrictions:null,required_documents:[],contact_note:"測試：新版的空攤表沒有這座市場了"}')"
+always_rc="$(rc '{status:"always_open",apply_start:null,apply_end:null,quota:2}')"
+mkdir -p "$tmp/rcswapbad" "$tmp/rcswap"
+# 第 1 份：甲換得掉、乙那份公告寫過兩筆、丁從那份公告（R3）沒有寫過招商、找不到場地；
+# 第 2 份：甲把另一筆換成和第 1 份剛換好的一樣 → 整包不寫（換得掉的也退回）
+cat >"$tmp/rcswapbad/20990905-test-recruit-swap-bad.json" <<JSON
+{"format":1,"id":"20990905-test-recruit-swap-bad","label":"測試：招商換新版有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "recruitments":[
+  $(rc_group official_site "$R4" "$(rc_swap 測試甲市場 66000010 "$always_rc" "$R2"),$(rc_swap 測試乙市場 66000010 "$full_rc" "$R1"),$(rc_swap 測試丁市場 66000010 "$full_rc" "$R3"),$(rc_swap 測試不存在市場 66000010 "$full_rc" "$R1")"),
+  $(rc_group official_site "$R3" "$(rc_swap 測試甲市場 66000010 "$always_rc" "$R1")")]}
+JSON
+before="$(footprint $DB)/$(recruitsum $DB)"
+run $DB apply "$tmp/rcswapbad"
+check "招商換新版有問題：結束碼 1" [ "$code" -eq 1 ]
+check "招商換新版有問題：說得出第幾份公告第幾個場地與原因類別" has \
+  "第 1 份招商公告的第 2 個場地（要換的招商不只一筆）、第 1 份招商公告的第 3 個場地（找不到要換的招商）、第 1 份招商公告的第 4 個場地（找不到場地）、第 2 份招商公告的第 1 個場地（已經有另一筆一樣的招商）"
+check "招商換新版有問題：整包沒有寫入（換得掉的也退回）" eq "$(footprint $DB)/$(recruitsum $DB)" "$before"
+for bad in '"http://www.example.org/vacant/1"' 'null' '""' '{"id":"x"}'; do
+  jq --argjson u "$bad" '.recruitments = [.recruitments[0] | .venues = [.venues[0] | .replaces = $u]]' \
+    "$tmp/rcswapbad/20990905-test-recruit-swap-bad.json" >"$tmp/rcswapbad.json"
+  mkdir -p "$tmp/rcswapinvalid" && mv "$tmp/rcswapbad.json" "$tmp/rcswapinvalid/20990905-test-recruit-swap-bad.json"
+  run $DB apply "$tmp/rcswapinvalid"
+  check "招商換新版的舊公告不是 https 網址（$bad）：格式不對、說原因" \
+    eval '[ "$code" -eq 1 ] && has "寫入包格式不對：招商要換掉的舊公告要寫 https 網址"'
+done
+check "招商換新版格式不對：什麼都沒寫入" eq "$(footprint $DB)/$(recruitsum $DB)" "$before"
+
+# 第 1 份（公告網址沒變）：丁換成常態招商、丙的場地刪了不動；第 2 份（新公告）：甲的常態招商換成已額滿、乙新增一筆尚未公告
+cat >"$tmp/rcswap/20990906-test-recruit-swap.json" <<JSON
+{"format":1,"id":"20990906-test-recruit-swap","label":"測試：招商換新版","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "recruitments":[
+  $(rc_group official_site "$R1" "$(rc_swap 測試丁市場 66000010 "$always_rc" "$R1"),$(rc_swap 測試丙市場 66000010 "$always_rc" "$R1")"),
+  $(rc_group official_site "$R4" "$(rc_swap 測試甲市場 66000010 "$full_rc" "$R2"),$(rc_venue 測試乙市場 66000010 "$(rc '{status:"not_announced",apply_start:null,apply_end:null,quota:null}')")")]}
+JSON
+swap_line="- 20990906-test-recruit-swap：招商新增 1、換新版 2（場地刪除了、不動 1）"
+swap_ids="$(val $DB "select string_agg(r.id::text, ',' order by r.id) from public.recruitments r")"
+run $DB dry-run "$tmp/rcswap"
+check "招商換新版試跑：預告新增、換掉、不動幾筆；總數只多新增的那筆" eval 'has "$swap_line" && has "招商 6 筆"'
+check "招商換新版試跑：資料庫沒有改動" eq "$(footprint $DB)/$(recruitsum $DB)" "$before"
+run $DB apply "$tmp/rcswap"
+check "招商換新版：結束碼 0" [ "$code" -eq 0 ]
+check "招商換新版：報告" has "$swap_line"
+check "招商換新版：換掉的是同一筆（版本 +1、出處換成新公告、名額照新的），其他不動" eq "$(rc_rows $DB)" \
+  "測試丁市場:always_open:2:2:1,測試乙市場:not_announced:-:1:3,測試乙市場:closed:-:1:1,測試乙市場:full:2:1:1,測試甲市場:open:4:1:1,測試甲市場:full:-:2:3"
+check "招商換新版：原本的招商代碼都還在、照舊待驗證沒有確認時間" eq \
+  "$(val $DB "select count(*) from public.recruitments r where r.id = any (string_to_array('$swap_ids', ',')::uuid[])
+              and r.deleted_at is null and r.verification_level = 'unverified' and r.verified_at is null")" 5
+check "招商換新版：場地的實際狀態跟著變（丁已截止→常態招商；乙多了尚未公告，優先於已額滿）" eq "$(rc_cards $DB)" \
+  "測試丁市場:always_open,測試乙市場:not_announced,測試甲市場:open"
+check "招商換新版：稽核紀錄有每個場地的結果、換掉的是哪一份舊公告" eq \
+  "$(val $DB "select string_agg((g ->> 'group') || ':' || (x ->> 'result') || ':' || coalesce(regexp_replace(x ->> 'replaces', '^.*/', ''), '-'), ','
+                                order by (g ->> 'group')::int, (x ->> 'index')::int)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'recruitments' -> 'log') as g,
+                   jsonb_array_elements(g -> 'venues') as x
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990906-test-recruit-swap'")" \
+  "1:replaced:1,1:deleted:1,2:replaced:2,2:created:-"
+check "招商換新版：公開紀錄不印名稱、網址與招商內容" eval '! grep -q "測試甲市場\|測試丁市場\|example.org\|空攤表沒有這座" "$tmp/stdout"'
+after="$(footprint $DB)/$(recruitsum $DB)"
+run $DB apply "$tmp/rcswap"
+check "招商換新版再跑一次：略過、什麼都沒變" eval 'has "之前已經寫入過，這次略過" && eq "$(footprint $DB)/$(recruitsum $DB)" "$after"'
+
+# 創辦人在 App 更新過丁的招商、刪掉甲的已額滿：都以創辦人的為準，整包不寫（刪掉的不會又長回來）
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select r.id, r.version into v from public.recruitments r join public.venues ve on ve.id = r.venue_id where ve.name = '測試丁市場';
+  perform public.admin_update_recruitment(v.id, v.version, '{\"status\":\"always_open\",\"quota\":1}', 'phone', null);
+  select r.id, r.version into v from public.recruitments r join public.venues ve on ve.id = r.venue_id
+  where ve.name = '測試甲市場' and r.status = 'full';
+  perform public.admin_delete_fact('recruitment', v.id, v.version, '測試：寫錯場地');
+end \$\$;"
+R1_PHONE="$(val $DB "select count(*) from public.recruitments r join public.data_sources s on s.id = r.source_id
+                     join public.venues v on v.id = r.venue_id where v.name = '測試丁市場' and s.url is null")"
+check "招商換新版：創辦人更新後，丁的來源是電話（沒有網址）" eq "$R1_PHONE" 1
+cat >"$tmp/rcswapbad/20990905-test-recruit-swap-bad.json" <<JSON
+{"format":1,"id":"20990905-test-recruit-swap-bad","label":"測試：招商換新版遇到創辦人改過的","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "recruitments":[$(rc_group official_site "$R4" "$(rc_swap 測試丁市場 66000010 "$full_rc" "$R1"),$(rc_swap 測試甲市場 66000010 "$full_rc" "$R4")")]}
+JSON
+before="$(footprint $DB)/$(recruitsum $DB)"
+run $DB apply "$tmp/rcswapbad"
+check "招商換新版：創辦人更新過（來源換成電話）、刪掉的 → 都找不到要換的，不會改成新增" eval \
+  '[ "$code" -eq 1 ] && has "第 1 份招商公告的第 1 個場地（找不到要換的招商）、第 1 份招商公告的第 2 個場地（找不到要換的招商）"'
+check "招商換新版：創辦人改過的整包沒有寫入" eq "$(footprint $DB)/$(recruitsum $DB)" "$before"
+# 創辦人用同一則公告確認過（可信度變官方確認、網址一樣）：說是創辦人確認過的
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select r.id, r.version into v from public.recruitments r join public.venues ve on ve.id = r.venue_id
+  where ve.name = '測試乙市場' and r.status = 'not_announced';
+  perform public.admin_update_recruitment(v.id, v.version, '{\"status\":\"always_open\",\"quota\":9}', 'official_notice', '$R4');
+end \$\$;"
+cat >"$tmp/rcswapbad/20990905-test-recruit-swap-bad.json" <<JSON
+{"format":1,"id":"20990905-test-recruit-swap-bad","label":"測試：招商換新版遇到創辦人確認過的","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "recruitments":[$(rc_group official_site "$R4" "$(rc_swap 測試乙市場 66000010 "$full_rc" "$R4")")]}
+JSON
+run $DB apply "$tmp/rcswapbad"
+check "招商換新版：創辦人用同一則公告確認過的 → 以創辦人的為準，整包不寫" eval \
+  '[ "$code" -eq 1 ] && has "第 1 份招商公告的第 1 個場地（創辦人確認或改過這筆招商）"'
+
 # ---- 14. 地址改正（測試用寫入包；走 App「只改錯字（不算重新確認）」的 admin_fix_venue_typo，ADR-0017 補充二十三） ----
 DB=vl_sync_address
 fresh $DB
@@ -2143,10 +2283,175 @@ check "同一包新建場地並補電話：場地有管理單位與電話" eq \
   "$(val $DB "select manager_org || ':' || contact_phone || ':' || status from public.venues where name = '測試戌電話市場'")" \
   "臺中市測試公所:04-2222-1111:published"
 
+# ---- 17. 攤位費方案結束（測試用寫入包；走寫入包專用的 admin_end_fee_plan，ADR-0017 補充三十） ----
+DB=vl_sync_feeend
+fresh $DB
+fe_venue() { # fe_venue <列號> <名稱> <經度> <緯度>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區攤費路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+fe_plan() { # fe_plan <列號> <場地名稱> <方案名稱> <品項範圍> <每月租金>
+  jq -c -n --argjson n "$1" --arg v "$2" --arg l "$3" --arg s "$4" --argjson a "$5" \
+    '{row_no: $n, raw: {venue_name: $v, district_name: "臺中市中區", plan_label: $l, goods_scope: $s,
+      components: [{component: "rent", amount_min: $a, amount_max: null, pct_min: null, pct_max: null, unit: "per_month", refundable: false, note: null}],
+      note: "測試方案備註"}}'
+}
+fe_end() { # fe_end <場地名稱> <行政區代碼> <方案名稱> <品項範圍>
+  jq -c -n --arg v "$1" --arg d "$2" --arg l "$3" --arg s "$4" \
+    '{name: $v, district_code: $d, plan_label: $l, goods_scope: $s, reason: "測試結束原因：新版的空攤表"}'
+}
+fe_src='{"kind":"official_site","title":"測試空攤明細表","publisher":"測試市場處","url":"https://www.example.org/fees/1"}'
+# 每個場地一個「短期出租」（不限品項）；子另有食品攤的「短期出租」（品項範圍不同＝另一個方案）與對照用的「固定攤位」
+mkdir -p "$tmp/febase" "$tmp/febad" "$tmp/fegood" "$tmp/fenext"
+cat >"$tmp/febase/20991301-test-fee-end-base.json" <<JSON
+{"format":1,"id":"20991301-test-fee-end-base","label":"測試：結束方案前的場地與攤位費","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(fe_venue 2 測試子攤費市場 120.68000 24.14000),$(fe_venue 3 測試丑攤費市場 120.68380 24.13940),$(fe_venue 4 測試寅攤費市場 120.67882 24.14236),$(fe_venue 5 測試卯攤費市場 120.68100 24.14100),$(fe_venue 6 測試辰攤費市場 120.68200 24.14200),$(fe_venue 7 測試巳攤費市場 120.68250 24.14050),$(fe_venue 8 測試午攤費市場 120.68050 24.14050)]},
+  {"entity_type":"stall_fee_plans","file_name":"測試攤位費.csv","source":$fe_src,
+   "rows":[$(fe_plan 2 測試子攤費市場 短期出租 any 1000),$(fe_plan 3 測試子攤費市場 短期出租 food 1100),$(fe_plan 4 測試子攤費市場 固定攤位 any 9000),$(fe_plan 5 測試丑攤費市場 短期出租 any 2000),$(fe_plan 6 測試卯攤費市場 短期出租 any 3000),$(fe_plan 7 測試辰攤費市場 短期出租 any 4000),$(fe_plan 8 測試巳攤費市場 短期出租 any 5000),$(fe_plan 9 測試午攤費市場 短期出租 any 6000)]}]}
+JSON
+run $DB apply "$tmp/febase"
+check "結束方案前：7 個場地、8 個方案都寫入" has "- 20991301-test-fee-end-base：場地新增 7、攤位費方案新增 8；發佈 7"
+# 時間往前推：除了子的食品攤以外，都是 30 天前就開始的（關掉觸發器，版本號才不會變，像正式資料庫過了一個月）；
+# 寅是創辦人自己匯入的方案（來源不是「Claude 寫入：」）；巳另有一個下個月才開始的同名方案；午 5 天前就結束了
+val $DB "begin; set local session_replication_role = replica;
+  update public.stall_fee_plans p set valid_during = daterange(public.taipei_today() - 30, null) where p.goods_scope = 'any';
+  update public.stall_fee_plans p set valid_during = daterange(public.taipei_today() - 30, public.taipei_today() + 20)
+    from public.venues v where v.id = p.venue_id and v.name = '測試巳攤費市場';
+  update public.stall_fee_plans p set valid_during = daterange(public.taipei_today() - 30, public.taipei_today() - 5)
+    from public.venues v where v.id = p.venue_id and v.name = '測試午攤費市場';
+  insert into public.data_sources (kind, title) values ('organizer_notice', '創辦人自己匯入的攤位費');
+  insert into public.stall_fee_plans (venue_id, plan_label, valid_during, source_id)
+    select v.id, '短期出租', daterange(public.taipei_today() - 30, null), s.id from public.venues v, public.data_sources s
+    where v.name = '測試寅攤費市場' and s.title = '創辦人自己匯入的攤位費';
+  insert into public.stall_fee_plans (venue_id, plan_label, valid_during, source_id)
+    select p.venue_id, p.plan_label, daterange(public.taipei_today() + 20, null), p.source_id
+    from public.stall_fee_plans p join public.venues v on v.id = p.venue_id where v.name = '測試巳攤費市場';
+  commit;" >/dev/null
+# 丑：創辦人按過「仍正確」；卯：創辦人刪掉方案；辰：創辦人刪掉整個場地
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select p.id, p.version into v from public.stall_fee_plans p join public.venues ve on ve.id = p.venue_id where ve.name = '測試丑攤費市場';
+  perform public.admin_confirm_fact('stall_fee', v.id, v.version, 'phone', null);
+  select p.id, p.version into v from public.stall_fee_plans p join public.venues ve on ve.id = p.venue_id where ve.name = '測試卯攤費市場';
+  perform public.admin_delete_fact('stall_fee', v.id, v.version, '測試：寫錯場地');
+  select id, version into v from public.venues where name = '測試辰攤費市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+feesum() { # 每個方案的整列與費用項目（失敗、試跑之後要和之前一樣）
+  val "$1" "select md5((select string_agg(p::text, ',' order by p.id) from public.stall_fee_plans p)
+                       || (select string_agg(c::text, ',' order by c.id) from public.stall_fee_components c))" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+fe_view() { # 某個場地的方案：名稱:品項:期間（相對於今天的天數；- 是沒有期限）:版本:租金:有沒有刪除
+  val "$1" "select string_agg(p.plan_label || ':' || p.goods_scope || ':' || (lower(p.valid_during) - public.taipei_today()) || '~'
+                              || coalesce((upper(p.valid_during) - public.taipei_today())::text, '-') || ':v' || p.version || ':'
+                              || coalesce(c.amount_min::text, '-') || case when p.deleted_at is null then '' else ':刪除' end, ' '
+                              order by p.plan_label collate \"C\", p.goods_scope, c.amount_min)
+            from public.stall_fee_plans p join public.venues v on v.id = p.venue_id
+            left join public.stall_fee_components c on c.plan_id = p.id
+            where v.name = '$2'"
+}
+
+# 第 1 個結束得了；其他各有各的問題 → 整包不寫（連結束得了的第 1 個也退回）
+cat >"$tmp/febad/20991302-test-fee-end-bad.json" <<JSON
+{"format":1,"id":"20991302-test-fee-end-bad","label":"測試：結束方案有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "fee_ends":[$(fe_end 測試子攤費市場 66000010 短期出租 any),$(fe_end 測試不存在市場 66000010 短期出租 any),$(fe_end 測試子攤費市場 66000020 短期出租 any),$(fe_end 測試子攤費市場 66000010 固定攤位 food),$(fe_end 測試丑攤費市場 66000010 短期出租 any),$(fe_end 測試寅攤費市場 66000010 短期出租 any),$(fe_end 測試卯攤費市場 66000010 短期出租 any),$(fe_end 測試巳攤費市場 66000010 短期出租 any)]}
+JSON
+before="$(footprint $DB)/$(feesum $DB)"
+run $DB apply "$tmp/febad"
+check "結束方案有問題：結束碼 1" [ "$code" -eq 1 ]
+check "結束方案有問題：報告結束不了幾個" has "- 20991302-test-fee-end-bad：攤位費方案結束 1（結束不了 7）"
+check "結束方案有問題：說得出第幾個與原因類別" has \
+  "第 2 個攤位費方案結束（找不到場地）、第 3 個攤位費方案結束（找不到場地）、第 4 個攤位費方案結束（找不到這個方案）、第 5 個攤位費方案結束（創辦人確認或改過這個方案）、第 6 個攤位費方案結束（不是 Claude 寫入的方案）、第 7 個攤位費方案結束（創辦人刪掉了這個方案）、第 8 個攤位費方案結束（同名的方案不只一個）"
+check "結束方案有問題：整包沒有寫入（連結束得了的第 1 個也退回）" eq "$(footprint $DB)/$(feesum $DB)" "$before"
+
+# 格式不對（伺服器的 vl_check_bundle；bundle.ts 也擋，這裡確認繞過它的寫入包也寫不進去）
+fe_invalid() { # fe_invalid <jq 改法> <期望的原因>
+  mkdir -p "$tmp/feinvalid"
+  jq ".fee_ends = [.fee_ends[0]] | $1" "$tmp/febad/20991302-test-fee-end-bad.json" >"$tmp/feinvalid/20991302-test-fee-end-bad.json"
+  run $DB apply "$tmp/feinvalid"
+  [ "$code" -eq 1 ] && has "寫入包格式不對：$2"
+}
+check "結束方案超過 200 個：格式不對、說原因" fe_invalid \
+  '.fee_ends = [.fee_ends[0] as $v | range(0; 201) | . as $n | $v | .name = "測試第\($n)個"]' "攤位費方案結束要 1–200 個"
+# 另外寫一段別名補充：整包都沒有資料的話，腳本連資料庫之前就擋下了
+check "結束方案是空的：格式不對、說原因" fe_invalid \
+  '.fee_ends = [] | .aliases = [{name: "測試子攤費市場", district_code: "66000010", add: ["子市場"], basis: "測試"}]' "攤位費方案結束要 1–200 個"
+check "結束方案多一個欄位：格式不對、說原因" fe_invalid '.fee_ends[0].valid_until = "2099-01-01"' "攤位費方案結束的欄位不對"
+check "結束方案沒有原因的欄位：格式不對、說原因" fe_invalid 'del(.fee_ends[0].reason)' "攤位費方案結束的欄位不對"
+check "結束方案的場地名稱太長：格式不對、說原因" fe_invalid '.fee_ends[0].name = ("字" * 101)' "攤位費方案結束的場地名稱要 1–100 字"
+check "結束方案的行政區代碼不對：格式不對、說原因" fe_invalid '.fee_ends[0].district_code = "66000"' "攤位費方案結束的行政區代碼要是 8 碼"
+check "結束方案的方案名稱後面有空白：格式不對、說原因" fe_invalid '.fee_ends[0].plan_label = "短期出租　"' \
+  "攤位費方案結束的方案名稱要 1–60 字、前後沒有空白"
+check "結束方案的方案名稱 61 字：格式不對、說原因" fe_invalid '.fee_ends[0].plan_label = ("字" * 61)' \
+  "攤位費方案結束的方案名稱要 1–60 字、前後沒有空白"
+check "結束方案的品項範圍不是代碼：格式不對、說原因" fe_invalid '.fee_ends[0].goods_scope = "不限品項"' "攤位費方案結束的品項範圍不對"
+check "結束方案的原因是空白：格式不對、說原因" fe_invalid '.fee_ends[0].reason = "　 "' "攤位費方案結束的原因要 1–200 字"
+check "同一個方案結束兩次（場地名稱只差空白也算）：格式不對、說原因" \
+  fe_invalid '.fee_ends += [.fee_ends[0] | .name = "測試子 攤費市場"]' "攤位費方案結束有重複的方案"
+check "結束方案格式不對：什麼都沒寫入" eq "$(footprint $DB)/$(feesum $DB)" "$before"
+
+# 換新版：子的兩個「短期出租」結束、同一包的檔案寫入新的；辰的場地刪了、午早就結束了：不動
+cat >"$tmp/fegood/20991303-test-fee-end.json" <<JSON
+{"format":1,"id":"20991303-test-fee-end","label":"測試：空攤表換新版","made_on":"2099-01-01","publish":false,"replace_drafts":[],
+ "files":[{"entity_type":"stall_fee_plans","file_name":"測試攤位費新版.csv","source":$fe_src,
+   "rows":[$(fe_plan 2 測試子攤費市場 短期出租 any 1500),$(fe_plan 3 測試子攤費市場 短期出租 food 1600)]}],
+ "fee_ends":[$(fe_end 測試子攤費市場 66000010 短期出租 any),$(fe_end 測試子攤費市場 66000010 短期出租 food),$(fe_end 測試辰攤費市場 66000010 短期出租 any),$(fe_end 測試午攤費市場 66000010 短期出租 any)]}
+JSON
+fe_line="- 20991303-test-fee-end：攤位費方案結束 2（其中 1 個還沒生效過、直接刪掉）（已經結束、不動 1）（場地刪除了、不動 1）；攤位費方案新增 2"
+run $DB dry-run "$tmp/fegood"
+check "結束方案試跑：結束碼 0、預告結束幾個、新增幾個" eval '[ "$code" -eq 0 ] && has "$fe_line"'
+check "結束方案試跑：資料庫沒有改動" eq "$(footprint $DB)/$(feesum $DB)" "$before"
+run $DB apply "$tmp/fegood"
+check "結束方案：結束碼 0" [ "$code" -eq 0 ]
+check "結束方案：報告（先結束再新增；不發佈，沒有發佈那一段）" has "$fe_line"
+check "結束方案：以前就開始的有效到昨天、今天才開始的刪掉，新的從今天開始；沒列到的不動" eq "$(fe_view $DB 測試子攤費市場)" \
+  "固定攤位:any:-30~-:v1:9000 短期出租:any:-30~0:v2:1000 短期出租:any:0~-:v1:1500 短期出租:food:0~-:v2:1100:刪除 短期出租:food:0~-:v1:1600"
+check "結束方案：早就結束的、場地刪掉的不動" eq \
+  "$(fe_view $DB 測試午攤費市場)/$(fe_view $DB 測試辰攤費市場)" "短期出租:any:-30~-5:v1:6000/短期出租:any:-30~-:v1:4000"
+check "結束方案：anon 現行的方案只有新的與沒列到的" eq \
+  "$(val $DB "set role anon; select string_agg(p.plan_label || ':' || p.goods_scope || ':' || c.amount_min, ',' order by c.amount_min)
+              from public.stall_fee_plans p join public.stall_fee_components c on c.plan_id = p.id
+              join public.v_venue_cards v on v.id = p.venue_id
+              where v.name = '測試子攤費市場' and p.valid_during @> public.taipei_today()")" \
+  "短期出租:any:1500,短期出租:food:1600,固定攤位:any:9000"
+check "結束方案：稽核紀錄有每一項的結果、有效到哪一天（不含）與原因" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || (x ->> 'plan_id' is not null)::text || ':'
+                                || coalesce(((x ->> 'valid_until')::date - public.taipei_today())::text, '-'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'fee_ends' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991303-test-fee-end' and x ->> 'reason' = '測試結束原因：新版的空攤表'")" \
+  "ended:true:0,removed:true:-,deleted:false:-,already:false:-"
+check "結束方案：公開紀錄不印場地、方案名稱、原因與網址" \
+  eval '! grep -q "攤費市場\|短期出租\|固定攤位\|測試結束原因\|example.org" "$tmp/stdout"'
+after="$(footprint $DB)/$(feesum $DB)"
+run $DB apply "$tmp/fegood"
+check "結束方案再跑一次：略過、什麼都沒變" eval 'has "之前已經寫入過，這次略過" && eq "$(footprint $DB)/$(feesum $DB)" "$after"'
+
+# 下個月再換一次：上一包寫的新方案也換得掉（同一天＝還沒有效過，刪掉）；只結束、不寫新的也可以（食品攤租出去了）
+cat >"$tmp/fenext/20991304-test-fee-end-next.json" <<JSON
+{"format":1,"id":"20991304-test-fee-end-next","label":"測試：空攤表再換新版","made_on":"2099-01-01","publish":false,"replace_drafts":[],
+ "files":[{"entity_type":"stall_fee_plans","file_name":"測試攤位費再新版.csv","source":$fe_src,"rows":[$(fe_plan 2 測試子攤費市場 短期出租 any 1700)]}],
+ "fee_ends":[$(fe_end 測試子攤費市場 66000010 短期出租 any),$(fe_end 測試子攤費市場 66000010 短期出租 food)]}
+JSON
+run $DB apply "$tmp/fenext"
+check "再換一次：結束上一包寫的、寫入更新的" has "- 20991304-test-fee-end-next：攤位費方案結束 2（其中 2 個還沒生效過、直接刪掉）；攤位費方案新增 1"
+check "再換一次：現行的只剩最新的與沒列到的" eq \
+  "$(val $DB "set role anon; select string_agg(p.plan_label || ':' || p.goods_scope || ':' || c.amount_min, ',' order by c.amount_min)
+              from public.stall_fee_plans p join public.stall_fee_components c on c.plan_id = p.id
+              join public.v_venue_cards v on v.id = p.venue_id
+              where v.name = '測試子攤費市場' and p.valid_during @> public.taipei_today()")" \
+  "短期出租:any:1700,固定攤位:any:9000"
+# 只結束過、沒有新方案的（食品攤）再結束一次：之前的寫入包刪的不算創辦人刪的，不動
+cat >"$tmp/fenext/20991305-test-fee-end-again.json" <<JSON
+{"format":1,"id":"20991305-test-fee-end-again","label":"測試：已經結束的再結束","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "fee_ends":[$(fe_end 測試子攤費市場 66000010 短期出租 food)]}
+JSON
+run $DB apply "$tmp/fenext"
+check "之前的寫入包刪掉的再結束一次：不動、不算創辦人刪的" has "- 20991305-test-fee-end-again：攤位費方案結束 0（已經結束、不動 1）"
+
 for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_oldrpc2 vl_sync_nostall \
-  vl_sync_norecruit vl_sync_noclosed vl_sync_nocontact vl_sync_nofix vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from vl_sync_legal \
-  vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed \
-  vl_sync_contact; do
+  vl_sync_norecruit vl_sync_noclosed vl_sync_nocontact vl_sync_noend vl_sync_nofix vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from \
+  vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed \
+  vl_sync_contact vl_sync_feeend; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

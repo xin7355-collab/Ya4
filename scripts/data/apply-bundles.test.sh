@@ -94,7 +94,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
   kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array stall-not-array \
-  recruit-not-array addresses-not-array closed-not-array contacts-not-array empty-all; do
+  recruit-not-array addresses-not-array closed-not-array contacts-not-array fee-ends-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -123,9 +123,10 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     addresses-not-array) printf '{"format":1,"id":"20261209-x","files":[],"addresses":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     closed-not-array) printf '{"format":1,"id":"20261209-x","files":[],"closed_venues":{"name":"甲夜市"}}' >"$bad_dir/20261209-x.json" ;;
     contacts-not-array) printf '{"format":1,"id":"20261209-x","files":[],"contacts":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
-    # 十二段都是空的：什麼都沒有，不送
+    fee-ends-not-array) printf '{"format":1,"id":"20261209-x","files":[],"fee_ends":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
+    # 十三段都是空的：什麼都沒有，不送
     empty-all)
-      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[],"contacts":[]}' \
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[],"contacts":[],"fee_ends":[]}' \
         >"$bad_dir/20261209-x.json"
       ;;
   esac
@@ -225,6 +226,16 @@ run dry-run "$contacts_dir"
 check "只有管理單位與電話：通過格式檢查、有連資料庫" psql_called
 check "只有管理單位與電話：結束碼 0" [ "$code" -eq 0 ]
 check "只有管理單位與電話：有送出" [ "$(jq -r '.[0].contacts | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有攤位費方案結束的寫入包（files 是空的）：可以送
+fee_end_dir="$tmp/feeend"
+mkdir -p "$fee_end_dir"
+printf '{"format":1,"id":"20270105-fee-end","label":"測試","made_on":"2027-01-05","publish":false,"replace_drafts":[],"files":[],"fee_ends":[{"name":"甲市場","district_code":"63000080","plan_label":"測試短期出租","goods_scope":"other","reason":"測試結束原因"}]}\n' \
+  >"$fee_end_dir/20270105-fee-end.json"
+run dry-run "$fee_end_dir"
+check "只有攤位費方案結束：通過格式檢查、有連資料庫" psql_called
+check "只有攤位費方案結束：結束碼 0" [ "$code" -eq 0 ]
+check "只有攤位費方案結束：有送出" [ "$(jq -r '.[0].fee_ends | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # 只有攤位清單的寫入包（files 是空的）：可以送
 stall_dir="$tmp/stall"
@@ -424,6 +435,16 @@ check "只有招商：不發佈（沒有發佈那一段）" lacks "（場地刪�
 check "只有招商：沒有招商總數時寫 0（舊的資料庫回傳）" has "攤位清單 0 份、招商 0 筆"
 check "只有招商：不印場地名稱（公開紀錄）" lacks "甲市場"
 check "只有招商：不印招商內容" lacks "以百貨類為優"
+# 換掉舊公告的：接在新增後面；沒有的話不寫（之前的 migration 回傳沒有這個數字，也不能壞掉）
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261211-recruit" | .files = [] | .publish = null | .replace.replaced = 0
+  | .recruitments = {"created":1,"replaced":12,"unchanged":2,"deleted":1,"errors":[]}]' <<<"$ok_result")"
+run apply "$recruit_dir"
+check "招商換新版：新增後面寫換了幾筆、不動的分開寫" \
+  has "- 20261211-recruit：招商新增 1、換新版 12（內容一樣、不動 2）（場地刪除了、不動 1）"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261211-recruit" | .files = [] | .publish = null | .replace.replaced = 0
+  | .recruitments = {"created":3,"replaced":0,"unchanged":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$recruit_dir"
+check "招商沒有換新版：不寫「換新版 0」" bash -c "grep -qF -- '：招商新增 3' '$tmp/stdout' && ! grep -qF -- '換新版' '$tmp/stdout'"
 FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261211-rm" | .files = [] | .publish = null | .replace.replaced = 0
   | .session_removals = {"removed":1,"already":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
 run apply "$rm_dir"
@@ -481,6 +502,22 @@ check "只有管理單位與電話：沒有其他括號說明、沒有發佈那�
 check "只有管理單位與電話：沒有發佈那一段" lacks "（有補電話 1）；"
 check "只有管理單位與電話：不印名稱、管理單位、電話、網址與依據（公開紀錄）" \
   bash -c "! grep -qE '甲市場|測試羅東鎮公所|954-5102|data.example.org|測試電話依據' '$tmp/stdout'"
+
+# ---- 攤位費方案結束：在檔案之前做（同名的新方案才不會被當成重複），所以排在營業時段刪除後面、檔案前面 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].session_removals = {"removed":1,"already":0,"deleted":0,"errors":[]}
+  | .bundles[1].fee_ends = {"ended":17,"removed":1,"already":2,"deleted":1,"errors":[]}
+  | .bundles[1].files = [{"entity_type":"stall_fee_plans","rows":17,"sent":17,"created":17,"duplicates":0,"skipped_deleted":0,"errors":[],"status":"written"}]
+  | .bundles[1].recruitments = {"created":0,"replaced":13,"unchanged":0,"deleted":0,"errors":[]}')"
+run apply
+check "攤位費方案結束：各段的順序（營業時段刪除 → 方案結束 → 檔案 → 招商）、結束與直接刪掉的加總、不動的各寫原因" \
+  has "營業時段刪除 1；攤位費方案結束 18（其中 1 個還沒生效過、直接刪掉）（已經結束、不動 2）（場地刪除了、不動 1）；攤位費方案新增 17；招商新增 0、換新版 13；"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20270105-fee-end" | .files = [] | .publish = null | .replace.replaced = 0
+  | .fee_ends = {"ended":1,"removed":0,"already":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$fee_end_dir"
+check "只有攤位費方案結束：只寫數字、不發佈" has "- 20270105-fee-end：攤位費方案結束 1"
+check "只有攤位費方案結束：沒有括號說明" lacks "攤位費方案結束 1（"
+check "只有攤位費方案結束：沒有發佈那一段" lacks "攤位費方案結束 1；"
+check "只有攤位費方案結束：不印場地、方案名稱與原因（公開紀錄）" bash -c "! grep -qE '甲市場|測試短期出租|測試結束原因' '$tmp/stdout'"
 
 # 檔案＋位置確認同一包：檔案那一段在前
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1,"accepted":0,"already":0,"deleted":0,"errors":[]}')"
@@ -663,6 +700,22 @@ check "管理單位與電話寫不進去：第幾個與原因類別（照寫入�
   has "第 1 個別名補充（找不到場地）、第 2 個管理單位與電話（找不到場地）、第 4 個管理單位與電話（管理單位或電話不對）、第 1 組攤位清單的第 3 個場地（找不到場地）"
 check "管理單位與電話寫不進去：每包一行標出數量" has "補管理單位與電話 3 個場地（有補電話 2）（寫不進去 2）；攤位清單新增 0"
 check "管理單位與電話寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20270105-fee-end","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},
+   "session_removals":{"removed":0,"already":0,"deleted":0,"errors":[{"index":1,"kind":"找不到這個時段"}]},
+   "fee_ends":{"ended":3,"removed":0,"already":0,"deleted":0,
+               "errors":[{"index":2,"kind":"找不到這個方案"},{"index":5,"kind":"創辦人確認或改過這個方案"}]},
+   "files":[{"entity_type":"stall_fee_plans","rows":4,"sent":4,"created":3,"duplicates":0,"skipped_deleted":0,
+             "errors":[{"row_no":4,"kind":"找不到場地"}],"status":"failed"}],
+   "recruitments":{"created":0,"replaced":1,"unchanged":0,"deleted":0,"errors":[{"group":1,"index":2,"kind":"找不到要換的招商"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$fee_end_dir"
+check "攤位費方案結束寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "攤位費方案結束寫不進去：第幾個與原因類別（照寫入順序：營業時段刪除→方案結束→檔案→招商）" \
+  has "第 1 個營業時段刪除（找不到這個時段）、第 2 個攤位費方案結束（找不到這個方案）、第 5 個攤位費方案結束（創辦人確認或改過這個方案）、第 4 列（找不到場地）、第 1 份招商公告的第 2 個場地（找不到要換的招商）"
+check "攤位費方案結束寫不進去：每包一行標出數量" has "攤位費方案結束 3（結束不了 2）；攤位費方案新增 3（寫不進去 1）；招商新增 0、換新版 1（寫不進去 1）"
+check "攤位費方案結束寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
 run apply

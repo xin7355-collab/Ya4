@@ -1,5 +1,5 @@
 -- =====================================================================
--- 測試 63：寫入包寫招商 admin_put_recruitments（20261211000003，ADR-0017 補充二十）
+-- 測試 63：寫入包寫招商 admin_put_recruitments（20261211000003，ADR-0017 補充二十；20261225000002 多收 replaces，補充三十）
 --   - 結構：SECURITY DEFINER、固定 search_path；anon／public 不能執行，authenticated 可呼叫（函式內再檢查管理員）
 --   - 權限：anon → 42501；一般帳號、審核員、沒完成兩步驟驗證的管理員 → PT403，什麼都沒寫入
 --   - 參數錯誤 → PT400／PT404，什麼都沒寫入（來源也沒有）：來源（種類、名稱、發布機關、網址）、陣列（型別、數量）、
@@ -10,6 +10,9 @@
 --     有取每個場地的 advisory lock、不改場地本身；內容一樣：不寫、不建來源、沒有稽核；內容不同：同一個場地再加一筆；
 --     草稿場地可以寫；App 的新增（admin_add_recruitment）遇到寫入包寫過一樣的 → PT409（同一套重複檢查）
 --   - 公開端：anon 看得到公開場地的招商、草稿的看不到；場地卡片的招商狀態變成「招商中」
+--   - 換掉舊的（replaces）：同一筆換成新內容與新來源（沒給的欄位清空、代碼與建立者不變、版本號＋1、照舊待驗證）、
+--     和原本一樣就不動、和新增混在同一次呼叫；格式不對 → PT400；找不到、別的場地的、刪掉的 → PT404；
+--     版本號不符、有人查證過、同場地已經有另一筆一樣的 → PT409（整批不寫）；換成「已額滿」後 anon 看到的卡片也變
 -- 全部在交易內執行，最後 rollback。
 -- =====================================================================
 \o /dev/null
@@ -246,6 +249,18 @@ begin
     'PT404', '第 1 筆招商：找不到場地%', '已刪除的場地');
   perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(ok || pg_catalog.jsonb_build_object('venue_id', vltest.pr('m'))),
     'PT404', '第 1 筆招商：找不到場地%', '已合併的場地');
+  -- 要換掉的那一筆（replaces）：格式不對、不存在
+  foreach big in array array[
+    'null', '"x"', '[]', '{}', '{"id":"abc","version":1}', '{"id":"00000000-0000-4000-8000-0000000000aa"}',
+    '{"id":"00000000-0000-4000-8000-0000000000aa","version":0}', '{"id":"00000000-0000-4000-8000-0000000000aa","version":"1"}',
+    '{"id":"00000000-0000-4000-8000-0000000000aa","version":1.5}',
+    '{"id":"00000000-0000-4000-8000-0000000000aa","version":1,"note":"x"}']::jsonb[] loop
+    perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(ok || pg_catalog.jsonb_build_object('replaces', big)),
+      'PT400', '第 1 筆招商：要換掉的那一筆要寫代碼與版本號', 'replaces 格式 ' || big::text);
+  end loop;
+  perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(
+    ok || '{"replaces":{"id":"00000000-0000-4000-8000-0000000000aa","version":1}}'), 'PT404',
+    '第 1 筆招商：找不到要換掉的那一筆%', '要換掉的不存在');
   -- 整批不寫：第一筆對、第二筆錯
   perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(ok,
     pg_catalog.jsonb_build_object('venue_id', vltest.pr('b'), 'recruitment', rec || '{"quota":-1}')), 'PT400',
@@ -393,6 +408,127 @@ begin
   assert (select c.recruitment_status from public.v_venue_cards c where c.id = vltest.pr('a')) = 'open', '甲的卡片：招商中';
   assert (select c.recruitment_status from public.v_venue_cards c where c.id = vltest.pr('b')) = 'open',
     '乙的卡片：招商中（比常態招商優先）';
+end
+$$;
+reset role;
+
+-- ---------------------------------------------------------------------
+-- 換掉舊的（replaces，20261225000002）：空攤表換新版，同一筆換成新內容，不是多加一筆
+-- ---------------------------------------------------------------------
+select vltest.set_claims(vltest.admin_id(), 'aal2');
+set local role authenticated;
+do $$
+declare
+  src constant jsonb := '{"kind":"official_site","title":"116年1月空攤明細表","publisher":"新北市政府市場處","url":"https://www.example.org/vacant/202701"}';
+  full_ constant jsonb := '{"status":"full","contact_note":"市場處 2027-01-05 版的空攤明細表沒有這座市場了"}';
+  a constant uuid := vltest.pr('a');
+  b constant uuid := vltest.pr('b');
+  c constant uuid := vltest.pr('c');
+  r jsonb;
+  v_ra uuid;
+  v_rb4 uuid;
+  v_rb5 uuid;
+  v_rc uuid;
+  v_old jsonb;
+  v_row jsonb;
+  v_n_src bigint;
+  v_n_audit bigint;
+  v_ver_a int;
+begin
+  v_ra := (select x.id from public.recruitments x where x.venue_id = a);
+  v_rb4 := (select x.id from public.recruitments x where x.venue_id = b and x.quota = 4);
+  v_rb5 := (select x.id from public.recruitments x where x.venue_id = b and x.quota = 5);
+  v_rc := (select x.id from public.recruitments x where x.venue_id = c);
+  v_ver_a := (select v.version from public.venues v where v.id = a);
+  v_old := vltest.pr_row(v_ra);
+  v_n_src := vltest.pr_n_sources();
+
+  -- 甲換成「已額滿」、乙（原本 4 個名額的那筆）換成 6 個、丙新增一筆：同一次呼叫、只建一筆來源、順序同輸入
+  r := public.admin_put_recruitments(src, pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('venue_id', a, 'recruitment', full_,
+      'replaces', pg_catalog.jsonb_build_object('id', v_ra, 'version', 1)),
+    pg_catalog.jsonb_build_object('venue_id', b, 'recruitment', '{"status":"always_open","quota":6}'::jsonb,
+      'replaces', pg_catalog.jsonb_build_object('id', v_rb4, 'version', 1)),
+    pg_catalog.jsonb_build_object('venue_id', c, 'recruitment', '{"status":"always_open","quota":1}'::jsonb)));
+  assert (r ->> 'replaced')::int = 2 and (r ->> 'created')::int = 1 and (r ->> 'unchanged')::int = 0
+     and vltest.pr_n_sources() = v_n_src + 1
+     and r -> 'items' -> 0 ->> 'action' = 'replaced' and r -> 'items' -> 0 ->> 'recruitment_id' = v_ra::text
+     and r -> 'items' -> 1 ->> 'action' = 'replaced' and r -> 'items' -> 1 ->> 'recruitment_id' = v_rb4::text
+     and r -> 'items' -> 2 ->> 'action' = 'created', '換掉與新增混在一起：' || r::text;
+  assert vltest.pr_n_rec(a) = 1 and vltest.pr_n_rec(b) = 3, '換掉不會多一筆';
+
+  -- 甲：整筆換掉（沒給的欄位清空）、來源換成新公告、照舊待驗證、版本號＋1；代碼、場地、建立者不變
+  v_row := vltest.pr_row(v_ra);
+  assert v_row ->> 'status' = 'full' and v_row ->> 'contact_note' = full_ ->> 'contact_note'
+     and v_row ->> 'apply_window' is null and v_row ->> 'deadline_at' is null and v_row ->> 'result_announce_at' is null
+     and v_row ->> 'apply_method' is null and v_row ->> 'apply_url' is null and v_row ->> 'selection' is null
+     and v_row ->> 'quota' is null and v_row ->> 'goods_restrictions' is null and v_row ->> 'food_safety_req' is null
+     and v_row -> 'required_documents' = '[]'::jsonb, '整筆換掉：' || v_row::text;
+  assert v_row ->> 'source_id' = r ->> 'source_id' and v_row ->> 'source_id' <> v_old ->> 'source_id'
+     and v_row ->> 'verification_level' = 'unverified' and v_row ->> 'verified_at' is null
+     and (v_row ->> 'version')::int = 2 and v_row ->> 'venue_id' = a::text and v_row ->> 'deleted_at' is null
+     and v_row ->> 'created_by' = v_old ->> 'created_by' and v_row ->> 'created_at' = v_old ->> 'created_at',
+    '來源、可信度、版本號：' || v_row::text;
+  assert vltest.pr_source((v_row ->> 'source_id')::uuid) ->> 'url' = 'https://www.example.org/vacant/202701', '新的來源';
+  assert vltest.pr_audit_actors('recruitments', v_ra) = array[vltest.admin_id()], '換掉的稽核記到管理員';
+  assert (select v.version from public.venues v where v.id = a) = v_ver_a, '不改場地本身';
+
+  -- 下個月再換一次（版本號 2）：換過的也能再換
+  r := public.admin_put_recruitments(src || '{"url":"https://www.example.org/vacant/202702"}', pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('venue_id', b, 'recruitment', '{"status":"always_open","quota":7}'::jsonb,
+      'replaces', pg_catalog.jsonb_build_object('id', v_rb4, 'version', 2))));
+  assert (r ->> 'replaced')::int = 1 and (vltest.pr_row(v_rb4) ->> 'version')::int = 3
+     and (vltest.pr_row(v_rb4) ->> 'quota')::int = 7, '再換一次：' || r::text;
+
+  -- 和原本一樣（文字空白不同也算一樣）：不動、不建來源、沒有稽核
+  v_n_src := vltest.pr_n_sources();
+  v_n_audit := vltest.pr_n_audit();
+  r := public.admin_put_recruitments(src || '{"url":"https://www.example.org/vacant/202703"}', pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('venue_id', a, 'recruitment',
+      full_ || pg_catalog.jsonb_build_object('contact_note', '　' || (full_ ->> 'contact_note') || ' '),
+      'replaces', pg_catalog.jsonb_build_object('id', v_ra, 'version', 2))));
+  assert (r ->> 'unchanged')::int = 1 and (r ->> 'replaced')::int = 0 and r -> 'source_id' = 'null'::jsonb
+     and r -> 'items' -> 0 ->> 'action' = 'unchanged' and r -> 'items' -> 0 -> 'recruitment_id' = 'null'::jsonb
+     and vltest.pr_n_sources() = v_n_src and vltest.pr_n_audit() = v_n_audit, '和原本一樣：' || r::text;
+
+  -- 擋下（整批不寫）：版本號不符、別的場地的、同場地已經有另一筆一樣的（換了會變兩筆一樣的）
+  perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('venue_id', a,
+    'recruitment', '{"status":"not_announced"}'::jsonb, 'replaces', pg_catalog.jsonb_build_object('id', v_ra, 'version', 1))),
+    'PT409', '第 1 筆招商：要換掉的那一筆被改過了%', '版本號不符');
+  perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('venue_id', a,
+    'recruitment', '{"status":"not_announced"}'::jsonb, 'replaces', pg_catalog.jsonb_build_object('id', v_rb5, 'version', 1))),
+    'PT404', '第 1 筆招商：找不到要換掉的那一筆%', '別的場地的招商');
+  perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('venue_id', b,
+    'recruitment', '{"status":"always_open","quota":7}'::jsonb, 'replaces', pg_catalog.jsonb_build_object('id', v_rb5, 'version', 1))),
+    'PT409', '第 1 筆招商：這個場地已經有另一筆內容一樣的招商%', '已經有另一筆一樣的');
+  -- 有人查證過的：以查證的為準（管理員在 App「更新這筆」之後）
+  perform public.admin_update_recruitment(v_rb5, 1, '{"status":"always_open","quota":5}', 'phone', null);
+  perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('venue_id', b,
+    'recruitment', full_, 'replaces', pg_catalog.jsonb_build_object('id', v_rb5, 'version', 2))),
+    'PT409', '第 1 筆招商：要換掉的那一筆有人查證過%', '有人查證過');
+  -- 刪掉的不會因為換新版又長回來
+  perform public.admin_delete_fact('recruitment', v_rc, 1, '建到別的場地');
+  perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('venue_id', c,
+    'recruitment', full_, 'replaces', pg_catalog.jsonb_build_object('id', v_rc, 'version', 2))),
+    'PT404', '第 1 筆招商：找不到要換掉的那一筆%', '刪掉的招商');
+  -- 第一筆換得掉、第二筆擋下：第一筆也不換
+  perform vltest.expect_put_rec_error(src, pg_catalog.jsonb_build_array(
+    pg_catalog.jsonb_build_object('venue_id', a, 'recruitment', '{"status":"not_announced"}'::jsonb,
+      'replaces', pg_catalog.jsonb_build_object('id', v_ra, 'version', 2)),
+    pg_catalog.jsonb_build_object('venue_id', b, 'recruitment', full_,
+      'replaces', pg_catalog.jsonb_build_object('id', v_rb4, 'version', 9))),
+    'PT409', '第 2 筆招商：要換掉的那一筆被改過了%', '第二筆擋下整批不換');
+end
+$$;
+reset role;
+
+-- 公開端：甲換成「已額滿」之後，場地卡片的招商狀態跟著變
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$
+begin
+  assert (select r.status from public.recruitments r where r.venue_id = vltest.pr('a')) = 'full', 'anon 看到甲已額滿';
+  assert (select c.recruitment_status from public.v_venue_cards c where c.id = vltest.pr('a')) = 'full', '甲的卡片：已額滿';
 end
 $$;
 reset role;

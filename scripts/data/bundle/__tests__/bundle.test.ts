@@ -17,6 +17,7 @@ import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { validateImportSource } from '@/lib/adminImport';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { toCsvText } from '@/lib/csvParse';
+import { FEE_PLAN_LIMITS, GOODS_SCOPE_ORDER } from '@/lib/feeInput';
 import { SESSION_IMPORT_COLUMNS } from '@/lib/importSessionCsv';
 import { prepareImport, preparedRows } from '@/lib/importKinds';
 import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
@@ -34,6 +35,7 @@ import {
   type BundleClosedVenue,
   type BundleContact,
   type BundleDistrict,
+  type BundleFeeEnd,
   type BundleInputFile,
   type BundleLegalBasis,
   type BundleLocation,
@@ -59,6 +61,7 @@ import {
   checkClosedVenues,
   checkContacts,
   checkDistricts,
+  checkFeeEnds,
   checkLegalBases,
   checkLocations,
   checkRecruitments,
@@ -514,7 +517,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或管理單位與電話：不產生', () => {
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束：不產生', () => {
     const empty = spec({
       locations: [],
       legalBases: [],
@@ -527,9 +530,10 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       addresses: [],
       closedVenues: [],
       contacts: [],
+      feeEnds: [],
     });
     expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或管理單位與電話',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
     );
   });
 
@@ -818,6 +822,18 @@ function ct(over: Partial<Record<keyof BundleContact, unknown>> = {}): BundleCon
     basis: '公所名單的總機電話；零售市場管理條例第 4 條：鄉鎮市的公有市場由公所管理',
     ...over,
   } as BundleContact;
+}
+
+/** 攤位費方案結束的一項（臺北市文山區：空攤明細表換新版，上個月寫的方案） */
+function fe(over: Partial<Record<keyof BundleFeeEnd, unknown>> = {}): BundleFeeEnd {
+  return {
+    name: '甲市場',
+    district_code: '63000080',
+    plan_label: '空攤短期使用（6 個月）',
+    goods_scope: 'other',
+    reason: '市場處的空攤明細表換成 2027-01 版，金額重新寫入',
+    ...over,
+  } as BundleFeeEnd;
 }
 
 describe('營業時段刪除（session_removals）：刪掉之前的寫入包建錯的時段，同一包再寫入對的', () => {
@@ -1314,6 +1330,100 @@ describe('管理單位與電話（contacts）：把場地空白的管理單位�
   });
 });
 
+describe('攤位費方案結束（fee_ends）：空攤表換新版時，把之前寫入包寫的舊方案結束', () => {
+  it('只有攤位費方案結束的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
+    const shuffled = {
+      reason: '租出去了',
+      goods_scope: 'any',
+      plan_label: '1 樓攤位',
+      district_code: '64000010',
+      name: '乙市場',
+    };
+    const result = buildBundle(spec({ publish: false, feeEnds: [fe(), shuffled as unknown as BundleFeeEnd] }), []);
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.publish).toBe(false);
+    expect(b.fee_ends![1]).toEqual({
+      name: '乙市場',
+      district_code: '64000010',
+      plan_label: '1 樓攤位',
+      goods_scope: 'any',
+      reason: '租出去了',
+    });
+    expect(Object.keys(b.fee_ends![1]!)).toEqual(['name', 'district_code', 'plan_label', 'goods_scope', 'reason']);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['攤位費方案結束：2 個方案']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('同一個場地的不同方案、同名但品項範圍不同、同名但不同區都算不同方案；長度剛好在上限可以', () => {
+    expect(
+      checkFeeEnds([
+        fe(),
+        fe({ plan_label: '空攤配租（4 年，限特定身分）' }),
+        fe({ goods_scope: 'food' }),
+        fe({ district_code: '63000070' }),
+        fe({ name: '字'.repeat(BUNDLE_LIMITS.name) }),
+        fe({ plan_label: '字'.repeat(FEE_PLAN_LIMITS.planLabel) }),
+        fe({ name: '乙市場', reason: '字'.repeat(BUNDLE_LIMITS.reason) }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('品項範圍的代碼＝App 的選項＝資料庫 enum', () => {
+    const mig = readFileSync(join(ROOT, 'supabase/migrations/20261130000006_fees_recruitments.sql'), 'utf8');
+    const m = /create type public\.goods_scope as enum \(([^)]+)\);/.exec(mig);
+    expect([...(m?.[1] ?? '').matchAll(/'([a-z_]+)'/g)].map((x) => x[1])).toEqual([...GOODS_SCOPE_ORDER]);
+    expect(checkFeeEnds(GOODS_SCOPE_ORDER.map((s) => fe({ goods_scope: s })))).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位（例：結束日，一律有效到昨天）', [{ ...fe(), valid_until: '2027-01-01' }], '欄位要剛好是 name、district_code、plan_label、goods_scope、reason'],
+    ['少一個欄位（沒寫品項範圍會找錯方案）', [{ name: '甲市場', district_code: '63000080', plan_label: 'x', reason: 'y' }], '欄位要剛好是'],
+    ['不是物件', ['甲市場'], '欄位要剛好是'],
+    ['名稱前後有空白（要和資料庫一字不差）', [fe({ name: ' 甲市場' })], '前後不能有空白'],
+    ['名稱空白', [fe({ name: '' })], '.name 要是'],
+    ['名稱太長', [fe({ name: '字'.repeat(BUNDLE_LIMITS.name + 1) })], '.name 要是'],
+    ['行政區代碼不是 8 碼', [fe({ district_code: '63000' })], 'district_code 要是 8 碼'],
+    ['方案名稱是空的', [fe({ plan_label: '' })], '.plan_label 要是'],
+    ['方案名稱前後有空白', [fe({ plan_label: '1 樓攤位 ' })], '.plan_label 要是'],
+    ['方案名稱太長', [fe({ plan_label: '字'.repeat(FEE_PLAN_LIMITS.planLabel + 1) })], '.plan_label 要是'],
+    ['方案名稱有換行', [fe({ plan_label: '1 樓\n攤位' })], '.plan_label 要是'],
+    ['方案名稱是 null', [fe({ plan_label: null })], '.plan_label 要是'],
+    ['品項範圍寫中文（要用代碼）', [fe({ goods_scope: '其他' })], '.goods_scope 要是品項範圍的代碼（any、food、non_food、drink、other）'],
+    ['品項範圍是 null', [fe({ goods_scope: null })], '.goods_scope 要是'],
+    ['沒有原因', [fe({ reason: ' ' })], 'reason 要寫結束原因'],
+    ['原因太長', [fe({ reason: '字'.repeat(BUNDLE_LIMITS.reason + 1) })], 'reason 要寫結束原因'],
+    [
+      '同一個方案結束兩次（臺／台算同一個場地）',
+      [fe({ name: '臺北市場' }), fe({ name: '台北市場', reason: '另一個原因' })],
+      '重複了（同一個方案只能結束一次）',
+    ],
+    ['不是陣列', fe(), `fee_ends 要是 1–${BUNDLE_LIMITS.feeEnds} 個攤位費方案結束`],
+    [
+      `超過 ${BUNDLE_LIMITS.feeEnds} 個`,
+      Array.from({ length: BUNDLE_LIMITS.feeEnds + 1 }, (_, i) => fe({ name: `場地${i}` })),
+      `fee_ends 要是 1–${BUNDLE_LIMITS.feeEnds} 個攤位費方案結束`,
+    ],
+  ])('%s：不產生', (_name, feeEnds, expected) => {
+    const problems = problemsOf(buildBundle(spec({ feeEnds: feeEnds as BundleFeeEnd[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('規則和伺服器的 admin_end_fee_plan 相同：只動待驗證、沒改過的；內容與費用項目不動，只改期間或軟刪除', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261225000002_bundle_updates.sql'), 'utf8');
+    const body = rpc.slice(
+      rpc.indexOf('create or replace function public.admin_end_fee_plan('),
+      rpc.indexOf('revoke all on function public.admin_end_fee_plan('),
+    );
+    expect(body).toContain("verification_level <> 'unverified'");
+    const updates = [...body.matchAll(/update public\.([a-z_]+)\s+set ([\s\S]*?)\s+where/g)];
+    expect(updates.map((m) => m[1])).toEqual(['stall_fee_plans', 'stall_fee_plans']);
+    const columns = updates.flatMap((m) => [...m[2]!.matchAll(/([a-z_]+) = /g)].map((x) => x[1]));
+    expect([...new Set(columns)].sort()).toEqual(['deleted_at', 'deleted_reason', 'valid_during']);
+  });
+});
+
 /** 攤位清單裡的一個場地（逐攤清單：3 攤、沒寫空攤） */
 function slv(over: Partial<Record<keyof BundleStallListVenue, unknown>> = {}): BundleStallListVenue {
   return {
@@ -1708,6 +1818,56 @@ describe('招商（recruitments）：管理或主辦單位公告的攤位招商�
     expect(problems.join('\n')).toContain(expected);
   });
 
+  it('換掉舊公告的（replaces）：沒有的場地不寫這個鍵；有的放在最後；摘要寫幾個換掉舊的；網址可以和這組公告相同', () => {
+    const url = rn().source.url;
+    const shuffled = { replaces: 'https://www.example.org/recruit/0', recruitment: rec(), name: '乙市場', district_code: '65000150' };
+    const result = buildBundle(
+      spec({ publish: false, recruitments: [rn({ venues: [rv(), shuffled as unknown as BundleRecruitmentVenue, rv({ name: '丙市場', replaces: url })] })] }),
+      [],
+    );
+    const b = okBundle(result);
+    const venues = b.recruitments![0]!.venues;
+    expect(venues.map((v) => Object.keys(v))).toEqual([
+      ['name', 'district_code', 'recruitment'],
+      ['name', 'district_code', 'recruitment', 'replaces'],
+      ['name', 'district_code', 'recruitment', 'replaces'],
+    ]);
+    expect(venues.map((v) => v.replaces)).toEqual([undefined, 'https://www.example.org/recruit/0', url]);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['招商：1 份公告、3 個場地（其中 2 個換掉舊的）']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('攤位都租出去了：把常態招商換成已額滿（沒有期限、聯絡說明寫資料日期）', () => {
+    const full = rec({
+      status: 'full',
+      apply_start: null,
+      apply_end: null,
+      apply_method: null,
+      apply_url: null,
+      selection: null,
+      quota: null,
+      goods_restrictions: null,
+      required_documents: [],
+      contact_note: '市場處 2027 年 1 月版的空攤明細表已經沒有這座市場',
+    });
+    expect(checkRecruitments([rn({ venues: [rv({ recruitment: full, replaces: 'https://www.example.org/recruit/1' })] })], TODAY)).toEqual([]);
+  });
+
+  it.each<[string, unknown]>([
+    ['http', 'http://www.example.org/recruit/0'],
+    ['有帳號密碼', 'https://user:pw@example.org/'],
+    ['前面有空白', ' https://www.example.org/recruit/0'],
+    ['空字串', ''],
+    ['null（沒有要換的就不寫這個鍵）', null],
+    ['招商代碼（寫入包不寫代碼，用公告網址找）', { id: 'x', version: 1 }],
+  ])('要換掉的舊公告不是 https 網址（%s）：不產生', (_name, replaces) => {
+    const problems = problemsOf(
+      buildBundle(spec({ recruitments: [rn({ venues: [rv({ replaces } as Partial<Record<keyof BundleRecruitmentVenue, unknown>>)] })] }), []),
+    );
+    expect(problems.join('\n')).toContain('recruitments[0].venues[0].replaces 要是舊公告的 https:// 網址');
+  });
+
   it('上限、「招商中要有結束日」和資料庫的 admin_put_recruitments、parse_recruitment_input 相同', () => {
     const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261211000003_bundle_recruitments.sql'), 'utf8');
     expect(rpc).toContain(`if v_n < 1 or v_n > ${BUNDLE_LIMITS.recruitmentVenues} then`);
@@ -1895,6 +2055,21 @@ describe('checkBundle：寫入包的結構', () => {
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('contacts[0].contact_phone 不能是手機號碼');
     (b as unknown as { contacts: unknown }).contacts = [];
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('contacts 要是 1–');
+  });
+
+  it('只有攤位費方案結束的寫入包：files 可以是空的；沒有 fee_ends 時不行', () => {
+    const b = okBundle(buildBundle(spec({ feeEnds: [fe()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.fee_ends;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('攤位費方案結束的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
+    const b = okBundle(buildBundle(spec({ feeEnds: [fe()] }), [])) as unknown as { fee_ends: Record<string, unknown>[] };
+    b.fee_ends[0]!.goods_scope = '其他';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('fee_ends[0].goods_scope 要是品項範圍的代碼');
+    (b as unknown as { fee_ends: unknown }).fee_ends = [];
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('fee_ends 要是 1–');
   });
 
   it('招商的內容在 checkBundle 也會檢查；招商中的期限和寫入包自己的產生日期比（不是今天）', () => {
@@ -2126,7 +2301,37 @@ describe('formatBundle：固定格式', () => {
     expect(formatBundle(okBundle(buildBundle(spec({ addresses: [ad()] }), [])))).not.toContain('closed_venues');
   });
 
-  it('管理單位與電話：接在歇業註記後面（最後一段）；一個場地一行；只有這一段時寫成 "files": []；沒有就不出現', () => {
+  it('招商換掉舊公告的（replaces）：接在招商內容後面、同一行；沒有的場地不出現', () => {
+    const b = okBundle(
+      buildBundle(spec({ recruitments: [rn({ venues: [rv({ replaces: 'https://www.example.org/recruit/0' }), rv({ name: '乙市場' })] })] }), []),
+    );
+    const text = formatBundle(b);
+    expect(JSON.parse(text)).toEqual(b);
+    const lines = text.split('\n').filter((l) => l.startsWith('        {"name"'));
+    expect(lines[0]!.endsWith('},"replaces":"https://www.example.org/recruit/0"},')).toBe(true);
+    expect(lines[1]).not.toContain('replaces');
+  });
+
+  it('攤位費方案結束：接在管理單位與電話後面（最後一段）；一個方案一行；只有這一段時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ feeEnds: [fe(), fe({ name: '乙市場' })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain(
+      '  "files": [],\n  "fee_ends": [\n    {"name":"甲市場","district_code":"63000080","plan_label":"空攤短期使用（6 個月）","goods_scope":"other","reason":',
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
+    expect(text.endsWith('"}\n  ]\n}\n')).toBe(true);
+
+    const all = okBundle(buildBundle(spec({ contacts: [ct()], feeEnds: [fe()] }), []));
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // 檔案裡放最後；寫入的順序見 apply-bundles.sql：在檔案之前（新的方案才不會被當成重複）
+    expect(allText.indexOf('"contacts"')).toBeLessThan(allText.indexOf('"fee_ends"'));
+    expect(allText).toContain('\n  ],\n  "fee_ends": [\n');
+    expect(formatBundle(okBundle(buildBundle(spec({ contacts: [ct()] }), [])))).not.toContain('fee_ends');
+  });
+
+  it('管理單位與電話：接在歇業註記後面；一個場地一行；只有這一段時寫成 "files": []；沒有就不出現', () => {
     const only = okBundle(buildBundle(spec({ contacts: [ct(), ct({ name: '乙市場' })] }), []));
     const text = formatBundle(only);
     expect(JSON.parse(text)).toEqual(only);
@@ -2455,7 +2660,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或
     // 管理單位與電話的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)',
     );
   });
 
@@ -2638,6 +2843,61 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
+  it('攤位費方案結束的每一個方案，都是排在前面的寫入包寫的、還沒結束；攤位費檔案沒有和還在的方案同名的（寫入順序＝檔名排序）', () => {
+    // 結束不了：正式寫入時整包不寫。同名的現行方案還在就又寫一個：伺服器當成重複、悄悄略過，新的金額進不去
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const countyName = new Map([...seed.matchAll(/^ {2}\('(\d{5})', '([^']+)', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => [m[1]!, m[2]!]));
+    // 區代碼 → 「縣市＋區名」（攤位費檔案的行政區欄就是這樣寫）
+    const fullName = new Map(
+      [...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, normalizeZh(`${countyName.get(m[2]!)}${m[3]!}`)]),
+    );
+    const planKey = (district: string, venue: string, label: string, scope: string) =>
+      [normalizeZh(district), normalizeZh(venue), label, scope].join('|');
+    const live = new Set<string>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      // 結束方案在同一包的檔案之前做
+      for (const l of b.fee_ends ?? []) {
+        const key = planKey(fullName.get(l.district_code) ?? '（不存在的代碼）', l.name, l.plan_label, l.goods_scope);
+        const where = `${name}：「${l.name}」的「${l.plan_label}」`;
+        expect(live.delete(key) ? 'ok' : `${where}不是前面的寫入包寫的、還沒結束的方案`).toBe('ok');
+      }
+      for (const f of b.files.filter((x) => x.entity_type === 'stall_fee_plans')) {
+        for (const r of f.rows) {
+          const { venue_name: venue, district_name: district, plan_label: label, goods_scope: scope } = r.raw;
+          const key = planKey(String(district), String(venue), String(label), String(scope ?? 'any'));
+          expect(live.has(key) ? `${name}：「${String(venue)}」的「${String(label)}」還有同名的方案沒結束` : 'ok').toBe('ok');
+          live.add(key);
+        }
+      }
+    }
+    expect(live.size).toBeGreaterThan(0);
+  });
+
+  it('招商要換掉的舊公告，都是排在前面（或同一包前面的公告）寫的、那個場地從那份公告剛好寫了一筆（寫入順序＝檔名排序）', () => {
+    const rows = new Map<string, { url: string; body: string }[]>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const g of b.recruitments ?? []) {
+        const url = String(g.source.url);
+        for (const v of g.venues) {
+          const key = `${v.district_code}|${normalizeZh(v.name)}`;
+          const own = rows.get(key) ?? [];
+          const body = JSON.stringify(v.recruitment);
+          if (v.replaces === undefined) {
+            // 內容一樣的不會多一筆
+            if (!own.some((x) => x.body === body)) rows.set(key, [...own, { url, body }]);
+            continue;
+          }
+          const old = own.filter((x) => x.url === v.replaces);
+          expect(old.length === 1 ? 'ok' : `${name}：「${v.name}」從 ${v.replaces} 寫過 ${old.length} 筆招商（要剛好 1 筆）`).toBe('ok');
+          rows.set(key, own.map((x) => (x.url === v.replaces ? { url, body } : x)));
+        }
+      }
+    }
+    expect(rows.size).toBeGreaterThan(0);
+  });
+
   it('伺服器端腳本用同一組攤位清單規則（欄位、數量、走 admin_put_stall_lists）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
@@ -2666,6 +2926,11 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'recruitments') not between 1 and ${BUNDLE_LIMITS.recruitments}`);
     expect(sql).toContain(`jsonb_array_length(g -> 'venues') not between 1 and ${BUNDLE_LIMITS.recruitmentVenues}`);
     expect(sql).toContain("return '招商同一份公告有重複的場地'");
+    // replaces（要換掉的舊公告）可有可無；用「這個場地＋那份公告的網址」找，只換沒有人確認或改過的
+    expect(sql).toContain("jsonb_object_keys(l - 'replaces')");
+    expect(sql).toContain("not private.is_safe_https_url(l ->> 'replaces')");
+    expect(sql).toContain("where r.venue_id = v_vid and r.deleted_at is null and s.url = (l ->> 'replaces')");
+    expect(sql).toContain("if v_old_level <> 'unverified' then");
     expect(sql).toContain("to_regprocedure('public.admin_put_recruitments(jsonb,jsonb)')");
     expect(sql).toContain("public.admin_put_recruitments(g -> 'source', v_items)");
     expect(sh).toContain('((has("recruitments") | not) or (.recruitments | type == "array"))');
@@ -2769,5 +3034,34 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(order[0]).toBeGreaterThan(0);
     expect(order).toEqual([...order].sort((a, b) => a - b));
     expect(sh).toContain('((has("contacts") | not) or (.contacts | type == "array"))');
+  });
+
+  it('伺服器端腳本用同一組攤位費方案結束規則（欄位、數量、長度、走寫入包專用的 admin_end_fee_plan、在檔案之前）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261225000002_bundle_updates.sql'), 'utf8');
+    const list = (xs: readonly string[]) => `array[${[...xs].sort().map((k) => `'${k}'`).join(', ')}]`;
+    expect(Object.keys(fe()).sort()).toEqual(['district_code', 'goods_scope', 'name', 'plan_label', 'reason']);
+    expect(sql).toContain(list(Object.keys(fe())));
+    expect(sql).toContain(`jsonb_array_length(b -> 'fee_ends') not between 1 and ${BUNDLE_LIMITS.feeEnds}`);
+    expect(sql).toContain(`pg_catalog.char_length(f ->> 'plan_label') > ${FEE_PLAN_LIMITS.planLabel}`);
+    expect(sql).toContain('enum_range(null::public.goods_scope)');
+    expect(sql).toContain("return '攤位費方案結束有重複的方案'");
+    // 只動 Claude 寫入後沒人確認或改過的
+    expect(sql).toContain("if v_version <> 1 or v_level <> 'unverified' then");
+    expect(sql).toContain("to_regprocedure('public.admin_end_fee_plan(uuid,integer)')");
+    expect(sql).toContain('public.admin_end_fee_plan(v_pid, v_version)');
+    // 還沒生效過就刪掉的原因是 RPC 寫的；腳本靠它分辨「之前的寫入包刪的」和「創辦人刪的」，兩邊要一字不差
+    const removedReason = /deleted_reason = '([^']+)'/.exec(rpc)?.[1];
+    expect(removedReason).toBeTruthy();
+    expect(sql).toContain(`p.deleted_reason = '${removedReason}'`);
+    // App「修改攤位費」的 RPC 會把可信度標成有人確認過：寫入包不能用它
+    expect(sql).not.toContain('admin_replace_fee_plan(');
+    // 在同一包的檔案之前：同名的現行方案還在，新的會被當成重複而略過
+    const body = sql.slice(sql.indexOf('create function pg_temp.vl_apply_bundle('));
+    expect(body.indexOf('pg_temp.vl_apply_fee_ends(')).toBeGreaterThan(0);
+    expect(body.indexOf('pg_temp.vl_import_file(')).toBeGreaterThan(body.indexOf('pg_temp.vl_apply_fee_ends('));
+    expect(sh).toContain('((has("fee_ends") | not) or (.fee_ends | type == "array"))');
+    expect(sh).toContain('((.fee_ends // []) | length)');
   });
 });

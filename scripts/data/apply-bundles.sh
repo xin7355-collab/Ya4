@@ -55,7 +55,7 @@ fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
   # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、
-  # 歇業註記或管理單位與電話（只有後十一種的寫入包 files 是空陣列）
+  # 歇業註記、管理單位與電話或攤位費方案結束（只有後十二種的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
@@ -71,7 +71,8 @@ for f in "${files[@]}"; do
       and ((has("addresses") | not) or (.addresses | type == "array"))
       and ((has("closed_venues") | not) or (.closed_venues | type == "array"))
       and ((has("contacts") | not) or (.contacts | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((has("fee_ends") | not) or (.fee_ends | type == "array"))
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -127,6 +128,8 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #   「位置確認 2（改位置 2、位置沒錯 0）；地址改正 2」（搬家的場地：先改位置與區、再用新的區找場地改地址；
 #    地址改正接在類型調整後面、別名補充前面＝寫入的順序）
 #   「歇業註記 1」（只有歇業註記的寫入包：只把場地收起來、不發佈；接在招商後面、行政區指定前面＝寫入的順序）
+#   「攤位費方案結束 18；攤位費方案新增 20；…；招商新增 1、換新版 12」（空攤表換新版：舊方案在檔案之前結束，所以排在
+#    檔案前面；招商換新版是把舊公告寫的那一筆換成新內容，不是多加一筆）
 #   「補管理單位與電話 47 個場地（有補電話 38）」（只有管理單位與電話的寫入包：不發佈；接在別名補充後面、攤位清單前面＝
 #    寫入的順序。公開紀錄只印數量，不印電話）
 kind_label='{"venues":"場地","venue_sessions":"營業時段","stall_fee_plans":"攤位費方案"}'
@@ -141,6 +144,13 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                  + (if .already > 0 then "（已經刪掉、不動 \(.already)）" else "" end)
                  + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（刪不掉 \(.errors | length)）" else "" end))
+             else "" end),
+            (if $b.fee_ends != null then
+               ($b.fee_ends | "攤位費方案結束 \(.ended + .removed)"
+                 + (if .removed > 0 then "（其中 \(.removed) 個還沒生效過、直接刪掉）" else "" end)
+                 + (if .already > 0 then "（已經結束、不動 \(.already)）" else "" end)
+                 + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（結束不了 \(.errors | length)）" else "" end))
              else "" end),
             ([($b.files // []) | group_by(.entity_type)
                 | sort_by(.[0].entity_type as $t | ["venues", "venue_sessions", "stall_fee_plans"] | index($t))[]
@@ -200,6 +210,7 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
              else "" end),
             (if $b.recruitments != null then
                ($b.recruitments | "招商新增 \(.created)"
+                 + (if (.replaced // 0) > 0 then "、換新版 \(.replaced)" else "" end)
                  + (if .unchanged > 0 then "（內容一樣、不動 \(.unchanged)）" else "" end)
                  + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
@@ -242,6 +253,7 @@ if [ "$(j '.ok')" != true ]; then
       failed_id="$(jq -r '[.bundles[] | select(.ok | not)][0] | (.id // "（代碼不明）")' "$tmp/result.json")"
       rows="$(jq -r '[.bundles[] | select(.ok | not)][0]
         | [(.session_removals.errors[]? | "第 \(.index) 個營業時段刪除（\(.kind)）"),
+           (.fee_ends.errors[]? | "第 \(.index) 個攤位費方案結束（\(.kind)）"),
            (.files[]?.errors[]? | "第 \(.row_no) 列（\(.kind)）"), (.locations.errors[]? | "第 \(.index) 個位置確認（\(.kind)）"),
            (.legal_bases.errors[]? | "第 \(.index) 個分類調整（\(.kind)）"),
            (.venue_kinds.errors[]? | "第 \(.index) 個類型調整（\(.kind)）"),

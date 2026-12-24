@@ -891,6 +891,13 @@ begin
     jsonb_build_array(jsonb_build_object('venue_id', v2, 'recruitment',
       jsonb_build_object('status', 'open', 'apply_end', to_char(t + 20, 'YYYY-MM-DD'), 'quota', 3)))));
   assert (v ->> 'unchanged')::int = 1, '寫入包招商內容一樣：' || v::text;
+  -- 換新版（ADR-0017 補充三十）：同一筆換成新內容與新來源，不是多加一筆
+  rc := (select r.id from public.recruitments r where r.venue_id = v2 and r.quota = 3 and r.deleted_at is null);
+  v := vltest.a46_step('寫入包招商（換掉舊的）', format($q$select public.admin_put_recruitments(%L, %L)$q$,
+    '{"kind":"official_site","title":"稽核測試招商公告（下個月）","publisher":"稽核測試市場處","url":"https://www.example.org/a46-recruit-2"}',
+    jsonb_build_array(jsonb_build_object('venue_id', v2, 'recruitment', '{"status":"full"}'::jsonb,
+      'replaces', jsonb_build_object('id', rc, 'version', (select version from public.recruitments where id = rc))))));
+  assert (v ->> 'replaced')::int = 1 and v -> 'items' -> 0 ->> 'recruitment_id' = rc::text, '寫入包招商換掉舊的：' || v::text;
 
   -- Dashboard 用的舊 RPC
   v := vltest.a46_step('admin_upsert_venue（新增）',
@@ -938,6 +945,20 @@ begin
     jsonb_build_array(jsonb_build_object('row_no', 1, 'raw', jsonb_build_object('venue_short_id', v2_code,
       'plan_label', '臨時攤', 'components', '[{"component":"rent","amount_min":300,"unit":"per_operating_day"}]'::jsonb)))));
   v := vltest.a46_step('套用匯入（攤位費）', format($q$select public.admin_apply_import_batch(%L)$q$, b));
+
+  -- 寫入包結束攤位費方案（ADR-0017 補充三十）：以前就開始的有效到昨天、今天才開始的軟刪除
+  v := vltest.a46_step('直接新增方案（以前就開始）', format(
+    $q$with i as (insert into public.stall_fee_plans (venue_id, plan_label, valid_during, source_id)
+                  values (%L, '舊版空攤', daterange(%L, null), %L) returning id) select to_jsonb(id) from i$q$,
+    v2, t - 20, (select source_id from public.stall_fee_plans where venue_id = v2 and plan_label = '臨時攤')));
+  p1 := (v #>> '{}')::uuid;
+  v := vltest.a46_step('結束攤位費方案（寫入包）', format($q$select public.admin_end_fee_plan(%L, %s)$q$,
+    p1, (select version from public.stall_fee_plans where id = p1)));
+  assert v ->> 'mode' = 'ended', '結束攤位費方案：' || v::text;
+  p2 := (select id from public.stall_fee_plans where venue_id = v2 and plan_label = '臨時攤');
+  v := vltest.a46_step('結束攤位費方案（還沒生效過）', format($q$select public.admin_end_fee_plan(%L, %s)$q$,
+    p2, (select version from public.stall_fee_plans where id = p2)));
+  assert v ->> 'mode' = 'deleted', '結束今天才開始的攤位費方案：' || v::text;
 
   -- 匯入到一半放棄
   v := vltest.a46_step('開始匯入（放棄）', $q$select public.admin_start_import('venues', 'a46-cancel.csv', '{"kind":"other","title":"稽核測試放棄"}')$q$);
