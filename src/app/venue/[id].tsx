@@ -8,7 +8,8 @@
  * 導航／打電話／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
  * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url），
  * 畫面上再用 isHttpsLink 擋一次（APP_SPEC §4.4 驗收：非 https:// 的網址不顯示為連結）。
- * 「打電話」只撥管理或主辦單位的電話（ContactPhoneButton；看不懂的舊值不顯示）。
+ * 「地點與聯絡」寫出管理或主辦單位（2026-12-25 從標頭移過來：標頭只寫縣市・區，單位名稱沒有標示會被當成地名），
+ * 「打電話」只撥這個單位的電話（ContactPhoneButton；看不懂的舊值不顯示）。
  *
  * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：最上面橫幅＋標題列徽章、不標營業中／非營業時間、
  * 招商最上面提醒，已歇業不顯示「前往報名頁面」（src/lib/venueStatus.ts）。
@@ -144,7 +145,6 @@ export default function VenueScreen() {
         </AppText>
         <AppText variant="body" color="textSecondary">
           {venue.countyName}・{venue.districtName}
-          {venue.managerOrg ? `・${venue.managerOrg}` : ''}
         </AppText>
         <LegalBadgeButton basis={venue.legalBasis} />
         {/* 點了看說明：誰確認的、確認日期、來源、多久算過時（以前標頭下方固定一句等級說明，移到說明裡） */}
@@ -208,6 +208,12 @@ export default function VenueScreen() {
           </AppText>
         ) : null}
         <ExternalMapLinks lat={venue.lat} lng={venue.lng} label={venue.name} venueId={venue.id} surface="venue_detail" />
+        {/* 沒有電話也寫：公有市場多半找公所，至少知道要問誰。緊接在電話上面，看得出撥過去是哪個單位 */}
+        {venue.managerOrg ? (
+          <AppText variant="body" selectable>
+            管理或主辦單位：{venue.managerOrg}
+          </AppText>
+        ) : null}
         <ContactPhoneButton venueId={venue.id} phone={venue.contactPhone} />
         {websiteUrl ? (
           <Button

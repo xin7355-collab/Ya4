@@ -83,6 +83,14 @@
  *   用名稱＋行政區找場地；已經歇業、還是草稿、有人查證過、刪掉的：不動（只回報數量）；找不到：整包不寫。
  *   規則見 checkClosedVenues 與 apply-bundles.sql 的 vl_apply_closed。
  *
+ * 管理單位與電話（contacts，2026-12-25 加入，ADR-0017 補充二十九）：攤販看完場地頁，下一步是打電話問有沒有攤位，可是場地的
+ *   來源名冊大多沒寫電話。市場處的市場頁、各公所的總機名單是公開資料，照著補進還沒有的場地。伺服器走寫入包專用的
+ *   admin_fill_venue_contact（App 的「修改基本資料」會標成有人確認過、換掉來源；Claude 寫入的一律「待驗證」）：只補空白的，
+ *   已經有的一個字都不改。一定要寫管理單位（攤販要知道電話是打給誰）；手機不收；電話的區碼要和場地的縣市對得上。
+ *   用名稱＋行政區找場地；都已經有了、有人查證過、已歇業、已經有不同的管理單位或電話、刪掉的：不動（只回報數量）；
+ *   找不到：整包不寫。場地頁不列電話的來源，所以每一項都要附出處的網址，寫進稽核紀錄；政府開放資料的授權標示列在
+ *   App「關於」頁（src/constants/attribution.ts）。規則見 checkContacts 與 apply-bundles.sql 的 vl_apply_contacts。
+ *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
 
@@ -96,6 +104,7 @@ import {
 } from '@/lib/adminImport';
 import { isSafeHttpsUrl } from '@/lib/adminVenue';
 import { SESSION_TYPE_ORDER, VENUE_KINDS } from '@/constants/kinds';
+import { parseContactPhone } from '@/lib/contactPhone';
 import { decodeCsvBytes } from '@/lib/csvFile';
 import { addDays, diffDays, isDateOnly } from '@/lib/datetime';
 import { haversineMeters, isInTaiwanBounds } from '@/lib/geo';
@@ -178,6 +187,11 @@ export const BUNDLE_LIMITS = {
   /** 歇業來源的標題、發布單位最多幾個字（與 admin_mark_venue_closed 相同） */
   closedTitle: 200,
   closedPublisher: 100,
+  /** 一包最多補幾個場地的管理單位與電話 */
+  contacts: 200,
+  /** 管理單位最少、最多幾個字（上限與 admin_fill_venue_contact 相同；下限只在這裡：見 checkContacts） */
+  managerOrgMin: 5,
+  managerOrg: 100,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -504,6 +518,28 @@ export interface BundleClosedVenue {
   basis: string;
 }
 
+/**
+ * 管理單位與電話：把場地空白的管理單位、電話補上。伺服器的做法（apply-bundles.sql vl_apply_contacts，
+ * 在別名補充之後、攤位清單之前）：
+ *   - 用名稱＋行政區找場地（同一區沒刪除的場地不會同名）；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
+ *   - 兩個都是空白，或已經有的和這裡寫的一樣：走 admin_fill_venue_contact 把空白的補上（可信度、確認時間、來源都不動）；
+ *   - 要補的都已經有了、已經有不同的管理單位或電話（創辦人填過）、有人查證過、已歇業：不動（只回報數量）。
+ */
+export interface BundleContact {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地；電話的區碼也用它核對 */
+  district_code: string;
+  /** 管理單位的全名（例：臺北市市場處、羅東鎮公所）：場地頁顯示，讓攤販知道電話是打給誰 */
+  manager_org: string;
+  /** 管理單位公開的一支電話，要是統一寫法（04-722-2151）；沒有電話、只補管理單位寫 null。手機不收 */
+  contact_phone: string | null;
+  /** 公布這支電話（或管理單位）的網頁或資料集網址；寫進稽核紀錄 */
+  url: string;
+  /** 依據（例：市場處網站的市場頁寫的電話、公所總機名單的電話）；寫進稽核紀錄 */
+  basis: string;
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
@@ -540,6 +576,8 @@ export interface WriteBundle {
   addresses?: BundleAddress[];
   /** 歇業註記（沒有就不寫這個鍵：舊的寫入包格式不變） */
   closed_venues?: BundleClosedVenue[];
+  /** 管理單位與電話（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  contacts?: BundleContact[];
 }
 
 // ---------------------------------------------------------------------------
@@ -582,6 +620,8 @@ export interface BundleSpec {
   addresses?: readonly BundleAddress[];
   /** 歇業註記（BundleClosedVenue）；空的或沒填＝沒有 */
   closedVenues?: readonly BundleClosedVenue[];
+  /** 管理單位與電話（BundleContact）；空的或沒填＝沒有 */
+  contacts?: readonly BundleContact[];
 }
 
 export type BuildResult =
@@ -720,6 +760,13 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   problems.push(...closedProblems);
   const closedVenues =
     hasClosed && closedProblems.length === 0 ? (rawClosed as BundleClosedVenue[]).map(normalizeClosedVenue) : [];
+  // 管理單位與電話檔也是人寫的 JSON：同樣先檢查原本的內容
+  const rawContacts: unknown = spec.contacts ?? [];
+  const hasContacts = !(Array.isArray(rawContacts) && rawContacts.length === 0);
+  const contactProblems = hasContacts ? checkContacts(rawContacts) : [];
+  problems.push(...contactProblems);
+  const contacts =
+    hasContacts && contactProblems.length === 0 ? (rawContacts as BundleContact[]).map(normalizeContact) : [];
   if (
     files.length === 0 &&
     !hasLocations &&
@@ -731,10 +778,11 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     !hasStall &&
     !hasRecruit &&
     !hasAddresses &&
-    !hasClosed
+    !hasClosed &&
+    !hasContacts
   ) {
     problems.push(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或管理單位與電話',
     );
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
@@ -826,6 +874,9 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   }
   if (addresses.length > 0) lines.push(`地址改正：${addresses.length} 個場地`);
   if (closedVenues.length > 0) lines.push(`歇業註記：${closedVenues.length} 個場地`);
+  if (contacts.length > 0) {
+    lines.push(`管理單位與電話：${contacts.length} 個場地（有電話 ${contacts.filter((c) => c.contact_phone !== null).length}）`);
+  }
   return {
     ok: true,
     bundle: {
@@ -846,6 +897,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(recruitments.length > 0 ? { recruitments } : {}),
       ...(addresses.length > 0 ? { addresses } : {}),
       ...(closedVenues.length > 0 ? { closed_venues: closedVenues } : {}),
+      ...(contacts.length > 0 ? { contacts } : {}),
     },
     lines,
   };
@@ -1360,7 +1412,7 @@ function groupSourceProblems(src: unknown, at: string): string[] {
 }
 
 /**
- * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商、歇業註記）：格式對不對、同一組裡有沒有重複。
+ * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商、歇業註記、管理單位與電話）：格式對不對、同一組裡有沒有重複。
  * seen 記同一組已經出現的場地（同一區、名稱正規化後相同＝同一個場地）；dupHint 說明為什麼不能重複。
  */
 function venueRefProblems(v: Record<string, unknown>, vat: string, seen: Set<string>, dupHint: string): string[] {
@@ -1866,6 +1918,126 @@ export function checkClosedVenues(value: unknown): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// 管理單位與電話
+// ---------------------------------------------------------------------------
+
+const CONTACT_KEYS = ['name', 'district_code', 'manager_org', 'contact_phone', 'url', 'basis'] as const;
+
+/**
+ * 各縣市的市話：[區碼, 連區碼幾碼]。電話和場地的縣市對不上，多半是名單抄錯列，或少打了一碼——解析電話的規則刻意寬鬆
+ * （04-2222-333 也收），表單有人看著螢幕，寫入包沒有，所以在這裡逐縣市核對。
+ * 有兩種的縣市：苗栗縣卓蘭鎮用臺中的 04、彰化縣芬園鄉用南投的 049。
+ */
+const COUNTY_LANDLINES: Readonly<Record<string, readonly (readonly [string, number])[]>> = {
+  '63000': [['02', 10]], // 臺北市
+  '65000': [['02', 10]], // 新北市
+  '10017': [['02', 10]], // 基隆市
+  '68000': [['03', 9]], // 桃園市
+  '10004': [['03', 9]], // 新竹縣
+  '10018': [['03', 9]], // 新竹市
+  '10002': [['03', 9]], // 宜蘭縣
+  '10015': [['03', 9]], // 花蓮縣
+  '10005': [['037', 9], ['04', 10]], // 苗栗縣
+  '66000': [['04', 10]], // 臺中市
+  '10007': [['04', 9], ['049', 10]], // 彰化縣
+  '10008': [['049', 10]], // 南投縣
+  '10009': [['05', 9]], // 雲林縣
+  '10010': [['05', 9]], // 嘉義縣
+  '10020': [['05', 9]], // 嘉義市
+  '67000': [['06', 9]], // 臺南市
+  '10016': [['06', 9]], // 澎湖縣
+  '64000': [['07', 9]], // 高雄市
+  '10013': [['08', 9]], // 屏東縣
+  '10014': [['089', 9]], // 臺東縣
+  '09020': [['082', 9]], // 金門縣
+  '09007': [['0836', 9]], // 連江縣
+};
+
+/** 電話（統一寫法的主號碼）和場地的縣市對不對得上；免付費電話全國都可以 */
+function phoneFitsCounty(number: string, districtCode: string): boolean {
+  if (number.startsWith('080')) return true;
+  const area = number.slice(0, number.indexOf('-'));
+  const length = number.replace(/-/g, '').length;
+  return (COUNTY_LANDLINES[districtCode.slice(0, 5)] ?? []).some(([code, n]) => code === area && n === length);
+}
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定）；內容不在這裡改——checkContacts 會擋沒整理好的 */
+function normalizeContact(l: BundleContact): BundleContact {
+  return {
+    name: l.name,
+    district_code: l.district_code,
+    manager_org: l.manager_org,
+    contact_phone: l.contact_phone,
+    url: l.url,
+    basis: l.basis,
+  };
+}
+
+/** 一支電話：null（只補管理單位）、統一寫法的市話或免付費電話；不是手機、區碼和場地的縣市對得上 */
+function contactPhoneProblems(value: unknown, districtCode: unknown, at: string): string[] {
+  if (value === null) return [];
+  const r = typeof value === 'string' ? parseContactPhone(value) : null;
+  if (r === null || r.kind === 'empty') return [`${at}.contact_phone 要是一支電話，沒有寫 null`];
+  if (r.kind === 'invalid') return [`${at}.contact_phone 不對：${r.message}`];
+  if (r.phone.text !== value) return [`${at}.contact_phone 要寫成統一寫法「${r.phone.text}」`];
+  if (r.phone.mobile) return [`${at}.contact_phone 不能是手機號碼（可能是個人的電話；CLAUDE.md §8）`];
+  if (typeof districtCode === 'string' && DISTRICT_CODE_RE.test(districtCode) && !phoneFitsCounty(r.phone.number, districtCode)) {
+    return [`${at}.contact_phone 的區碼或位數和場地的縣市對不上（抄錯列，或少打一碼？）`];
+  }
+  return [];
+}
+
+/**
+ * 管理單位與電話的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 與 admin_fill_venue_contact 會再檢查）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - 管理單位要寫全名（5–100 字）：公所、市場處的名單旁邊常有首長、承辦人的姓名欄，抄錯欄會把人名寫上去
+ *     （人名幾乎都不到 5 個字；「市場處」「公所」這種看不出是哪裡的寫法也擋）；不能有電話號碼或電子信箱；
+ *   - 電話見 contactPhoneProblems；同一支電話不能寫成兩個單位（名單抄錯列）；
+ *   - 出處一定要有 https:// 的網址：場地頁不列電話的來源，之後有人問「這支電話哪裡來的」要從稽核紀錄查得到；
+ *   - 同一個場地（同一區、同名）只能出現一次。
+ */
+export function checkContacts(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.contacts) {
+    return [`contacts 要是 1–${BUNDLE_LIMITS.contacts} 個管理單位與電話`];
+  }
+  const p: string[] = [];
+  const seen = new Set<string>();
+  const orgByPhone = new Map<string, string>();
+  value.forEach((l: unknown, i) => {
+    const at = `contacts[${i}]`;
+    if (!isObject(l) || !sameKeys(l, CONTACT_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${CONTACT_KEYS.join('、')}`);
+      return;
+    }
+    p.push(...venueRefProblems(l, at, seen, '同一個場地只要補一次'));
+    const org = l.manager_org;
+    if (!isTidyText(org, BUNDLE_LIMITS.managerOrg) || charCount(org) < BUNDLE_LIMITS.managerOrgMin) {
+      p.push(
+        `${at}.manager_org 要是管理單位的全名，${BUNDLE_LIMITS.managerOrgMin}–${BUNDLE_LIMITS.managerOrg} 個字（例：臺北市市場處、羅東鎮公所；不是人名；前後不能有空白、不能有換行等控制字元）`,
+      );
+    } else if (hasContactDetail(org)) {
+      p.push(`${at}.manager_org 不能寫電話號碼或電子信箱（電話寫在 contact_phone）`);
+    }
+    const phoneProblems = contactPhoneProblems(l.contact_phone, l.district_code, at);
+    p.push(...phoneProblems);
+    if (phoneProblems.length === 0 && typeof l.contact_phone === 'string' && typeof org === 'string') {
+      const other = orgByPhone.get(l.contact_phone);
+      if (other !== undefined && normalizeZh(other) !== normalizeZh(org)) {
+        p.push(`${at}.contact_phone 和前面「${other}」的電話一樣，管理單位卻寫「${org}」（抄錯列？）`);
+      }
+      orgByPhone.set(l.contact_phone, other ?? org);
+    }
+    if (!(typeof l.url === 'string' && l.url.trim() === l.url && isSafeHttpsUrl(l.url))) {
+      p.push(`${at}.url 一定要有，要是 https:// 開頭的網址（前後不能有空白、不能有帳號密碼）`);
+    }
+    if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
+      p.push(`${at}.basis 要寫管理單位與電話的依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
 // 結構檢查（repo 裡的每一份寫入包；伺服器端 apply-bundles.sql 會再檢查一次）
 // ---------------------------------------------------------------------------
 
@@ -1901,6 +2073,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasRecruit = Object.prototype.hasOwnProperty.call(value, 'recruitments');
   const hasAddresses = Object.prototype.hasOwnProperty.call(value, 'addresses');
   const hasClosed = Object.prototype.hasOwnProperty.call(value, 'closed_venues');
+  const hasContacts = Object.prototype.hasOwnProperty.call(value, 'contacts');
   const keys = [
     ...BUNDLE_KEYS,
     ...(hasLocations ? ['locations'] : []),
@@ -1913,10 +2086,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
     ...(hasRecruit ? ['recruitments'] : []),
     ...(hasAddresses ? ['addresses'] : []),
     ...(hasClosed ? ['closed_venues'] : []),
+    ...(hasContacts ? ['contacts'] : []),
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses、有歇業註記時另加 closed_venues）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses、有歇業註記時另加 closed_venues、有管理單位與電話時另加 contacts）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
@@ -1931,6 +2105,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (hasRecruit) p.push(...checkRecruitments(value.recruitments, madeOn));
   if (hasAddresses) p.push(...checkAddresses(value.addresses));
   if (hasClosed) p.push(...checkClosedVenues(value.closed_venues));
+  if (hasContacts) p.push(...checkContacts(value.contacts));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -1962,10 +2137,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       !hasStall &&
       !hasRecruit &&
       !hasAddresses &&
-      !hasClosed)
+      !hasClosed &&
+      !hasContacts)
   ) {
     p.push(
-      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記的寫入包可以是空的）`,
+      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或管理單位與電話的寫入包可以是空的）`,
     );
     return p;
   }
@@ -2036,8 +2212,8 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記依序接在 files
-  // 後面（一個場地一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
+  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話
+  // 依序接在 files 後面（一個場地一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
     blocks.push(['  "locations": [', b.locations.map((l) => `    ${j(normalizeLocation(l))}`).join(',\n'), '  ]']);
@@ -2103,6 +2279,9 @@ export function formatBundle(b: WriteBundle): string {
       b.closed_venues.map((l) => `    ${j(normalizeClosedVenue(l))}`).join(',\n'),
       '  ]',
     ]);
+  }
+  if (b.contacts) {
+    blocks.push(['  "contacts": [', b.contacts.map((l) => `    ${j(normalizeContact(l))}`).join(',\n'), '  ]']);
   }
   // 最後一段以外，每段的最後一行加逗號
   const body = blocks.flatMap((lines, i) =>

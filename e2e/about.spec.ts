@@ -13,6 +13,8 @@
 import type { Page } from '@playwright/test';
 
 import {
+  CONTACT_SOURCE_LINES,
+  CONTACT_SOURCES_ATTRIBUTION,
   COORDINATE_SOURCE_LINES,
   COORDINATE_SOURCES_ATTRIBUTION,
   DISCLAIMER_FULL,
@@ -72,6 +74,9 @@ test.describe('關於（APP_SPEC §4.9）', () => {
     await expect(page.getByRole('heading', { name: '場地資料來源', exact: true })).toBeVisible();
     await expect(shown(COORDINATE_SOURCES_ATTRIBUTION)).toBeVisible();
     for (const line of COORDINATE_SOURCE_LINES) await expect(shown(line)).toBeVisible();
+    // 公有市場管理單位、電話用的資料（場地頁的「資料來源」不列，只有這裡寫）
+    await expect(shown(CONTACT_SOURCES_ATTRIBUTION)).toBeVisible();
+    for (const line of CONTACT_SOURCE_LINES) await expect(shown(line)).toBeVisible();
 
     await expect(page.getByRole('heading', { name: '排序與贊助', exact: true })).toBeVisible();
     for (const paragraph of SORTING_POLICY) await expect(shown(paragraph)).toBeVisible();

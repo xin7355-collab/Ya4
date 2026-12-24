@@ -75,6 +75,12 @@
 --     刪掉或合併的：不動；已經有人查證過（可信度不是待驗證）：以查證的為準，不動（都只回報數量）；找不到場地、
 --     RPC 擋下（來源、網址不對）：整包不寫。在招商之後、行政區指定之前做（同一包裡先寫的都還找得到、用原本的區
 --     找場地）。只會把場地收起來，不發佈任何東西；恢復營業由創辦人在 App「下架」畫面做。
+--   - 管理單位與電話（contacts，2026-12-25 加入，ADR-0017 補充二十九）：場地原本沒寫管理單位、沒有電話的，照公開資料
+--     （市場處的市場頁、各公所的總機名單…）補上。走寫入包專用的 admin_fill_venue_contact（App 的「修改基本資料」會標成
+--     有人確認過、換掉來源；這裡可信度、確認時間、來源都不動）：只補空白的，已經有的一個字都不改。用名稱＋行政區找場地；
+--     都已經有了：不動；有人查證過、已歇業、已經有不同的管理單位或電話（創辦人填過）：以資料庫的為準，不動；刪掉或合併的：
+--     不動（都只回報數量）；找不到場地、RPC 擋下（手機、看不懂的電話）：整包不寫。在別名補充之後、攤位清單之前做
+--     （同一包新建的場地也找得到、用原本的區找場地）。出處的網址與依據只寫進稽核紀錄。不發佈任何東西。
 --   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的留在草稿（伺服器本來就不讓發佈）。
 --     合法性未查證的照樣發佈（2026-12-12 起，ADR-0021／migration 20261212000002：卡片與場地頁標
 --     「合法性未查證」）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
@@ -126,6 +132,8 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_put_recruitments(jsonb,jsonb)') is null
     -- 20261224000001（歇業註記）：沒有這支，歇業的場地標不了
     or pg_catalog.to_regprocedure('public.admin_mark_venue_closed(uuid,integer,jsonb)') is null
+    -- 20261225000001（管理單位與電話）：沒有這支，電話補不進去
+    or pg_catalog.to_regprocedure('public.admin_fill_venue_contact(uuid,integer,jsonb)') is null
     -- 20261212000002（合法性未查證可以發佈，ADR-0021）：舊版的 admin_set_venue_status 會擋下未查證的場地，
     -- 寫入包照樣標成寫過、那些場地卻永遠留在草稿（同一包不會再寫一次）。新版函式本體有「ADR-0021」這行註解
     or coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(
@@ -266,11 +274,11 @@ begin
   if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
   -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）、districts（行政區指定）、
   -- session_removals（營業時段刪除）、aliases（別名補充）、stall_lists（攤位清單）、recruitments（招商）、
-  -- addresses（地址改正）、closed_venues（歇業註記）可有可無；排序用 C 定序，不受資料庫語系影響
+  -- addresses（地址改正）、closed_venues（歇業註記）、contacts（管理單位與電話）可有可無；排序用 C 定序，不受資料庫語系影響
   if (select pg_catalog.array_agg(k order by k collate "C")
         from pg_catalog.jsonb_object_keys(
                b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts' - 'session_removals' - 'aliases'
-                 - 'stall_lists' - 'recruitments' - 'addresses' - 'closed_venues') as k)
+                 - 'stall_lists' - 'recruitments' - 'addresses' - 'closed_venues' - 'contacts') as k)
      is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
     return '最上層的欄位不對';
   end if;
@@ -292,11 +300,11 @@ begin
   end if;
   if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
   n := pg_catalog.jsonb_array_length(b -> 'files');
-  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記的
-  -- 寫入包可以沒有檔案
+  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或
+  -- 管理單位與電話的寫入包可以沒有檔案
   if n > 100 or (n = 0 and not b ?| array['locations', 'legal_bases', 'venue_kinds', 'districts',
                                           'session_removals', 'aliases', 'stall_lists', 'recruitments',
-                                          'addresses', 'closed_venues']) then
+                                          'addresses', 'closed_venues', 'contacts']) then
     return '檔案要 1–100 個';
   end if;
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
@@ -717,6 +725,47 @@ begin
           from pg_catalog.jsonb_array_elements(b -> 'closed_venues') as e)
        <> pg_catalog.jsonb_array_length(b -> 'closed_venues') then
       return '歇業註記有重複的場地';
+    end if;
+  end if;
+  -- 管理單位與電話（bundle.ts checkContacts 的伺服器版：結構、數量、網址、依據、不重複）。
+  -- 管理單位與電話的內容由 admin_fill_venue_contact 檢查（vl_apply_contacts），錯了整包不寫
+  if b ? 'contacts' then
+    if pg_catalog.jsonb_typeof(b -> 'contacts') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'contacts') not between 1 and 200 then
+      return '管理單位與電話要 1–200 個';
+    end if;
+    for f in select e from pg_catalog.jsonb_array_elements(b -> 'contacts') as e loop
+      if pg_catalog.jsonb_typeof(f) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+            is distinct from array['basis', 'contact_phone', 'district_code', 'manager_org', 'name', 'url'] then
+        return '管理單位與電話的欄位不對';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
+         or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
+        return '管理單位與電話的場地名稱要 1–100 字';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'district_code') is distinct from 'string'
+         or (f ->> 'district_code') !~ '^[0-9]{8}$' then
+        return '管理單位與電話的行政區代碼要是 8 碼';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'manager_org') is distinct from 'string'
+         or pg_catalog.jsonb_typeof(f -> 'contact_phone') not in ('string', 'null') then
+        return '管理單位要是文字、電話要是文字或 null';
+      end if;
+      -- 出處的網址一定要有：場地頁不會列電話的來源，之後有人問「這支電話哪裡來的」要從稽核紀錄查得到
+      if pg_catalog.jsonb_typeof(f -> 'url') is distinct from 'string' or not private.is_safe_https_url(f ->> 'url') then
+        return '管理單位與電話的出處要有 https:// 開頭的網址';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'basis') is distinct from 'string'
+         or pg_catalog.char_length(pg_catalog.btrim(f ->> 'basis')) = 0 or pg_catalog.char_length(f ->> 'basis') > 200 then
+        return '管理單位與電話的依據要 1–200 字';
+      end if;
+    end loop;
+    -- 同一個場地補兩次，第二次會變成「已經有了」或「已經有不同的電話」，看起來像沒做
+    if (select pg_catalog.count(distinct (e ->> 'district_code') || '|' || public.normalize_zh(e ->> 'name'))
+          from pg_catalog.jsonb_array_elements(b -> 'contacts') as e)
+       <> pg_catalog.jsonb_array_length(b -> 'contacts') then
+      return '管理單位與電話有重複的場地';
     end if;
   end if;
   return null;
@@ -1815,6 +1864,108 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
+-- 管理單位與電話（見檔頭）→ {"filled","already","kept","deleted","phones","errors":[{"index","kind"}],"log":[…]}
+--   filled：補了幾個場地（管理單位、電話至少補了一欄）；phones：其中補了電話的有幾個；already：要補的都已經有了、不動；
+--   kept：有人查證過、已歇業、已經有不同的管理單位或電話、不動；deleted：刪掉或合併了、不動；
+--   index 從 1 開始（第幾個）；log：每一項的場地、名稱、行政區、原本的與要補的管理單位與電話、補了哪幾欄、出處、依據、結果
+--   （只寫進稽核紀錄，不印到公開的 Actions 紀錄）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_contacts(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  l jsonb;
+  v_i int := 0;
+  -- 找到的場地（純量變數：找不到場地時稽核紀錄也要寫得出 null）
+  v_vid uuid;
+  v_version int;
+  v_status public.venue_status;
+  v_level public.verification_level;
+  v_org text;
+  v_phone text;
+  v_new_phone text;
+  v_problem text;
+  v_res jsonb;
+  v_result text;
+  v_kind text;
+  v_state text;
+  v_counts jsonb := '{"filled":0,"already":0,"kept":0,"deleted":0,"phones":0}'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+begin
+  for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'contacts', '[]'::jsonb)) as e loop
+    v_i := v_i + 1;
+    v_result := null;
+    v_kind := null;
+    v_vid := null;
+    v_version := null;
+    v_status := null;
+    v_level := null;
+    v_org := null;
+    v_phone := null;
+    v_res := null;
+    -- 統一寫法再比（資料庫存的就是統一寫法）；看不懂的留給 RPC 擋下
+    select p.phone, p.problem into v_new_phone, v_problem from private.parse_contact_phone(l ->> 'contact_phone') as p;
+    -- 同一區、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個。只有空白的當成沒有（RPC 也這樣看）
+    select ve.id, ve.version, ve.status, ve.verification_level, private.trim_ws(ve.manager_org), private.trim_ws(ve.contact_phone)
+      into v_vid, v_version, v_status, v_level, v_org, v_phone
+    from public.venues ve
+    where ve.deleted_at is null and ve.status <> 'merged'
+      and ve.district_code = (l ->> 'district_code')
+      and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')
+    for update;
+
+    if v_vid is null then
+      if exists (
+        select 1 from public.venues ve
+        where (ve.deleted_at is not null or ve.status = 'merged')
+          and ve.district_code = (l ->> 'district_code')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'deleted';           -- 創辦人刪掉或合併了：不動
+      else
+        v_kind := '找不到場地';
+      end if;
+    elsif v_problem is null
+          and public.normalize_zh(v_org) = public.normalize_zh(l ->> 'manager_org')
+          and (v_new_phone is null or v_phone = v_new_phone) then
+      v_result := 'already';             -- 要補的都已經有了（創辦人自己填好了也算）：不動
+    elsif v_status = 'permanently_closed' or v_level <> 'unverified'
+          or (v_org is not null and public.normalize_zh(v_org) <> public.normalize_zh(l ->> 'manager_org'))
+          or (v_problem is null and v_phone is not null and v_new_phone is not null and v_phone <> v_new_phone) then
+      v_result := 'kept';                -- 有人查證過、已歇業、已經有不同的管理單位或電話：以資料庫的為準
+    else
+      -- 子交易：RPC 擋下時只記「第幾個」與類別（這一列剛鎖住、狀態與可信度剛看過，會擋的只剩內容）
+      begin
+        v_res := public.admin_fill_venue_contact(v_vid, v_version,
+          pg_catalog.jsonb_build_object('manager_org', l -> 'manager_org', 'contact_phone', l -> 'contact_phone'));
+        v_result := 'filled';
+        if v_res -> 'filled' ? 'contact_phone' then
+          v_counts := v_counts || pg_catalog.jsonb_build_object('phones', (v_counts ->> 'phones')::int + 1);
+        end if;
+      exception
+        when others then
+          get stacked diagnostics v_state = returned_sqlstate;
+          v_kind := case when v_state = 'PT400' then '管理單位或電話不對' else '其他' end;
+      end;
+    end if;
+
+    if v_kind is not null then
+      v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('index', v_i, 'kind', v_kind));
+    else
+      v_counts := v_counts || pg_catalog.jsonb_build_object(v_result, (v_counts ->> v_result)::int + 1);
+    end if;
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+      'previous_manager_org', v_org, 'previous_contact_phone', v_phone,
+      'manager_org', l ->> 'manager_org', 'contact_phone', l ->> 'contact_phone',
+      'filled', v_res -> 'filled', 'url', l ->> 'url', 'basis', l ->> 'basis',
+      'result', coalesce(v_result, v_kind)));
+  end loop;
+
+  return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
 -- 發佈這包新建的場地與確認了位置的場地（p_extra）
 --   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated"}
 -- ---------------------------------------------------------------------
@@ -1872,11 +2023,11 @@ $$;
 
 -- ---------------------------------------------------------------------
 -- 一包 → {"id","ok","status":"written"|"already","replace":{…},"session_removals":{…}?,"files":[…],"locations":{…}?,
---          "legal_bases":{…}?,"venue_kinds":{…}?,"addresses":{…}?,"aliases":{…}?,"stall_lists":{…}?,
+--          "legal_bases":{…}?,"venue_kinds":{…}?,"addresses":{…}?,"aliases":{…}?,"contacts":{…}?,"stall_lists":{…}?,
 --          "recruitments":{…}?,"closed_venues":{…}?,"districts":{…}?,"publish":{…}}
 --   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列、位置確認、分類調整、
---   類型調整、地址改正、行政區指定、營業時段刪除、別名補充、攤位清單、招商或歇業註記失敗）
---   session_removals、locations、legal_bases、venue_kinds、addresses、aliases、stall_lists、recruitments、
+--   類型調整、地址改正、行政區指定、營業時段刪除、別名補充、管理單位與電話、攤位清單、招商或歇業註記失敗）
+--   session_removals、locations、legal_bases、venue_kinds、addresses、aliases、contacts、stall_lists、recruitments、
 --   closed_venues、districts 只在寫入包有那一段時出現（舊的寫入包輸出不變）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
@@ -1898,6 +2049,7 @@ declare
   v_removals jsonb := null;
   v_addresses jsonb := null;
   v_aliases jsonb := null;
+  v_contacts jsonb := null;
   v_stall jsonb := null;
   v_recruit jsonb := null;
   v_closed jsonb := null;
@@ -1968,6 +2120,13 @@ begin
       v_failed := true;
     end if;
   end if;
+  -- 管理單位與電話在別名補充之後、行政區指定之前（同一包新建的場地也找得到；用原本的區找場地；有錯也照跑）
+  if b ? 'contacts' then
+    v_contacts := pg_temp.vl_apply_contacts(b);
+    if pg_catalog.jsonb_array_length(v_contacts -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
   -- 攤位清單在別名補充之後、行政區指定之前（同一包新建的場地也找得到；用原本的區找場地；有錯也照跑）
   if b ? 'stall_lists' then
     v_stall := pg_temp.vl_apply_stall_lists(b);
@@ -2013,6 +2172,8 @@ begin
               else pg_catalog.jsonb_build_object('session_removals', v_removals - 'log') end
       || case when v_aliases is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end
+      || case when v_contacts is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('contacts', v_contacts - 'log') end
       || case when v_stall is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end
       || case when v_recruit is null then '{}'::jsonb
@@ -2046,6 +2207,8 @@ begin
                   else pg_catalog.jsonb_build_object('session_removals', v_removals) end
           || case when v_aliases is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('aliases', v_aliases) end
+          || case when v_contacts is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('contacts', v_contacts) end
           || case when v_stall is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('stall_lists', v_stall) end
           || case when v_recruit is null then '{}'::jsonb
@@ -2070,6 +2233,8 @@ begin
             else pg_catalog.jsonb_build_object('session_removals', v_removals - 'log') end
     || case when v_aliases is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('aliases', v_aliases - 'log') end
+    || case when v_contacts is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('contacts', v_contacts - 'log') end
     || case when v_stall is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end
     || case when v_recruit is null then '{}'::jsonb

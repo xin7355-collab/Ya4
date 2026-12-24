@@ -94,7 +94,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
   kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array stall-not-array \
-  recruit-not-array addresses-not-array closed-not-array empty-all; do
+  recruit-not-array addresses-not-array closed-not-array contacts-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -122,9 +122,10 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     recruit-not-array) printf '{"format":1,"id":"20261209-x","files":[],"recruitments":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     addresses-not-array) printf '{"format":1,"id":"20261209-x","files":[],"addresses":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     closed-not-array) printf '{"format":1,"id":"20261209-x","files":[],"closed_venues":{"name":"甲夜市"}}' >"$bad_dir/20261209-x.json" ;;
-    # 十一段都是空的：什麼都沒有，不送
+    contacts-not-array) printf '{"format":1,"id":"20261209-x","files":[],"contacts":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
+    # 十二段都是空的：什麼都沒有，不送
     empty-all)
-      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[]}' \
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[],"contacts":[]}' \
         >"$bad_dir/20261209-x.json"
       ;;
   esac
@@ -214,6 +215,16 @@ run dry-run "$closed_dir"
 check "只有歇業註記：通過格式檢查、有連資料庫" psql_called
 check "只有歇業註記：結束碼 0" [ "$code" -eq 0 ]
 check "只有歇業註記：歇業註記有送出" [ "$(jq -r '.[0].closed_venues | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有管理單位與電話的寫入包（files 是空的）：可以送
+contacts_dir="$tmp/contacts"
+mkdir -p "$contacts_dir"
+printf '{"format":1,"id":"20261225-contacts","label":"測試","made_on":"2026-12-25","publish":false,"replace_drafts":[],"files":[],"contacts":[{"name":"甲市場","district_code":"10002020","manager_org":"測試羅東鎮公所","contact_phone":"03-954-5102","url":"https://data.example.org/phones","basis":"測試電話依據"}]}\n' \
+  >"$contacts_dir/20261225-contacts.json"
+run dry-run "$contacts_dir"
+check "只有管理單位與電話：通過格式檢查、有連資料庫" psql_called
+check "只有管理單位與電話：結束碼 0" [ "$code" -eq 0 ]
+check "只有管理單位與電話：有送出" [ "$(jq -r '.[0].contacts | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # 只有攤位清單的寫入包（files 是空的）：可以送
 stall_dir="$tmp/stall"
@@ -455,6 +466,22 @@ check "只有歇業註記：沒有發佈那一段" lacks "歇業註記 1；"
 check "只有歇業註記：不印名稱（公開紀錄）" lacks "甲夜市"
 check "只有歇業註記：不印報導標題、媒體與依據" bash -c "! grep -qE '測試歇業報導|測試日報|news.example.org|測試歇業依據' '$tmp/stdout'"
 
+# ---- 管理單位與電話：接在別名補充後面、攤位清單前面（寫入的順序）；只有這一段的寫入包不發佈 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].aliases = {"changed":1,"already":0,"deleted":0,"added":1,"errors":[]}
+  | .bundles[1].contacts = {"filled":47,"already":2,"kept":1,"deleted":1,"phones":38,"errors":[]}
+  | .bundles[1].stall_lists = {"created":2,"replaced":0,"unchanged":0,"deleted":0,"errors":[]}')"
+run apply
+check "管理單位與電話：各段的順序（別名補充 → 管理單位與電話 → 攤位清單）、不動的各寫原因" \
+  has "別名補充 1 個場地（加了 1 個別名）；補管理單位與電話 47 個場地（有補電話 38）（已經有了、不動 2）（有人查證過、已歇業或已經有不同的、不動 1）（刪除了、不動 1）；攤位清單新增 2、換新版 0；"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261225-contacts" | .files = [] | .publish = null | .replace.replaced = 0
+  | .contacts = {"filled":1,"already":0,"kept":0,"deleted":0,"phones":1,"errors":[]}]' <<<"$ok_result")"
+run apply "$contacts_dir"
+check "只有管理單位與電話：寫數字、不發佈" has "- 20261225-contacts：補管理單位與電話 1 個場地（有補電話 1）"
+check "只有管理單位與電話：沒有其他括號說明、沒有發佈那一段" lacks "（有補電話 1）（"
+check "只有管理單位與電話：沒有發佈那一段" lacks "（有補電話 1）；"
+check "只有管理單位與電話：不印名稱、管理單位、電話、網址與依據（公開紀錄）" \
+  bash -c "! grep -qE '甲市場|測試羅東鎮公所|954-5102|data.example.org|測試電話依據' '$tmp/stdout'"
+
 # 檔案＋位置確認同一包：檔案那一段在前
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1,"accepted":0,"already":0,"deleted":0,"errors":[]}')"
 run apply
@@ -622,6 +649,20 @@ check "歇業註記寫不進去：第幾個與原因類別（照寫入順序：�
   has "第 1 份招商公告的第 2 個場地（找不到場地）、第 2 個歇業註記（找不到場地）、第 3 個歇業註記（資料來源不對）、第 1 個行政區指定（找不到場地）"
 check "歇業註記寫不進去：每包一行標出數量" has "招商新增 0（寫不進去 1）；歇業註記 1（寫不進去 2）；行政區指定 0（寫不進去 1）"
 check "歇業註記寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261225-contacts","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "aliases":{"changed":0,"already":0,"deleted":0,"added":0,"errors":[{"index":1,"kind":"找不到場地"}]},
+   "contacts":{"filled":3,"already":0,"kept":0,"deleted":0,"phones":2,
+               "errors":[{"index":2,"kind":"找不到場地"},{"index":4,"kind":"管理單位或電話不對"}]},
+   "stall_lists":{"created":0,"replaced":0,"unchanged":0,"deleted":0,"errors":[{"group":1,"index":3,"kind":"找不到場地"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$contacts_dir"
+check "管理單位與電話寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "管理單位與電話寫不進去：第幾個與原因類別（照寫入順序：別名→管理單位與電話→攤位清單）" \
+  has "第 1 個別名補充（找不到場地）、第 2 個管理單位與電話（找不到場地）、第 4 個管理單位與電話（管理單位或電話不對）、第 1 組攤位清單的第 3 個場地（找不到場地）"
+check "管理單位與電話寫不進去：每包一行標出數量" has "補管理單位與電話 3 個場地（有補電話 2）（寫不進去 2）；攤位清單新增 0"
+check "管理單位與電話寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
 run apply

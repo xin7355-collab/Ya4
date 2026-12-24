@@ -24,6 +24,8 @@ export class VenuePage {
   readonly closureHeading: Locator;
   /** 招商的「前往報名頁面」 */
   readonly applyButton: Locator;
+  /** 「管理或主辦單位：…」（「地點與聯絡」卡片，在電話上面；沒有這筆資料的場地不寫） */
+  readonly managerLine: Locator;
   /** 管理或主辦單位的「打電話 04-…」（「地點與聯絡」卡片；沒有電話或電話看不懂的場地不顯示） */
   readonly callButton: Locator;
   /** 底部固定行動列的按鈕列（toolbar「常用操作」）；收藏按鈕只在這裡 */
@@ -74,6 +76,7 @@ export class VenuePage {
     this.openStatusBadges = page.getByText(/^(營業中|非營業時間|今天休市)$/);
     this.closureHeading = page.getByRole('heading', { name: '近期休市', exact: true });
     this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
+    this.managerLine = page.getByText(/^管理或主辦單位：/);
     this.callButton = page.getByRole('button', { name: /^打電話 / });
     this.actionBar = page.getByRole('toolbar', { name: '常用操作' });
     this.reportButton = page.getByRole('button', { name: '回報錯誤', exact: true });

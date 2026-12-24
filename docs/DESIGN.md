@@ -322,7 +322,7 @@
 | 篩選 | SlidersHorizontal | |
 | 清單／地圖切換 | List／Map | |
 | 導航 | Navigation | |
-| 電話 | Phone | 只撥管理或主辦單位的電話：場地頁「地點與聯絡」卡片的「打電話 04-…」（2026-12-04），撥號前記 `outbound_click`（`contact_phone`），分機寫在按鈕下方；管理表單的電話欄不放圖示 |
+| 電話 | Phone | 只撥管理或主辦單位的電話：場地頁「地點與聯絡」卡片的「打電話 04-…」（2026-12-04；上面一行寫「管理或主辦單位：…」，2026-12-25，`body`、不放圖示、可以長按複製），撥號前記 `outbound_click`（`contact_phone`），分機寫在按鈕下方；管理表單的電話欄不放圖示 |
 | 報名 | ExternalLink | 只開 `https://`；管理模式的「看公開的場地頁」也用它 |
 | 官方網站 | Globe | 場地頁位置卡片的按鈕，只開 `https://`，開啟前記 `outbound_click`（`website`） |
 | 社群專頁 | Users | 場地頁位置卡片的按鈕（lucide 不收品牌圖示，用「社群」的意思），只開 `https://`，開啟前記 `outbound_click`（`social`）；只放管理或主辦單位的專頁 |

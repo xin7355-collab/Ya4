@@ -11,6 +11,7 @@ import { describe, expect, it } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
+import { CONTACT_SOURCE_DATASETS } from '@/constants/attribution';
 import { LEGAL_BASIS, SESSION_TYPE_ORDER, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { validateImportSource } from '@/lib/adminImport';
@@ -31,6 +32,7 @@ import {
   type BundleAddress,
   type BundleAlias,
   type BundleClosedVenue,
+  type BundleContact,
   type BundleDistrict,
   type BundleInputFile,
   type BundleLegalBasis,
@@ -55,6 +57,7 @@ import {
   checkAliases,
   checkBundle,
   checkClosedVenues,
+  checkContacts,
   checkDistricts,
   checkLegalBases,
   checkLocations,
@@ -511,7 +514,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記：不產生', () => {
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或管理單位與電話：不產生', () => {
     const empty = spec({
       locations: [],
       legalBases: [],
@@ -523,9 +526,10 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       recruitments: [],
       addresses: [],
       closedVenues: [],
+      contacts: [],
     });
     expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或管理單位與電話',
     );
   });
 
@@ -801,6 +805,19 @@ function cl(over: Partial<Record<keyof BundleClosedVenue, unknown>> = {}): Bundl
 /** 歇業註記：只換來源的某幾個欄位 */
 function clSource(over: Partial<Record<keyof BundleClosedVenue['source'], unknown>>): BundleClosedVenue {
   return cl({ source: { ...cl().source, ...over } });
+}
+
+/** 管理單位與電話的一項（宜蘭縣羅東鎮的公有市場：公所是管理單位，電話是公所總機） */
+function ct(over: Partial<Record<keyof BundleContact, unknown>> = {}): BundleContact {
+  return {
+    name: '甲市場',
+    district_code: '10002020',
+    manager_org: '羅東鎮公所',
+    contact_phone: '03-954-5102',
+    url: 'https://data.gov.tw/dataset/42241',
+    basis: '公所名單的總機電話；零售市場管理條例第 4 條：鄉鎮市的公有市場由公所管理',
+    ...over,
+  } as BundleContact;
 }
 
 describe('營業時段刪除（session_removals）：刪掉之前的寫入包建錯的時段，同一包再寫入對的', () => {
@@ -1143,6 +1160,157 @@ describe('歇業註記（closed_venues）：整個場地已經結束營業，標
     expect(rpc).toContain(`char_length(v_publisher) > ${BUNDLE_LIMITS.closedPublisher}`);
     // 寫入的狀態只有「已歇業」：暫停營業、恢復營業是查證過的判斷，不給寫入包用
     expect([...rpc.matchAll(/set status = '([a-z_]+)'/g)].map((m) => m[1])).toEqual(['permanently_closed']);
+  });
+});
+
+describe('管理單位與電話（contacts）：把場地空白的管理單位、電話補上', () => {
+  it('只有管理單位與電話的寫入包：沒有檔案也可以，欄位整理成固定順序；摘要寫幾個有電話', () => {
+    const shuffled = {
+      basis: '依據',
+      url: 'https://www.example.gov.tw/market',
+      contact_phone: null,
+      manager_org: '高雄市政府經濟發展局市場管理處',
+      district_code: '64000010',
+      name: '乙市場',
+    };
+    const result = buildBundle(spec({ publish: false, contacts: [ct(), shuffled as unknown as BundleContact] }), []);
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.publish).toBe(false);
+    expect(b.contacts![1]).toEqual({
+      name: '乙市場',
+      district_code: '64000010',
+      manager_org: '高雄市政府經濟發展局市場管理處',
+      contact_phone: null,
+      url: 'https://www.example.gov.tw/market',
+      basis: '依據',
+    });
+    expect(Object.keys(b.contacts![1]!)).toEqual(['name', 'district_code', 'manager_org', 'contact_phone', 'url', 'basis']);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['管理單位與電話：2 個場地（有電話 1）']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('同一個公所的電話可以給好幾個市場；同名但不同區算不同場地；有分機、免付費電話可以；長度剛好在界線可以', () => {
+    expect(
+      checkContacts([
+        ct(),
+        ct({ name: '乙市場' }),
+        ct({ name: '丙市場', manager_org: ct().manager_org.replace('鎮', '鎮 ').trim() }),
+        ct({ district_code: '10002010', manager_org: '宜蘭市公所', contact_phone: '03-932-5164' }),
+        ct({ name: '丁市場', contact_phone: '03-954-5102 轉 123' }),
+        ct({ name: '戊市場', contact_phone: '0800-123-456' }),
+        ct({ name: '字'.repeat(BUNDLE_LIMITS.name), basis: '字'.repeat(BUNDLE_LIMITS.basis), contact_phone: null }),
+        ct({ name: '己市場', manager_org: '所'.repeat(BUNDLE_LIMITS.managerOrg), contact_phone: null }),
+        ct({ name: '庚市場', manager_org: '所'.repeat(BUNDLE_LIMITS.managerOrgMin), contact_phone: null }),
+      ]),
+    ).toEqual([]);
+  });
+
+  // [縣市代碼, 那個縣市的電話, 別的縣市或少打一碼的電話]
+  const COUNTY_PHONES: readonly (readonly [string, readonly string[], readonly string[]])[] = [
+    ['63000', ['02-2720-8889'], ['02-720-8889', '03-954-5102', '04-2222-3333']],
+    ['65000', ['02-2960-3456'], ['02-960-3456', '03-332-2101']],
+    ['10017', ['02-2420-1122'], ['03-932-5164']],
+    ['68000', ['03-332-2101'], ['02-2720-8889', '03-3322-1011']],
+    ['10004', ['03-551-8101'], ['037-322-150']],
+    ['10018', ['03-521-6121'], ['04-722-2151']],
+    ['10002', ['03-932-5164'], ['02-2720-8889']],
+    ['10015', ['03-822-7171'], ['089-326-141']],
+    ['10005', ['037-322-150', '04-2589-2101'], ['03-551-8101', '04-722-2151']],
+    ['66000', ['04-2228-9111'], ['04-722-2151', '049-222-2106']],
+    ['10007', ['04-722-2151', '049-252-2556'], ['04-2228-9111', '05-552-2000']],
+    ['10008', ['049-222-2106'], ['04-722-2151', '04-2228-9111']],
+    ['10009', ['05-552-2000'], ['06-299-1111']],
+    ['10010', ['05-362-0123'], ['06-632-2231']],
+    ['10020', ['05-225-4321'], ['07-799-5678']],
+    ['67000', ['06-299-1111'], ['07-799-5678', '05-552-2000']],
+    ['10016', ['06-927-4400'], ['07-799-5678']],
+    ['64000', ['07-799-5678'], ['08-732-0415']],
+    ['10013', ['08-732-0415'], ['089-326-141', '07-799-5678']],
+    ['10014', ['089-326-141'], ['08-732-0415', '03-822-7171']],
+    ['09020', ['082-318-823'], ['08-732-0415', '0836-22381']],
+    ['09007', ['0836-22381'], ['082-318-823']],
+  ];
+
+  it.each(COUNTY_PHONES)('縣市 %s：電話的區碼與位數要對得上（抄錯列、少打一碼擋得住）', (county, good, bad) => {
+    for (const phone of good) {
+      expect([phone, checkContacts([ct({ district_code: `${county}010`, contact_phone: phone })])]).toEqual([phone, []]);
+    }
+    for (const phone of bad) {
+      expect([phone, checkContacts([ct({ district_code: `${county}010`, contact_phone: phone })]).join('\n')]).toEqual([
+        phone,
+        expect.stringContaining('區碼或位數和場地的縣市對不上'),
+      ]);
+    }
+  });
+
+  it('上面列了全部 22 個縣市（種子資料有的每一個）', () => {
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const counties = [...seed.matchAll(/^ {2}\('(\d{5})', '[^']+', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => m[1]!);
+    expect(counties).toHaveLength(22);
+    expect(COUNTY_PHONES.map(([c]) => c).sort()).toEqual([...counties].sort());
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位', [{ ...ct(), website_url: 'x' }], '欄位要剛好是 name、district_code、manager_org、contact_phone、url、basis'],
+    ['少了電話的欄位（沒有電話要寫 null）', [{ ...ct(), contact_phone: undefined }].map((x) => JSON.parse(JSON.stringify(x))), '欄位要剛好是'],
+    ['不是物件', ['甲市場'], '欄位要剛好是'],
+    ['名稱是空的', [ct({ name: '' })], '.name 要是 1–'],
+    ['行政區代碼不是 8 碼', [ct({ district_code: '10002' })], 'district_code 要是 8 碼'],
+    ['同一個場地補兩次（臺／台算同一個）', [ct({ name: '臺中市場' }), ct({ name: '台中市場' })], '重複了（同一個場地只要補一次）'],
+    ['沒有管理單位', [ct({ manager_org: null })], '.manager_org 要是管理單位的全名'],
+    ['管理單位太短（像人名）', [ct({ manager_org: '王小明' })], '.manager_org 要是管理單位的全名'],
+    ['管理單位只寫「市場處」，看不出是哪裡的', [ct({ manager_org: '市場處' })], '.manager_org 要是管理單位的全名'],
+    ['管理單位前後有空白', [ct({ manager_org: '羅東鎮公所 ' })], '.manager_org 要是管理單位的全名'],
+    ['管理單位有換行', [ct({ manager_org: '羅東鎮\n公所' })], '.manager_org 要是管理單位的全名'],
+    ['管理單位太長', [ct({ manager_org: '所'.repeat(BUNDLE_LIMITS.managerOrg + 1) })], '.manager_org 要是管理單位的全名'],
+    ['管理單位裡有電話', [ct({ manager_org: '羅東鎮公所 03-9545102' })], '不能寫電話號碼或電子信箱'],
+    ['電話是空字串（沒有要寫 null）', [ct({ contact_phone: '' })], '.contact_phone 要是一支電話，沒有寫 null'],
+    ['電話是數字', [ct({ contact_phone: 39545102 })], '.contact_phone 要是一支電話，沒有寫 null'],
+    ['電話看不懂', [ct({ contact_phone: '請洽公所' })], '.contact_phone 不對：電話看不懂'],
+    ['兩支電話', [ct({ contact_phone: '03-9545102、03-9545103' })], '.contact_phone 不對：電話只能填一支'],
+    ['電話沒整理成統一寫法', [ct({ contact_phone: '(03)9545102' })], '.contact_phone 要寫成統一寫法「03-954-5102」'],
+    ['手機', [ct({ contact_phone: '0912-345-678' })], '.contact_phone 不能是手機號碼'],
+    [
+      '同一支電話寫成兩個單位（名單抄錯列）',
+      [ct(), ct({ name: '乙市場', manager_org: '冬山鄉公所', district_code: '10002080' })],
+      '和前面「羅東鎮公所」的電話一樣，管理單位卻寫「冬山鄉公所」',
+    ],
+    ['沒有出處網址', [ct({ url: null })], '.url 一定要有'],
+    ['出處是 http', [ct({ url: 'http://data.gov.tw/dataset/42241' })], '.url 一定要有'],
+    ['出處前面有空白', [ct({ url: ' https://data.gov.tw/dataset/42241' })], '.url 一定要有'],
+    ['沒有依據', [ct({ basis: ' ' })], 'basis 要寫管理單位與電話的依據'],
+    ['依據太長', [ct({ basis: '字'.repeat(BUNDLE_LIMITS.basis + 1) })], 'basis 要寫管理單位與電話的依據'],
+    ['不是陣列', ct(), `contacts 要是 1–${BUNDLE_LIMITS.contacts} 個管理單位與電話`],
+    [
+      `超過 ${BUNDLE_LIMITS.contacts} 個場地`,
+      Array.from({ length: BUNDLE_LIMITS.contacts + 1 }, (_, i) => ct({ name: `場地${i}` })),
+      `contacts 要是 1–${BUNDLE_LIMITS.contacts} 個管理單位與電話`,
+    ],
+  ])('%s：不產生', (_name, contacts, expected) => {
+    const problems = problemsOf(buildBundle(spec({ contacts: contacts as BundleContact[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('臺／台、空白不同的同一個單位，共用電話不算抄錯列', () => {
+    expect(
+      checkContacts([
+        ct({ district_code: '66000010', manager_org: '臺中市政府經濟發展局', contact_phone: '04-2228-9111' }),
+        ct({ district_code: '66000020', manager_org: '台中市政府經濟發展局', contact_phone: '04-2228-9111' }),
+      ]),
+    ).toEqual([]);
+  });
+
+  it('規則和伺服器的 admin_fill_venue_contact 相同：欄位、管理單位的長度、手機不收、只補空白的', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261225000001_admin_fill_venue_contact.sql'), 'utf8');
+    expect(rpc).toContain("where k not in ('manager_org', 'contact_phone')");
+    expect(rpc).toContain(`char_length(v_org) > ${BUNDLE_LIMITS.managerOrg}`);
+    expect(rpc).toContain("v_phone like '09%'");
+    // 只寫這兩欄：可信度、確認時間、來源、狀態都不動（補的不是重新確認）
+    const update = rpc.slice(rpc.indexOf('update public.venues'), rpc.indexOf('returning * into v_row'));
+    expect([...update.matchAll(/^\s+(?:set )?([a-z_]+) = case/gm)].map((m) => m[1])).toEqual(['manager_org', 'contact_phone']);
+    expect(update).not.toMatch(/verif|source_id|status/);
   });
 });
 
@@ -1714,6 +1882,21 @@ describe('checkBundle：寫入包的結構', () => {
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('closed_venues 要是 1–');
   });
 
+  it('只有管理單位與電話的寫入包：files 可以是空的；沒有 contacts 時不行', () => {
+    const b = okBundle(buildBundle(spec({ contacts: [ct()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.contacts;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('管理單位與電話的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
+    const b = okBundle(buildBundle(spec({ contacts: [ct()] }), [])) as unknown as { contacts: Record<string, unknown>[] };
+    b.contacts[0]!.contact_phone = '0912-345-678';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('contacts[0].contact_phone 不能是手機號碼');
+    (b as unknown as { contacts: unknown }).contacts = [];
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('contacts 要是 1–');
+  });
+
   it('招商的內容在 checkBundle 也會檢查；招商中的期限和寫入包自己的產生日期比（不是今天）', () => {
     const b = okBundle(buildBundle(spec({ recruitments: [rn()] }), [])) as unknown as {
       made_on: string;
@@ -1942,6 +2125,24 @@ describe('formatBundle：固定格式', () => {
     expect(allText).toContain('\n  ],\n  "closed_venues": [\n');
     expect(formatBundle(okBundle(buildBundle(spec({ addresses: [ad()] }), [])))).not.toContain('closed_venues');
   });
+
+  it('管理單位與電話：接在歇業註記後面（最後一段）；一個場地一行；只有這一段時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ contacts: [ct(), ct({ name: '乙市場' })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain(
+      '  "files": [],\n  "contacts": [\n    {"name":"甲市場","district_code":"10002020","manager_org":"羅東鎮公所","contact_phone":"03-954-5102","url":"https://data.gov.tw/dataset/42241","basis":',
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
+    expect(text.endsWith('"}\n  ]\n}\n')).toBe(true);
+
+    const all = okBundle(buildBundle(spec({ closedVenues: [cl()], contacts: [ct()] }), []));
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    expect(allText.indexOf('"closed_venues"')).toBeLessThan(allText.indexOf('"contacts"'));
+    expect(allText).toContain('\n  ],\n  "contacts": [\n');
+    expect(formatBundle(okBundle(buildBundle(spec({ closedVenues: [cl()] }), [])))).not.toContain('contacts');
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -2164,6 +2365,73 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
+  it('管理單位與電話的每一個場地，都是前面或同一包建立的、在那個縣市（＋行政區）、真的有要補的、不和已經有的衝突', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一項都要真的補上：找不到場地整包不寫；已經都有了、
+    // 或已經有不同的，伺服器會當成「不動」，看起來像沒做
+    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+    const district = new Map(
+      [...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, { county: m[2]!, name: m[3]! }]),
+    );
+    const countyName = new Map([...seed.matchAll(/^ {2}\('(\d{5})', '([^']+)', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => [m[1]!, m[2]!]));
+    type Known = { address: string; org: string; phone: string };
+    const venues = new Map<string, Known[]>(); // normalizeZh(場地名稱) → 每一個同名場地現在的樣子
+    const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      // 寫入的順序：檔案 → 地址改正 → 管理單位與電話
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          const key = normalizeZh(String(r.raw.name));
+          const v = { address: text(r.raw.address), org: text(r.raw.manager_org), phone: text(r.raw.contact_phone) };
+          venues.set(key, [...(venues.get(key) ?? []), v]);
+        }
+      }
+      for (const l of b.addresses ?? []) {
+        const v = (venues.get(normalizeZh(l.name)) ?? []).find((x) => normalizeZh(x.address) === normalizeZh(l.from));
+        if (v) v.address = l.to;
+      }
+      for (const l of b.contacts ?? []) {
+        const where = `${name}：「${l.name}」`;
+        const d = district.get(l.district_code);
+        expect(d ? 'ok' : `${where}的 district_code 不是鄉鎮市區代碼`).toBe('ok');
+        if (!d) continue;
+        const county = countyName.get(d.county)!;
+        const target = `${county}${d.name}`;
+        // 地址寫的鄉鎮通常就是行政區；座標落在隔壁鄉鎮的（鹿港鎮果菜市場在福興鄉）認同縣市唯一一個同名場地，
+        // 確切的行政區由 apply-bundles.db-test.sh 在資料庫核對
+        const sameCounty = (venues.get(normalizeZh(l.name)) ?? []).filter((x) => normalizeZh(x.address).includes(normalizeZh(county)));
+        const v =
+          sameCounty.find((x) => normalizeZh(x.address).includes(normalizeZh(target))) ??
+          (sameCounty.length === 1 ? sameCounty[0] : undefined);
+        expect(v ? 'ok' : `${where}不是前面的寫入包建立的、地址在${target}的場地`).toBe('ok');
+        if (!v) continue;
+        const orgClash = v.org !== '' && normalizeZh(v.org) !== normalizeZh(l.manager_org);
+        const phoneClash = v.phone !== '' && l.contact_phone !== null && v.phone !== l.contact_phone;
+        expect(orgClash || phoneClash ? `${where}已經有不同的管理單位或電話` : 'ok').toBe('ok');
+        expect(v.org === '' || (v.phone === '' && l.contact_phone !== null) ? 'ok' : `${where}沒有要補的`).toBe('ok');
+        if (v.org === '') v.org = l.manager_org;
+        if (v.phone === '') v.phone = l.contact_phone ?? '';
+      }
+    }
+  });
+
+  it('管理單位與電話引用的政府開放資料，「關於」頁都有標示提供機關與資料名稱（不多不少、名稱和已知資料集一致）', () => {
+    // 授權條款要求標示出處；場地頁的「資料來源」不列後來補上的管理單位與電話，只有「關於」頁會寫
+    const cited = new Set<number>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const l of b.contacts ?? []) {
+        const id = /^https:\/\/data\.gov\.tw\/dataset\/(\d+)$/.exec(l.url)?.[1];
+        if (id) cited.add(Number(id));
+      }
+    }
+    expect(CONTACT_SOURCE_DATASETS.map((d) => d.dataset).sort((a, b) => a - b)).toEqual([...cited].sort((a, b) => a - b));
+    for (const d of CONTACT_SOURCE_DATASETS) {
+      const known = KNOWN_OPEN_DATASETS.find((k) => k.url === `https://data.gov.tw/dataset/${d.dataset}`);
+      if (known) expect({ title: d.title, publisher: d.publisher }).toEqual({ title: known.title, publisher: known.publisher });
+    }
+  });
+
   it('伺服器端腳本用同一組規則（代碼格式、匯入紀錄檔名前綴）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
@@ -2184,10 +2452,10 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
     expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
-    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記的
-    // 寫入包，jq 的格式檢查也要放行
+    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或
+    // 管理單位與電話的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) > 0)',
     );
   });
 
@@ -2479,5 +2747,27 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(body.indexOf('pg_temp.vl_apply_districts(')).toBeGreaterThan(body.indexOf('pg_temp.vl_apply_closed('));
     expect(sh).toContain('((has("closed_venues") | not) or (.closed_venues | type == "array"))');
     expect(sh).toContain('((.closed_venues // []) | length)');
+  });
+
+  it('伺服器端腳本用同一組管理單位與電話規則（欄位、數量、走寫入包專用的 admin_fill_venue_contact、在別名之後與行政區指定之前）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const list = (xs: readonly string[]) => `array[${[...xs].sort().map((k) => `'${k}'`).join(', ')}]`;
+    expect(Object.keys(ct()).sort()).toEqual(['basis', 'contact_phone', 'district_code', 'manager_org', 'name', 'url']);
+    expect(sql).toContain(list(Object.keys(ct())));
+    expect(sql).toContain(`jsonb_array_length(b -> 'contacts') not between 1 and ${BUNDLE_LIMITS.contacts}`);
+    expect(sql).toContain("return '管理單位與電話有重複的場地'");
+    expect(sql).toContain("to_regprocedure('public.admin_fill_venue_contact(uuid,integer,jsonb)')");
+    expect(sql).toContain('public.admin_fill_venue_contact(v_vid, v_version,');
+    // App「修改基本資料」的 RPC 會把可信度標成有人確認過、換掉來源：寫入包不能用它
+    expect(sql).not.toContain('admin_update_venue(');
+    // 同一包裡先匯入的場地找得到；行政區指定改區之前，用原本的區找場地
+    const body = sql.slice(sql.indexOf('create function pg_temp.vl_apply_bundle('));
+    const order = ['vl_apply_aliases', 'vl_apply_contacts', 'vl_apply_stall_lists', 'vl_apply_districts'].map((f) =>
+      body.indexOf(`pg_temp.${f}(`),
+    );
+    expect(order[0]).toBeGreaterThan(0);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(sh).toContain('((has("contacts") | not) or (.contacts | type == "array"))');
   });
 });

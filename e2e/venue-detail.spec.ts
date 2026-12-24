@@ -7,6 +7,7 @@
  * - 攤位費與招商都有固定免責 → 本檔
  * - 合法性、可信度徽章是圖示＋文字＋顏色 → 本檔
  * - 非 https:// 的網址不當成連結 → 本檔（把手機裡的快取改成 http:// 等網址再打開）
+ * - 「地點與聯絡」寫出管理或主辦單位（沒有電話也寫），標頭只寫縣市・區 → 本檔
  * - 飛航模式下打開看過的場地 → 本檔（重新開 App）；App 開著時斷網 → offline.spec.ts
  * - outbound_click → analytics.spec.ts；底部行動列 → venue-action-bar.spec.ts；租金無法換算 → fee.spec.ts；
  *   示意標籤 → demo-banner.spec.ts
@@ -23,6 +24,7 @@ import {
   EAST_FARMERS,
   EAST_MARKET,
   FENGYUAN_DISTRICT,
+  NANTUN_EVENING,
   TAIPING_MORNING,
   XITUN_FAIR,
 } from './support/demo';
@@ -222,6 +224,40 @@ test.describe('徽章', () => {
 
     expect(legalUnknown.color).not.toBe(legalVerified.color);
     expect(outdated.color).not.toBe(official.color);
+  });
+});
+
+test.describe('管理單位與聯絡', () => {
+  test('「地點與聯絡」寫出管理或主辦單位、就在電話上面；沒有電話也寫；沒有資料就不寫；標頭只寫縣市・區', async ({
+    page,
+    venue,
+  }) => {
+    // 「地點與聯絡」的內容和地圖按鈕同一次畫出來：地圖按鈕出現了，該有的單位、電話就都在
+    const mapButton = page.getByRole('button', { name: 'Apple 地圖', exact: true });
+
+    await test.step('有單位也有電話', async () => {
+      await venue.goto(XITUN_FAIR.id);
+      await expect(venue.heading(XITUN_FAIR.name)).toBeVisible();
+      await expect(venue.managerLine).toHaveText(`管理或主辦單位：${XITUN_FAIR.managerOrg}`);
+      await expectAbove(venue.sectionHeading('地點與聯絡'), venue.managerLine);
+      await expectAbove(venue.managerLine, venue.callButton);
+      // 標頭以前把單位接在後面（「臺中市・西屯區・…」），沒有標示、看起來像地名
+      await expect(page.getByText(`臺中市・${XITUN_FAIR.district.name}`, { exact: true })).toBeVisible();
+      await expect(page.getByText(XITUN_FAIR.managerOrg)).toHaveCount(1);
+    });
+
+    await test.step('有單位、沒有電話：照樣寫單位，沒有「打電話」', async () => {
+      await venue.goto(EAST_MARKET.id);
+      await expect(mapButton).toBeVisible();
+      await expect(venue.managerLine).toHaveText(`管理或主辦單位：${EAST_MARKET.managerOrg}`);
+      await expect(venue.callButton).toHaveCount(0);
+    });
+
+    await test.step('沒有這筆資料：不寫（不留一行空的）', async () => {
+      await venue.goto(NANTUN_EVENING.id);
+      await expect(mapButton).toBeVisible();
+      await expect(venue.managerLine).toHaveCount(0);
+    });
   });
 });
 

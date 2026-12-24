@@ -71,6 +71,40 @@ export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用下
   COORDINATE_REFERENCE_MAPS,
 )}標定，都依${OGDL_LICENSE_NAME}提供：`;
 
+/**
+ * 公有市場「管理或主辦單位」與電話用的政府開放資料（「關於」頁「場地資料來源」，一行一份；2026-12-25，ADR-0017 補充二十九）。
+ * 場地頁的「資料來源」只列場地基本資料原本那一筆，後來由寫入包補上的管理單位與電話不換來源，所以出處統一標在這裡
+ * （授權條款要求標示提供機關與資料名稱）。`dataset` 是政府資料開放平臺的資料集編號：寫入包「管理單位與電話」引用的資料集
+ * 和這份名單一樣、不多不少，由 scripts/data/bundle/__tests__/bundle.test.ts 比對。
+ * 順序照 App 的縣市順序；名稱與提供機關照資料集頁，改字前先核對。
+ */
+export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: string; title: string }[] = [
+  { dataset: 67539, publisher: '新竹市政府產業發展處', title: '新竹市公有零售市場名冊' },
+  { dataset: 162710, publisher: '新竹縣政府社會處', title: '新竹縣鄉鎮市公所' },
+  { dataset: 85788, publisher: '宜蘭縣政府', title: '宜蘭縣各鄉鎮市公所資訊' },
+  { dataset: 173804, publisher: '苗栗縣政府社會處', title: '苗栗縣國民年金服務據點' },
+  { dataset: 85003, publisher: '臺中市政府經濟發展局', title: '臺中市公有零售市場地址及聯絡電話' },
+  { dataset: 84958, publisher: '臺中市政府經濟發展局', title: '臺中市公有市場委託經營清冊' },
+  { dataset: 85708, publisher: '彰化縣政府民政處', title: '彰化縣各鄉鎮市公所通訊資料' },
+  { dataset: 110050, publisher: '南投縣政府', title: '國民年金服務據點' },
+  { dataset: 114356, publisher: '雲林縣政府', title: '鄉鎮市區公所' },
+  { dataset: 137452, publisher: '嘉義縣衛生局', title: '嘉義縣依法設置哺集乳室清冊' },
+  { dataset: 134983, publisher: '屏東縣政府社會處', title: '國民年金服務據點' },
+  { dataset: 155914, publisher: '屏東縣政府衛生局', title: '哺集乳室' },
+  { dataset: 148075, publisher: '花蓮縣政府', title: '花蓮縣政府暨各鄉鎮公所役政單位聯絡一覽表' },
+  { dataset: 159511, publisher: '花蓮縣政府', title: '鄉鎮市區公所' },
+  { dataset: 165808, publisher: '臺東縣政府社會處', title: '109年度臺東縣鄉鎮市區公所' },
+  { dataset: 113384, publisher: '澎湖縣政府', title: '澎湖縣馬公市颱(洪)災害、地震災害避難收容場所一覽表' },
+  { dataset: 113389, publisher: '澎湖縣政府', title: '澎湖縣七美鄉颱(洪)災害、地震災害避難收容場所一覽表' },
+  { dataset: 109785, publisher: '金門縣政府社會處', title: '金門縣社區活動中心' },
+];
+
+/** 「關於」頁一行一份：提供機關「資料名稱」 */
+export const CONTACT_SOURCE_LINES: readonly string[] = CONTACT_SOURCE_DATASETS.map((d) => `${d.publisher}「${d.title}」`);
+
+/** 「關於」頁管理單位與電話出處的開頭一句，下面接 CONTACT_SOURCE_LINES（機關網站引用的是事實，不列網址） */
+export const CONTACT_SOURCES_ATTRIBUTION = `部分公有市場的管理單位與電話，取自市場處、公所等機關的網站，或下列政府開放資料（依${OGDL_LICENSE_NAME}提供）：`;
+
 export const DISCLAIMER_SHORT = '資訊僅供參考，實際以主辦／管理單位公告為準。';
 
 /**

@@ -18,6 +18,8 @@ export const EAST_DISTRICT = { code: '66000020', name: '東區' } as const;
 export const EAST_MARKET = {
   id: '7b1c4a10-0001-4000-8000-000000000001',
   name: '【示意】東區公有零售市場',
+  /** 有管理單位、沒有電話：場地頁照樣寫單位，不顯示「打電話」 */
+  managerOrg: '【示意】市場管理委員會',
   /** 兩個攤位費方案（早市固定攤位、黃昏市場臨時攤）的備註一字不差：只在最後寫一次 */
   feePlanCount: 2,
   lastFeePlanLabel: '黃昏市場臨時攤',
@@ -54,6 +56,7 @@ export const XITUN_FAIR = {
   name: '【示意】西屯假日創意市集',
   district: { code: '66000060', name: '西屯區' },
   address: '臺中市西屯區示意大道二段廣場',
+  managerOrg: '【示意】文創市集主辦單位',
   /** 日租 NT$600；抽成 5–8% 與報名費 NT$200（一次）另列，不算進估算 */
   estimate: '約 NT$600／營業日',
   websiteUrl: 'https://example.com/demo-market',
@@ -110,7 +113,7 @@ export const BEITUN_WEEKDAY_NIGHT = { name: '【示意】北屯週間夜市' } a
 
 /**
  * 社區回報、一年沒再確認的黃昏市場：攤位費方案同時有確認日期（timestamptz，台灣 2025/12/01）
- * 與觀察日期（全天性日期 2025-11-28），兩個日期同一種寫法（DESIGN.md「2026/11/02」）
+ * 與觀察日期（全天性日期 2025-11-28），兩個日期同一種寫法（DESIGN.md「2026/11/02」）；沒有管理單位的資料
  */
 export const NANTUN_EVENING = {
   id: '7b1c4a10-0004-4000-8000-000000000004',

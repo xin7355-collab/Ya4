@@ -908,8 +908,14 @@ begin
     '[{"row_no":2,"raw":{"name":"稽核匯入南屯市集","lng":120.61797,"lat":24.14158}},{"row_no":3,"raw":{"name":"【示意】北區民俗夜市","lng":120.68238,"lat":24.15790}}]'));
   v := vltest.a46_step('套用匯入（場地）', format($q$select public.admin_apply_import_batch(%L)$q$, b));
 
-  -- 寫入包標「已歇業」（ADR-0017 補充二十六）：公開、還沒有人查證過的場地 → 建來源（新聞）、換狀態與來源
+  -- 寫入包補管理單位與電話（ADR-0017 補充二十九）：還沒有人查證過、兩欄都空白的場地
   v6 := (select id from public.venues where name = '稽核匯入南屯市集' and deleted_at is null);
+  v := vltest.a46_step('補管理單位與電話（寫入包）', format($q$select public.admin_fill_venue_contact(%L, %s, %L)$q$,
+    v6, (select version from public.venues where id = v6),
+    '{"manager_org":"稽核測試市集籌備處","contact_phone":"04-22223333"}'));
+  assert v -> 'filled' = '["manager_org","contact_phone"]'::jsonb, '補管理單位與電話：' || v::text;
+
+  -- 寫入包標「已歇業」（ADR-0017 補充二十六）：公開、還沒有人查證過的場地 → 建來源（新聞）、換狀態與來源
   v := vltest.a46_step('發佈匯入的場地', format($q$select public.admin_set_venue_status(%L, %s, 'published')$q$,
     v6, (select version from public.venues where id = v6)));
   v := vltest.a46_step('標已歇業（寫入包）', format($q$select public.admin_mark_venue_closed(%L, %s, %L)$q$,
