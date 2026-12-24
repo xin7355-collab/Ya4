@@ -1,0 +1,116 @@
+{
+  "format": 1,
+  "id": "20261225-excellent-market-hours",
+  "label": "優良市集專區的營業時間：9 處補時段、3 處夜市補上時刻",
+  "made_on": "2026-12-25",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "中央臨時攤販集中場（綠九市場）.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：中央臨時攤販集中場(綠九市場)","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/607"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"宜蘭市中央臨時攤販集中場","district_name":"宜蘭縣宜蘭市","session_type":"morning_market","recurrence":{"kind":"weekly","byday":[3,4,5,6,7]},"opens_at":"06:00","closes_at":"12:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面寫週三到週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "崇義黃昏市場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：崇義黃昏市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/602"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"崇義黃昏市場","district_name":"臺南市東區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"19:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面沒寫營業日和公休日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "旗后觀光市場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：旗后觀光市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/556"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"旗后觀光市場","district_name":"高雄市旗津區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"20:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面沒寫營業日和公休日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "武聖夜市.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：武聖夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/600"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"武聖夜市","district_name":"臺南市中西區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5,6]},"opens_at":"17:00","closes_at":"00:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。營業日和市府夜市名冊一樣（週三、五、六）；同一頁的介紹另外寫週三、六晚上 6 時到凌晨 1 時。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "竹北市場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：竹北市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/587"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"竹北公有零售市場","district_name":"新竹縣竹北市","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面沒寫營業日和公休日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺東觀光夜市.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：臺東觀光夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/732"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"台東觀光夜市","district_name":"臺東縣臺東市","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,5,6]},"opens_at":"17:00","closes_at":"00:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。營業日照同一頁的介紹（週四、五、六，下午 4 時 50 分封街、營運到晚上 11 時 59 分）。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "草屯市場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：草屯市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/596"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"草屯公有零售市場","district_name":"南投縣草屯鎮","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面沒寫營業日和公休日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "西門淺草市場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：西門淺草市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/554"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西門淺草青春新天地","district_name":"臺南市中西區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"12:00","closes_at":"20:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面沒寫營業日和公休日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "鄭仔寮花園夜市.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：鄭仔寮花園夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/555"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花園夜市","district_name":"臺南市北區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,6,7]},"opens_at":"17:00","closes_at":"00:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。營業日和市府夜市名冊一樣（週四、六、日）。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "鳳山青年夜市攤販臨時集中場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：鳳山青年夜市攤販臨時集中場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/728"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鳳山青年夜市","district_name":"高雄市鳳山區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,5,6,7]},"opens_at":"18:00","closes_at":"00:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面寫週四到週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "鹽埕第一市場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：鹽埕第一市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/606"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹽埕第一公有零售市場","district_name":"高雄市鹽埕區","session_type":"morning_market","recurrence":{"kind":"weekly","byday":[4,5,6,7]},"opens_at":"07:00","closes_at":"12:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面寫週四到週日，一天兩段。擺攤前請向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"鹽埕第一公有零售市場","district_name":"高雄市鹽埕區","session_type":"evening_market","recurrence":{"kind":"weekly","byday":[4,5,6,7]},"opens_at":"16:00","closes_at":"22:00","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面寫週四到週日，一天兩段。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "龍華市場.csv",
+      "source": {"kind":"official_site","title":"優良市集專區：龍華市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/excellent_bazaar_detailed/557"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"龍華公有零售市場","district_name":"高雄市左營區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[7]},"opens_at":"11:00","closes_at":"19:30","note":"經濟部商業發展署「優良市集專區」寫的時間（頁面沒寫日期，2026-12-24 查詢）。頁面寫週一到週六。擺攤前請向管理單位確認。"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"花園夜市","district_code":"67000340","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,6,7]},"opens_at":null,"closes_at":null,"reason":"原本只有星期、沒有時刻；改用經濟部商業發展署優良市集專區寫的時間（營業日一樣），同一包重新寫入"},
+    {"name":"武聖夜市","district_code":"67000370","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5,6]},"opens_at":null,"closes_at":null,"reason":"原本只有星期、沒有時刻；改用經濟部商業發展署優良市集專區寫的時間（營業日一樣），同一包重新寫入"},
+    {"name":"台東觀光夜市","district_code":"10014010","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,5,6]},"opens_at":null,"closes_at":null,"reason":"原本只有星期、沒有時刻；改用經濟部商業發展署優良市集專區寫的時間（營業日一樣），同一包重新寫入"}
+  ],
+  "aliases": [
+    {"name":"宜蘭市中央臨時攤販集中場","district_code":"10002010","add":["綠九市場"],"basis":"經濟部商業發展署優良市集專區的名稱「中央臨時攤販集中場(綠九市場)」，地址就是這個場地（宜興路一段 60 號）"},
+    {"name":"西門淺草青春新天地","district_code":"67000370","add":["西門淺草市場"],"basis":"經濟部商業發展署優良市集專區的名稱「西門淺草市場」，地址就是這個場地（國華街三段 26 號）"}
+  ]
+}
