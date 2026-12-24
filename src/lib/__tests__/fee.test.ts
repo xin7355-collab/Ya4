@@ -13,9 +13,11 @@ import {
   formatTwdRange,
   perOperatingDay,
   planHasCommission,
+  planNote,
   planRestrictions,
   planUtilities,
   publicFeePlans,
+  sharedPlanNote,
   summarizeFeePlan,
   utilityDisplay,
   utilityState,
@@ -434,6 +436,33 @@ describe('有沒有電、有沒有水、限制（SPEC_V1 §4.1：不知道不能
     expect(planRestrictions({ restrictions: '' })).toBeNull();
     expect(planRestrictions({ restrictions: '   ' })).toBeNull();
     expect(planRestrictions({ restrictions: null })).toBeNull();
+  });
+});
+
+describe('方案備註（給攤販看的公開說明）', () => {
+  const noted = (note: string | null) => ({ note });
+
+  it('去前後空白，空字串或只有空白當成沒有', () => {
+    expect(planNote(noted('  設籍新北市的成年市民可以申請 '))).toBe('設籍新北市的成年市民可以申請');
+    expect(planNote(noted(''))).toBeNull();
+    expect(planNote(noted(' \n '))).toBeNull();
+    expect(planNote(noted(null))).toBeNull();
+  });
+
+  it('兩個以上的方案備註一字不差（前後空白不算）才合併成一段', () => {
+    expect(sharedPlanNote([noted('全鄉標準'), noted(' 全鄉標準 '), noted('全鄉標準')])).toBe('全鄉標準');
+  });
+
+  it('有一個不同、或有一個沒寫，就各寫各的：不能把一個方案的條件說成全部適用', () => {
+    expect(sharedPlanNote([noted('固定攤位另計'), noted('臨時攤位免收')])).toBeNull();
+    expect(sharedPlanNote([noted('全鄉標準'), noted(null)])).toBeNull();
+    expect(sharedPlanNote([noted(null), noted('全鄉標準')])).toBeNull();
+  });
+
+  it('只有一個方案寫在自己的卡片裡；都沒寫、沒有方案就沒有', () => {
+    expect(sharedPlanNote([noted('全鄉標準')])).toBeNull();
+    expect(sharedPlanNote([noted(null), noted('  ')])).toBeNull();
+    expect(sharedPlanNote([])).toBeNull();
   });
 });
 

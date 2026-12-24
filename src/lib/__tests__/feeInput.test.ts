@@ -459,6 +459,7 @@ describe('feePlanDraftPreview（送出前的白話預覽）', () => {
     expect(p.meta).toBe('不限品項');
     expect(p.utilities.map((u) => u.label)).toEqual(['電：未提供資料', '水：未提供資料']);
     expect(p.restrictions).toBeNull();
+    expect(p.note).toBeNull();
     expect(p.components).toEqual([{ key: 'c1', label: '（還沒選項目）', amount: null, extra: null }]);
   });
 
@@ -472,6 +473,7 @@ describe('feePlanDraftPreview（送出前的白話預覽）', () => {
         power: 'yes',
         water: 'no',
         restrictions: ' 不可用明火 ',
+        note: ' 過年期間另計 ',
         components: [
           comp({ key: 'c1', min: '3000' }),
           comp({ key: 'c2', component: 'management', min: '600', max: '800', unit: 'per_month', note: '依位置' }),
@@ -484,6 +486,7 @@ describe('feePlanDraftPreview（送出前的白話預覽）', () => {
     expect(p.meta).toBe('飲料攤・2×1.5 公尺・靠走道');
     expect(p.utilities.map((u) => u.label)).toEqual(['有電', '無水']);
     expect(p.restrictions).toBe('不可用明火');
+    expect(p.note).toBe('過年期間另計');
     expect(p.components).toEqual([
       { key: 'c1', label: '攤位租金', amount: 'NT$3,000／月', extra: null },
       { key: 'c2', label: '管理費', amount: 'NT$600–800／月', extra: '依位置' },

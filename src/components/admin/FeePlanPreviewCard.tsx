@@ -7,6 +7,7 @@ import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Card } from '@/components/common/Card';
+import { FeePlanNote } from '@/components/venue/FeePlanNote';
 import { FeeUtilities } from '@/components/venue/FeeUtilities';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -51,6 +52,7 @@ export function FeePlanPreviewCard({ form }: { form: NewFeePlanForm }) {
             </AppText>
           </View>
         ))}
+        {preview.note ? <FeePlanNote note={preview.note} /> : null}
       </View>
     </Card>
   );

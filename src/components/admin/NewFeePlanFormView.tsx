@@ -202,7 +202,7 @@ export function NewFeePlanFormView({
       </Card>
 
       <Card>
-        <SectionHeader title={`${n(4)} 備註（選填）`} />
+        <SectionHeader title={`${n(4)} 備註（選填）`} subtitle="會公開顯示在場地頁，請不要寫內部事項。" />
         <TextField
           label="備註"
           placeholder="例：過年期間另計、要先排隊登記"

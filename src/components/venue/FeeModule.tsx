@@ -5,6 +5,7 @@
  * 每營業日估算＋假設說明（月租 ÷ 依營業時段推算的每月營業日）；
  * 租金按檔等無法換算時（保守規則，src/lib/fee.ts describeDailyEstimate），估算區顯示
  * 「無法換算每營業日」與原始租金（例：「租金：按檔 NT$9,000／檔」），不用清潔費等小項湊出估算；
+ * 估算下面是方案備註（FeePlanNote：申請資格、可能已經租出去…），全部方案的備註都一樣時只在最後寫一次；
  * 最後固定顯示免責（不可關閉）。金額一律等寬數字（tabular-nums）。
  */
 import { CalendarClock, Info } from '@/components/common/icons';
@@ -19,7 +20,9 @@ import {
   GOODS_SCOPE_LABEL,
   describeDailyEstimate,
   formatComponentAmount,
+  planNote,
   publicFeePlans,
+  sharedPlanNote,
   summarizeFeePlan,
 } from '@/lib/fee';
 import { formatDate, formatTaipeiDate } from '@/lib/datetime';
@@ -27,6 +30,7 @@ import type { Recurrence, StallFeeComponent, StallFeePlan } from '@/types/domain
 
 import { CredibilityBadge } from './CredibilityBadge';
 import { Disclaimer } from './Disclaimer';
+import { FeePlanNote } from './FeePlanNote';
 import { FeeUtilities } from './FeeUtilities';
 
 function FeeRow({ c }: { c: StallFeeComponent }) {
@@ -69,9 +73,11 @@ interface FeePlanCardProps {
   upcoming: boolean;
   /** 期間說明（publicFeePlans）；沒有期間是 null */
   periodText: string | null;
+  /** 這張卡要寫的備註；沒有備註、或全部方案都一樣而改寫在最後（sharedPlanNote）是 null */
+  note: string | null;
 }
 
-export function FeePlanCard({ plan, recurrences, upcoming, periodText }: FeePlanCardProps) {
+export function FeePlanCard({ plan, recurrences, upcoming, periodText, note }: FeePlanCardProps) {
   const { colors } = useAppTheme();
   const s = summarizeFeePlan(plan, recurrences);
   const estimate = describeDailyEstimate(s);
@@ -117,6 +123,8 @@ export function FeePlanCard({ plan, recurrences, upcoming, periodText }: FeePlan
         ))}
       </View>
 
+      {note ? <FeePlanNote note={note} /> : null}
+
       <CredibilityBadge
         level={plan.verificationLevel}
         verifiedAt={plan.verifiedAt}
@@ -144,6 +152,7 @@ export function FeeModule({
   today: string;
 }) {
   const shown = publicFeePlans(plans, today);
+  const sharedNote = sharedPlanNote(shown.map((s) => s.plan));
   return (
     <View style={styles.list}>
       {shown.length === 0 ? (
@@ -152,8 +161,16 @@ export function FeeModule({
         </AppText>
       ) : null}
       {shown.map((s) => (
-        <FeePlanCard key={s.plan.id} plan={s.plan} recurrences={recurrences} upcoming={s.upcoming} periodText={s.periodText} />
+        <FeePlanCard
+          key={s.plan.id}
+          plan={s.plan}
+          recurrences={recurrences}
+          upcoming={s.upcoming}
+          periodText={s.periodText}
+          note={sharedNote ? null : planNote(s.plan)}
+        />
       ))}
+      {sharedNote ? <FeePlanNote label={`備註（以上 ${shown.length} 個方案都適用）`} note={sharedNote} /> : null}
       <Disclaimer />
     </View>
   );

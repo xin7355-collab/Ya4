@@ -277,6 +277,8 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '2027 年 1 月 20 日': { fn: () => closureLines(WUFENG.closures ?? [], TODAY).map((l) => l.accessibilityLabel) },
   // A5-10：按日估算的寫法（大甲不該出現）
   '約 NT$…／營業日': { fn: () => formatDailyEstimate({ min: 600, max: 600 }) },
+  // A5-11：全部方案的備註一樣時只寫一次（FeeModule 的標籤；FeePlanNote 接上「：」與備註）
+  '備註（以上 2 個方案都適用）': { template: '備註（以上 {} 個方案都適用）', value: '2' },
   // A6：找攤位的距離選項（FindFilterBar：`${km} 公里內`）、首頁「附近」的資訊卡（NearbyCard）
   '5 公里內': { template: '{} 公里內', value: String(DISTANCE_OPTIONS_KM[0]) },
   '50 公里內': { template: '{} 公里內', value: String(DISTANCE_OPTIONS_KM[DISTANCE_OPTIONS_KM.length - 1]) },

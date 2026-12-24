@@ -4,7 +4,7 @@
  */
 import { expect, test } from './fixtures';
 import { FEE_DISCLAIMER } from './pages/VenuePage';
-import { DAJIA_TEMPLE, DALI_NIGHT, NANTUN_EVENING } from './support/demo';
+import { DAJIA_TEMPLE, DALI_NIGHT, EAST_MARKET, NANTUN_EVENING, NORTH_NIGHT } from './support/demo';
 
 test.describe('攤位費：租金按檔計價', () => {
   test('場地頁：估算區顯示「無法換算每營業日」與原始租金，沒有「約 NT$…／營業日」', async ({ venue }) => {
@@ -41,5 +41,37 @@ test.describe('攤位費方案的來源與日期', () => {
     await expect(venue.heading(NANTUN_EVENING.name)).toBeVisible();
     await expect(venue.feeSection.getByText(NANTUN_EVENING.feeCaption, { exact: true })).toBeVisible();
     await expect(venue.feeSection.getByText(/\d{4}-\d{2}-\d{2}/)).toHaveCount(0);
+  });
+});
+
+test.describe('攤位費方案的備註', () => {
+  // 備註是給攤販看的（申請資格、金額依攤位不同、可能已經租出去）。2026-12-25 以前資料有抓、畫面沒畫出來，
+  // 正式資料 71 個方案的備註攤販全都看不到。
+  test('只有一個方案：備註寫在方案卡裡，不寫「都適用」', async ({ venue }) => {
+    await venue.goto(NORTH_NIGHT.id);
+    await expect(venue.heading(NORTH_NIGHT.name)).toBeVisible();
+    await expect(venue.feeSection.getByText(`備註：${NORTH_NIGHT.feeNote}`, { exact: true })).toBeVisible();
+    await expect(venue.feeSection.getByText(/個方案都適用/)).toHaveCount(0);
+  });
+
+  test('每個方案的備註都一樣：只在最後一張卡後面寫一次，寫明幾個方案都適用', async ({ venue }) => {
+    await venue.goto(EAST_MARKET.id);
+    await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
+    const shared = venue.feeSection.getByText(`備註（以上 ${EAST_MARKET.feePlanCount} 個方案都適用）：${EAST_MARKET.feeNote}`, {
+      exact: true,
+    });
+    await expect(shared).toBeVisible();
+    await expect(venue.feeSection.getByText(EAST_MARKET.feeNote)).toHaveCount(1);
+    const lastPlan = await venue.feeSection.getByText(EAST_MARKET.lastFeePlanLabel, { exact: true }).boundingBox();
+    const note = await shared.boundingBox();
+    const disclaimer = await venue.feeSection.getByText(new RegExp(`^${FEE_DISCLAIMER}`)).boundingBox();
+    expect(note!.y, '寫在最後一張方案卡後面').toBeGreaterThan(lastPlan!.y);
+    expect(note!.y, '寫在免責前面').toBeLessThan(disclaimer!.y);
+  });
+
+  test('沒有備註的方案不出現空的「備註」', async ({ venue }) => {
+    await venue.goto(DAJIA_TEMPLE.id);
+    await expect(venue.heading(DAJIA_TEMPLE.name)).toBeVisible();
+    await expect(venue.feeSection.getByText(/備註/)).toHaveCount(0);
   });
 });

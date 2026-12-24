@@ -78,6 +78,9 @@ const DEMO_EAST_FEE_TABLE: DataSourceRef = {
   retrievedAt: '2026-11-02T08:00:00+08:00',
 };
 
+/** 東區市場兩個方案共用的備註：場地頁只在最後寫一次（src/lib/fee.ts sharedPlanNote） */
+const DEMO_EAST_FEE_NOTE = '一戶限租一個攤位，要先加入市場自治會；公告的金額是空攤的使用費，之後可能已經租出去。';
+
 const DEMO_WUFENG_CLOSURE_NOTICE: DataSourceRef = {
   id: '00000000-0000-4000-8000-000000000005',
   kind: 'organizer_notice',
@@ -335,6 +338,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
           powerAvailable: true,
           waterAvailable: true,
           restrictions: '攤位內不可使用桶裝瓦斯',
+          note: DEMO_EAST_FEE_NOTE,
         },
       ),
       plan(
@@ -347,6 +351,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
           source: DEMO_EAST_FEE_TABLE,
           powerAvailable: true,
           waterAvailable: false,
+          note: DEMO_EAST_FEE_NOTE,
         },
       ),
     ],
@@ -442,7 +447,12 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
           money('association_dues', 1000, 1000, 'per_month'),
           money('deposit', 20000, 20000, 'one_time'),
         ],
-        { verifiedAt: '2026-10-01T10:00:00+08:00', stallWidthM: 2.5, stallDepthM: 2 },
+        {
+          verifiedAt: '2026-10-01T10:00:00+08:00',
+          stallWidthM: 2.5,
+          stallDepthM: 2,
+          note: '新攤要先登記候補，有空位才通知；自治會費每月初收，沒繳清不能續租。',
+        },
       ),
     ],
     recruitments: [

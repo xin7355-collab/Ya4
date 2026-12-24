@@ -458,6 +458,7 @@ export interface FeePlanDraftPreview {
   utilities: readonly [UtilityDisplay, UtilityDisplay];
   restrictions: string | null;
   components: FeeComponentPreview[];
+  note: string | null;
 }
 
 function componentPreview(d: FeeComponentDraft): FeeComponentPreview {
@@ -521,6 +522,7 @@ export function feePlanDraftPreview(form: NewFeePlanForm): FeePlanDraftPreview {
     ],
     restrictions: form.restrictions.trim() || null,
     components: form.components.map(componentPreview),
+    note: form.note.trim() || null,
   };
 }
 

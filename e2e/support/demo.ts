@@ -18,6 +18,10 @@ export const EAST_DISTRICT = { code: '66000020', name: '東區' } as const;
 export const EAST_MARKET = {
   id: '7b1c4a10-0001-4000-8000-000000000001',
   name: '【示意】東區公有零售市場',
+  /** 兩個攤位費方案（早市固定攤位、黃昏市場臨時攤）的備註一字不差：只在最後寫一次 */
+  feePlanCount: 2,
+  lastFeePlanLabel: '黃昏市場臨時攤',
+  feeNote: '一戶限租一個攤位，要先加入市場自治會；公告的金額是空攤的使用費，之後可能已經租出去。',
 } as const;
 
 /** 和東區公有零售市場同一區的另一個場地（離線測試：清單上有、但詳情頁從沒打開過） */
@@ -97,6 +101,8 @@ export const FENGYUAN_DISTRICT = {
 export const NORTH_NIGHT = {
   id: '7b1c4a10-0002-4000-8000-000000000002',
   name: '【示意】北區學區夜市',
+  /** 只有一個攤位費方案：備註寫在方案卡裡 */
+  feeNote: '新攤要先登記候補，有空位才通知；自治會費每月初收，沒繳清不能續租。',
 } as const;
 
 /** 只在週一、四營業的夜市：篩「週六」時一定不能出現 */
