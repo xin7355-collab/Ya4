@@ -94,7 +94,7 @@ export interface DemoVenueRecord {
   name: string;
   aliases: string[];
   venueKind: VenueKind;
-  /** 合法性依據（示意；多數為已查證類別，至少一筆 unknown 用來測「找攤位」預設排除） */
+  /** 合法性依據（示意；多數為已查證類別，至少一筆 unknown 用來測灰色徽章與「只看合法性已查證」） */
   legalBasis: LegalBasis;
   districtCode: string;
   address: string;

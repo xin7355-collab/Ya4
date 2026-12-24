@@ -378,7 +378,7 @@ check "全部已經有：沒有多出匯入紀錄" eq "$(val $DB "select count(*
 check "全部已經有：寫入包記為寫過" eq "$(val $DB "select count(*) from private.audit_log where table_name = 'data_sync' and diff ->> 'bundle' = '20990102-test-dup'")" 1
 
 # 合法性未查證的場地照樣發佈（2026-12-12 起，ADR-0021／migration 20261212000002）：以前留在草稿，
-# 現在發佈、場地頁標「合法性未查證」、找攤位預設不列。寫明 unknown 的與沒寫合法性的（CSV 空白）都一樣。
+# 現在發佈、卡片與場地頁標「合法性未查證」、find_venues 沒送 p_include_unknown_legal 時不列。寫明 unknown 的與沒寫合法性的（CSV 空白）都一樣。
 mkdir -p "$tmp/unknown"
 cat >"$tmp/unknown/20990104-test-unknown.json" <<JSON
 {"format":1,"id":"20990104-test-unknown","label":"測試：合法性未查證照樣發佈","made_on":"2099-01-01","publish":true,"replace_drafts":[],
@@ -863,7 +863,7 @@ check "合法夜市改未查證：巳只改分類（還是待驗證、還是已�
 check "合法夜市改未查證：午（本站查證過）整列都沒動" eq "$(wu_facts $DB)" "$wu_before"
 check "合法夜市改未查證：anon 看得到巳、分類是合法性未查證（RLS）" eq \
   "$(val $DB "set role anon; select legal_basis from public.venues where name = '測試巳夜市'")" "unknown"
-check "合法夜市改未查證：找攤位預設不列巳，打開「含合法性未查證」才列" eq \
+check "合法夜市改未查證：find_venues 沒送 p_include_unknown_legal 時不列巳，送 true 才列" eq \
   "$(val $DB "set role anon;
               select (select count(*) from public.find_venues(p_district_code => '66000010', p_limit => 50) f
                       where f.name = '測試巳夜市')

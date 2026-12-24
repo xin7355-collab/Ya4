@@ -237,7 +237,7 @@ export interface FindUiFiltersLike {
   goods: readonly string[];
   sessionTiles: readonly string[];
   recruitingOnly: boolean;
-  includeUnknownLegal: boolean;
+  verifiedLegalOnly: boolean;
 }
 
 /**
@@ -257,7 +257,8 @@ export function buildFindFilterProps(f: FindUiFiltersLike): FindFilterProps | nu
     goods: [...f.goods].sort(),
     session_tiles: [...f.sessionTiles].sort() as FindSessionTile[],
     recruiting_only: f.recruitingOnly,
-    include_unknown_legal: f.includeUnknownLegal,
+    // 送出的欄位意思不變（結果有沒有包含未查證的），資料庫的白名單不用改；2026-12-24 起預設是 true（ADR-0021 補充八）
+    include_unknown_legal: !f.verifiedLegalOnly,
   };
   return filtersOk(props) ? props : null;
 }

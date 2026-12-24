@@ -58,7 +58,7 @@ describe('publishCandidates', () => {
       item(4, { status: 'temporarily_closed', locationEstimated: true }),
     ]);
     expect(ok?.blockedReason).toBeNull();
-    // 合法性未查證也可以發佈（migration 20261212000002）：場地頁標「合法性未查證」、找攤位預設不列
+    // 合法性未查證也可以發佈（migration 20261212000002）：卡片與場地頁標「合法性未查證」
     expect(unknown?.blockedReason).toBeNull();
     expect(published?.blockedReason).toContain('「已發佈」');
     expect(published?.blockedReason).toContain('重新整理');
@@ -90,7 +90,7 @@ describe('publishCandidates', () => {
   });
 });
 
-describe('合法性未查證的草稿（ADR-0021：可以發佈，場地頁標「合法性未查證」、找攤位預設不列）', () => {
+describe('合法性未查證的草稿（ADR-0021：可以發佈，卡片與場地頁標「合法性未查證」）', () => {
   it('可以勾、全選選得到、算在可以發佈的數量裡；估計的位置照樣擋', () => {
     const cands = publishCandidates([
       item(1, { legalBasis: 'unknown' }),

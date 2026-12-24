@@ -372,7 +372,7 @@ P1 建 schema、**不顯示照片**；P1b 管理員上傳；P4 使用者照片�
 | `source_license` | data_sources | `ogdl_tw_v1` 政府資料開放授權條款第1版／`cc_by` 創用 CC 姓名標示／`permission_granted` 已取得授權／`fact_only` 僅引用事實／`unknown` 未知 |
 | `verification_level` | 事實表 | `official_confirmed` 官方確認／`staff_verified` 本站確認（UI「近期確認」）／`community_reported` 使用者回報（UI「待驗證」）／`unverified` 待驗證 |
 | `venue_kind` | venues | `public_market` 公有市場／`private_market` 民有市場（零售市場管理條例，地方政府核准、民間經營；20261210000001）／`night_market` 夜市／`shopping_district` 商圈／`fair_ground` 市集場地／`temple` 宮廟／`tourist_spot` 觀光景點／`event_ground` 活動場地／`other` 其他 |
-| `legal_basis` | venues | `public_market` 公有市場／`vendor_zone` 攤販集中區（合法攤集場）／`licensed_night_market` 合法夜市（自治會管理）／`private_land` 私人場地／`private_market` 民有市場（零售市場管理條例，地方政府核准、民間經營；20261209000001）／`event_permit` 活動臨時許可／`unknown` 合法性未查證（`find_venues` 預設排除） |
+| `legal_basis` | venues | `public_market` 公有市場／`vendor_zone` 攤販集中區（合法攤集場）／`licensed_night_market` 合法夜市（自治會管理）／`private_land` 私人場地／`private_market` 民有市場（零售市場管理條例，地方政府核准、民間經營；20261209000001）／`event_permit` 活動臨時許可／`unknown` 合法性未查證（`find_venues` 的參數預設排除；App 的找攤位 2026-12-24 起平常送「包含」，ADR-0021 補充八） |
 | `district_source` | venues | `auto` 座標自動判定／`nearest` 500 公尺內最近區（需複查）／`manual` 人工指定（不被覆寫） |
 | `location_method` | venues | `pin` 人工拖曳／`import` 匯入／`geocode` 地理編碼（不得存 Google 結果；20261206000001 起＝匯入時用政府門牌資料**估計**的位置，見 §6.7「估計的位置」）／`gps` 現場定位／`district_centroid` 行政區中心（非實際位置） |
 | `venue_status` | venues | `draft` 草稿（不公開）／`published` 已發佈／`temporarily_closed` 暫停營業／`permanently_closed` 已歇業（保留歷史）／`merged` 已合併 |
@@ -467,7 +467,7 @@ public.find_venues(
 
 | 參數 | 規則 |
 |---|---|
-| 範圍 | 只回 `published`、未刪除；`legal_basis = 'unknown'` 預設排除（`p_include_unknown_legal = true` 才含） |
+| 範圍 | 只回 `published`、未刪除；`legal_basis = 'unknown'` 預設排除（`p_include_unknown_legal = true` 才含）。App 每次都明確送這個參數：找攤位平常送 `true`，打開「只看合法性已查證」才送 `false`（2026-12-24 起，ADR-0021 補充八；首頁的場地清單與縣市頁的地圖標記一直送 `true`） |
 | `p_lng`／`p_lat` | 兩個要一起給；WGS84 範圍內（不限臺灣）；給了就依距離排序，`distance_m` 為公尺 |
 | `p_radius_km` | 需要座標、須 > 0；超過 300 km 一律當 300 km（不報錯，Mock 的 `findVenues` 同樣限制）；不給半徑＝不限距離但仍依距離排序 |
 | `p_weekday` | 有「目前或未來有效」時段在該日營業：weekly 的 `byday` 含該日；daily 且 `except_byday` 不含該日。**農曆、不定期不算** |

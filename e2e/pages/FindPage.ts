@@ -54,8 +54,13 @@ export class FindPage {
     return Number(m[1]);
   }
 
-  filterChip(label: '縣市' | '星期' | '距離' | '攤位費上限' | '可擺類別' | '時段'): Locator {
+  filterChip(label: '縣市' | '星期' | '距離' | '攤位費上限' | '可擺類別' | '時段' | '只看合法性已查證'): Locator {
     return this.page.getByRole('button', { name: new RegExp(`^${label}，`) });
+  }
+
+  /** 有任何條件時，篩選列最前面的「清除」 */
+  get clearButton(): Locator {
+    return this.page.getByRole('button', { name: '清除，不限', exact: true });
   }
 
   /** 篩選選單裡的單選項目（網頁版以 aria-checked 輸出選取狀態） */

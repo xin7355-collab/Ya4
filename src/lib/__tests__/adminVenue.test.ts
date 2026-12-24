@@ -200,10 +200,10 @@ describe('charCount／LEGAL_BASIS_HINT', () => {
   it('合法性說明：收錄條件、未查證也能發佈、攤販那邊看起來的樣子都講到', () => {
     expect(LEGAL_BASIS_HINT).toContain('只收錄有管理或主辦單位的地點');
     expect(LEGAL_BASIS_HINT).toContain('一樣可以發佈');
-    expect(LEGAL_BASIS_HINT).toContain('場地頁會標「合法性未查證」');
-    expect(LEGAL_BASIS_HINT).toContain('找攤位預設不列');
-    // 舊規則的說法不能留著（會讓人以為未查證只能存草稿）
+    expect(LEGAL_BASIS_HINT).toContain('卡片與場地頁會標灰色的「合法性未查證」');
+    // 舊規則的說法不能留著（會讓人以為未查證只能存草稿、找攤位看不到）
     expect(LEGAL_BASIS_HINT).not.toContain('先存草稿');
+    expect(LEGAL_BASIS_HINT).not.toContain('預設不列');
   });
 });
 

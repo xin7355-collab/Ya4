@@ -5,6 +5,9 @@
  * - 時段 chip 的「其他」＝假日市集、廟會、日間市場、其他（與區域頁分類磚相同）
  * - 距離只在有座標時生效
  * - 縣市：未選＝全台（ADR-0019 全國開放；以前沒有距離條件時固定試點臺中市）。和距離同時設定時兩個都要符合
+ * - 合法性：未選＝都列，合法性未查證的卡片上有灰色徽章（ADR-0021 補充八，2026-12-24 起；以前預設不列，
+ *   要打開「含合法性未查證」才列）。chip 是「只看合法性已查證」：打開才縮小範圍，和其他條件一樣「未選＝不限」，
+ *   所以「清除」「放寬條件」不用特別處理
  * - 未選＝不限
  */
 import { formatThousands } from '@/lib/fee';
@@ -24,7 +27,8 @@ export interface FindUiFilters {
   goods: string[];
   sessionTiles: SessionTile[];
   recruitingOnly: boolean;
-  includeUnknownLegal: boolean;
+  /** 只看合法性已查證的（false＝合法性未查證的也列出） */
+  verifiedLegalOnly: boolean;
   /** 縣市代碼（5 碼）；null＝全台 */
   countyCode: string | null;
 }
@@ -38,7 +42,7 @@ export const DEFAULT_FIND_FILTERS: FindUiFilters = {
   goods: [],
   sessionTiles: [],
   recruitingOnly: false,
-  includeUnknownLegal: false,
+  verifiedLegalOnly: false,
   countyCode: null,
 };
 
@@ -103,8 +107,23 @@ export function toFindFilters(f: FindUiFilters, ctx: FindContext): FindVenuesFil
     goods: f.goods.length > 0 ? f.goods : null,
     recruitingOnly: f.recruitingOnly,
     countyCode: f.countyCode,
-    includeUnknownLegal: f.includeUnknownLegal,
+    // find_venues 沒收到這個參數時不列未查證的（維持舊版 App 的行為）：一定要明確送
+    includeUnknownLegal: !f.verifiedLegalOnly,
   };
+}
+
+/**
+ * 結果下方的固定小字（APP_SPEC §4.5）。第三句看目前的條件：打開「只看合法性已查證」之後清單裡沒有未查證的，
+ * 還寫「也會列出」就是錯的。
+ */
+export function findNotes(f: Pick<FindUiFilters, 'verifiedLegalOnly'>): string[] {
+  return [
+    '設定攤費上限時，未提供或無法換算攤費的場地不會出現。',
+    '農曆或不定期營業的場地不列入星期篩選。',
+    f.verifiedLegalOnly
+      ? '目前只列出合法性已查證的場地。'
+      : '合法性未查證的場地也會列出，卡片上有灰色標示：擺攤前請先向主管機關確認。只想看查到依據的，打開「只看合法性已查證」。',
+  ];
 }
 
 /**

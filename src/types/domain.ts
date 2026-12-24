@@ -44,7 +44,7 @@ export type LocationMethod = 'pin' | 'import' | 'geocode' | 'gps' | 'district_ce
 
 /**
  * 合法性依據（venues.legal_basis，DB 預設 'unknown'）。
- * 「找攤位」預設排除 unknown（find_venues 的 p_include_unknown_legal = false）。
+ * 「找攤位」也列出 unknown，卡片上是灰色徽章；打開「只看合法性已查證」才排除（ADR-0021 補充八）。
  */
 export type LegalBasis =
   | 'public_market'
@@ -452,7 +452,7 @@ export interface FindVenuesFilters {
   recruitingOnly?: boolean;
   countyCode?: string | null;
   districtCode?: string | null;
-  /** 包含合法性未查證的場地（預設 false） */
+  /** 包含合法性未查證的場地（沒給＝false，和 find_venues 的預設值一樣；「找攤位」平常送 true） */
   includeUnknownLegal?: boolean;
 }
 

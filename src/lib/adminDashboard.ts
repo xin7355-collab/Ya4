@@ -280,7 +280,7 @@ export function buildDashboardView(s: DashboardStats): DashboardView {
       // 還是要說出為什麼上線門檻的場地數比已發佈少、查到依據時在哪裡補（按鈕打開已發佈的場地 → 列上標
       // 「合法性未查證」→ 管理頁的「修改基本資料」）。伺服器沒有「合法性未查證」的篩選：清單只先篩「已發佈」
       tone: 'warning',
-      text: `${s.publishedUnknownLegal} 個已發佈的場地合法性未查證：場地頁標灰色、找攤位預設不列，也不算進上線門檻。查到依據時按「${label}」，打開標「合法性未查證」的場地，按「修改基本資料」選依據。`,
+      text: `${s.publishedUnknownLegal} 個已發佈的場地合法性未查證：卡片與場地頁標灰色，不算進上線門檻。查到依據時按「${label}」，打開標「合法性未查證」的場地，按「修改基本資料」選依據。`,
       link: { label, to: 'venue_list', filters: { status: 'published' } },
     });
   }

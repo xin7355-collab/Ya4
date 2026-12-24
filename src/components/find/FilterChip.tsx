@@ -20,7 +20,7 @@ export interface FilterChipProps {
   label: string;
   /** 已選的值（顯示在 chip 上），例「週六」；有值即為已選 */
   value?: string | null;
-  /** 開關型 chip（只看招商中）用 */
+  /** 開關型 chip（只看招商中、只看合法性已查證）用；不用傳 value，打開時念「○○，開啟，已選取」 */
   selected?: boolean;
   /** 點開是底部選單 */
   hasMenu?: boolean;

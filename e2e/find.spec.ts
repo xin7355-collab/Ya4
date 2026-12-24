@@ -2,7 +2,7 @@
  * 找攤位：篩選條件會更新結果；清單／地圖共用同一份結果。
  */
 import { expect, test } from './fixtures';
-import { BEITUN_WEEKDAY_NIGHT, DEMO_COUNTY, EMPTY_COUNTY } from './support/demo';
+import { BEITUN_WEEKDAY_NIGHT, DEMO_COUNTY, EMPTY_COUNTY, FENGYUAN_DISTRICT, NANTUN_EVENING } from './support/demo';
 import { escapeRegExp } from './support/text';
 
 const MAX_FEE = 1000;
@@ -67,6 +67,46 @@ test.describe('找攤位', () => {
     await test.step('切回清單模式：筆數仍相同', async () => {
       await find.switchTo('list');
       expect(await find.resultCount()).toBe(after);
+    });
+  });
+
+  test('合法性未查證的場地也列出、卡片標「合法性未查證」；打開「只看合法性已查證」才不列；「清除」後又都列出（ADR-0021 補充八）', async ({
+    page,
+    find,
+  }) => {
+    /** 示意資料裡合法性未查證、營業中的場地就是這兩個 */
+    const UNVERIFIED = [NANTUN_EVENING.name, FENGYUAN_DISTRICT.name];
+    const unverifiedCards = page.getByRole('button', { name: /，合法性未查證，/ });
+    // 清單是虛擬化的：畫面拉高，一次畫出全部卡片，才數得到幾張標未查證
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 4000 });
+    await find.goto();
+    const all = await find.resultCount();
+    const chip = find.filterChip('只看合法性已查證');
+
+    await test.step('預設：兩個未查證的都在清單裡，結果下方說明擺攤前先確認', async () => {
+      await expect(chip).toHaveAccessibleName('只看合法性已查證，不限');
+      await expect(unverifiedCards).toHaveCount(UNVERIFIED.length);
+      for (const name of UNVERIFIED) {
+        await expect(unverifiedCards.and(page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}，`) }))).toBeVisible();
+      }
+      await expect(page.getByText(/合法性未查證的場地也會列出.+擺攤前請先向主管機關確認/)).toBeVisible();
+    });
+
+    await test.step('打開「只看合法性已查證」：剛好少這兩個，說明跟著改', async () => {
+      await chip.tap();
+      await expect(chip).toHaveAccessibleName('只看合法性已查證，開啟，已選取');
+      await expect.poll(() => find.resultCount()).toBe(all - UNVERIFIED.length);
+      await expect(unverifiedCards).toHaveCount(0);
+      await expect(page.getByText('目前只列出合法性已查證的場地。')).toBeVisible();
+      await expect(page.getByText(/合法性未查證的場地也會列出/)).toHaveCount(0);
+    });
+
+    await test.step('「清除」：兩個又都列出，「清除」收起來', async () => {
+      await find.clearButton.tap();
+      await expect(chip).toHaveAccessibleName('只看合法性已查證，不限');
+      await expect.poll(() => find.resultCount()).toBe(all);
+      await expect(unverifiedCards).toHaveCount(UNVERIFIED.length);
+      await expect(find.clearButton).toHaveCount(0);
     });
   });
 

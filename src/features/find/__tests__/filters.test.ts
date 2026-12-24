@@ -5,6 +5,7 @@ import {
   activeFilterCount,
   dayLabel,
   feeLabel,
+  findNotes,
   findScopeLabel,
   isFilterActive,
   toFindFilters,
@@ -17,7 +18,7 @@ const NOW = new Date('2026-11-30T04:00:00Z');
 const f = (over: Partial<FindUiFilters>): FindUiFilters => ({ ...DEFAULT_FIND_FILTERS, ...over });
 
 describe('toFindFilters', () => {
-  it('預設：不限條件、全台（不再固定試點臺中市，ADR-0019）、排除未查證', () => {
+  it('預設：不限條件、全台（不再固定試點臺中市，ADR-0019）、合法性未查證的也列出（ADR-0021 補充八）', () => {
     expect(toFindFilters(DEFAULT_FIND_FILTERS, { coords: null, now: NOW })).toEqual({
       near: null,
       radiusKm: null,
@@ -27,8 +28,13 @@ describe('toFindFilters', () => {
       goods: null,
       recruitingOnly: false,
       countyCode: null,
-      includeUnknownLegal: false,
+      includeUnknownLegal: true,
     });
+  });
+
+  it('「只看合法性已查證」打開才排除未查證的；每次都明確送出（find_venues 沒收到時會當作不列）', () => {
+    expect(toFindFilters(f({ verifiedLegalOnly: true }), { coords: null, now: NOW }).includeUnknownLegal).toBe(false);
+    expect(toFindFilters(f({ verifiedLegalOnly: false }), { coords: null, now: NOW }).includeUnknownLegal).toBe(true);
   });
 
   it('「今天」依台灣時間換算（00:00 切換）', () => {
@@ -72,13 +78,28 @@ describe('toFindFilters', () => {
     ]);
   });
 
-  it('攤費上限、類別、招商、含未查證直接帶入', () => {
+  it('攤費上限、類別、招商直接帶入；和「只看合法性已查證」可以同時設定', () => {
     expect(
-      toFindFilters(f({ maxDailyFee: 1000, goods: ['food'], recruitingOnly: true, includeUnknownLegal: true }), {
+      toFindFilters(f({ maxDailyFee: 1000, goods: ['food'], recruitingOnly: true, verifiedLegalOnly: true }), {
         coords: null,
         now: NOW,
       }),
-    ).toMatchObject({ maxDailyFee: 1000, goods: ['food'], recruitingOnly: true, includeUnknownLegal: true });
+    ).toMatchObject({ maxDailyFee: 1000, goods: ['food'], recruitingOnly: true, includeUnknownLegal: false });
+  });
+});
+
+describe('findNotes（結果下方的固定小字）', () => {
+  it('平常說未查證的也會列出、擺攤前先確認、怎麼只看查到依據的', () => {
+    const notes = findNotes(DEFAULT_FIND_FILTERS);
+    expect(notes).toHaveLength(3);
+    expect(notes[2]).toContain('合法性未查證的場地也會列出');
+    expect(notes[2]).toContain('擺攤前請先向主管機關確認');
+    expect(notes[2]).toContain('「只看合法性已查證」');
+  });
+  it('打開「只看合法性已查證」之後不能再說「也會列出」；前兩句不變', () => {
+    const notes = findNotes(f({ verifiedLegalOnly: true }));
+    expect(notes[2]).toBe('目前只列出合法性已查證的場地。');
+    expect(notes.slice(0, 2)).toEqual(findNotes(DEFAULT_FIND_FILTERS).slice(0, 2));
   });
 });
 
@@ -107,6 +128,9 @@ describe('標籤', () => {
     expect(isFilterActive(g, 'day')).toBe(true);
     expect(isFilterActive(g, 'radiusKm')).toBe(false);
     expect(activeFilterCount(g)).toBe(3);
+    // 「只看合法性已查證」：打開才算一個條件（「清除」才會出現），平常都列不算
+    expect(isFilterActive(g, 'verifiedLegalOnly')).toBe(false);
+    expect(activeFilterCount(f({ verifiedLegalOnly: true }))).toBe(1);
   });
 });
 
@@ -129,6 +153,19 @@ describe('篩選狀態（放寬條件＝清除最近設定的一個）', () => {
     expect(activeFilterCount(useFindStore.getState().filters)).toBe(2);
     useFindStore.getState().relax();
     expect(useFindStore.getState().filters).toMatchObject({ countyCode: null, day: 6 });
+    useFindStore.getState().clearAll();
+    expect(useFindStore.getState().filters).toEqual(DEFAULT_FIND_FILTERS);
+  });
+
+  it('「只看合法性已查證」：「放寬條件」「清除」都會回到未查證的也列出', () => {
+    const st = useFindStore.getState();
+    st.clearAll();
+    st.setFilter('day', 6);
+    st.setFilter('verifiedLegalOnly', true);
+    expect(useFindStore.getState().order).toEqual(['day', 'verifiedLegalOnly']);
+    useFindStore.getState().relax();
+    expect(useFindStore.getState().filters).toMatchObject({ day: 6, verifiedLegalOnly: false });
+    useFindStore.getState().setFilter('verifiedLegalOnly', true);
     useFindStore.getState().clearAll();
     expect(useFindStore.getState().filters).toEqual(DEFAULT_FIND_FILTERS);
   });

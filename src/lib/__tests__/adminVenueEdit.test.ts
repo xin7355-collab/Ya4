@@ -361,7 +361,8 @@ describe('updatedVenueOutcomeLines', () => {
       UNKNOWN_LEGAL_OUTCOME,
     ]);
     expect(UNKNOWN_LEGAL_OUTCOME).toContain('「合法性未查證」');
-    expect(UNKNOWN_LEGAL_OUTCOME).toContain('找攤位預設不列');
+    expect(UNKNOWN_LEGAL_OUTCOME).toContain('地圖、搜尋、找攤位照常列出');
+    expect(UNKNOWN_LEGAL_OUTCOME).toContain('打開「只看合法性已查證」時才不列');
     // 暫停營業、已歇業也說（恢復營業後就會公開）
     for (const status of ['temporarily_closed', 'permanently_closed'] as const) {
       expect(updatedVenueOutcomeLines(venue({ status }), after({ status, legalBasis: 'unknown' })).at(-1)).toBe(

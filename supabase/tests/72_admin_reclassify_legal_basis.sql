@@ -15,8 +15,9 @@
 --       合法性未查證；版本號＋1；只改分類：來源、可信度（還是待驗證）、確認時間、狀態（已發佈的還是已發佈）、
 --       名稱、位置、行政區、搜尋字串都不變；沒有新來源；稽核記到管理員、只記分類與版本號；
 --       草稿、暫停營業、已歇業都可以改（狀態不變）
---     - 公開端：anon 看得到已發佈場地的新分類；民有市場和其他已查證的依據一樣，「找攤位」預設會列出；
---       改成合法性未查證的「找攤位」預設不列，打開「含合法性未查證」才列
+--     - 公開端：anon 看得到已發佈場地的新分類；民有市場和其他已查證的依據一樣，find_venues 不帶參數就列出；
+--       改成合法性未查證的，find_venues 沒送 p_include_unknown_legal 時不列、送 true 才列
+--       （App 的找攤位 2026-12-24 起平常送 true，ADR-0021 補充八；函式的預設值沒變，這裡驗的是函式）
 -- 全部在交易內執行，最後 rollback。
 -- =====================================================================
 \o /dev/null
@@ -469,17 +470,17 @@ begin
     select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f
     where f.id = vltest.v('pub_unv') and f.legal_basis = 'private_market'),
     '公有市場改成民有市場之後，找攤位預設照樣列出（兩個都是查證過的類別）';
-  -- 合法夜市改成未查證（20261212000003）：還是公開，場地頁標「合法性未查證」；找攤位預設不列，打開篩選才列
+  -- 合法夜市改成未查證（20261212000003）：還是公開，場地頁標「合法性未查證」；find_venues 沒送 p_include_unknown_legal 時不列，送 true 才列
   assert (select v.legal_basis::text || ':' || v.verification_level::text || ':' || v.status::text from public.venues v
           where v.id = vltest.v('night_unv')) = 'unknown:unverified:published',
     'anon 看得到合法夜市改成的未查證（還是待驗證、還是已發佈）';
   assert not exists (
     select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f where f.id = vltest.v('night_unv')),
-    '改成未查證之後，找攤位預設不列';
+    '改成未查證之後，find_venues 沒送 p_include_unknown_legal 時不列';
   assert exists (
     select 1 from public.find_venues(p_district_code => '66000020', p_include_unknown_legal => true, p_limit => 50) f
     where f.id = vltest.v('night_unv') and f.legal_basis = 'unknown'),
-    '打開「含合法性未查證」才列出';
+    '送 p_include_unknown_legal => true 才列出';
   assert exists (
     select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f where f.id = vltest.v('night_unv2')),
     '對照：沒改的待驗證合法夜市，找攤位預設照樣列出';

@@ -3,7 +3,8 @@
  * 規則必須與 SQL 一致（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」）。
  *
  * 規則（brief-addendum A9）：
- * - 只回 published 場地；預設排除合法性 unknown（includeUnknownLegal 才納入）
+ * - 只回 published 場地；沒有指定 includeUnknownLegal 時排除合法性 unknown（和 SQL 的預設值一樣）。
+ *   App 的「找攤位」一定會指定：平常送 true（都列），打開「只看合法性已查證」才送 false（ADR-0021 補充八）
  * - 星期：weekly 的 byday 含該日、daily 且 except_byday 不含該日；農曆／不定期一律不符合
  *   （closes_next_day 不影響：凌晨收攤仍算「開市那一天」）
  * - 時段類型與星期要落在**同一個時段**（避免「早市每天、夜市只有週六」被誤判週一有夜市）

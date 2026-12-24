@@ -145,7 +145,7 @@ describe('buildFindFilterProps', () => {
     goods: ['food', 'crafts'],
     sessionTiles: ['night_market', 'morning_market'],
     recruitingOnly: true,
-    includeUnknownLegal: false,
+    verifiedLegalOnly: true,
   };
   it('只挑白名單欄位、陣列排序（同一組合不論勾選順序）', () => {
     expect(buildFindFilterProps(ui)).toEqual({
@@ -158,7 +158,7 @@ describe('buildFindFilterProps', () => {
       include_unknown_legal: false,
     });
   });
-  it('未設定的條件送 null／空陣列／false', () => {
+  it('未設定的條件送 null／空陣列／false；沒有打開「只看合法性已查證」＝結果包含未查證的', () => {
     expect(
       buildFindFilterProps({
         day: null,
@@ -167,7 +167,7 @@ describe('buildFindFilterProps', () => {
         goods: [],
         sessionTiles: [],
         recruitingOnly: false,
-        includeUnknownLegal: false,
+        verifiedLegalOnly: false,
       }),
     ).toEqual({
       weekday: null,
@@ -176,7 +176,7 @@ describe('buildFindFilterProps', () => {
       goods: [],
       session_tiles: [],
       recruiting_only: false,
-      include_unknown_legal: false,
+      include_unknown_legal: true,
     });
   });
   it('不是 chip 值（例如實際距離）→ null，不送', () => {

@@ -21,7 +21,7 @@ import {
 import { CREDIBILITY, LEGAL_BASIS } from '@/constants/kinds';
 import { CONTENT_POLICY_URL, PRIVACY_POLICY_URL, SORTING_POLICY } from '@/constants/policies';
 import { SUBMIT_REJECTS } from '@/constants/submitGuide';
-import { DEFAULT_FIND_FILTERS } from '@/features/find/filters';
+import { DEFAULT_FIND_FILTERS, toFindFilters } from '@/features/find/filters';
 import { isSafeHttpsUrl } from '@/lib/adminVenue';
 import { stalenessRule } from '@/lib/credibilityInfo';
 import { FRESHNESS_POLICIES } from '@/lib/freshness';
@@ -137,17 +137,18 @@ describe('收錄哪些地點：合法性類別＝App 的徽章與說明', () => 
     for (const k of verified) expectBlock(`${LEGAL_BASIS[k].label}：${LEGAL_BASIS[k].description}`);
   });
 
-  it('合法性未查證：說明和場地頁徽章下方的提醒一樣；「找攤位」預設不列出，篩選的名稱寫對', () => {
+  it('合法性未查證：說明和場地頁徽章下方的提醒一樣；「找攤位」也會列出，只看已查證的篩選名稱寫對', () => {
     expect(LEGAL_BASIS.unknown.verified).toBe(false);
     expect(LEGAL_BASIS.unknown.description).toBe(LEGAL_UNKNOWN_NOTICE);
     // 提醒夾在段落中間：前後的字一起比對，提醒被截短或加長都會失敗
     expect(TEXT).toContain(
       squash(
-        `灰色的「${LEGAL_BASIS.unknown.label}」：${LEGAL_UNKNOWN_NOTICE}「找攤位」預設不列出這類地點，打開「含合法性未查證」篩選才會列出。`,
+        `灰色的「${LEGAL_BASIS.unknown.label}」：${LEGAL_UNKNOWN_NOTICE}「找攤位」也會列出這類地點；只想看查到依據的，打開「只看合法性已查證」篩選。`,
       ),
     );
-    expect(DEFAULT_FIND_FILTERS.includeUnknownLegal).toBe(false);
-    expect(read('src', 'components', 'find', 'FindFilterBar.tsx')).toContain('label="含合法性未查證"');
+    // 預設真的都列出：看送給 find_venues 的條件，不是看畫面狀態
+    expect(toFindFilters(DEFAULT_FIND_FILTERS, { coords: null, now: new Date('2026-12-24T04:00:00Z') }).includeUnknownLegal).toBe(true);
+    expect(read('src', 'components', 'find', 'FindFilterBar.tsx')).toContain('label="只看合法性已查證"');
   });
 
   it('「合法性還沒查到依據的地點也會放上來、標灰色」：把場地公開的管理路徑都不擋未查證（ADR-0021）', () => {

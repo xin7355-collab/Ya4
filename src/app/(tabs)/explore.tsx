@@ -6,7 +6,8 @@
  * - 每頁 20 筆，捲到底（或按「載入更多」）載下一頁；只顯示「已顯示 N 筆」，不顯示總數
  * - 清單／地圖共用同一份結果，切換不重新查詢
  * - 篩選狀態在 Zustand（不持久化）：切換分頁保留，重開 App 重設
- * - 縣市條件（預設全台，ADR-0019）；縣市頁的「在○○找攤位」會帶入；預設排除合法性未查證
+ * - 縣市條件（預設全台，ADR-0019）；縣市頁的「在○○找攤位」會帶入
+ * - 合法性未查證的場地也列出，卡片上有灰色徽章；只想看查到依據的打開「只看合法性已查證」（ADR-0021 補充八）
  * - 匿名使用統計（ADR-0008）：新的篩選組合第一頁結果回來時記 find_filter_applied（只記 chip 的選擇與筆數，
  *   不記位置）；翻頁、背景重新整理不記
  * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
@@ -32,7 +33,7 @@ import { VenueMap } from '@/components/map/VenueMap';
 import { DEMO_NOTICE } from '@/constants/attribution';
 import { TAIWAN_CENTER } from '@/constants/regions';
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
-import { findScopeLabel, toFindFilters } from '@/features/find/filters';
+import { findNotes, findScopeLabel, toFindFilters } from '@/features/find/filters';
 import { useFindLocation } from '@/features/find/useFindLocation';
 import { COUNTIES, getCounty } from '@/features/map/adminAreas';
 import { useCountyCounts, useFindVenues } from '@/features/venues/hooks';
@@ -46,12 +47,6 @@ import { useTrackFindFilterApplied } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
 import { useFindStore } from '@/store/find';
 import type { FoundVenue } from '@/types/domain';
-
-const NOTES = [
-  '設定攤費上限時，未提供或無法換算攤費的場地不會出現。',
-  '農曆或不定期營業的場地不列入星期篩選。',
-  '預設不顯示合法性未查證的場地。',
-];
 
 export default function FindScreen() {
   const router = useRouter();
@@ -133,7 +128,7 @@ export default function FindScreen() {
         <Button label="載入更多" variant="outline" onPress={() => result.fetchNextPage()} />
       ) : null}
       {venues.length > 0
-        ? NOTES.map((n) => (
+        ? findNotes(filters).map((n) => (
             <AppText key={n} variant="caption" color="textSecondary">
               ・{n}
             </AppText>

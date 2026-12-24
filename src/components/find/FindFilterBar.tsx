@@ -172,14 +172,12 @@ export function FindFilterBar({
         <FilterChip
           label="只看招商中"
           selected={filters.recruitingOnly}
-          value={filters.recruitingOnly ? '只看招商中' : null}
           onPress={() => setFilter('recruitingOnly', !filters.recruitingOnly)}
         />
         <FilterChip
-          label="含合法性未查證"
-          selected={filters.includeUnknownLegal}
-          value={filters.includeUnknownLegal ? '含合法性未查證' : null}
-          onPress={() => setFilter('includeUnknownLegal', !filters.includeUnknownLegal)}
+          label="只看合法性已查證"
+          selected={filters.verifiedLegalOnly}
+          onPress={() => setFilter('verifiedLegalOnly', !filters.verifiedLegalOnly)}
         />
       </ScrollView>
 

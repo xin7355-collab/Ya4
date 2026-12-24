@@ -153,7 +153,7 @@ export function NewVenueFormView({
           onChange={(status) => onChange({ status })}
           hint={
             form.legalBasis === 'unknown'
-              ? '發佈後所有人都看得到；場地頁會標「合法性未查證」，找攤位預設不列。'
+              ? '發佈後所有人都看得到；卡片與場地頁會標灰色的「合法性未查證」。'
               : '發佈後所有人都看得到。'
           }
         />
