@@ -1,0 +1,47 @@
+{
+  "format": 1,
+  "id": "20261224-kaohsiung-chiayi-markets",
+  "label": "高雄市民有零售市場 2 處與共同市場改正、嘉義市永和市場與 3 座市場的營業時間",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "高雄市民有零售市場2處.csv",
+      "source": {"kind":"official_site","title":"高雄市民有零售市場","publisher":"高雄市政府經濟發展局","url":"https://edbkcg.kcg.gov.tw/cp.aspx?n=EE6BD3F52E62D668"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"正大市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市苓雅區正言路122號","lng":120.331784,"lat":22.63399}},
+        {"row_no":3,"raw":{"name":"欣欣市場","venue_kind":"private_market","legal_basis":"private_market","address":"高雄市岡山區國軒路7號","manager_org":"高雄市岡山德民攤販協會","lng":120.28402,"lat":22.782322}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "嘉義市永和市場.csv",
+      "source": {"kind":"official_site","title":"嘉義市政府建設處：零售市場","publisher":"嘉義市政府建設處","url":"https://economic.chiayi.gov.tw/cp.aspx?n=1054"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"永和市場","venue_kind":"fair_ground","address":"嘉義市西區永和街（民族路與垂楊路之間）","lng":120.440383,"lat":23.473706}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "嘉義市零售市場的營業時間.csv",
+      "source": {"kind":"official_site","title":"嘉義市政府建設處：零售市場","publisher":"嘉義市政府建設處","url":"https://economic.chiayi.gov.tw/cp.aspx?n=1054"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西公有零售市場","district_name":"嘉義市西區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"農漁產品類攤位的時間；規劃攤位 147 攤。市府網頁沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":3,"raw":{"venue_name":"西公有零售市場","district_name":"嘉義市西區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"22:00","note":"日用百貨類攤位的時間；規劃攤位 147 攤。市府網頁沒寫營業日（本站當作每天），請向管理單位確認"}},
+        {"row_no":4,"raw":{"venue_name":"北興公有零售市場","district_name":"嘉義市西區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"目前攤位 70 攤"}},
+        {"row_no":5,"raw":{"venue_name":"保安攤販集中場","district_name":"嘉義市西區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"目前攤位 45 攤"}}
+      ]
+    }
+  ],
+  "venue_kinds": [
+    {"name":"共同市場","district_code":"64000120","from":"fair_ground","to":"private_market","basis":"高雄市政府經發局「高雄市民有零售市場」名單（2026-05-11）列為民有零售市場（名稱「工協市場」、工協街4號）；工協街只有這一座市場，市議會業務報告寫市府出租土地給鳳山共同市場自治協會"}
+  ],
+  "aliases": [
+    {"name":"共同市場","district_code":"64000120","add":["工協市場"],"basis":"高雄市政府經發局「高雄市民有零售市場」名單（2026-05-11）的名稱「工協市場」；環境部公廁資料「(北鳳)工協市場-混合廁所」就在這座市場旁"}
+  ],
+  "addresses": [
+    {"name":"共同市場","district_code":"64000120","from":"高雄市鳳山區工協街2號","to":"高雄市鳳山區工協街4號","basis":"高雄市政府經發局「高雄市民有零售市場」名單（2026-05-11）寫工協街4號；原本的 2 號是經濟部 2017 年清單寫的"}
+  ]
+}

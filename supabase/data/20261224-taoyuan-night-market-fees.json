@@ -1,0 +1,54 @@
+{
+  "format": 1,
+  "id": "20261224-taoyuan-night-market-fees",
+  "label": "桃園市公有觀光夜市的使用管理費與營業時間、南門與興國市場的時段備註",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "南門公有零售市場的營業時間.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：南門公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571829"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"南門公有零售市場","district_name":"桃園市桃園區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00","note":"總攤數 135 攤。2025 年 11 月火災後，2026 年農曆年前恢復營業；市府預計 2026 年 8 月下旬至 2027 年 1 月下旬做二期改善工程、增設臨時攤位，去之前請先確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市公有觀光夜市的營業時間.csv",
+      "source": {"kind":"official_site","title":"桃園市公有攤販集中區使用管理費收費標準","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/News_Content.aspx?n=3794&s=546273"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中壢觀光夜市","district_name":"桃園市中壢區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"01:00","note":"市府公有攤販集中區收費標準寫的營業時間；經濟部 2018 年的夜市清單寫 17:00–01:00。攤位 477 個"}},
+        {"row_no":3,"raw":{"venue_name":"桃園市觀光夜市","district_name":"桃園市桃園區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"01:00","note":"市府公有攤販集中區收費標準寫的營業時間；經濟部 2018 年的夜市清單寫 16:00–23:00。攤位 210 個"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "興國公有零售市場的營業時間.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：興國公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571834"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興國公有零售市場","district_name":"桃園市中壢區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"15:00","note":"經發局市場總表的休市日寫「無」，2026 年 2 月的春節營業公告也寫全年無休（英文介紹頁寫星期一休市）；總攤數 220 攤"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "桃園市公有觀光夜市的使用管理費.csv",
+      "source": {"kind":"official_site","title":"桃園市公有攤販集中區使用管理費收費標準","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/News_Content.aspx?n=3794&s=546273"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中壢觀光夜市","district_name":"桃園市中壢區","plan_label":"A 型攤位（6 平方公尺）","components":[{"component":"rent","amount_min":940,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"收費標準叫「使用管理費」，已含清潔服務費 500 元"}],"size_note":"6 平方公尺","restrictions":"要加入這個攤販集中區的自治組織才能營業；不能在規定的時間、地點以外營業，也不能擅自變更營業項目（桃園市攤販集中區管理自治條例第 5、18 條）。","note":"桃園市政府公布的收費標準（2017 年 4 月 13 日公布，經發局網站 2026 年 12 月仍登載這一版）：市府規劃設置的攤販集中區，攤位使用人按月繳使用管理費，未滿 1 個月按實際使用日數計收；營業時間是每天下午 4 時到隔天凌晨 1 時。市府開放資料寫這個夜市由市府經營（公營）。收費標準依攤位面積分 A、B、C 三型；這個夜市現在有哪幾型、有沒有空攤，請向管理委員會或經發局確認；水電費等其他費用收費標準沒寫。"}},
+        {"row_no":3,"raw":{"venue_name":"中壢觀光夜市","district_name":"桃園市中壢區","plan_label":"B 型攤位（9 平方公尺）","components":[{"component":"rent","amount_min":1150,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"收費標準叫「使用管理費」，已含清潔服務費 500 元"}],"size_note":"9 平方公尺","restrictions":"要加入這個攤販集中區的自治組織才能營業；不能在規定的時間、地點以外營業，也不能擅自變更營業項目（桃園市攤販集中區管理自治條例第 5、18 條）。","note":"桃園市政府公布的收費標準（2017 年 4 月 13 日公布，經發局網站 2026 年 12 月仍登載這一版）：市府規劃設置的攤販集中區，攤位使用人按月繳使用管理費，未滿 1 個月按實際使用日數計收；營業時間是每天下午 4 時到隔天凌晨 1 時。市府開放資料寫這個夜市由市府經營（公營）。收費標準依攤位面積分 A、B、C 三型；這個夜市現在有哪幾型、有沒有空攤，請向管理委員會或經發局確認；水電費等其他費用收費標準沒寫。"}},
+        {"row_no":4,"raw":{"venue_name":"中壢觀光夜市","district_name":"桃園市中壢區","plan_label":"C 型攤位（12.6 平方公尺）","components":[{"component":"rent","amount_min":1410,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"收費標準叫「使用管理費」，已含清潔服務費 500 元"}],"size_note":"12.6 平方公尺","restrictions":"要加入這個攤販集中區的自治組織才能營業；不能在規定的時間、地點以外營業，也不能擅自變更營業項目（桃園市攤販集中區管理自治條例第 5、18 條）。","note":"桃園市政府公布的收費標準（2017 年 4 月 13 日公布，經發局網站 2026 年 12 月仍登載這一版）：市府規劃設置的攤販集中區，攤位使用人按月繳使用管理費，未滿 1 個月按實際使用日數計收；營業時間是每天下午 4 時到隔天凌晨 1 時。市府開放資料寫這個夜市由市府經營（公營）。收費標準依攤位面積分 A、B、C 三型；這個夜市現在有哪幾型、有沒有空攤，請向管理委員會或經發局確認；水電費等其他費用收費標準沒寫。"}},
+        {"row_no":5,"raw":{"venue_name":"桃園市觀光夜市","district_name":"桃園市桃園區","plan_label":"A 型攤位（6 平方公尺）","components":[{"component":"rent","amount_min":940,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"收費標準叫「使用管理費」，已含清潔服務費 500 元"}],"size_note":"6 平方公尺","restrictions":"要加入這個攤販集中區的自治組織才能營業；不能在規定的時間、地點以外營業，也不能擅自變更營業項目（桃園市攤販集中區管理自治條例第 5、18 條）。","note":"桃園市政府公布的收費標準（2017 年 4 月 13 日公布，經發局網站 2026 年 12 月仍登載這一版）：市府規劃設置的攤販集中區，攤位使用人按月繳使用管理費，未滿 1 個月按實際使用日數計收；營業時間是每天下午 4 時到隔天凌晨 1 時。市府開放資料寫這個夜市由市府經營（公營）。收費標準依攤位面積分 A、B、C 三型；這個夜市現在有哪幾型、有沒有空攤，請向管理委員會或經發局確認；水電費等其他費用收費標準沒寫。"}},
+        {"row_no":6,"raw":{"venue_name":"桃園市觀光夜市","district_name":"桃園市桃園區","plan_label":"B 型攤位（9 平方公尺）","components":[{"component":"rent","amount_min":1150,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"收費標準叫「使用管理費」，已含清潔服務費 500 元"}],"size_note":"9 平方公尺","restrictions":"要加入這個攤販集中區的自治組織才能營業；不能在規定的時間、地點以外營業，也不能擅自變更營業項目（桃園市攤販集中區管理自治條例第 5、18 條）。","note":"桃園市政府公布的收費標準（2017 年 4 月 13 日公布，經發局網站 2026 年 12 月仍登載這一版）：市府規劃設置的攤販集中區，攤位使用人按月繳使用管理費，未滿 1 個月按實際使用日數計收；營業時間是每天下午 4 時到隔天凌晨 1 時。市府開放資料寫這個夜市由市府經營（公營）。收費標準依攤位面積分 A、B、C 三型；這個夜市現在有哪幾型、有沒有空攤，請向管理委員會或經發局確認；水電費等其他費用收費標準沒寫。"}},
+        {"row_no":7,"raw":{"venue_name":"桃園市觀光夜市","district_name":"桃園市桃園區","plan_label":"C 型攤位（12.6 平方公尺）","components":[{"component":"rent","amount_min":1410,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"收費標準叫「使用管理費」，已含清潔服務費 500 元"}],"size_note":"12.6 平方公尺","restrictions":"要加入這個攤販集中區的自治組織才能營業；不能在規定的時間、地點以外營業，也不能擅自變更營業項目（桃園市攤販集中區管理自治條例第 5、18 條）。","note":"桃園市政府公布的收費標準（2017 年 4 月 13 日公布，經發局網站 2026 年 12 月仍登載這一版）：市府規劃設置的攤販集中區，攤位使用人按月繳使用管理費，未滿 1 個月按實際使用日數計收；營業時間是每天下午 4 時到隔天凌晨 1 時。市府開放資料寫這個夜市由市府經營（公營）。收費標準依攤位面積分 A、B、C 三型；這個夜市現在有哪幾型、有沒有空攤，請向管理委員會或經發局確認；水電費等其他費用收費標準沒寫。"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"中壢觀光夜市","district_code":"68000020","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"01:00","reason":"改用桃園市公有攤販集中區收費標準寫的營業時間（每日下午4時至隔日凌晨1時）：原本是經濟部 2018 年夜市清單的時間、沒寫營業日；同一包重新寫入"},
+    {"name":"桃園市觀光夜市","district_code":"68000010","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"23:00","reason":"改用桃園市公有攤販集中區收費標準寫的營業時間（每日下午4時至隔日凌晨1時）：原本是經濟部 2018 年夜市清單的時間、沒寫營業日；同一包重新寫入"},
+    {"name":"南門公有零售市場","district_code":"68000010","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00","reason":"時間不變，備註補上火災後恢復營業與二期改善工程（桃園市政府 2026-08-12 公告）；同一包重新寫入"},
+    {"name":"興國公有零售市場","district_code":"68000020","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"15:00","reason":"時間不變，備註換成 2026 年 2 月公告寫的全年無休；同一包重新寫入"}
+  ]
+}
