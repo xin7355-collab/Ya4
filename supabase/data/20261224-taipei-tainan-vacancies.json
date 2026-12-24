@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "id": "20261224-taipei-tainan-vacancies",
+  "label": "臺北 4 座公有市場公開標租、臺南 3 座空攤公告（攤位費 6、招商 5）",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺北市市場處115年12月幸安市場30號攤位公開標租的底價.csv",
+      "source": {"kind":"official_site","title":"公告「臺北市公有幸安市場1樓30號攤位公開標租」開標日期及地點。","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=A7C1651BFD577DF7"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"幸安市場","district_name":"臺北市中正區","plan_label":"1 樓 30 號攤位（公開標租底價）","components":[{"component":"rent","amount_min":5304,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"底價 190,944 元／3 年（含稅）換算成每月；實際以得標金額為準"}],"goods_scope":"non_food","size_note":"9.32 平方公尺","restrictions":"僅限百貨類（要符合臺北市零售市場攤（鋪）位設置管理辦法）。","note":"臺北市市場處 115 年 12 月 23 日公告公開標租（代號 THS115-063）：幸安市場 1 樓 30 號攤位，租金底價 190,944 元／3 年（含稅），每月 5,304 元。出價高於底價的人裡最高的得標，實際租金以得標金額為準。收件到 115 年 12 月 29 日下午 5 時，之後這個攤位可能已經租出去。押標金 19,094 元；押金是決標金額的 10%。契約 3 年；每月金額是換算的，租金怎麼繳見招標文件。水電費自己付，市場公共費用怎麼分攤要問市場自治會。只有這一個攤位的金額，不是整個市場的價目。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺北市市場處115年12月水源市場80號攤位公開標租的底價.csv",
+      "source": {"kind":"official_site","title":"公告「臺北市公有水源市場2樓80號攤位公開標租」開標日期及地點。","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=473127B3CCE7A464"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"水源市場","district_name":"臺北市中正區","plan_label":"2 樓 80 號攤位（公開標租底價）","components":[{"component":"rent","amount_min":2518,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"底價 90,644 元／3 年（含稅）換算成每月（四捨五入）；實際以得標金額為準"}],"goods_scope":"other","size_note":"6.68 平方公尺","restrictions":"僅限雜貨類（要符合臺北市零售市場攤（鋪）位設置管理辦法）。","note":"臺北市市場處 115 年 12 月 16 日公告公開標租（代號 THS115-062）：水源市場 2 樓 80 號攤位，租金底價 90,644 元／3 年（含稅），約每月 2,518 元。出價高於底價的人裡最高的得標，實際租金以得標金額為準。收件到 115 年 12 月 28 日下午 5 時，之後這個攤位可能已經租出去。押標金 9,064 元；押金是決標金額的 10%。契約 3 年；每月金額是換算的，租金怎麼繳見招標文件。水電費自己付，市場公共費用怎麼分攤要問市場自治會。只有這一個攤位的金額，不是整個市場的價目。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺北市市場處115年12月蘭州市場107號攤位公開標租的底價.csv",
+      "source": {"kind":"official_site","title":"公告「臺北市公有蘭州市場1樓107號攤位公開標租」開標日期及地點。","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=5C6AEF5400D7DAFC"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"蘭州市場","district_name":"臺北市大同區","plan_label":"1 樓 107 號攤位（公開標租底價）","components":[{"component":"rent","amount_min":1362,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"底價 49,043 元／3 年（含稅）換算成每月（四捨五入）；實際以得標金額為準"}],"goods_scope":"other","size_note":"4.77 平方公尺","restrictions":"僅限漁產類（要符合臺北市零售市場攤（鋪）位設置管理辦法）。","note":"臺北市市場處 115 年 12 月 16 日公告公開標租（代號 THS115-061）：蘭州市場 1 樓 107 號攤位，租金底價 49,043 元／3 年（含稅），約每月 1,362 元。出價高於底價的人裡最高的得標，實際租金以得標金額為準。收件到 115 年 12 月 28 日下午 5 時，之後這個攤位可能已經租出去。押標金 4,904 元；押金是決標金額的 10%。契約 3 年；每月金額是換算的，租金怎麼繳見招標文件。水電費自己付，市場公共費用怎麼分攤要問市場自治會。只有這一個攤位的金額，不是整個市場的價目。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年12月善化公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-善化區善化公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8853284"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"善化第一公有零售市場","district_name":"臺南市善化區","plan_label":"攤位","components":[{"component":"rent","amount_min":656,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"1 個空攤位（46 號）"}],"restrictions":"這個空攤的營業種類：百貨、飲食、食品、青果、蔬菜、禽肉、畜肉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 12 月 23 日公告善化公有零售市場空攤申請使用，列出 1 個空攤位的每月使用費。公告期間是 115 年 12 月 23 日至 29 日，但內文寫的受理時間是 12 月 23 日上午 8 時到中午 12 時，還收不收件請先打電話問市場管理室。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年12月關廟公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-關廟區關廟公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8851891"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"關廟公有零售市場","district_name":"臺南市關廟區","plan_label":"攤位","components":[{"component":"rent","amount_min":1252,"amount_max":2504,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"15 個空攤位：96 號 1,252 元、7 個 1,258 元、4 個 1,409 元、90 和 100 號 2,378 元、103 號 2,504 元"},{"component":"cleaning","amount_min":150,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 150 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 12 月公告關廟公有零售市場空攤申請使用（受理 115 年 12 月 17 日上午 8 時至 24 日下午 5 時），列出 18 個空攤（鋪）位：攤位 15 個、鋪位 3 個（鋪位是另一個方案）。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}},
+        {"row_no":4,"raw":{"venue_name":"關廟公有零售市場","district_name":"臺南市關廟區","plan_label":"鋪位","components":[{"component":"rent","amount_min":2503,"amount_max":3132,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"3 個空鋪位：141 號 2,503 元、151 號 2,972 元、158 號 3,132 元"},{"component":"cleaning","amount_min":150,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 150 元"}],"restrictions":"營業種類依攤位不同，見公告附件的空攤表（臺南市公有零售市場分百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品 11 種；飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 12 月公告關廟公有零售市場空攤申請使用（受理 115 年 12 月 17 日上午 8 時至 24 日下午 5 時），列出 18 個空攤（鋪）位：攤位 15 個（攤位是另一個方案）、鋪位 3 個。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    }
+  ],
+  "recruitments": [
+    {
+      "source": {"kind":"official_site","title":"公告「臺北市公有幸安市場1樓30號攤位公開標租」開標日期及地點。","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=A7C1651BFD577DF7"},
+      "venues": [
+        {"name":"幸安市場","district_code":"63000050","recruitment":{"status":"open","apply_start":"2026-12-23","apply_end":"2026-12-29","deadline_taipei":"2026-12-29 17:00","result_announce_taipei":null,"apply_method":"other","apply_url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=A7C1651BFD577DF7","selection":"tender","quota":1,"goods_restrictions":"僅限百貨類（要符合臺北市零售市場攤（鋪）位設置管理辦法）","food_safety_req":null,"required_documents":[],"contact_note":"公開標租 1 樓 30 號攤位（9.32 平方公尺）：租金底價 190,944 元／3 年（含稅，每月 5,304 元），出價高於底價的人裡最高的得標。投標資格：成年的中華民國國民，沒有受監護或輔助宣告。招標文件在市場處網站免費電子領標，或上班時間到市場處秘書室購買（每份 100 元），領標到 12 月 29 日中午 12 時。投標文件要在收件截止前送到市場處總收文（大同區迪化街一段21號6樓）；押標金 19,094 元，不足算無效標。12 月 30 日下午 2 時 30 分開標。得標後契約 3 年，押金是決標金額的 10%；水電費自己付，市場公共費用怎麼分攤先問市場自治會，投標前自己到現場看攤位。要附的文件見招標文件。電話見公告。"}}
+      ]
+    },
+    {
+      "source": {"kind":"official_site","title":"公告「臺北市公有水源市場2樓80號攤位公開標租」開標日期及地點。","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=473127B3CCE7A464"},
+      "venues": [
+        {"name":"水源市場","district_code":"63000050","recruitment":{"status":"open","apply_start":"2026-12-16","apply_end":"2026-12-28","deadline_taipei":"2026-12-28 17:00","result_announce_taipei":null,"apply_method":"other","apply_url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=473127B3CCE7A464","selection":"tender","quota":1,"goods_restrictions":"僅限雜貨類（要符合臺北市零售市場攤（鋪）位設置管理辦法）","food_safety_req":null,"required_documents":[],"contact_note":"公開標租 2 樓 80 號攤位（6.68 平方公尺）：租金底價 90,644 元／3 年（含稅，約每月 2,518 元），出價高於底價的人裡最高的得標。投標資格：成年的中華民國國民，沒有受監護或輔助宣告。招標文件在市場處網站免費電子領標，或上班時間到市場處秘書室購買（每份 100 元），領標到 12 月 28 日中午 12 時。投標文件要在收件截止前送到市場處總收文（大同區迪化街一段21號6樓）；押標金 9,064 元，不足算無效標。12 月 29 日下午 2 時開標。得標後契約 3 年，押金是決標金額的 10%；水電費自己付，市場公共費用怎麼分攤先問市場自治會，投標前自己到現場看攤位。要附的文件見招標文件。電話見公告。"}}
+      ]
+    },
+    {
+      "source": {"kind":"official_site","title":"公告「臺北市公有蘭州市場1樓107號攤位公開標租」開標日期及地點。","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=5C6AEF5400D7DAFC"},
+      "venues": [
+        {"name":"蘭州市場","district_code":"63000060","recruitment":{"status":"open","apply_start":"2026-12-16","apply_end":"2026-12-28","deadline_taipei":"2026-12-28 17:00","result_announce_taipei":null,"apply_method":"other","apply_url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=5C6AEF5400D7DAFC","selection":"tender","quota":1,"goods_restrictions":"僅限漁產類（要符合臺北市零售市場攤（鋪）位設置管理辦法）","food_safety_req":null,"required_documents":[],"contact_note":"公開標租 1 樓 107 號攤位（4.77 平方公尺）：租金底價 49,043 元／3 年（含稅，約每月 1,362 元），出價高於底價的人裡最高的得標。投標資格：成年的中華民國國民，沒有受監護或輔助宣告。招標文件在市場處網站免費電子領標，或上班時間到市場處秘書室購買（每份 100 元），領標到 12 月 28 日中午 12 時。投標文件要在收件截止前送到市場處總收文（大同區迪化街一段21號6樓）；押標金 4,904 元，不足算無效標。12 月 29 日下午 3 時 30 分開標。得標後契約 3 年，押金是決標金額的 10%；水電費自己付，市場公共費用怎麼分攤先問市場自治會，投標前自己到現場看攤位。要附的文件見招標文件。電話見公告。"}}
+      ]
+    },
+    {
+      "source": {"kind":"official_site","title":"公告「臺北市公有興隆市場1樓45、48、49、50、51、70號攤位公開標租」開標日期及地點。","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=BCCE2DED413680E3"},
+      "venues": [
+        {"name":"興隆市場","district_code":"63000080","recruitment":{"status":"open","apply_start":"2026-12-16","apply_end":"2026-12-28","deadline_taipei":"2026-12-28 17:00","result_announce_taipei":null,"apply_method":"other","apply_url":"https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=BCCE2DED413680E3","selection":"tender","quota":6,"goods_restrictions":"每個攤位的營業種類不同，見公告附件「公開標租一覽表」","food_safety_req":null,"required_documents":[],"contact_note":"公開標租 1 樓 45、48、49、50、51、70 號共 6 個攤位：租金底價、面積、押標金見公告附件「公開標租一覽表」，每個攤位出價高於底價的人裡最高的得標。投標資格：成年的中華民國國民，沒有受監護或輔助宣告。招標文件在市場處網站免費電子領標，或上班時間到市場處秘書室購買（每份 100 元），領標到 12 月 28 日中午 12 時。投標文件要在收件截止前送到市場處總收文（大同區迪化街一段21號6樓）；押標金不足算無效標。12 月 29 日下午 3 時開標。得標後契約 3 年；水電費自己付，市場公共費用怎麼分攤先問市場自治會，投標前自己到現場看攤位。要附的文件見招標文件。電話見公告。"}}
+      ]
+    },
+    {
+      "source": {"kind":"official_site","title":"臺南市市場處-下營區下營公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8852142"},
+      "venues": [
+        {"name":"下營公有零售市場","district_code":"67000080","recruitment":{"status":"open","apply_start":"2026-12-22","apply_end":"2026-12-28","deadline_taipei":"2026-12-28 12:00","result_announce_taipei":null,"apply_method":"other","apply_url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8852142","selection":"lottery","quota":13,"goods_restrictions":"公告列的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品（申請時在營業種類確認表勾選）","food_safety_req":null,"required_documents":["臺南市公有零售市場攤（鋪）位使用申請書（市場處網站表單下載「空攤申請書」）","申請人（含配偶）記事欄不省略的全戶戶籍謄本（3 個月內；配偶不同戶籍且沒有共同生活事實的免附配偶的）","保證人記事欄不省略的戶籍謄本（3 個月內）","營業種類確認表","身心障礙證明文件（限身心障礙者）"],"contact_note":"空攤位 13 個（2、15、17、18、31、34、35、37、44、45、52、54、55 號）：每月使用費 2,349–3,550 元，清潔費 0 元，每個攤號的金額見公告附件。申請資格：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人。送件：受理期間內送到下營公有零售市場管理室（下營區中山路二段39號2樓），或掛號寄臺南市市場處（仁德區正義一街39號4樓）收發室；掛號以交寄郵戳為準，其他方式以市場處收文時間為準。只有一人申請就直接通知簽約，兩人以上由市場處通知公開抽籤。電話見公告。"}}
+      ]
+    }
+  ]
+}
