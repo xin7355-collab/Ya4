@@ -7,7 +7,13 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from '@jest/globals';
 
-import { SOURCE_KIND_LABEL, SOURCE_USE_LABEL, venueSourceEntries, type VenueSourcesInput } from '@/lib/venueSources';
+import {
+  closureBasisLine,
+  SOURCE_KIND_LABEL,
+  SOURCE_USE_LABEL,
+  venueSourceEntries,
+  type VenueSourcesInput,
+} from '@/lib/venueSources';
 import type { DataSourceRef } from '@/types/domain';
 
 const TODAY = '2026-12-04';
@@ -238,6 +244,45 @@ describe('venueSourceEntries：每一筆顯示什麼', () => {
     );
     expect(one(src('a', { attributionText: null })).attribution).toBeNull();
     expect(one(src('a', { attributionText: '  ' })).attribution).toBeNull();
+  });
+});
+
+describe('closureBasisLine：沒有確認時間的歇業，橫幅寫憑哪一份', () => {
+  const news = src('a', { kind: 'news', title: '某某夜市月底結束營業', publisher: '某某日報' });
+
+  it('寫類型、標題、媒體，並說還沒有人確認', () => {
+    expect(closureBasisLine(news, null)).toBe(
+      '依據：新聞報導「某某夜市月底結束營業」（某某日報）。還沒有人打電話或到現場確認。',
+    );
+  });
+
+  it('寫入包收的四種來源都寫得出來；沒有發布單位（或只有空白）就不加括號', () => {
+    const line = (kind: DataSourceRef['kind'], publisher: string | null) =>
+      closureBasisLine(src('a', { kind, title: '停業公告', publisher }), null);
+    expect(line('official_site', '某某鎮公所')).toBe('依據：官方網站「停業公告」（某某鎮公所）。還沒有人打電話或到現場確認。');
+    expect(line('organizer_notice', null)).toBe('依據：主辦單位公告「停業公告」。還沒有人打電話或到現場確認。');
+    expect(line('gov_open_data', '  ')).toBe('依據：政府開放資料「停業公告」。還沒有人打電話或到現場確認。');
+    expect(line('news', ' 某某日報 ')).toContain('（某某日報）');
+  });
+
+  it('標題裡的「」換成『』（外面已經有一層「」）；標題空白就只寫類型', () => {
+    expect(closureBasisLine({ ...news, title: ' 某某夜市「熄燈」 攤商搬遷 ' }, null)).toContain(
+      '新聞報導「某某夜市『熄燈』 攤商搬遷」（',
+    );
+    expect(closureBasisLine({ ...news, title: '  ' }, null)).toBe('依據：新聞報導（某某日報）。還沒有人打電話或到現場確認。');
+  });
+
+  it('有確認時間（App「下架」、「仍正確」）：不寫依據，橫幅改寫哪天確認的', () => {
+    expect(closureBasisLine(news, '2026-11-25T10:00:00+08:00')).toBeNull();
+  });
+
+  it('沒讀到來源（舊版快取）：不寫說不出是哪一份的依據', () => {
+    expect(closureBasisLine(null, null)).toBeNull();
+    expect(closureBasisLine(undefined, null)).toBeNull();
+  });
+
+  it('認不得的類型寫「其他」，不顯示 undefined', () => {
+    expect(closureBasisLine({ ...news, kind: 'brand_new_kind' as DataSourceRef['kind'] }, null)).toMatch(/^依據：其他「/);
   });
 });
 

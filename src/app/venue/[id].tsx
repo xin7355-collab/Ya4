@@ -130,7 +130,7 @@ export default function VenueScreen() {
     <Screen footer={<VenueActionBar venue={venue} now={now} />} networkQueries={networkQueries}>
       <Stack.Screen options={{ title: venue.name.replace('【示意】', '') }} />
 
-      {statusNotice ? <VenueClosureBanner notice={statusNotice} verifiedAt={venue.verifiedAt} /> : null}
+      {statusNotice ? <VenueClosureBanner notice={statusNotice} verifiedAt={venue.verifiedAt} source={venue.source} /> : null}
 
       <View style={styles.hero}>
         <View style={styles.badges}>

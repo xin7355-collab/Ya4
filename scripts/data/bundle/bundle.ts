@@ -75,6 +75,14 @@
  *   用名稱＋行政區找場地，地址還是 from 才改（創辦人改過的不動）；搬到別區的場地，同一包的位置確認先把區改好，
  *   所以 district_code 寫改完位置後的區。規則見 checkAddresses 與 apply-bundles.sql 的 vl_apply_addresses。
  *
+ * 歇業註記（closed_venues，2026-12-24 加入，ADR-0017 補充二十六）：整個場地已經結束營業，App 卻還照舊清單公開著的
+ *   （例：經濟部 2018 年夜市清單裡的屏東市瑞光夜市），標成「已歇業」：地圖、搜尋、找攤位不再列，收藏與舊連結還打得開。
+ *   伺服器走寫入包專用的 admin_mark_venue_closed（App 的「下架」是有人確認過的；Claude 寫入的一律「待驗證」）。
+ *   每個場地各附一筆來源，換成場地的資料來源；這裡是寫入包唯一收「新聞報導」的地方：新聞在本平台只用來判斷現況
+ *   （ADR-0017 補充二），私人經營的夜市收掉通常沒有官方公告。只收寫明「已經結束營業」的，「傳出要收」「可能搬遷」不收。
+ *   用名稱＋行政區找場地；已經歇業、還是草稿、有人查證過、刪掉的：不動（只回報數量）；找不到：整包不寫。
+ *   規則見 checkClosedVenues 與 apply-bundles.sql 的 vl_apply_closed。
+ *
  * 純函式：讀檔、寫檔在 make-bundle.gen.ts；結構檢查 checkBundle 也給 __tests__ 驗證 repo 裡每一份寫入包。
  */
 
@@ -165,6 +173,11 @@ export const BUNDLE_LIMITS = {
   addresses: 100,
   /** 地址最多幾個字（與 admin_fix_venue_typo 相同） */
   address: 200,
+  /** 一包最多標幾個場地已歇業 */
+  closedVenues: 100,
+  /** 歇業來源的標題、發布單位最多幾個字（與 admin_mark_venue_closed 相同） */
+  closedTitle: 200,
+  closedPublisher: 100,
 } as const;
 
 /** 匯入紀錄檔名的前綴（App「最近的匯入」看得到，分得出是 Claude 直接寫入的；與 apply-bundles.sql 相同） */
@@ -459,6 +472,38 @@ export interface BundleAddress {
   basis: string;
 }
 
+/** 歇業註記收的來源種類：直接寫入收的三種，再加新聞報導（只有這裡收；見檔頭） */
+export type ClosedSourceKind = 'gov_open_data' | 'official_site' | 'organizer_notice' | 'news';
+
+/** 憑什麼說它歇業：場地頁「資料來源」會列出來，讓人能自己點開查證 */
+export interface ClosedVenueSource {
+  kind: ClosedSourceKind;
+  /** 公告或報導的標題（1–200 字） */
+  title: string;
+  /** 發布單位（≤100 字）；政府開放資料要寫發布機關、新聞要寫是哪一家媒體，其他沒有寫 null */
+  publisher: string | null;
+  /** 一定要有，https:// 開頭 */
+  url: string;
+}
+
+/**
+ * 歇業註記：把已經結束營業的公開場地標成「已歇業」。伺服器的做法（apply-bundles.sql vl_apply_closed，
+ * 在招商之後、行政區指定之前）：
+ *   - 用名稱＋行政區找場地（同一區沒刪除的場地不會同名）；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
+ *   - 公開或暫停營業、還沒有人查證過的：走 admin_mark_venue_closed 標成已歇業，資料來源換成這裡的 source
+ *     （可信度、確認時間、名稱、位置、營業時段都不動；標錯了由創辦人在 App「下架」畫面恢復營業）；
+ *   - 已經是已歇業、還是草稿、有人查證過（以查證的為準）：不動（只回報數量）。
+ */
+export interface BundleClosedVenue {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
+  district_code: string;
+  source: ClosedVenueSource;
+  /** 依據（例：哪一天結束營業、報導怎麼寫、官方名冊還有沒有列）；寫進稽核紀錄 */
+  basis: string;
+}
+
 export interface WriteBundle {
   format: typeof BUNDLE_FORMAT;
   id: string;
@@ -493,6 +538,8 @@ export interface WriteBundle {
   recruitments?: BundleRecruitmentNotice[];
   /** 地址改正（沒有就不寫這個鍵：舊的寫入包格式不變） */
   addresses?: BundleAddress[];
+  /** 歇業註記（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  closed_venues?: BundleClosedVenue[];
 }
 
 // ---------------------------------------------------------------------------
@@ -533,6 +580,8 @@ export interface BundleSpec {
   recruitments?: readonly BundleRecruitmentNotice[];
   /** 地址改正（BundleAddress）；空的或沒填＝沒有 */
   addresses?: readonly BundleAddress[];
+  /** 歇業註記（BundleClosedVenue）；空的或沒填＝沒有 */
+  closedVenues?: readonly BundleClosedVenue[];
 }
 
 export type BuildResult =
@@ -664,6 +713,13 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   problems.push(...addressProblems);
   const addresses =
     hasAddresses && addressProblems.length === 0 ? (rawAddresses as BundleAddress[]).map(normalizeAddress) : [];
+  // 歇業註記檔也是人寫的 JSON：同樣先檢查原本的內容
+  const rawClosed: unknown = spec.closedVenues ?? [];
+  const hasClosed = !(Array.isArray(rawClosed) && rawClosed.length === 0);
+  const closedProblems = hasClosed ? checkClosedVenues(rawClosed) : [];
+  problems.push(...closedProblems);
+  const closedVenues =
+    hasClosed && closedProblems.length === 0 ? (rawClosed as BundleClosedVenue[]).map(normalizeClosedVenue) : [];
   if (
     files.length === 0 &&
     !hasLocations &&
@@ -674,10 +730,11 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     !hasAliases &&
     !hasStall &&
     !hasRecruit &&
-    !hasAddresses
+    !hasAddresses &&
+    !hasClosed
   ) {
     problems.push(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記',
     );
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
@@ -768,6 +825,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     lines.push(`招商：${recruitments.length} 份公告、${venues} 個場地`);
   }
   if (addresses.length > 0) lines.push(`地址改正：${addresses.length} 個場地`);
+  if (closedVenues.length > 0) lines.push(`歇業註記：${closedVenues.length} 個場地`);
   return {
     ok: true,
     bundle: {
@@ -787,6 +845,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(stallLists.length > 0 ? { stall_lists: stallLists } : {}),
       ...(recruitments.length > 0 ? { recruitments } : {}),
       ...(addresses.length > 0 ? { addresses } : {}),
+      ...(closedVenues.length > 0 ? { closed_venues: closedVenues } : {}),
     },
     lines,
   };
@@ -1301,7 +1360,7 @@ function groupSourceProblems(src: unknown, at: string): string[] {
 }
 
 /**
- * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商）：格式對不對、同一組裡有沒有重複。
+ * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商、歇業註記）：格式對不對、同一組裡有沒有重複。
  * seen 記同一組已經出現的場地（同一區、名稱正規化後相同＝同一個場地）；dupHint 說明為什麼不能重複。
  */
 function venueRefProblems(v: Record<string, unknown>, vat: string, seen: Set<string>, dupHint: string): string[] {
@@ -1727,6 +1786,86 @@ export function checkAddresses(value: unknown): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// 歇業註記
+// ---------------------------------------------------------------------------
+
+const CLOSED_VENUE_KEYS = ['name', 'district_code', 'source', 'basis'] as const;
+/** 歇業來源的種類：和 ClosedSourceKind 一一對應（那邊多一種或少一種，這裡就編譯不過） */
+const CLOSED_SOURCE_KINDS: Readonly<Record<ClosedSourceKind, string>> = {
+  gov_open_data: '政府開放資料',
+  official_site: '官方網站',
+  organizer_notice: '管理／主辦單位公告',
+  news: '新聞報導',
+};
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定）；內容不在這裡改——checkClosedVenues 會擋沒整理好的 */
+function normalizeClosedVenue(l: BundleClosedVenue): BundleClosedVenue {
+  return {
+    name: l.name,
+    district_code: l.district_code,
+    source: { kind: l.source.kind, title: l.source.title, publisher: l.source.publisher, url: l.source.url },
+    basis: l.basis,
+  };
+}
+
+/** 歇業的來源（規則同伺服器 admin_mark_venue_closed，而且要寫成存進去的樣子：前後沒有空白） */
+function closedSourceProblems(src: unknown, at: string): string[] {
+  if (!isObject(src) || !sameKeys(src, SOURCE_KEYS)) return [`${at}.source 的欄位要剛好是 ${SOURCE_KEYS.join('、')}`];
+  const p: string[] = [];
+  const { kind, title, publisher, url } = src;
+  const kindOk = hasKey(CLOSED_SOURCE_KINDS, kind);
+  if (!kindOk) {
+    p.push(
+      `${at}.source.kind 要是 ${Object.keys(CLOSED_SOURCE_KINDS).join('、')} 其中一個（${Object.values(CLOSED_SOURCE_KINDS).join('、')}）`,
+    );
+  }
+  if (!isTidyText(title, BUNDLE_LIMITS.closedTitle)) {
+    p.push(
+      `${at}.source.title 要是 1–${BUNDLE_LIMITS.closedTitle} 個字的標題（前後不能有空白、不能有換行等控制字元）`,
+    );
+  }
+  if (publisher !== null && !isTidyText(publisher, BUNDLE_LIMITS.closedPublisher)) {
+    p.push(
+      `${at}.source.publisher 要是 1–${BUNDLE_LIMITS.closedPublisher} 個字（前後不能有空白、不能有換行等控制字元），沒有寫 null`,
+    );
+  }
+  if (publisher === null && kind === 'gov_open_data') p.push(`${at}.source.publisher：政府開放資料要寫發布機關`);
+  if (publisher === null && kind === 'news') p.push(`${at}.source.publisher：新聞報導要寫是哪一家媒體`);
+  if (!(typeof url === 'string' && url.trim() === url && isSafeHttpsUrl(url))) {
+    p.push(`${at}.source.url 一定要有，要是 https:// 開頭的網址（前後不能有空白、不能有帳號密碼）`);
+  }
+  return p;
+}
+
+/**
+ * 歇業註記的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 與 admin_mark_venue_closed 會再檢查）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - 每個場地各附一筆來源（見 closedSourceProblems）：兩個場地可以是同一篇報導；
+ *   - 同一個場地（同一區、同名）只能出現一次（標兩次，第二次會變成「已經是歇業、不動」，看起來像沒做）；
+ *   - 依據 1–200 字，寫得出哪一天、哪裡寫的（稽核紀錄，之後有人問「為什麼標歇業」查得到）。
+ */
+export function checkClosedVenues(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.closedVenues) {
+    return [`closed_venues 要是 1–${BUNDLE_LIMITS.closedVenues} 個歇業註記`];
+  }
+  const p: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((l: unknown, i) => {
+    const at = `closed_venues[${i}]`;
+    if (!isObject(l) || !sameKeys(l, CLOSED_VENUE_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${CLOSED_VENUE_KEYS.join('、')}`);
+      return;
+    }
+    p.push(...venueRefProblems(l, at, seen, '同一個場地只要標一次'));
+    p.push(...closedSourceProblems(l.source, at));
+    if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
+      p.push(`${at}.basis 要寫歇業的依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
 // 結構檢查（repo 裡的每一份寫入包；伺服器端 apply-bundles.sql 會再檢查一次）
 // ---------------------------------------------------------------------------
 
@@ -1761,6 +1900,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasStall = Object.prototype.hasOwnProperty.call(value, 'stall_lists');
   const hasRecruit = Object.prototype.hasOwnProperty.call(value, 'recruitments');
   const hasAddresses = Object.prototype.hasOwnProperty.call(value, 'addresses');
+  const hasClosed = Object.prototype.hasOwnProperty.call(value, 'closed_venues');
   const keys = [
     ...BUNDLE_KEYS,
     ...(hasLocations ? ['locations'] : []),
@@ -1772,10 +1912,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
     ...(hasStall ? ['stall_lists'] : []),
     ...(hasRecruit ? ['recruitments'] : []),
     ...(hasAddresses ? ['addresses'] : []),
+    ...(hasClosed ? ['closed_venues'] : []),
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses、有歇業註記時另加 closed_venues）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
@@ -1789,6 +1930,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (hasStall) p.push(...checkStallLists(value.stall_lists, madeOn));
   if (hasRecruit) p.push(...checkRecruitments(value.recruitments, madeOn));
   if (hasAddresses) p.push(...checkAddresses(value.addresses));
+  if (hasClosed) p.push(...checkClosedVenues(value.closed_venues));
   if (value.format !== BUNDLE_FORMAT) p.push(`format 要是 ${BUNDLE_FORMAT}`);
   const id = value.id;
   if (typeof id !== 'string' || !BUNDLE_ID_RE.test(id) || id.length > BUNDLE_LIMITS.id) p.push('id 格式不對');
@@ -1819,10 +1961,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       !hasAliases &&
       !hasStall &&
       !hasRecruit &&
-      !hasAddresses)
+      !hasAddresses &&
+      !hasClosed)
   ) {
     p.push(
-      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正的寫入包可以是空的）`,
+      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記的寫入包可以是空的）`,
     );
     return p;
   }
@@ -1893,8 +2036,8 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正依序接在 files 後面（一個場地一行）；
-  // 沒有就不寫那個鍵，舊的寫入包內容一個字都不變
+  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記依序接在 files
+  // 後面（一個場地一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
     blocks.push(['  "locations": [', b.locations.map((l) => `    ${j(normalizeLocation(l))}`).join(',\n'), '  ]']);
@@ -1953,6 +2096,13 @@ export function formatBundle(b: WriteBundle): string {
   }
   if (b.addresses) {
     blocks.push(['  "addresses": [', b.addresses.map((l) => `    ${j(normalizeAddress(l))}`).join(',\n'), '  ]']);
+  }
+  if (b.closed_venues) {
+    blocks.push([
+      '  "closed_venues": [',
+      b.closed_venues.map((l) => `    ${j(normalizeClosedVenue(l))}`).join(',\n'),
+      '  ]',
+    ]);
   }
   // 最後一段以外，每段的最後一行加逗號
   const body = blocks.flatMap((lines, i) =>

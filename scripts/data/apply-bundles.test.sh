@@ -94,7 +94,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
   kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array stall-not-array \
-  recruit-not-array addresses-not-array empty-all; do
+  recruit-not-array addresses-not-array closed-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -121,9 +121,10 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     stall-not-array) printf '{"format":1,"id":"20261209-x","files":[],"stall_lists":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     recruit-not-array) printf '{"format":1,"id":"20261209-x","files":[],"recruitments":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     addresses-not-array) printf '{"format":1,"id":"20261209-x","files":[],"addresses":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
-    # 十段都是空的：什麼都沒有，不送
+    closed-not-array) printf '{"format":1,"id":"20261209-x","files":[],"closed_venues":{"name":"甲夜市"}}' >"$bad_dir/20261209-x.json" ;;
+    # 十一段都是空的：什麼都沒有，不送
     empty-all)
-      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[]}' \
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[]}' \
         >"$bad_dir/20261209-x.json"
       ;;
   esac
@@ -203,6 +204,16 @@ run dry-run "$addr_dir"
 check "只有地址改正：通過格式檢查、有連資料庫" psql_called
 check "只有地址改正：結束碼 0" [ "$code" -eq 0 ]
 check "只有地址改正：地址改正有送出" [ "$(jq -r '.[0].addresses | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有歇業註記的寫入包（files 是空的）：可以送
+closed_dir="$tmp/closed"
+mkdir -p "$closed_dir"
+printf '{"format":1,"id":"20261224-closed","label":"測試","made_on":"2026-12-24","publish":false,"replace_drafts":[],"files":[],"closed_venues":[{"name":"甲夜市","district_code":"10013010","source":{"kind":"news","title":"測試歇業報導","publisher":"測試日報","url":"https://news.example.org/closed"},"basis":"測試歇業依據"}]}\n' \
+  >"$closed_dir/20261224-closed.json"
+run dry-run "$closed_dir"
+check "只有歇業註記：通過格式檢查、有連資料庫" psql_called
+check "只有歇業註記：結束碼 0" [ "$code" -eq 0 ]
+check "只有歇業註記：歇業註記有送出" [ "$(jq -r '.[0].closed_venues | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
 
 # 只有攤位清單的寫入包（files 是空的）：可以送
 stall_dir="$tmp/stall"
@@ -426,6 +437,24 @@ check "只有地址改正：沒有括號說明、沒有發佈那一段" lacks "�
 check "只有地址改正：不印名稱（公開紀錄）" lacks "甲市場"
 check "只有地址改正：不印地址與依據" bash -c "! grep -qE '乙路2號|甲街1號|測試地址依據' '$tmp/stdout'"
 
+# ---- 歇業註記：接在招商後面、行政區指定前面（寫入的順序）；只有歇業註記的寫入包不發佈 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].recruitments = {"created":3,"unchanged":0,"deleted":0,"errors":[]}
+  | .bundles[1].closed_venues = {"closed":2,"already":1,"confirmed":1,"draft":1,"deleted":1,"errors":[]}
+  | .bundles[1].districts = {"changed":1,"already":0,"kept":0,"deleted":0,"errors":[]}
+  | .totals.closed = 3')"
+run apply
+check "歇業註記：各段的順序（招商 → 歇業註記 → 行政區指定）、不動的各寫原因" \
+  has "招商新增 3；歇業註記 2（已經是歇業、不動 1）（有人查證過、不動 1）（還是草稿、不動 1）（刪除了、不動 1）；行政區指定 1；"
+check "歇業註記：總數看得到暫停或歇業的場地數" has "暫停或歇業 3"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261224-closed" | .files = [] | .publish = null | .replace.replaced = 0
+  | .closed_venues = {"closed":1,"already":0,"confirmed":0,"draft":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$closed_dir"
+check "只有歇業註記：只寫數字、不發佈" has "- 20261224-closed：歇業註記 1"
+check "只有歇業註記：沒有括號說明" lacks "歇業註記 1（"
+check "只有歇業註記：沒有發佈那一段" lacks "歇業註記 1；"
+check "只有歇業註記：不印名稱（公開紀錄）" lacks "甲夜市"
+check "只有歇業註記：不印報導標題、媒體與依據" bash -c "! grep -qE '測試歇業報導|測試日報|news.example.org|測試歇業依據' '$tmp/stdout'"
+
 # 檔案＋位置確認同一包：檔案那一段在前
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].locations = {"moved":1,"accepted":0,"already":0,"deleted":0,"errors":[]}')"
 run apply
@@ -579,6 +608,20 @@ check "招商寫不進去：第幾份公告第幾個場地與原因類別（整�
   has "第 1 份招商公告的第 2 個場地（找不到場地）、第 2 份招商公告（資料來源不對）、第 3 份招商公告的第 1 個場地（招商中沒有結束日）"
 check "招商寫不進去：每包一行標出數量" has "招商新增 0（寫不進去 3）"
 check "招商寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261224-closed","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "recruitments":{"created":0,"unchanged":0,"deleted":0,"errors":[{"group":1,"index":2,"kind":"找不到場地"}]},
+   "closed_venues":{"closed":1,"already":0,"confirmed":0,"draft":0,"deleted":0,
+                    "errors":[{"index":2,"kind":"找不到場地"},{"index":3,"kind":"資料來源不對"}]},
+   "districts":{"changed":0,"already":0,"kept":0,"deleted":0,"errors":[{"index":1,"kind":"找不到場地"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$closed_dir"
+check "歇業註記寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "歇業註記寫不進去：第幾個與原因類別（照寫入順序：招商→歇業註記→行政區指定）" \
+  has "第 1 份招商公告的第 2 個場地（找不到場地）、第 2 個歇業註記（找不到場地）、第 3 個歇業註記（資料來源不對）、第 1 個行政區指定（找不到場地）"
+check "歇業註記寫不進去：每包一行標出數量" has "招商新增 0（寫不進去 1）；歇業註記 1（寫不進去 2）；行政區指定 0（寫不進去 1）"
+check "歇業註記寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[{"ok":false,"reason":"invalid","detail":"格式版本不是 1"}]}'
 run apply

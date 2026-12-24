@@ -101,6 +101,25 @@ export function venueSourceEntries(venue: VenueSourcesInput, today: string): Ven
   return Array.from(byId.values(), ({ source, uses }) => toEntry(source, uses));
 }
 
+/**
+ * 「暫停營業／已歇業」橫幅的最後一行，沒有確認時間的時候用：
+ * 「依據：新聞報導「某某夜市結束營業」（某某日報）。還沒有人打電話或到現場確認。」
+ *
+ * 為什麼要有：歇業可能是照新聞報導或官方公告標的（寫入包的歇業註記，ADR-0017 補充二十六），沒有人打電話或到現場
+ * 確認過，所以沒有確認時間。只寫「已歇業」，攤販會以為有人確認過；寫出憑哪一份、還沒人確認，才知道要不要再問一次。
+ * 標歇業時場地的資料來源就換成那一份，所以直接用場地的來源；全文連結在下面的「資料來源」區。
+ * - 有確認時間（App「下架」、「仍正確」）回 null：橫幅寫哪天確認的（venueStatus 的 closureConfirmedLine）。
+ * - 沒讀到來源（這版之前存在手機裡的快取）也回 null：不寫說不出是哪一份的「依據」。
+ */
+export function closureBasisLine(source: DataSourceRef | null | undefined, verifiedAt: string | null): string | null {
+  if (verifiedAt || !source) return null;
+  const kind = SOURCE_KIND_LABEL[source.kind] ?? SOURCE_KIND_LABEL.other;
+  // 報導標題常有「」：放進「」裡面要換成『』
+  const title = source.title.trim().replace(/「/g, '『').replace(/」/g, '』');
+  const publisher = source.publisher?.trim();
+  return `依據：${kind}${title ? `「${title}」` : ''}${publisher ? `（${publisher}）` : ''}。還沒有人打電話或到現場確認。`;
+}
+
 function toEntry(source: DataSourceRef, uses: ReadonlySet<SourceUse>): VenueSourceEntry {
   // 資料庫的 kind 是 enum，但讀回來沒有逐一檢查：認不得的值當成「其他」，不顯示 undefined
   const kind = SOURCE_KIND_LABEL[source.kind] ?? SOURCE_KIND_LABEL.other;

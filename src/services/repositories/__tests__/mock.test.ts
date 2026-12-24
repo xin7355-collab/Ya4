@@ -17,6 +17,7 @@ const repo = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
 const PUBLISHED = DEMO_VENUES.filter((v) => (v.status ?? 'published') === 'published');
 const WURI_PAUSED = DEMO_VENUES.find((v) => v.status === 'temporarily_closed')!;
 const QINGSHUI_CLOSED = DEMO_VENUES.find((v) => v.status === 'permanently_closed')!;
+const CLOSED_BY_NEWS = DEMO_VENUES.find((v) => v.status === 'permanently_closed' && v.verifiedAt === null)!;
 const UNKNOWN_ID = '7b1c4a10-9999-4000-8000-000000009999';
 
 describe('示意資料完整性', () => {
@@ -437,8 +438,16 @@ describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () =>
     expect((await repo.getVenue(PUBLISHED[0].id))?.status).toBe('published');
   });
 
+  it('照新聞報導標的已歇業（沒有人確認過）：場地的來源是那則報導、沒有確認時間（橫幅寫依據要用）', async () => {
+    expect(CLOSED_BY_NEWS).toBeDefined();
+    const v = await repo.getVenue(CLOSED_BY_NEWS.id);
+    expect(v).toMatchObject({ status: 'permanently_closed', verificationLevel: 'unverified', verifiedAt: null });
+    expect(v?.source).toMatchObject({ kind: 'news', publisher: '【示意】地方日報' });
+    expect(v?.source?.url).toMatch(/^https:/);
+  });
+
   it('地圖、清單、計數、搜尋、附近、找攤位、最近攤費都不列（只算營業中）', async () => {
-    const closedIds = new Set([WURI_PAUSED.id, QINGSHUI_CLOSED.id]);
+    const closedIds = new Set([WURI_PAUSED.id, QINGSHUI_CLOSED.id, CLOSED_BY_NEWS.id]);
     const none = (rows: { id: string }[]) => rows.every((r) => !closedIds.has(r.id));
 
     expect(await repo.listByDistrict(WURI_PAUSED.districtCode)).toEqual([]);
@@ -448,6 +457,7 @@ describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () =>
     expect(districts.map((d) => d.districtCode)).not.toContain(QINGSHUI_CLOSED.districtCode);
     expect(await repo.search('河濱假日市集')).toEqual([]);
     expect(await repo.search('清水港區')).toEqual([]);
+    expect(await repo.search('梧棲海堤')).toEqual([]);
     expect(none(await repo.nearby(WURI_PAUSED.lng, WURI_PAUSED.lat, 2000))).toBe(true);
     expect(none(await repo.inBBox({ minLng: 119, minLat: 21, maxLng: 123, maxLat: 26 }))).toBe(true);
     expect(none(await repo.findVenues({ includeUnknownLegal: true }, { limit: 50 }))).toBe(true);

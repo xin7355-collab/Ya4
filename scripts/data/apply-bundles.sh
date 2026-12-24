@@ -54,8 +54,8 @@ if [ "${#files[@]}" -eq 0 ] || [ ! -e "${files[0]}" ]; then
 fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
-  # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正
-  # （只有後九種的寫入包 files 是空陣列）
+  # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正
+  # 或歇業註記（只有後十種的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
@@ -69,7 +69,8 @@ for f in "${files[@]}"; do
       and ((has("stall_lists") | not) or (.stall_lists | type == "array"))
       and ((has("recruitments") | not) or (.recruitments | type == "array"))
       and ((has("addresses") | not) or (.addresses | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((has("closed_venues") | not) or (.closed_venues | type == "array"))
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -124,6 +125,7 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #   「招商新增 3」（只有招商的寫入包：不發佈；接在攤位清單後面、行政區指定前面＝寫入的順序）
 #   「位置確認 2（改位置 2、位置沒錯 0）；地址改正 2」（搬家的場地：先改位置與區、再用新的區找場地改地址；
 #    地址改正接在類型調整後面、別名補充前面＝寫入的順序）
+#   「歇業註記 1」（只有歇業註記的寫入包：只把場地收起來、不發佈；接在招商後面、行政區指定前面＝寫入的順序）
 kind_label='{"venues":"場地","venue_sessions":"營業時段","stall_fee_plans":"攤位費方案"}'
 while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_label" '
   .bundles[]? as $b
@@ -192,6 +194,14 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                  + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
+            (if $b.closed_venues != null then
+               ($b.closed_venues | "歇業註記 \(.closed)"
+                 + (if .already > 0 then "（已經是歇業、不動 \(.already)）" else "" end)
+                 + (if .confirmed > 0 then "（有人查證過、不動 \(.confirmed)）" else "" end)
+                 + (if .draft > 0 then "（還是草稿、不動 \(.draft)）" else "" end)
+                 + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
             (if $b.districts != null then
                ($b.districts | "行政區指定 \(.changed)"
                  + (if .already > 0 then "（已經在新的區、不動 \(.already)）" else "" end)
@@ -231,6 +241,7 @@ if [ "$(j '.ok')" != true ]; then
                                      else "第 \(.group) 組攤位清單的第 \(.index) 個場地（\(.kind)）" end),
            (.recruitments.errors[]? | if .index == null then "第 \(.group) 份招商公告（\(.kind)）"
                                       else "第 \(.group) 份招商公告的第 \(.index) 個場地（\(.kind)）" end),
+           (.closed_venues.errors[]? | "第 \(.index) 個歇業註記（\(.kind)）"),
            (.districts.errors[]? | "第 \(.index) 個行政區指定（\(.kind)）")]
         | .[:20] | join("、")' "$tmp/result.json")"
       if [ "$(jq -r '[.bundles[] | select(.ok | not)][0].reason' "$tmp/result.json")" = invalid ]; then

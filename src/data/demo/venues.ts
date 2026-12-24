@@ -5,7 +5,8 @@
  * - 座標為各區中心附近的小位移，不代表真實地點
  * - 涵蓋：同一公有市場同時有早市與黃昏市場、跨午夜夜市、月租/日租/季租/按檔、
  *   押金、電費按燈、抽成、招商（招商中/額滿/未公告/常態）、新鮮與過時的確認日期、
- *   暫停營業與已歇業（地圖、搜尋、找攤位都不列，只能用 id 打開；E2E 測場地頁橫幅與收藏標示）
+ *   暫停營業與已歇業（地圖、搜尋、找攤位都不列，只能用 id 打開；E2E 測場地頁橫幅與收藏標示）、
+ *   照新聞報導標的已歇業（沒有人確認過：橫幅寫依據，不寫確認日期）
  */
 import type {
   DataSourceRef,
@@ -42,6 +43,7 @@ export const DEMO_SOURCE: DataSourceRef = {
  * - 大里夜市：營業時段是電話確認（沒有網址）；攤位費與招商抄自同一份公告（只列一次，寫「用於：攤位費、招商」）。
  * - 東區市場：攤位費來自開放資料，網址是 http://（照樣列出標題與發布單位，但不給點；CLAUDE.md §6）。
  * - 霧峰市場：春節休市抄自市場公告（「用於：休市」）。
+ * - 梧棲海堤夜市：場地本身的來源是一則新聞報導（照報導標的已歇業，橫幅寫「依據：新聞報導…」）。
  */
 const DEMO_DALI_NOTICE: DataSourceRef = {
   id: '00000000-0000-4000-8000-000000000002',
@@ -87,6 +89,17 @@ const DEMO_WUFENG_CLOSURE_NOTICE: DataSourceRef = {
   retrievedAt: '2026-11-25T09:00:00+08:00',
 };
 
+const DEMO_WUQI_CLOSURE_NEWS: DataSourceRef = {
+  id: '00000000-0000-4000-8000-000000000006',
+  kind: 'news',
+  title: '【示意】梧棲海堤夜市本月底結束營業',
+  publisher: '【示意】地方日報',
+  url: 'https://example.com/demo-wuqi-closure',
+  license: 'fact_only',
+  attributionText: null,
+  retrievedAt: '2026-11-20T09:00:00+08:00',
+};
+
 /** 示意場地的原始紀錄（縣市/區名稱由 Mock repository 依代碼從地圖資產補上） */
 export interface DemoVenueRecord {
   id: string;
@@ -112,6 +125,8 @@ export interface DemoVenueRecord {
   contactPhone?: string;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
+  /** 場地本身的來源；沒寫＝「示意資料（非真實）」（DEMO_SOURCE） */
+  source?: DataSourceRef;
   sessions: VenueSession[];
   /** 例外休市（春節、整修…）；沒寫＝沒有 */
   closures?: VenueClosure[];
@@ -270,6 +285,7 @@ export const DEMO_VENUE_IDS = {
   eastFarmers: '7b1c4a10-0013-4000-8000-000000000013',
   wuriPaused: '7b1c4a10-0014-4000-8000-000000000014',
   qingshuiClosed: '7b1c4a10-0015-4000-8000-000000000015',
+  wuqiClosedByNews: '7b1c4a10-0016-4000-8000-000000000016',
 } as const;
 const V = DEMO_VENUE_IDS;
 
@@ -943,5 +959,32 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
       }),
     ],
     goods: ['food_fried', 'food_snack', 'drink'],
+  },
+  // ---- 照新聞報導標的已歇業（寫入包的歇業註記，ADR-0017 補充二十六）：沒有人打電話或到現場確認過，
+  //      橫幅最後一行寫依據、不寫確認日期（E2E：e2e/venue-closure.spec.ts） ----
+  {
+    id: V.wuqiClosedByNews,
+    shortId: 'tc-q02',
+    name: '【示意】梧棲海堤夜市',
+    aliases: [],
+    venueKind: 'night_market',
+    legalBasis: 'licensed_night_market',
+    districtCode: '66000140',
+    address: '臺中市梧棲區示意路海堤旁',
+    lng: 120.5268,
+    lat: 24.2503,
+    locationMethod: 'pin',
+    description: '示意「照新聞報導標成已歇業」的夜市：還沒有人打電話或到現場確認。',
+    managerOrg: '【示意】夜市自治會',
+    websiteUrl: null,
+    socialUrl: null,
+    verificationLevel: 'unverified',
+    verifiedAt: null,
+    source: DEMO_WUQI_CLOSURE_NEWS,
+    status: 'permanently_closed',
+    sessions: [session('night_market', weekly(5), '17:00', '23:00', { verificationLevel: 'unverified', verifiedAt: null })],
+    feePlans: [],
+    recruitments: [],
+    goods: ['food_snack', 'drink'],
   },
 ];

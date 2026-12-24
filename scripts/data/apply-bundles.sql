@@ -68,6 +68,13 @@
 --     改過）或沒有地址（只改錯字不能從沒有改成有）：以資料庫的為準，不動（只回報數量）；找不到場地：整包不寫。
 --     在位置確認、分類調整、類型調整之後做（場地搬到別區時，同一包的位置確認先把區改好，這裡用新的區找）、
 --     別名補充與行政區指定之前。不發佈任何東西。
+--   - 歇業註記（closed_venues，2026-12-24 加入，ADR-0017 補充二十六）：整個場地已經結束營業、App 還公開著的，
+--     標成「已歇業」（地圖、搜尋、找攤位不再列，收藏與舊連結還打得開、寫明已歇業）。走寫入包專用的
+--     admin_mark_venue_closed（App 的「下架」會標成有人確認過；Claude 寫入的一律待驗證、沒有確認時間）；
+--     每一個場地各附一筆來源（可以是新聞報導），換成場地的資料來源。用名稱＋行政區找場地；已經歇業、還是草稿、
+--     刪掉或合併的：不動；已經有人查證過（可信度不是待驗證）：以查證的為準，不動（都只回報數量）；找不到場地、
+--     RPC 擋下（來源、網址不對）：整包不寫。在招商之後、行政區指定之前做（同一包裡先寫的都還找得到、用原本的區
+--     找場地）。只會把場地收起來，不發佈任何東西；恢復營業由創辦人在 App「下架」畫面做。
 --   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的留在草稿（伺服器本來就不讓發佈）。
 --     合法性未查證的照樣發佈（2026-12-12 起，ADR-0021／migration 20261212000002：卡片與場地頁標
 --     「合法性未查證」）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
@@ -117,6 +124,8 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_put_stall_lists(jsonb,jsonb)') is null
     -- 20261211000003（招商）：沒有這支，招商寫不進去
     or pg_catalog.to_regprocedure('public.admin_put_recruitments(jsonb,jsonb)') is null
+    -- 20261224000001（歇業註記）：沒有這支，歇業的場地標不了
+    or pg_catalog.to_regprocedure('public.admin_mark_venue_closed(uuid,integer,jsonb)') is null
     -- 20261212000002（合法性未查證可以發佈，ADR-0021）：舊版的 admin_set_venue_status 會擋下未查證的場地，
     -- 寫入包照樣標成寫過、那些場地卻永遠留在草稿（同一包不會再寫一次）。新版函式本體有「ADR-0021」這行註解
     or coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(
@@ -257,11 +266,11 @@ begin
   if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
   -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）、districts（行政區指定）、
   -- session_removals（營業時段刪除）、aliases（別名補充）、stall_lists（攤位清單）、recruitments（招商）、
-  -- addresses（地址改正）可有可無；排序用 C 定序，不受資料庫語系影響
+  -- addresses（地址改正）、closed_venues（歇業註記）可有可無；排序用 C 定序，不受資料庫語系影響
   if (select pg_catalog.array_agg(k order by k collate "C")
         from pg_catalog.jsonb_object_keys(
                b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts' - 'session_removals' - 'aliases'
-                 - 'stall_lists' - 'recruitments' - 'addresses') as k)
+                 - 'stall_lists' - 'recruitments' - 'addresses' - 'closed_venues') as k)
      is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
     return '最上層的欄位不對';
   end if;
@@ -283,10 +292,11 @@ begin
   end if;
   if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
   n := pg_catalog.jsonb_array_length(b -> 'files');
-  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商或地址改正的寫入包可以沒有檔案
+  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正或歇業註記的
+  -- 寫入包可以沒有檔案
   if n > 100 or (n = 0 and not b ?| array['locations', 'legal_bases', 'venue_kinds', 'districts',
                                           'session_removals', 'aliases', 'stall_lists', 'recruitments',
-                                          'addresses']) then
+                                          'addresses', 'closed_venues']) then
     return '檔案要 1–100 個';
   end if;
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
@@ -667,6 +677,46 @@ begin
           from pg_catalog.jsonb_array_elements(b -> 'addresses') as e)
        <> pg_catalog.jsonb_array_length(b -> 'addresses') then
       return '地址改正有重複的場地';
+    end if;
+  end if;
+  -- 歇業註記（bundle.ts checkClosedVenues 的伺服器版：結構、數量、依據、不重複）。
+  -- 來源的內容（種類、標題、發布單位、網址）由 admin_mark_venue_closed 檢查（vl_apply_closed），錯了整包不寫
+  if b ? 'closed_venues' then
+    if pg_catalog.jsonb_typeof(b -> 'closed_venues') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'closed_venues') not between 1 and 100 then
+      return '歇業註記要 1–100 個';
+    end if;
+    for f in select e from pg_catalog.jsonb_array_elements(b -> 'closed_venues') as e loop
+      if pg_catalog.jsonb_typeof(f) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+            is distinct from array['basis', 'district_code', 'name', 'source'] then
+        return '歇業註記的欄位不對';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
+         or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
+        return '歇業註記的場地名稱要 1–100 字';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'district_code') is distinct from 'string'
+         or (f ->> 'district_code') !~ '^[0-9]{8}$' then
+        return '歇業註記的行政區代碼要是 8 碼';
+      end if;
+      -- 標已歇業一定要附來源的網址（admin_mark_venue_closed 也會擋）：場地頁要看得到憑什麼說它歇業
+      if pg_catalog.jsonb_typeof(f -> 'source') is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f -> 'source') as k)
+            is distinct from array['kind', 'publisher', 'title', 'url']
+         or pg_catalog.jsonb_typeof(f -> 'source' -> 'url') is distinct from 'string' then
+        return '歇業註記的資料來源欄位不對（一定要有網址）';
+      end if;
+      if pg_catalog.jsonb_typeof(f -> 'basis') is distinct from 'string'
+         or pg_catalog.char_length(pg_catalog.btrim(f ->> 'basis')) = 0 or pg_catalog.char_length(f ->> 'basis') > 200 then
+        return '歇業註記的依據要 1–200 字';
+      end if;
+    end loop;
+    -- 同一個場地標兩次，第二次會變成「已經是歇業、不動」，看起來像沒做
+    if (select pg_catalog.count(distinct (e ->> 'district_code') || '|' || public.normalize_zh(e ->> 'name'))
+          from pg_catalog.jsonb_array_elements(b -> 'closed_venues') as e)
+       <> pg_catalog.jsonb_array_length(b -> 'closed_venues') then
+      return '歇業註記有重複的場地';
     end if;
   end if;
   return null;
@@ -1676,6 +1726,95 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
+-- 歇業註記（見檔頭）→ {"closed","already","confirmed","draft","deleted","errors":[{"index","kind"}],"log":[…]}
+--   closed：標成已歇業；already：本來就是已歇業；confirmed：有人查證過、不動；draft：還是草稿、不動；
+--   deleted：刪掉或合併了、不動；index 從 1 開始（第幾個歇業註記）；
+--   log：每一項的場地、名稱、行政區、原本的狀態與資料來源、新的資料來源、依據與結果
+--   （只寫進稽核紀錄，不印到公開的 Actions 紀錄）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_closed(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  l jsonb;
+  v_i int := 0;
+  -- 找到的場地（純量變數：找不到場地時稽核紀錄也要寫得出 null）
+  v_vid uuid;
+  v_version int;
+  v_status public.venue_status;
+  v_level public.verification_level;
+  v_old_source uuid;
+  v_res jsonb;
+  v_result text;
+  v_kind text;
+  v_state text;
+  v_counts jsonb := '{"closed":0,"already":0,"confirmed":0,"draft":0,"deleted":0}'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+begin
+  for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'closed_venues', '[]'::jsonb)) as e loop
+    v_i := v_i + 1;
+    v_result := null;
+    v_kind := null;
+    v_vid := null;
+    v_version := null;
+    v_status := null;
+    v_level := null;
+    v_old_source := null;
+    v_res := null;
+    -- 同一區、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個
+    select ve.id, ve.version, ve.status, ve.verification_level, ve.source_id
+      into v_vid, v_version, v_status, v_level, v_old_source
+    from public.venues ve
+    where ve.deleted_at is null and ve.status <> 'merged'
+      and ve.district_code = (l ->> 'district_code')
+      and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')
+    for update;
+
+    if v_vid is null then
+      if exists (
+        select 1 from public.venues ve
+        where (ve.deleted_at is not null or ve.status = 'merged')
+          and ve.district_code = (l ->> 'district_code')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'deleted';           -- 創辦人刪掉或合併了：不動
+      else
+        v_kind := '找不到場地';
+      end if;
+    elsif v_status = 'permanently_closed' then
+      v_result := 'already';             -- 已經標過了（創辦人在 App 標的，連來源也留著）：不動
+    elsif v_status = 'draft' then
+      v_result := 'draft';               -- 還沒公開，沒有人看得到：不動
+    elsif v_level <> 'unverified' then
+      v_result := 'confirmed';           -- 有人打電話或到現場確認過還在營業：以查證的為準
+    else
+      -- 子交易：RPC 擋下時只記「第幾個」與類別（這一列剛鎖住、狀態與可信度剛看過，會擋的只剩來源）
+      begin
+        v_res := public.admin_mark_venue_closed(v_vid, v_version, l -> 'source');
+        v_result := 'closed';
+      exception
+        when others then
+          get stacked diagnostics v_state = returned_sqlstate;
+          v_kind := case when v_state = 'PT400' then '資料來源不對' else '其他' end;
+      end;
+    end if;
+
+    if v_kind is not null then
+      v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object('index', v_i, 'kind', v_kind));
+    else
+      v_counts := v_counts || pg_catalog.jsonb_build_object(v_result, (v_counts ->> v_result)::int + 1);
+    end if;
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+      'previous_status', v_status, 'previous_source_id', v_old_source,
+      'source', l -> 'source', 'source_id', v_res -> 'source_id',
+      'basis', l ->> 'basis', 'result', coalesce(v_result, v_kind)));
+  end loop;
+
+  return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
 -- 發佈這包新建的場地與確認了位置的場地（p_extra）
 --   → {"published","failed","failed_kinds":{代碼:數量},"kept_estimated"}
 -- ---------------------------------------------------------------------
@@ -1734,11 +1873,11 @@ $$;
 -- ---------------------------------------------------------------------
 -- 一包 → {"id","ok","status":"written"|"already","replace":{…},"session_removals":{…}?,"files":[…],"locations":{…}?,
 --          "legal_bases":{…}?,"venue_kinds":{…}?,"addresses":{…}?,"aliases":{…}?,"stall_lists":{…}?,
---          "recruitments":{…}?,"districts":{…}?,"publish":{…}}
+--          "recruitments":{…}?,"closed_venues":{…}?,"districts":{…}?,"publish":{…}}
 --   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列、位置確認、分類調整、
---   類型調整、地址改正、行政區指定、營業時段刪除、別名補充、攤位清單或招商失敗）
---   session_removals、locations、legal_bases、venue_kinds、addresses、aliases、stall_lists、recruitments、districts
---   只在寫入包有那一段時出現（舊的寫入包輸出不變）
+--   類型調整、地址改正、行政區指定、營業時段刪除、別名補充、攤位清單、招商或歇業註記失敗）
+--   session_removals、locations、legal_bases、venue_kinds、addresses、aliases、stall_lists、recruitments、
+--   closed_venues、districts 只在寫入包有那一段時出現（舊的寫入包輸出不變）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
 language plpgsql as $$
@@ -1761,6 +1900,7 @@ declare
   v_aliases jsonb := null;
   v_stall jsonb := null;
   v_recruit jsonb := null;
+  v_closed jsonb := null;
   v_publish jsonb := null;
 begin
   if v_problem is not null then
@@ -1842,6 +1982,13 @@ begin
       v_failed := true;
     end if;
   end if;
+  -- 歇業註記在招商之後、行政區指定之前（用原本的區找場地；有錯也照跑，一次回報所有問題）
+  if b ? 'closed_venues' then
+    v_closed := pg_temp.vl_apply_closed(b);
+    if pg_catalog.jsonb_array_length(v_closed -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
   -- 行政區指定最後做：位置確認核對的、分類調整與類型調整用來找場地的，都是原本的區；同一個場地要先在原本的區改完
   if b ? 'districts' then
     v_districts := pg_temp.vl_apply_districts(b);
@@ -1869,7 +2016,9 @@ begin
       || case when v_stall is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end
       || case when v_recruit is null then '{}'::jsonb
-              else pg_catalog.jsonb_build_object('recruitments', v_recruit - 'log') end;
+              else pg_catalog.jsonb_build_object('recruitments', v_recruit - 'log') end
+      || case when v_closed is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('closed_venues', v_closed - 'log') end;
   end if;
 
   if (b ->> 'publish')::boolean
@@ -1900,7 +2049,9 @@ begin
           || case when v_stall is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('stall_lists', v_stall) end
           || case when v_recruit is null then '{}'::jsonb
-                  else pg_catalog.jsonb_build_object('recruitments', v_recruit) end,
+                  else pg_catalog.jsonb_build_object('recruitments', v_recruit) end
+          || case when v_closed is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('closed_venues', v_closed) end,
           null);
 
   return pg_catalog.jsonb_build_object(
@@ -1922,7 +2073,9 @@ begin
     || case when v_stall is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end
     || case when v_recruit is null then '{}'::jsonb
-            else pg_catalog.jsonb_build_object('recruitments', v_recruit - 'log') end;
+            else pg_catalog.jsonb_build_object('recruitments', v_recruit - 'log') end
+    || case when v_closed is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('closed_venues', v_closed - 'log') end;
 end
 $$;
 

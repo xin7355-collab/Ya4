@@ -721,7 +721,7 @@ do $$
 declare
   t date := public.taipei_today();
   v jsonb;
-  v1 uuid; v2 uuid; v3 uuid; v4 uuid; v5 uuid;
+  v1 uuid; v2 uuid; v3 uuid; v4 uuid; v5 uuid; v6 uuid;
   s1 uuid; s2 uuid; s3 uuid;
   p1 uuid; p2 uuid;
   rc uuid;
@@ -907,6 +907,15 @@ begin
   v := vltest.a46_step('匯入列（場地）', format($q$select to_jsonb(public.admin_import_rows(%L, %L))$q$, b,
     '[{"row_no":2,"raw":{"name":"稽核匯入南屯市集","lng":120.61797,"lat":24.14158}},{"row_no":3,"raw":{"name":"【示意】北區民俗夜市","lng":120.68238,"lat":24.15790}}]'));
   v := vltest.a46_step('套用匯入（場地）', format($q$select public.admin_apply_import_batch(%L)$q$, b));
+
+  -- 寫入包標「已歇業」（ADR-0017 補充二十六）：公開、還沒有人查證過的場地 → 建來源（新聞）、換狀態與來源
+  v6 := (select id from public.venues where name = '稽核匯入南屯市集' and deleted_at is null);
+  v := vltest.a46_step('發佈匯入的場地', format($q$select public.admin_set_venue_status(%L, %s, 'published')$q$,
+    v6, (select version from public.venues where id = v6)));
+  v := vltest.a46_step('標已歇業（寫入包）', format($q$select public.admin_mark_venue_closed(%L, %s, %L)$q$,
+    v6, (select version from public.venues where id = v6),
+    '{"kind":"news","title":"稽核測試市集結束營業","publisher":"稽核測試日報","url":"https://news.example.org/a46"}'));
+  assert v ->> 'previous_status' = 'published' and v ->> 'status' = 'permanently_closed', '標已歇業：' || v::text;
 
   -- CSV 匯入：營業時段、攤位費（指定場地代碼）
   v := vltest.a46_step('開始匯入（時段）',

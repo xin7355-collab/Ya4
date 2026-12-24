@@ -1,11 +1,12 @@
 /**
  * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：地圖、清單、搜尋都不列，只能用 id 打開（收藏、舊連結）；
  * 打開後最上面要講清楚，不能照營業時段標「營業中」，已歇業的招商不能還有「前往報名頁面」。
- * 示意資料：src/data/demo/venues.ts 的烏日（暫停營業）、清水（已歇業）。
+ * 照新聞報導標的歇業（ADR-0017 補充二十六）沒有人確認過：橫幅寫憑哪一份報導，不寫確認日期。
+ * 示意資料：src/data/demo/venues.ts 的烏日（暫停營業）、清水（已歇業）、梧棲（照新聞報導標的已歇業）。
  */
 import { expect, test } from './fixtures';
 import { FEE_DISCLAIMER } from './pages/VenuePage';
-import { QINGSHUI_CLOSED, WURI_PAUSED } from './support/demo';
+import { QINGSHUI_CLOSED, WUQI_CLOSED_BY_NEWS, WURI_PAUSED } from './support/demo';
 
 test.describe('暫停營業／已歇業的場地頁', () => {
   test('暫停營業：橫幅說明＋確認日期、徽章；不標營業中；招商上面加提醒、報名按鈕保留', async ({ page, venue }) => {
@@ -41,6 +42,30 @@ test.describe('暫停營業／已歇業的場地頁', () => {
     await expect(venue.applyButton).toHaveCount(0);
   });
 
+  test('照新聞報導標的已歇業（還沒有人確認）：橫幅寫憑哪一份報導、不寫確認日期；資料來源列出那則報導與連結', async ({
+    venue,
+  }) => {
+    await venue.goto(WUQI_CLOSED_BY_NEWS.id);
+    await expect(venue.heading(WUQI_CLOSED_BY_NEWS.name)).toBeVisible();
+
+    const banner = venue.closureBanner('已歇業');
+    await expect(banner).toBeVisible();
+    await expect(banner.getByText(WUQI_CLOSED_BY_NEWS.basisLine, { exact: true })).toBeVisible();
+    // VoiceOver 一次念完整塊：無障礙名稱也要有依據
+    expect(await banner.getAttribute('aria-label')).toContain(WUQI_CLOSED_BY_NEWS.basisLine);
+    await expect(banner).not.toContainText('確認已歇業');
+    await expect(venue.availabilityBadge('已歇業')).toBeVisible();
+    await expect(venue.openStatusBadges).toHaveCount(0);
+
+    // 場地本身的來源就是那則報導：列在「資料來源」第一筆，有「開啟來源網頁」（開對網址在 venue-sources.spec.ts 驗）
+    const { source } = WUQI_CLOSED_BY_NEWS;
+    const item = venue.sourceItems().first();
+    for (const line of [source.title, source.kindLine, '用於：場地基本資料', source.retrieved]) {
+      await expect(item.getByText(line, { exact: true })).toBeVisible();
+    }
+    await expect(venue.sourceLink(source.title)).toBeVisible();
+  });
+
   test('用代碼（short_id）的舊連結也打得開', async ({ venue }) => {
     await venue.goto(WURI_PAUSED.shortId);
     await expect(venue.heading(WURI_PAUSED.name)).toBeVisible();
@@ -58,6 +83,12 @@ test.describe('暫停營業／已歇業的場地頁', () => {
     // 等查詢真的回來（出現「找不到「清水港區」」）再斷言，不是在送出前就判定「沒有」
     await expect(page.getByText('找不到「清水港區」', { exact: true })).toBeVisible();
     await expect(page.getByRole('button', { name: new RegExp(`^${QINGSHUI_CLOSED.name}`) })).toHaveCount(0);
+
+    // 照報導標的已歇業也一樣不列
+    await district.goto(WUQI_CLOSED_BY_NEWS.district.code);
+    await expect(district.heading(WUQI_CLOSED_BY_NEWS.district.name)).toBeVisible();
+    await expect(page.getByText('這一區還沒有收錄場地', { exact: true })).toBeVisible();
+    await expect(district.venueCard(WUQI_CLOSED_BY_NEWS.name)).toHaveCount(0);
   });
 
   test('營業中的場地沒有橫幅與狀態徽章', async ({ venue }) => {
