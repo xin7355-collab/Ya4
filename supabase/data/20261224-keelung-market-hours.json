@@ -1,0 +1,49 @@
+{
+  "format": 1,
+  "id": "20261224-keelung-market-hours",
+  "label": "基隆市：果菜公有零售市場（新場地）、5 座公有市場的營業時間、果菜與百福的分類攤數",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "基隆市各公有零售市場簡介.csv",
+      "source": {"kind":"official_site","title":"基隆市各公有零售市場簡介（113 年 6 月 21 日）","publisher":"基隆市政府產業發展處市場及商業發展科","url":"https://www.klcg.gov.tw/tw/economy/2948-287481.html"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"果菜公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"基隆市安樂區麥金路127巷8號","aliases":["基隆果菜市場","安樂果菜市場","基隆市公有果菜零售市場"],"lng":121.720432,"lat":25.120156}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "基隆市各公有零售市場簡介.csv",
+      "source": {"kind":"official_site","title":"基隆市各公有零售市場簡介（113 年 6 月 21 日）","publisher":"基隆市政府產業發展處市場及商業發展科","url":"https://www.klcg.gov.tw/tw/economy/2948-287481.html"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"果菜公有零售市場","district_name":"基隆市安樂區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"00:00","closes_at":"09:00","note":"市府簡介寫每週二至週日零時起到上午約 9 時，有些攤商到上午 11 時；總攤數 253 攤（蔬菜區 130、青果區 89、水洗區 34）"}},
+        {"row_no":3,"raw":{"venue_name":"百福公有零售市場","district_name":"基隆市七堵區","session_type":"evening_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"15:00","closes_at":"20:00","note":"市府簡介寫每週二至週日下午 3 時至 8 時；總攤數 40 攤"}},
+        {"row_no":4,"raw":{"venue_name":"七堵公有零售市場","district_name":"基隆市七堵區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"市府簡介沒有寫休市日（本站當作每天），去之前請先確認；總攤數 60 攤"}},
+        {"row_no":5,"raw":{"venue_name":"三民公有零售市場","district_name":"基隆市安樂區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"22:00","note":"1～2 樓作小型超市經營（食品、五金、雜貨）；市府簡介沒有寫休市日（本站當作每天）；總攤數 22 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "基隆旅遊網-仁愛市場.csv",
+      "source": {"kind":"official_site","title":"基隆旅遊網：仁愛市場","publisher":"基隆市政府（基隆旅遊網）","url":"https://travel.klcg.gov.tw/TourContent.aspx?n=8159&s=552"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"仁愛公有零售市場","district_name":"基隆市仁愛區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"19:00","note":"特定公休日由市場另行公告；各攤位、店家的時間不同"}}
+      ]
+    }
+  ],
+  "stall_lists": [
+    {
+      "source": {"kind":"official_site","title":"基隆市各公有零售市場簡介（113 年 6 月 21 日）","publisher":"基隆市政府產業發展處市場及商業發展科","url":"https://www.klcg.gov.tw/tw/economy/2948-287481.html"},
+      "kind": "categories",
+      "is_complete": true,
+      "as_of": "2024-06-21",
+      "venues": [
+        {"name":"果菜公有零售市場","district_code":"10017060","total_stalls":253,"vacant_stalls":null,"items":[["蔬菜",130],["青果",89],["水洗區",34]]},
+        {"name":"百福公有零售市場","district_code":"10017020","total_stalls":40,"vacant_stalls":null,"items":[["果菜類",10],["飲食類",10],["水產類",7],["百貨類",6],["畜肉類",5],["雜貨類",2]]}
+      ]
+    }
+  ]
+}

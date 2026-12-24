@@ -1,0 +1,18 @@
+{
+  "format": 1,
+  "id": "20261224-pingtung-minzu-night-market",
+  "label": "屏東市：屏東夜市（民族路，經濟部商業發展署名冊的民族夜市，合法性未查證）",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "市場、夜市補助範圍.csv",
+      "source": {"kind":"official_site","title":"市場、夜市補助範圍（113 年 12 月 11 日名冊：屏東縣民族夜市 118 攤）","publisher":"經濟部商業發展署","url":"https://www.aoc.gov.tw/showPublicAttach/217"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"屏東夜市","venue_kind":"night_market","address":"屏東縣屏東市民族路（復興路至民權路）","aliases":["民族夜市","民族路夜市","屏東觀光夜市"],"lng":120.490322,"lat":22.669704}}
+      ]
+    }
+  ]
+}

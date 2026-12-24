@@ -1,0 +1,141 @@
+{
+  "format": 1,
+  "id": "20261224-taoyuan-market-hours",
+  "label": "桃園市 15 座公有市場的營業時間（經發局市場介紹英文版＋市場總表）、新明市場 2 樓時間更正、平鎮忠貞公有零售市場（中繼商場）",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "桃園市公有市場介紹.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/taoyuanmarket.htm"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"忠貞公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"桃園市平鎮區龍平路168號","aliases":["忠貞市場","忠貞市場中繼商場"],"lng":121.253001,"lat":24.928253}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-三和公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：三和公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571837"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三和公有零售市場","district_name":"桃園市大園區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"18:00","note":"委外經營（咖啡館、手作教室、眷村菜館等店家），各店時間請先確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-八德公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：八德公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571832"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"八德公有零售市場","district_name":"桃園市八德區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"15:00","note":"總攤數 65 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-南崁公有市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：南崁公有市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571842"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"南崁公有市場","district_name":"桃園市蘆竹區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"13:30","note":"店面型市場，經發局市場總表寫「早上到晚上這邊都有店面營業」，各店時間不同；總攤數 12 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-南門公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：南門公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571829"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"南門公有零售市場","district_name":"桃園市桃園區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00","note":"總攤數 135 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-大園公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：大園公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571836"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大園公有零售市場","district_name":"桃園市大園區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"總攤數 71 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-大成公有市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：大成公有市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571846"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大成公有市場","district_name":"桃園市楊梅區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:30","note":"經發局市場總表寫星期一休市，英文介紹頁寫每天營業；總攤數 39 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-大湳公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：大湳公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571833"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大湳公有零售市場","district_name":"桃園市八德區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"15:00","note":"總攤數 120 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-大溪第一公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：大溪第一公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571838"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"大溪第一公有零售市場","district_name":"桃園市大溪區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00","note":"總攤數 121 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-新屋第一公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：新屋第一公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571831"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新屋第一公有零售市場","district_name":"桃園市新屋區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00","note":"總攤數 58 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-新永和市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：新永和市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571830"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新永和市場","district_name":"桃園市桃園區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00","note":"總攤數 301 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-楊梅第一公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：楊梅第一公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571844"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"楊梅第一公有零售市場","district_name":"桃園市楊梅區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"13:00","note":"總攤數 78 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-楊梅第二公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：楊梅第二公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571845"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"楊梅第二公有零售市場","district_name":"桃園市楊梅區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"13:30","note":"總攤數 27 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-興國公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：興國公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571834"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興國公有零售市場","district_name":"桃園市中壢區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"15:00","note":"經發局市場總表的休市日寫「無」，英文介紹頁寫星期一休市，星期一去之前請先確認；總攤數 220 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市經發局市場介紹（英文版）-龍潭公有零售市場.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹（英文版）：龍潭公有零售市場","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/en/News_Content.aspx?n=3898&s=571843"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"龍潭公有零售市場","district_name":"桃園市龍潭區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"05:00","closes_at":"14:00","note":"總攤數 95 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市公有市場介紹.csv",
+      "source": {"kind":"official_site","title":"桃園市公有市場介紹","publisher":"桃園市政府經濟發展局","url":"https://edb.tycg.gov.tw/taoyuanmarket.htm"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新明公有零售市場","district_name":"桃園市中壢區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00","note":"2 樓（算命、理髮、雜貨、服飾）；經發局市場總表寫星期一只有 1 樓休市"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"新明公有零售市場","district_code":"68000020","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"17:00","reason":"改用桃園市經發局市場總表的時間（2 樓營業時間 8 時至 18 時、星期一只有 1 樓休市）：原本是市府開放資料 26075 的 08:00–17:00、週一公休；同一包重新寫入"}
+  ]
+}

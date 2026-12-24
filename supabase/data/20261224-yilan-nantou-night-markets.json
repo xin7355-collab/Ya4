@@ -1,0 +1,82 @@
+{
+  "format": 1,
+  "id": "20261224-yilan-nantou-night-markets",
+  "label": "宜蘭、南投夜市：礁溪溫泉、壯圍、冬山三個夜市（合法性未查證），東門、羅東、清溝、草鞋墩改用縣府觀光網的營業時間",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "宜蘭夜市巡禮.csv",
+      "source": {"kind":"official_site","title":"宜蘭夜市巡禮：夜幕低垂後的美食與人情味探索","publisher":"宜蘭縣政府（宜蘭勁好玩）","url":"https://travel.yilan.gov.tw/zh-tw/column/32/"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"礁溪溫泉夜市","venue_kind":"night_market","address":"宜蘭縣礁溪鄉五峰旗山下重劃區（大忠路旁）","aliases":["礁溪夜市"],"lng":121.760558,"lat":24.825106}},
+        {"row_no":3,"raw":{"name":"壯圍夜市","venue_kind":"night_market","address":"宜蘭縣壯圍鄉壯濱路二段（同安廟前廣場）","aliases":["壯圍番社同安廟口夜市","同安廟口夜市"],"lng":121.818053,"lat":24.733731}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "冬山鄉公所周邊停車資訊.csv",
+      "source": {"kind":"official_site","title":"冬山鄉公所周邊停車資訊（110 年 11 月 30 日）","publisher":"宜蘭縣冬山鄉公所（旅遊冬山）","url":"https://travel.dongshan.gov.tw/news_view.asp?id=189"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"冬山夜市","venue_kind":"night_market","address":"宜蘭縣冬山鄉中華路（冬山鄉公所停車場一帶）","aliases":["太和夜市"],"lng":121.793108,"lat":24.634939}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "冬山鄉公所周邊停車資訊.csv",
+      "source": {"kind":"official_site","title":"冬山鄉公所周邊停車資訊（110 年 11 月 30 日）","publisher":"宜蘭縣冬山鄉公所（旅遊冬山）","url":"https://travel.dongshan.gov.tw/news_view.asp?id=189"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"冬山夜市","district_name":"宜蘭縣冬山鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"note":"公所的停車資訊只寫每週六晚上營業、沒有寫幾點，去之前請先確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "宜蘭夜市巡禮.csv",
+      "source": {"kind":"official_site","title":"宜蘭夜市巡禮：夜幕低垂後的美食與人情味探索","publisher":"宜蘭縣政府（宜蘭勁好玩）","url":"https://travel.yilan.gov.tw/zh-tw/column/32/"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"礁溪溫泉夜市","district_name":"宜蘭縣礁溪鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"17:00","closes_at":"22:00","note":"2025 年 6 月搬到五峰旗山下重劃區，超過百攤；確切攤區以現場為準"}},
+        {"row_no":3,"raw":{"venue_name":"壯圍夜市","district_name":"宜蘭縣壯圍鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"16:00","closes_at":"22:00","note":"2025 年 9 月 5 日開幕，超過 60 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "宜蘭勁好玩-東門夜市.csv",
+      "source": {"kind":"official_site","title":"宜蘭勁好玩：東門夜市","publisher":"宜蘭縣政府（宜蘭勁好玩）","url":"https://travel.yilan.gov.tw/zh-tw/attraction/233/"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東門觀光夜市","district_name":"宜蘭縣宜蘭市","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "宜蘭勁好玩-清溝夜市.csv",
+      "source": {"kind":"official_site","title":"宜蘭勁好玩：清溝夜市","publisher":"宜蘭縣政府（宜蘭勁好玩）","url":"https://travel.yilan.gov.tw/zh-tw/attraction/462/"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"清溝夜市","district_name":"宜蘭縣冬山鄉","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"opens_at":"18:00","closes_at":"23:00","note":"清溝路（永興路到永清路）約 1 公里、三百攤以上；遇雨可能取消，去之前先查最新消息"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "宜蘭勁好玩-羅東觀光夜市.csv",
+      "source": {"kind":"official_site","title":"宜蘭勁好玩：羅東觀光夜市","publisher":"宜蘭縣政府（宜蘭勁好玩）","url":"https://travel.yilan.gov.tw/zh-tw/attraction/246/"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"羅東觀光夜市","district_name":"宜蘭縣羅東鎮","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"00:00","note":"縣府觀光網的營業時間；同一頁內文另寫「約自下午四點營業」，各攤不同"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "南投旅遊網-草鞋墩夜市週二也營業.csv",
+      "source": {"kind":"official_site","title":"南投旅遊網：草屯、南投人每週多 1 天夜市可逛，草鞋墩夜市週二也營業（113 年 12 月 3 日）","publisher":"南投縣政府（南投旅遊網）","url":"https://travel.nantou.gov.tw/news-press/%E8%8D%89%E9%9E%8B%E5%A2%A9%E5%A4%9C%E5%B8%82%E9%80%B1%E4%BA%8C%E4%B9%9F%E7%87%9F%E6%A5%AD/"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"草鞋墩人文觀光夜市","district_name":"南投縣草屯鎮","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5,6,7]},"opens_at":"18:30","closes_at":"23:00","note":"113 年 12 月 10 日起多開週二（縣府觀光網新聞）；開收攤時間是縣府觀光網景點頁寫的，景點頁仍只列週五、六、日"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"東門觀光夜市","district_code":"10002010","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00","reason":"改用縣府觀光網的每天 17:00–00:00；原本是經濟部 2018 年夜市清單的時間（每天 16:00–00:00），同一包重新寫入"},
+    {"name":"羅東觀光夜市","district_code":"10002020","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"00:00","reason":"改用縣府觀光網的每天 15:00–00:00；原本是經濟部 2018 年夜市清單的時間（10:00–00:00），同一包重新寫入"},
+    {"name":"清溝夜市","district_code":"10002080","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"opens_at":null,"closes_at":null,"reason":"換成有時間的時段（縣府觀光網寫每週三 18:00–23:00）；原本是經濟部 2018 年夜市清單的時間（只寫每週三），同一包重新寫入"},
+    {"name":"草鞋墩人文觀光夜市","district_code":"10008030","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"23:30","reason":"改用縣府觀光網的每週二、五、六、日 18:30–23:00；原本是經濟部 2018 年夜市清單的時間（18:00–23:30、沒寫營業日），同一包重新寫入"}
+  ]
+}

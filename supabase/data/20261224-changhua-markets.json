@@ -1,0 +1,23 @@
+{
+  "format": 1,
+  "id": "20261224-changhua-markets",
+  "label": "彰化縣公有零售市場清冊：鹿港鎮果菜市場、秀水鄉福安公有零售市場，另補兩個別名",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "彰化縣公有零售市場清冊.csv",
+      "source": {"kind":"official_site","title":"彰化縣公有零售市場清冊","publisher":"彰化縣政府","url":"https://www.chcg.gov.tw/DTO/greenenergy/getFile.aspx?file_id=544420&file=2&type=2&did=25346"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"鹿港鎮果菜市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣鹿港鎮復興南路、文聖街口","aliases":["鹿港果菜市場"],"lng":120.440099,"lat":24.048512}},
+        {"row_no":3,"raw":{"name":"秀水鄉福安公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"彰化縣秀水鄉彰水路二段499巷","aliases":["福安公有零售市場","福安市場"],"lng":120.49503,"lat":24.02943}}
+      ]
+    }
+  ],
+  "aliases": [
+    {"name":"二林鎮臨時攤販集中場","district_code":"10007200","add":["二林鎮公有零售市場新生區"],"basis":"彰化縣政府「彰化縣公有零售市場清冊」的名稱；環境部公廁資料同名，地址新生路 168 號，和 App 的新生路 208 號同一處"},
+    {"name":"社頭鄉公有攤販市場","district_code":"10007170","add":["社頭鄉公有零售市場"],"basis":"彰化縣政府「彰化縣公有零售市場清冊」的名稱；清冊裡社頭鄉只有這一座公有市場"}
+  ]
+}

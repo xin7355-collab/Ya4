@@ -1,0 +1,21 @@
+{
+  "format": 1,
+  "id": "20261224-night-markets-unverified",
+  "label": "10 個只有經濟部 2018 年夜市清單、查不到設置依據的夜市：合法夜市改成合法性未查證",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [],
+  "legal_bases": [
+    {"name":"三星運動場夜市","district_code":"10002100","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查不到鄉公所的設置或管理依據"},
+    {"name":"苗栗英才觀光夜市","district_code":"10005010","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查得到的官方頁沒有寫設置許可"},
+    {"name":"三義鄉休閒文化生活圈","district_code":"10005130","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查得到的官方頁沒有寫設置許可"},
+    {"name":"成功夜市","district_code":"10008010","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查不到南投市公所的設置或管理依據"},
+    {"name":"三和夜市","district_code":"10008010","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查不到南投市公所的設置或管理依據"},
+    {"name":"內興里夜市","district_code":"10008010","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查不到南投市公所的設置或管理依據"},
+    {"name":"祖祠路夜市","district_code":"10008010","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查不到南投市公所的設置或管理依據"},
+    {"name":"草鞋墩人文觀光夜市","district_code":"10008030","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；南投旅遊網的介紹頁沒有寫設置許可"},
+    {"name":"中寮夜市","district_code":"10008080","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查不到中寮鄉公所的設置或管理依據"},
+    {"name":"瑞穗週二夜市","district_code":"10015090","from":"licensed_night_market","to":"unknown","basis":"只有經濟部 2018 年夜市清單（列管有案就列）寫它是夜市；查不到瑞穗鄉公所的設置或管理依據"}
+  ]
+}

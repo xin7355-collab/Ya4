@@ -1,0 +1,73 @@
+{
+  "format": 1,
+  "id": "20261224-hualien-night-markets-fees",
+  "label": "花蓮：鳳光夜市（位置、營業時間、攤位費）、東大門夜市與吉安三座公有市場的攤位費",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "鳳林鎮臨時攤販集中場管理自治條例.csv",
+      "source": {"kind":"official_site","title":"花蓮縣鳳林鎮臨時攤販集中場管理自治條例（112 年 3 月 28 日公告）","publisher":"花蓮縣鳳林鎮公所","url":"https://ws.hl.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDIzL3JlbGZpbGUvOTk2Ni8xMjMwOTYvZWJjMmZkNzctMTlhZi00OTA0LThkZGEtMmNjZGNmNGRmYzY1LnBkZg%3D%3D&n=6Iqx6JOu57ij6bOz5p6X6Y6u6Ieo5pmC5pSk6LKp6ZuG5Lit5aC0566h55CG6Ieq5rK75qKd5L6LLnBkZg%3D%3D"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鳳光夜市","district_name":"花蓮縣鳳林鎮","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"16:00","closes_at":"00:00","note":"忠孝街、中華路（中和路到民權路）兩側；鎮公所自治條例寫的營業時間"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "鳳林鎮臨時攤販集中場管理自治條例.csv",
+      "source": {"kind":"official_site","title":"花蓮縣鳳林鎮臨時攤販集中場管理自治條例（112 年 3 月 28 日公告）","publisher":"花蓮縣鳳林鎮公所","url":"https://ws.hl.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvNDIzL3JlbGZpbGUvOTk2Ni8xMjMwOTYvZWJjMmZkNzctMTlhZi00OTA0LThkZGEtMmNjZGNmNGRmYzY1LnBkZg%3D%3D&n=6Iqx6JOu57ij6bOz5p6X6Y6u6Ieo5pmC5pSk6LKp6ZuG5Lit5aC0566h55CG6Ieq5rK75qKd5L6LLnBkZg%3D%3D"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鳳光夜市","district_name":"花蓮縣鳳林鎮","plan_label":"夜市臨時攤位","components":[{"component":"management","amount_min":100,"amount_max":200,"pct_min":null,"pct_max":null,"unit":"per_operating_day","refundable":false,"note":"含使用費、清潔費，每攤位依實際使用情形收"},{"component":"electricity","amount_min":60,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_lamp","refundable":false,"note":"按實際使用的燈數收"}],"size_note":"攤位大小以每 10 公尺為原則","restrictions":"設籍鳳林鎮的攤販優先選位；不得架設固定棚架營業；營業項目分百貨、五金、玩具、衣飾、飲食、蔬果等區。","note":"花蓮縣鳳林鎮臨時攤販集中場管理自治條例第七條（112 年 3 月 28 日公告）。另有垃圾清運費每公噸 2,700 元。公所可以委託管理單位收費，收費標準要調整得報公所核定，擺攤前請先向鳳林鎮公所確認。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "東大門夜市 115 年度招商遴選簡章.csv",
+      "source": {"kind":"official_site","title":"115 年度花蓮東大門國際觀光夜市攤位招商遴選簡章","publisher":"花蓮縣政府觀光處","url":"https://td.hl.gov.tw/Upload/202512171114159254681.pdf"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花蓮東大門夜市","district_name":"花蓮縣花蓮市","plan_label":"固定攤位","components":[{"component":"rent","amount_min":2000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"每攤每月（攤位使用費收費標準第三條）"},{"component":"deposit","amount_min":2000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"one_time","refundable":true,"note":"履約保證金＝一個月月租金；違約或錄取後沒開業不退"}],"size_note":"每攤約 9 平方公尺","restrictions":"滿 18 歲、設籍花蓮縣滿 6 個月（或有居留證、定居證），每人限一個攤位；要加入夜市自治組織；不得變更販售品項、攤位名稱與位置。","note":"115 年度招商（異國美食、文創與藝文、創新創意料理）受理到 115 年 1 月 26 日，已截止；契約原則上一年一簽。清潔費、管理費、水電費另計，由縣府與各區自治組織收。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "東大門攤販集中區攤位使用費收費標準.csv",
+      "source": {"kind":"official_site","title":"花蓮縣東大門攤販集中區攤位使用費收費標準（105 年 12 月 26 日修正）","publisher":"花蓮縣政府觀光處","url":"https://td.hl.gov.tw/Upload/202512171114169723521.pdf"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花蓮東大門夜市","district_name":"花蓮縣花蓮市","plan_label":"臨時攤位（未滿 30 天）","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_calendar_day","refundable":false,"note":"每攤每天；使用 30 天以上照固定攤位（每月 2,000 元）計"}],"restrictions":"臨時攤位是因政策、節慶活動或業務需要，經縣府核准給其他政府機關或民間短期使用，不是一般擺攤申請。","note":"花蓮縣東大門攤販集中區攤位使用費收費標準第三條。供政府機關使用或民間非營利使用免收。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "吉安鄉公有市場空攤位承租資訊.csv",
+      "source": {"kind":"official_site","title":"吉安鄉公有市場空攤（舖）位承租資訊（附市場管理及收費辦法，114 年 2 月 6 日公告）","publisher":"花蓮縣吉安鄉公所","url":"https://www.ji-an.gov.tw/news/WKF4CmBjojMR"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"仁里市場","district_name":"花蓮縣吉安鄉","plan_label":"一般攤（蔬菜、水果、什貨、其他）","components":[{"component":"rent","amount_min":1400,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：仁里市場有空攤；自治會費（清潔費等）450 元（頁面沒寫多久收一次），電費照台電用量、水費各攤分攤。"}},
+        {"row_no":3,"raw":{"venue_name":"仁里市場","district_name":"花蓮縣吉安鄉","plan_label":"豬肉攤","components":[{"component":"rent","amount_min":2000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"goods_scope":"food","restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：仁里市場有空攤；自治會費（清潔費等）450 元（頁面沒寫多久收一次），電費照台電用量、水費各攤分攤。"}},
+        {"row_no":4,"raw":{"venue_name":"仁里市場","district_name":"花蓮縣吉安鄉","plan_label":"雞鴨攤、魚肉攤","components":[{"component":"rent","amount_min":1700,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"goods_scope":"food","restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：仁里市場有空攤；自治會費（清潔費等）450 元（頁面沒寫多久收一次），電費照台電用量、水費各攤分攤。"}},
+        {"row_no":5,"raw":{"venue_name":"仁里市場","district_name":"花蓮縣吉安鄉","plan_label":"臨時攤","components":[{"component":"rent","amount_min":500,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：仁里市場有空攤；自治會費（清潔費等）450 元（頁面沒寫多久收一次），電費照台電用量、水費各攤分攤。"}},
+        {"row_no":6,"raw":{"venue_name":"仁里市場","district_name":"花蓮縣吉安鄉","plan_label":"一樓店舖","components":[{"component":"rent","amount_min":3000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：仁里市場有空攤；自治會費（清潔費等）450 元（頁面沒寫多久收一次），電費照台電用量、水費各攤分攤。"}},
+        {"row_no":7,"raw":{"venue_name":"仁里市場","district_name":"花蓮縣吉安鄉","plan_label":"二樓店舖","components":[{"component":"rent","amount_min":5000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：仁里市場有空攤；自治會費（清潔費等）450 元（頁面沒寫多久收一次），電費照台電用量、水費各攤分攤。"}},
+        {"row_no":8,"raw":{"venue_name":"慶豐市場","district_name":"花蓮縣吉安鄉","plan_label":"一般攤（蔬菜、水果、什貨、其他）","components":[{"component":"rent","amount_min":1400,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":9,"raw":{"venue_name":"慶豐市場","district_name":"花蓮縣吉安鄉","plan_label":"豬肉攤","components":[{"component":"rent","amount_min":2000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"goods_scope":"food","restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":10,"raw":{"venue_name":"慶豐市場","district_name":"花蓮縣吉安鄉","plan_label":"雞鴨攤、魚肉攤","components":[{"component":"rent","amount_min":1700,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"goods_scope":"food","restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":11,"raw":{"venue_name":"慶豐市場","district_name":"花蓮縣吉安鄉","plan_label":"臨時攤","components":[{"component":"rent","amount_min":500,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":12,"raw":{"venue_name":"慶豐市場","district_name":"花蓮縣吉安鄉","plan_label":"一樓店舖","components":[{"component":"rent","amount_min":3000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":13,"raw":{"venue_name":"慶豐市場","district_name":"花蓮縣吉安鄉","plan_label":"二樓店舖","components":[{"component":"rent","amount_min":5000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":14,"raw":{"venue_name":"北昌市場","district_name":"花蓮縣吉安鄉","plan_label":"一般攤（蔬菜、水果、什貨、其他）","components":[{"component":"rent","amount_min":1400,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":15,"raw":{"venue_name":"北昌市場","district_name":"花蓮縣吉安鄉","plan_label":"豬肉攤","components":[{"component":"rent","amount_min":2000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"goods_scope":"food","restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":16,"raw":{"venue_name":"北昌市場","district_name":"花蓮縣吉安鄉","plan_label":"雞鴨攤、魚肉攤","components":[{"component":"rent","amount_min":1700,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"goods_scope":"food","restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":17,"raw":{"venue_name":"北昌市場","district_name":"花蓮縣吉安鄉","plan_label":"臨時攤","components":[{"component":"rent","amount_min":500,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":18,"raw":{"venue_name":"北昌市場","district_name":"花蓮縣吉安鄉","plan_label":"一樓店舖","components":[{"component":"rent","amount_min":3000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}},
+        {"row_no":19,"raw":{"venue_name":"北昌市場","district_name":"花蓮縣吉安鄉","plan_label":"二樓店舖","components":[{"component":"rent","amount_min":5000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公有市場使用費，以月計"}],"restrictions":"要先取得市場自治組織同意書，再向吉安鄉公所申請；簽約後一個月內加入自治組織。一戶一攤、自己經營，不得轉租或分租；租期四年為限。","note":"花蓮縣吉安鄉市場管理及收費辦法第七條的全鄉標準（公所得依成本、坪數、物價調整；這座市場有沒有這種攤（舖）位請問公所）。公所空攤頁（115 年 12 月 24 日查詢）：目前沒有空攤。清潔費、管理費由市場自治組織訂。"}}
+      ]
+    }
+  ],
+  "locations": [
+    {"name":"鳳光夜市","district_code":"10015020","lng":121.450917,"lat":23.746678,"basis":"鳳林鎮臨時攤販集中場管理自治條例第四條的範圍（忠孝街、中華路北起中和路南至民權路兩側）與附位置圖，對照國土測繪中心臺灣通用電子地圖的中華路、忠孝街口"}
+  ],
+  "session_removals": [
+    {"name":"鳳光夜市","district_code":"10015020","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"22:00","reason":"改用鳳林鎮公所自治條例的每週六 16:00–24:00；原本是經濟部 2018 年夜市清單的時間（18:00–22:00、沒寫營業日），同一包重新寫入"}
+  ]
+}

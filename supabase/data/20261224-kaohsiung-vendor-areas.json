@@ -1,0 +1,88 @@
+{
+  "format": 1,
+  "id": "20261224-kaohsiung-vendor-areas",
+  "label": "高雄市 23 處同意設置攤集場的營業時間（110 年公告）＋復審或輔導中 5 處、瑞豐夜市、鳳山青年夜市（合法性未查證）",
+  "made_on": "2026-12-24",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "市場管理處工作成效.csv",
+      "source": {"kind":"official_site","title":"市場管理處工作成效（115 年 3 月 13 日）","publisher":"高雄市政府經濟發展局市場管理處","url":"https://edbkcg.kcg.gov.tw/cp.aspx?n=A38EEEA07883DC3D"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"瑞豐夜市","venue_kind":"night_market","address":"高雄市左營區裕誠路、南屏路口","aliases":["左營瑞豐夜市"],"lng":120.299692,"lat":22.666225}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "本市33處既存道路上攤販臨時集中場審查一覽表.csv",
+      "source": {"kind":"official_site","title":"本市33處既存道路上攤販臨時集中場審查一覽表（109 年 11 月 25 日）","publisher":"高雄市政府經濟發展局（高雄市議會附件）","url":"https://cissearch.kcc.gov.tw/Upload/Attachment/Proposal/116399/47aaa3ad-287c-49d5-8bfb-246af270ca89.pdf"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"白樹夜市","venue_kind":"night_market","address":"高雄市橋頭區樹德路(白樹路至合興街)","aliases":["橋頭白樹夜市"],"lng":120.304708,"lat":22.759843}},
+        {"row_no":3,"raw":{"name":"隆豐和夜市","venue_kind":"night_market","address":"高雄市橋頭區隆豐路(仕隆路至白樹路間)","aliases":["隆豐夜市","橋頭隆豐和夜市"],"lng":120.306452,"lat":22.754842}},
+        {"row_no":4,"raw":{"name":"海洋路夜市","venue_kind":"night_market","address":"高雄市鳳山區海洋二路(南京路至凱旋路)","aliases":["海洋夜市","海洋二路夜市"],"lng":120.347457,"lat":22.611604}},
+        {"row_no":5,"raw":{"name":"文聖街夜市","venue_kind":"night_market","address":"高雄市鳳山區文聖街(中山西路至光復路)、忠義街(忠義街106巷至中山西路152巷)","aliases":["文聖夜市"],"lng":120.352398,"lat":22.627955}},
+        {"row_no":6,"raw":{"name":"鳳山大市集","venue_kind":"fair_ground","address":"高雄市鳳山區五權南路(光華路至國泰路二段)東側、國光路(五權南路至國昌路間)二側","lng":120.352086,"lat":22.619518}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "本市合法設置攤販臨時集中場一覽表.csv",
+      "source": {"kind":"official_site","title":"本市合法設置攤販臨時集中場一覽表（112 年 11 月）","publisher":"高雄市政府經濟發展局市場管理處","url":"https://edbkcg.kcg.gov.tw/cp.aspx?n=A62702F8E7EFBA04"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"鳳山青年夜市","venue_kind":"night_market","address":"高雄市鳳山區中崙一路、凱旋路口(中崙段4地號)","aliases":["青年夜市","高雄青年夜市"],"lng":120.352966,"lat":22.609455}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "公告本市23處同意設置攤販臨時集中場.csv",
+      "source": {"kind":"official_site","title":"公告本市23處同意設置攤販臨時集中場（110 年 1 月 6 日高市經發市字第10906965701號）","publisher":"高雄市政府經濟發展局","url":"https://edbkcg.kcg.gov.tw/News_Content.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784&s=DD71A1FD5AA6A460"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"松江早市","district_name":"高雄市三民區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"市府公告同意設置的營業時間，攤位數 154 攤"}},
+        {"row_no":3,"raw":{"venue_name":"建興早市","district_name":"高雄市三民區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"15:00","note":"市府公告同意設置的營業時間，攤位數 125 攤"}},
+        {"row_no":4,"raw":{"venue_name":"觀音山攤販臨時集中場","district_name":"高雄市大社區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"04:00","closes_at":"19:00","note":"市府公告寫「例假日」營業，攤位數 182 攤"}},
+        {"row_no":5,"raw":{"venue_name":"青雲宮夜市","district_name":"高雄市大社區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,6]},"opens_at":"17:00","closes_at":"22:00","note":"市府公告同意設置的營業時間，攤位數寫「103/74」（週三、六兩場）"}},
+        {"row_no":6,"raw":{"venue_name":"久堂夜市","district_name":"高雄市大樹區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"16:30","closes_at":"23:00","note":"市府公告同意設置的營業時間，攤位數 90 攤"}},
+        {"row_no":7,"raw":{"venue_name":"鳳山寺夜市","district_name":"高雄市大樹區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"opens_at":"18:00","closes_at":"22:00","note":"市府公告同意設置的營業時間，攤位數 135 攤"}},
+        {"row_no":8,"raw":{"venue_name":"桂林南天宮夜市","district_name":"高雄市小港區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1]},"opens_at":"15:00","closes_at":"23:00","note":"市府公告同意設置的營業時間，攤位數 39 攤"}},
+        {"row_no":9,"raw":{"venue_name":"福清宮夜市","district_name":"高雄市仁武區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5]},"opens_at":"17:00","closes_at":"23:00","note":"市府公告同意設置的營業時間，攤位數 137 攤"}},
+        {"row_no":10,"raw":{"venue_name":"埤子頭早市","district_name":"高雄市左營區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"市府公告同意設置的營業時間，攤位數 86 攤"}},
+        {"row_no":11,"raw":{"venue_name":"阿蓮夜市","district_name":"高雄市阿蓮區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4]},"opens_at":"15:00","closes_at":"23:00","note":"市府公告同意設置的營業時間，攤位數 63 攤"}},
+        {"row_no":12,"raw":{"venue_name":"大立早市","district_name":"高雄市前金區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"13:00","note":"市府公告同意設置的營業時間，攤位數 81 攤"}},
+        {"row_no":13,"raw":{"venue_name":"德昌夜市","district_name":"高雄市前鎮區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2]},"opens_at":"16:00","closes_at":"00:00","note":"週二場：市府公告同意設置的營業時間，攤位數 59 攤"}},
+        {"row_no":14,"raw":{"venue_name":"蚵赤夜市","district_name":"高雄市梓官區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4]},"opens_at":"18:00","closes_at":"22:00","note":"市府公告同意設置的營業時間，攤位數 128 攤"}},
+        {"row_no":15,"raw":{"venue_name":"智信夜市","district_name":"高雄市梓官區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"18:00","closes_at":"22:00","note":"市府公告同意設置的營業時間，攤位數 83 攤"}},
+        {"row_no":16,"raw":{"venue_name":"圍仔內夜市","district_name":"高雄市湖內區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5]},"opens_at":"16:00","closes_at":"23:00","note":"市府公告同意設置的營業時間，攤位數 105 攤"}},
+        {"row_no":17,"raw":{"venue_name":"兵仔市集","district_name":"高雄市鳳山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"12:00","note":"市府公告同意設置的營業時間，攤位數 78 攤"}},
+        {"row_no":18,"raw":{"venue_name":"五甲國宅攤販臨時集中場","district_name":"高雄市鳳山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"市府公告同意設置的營業時間，攤位數 87 攤"}},
+        {"row_no":19,"raw":{"venue_name":"五權南路市集","district_name":"高雄市鳳山區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"19:00","note":"市府公告同意設置的營業時間，攤位數 109 攤"}},
+        {"row_no":20,"raw":{"venue_name":"中山夜市","district_name":"高雄市鳳山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"04:00","note":"市府公告同意設置的營業時間，攤位數 55 攤"}},
+        {"row_no":21,"raw":{"venue_name":"鳳山自強夜市","district_name":"高雄市鳳山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"02:00","note":"市府公告同意設置的營業時間，攤位數 117 攤"}},
+        {"row_no":22,"raw":{"venue_name":"南光早市","district_name":"高雄市鳳山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"市府公告同意設置的營業時間，攤位數 50 攤"}},
+        {"row_no":23,"raw":{"venue_name":"國光夜市","district_name":"高雄市鳳山區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1]},"opens_at":"16:30","closes_at":"23:00","note":"市府公告同意設置的營業時間，攤位數 37 攤"}},
+        {"row_no":24,"raw":{"venue_name":"鹽埕埔夜市","district_name":"高雄市鹽埕區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"16:00","closes_at":"00:00","note":"市府公告同意設置的營業時間，攤位數 58 攤"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "市場管理處工作成效.csv",
+      "source": {"kind":"official_site","title":"市場管理處工作成效（115 年 3 月 13 日）","publisher":"高雄市政府經濟發展局市場管理處","url":"https://edbkcg.kcg.gov.tw/cp.aspx?n=A38EEEA07883DC3D"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"德昌夜市","district_name":"高雄市前鎮區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4]},"note":"週四場：112 年 2 月 2 日同意設置，市場處沒寫時間，請向管理單位確認"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "本市33處既存道路上攤販臨時集中場審查一覽表.csv",
+      "source": {"kind":"official_site","title":"本市33處既存道路上攤販臨時集中場審查一覽表（109 年 11 月 25 日）","publisher":"高雄市政府經濟發展局（高雄市議會附件）","url":"https://cissearch.kcc.gov.tw/Upload/Attachment/Proposal/116399/47aaa3ad-287c-49d5-8bfb-246af270ca89.pdf"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"白樹夜市","district_name":"高雄市橋頭區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"14:00","closes_at":"23:00","note":"109 年審查未同意設置，114 年 7 月復審原則通過（市場處 115 年 3 月的報告），還沒看到同意公告；攤位數 30 攤（審查時）"}},
+        {"row_no":3,"raw":{"venue_name":"隆豐和夜市","district_name":"高雄市橋頭區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[1]},"opens_at":"14:00","closes_at":"23:00","note":"109 年審查未同意設置，114 年 7 月復審要求改善後再復審（市場處 115 年 3 月的報告），市府還沒同意設置；攤位數 59 攤（審查時）"}},
+        {"row_no":4,"raw":{"venue_name":"海洋路夜市","district_name":"高雄市鳳山區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4]},"opens_at":"16:30","closes_at":"23:00","note":"109 年審查未同意設置，114 年 7 月復審要求改善後再復審（市場處 115 年 3 月的報告），市府還沒同意設置；攤位數 67 攤（審查時）"}},
+        {"row_no":5,"raw":{"venue_name":"文聖街夜市","district_name":"高雄市鳳山區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2]},"opens_at":"16:30","closes_at":"23:00","note":"109 年審查未同意設置，籌備會改善資料還沒補齊、市場處輔導中（市場處 115 年 3 月的報告），市府還沒同意設置；攤位數 54 攤（審查時）"}},
+        {"row_no":6,"raw":{"venue_name":"鳳山大市集","district_name":"高雄市鳳山區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"20:00","note":"109 年審查未同意設置，籌備會改善資料還沒補齊、市場處輔導中（市場處 115 年 3 月的報告），市府還沒同意設置；攤位數 121 攤（審查時）"}}
+      ]
+    }
+  ]
+}
