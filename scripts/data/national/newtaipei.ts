@@ -324,7 +324,13 @@ const supermarket = (types: string) =>
 
 /** 市場處有頁面、但不寫營業時段的（原因寫進審核紀錄；對不到頁面時轉檔會停） */
 export const NTPC_PUBLIC_MARKET_SKIP: readonly { district: string; title: string; reason: string }[] = [
-  { district: '新店區', title: '中央公有零售市場', reason: supermarket('「店家」與「超市」') },
+  {
+    district: '新店區',
+    title: '中央公有零售市場',
+    reason:
+      '開放資料清冊（125863）的類型是「店家」與「超市」，轉檔不收。這一頁寫 18 個攤位，經濟部商業發展署 114 年度也有輔導，' +
+      '另外用第一百二十七包寫入（場地「新店中央公有零售市場」，時間照經濟部的頁面）',
+  },
   { district: '林口區', title: '麗林公有零售市場', reason: supermarket('「超市」') },
   { district: '三峽區', title: '礁溪公有零售市場', reason: supermarket('「超市」') },
   { district: '土城區', title: '頂埔公有零售市場', reason: supermarket('「超市」') },

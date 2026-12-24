@@ -1,0 +1,361 @@
+{
+  "format": 1,
+  "id": "20261225-marketyes-hours",
+  "label": "市集輔導專區：4 處新場地、營業時間 39 筆（換掉 10 筆舊的）、27 個場地的俗名、2 處位置改正",
+  "made_on": "2026-12-25",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "古坑綠色市集.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：古坑鄉綠色市集","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/49"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"古坑綠色市集","venue_kind":"fair_ground","address":"雲林縣古坑鄉湳仔村下湳仔舊台三線（古坑綠色隧道）","manager_org":"雲林縣古坑鄉公所","aliases":["古坑鄉綠色市集"],"contact_phone":"05-582-6320","lng":120.541762,"lat":23.656941}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "小北觀光夜市.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：小北觀光夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/57"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"小北觀光夜市","venue_kind":"night_market","address":"臺南市北區西門路四段101號","aliases":["小北夜市","小北仔"],"lng":120.206485,"lat":23.008043}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新店中央公有零售市場.csv",
+      "source": {"kind":"official_site","title":"公有零售市場：中央公有零售市場（新店區）","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=42&chk=6eca4501-2cf9-4e97-877b-c961e743acf1"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"新店中央公有零售市場","venue_kind":"public_market","legal_basis":"public_market","address":"新北市新店區中央五街60號","manager_org":"新北市政府市場處","aliases":["新店中央市場"],"website_url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/mapDetail.aspx?mid=26&id=42&chk=6eca4501-2cf9-4e97-877b-c961e743acf1","contact_phone":"02-2276-5006","lng":121.527603,"lat":24.975446}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "雲林溪攤販臨時集中場.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：雲林溪攤販臨時集中場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/26"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"雲林溪攤販臨時集中場","venue_kind":"fair_ground","legal_basis":"vendor_zone","address":"雲林縣斗六市九如街6號","manager_org":"雲林縣斗六市公所","aliases":["雲林溪美食廣場"],"contact_phone":"05-533-2000","lng":120.5379,"lat":23.70616}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a16 公有零售中華市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：公有零售中華市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/16"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"公有零售中華市場","district_name":"花蓮縣花蓮市","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"13:00","note":"經濟部商業發展署 112 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫週一到週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a18 北辰市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：北辰市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/18"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"北辰公有零售市場","district_name":"澎湖縣馬公市","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,2,3,4,5]},"opens_at":"08:30","closes_at":"21:00","note":"經濟部商業發展署 112 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。擺攤前請向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"北辰公有零售市場","district_name":"澎湖縣馬公市","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"07:00","closes_at":"21:00","note":"經濟部商業發展署 112 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a19 介壽獅子市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：介壽獅子市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/19"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"介壽獅子公有零售市場臨時市場","district_name":"連江縣南竿鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"10:00","note":"經濟部商業發展署 112 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫週一到週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a23 秀豐公有零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：秀豐公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/23"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"汐止秀豐市場","district_name":"新北市汐止區","session_type":"evening_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"15:00","closes_at":"19:00","note":"經濟部商業發展署 112 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫週二到週日。市場處網頁寫 15:00–20:00，沒寫休市日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a57 小北觀光夜市.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：小北觀光夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/57"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"小北觀光夜市","district_name":"臺南市北區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"12:00","closes_at":"00:00","note":"經濟部商業發展署 113 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫週一到週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a61 民生市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：民生市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/61"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"民生公有零售市場","district_name":"宜蘭縣羅東鎮","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"14:00","note":"經濟部商業發展署 113 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫週二到週日、週一休市。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a70 新埔鎮公有第一零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：新埔鎮公有第一零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/70"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新埔第一公有零售市場","district_name":"新竹縣新埔鎮","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"13:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a72 中苗鐵路高架橋商場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：中苗鐵路高架橋商場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/72"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"苗栗市公有高架橋商場","district_name":"苗栗縣苗栗市","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"21:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a75 華陽市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：華陽市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/75"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"華陽公有零售市場","district_name":"彰化縣彰化市","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a76 水里鄉第一公有零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：水里鄉第一公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/76"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"水里鄉第一公有零售市場","district_name":"南投縣水里鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:30","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a78 褒忠鄉公有零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：褒忠鄉公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/78"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"褒忠公有零售市場","district_name":"雲林縣褒忠鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a79 莿桐鄉公有零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：莿桐鄉公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/79"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"莿桐公有零售市場","district_name":"雲林縣莿桐鄉","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:30","closes_at":"13:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a82 鳳山第二公有零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：鳳山第二公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/82"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鳳山第二公有零售市場","district_name":"高雄市鳳山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"13:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a83 屏東市西區公有零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：屏東市西區公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/83"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西區公有零售市場","district_name":"屏東縣屏東市","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"20:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a86 東大門福町夜市.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：東大門福町夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/86"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花蓮東大門夜市","district_name":"花蓮縣花蓮市","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:30","closes_at":"22:30","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。福町夜市、自強夜市兩區；頁面沒寫營業日，先當作每天。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "a91 新店中央公有零售市場.csv",
+      "source": {"kind":"official_site","title":"市集美學輔導：新店中央公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/aesthetic_counseling_detailed/91"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新店中央公有零售市場","district_name":"新北市新店區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"17:00","note":"經濟部商業發展署 114 年度「市集美學輔導」頁面寫的時間（2026-12-25 查詢）。市場處網頁寫上午 10 點到晚上 8 點。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "fr1 永春市場.csv",
+      "source": {"kind":"official_site","title":"國際友善力提升：永春市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/friendliness_detailed/1"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永春市場","district_name":"臺北市信義區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"16:00","note":"經濟部商業發展署「國際友善力提升」頁面寫的時間（沒寫年度，2026-12-25 查詢）。2 樓的假日二手市集；頁面寫「歡迎民眾來電洽詢攤商資訊」。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "fr11 西門淺草公有零售市場.csv",
+      "source": {"kind":"official_site","title":"國際友善力提升：西門淺草公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/friendliness_detailed/11"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西門淺草青春新天地","district_name":"臺南市中西區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,2,4,5]},"opens_at":"11:00","closes_at":"20:00","note":"經濟部商業發展署「國際友善力提升」頁面寫的時間（沒寫年度，2026-12-25 查詢）。星期三公休。擺攤前請向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"西門淺草青春新天地","district_name":"臺南市中西區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"11:00","closes_at":"21:00","note":"經濟部商業發展署「國際友善力提升」頁面寫的時間（沒寫年度，2026-12-25 查詢）。星期三公休。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "fr12 鄭仔寮花園夜市.csv",
+      "source": {"kind":"official_site","title":"國際友善力提升：鄭仔寮花園夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/friendliness_detailed/12"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花園夜市","district_name":"臺南市北區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,5,6,7]},"opens_at":"18:00","closes_at":"00:00","note":"經濟部商業發展署「國際友善力提升」頁面寫的時間（沒寫年度，2026-12-25 查詢）。臺南市市場處的網頁和名冊也寫每週四、五、六、日；優良市集專區寫 17:00 開始。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "fr14 三民第一市場.csv",
+      "source": {"kind":"official_site","title":"國際友善力提升：三民第一市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/friendliness_detailed/14"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三民第一公有零售市場","district_name":"高雄市三民區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"經濟部商業發展署「國際友善力提升」頁面寫的時間（沒寫年度，2026-12-25 查詢）。頁面寫星期一到星期日，114 年度的市集美學輔導頁面寫的時間一樣。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "fr8 東門市場.csv",
+      "source": {"kind":"official_site","title":"國際友善力提升：東門市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/friendliness_detailed/8"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東門公有零售市場","district_name":"新竹市東區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"22:00","note":"經濟部商業發展署「國際友善力提升」頁面寫的時間（沒寫年度，2026-12-25 查詢）。整座市場的時間，頁面寫星期一到星期日；早市的營業日和時間見另一筆。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l12 淡水中正美食廣場.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：淡水中正美食廣場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/12"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中正美食廣場","district_name":"新北市淡水區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,2,3,5]},"opens_at":"11:00","closes_at":"19:30","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。星期四休息。市場處網頁寫平日到 20:00、週六到 21:00，沒寫週日。擺攤前請向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"中正美食廣場","district_name":"新北市淡水區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"11:00","closes_at":"20:30","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。星期四休息。市場處網頁寫平日到 20:00、週六到 21:00，沒寫週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l15 竹南第二市場.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：竹南第二市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/15"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"竹南第二公有零售市場","district_name":"苗栗縣竹南鎮","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"13:00","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫星期二到星期日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l17 中興新村第三市場.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：中興新村第三市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/17"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中興新村第三市場","district_name":"南投縣南投市","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,3,4,5]},"opens_at":"11:00","closes_at":"19:30","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫星期二休息；114 年度的頁面寫 06:30–21:00、沒寫營業日。擺攤前請向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"中興新村第三市場","district_name":"南投縣南投市","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"07:00","closes_at":"19:30","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫星期二休息；114 年度的頁面寫 06:30–21:00、沒寫營業日。擺攤前請向管理單位確認。"}},
+        {"row_no":4,"raw":{"venue_name":"中興新村第三市場","district_name":"南投縣南投市","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"09:00","closes_at":"19:30","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫星期二休息；114 年度的頁面寫 06:30–21:00、沒寫營業日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l18 斗南鎮中興夜市.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：斗南鎮中興夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/18"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"斗南鎮中興夜市","district_name":"雲林縣斗南鎮","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"17:00","closes_at":"00:00","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l20 鹽水夜市.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：鹽水夜市","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/20"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹽水夜市","district_name":"臺南市鹽水區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"opens_at":"17:30","closes_at":"23:30","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。臺南市市場處的網頁和 2026 年 11 月更新的名冊也只寫每週三。範圍在金和路、武廟路、北門路、清湶路一帶。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l21 東大門各省一條街.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：東大門各省一條街","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/21"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花蓮東大門夜市","district_name":"花蓮縣花蓮市","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"00:00","note":"經濟部商業發展署 113 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。各省一條街；頁面寫星期一到星期日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l24 竹東鎮客家傳統市集.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：竹東鎮客家傳統市集","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/24"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中央公有零售市場","district_name":"新竹縣竹東鎮","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","note":"經濟部商業發展署 114 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。頁面名稱是「竹東鎮客家傳統市集」、寫週一到週日；市集範圍是中央市場和周圍的街道（觀光署的介紹）。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l26 雲林溪攤販臨時集中場.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：雲林溪攤販臨時集中場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/26"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"雲林溪攤販臨時集中場","district_name":"雲林縣斗六市","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"11:00","closes_at":"23:00","note":"經濟部商業發展署 114 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫週一到週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l30 東大門原住民一條街.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：東大門原住民一條街","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/30"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"花蓮東大門夜市","district_name":"花蓮縣花蓮市","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"23:00","note":"經濟部商業發展署 114 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。原住民一條街；頁面寫週一到週日。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "l31 臺東市第一公有零售市場.csv",
+      "source": {"kind":"official_site","title":"綠色低碳市集輔導：臺東市第一公有零售市場","publisher":"經濟部商業發展署","url":"https://serv.gcis.nat.gov.tw/marketyes/website/low_carbon_counseling_detailed/31"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"臺東市第一公有零售市場","district_name":"臺東縣臺東市","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"18:00","note":"經濟部商業發展署 114 年度「綠色低碳市集輔導」頁面寫的時間（2026-12-25 查詢）。頁面寫週一到週日；112 年度的頁面寫 05:00–20:00。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "學甲夜市.csv",
+      "source": {"kind":"official_site","title":"學甲夜市（合法夜市）","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=44653&s=8747589"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"學甲夜市","district_name":"臺南市學甲區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3]},"note":"臺南市市場處的網頁（2025-09-03 修改）和 2026 年 11 月更新的名冊都只寫每週三，沒寫時刻。擺攤前請向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "觀光署觀光資訊資料庫.csv",
+      "source": {"kind":"gov_open_data","title":"景點 - 觀光資訊資料庫","publisher":"交通部觀光署","url":"https://data.gov.tw/dataset/7777"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東公有零售市場","district_name":"嘉義市東區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:30","closes_at":"18:00","note":"觀光署觀光資訊資料庫（2026-05-14 更新）寫的時間：星期一到星期日。經濟部商業發展署 112 年度的輔導頁面也寫每天，114 年度的只寫週一到週五。擺攤前請向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"古坑綠色市集","district_name":"雲林縣古坑鄉","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"18:30","note":"觀光署觀光資訊資料庫（2026-12-01 更新）寫的時間：週末和國定假日。經濟部商業發展署 113 年度的輔導頁面寫 9:30–18:30、冬天到 17:30。擺攤前請向管理單位確認。"}}
+      ]
+    }
+  ],
+  "locations": [
+    {"name":"水里鄉第一公有零售市場","district_code":"10008110","lng":120.85422,"lat":23.815793,"basis":"國土測繪中心臺灣通用電子地圖在民生橋旁標「水里第一市場」；環境部公廁資料（民生路349號）、經濟部商業發展署 114 年度輔導頁面（民生路363號）都在這一帶。原本的位置是民生路53號門牌，差約 870 公尺","from":{"lng":120.857586,"lat":23.808663}},
+    {"name":"仁義公有零售市場","district_code":"10004010","lng":121.014317,"lat":24.833969,"basis":"國土測繪中心臺灣通用電子地圖在四維街南側的市場建物標「仁義市場」，原本的門牌點落在四維街北側，差約 56 公尺","from":{"lng":121.014504,"lat":24.834444}}
+  ],
+  "session_removals": [
+    {"name":"西門淺草青春新天地","district_code":"67000370","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"12:00","closes_at":"20:00","reason":"改用經濟部商業發展署國際友善力提升頁面寫的時間（星期三公休、週末到 21:00）：原本的優良市集專區頁面沒寫營業日，先當作每天；同一包重新寫入"},
+    {"name":"民生公有零售市場","district_code":"10002020","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"22:00","reason":"改用經濟部商業發展署 113 年度輔導頁面寫的時間（週二到週日 07:00–14:00、週一休市）：原本是經濟部 2017 年清單的時間，沒寫營業日；同一包重新寫入"},
+    {"name":"中正美食廣場","district_code":"65000100","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,2,3,5]},"opens_at":"11:00","closes_at":"20:00","reason":"改用經濟部商業發展署 113 年度輔導頁面寫的時間（七天都寫了）：原本的市場處頁面沒寫週日有沒有營業；同一包重新寫入"},
+    {"name":"中正美食廣場","district_code":"65000100","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"11:00","closes_at":"21:00","reason":"改用經濟部商業發展署 113 年度輔導頁面寫的時間（七天都寫了）：原本的市場處頁面沒寫週日有沒有營業；同一包重新寫入"},
+    {"name":"汐止秀豐市場","district_code":"65000110","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"20:00","reason":"改用經濟部商業發展署 112 年度輔導頁面寫的時間（週二到週日 15:00–19:00）：原本的市場處頁面沒寫休市日，先當作每天；同一包重新寫入"},
+    {"name":"斗南鎮中興夜市","district_code":"10009020","session_type":"night_market","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"17:00","closes_at":"23:00","reason":"改用經濟部商業發展署 113 年度輔導頁面寫的時間（星期六 17:00–00:00）：原本是經濟部 2018 年夜市清單的時間；同一包重新寫入"},
+    {"name":"鹽水夜市","district_code":"67000020","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,7]},"opens_at":null,"closes_at":null,"reason":"營業日改成每週三：臺南市市場處的網頁和 2026 年 11 月更新的名冊、經濟部商業發展署 113 年度輔導頁面都只寫星期三；原本是市府夜市名冊（53634）的週三、日；同一包重新寫入"},
+    {"name":"學甲夜市","district_code":"67000130","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,6]},"opens_at":null,"closes_at":null,"reason":"營業日改成每週三：臺南市市場處的網頁和 2026 年 11 月更新的名冊都只寫星期三；原本是市府夜市名冊（53634）的週三、六；同一包重新寫入"},
+    {"name":"花園夜市","district_code":"67000340","session_type":"night_market","recurrence":{"kind":"weekly","byday":[4,6,7]},"opens_at":"17:00","closes_at":"00:00","reason":"營業日加上週五：臺南市市場處的網頁（2026-07-10 修改）和 2026 年 11 月更新的名冊、經濟部商業發展署國際友善力提升頁面都寫週四到週日；同一包重新寫入"},
+    {"name":"花蓮東大門夜市","district_code":"10015010","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"22:00","reason":"改用經濟部商業發展署 113、114 年度輔導頁面寫的時間（四區分開寫）：原本是經濟部 2018 年夜市清單的時間，沒寫營業日；同一包重新寫入"}
+  ],
+  "aliases": [
+    {"name":"花蓮東大門夜市","district_code":"10015010","add":["東大門福町夜市","東大門自強夜市","東大門各省一條街","東大門原住民一條街"],"basis":"經濟部商業發展署輔導頁面的名稱：東大門夜市的四個區，福町、自強寫的地址就是這個場地（重慶路572號）"},
+    {"name":"中央公有零售市場","district_code":"10004020","add":["竹東鎮客家傳統市集","竹東客家市集"],"basis":"經濟部商業發展署輔導頁面的名稱（114、113 年度）；觀光署寫竹東中央市場「是新竹縣最具規模的客家傳統市集，範圍涵蓋傳統零售市場與仁愛街、杞林路之間的大街小巷」"},
+    {"name":"苗栗市公有高架橋商場","district_code":"10005010","add":["中苗鐵路高架橋商場"],"basis":"經濟部商業發展署輔導頁面的名稱，位置寫新都街高架橋下，就是這個場地"},
+    {"name":"臺東市第一公有零售市場","district_code":"10014010","add":["中央市場"],"basis":"經濟部商業發展署 112 年度輔導頁面寫「第一公有零售市場(中央市場)」"},
+    {"name":"東公有零售市場","district_code":"10020010","add":["東市場"],"basis":"觀光署觀光資訊資料庫「嘉義市東公有零售市場」的介紹稱它東市場"},
+    {"name":"西公有零售市場","district_code":"10020020","add":["西市場"],"basis":"經濟部商業發展署優良市集專區（114 年度）的名稱「西市場」；113 年度的輔導頁面也叫西市場，寫國華街245號"},
+    {"name":"湖光攤販集中場","district_code":"63000100","add":["湖光市場"],"basis":"經濟部全國零售市場資料（59855）第 56 列的名稱「湖光攤販集中場(俗稱湖光市場)」；地址和這個場地相同"},
+    {"name":"麗山攤販集中場","district_code":"63000100","add":["麗山市場"],"basis":"經濟部全國零售市場資料（59855）第 57 列的名稱「麗山攤販集中場(俗稱麗山市場)」；地址和這個場地相同"},
+    {"name":"新東街攤販集中場","district_code":"63000010","add":["草埔市場"],"basis":"經濟部全國零售市場資料（59855）第 77 列的名稱「新東街攤販集中場(俗稱草埔市場)」；地址和這個場地相同"},
+    {"name":"南京東路5段59巷27弄攤販集中場","district_code":"63000010","add":["武昌市場"],"basis":"經濟部全國零售市場資料（59855）第 76 列的名稱「南京東路五段59巷27弄攤販集中場(俗稱武昌市場)」；地址和這個場地相同"},
+    {"name":"東門市場外攤販集中場","district_code":"63000050","add":["東門外市場"],"basis":"經濟部全國零售市場資料（59855）第 50 列的名稱「東門外攤販集中場(俗稱東門外市場)」；地址和這個場地相同"},
+    {"name":"延平北路3段攤販集中場","district_code":"63000060","add":["臺北橋夜市","大橋頭夜市"],"basis":"經濟部全國零售市場資料（59855）第 13 列的名稱「延平北路三段攤販集中場(俗稱臺北橋夜市.大橋頭夜市.延平北路夜市)」；觀光署觀光資訊資料庫「延三觀光夜市」的介紹也寫舊稱"},
+    {"name":"臨江街攤販集中場","district_code":"63000030","add":["通化街夜市"],"basis":"經濟部全國零售市場資料（59855）第 21 列的名稱「臨江街攤販集中場(臨江街觀光夜市或俗稱通化街夜市)」；地址和這個場地相同"},
+    {"name":"松江路命理街","district_code":"63000040","add":["行天宮命理街"],"basis":"經濟部商業發展署優良市集專區（114 年度）的名稱「行天宮命理街」"},
+    {"name":"板橋湳雅夜市","district_code":"65000010","add":["板橋觀光夜市"],"basis":"觀光署觀光資訊資料庫「板橋湳雅觀光夜市」的介紹寫「又稱為板橋觀光夜市」"},
+    {"name":"三和觀光夜市","district_code":"65000020","add":["中央夜市"],"basis":"觀光署觀光資訊資料庫「三和觀光夜市」的介紹寫「原名中央夜市」"},
+    {"name":"瑞芳美食廣場","district_code":"65000120","add":["瑞芳第二市場"],"basis":"經濟部全國零售市場資料（59855）第 166 列的名稱「瑞芳第二市場」；地址和這個場地相同"},
+    {"name":"中正美食廣場","district_code":"65000100","add":["中正觀光市場"],"basis":"經濟部全國零售市場資料（59855）第 156 列的名稱「中正觀光市場」；地址和這個場地相同"},
+    {"name":"萬里公有市場","district_code":"65000280","add":["萬里第一公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 167 列的名稱「萬里第一公有零售市場」；地址和這個場地相同"},
+    {"name":"大雅市場","district_code":"66000180","add":["大雅第一公有零售市場"],"basis":"經濟部商業發展署 114 年度輔導頁面的名稱，寫的地址（大雅路50-3號）和這個場地相同"},
+    {"name":"烏日市場","district_code":"66000230","add":["烏日第一公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 349 列的名稱「烏日第一公有零售市場」；地址和這個場地相同"},
+    {"name":"平安市場","district_code":"64000190","add":["岡山第一公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 560 列的名稱「岡山第一公有零售市場」；地址和這個場地相同（平和路民生街口）"},
+    {"name":"文賢市場","district_code":"64000190","add":["岡山第二公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 561 列的名稱「岡山第二公有零售市場」；地址和這個場地相同（岡山路239號）"},
+    {"name":"旗山市場","district_code":"64000300","add":["旗山第一公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 579 列的名稱「旗山第一公有零售市場」；地址和這個場地相同"},
+    {"name":"楠梓公有零售市場","district_code":"64000040","add":["楠梓第一公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 576 列的名稱「楠梓第一公有零售市場」；門牌號碼相同（116號），路名一份寫楠梓路、一份寫楠梓東街"},
+    {"name":"橋頭市場","district_code":"64000200","add":["橋頭第一公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 585 列的名稱「橋頭第一公有零售市場」；地址和這個場地相同"},
+    {"name":"茄萣市場","district_code":"64000260","add":["茄萣第一公有零售市場"],"basis":"經濟部全國零售市場資料（59855）第 571 列的名稱「茄萣第一公有零售市場」；地址和這個場地相同"}
+  ],
+  "addresses": [
+    {"name":"竹南第二公有零售市場","district_code":"10005040","from":"苗栗縣竹南鎮民族路109號","to":"苗栗縣竹南鎮民族街109號","basis":"經濟部商業發展署 112、113 年度輔導頁面都寫民族街109號；苗栗縣門牌資料的竹南鎮只有民族街109號，和這個場地的位置同一點。原本的民族路是經濟部 2017 年清單寫的"},
+    {"name":"水里鄉第一公有零售市場","district_code":"10008110","from":"南投縣水里鄉民生路53-25號","to":"南投縣水里鄉民生路363號","basis":"經濟部商業發展署 114 年度輔導頁面寫民生路363號，和電子地圖標「水里第一市場」的街廓相符；原本的民生路53-25號是經濟部 2017 年清單寫的，在 870 公尺外"}
+  ]
+}

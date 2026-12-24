@@ -344,7 +344,7 @@ export const MOEA_ONLY_DATASETS: Readonly<Record<string, readonly DatasetDef[]>>
   '10007': [moeaNightMarkets(), moeaMarkets(CHANGHUA_MARKETS)],
   '10008': [moeaNightMarkets(), moeaMarkets(NANTOU_MARKETS)],
   // 雲林縣：不用對照表。斗南鎮中興夜市（地址「明昌中興段」）、雲林溪攤販臨時集中場（地址「雲林溪」）對不到門牌，
-  // 轉檔列成要手動（2026-12 查不到官方寫的位置，不猜）
+  // 轉檔列成要手動，不猜位置（中興夜市後來在第六十六～七十九包對照底圖標定；雲林溪在第一百二十七包照經濟部輔導頁的地址寫入）
   '10009': [moeaNightMarkets(), moeaMarkets()],
   '10014': [
     withCandidateFixes(moeaNightMarkets(), '經濟部夜市地址對照表（TAITUNG_NIGHT_MARKET_FIX）', TAITUNG_NIGHT_MARKET_FIX),
