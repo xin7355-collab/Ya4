@@ -69,6 +69,11 @@
     "topojson-simplify": "^3.0.3",
     "typescript": "~6.0.3"
   },
+  "overrides": {
+    "react-native-svg": {
+      "css-select": "^7.0.0"
+    }
+  },
   "scripts": {
     "start": "expo start",
     "android": "expo start --android",

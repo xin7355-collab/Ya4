@@ -1,6 +1,6 @@
 # 相依套件審計報告（dependency-auditor）
 
-- 日期：2026-11-30（台灣時間）
+- 日期：2026-11-30（台灣時間）；2026-12-24 補一段新公告的處理（見「2026-12-24 更新」）。以下其他段落是 11-30 的數字
 - 範圍：`package.json`＋`package-lock.json`（lockfile v3）。共 1205 個套件：正式相依樹 605、開發用 600
   （含本次新增的開發用 `@playwright/test` 1.63.0 與其相依 `playwright`、`playwright-core`）。
 - 工具：技能內的 `dep_scanner.py`、`license_checker.py`、`upgrade_planner.py`（離線、只用 Python 標準函式庫，以 `python3 -I` 執行），
@@ -16,6 +16,20 @@
 | App Store 不相容的授權（GPL／AGPL／LGPL／SSPL） | App 會打包進去的套件裡：0 | 無須處理；發佈前補「第三方授權聲明」 |
 | 版本是否符合 Expo SDK 58 | 全部符合 | 不單獨升級，跟著 Expo SDK 走 |
 | 安裝腳本 | 只有 `@parcel/watcher`、`fsevents` 有，皆可略過 | CI 全面改用 `npm ci --ignore-scripts`（見 `GUARDRAILS.md`） |
+
+## 2026-12-24 更新：react-native-svg 帶進來的 css-select（high，已修）
+
+- **怎麼發現的**：CI 的「相依套件漏洞」步驟變紅。程式和鎖定檔都沒動，是 GitHub Advisory Database 在 12 月公布了新公告（12-13 那次 CI 還是綠的）。
+- **漏洞**：`react-native-svg` 15.16.0 → `css-select` 5.2.2 → `domutils` 3.2.2（**high**：GHSA-42h4-gpjh-8xhf、GHSA-qx47-vpjg-465w、GHSA-f3vc-4w2g-4762、GHSA-5pwf-qwq7-cwxj、GHSA-pvqx-4ghw-x6gp、GHSA-67qx-9g9r-35qr）與 `css-what` 6.2.2（moderate）。都是很深或很寬的文件讓程式跑很久、或把堆疊用完。
+- **對 App 的影響：沒有**。只有 `react-native-svg/css` 這個入口（解析 SVG 裡的 CSS）會用到 css-select，App 沒有用這個入口，主入口也不會載入它。網頁版與 iOS 版打包檔都搜過：0 處（對照組 `RNSVGPath` 有 4 處，表示搜尋有效）。
+- **修法**：`package.json` 的 `overrides` 把 `react-native-svg` 底下的 `css-select` 換成 `^7.0.0`（帶 `domutils` 4.1.2、`css-what` 8.1.0，都是修好的版本）。鎖定檔只有這一串 9 個套件變動。
+  - 為什麼不升 react-native-svg：到最新的 15.16.2 都還是相依 css-select 5；而且它是原生模組，版本要跟 Expo Go 內建的一致。
+  - 為什麼不放寬 CI 的門檻：修正版已經有了，沒有理由讓底線變鬆。
+  - 為什麼這裡可以跨主版本覆蓋、下面的 minimatch 不行：css-select 在 App 裡根本不執行，minimatch 在建置時真的會跑。
+- **以後要注意**：
+  - 要在 App 用 `react-native-svg/css`（`SvgCss`、`LocalSvg` 這類）之前，先確認 react-native-svg 支援 css-select 7，否則拿掉這個 override 再評估。
+  - react-native-svg 改成相依 css-select 7 以上時，把 override 刪掉。
+- **現在的數字**：正式相依 3 筆 moderate（minimatch，照舊接受風險；同一個套件多了一個公告 GHSA-c859-jr93-m5j4）、0 high。含開發用 24 筆：20 moderate、4 high。這 4 個 high 是同一個根源：`parse5` 7.3.0（GHSA-wp8c-jm64-5g84），只在 `jest-expo` 帶進來的 `jest-environment-jsdom` 裡，跑測試時才會載入、只吃我們自己的測試資料，不會進 App，先記著，跟著 jest-expo 升級處理。
 
 ## 1. 漏洞
 

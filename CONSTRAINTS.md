@@ -216,7 +216,7 @@ guardrails「建議修」：目前 0，方向是不得變多。CI 的 guardrails
 
 web JS gzip 後大小：2026-12-01 為 916152 bytes（約 916 KB，Node zlib 預設等級；之前記錄約 898 KB），方向是不得變大（手機網路下載量；目前只記錄不擋）。同期原始 JS 增加約 1.3%，來自新增的匿名使用統計（ADR-0008）與攤位費顯示，屬於功能本身的成本。
 
-npm audit moderate（含開發用套件）：目前 22 筆，全部來自 Expo SDK 58 與 Jest 的 minimatch／glob，修正需降版 Expo，已記為接受風險，重新檢查日見 `docs/audits/DEPENDENCIES.md`。
+npm audit（含開發用套件）：2026-12-24 為 20 筆 moderate、4 筆 high。moderate 來自 Expo SDK 58 與 Jest 的 minimatch／glob，修正需降版 Expo，已記為接受風險；high 是 jest-expo 帶進來的 jsdom（parse5），只在跑測試時載入。正式相依的 high 照舊是 0（上面的底線）。重新檢查日見 `docs/audits/DEPENDENCIES.md`。
 
 ## 外部意見
 
