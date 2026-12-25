@@ -38,7 +38,7 @@ const UNITS = new Set([
   'per_operating_day', 'per_calendar_day', 'per_week', 'per_month', 'per_quarter',
   'per_year', 'per_event', 'per_kwh', 'per_lamp', 'one_time',
 ]);
-const RECURRENCE_KINDS = new Set(['weekly', 'daily', 'lunar_monthly', 'irregular']);
+const RECURRENCE_KINDS = new Set(['weekly', 'daily', 'lunar_monthly', 'irregular', 'unknown']);
 const BLOCKED = new Set(['rent_not_convertible', 'no_recurring_fee', 'operating_days_unknown']);
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 

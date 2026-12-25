@@ -238,13 +238,16 @@ begin
       '{"venue_short_id":"imp99one","session_type":"other","recurrence":{"kind":"weekly","byday":[4]},"note":"第33列"}'::jsonb),
     pg_catalog.jsonb_build_object('row_no', 34, 'action', 'skip', 'raw',
       '{"venue_short_id":"imp99one","session_type":"other","recurrence":{"kind":"weekly","byday":[4]},"note":"第34列"}'::jsonb),
-    vltest.r99(35, '{"venue_name":"「」","session_type":"other","recurrence":{"kind":"weekly","byday":[4]},"note":"第35列"}')
-  )) = 35, '寫入 35 列';
+    vltest.r99(35, '{"venue_name":"「」","session_type":"other","recurrence":{"kind":"weekly","byday":[4]},"note":"第35列"}'),
+    -- 36 只知道是哪一種市場（營業日未提供、沒有時間）；37 同一種市場再寫一次 → 重複
+    vltest.r99(36, '{"venue_short_id":"imp99one","session_type":"evening_market","recurrence":{"kind":"unknown"},"note":"第36列"}'),
+    vltest.r99(37, '{"venue_name":"匯入時段測試市場","session_type":"evening_market","recurrence":{"kind":"unknown"},"note":"第37列"}')
+  )) = 37, '寫入 37 列';
 
   v_res := public.admin_apply_import_batch(v_b);
-  assert (v_res ->> 'processed')::int = 35, '處理 35 列：' || v_res::text;
-  assert (v_res ->> 'applied')::int = 12, '新增 12 列：' || v_res::text;
-  assert (v_res ->> 'errors')::int = 22, '22 列有問題：' || v_res::text;
+  assert (v_res ->> 'processed')::int = 37, '處理 37 列：' || v_res::text;
+  assert (v_res ->> 'applied')::int = 13, '新增 13 列：' || v_res::text;
+  assert (v_res ->> 'errors')::int = 23, '23 列有問題：' || v_res::text;
   assert (v_res ->> 'remaining')::int = 0 and v_res ->> 'batch_status' = 'applied', '全部處理完：' || v_res::text;
 
   -- 寫入的內容
@@ -312,7 +315,10 @@ begin
   assert vltest.irow(v_b, 34) ->> 'applied_at' is not null and vltest.ierr(v_b, 34) is null
          and vltest.sess('第34列') is null, '第 34 列：略過';
   assert vltest.ierr(v_b, 35) = '場地名稱「「」」只有空白或標點，找不到場地', '第 35 列：只有標點';
-  assert vltest.n_sess(v_one) = 7, '「匯入時段測試市場」：既有 2 個＋新增 5 個';
+  assert vltest.sess('第36列') -> 'recurrence' = '{"kind":"unknown"}' and vltest.sess('第36列') -> 'opens_at' = 'null'::jsonb,
+    '第 36 列：營業日未提供；這個場地原本有寫了星期的黃昏市場，不算同一個時段';
+  assert vltest.ierr(v_b, 37) like '這個場地（代碼 imp99one）已經有一樣的時段%', '第 37 列：同一種市場、營業日都未提供 → 重複';
+  assert vltest.n_sess(v_one) = 8, '「匯入時段測試市場」：既有 2 個＋新增 6 個';
 
   -- 與表單同一把場地鎖（交易結束才放）
   assert vltest.holds_advisory_lock('admin_add_session:' || v_one::text), '取了表單同一把場地鎖（新增時段）';
@@ -323,8 +329,8 @@ begin
   -- 批次列表與錯誤列
   v_list := public.admin_list_import_batches(5) -> 0;
   assert v_list ->> 'id' = v_b::text and v_list ->> 'entity_type' = 'venue_sessions', '最近的匯入：這個批次';
-  assert (v_list ->> 'applied_rows')::int = 12 and (v_list ->> 'skipped_rows')::int = 1
-         and (v_list ->> 'error_rows')::int = 22 and (v_list ->> 'pending_rows')::int = 0, '最近的匯入：即時列數';
+  assert (v_list ->> 'applied_rows')::int = 13 and (v_list ->> 'skipped_rows')::int = 1
+         and (v_list ->> 'error_rows')::int = 23 and (v_list ->> 'pending_rows')::int = 0, '最近的匯入：即時列數';
   assert exists (select 1 from pg_catalog.jsonb_array_elements(public.admin_get_import_batch(v_b) -> 'errors') as e
                  where (e ->> 'row_no')::int = 5 and e ->> 'match_venue_id' = v_one::text), '錯誤列帶場地（重複）';
   assert exists (select 1 from pg_catalog.jsonb_array_elements(public.admin_get_import_batch(v_b) -> 'errors') as e

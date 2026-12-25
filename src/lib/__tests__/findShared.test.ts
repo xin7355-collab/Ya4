@@ -259,7 +259,7 @@ describe('共用案例本身', () => {
     const used = new Set(shared.queries.flatMap((q) => Object.keys(q.params)));
     expect([...used].sort()).toEqual(Object.keys(DEFAULT_PARAMS).sort());
     const kinds = new Set(shared.venues.flatMap((v) => v.sessions.map((s) => (s.recurrence as { kind: string }).kind)));
-    expect([...kinds].sort()).toEqual(['daily', 'irregular', 'lunar_monthly', 'weekly']);
+    expect([...kinds].sort()).toEqual(['daily', 'irregular', 'lunar_monthly', 'unknown', 'weekly']);
     expect(shared.venues.some((v) => v.status === 'draft')).toBe(true);
     expect(shared.venues.some((v) => v.status === 'temporarily_closed')).toBe(true);
     expect(published.some((v) => v.legal_basis === 'unknown')).toBe(true);

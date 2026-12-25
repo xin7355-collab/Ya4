@@ -51,7 +51,7 @@ import type {
 
 /** v_venue_cards：清單卡片欄位 */
 export const VENUE_CARD_COLUMNS =
-  'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status, verification_level, verified_at, freshness';
+  'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, recruitment_status, verification_level, verified_at, freshness';
 
 /**
  * v_venue_cards：詳細頁額外欄位（視圖同時供詳細頁使用，不必再查 venues 表）。
@@ -86,14 +86,14 @@ export const FEE_SUMMARY_COLUMNS =
 
 /** v_county_venue_counts：各縣市 published 場地數（DB 端彙總，不把場地列拉到前端） */
 export const COUNTY_COUNTS_VIEW = 'v_county_venue_counts';
-export const COUNTY_COUNT_COLUMNS = 'county_code, venue_count';
+export const COUNTY_COUNT_COLUMNS = 'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count';
 
 /**
  * v_district_venue_totals：各鄉鎮市區 published 場地總數（一個場地只算一次）＋「其他」分類磚的不重複場地數
  * （other_venue_count，migration 20261204000004；舊版資料庫沒有這欄會整個查詢失敗：先部署資料庫再推 App）
  */
 export const DISTRICT_TOTALS_VIEW = 'v_district_venue_totals';
-export const DISTRICT_TOTAL_COLUMNS = 'district_code, venue_count, other_venue_count';
+export const DISTRICT_TOTAL_COLUMNS = 'district_code, venue_count, other_venue_count, session_venue_count';
 
 /** v_district_venue_counts：各鄉鎮市區 × 時段類型的場地數（同一場地多種時段會分別計入） */
 export const DISTRICT_SESSION_COUNTS_VIEW = 'v_district_venue_counts';

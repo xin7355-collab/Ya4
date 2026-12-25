@@ -96,6 +96,8 @@ function checkRecurrence(r, where) {
     if (keys !== 'days,kind' || !days(r.days, 30, false)) fail(`${where}：lunar_monthly 只能有 days（1–30）`);
   } else if (r.kind === 'irregular') {
     if (keys !== 'kind,note' || typeof r.note !== 'string' || r.note.trim() === '') fail(`${where}：irregular 只能有非空的 note`);
+  } else if (r.kind === 'unknown') {
+    if (keys !== 'kind') fail(`${where}：unknown（營業日未提供）不能有其他欄位`);
   } else {
     fail(`${where} 的 kind 不正確：${r.kind}`);
   }

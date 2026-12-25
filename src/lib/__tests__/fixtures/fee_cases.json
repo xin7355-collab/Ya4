@@ -376,6 +376,28 @@
       "expected": { "daily_min": 561, "daily_max": 561, "has_commission": false }
     },
     {
+      "name": "只知道類型（營業日未提供）＋月租：不拿猜的天數去除",
+      "sessions": [{ "recurrence": { "kind": "unknown" } }],
+      "plans": [
+        {
+          "components": [{ "component": "rent", "amount_min": 3000, "unit": "per_month" }],
+          "expected": { "daily_min": null, "daily_max": null, "blocked": "operating_days_unknown", "has_commission": false }
+        }
+      ],
+      "expected": { "daily_min": null, "daily_max": null, "has_commission": false }
+    },
+    {
+      "name": "只知道類型（營業日未提供）＋另一個時段每週六日＋月租：用知道的那個時段算",
+      "sessions": [{ "recurrence": { "kind": "unknown" } }, { "recurrence": { "kind": "weekly", "byday": [6, 7] } }],
+      "plans": [
+        {
+          "components": [{ "component": "rent", "amount_min": 6000, "unit": "per_month" }],
+          "expected": { "daily_min": 690, "daily_max": 690, "blocked": null, "has_commission": false }
+        }
+      ],
+      "expected": { "daily_min": 690, "daily_max": 690, "has_commission": false }
+    },
+    {
       "name": "沒有營業時段＋月租",
       "sessions": [],
       "plans": [

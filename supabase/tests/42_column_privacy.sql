@@ -152,7 +152,8 @@ begin
        $s$select plan_id, venue_id, venue_name, is_demo, county_name, district_name, plan_label, rent_min, rent_max, rent_unit,
                  has_deposit, has_commission, daily_estimate_min, daily_estimate_max, verified_at, verification_level, is_current
             from public.v_stall_fee_plan_summary$s$),
-      ('v_county_venue_counts', $s$select county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count
+      ('v_county_venue_counts', $s$select county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count,
+                 open_days_venue_count
             from public.v_county_venue_counts$s$),
       ('v_district_venue_totals',
        $s$select district_code, county_code, venue_count, other_venue_count, session_venue_count

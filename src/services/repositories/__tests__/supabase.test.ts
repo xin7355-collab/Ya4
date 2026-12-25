@@ -499,7 +499,9 @@ describe('SupabaseVenueRepository', () => {
       { countyCode: '63000', venueCount: 7, ...unknown },
     ]);
     expect(f.calls.map((c) => c.name)).toEqual(['v_county_venue_counts']);
-    expect(f.calls[0].chain.find(([m]) => m === 'select')?.[1][0]).toBe('county_code, venue_count');
+    expect(f.calls[0].chain.find(([m]) => m === 'select')?.[1][0]).toBe(
+      'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count',
+    );
     expect(f.calls.some((c) => c.name === 'v_venue_cards')).toBe(false);
   });
 
@@ -536,7 +538,7 @@ describe('SupabaseVenueRepository', () => {
       expect(c.chain).toContainEqual(['eq', ['county_code', '66000']]);
     }
     const totalsSelect = f.calls.find((c) => c.name === 'v_district_venue_totals')?.chain.find(([m]) => m === 'select');
-    expect(totalsSelect?.[1][0]).toBe('district_code, venue_count, other_venue_count');
+    expect(totalsSelect?.[1][0]).toBe('district_code, venue_count, other_venue_count, session_venue_count');
     expect(f.calls.some((c) => c.name === 'v_venue_cards')).toBe(false);
   });
 

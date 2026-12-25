@@ -163,6 +163,34 @@ $$;
 reset role;
 update public.venue_sessions set deleted_at = null where id = 'de000002-0000-4000-a000-000000000008';
 
+-- 只知道是哪一種市場、不知道哪幾天（營業日未提供；20261226000001）：用時段類型找得到、用星期找不到、
+-- weekdays 為空；原本算得出每營業日攤位費的月租也不再估算（不知道一個月營業幾天，不能拿猜的天數去除）
+savepoint only_type;
+update public.venue_sessions set recurrence = '{"kind":"unknown"}', opens_at = null, closes_at = null, closes_next_day = false
+where venue_id = (select id from public.venues where short_id = 'tcdemo01');
+set local role anon;
+do $$
+declare
+  r record;
+begin
+  select * into r from public.find_venues() where short_id = 'tcdemo01';
+  assert r.weekdays = '{}'::smallint[], '只知道類型 → weekdays 為空陣列：' || r.weekdays::text;
+  assert 'evening_market' = any (r.session_types), 'session_types 照列：' || r.session_types::text;
+  assert r.daily_fee_min is null and r.has_fee_plan, '月租不換算成每營業日，但還是有攤位費方案：' || coalesce(r.daily_fee_min::text, '沒有估算');
+  assert (select array_agg(short_id order by short_id) from public.find_venues(p_session_types => array['evening_market']))
+       = array['tcdemo01','tcdemo04'], '時段類型篩得到';
+  assert not exists (select 1 from generate_series(1, 7) g
+                     cross join lateral public.find_venues(p_weekday => g::smallint) f where f.short_id = 'tcdemo01'),
+    '任何星期都不列';
+  assert not exists (select 1 from public.find_venues(p_weekday => 6::smallint, p_session_types => array['evening_market'])
+                     where short_id = 'tcdemo01'), '週六 × 黃昏市場也不列';
+  assert not exists (select 1 from public.find_venues(p_max_daily_fee => 100000) where short_id = 'tcdemo01'),
+    '估算不出來的，設了攤位費上限就不列';
+end
+$$;
+reset role;
+rollback to savepoint only_type;
+
 set local role anon;
 -- ---------------------------------------------------------------------
 -- 距離：半徑（geography）、依距離排序；只給座標 → 全部依距離排序

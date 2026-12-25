@@ -43,7 +43,7 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- is_valid_recurrence：四種合法格式與各種垃圾
+-- is_valid_recurrence：五種合法格式與各種垃圾
 -- ---------------------------------------------------------------------
 do $$
 begin
@@ -55,6 +55,7 @@ begin
   assert public.is_valid_recurrence('{"kind":"daily","except_byday":[]}'), 'daily except 空陣列';
   assert public.is_valid_recurrence('{"kind":"lunar_monthly","days":[1,15]}'), 'lunar_monthly';
   assert public.is_valid_recurrence('{"kind":"irregular","note":"依公告"}'), 'irregular';
+  assert public.is_valid_recurrence('{"kind":"unknown"}'), 'unknown（知道是哪一種市場、不知道哪幾天）';
 
   -- 不合法
   assert not public.is_valid_recurrence(null), 'null';
@@ -79,6 +80,11 @@ begin
   assert not public.is_valid_recurrence('{"kind":"irregular","note":"  "}'), 'irregular 空白 note';
   assert not public.is_valid_recurrence('{"kind":"irregular"}'), 'irregular 缺 note';
   assert not public.is_valid_recurrence('{"kind":"irregular","note":5}'), 'irregular note 非字串';
+  -- 營業日未提供時不能順便帶別的鍵：說明寫在時段的備註，帶了星期就是知道營業日
+  assert not public.is_valid_recurrence('{"kind":"unknown","note":"名冊只寫早市"}'), 'unknown 帶 note';
+  assert not public.is_valid_recurrence('{"kind":"unknown","byday":[6]}'), 'unknown 帶 byday';
+  assert not public.is_valid_recurrence('{"kind":"unknown","except_byday":[]}'), 'unknown 帶 except_byday';
+  assert not public.is_valid_recurrence('{"kind":"Unknown"}'), 'kind 大小寫要一致';
 end
 $$;
 

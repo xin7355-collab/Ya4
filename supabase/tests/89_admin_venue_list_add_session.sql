@@ -221,6 +221,7 @@ begin
     '農曆日由小到大';
   assert private.normalize_recurrence('{"kind":"irregular","note":"  颱風天不擺 "}') = '{"kind":"irregular","note":"颱風天不擺"}',
     '說明去掉前後空白';
+  assert private.normalize_recurrence('{"kind":"unknown"}') = '{"kind":"unknown"}', '營業日未提供不變';
   assert public.is_valid_recurrence(private.normalize_recurrence('{"kind":"weekly","byday":[2.0,1]}')), '整理後仍是合法格式';
 end
 $$;
@@ -336,6 +337,8 @@ begin
       (v_ok || '{"recurrence":{"kind":"irregular","note":"   "}}', 'onsite', null, '營業日的格式不對%', '不定期沒寫說明'),
       (v_ok || '{"recurrence":{"kind":"monthly","days":[1]}}', 'onsite', null, '營業日的格式不對%', '不認得的規則'),
       (v_ok || '{"recurrence":{"kind":"daily","x":1}}', 'onsite', null, '營業日的格式不對%', '規則多了欄位'),
+      (v_ok || '{"recurrence":{"kind":"unknown","note":"名冊只寫早市"}}', 'onsite', null, '營業日的格式不對%',
+        '營業日未提供不能帶說明（說明寫在備註）'),
       (v_ok || pg_catalog.jsonb_build_object('recurrence',
                  pg_catalog.jsonb_build_object('kind', 'irregular', 'note', pg_catalog.repeat('說', 101))),
         'onsite', null, '不定期的說明最多 100 字', '說明 101 字'),
@@ -478,6 +481,14 @@ begin
   assert (v_res ->> 'closes_next_day')::boolean, '23:59–00:00 跨日';
   assert pg_catalog.char_length(v_res ->> 'note') = 200, '備註 200 字可以';
 
+  -- 7) 只知道是哪一種市場、不知道哪幾天幾點（名冊只寫「早市」）→ 照樣建立，備註說明從哪裡知道的
+  v_res := public.admin_add_session(v_venue,
+    '{"session_type":"morning_market","recurrence":{"kind":"unknown"},"note":"名冊只寫早市，沒寫哪幾天、幾點"}', 'phone');
+  assert v_res -> 'recurrence' = '{"kind":"unknown"}', '營業日未提供：' || (v_res -> 'recurrence')::text;
+  assert v_res -> 'opens_at' = 'null'::jsonb and v_res -> 'closes_at' = 'null'::jsonb
+         and not (v_res ->> 'closes_next_day')::boolean, '沒有時間、不跨日';
+  assert v_res ->> 'note' = '名冊只寫早市，沒寫哪幾天、幾點', '備註照寫';
+
   -- 場地本身沒有被改（清單依場地更新時間排序，補時段時順序不會跳動）
   assert vltest.row_of('public.venues', v_venue) = v_venue_before, '新增時段不改場地';
 end
@@ -537,6 +548,10 @@ begin
       'recurrence', pg_catalog.jsonb_build_object('kind', 'irregular', 'note', pg_catalog.repeat('說', 100)),
       'opens_at', '08:00'),
     'onsite', null, 'PT409', '這個場地已經有一樣的時段%', '同一個不定期時段');
+  -- 營業日未提供：同一種市場只能有一筆（備註不同也算同一個時段）
+  perform vltest.expect_session_error(v_venue,
+    '{"session_type":"morning_market","recurrence":{"kind":"unknown"},"note":"別的備註"}',
+    'onsite', null, 'PT409', '這個場地已經有一樣的時段%', '同一種市場、營業日都未提供');
   assert vltest.n('public.data_sources') = v_sources, '重複時不應留下來源';
   assert vltest.n('public.venue_sessions') = v_sessions, '重複時不應留下時段';
 

@@ -284,6 +284,23 @@ select $cases$
       "goods": ["services"],
       "recruitments": [],
       "expected": { "session_types": ["daytime_market"], "weekdays": [1], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false }
+    },
+    {
+      "key": "亥",
+      "id": "0f1d0000-0000-4000-a000-000000000016",
+      "name": "找攤位案例亥",
+      "note": "約 7.8 公里；合法依據未查證；名冊只寫「夜市」、沒寫哪幾天（營業日未提供）→ 時段類型篩得到、星期篩不到；月租不知道一個月營業幾天，無法估算；沒有可擺類別",
+      "district_code": "66000290",
+      "lng": 121.2,
+      "lat": 24.27,
+      "approx_m": 7770,
+      "legal_basis": "unknown",
+      "status": "published",
+      "sessions": [{ "session_type": "night_market", "recurrence": { "kind": "unknown" } }],
+      "plans": [{ "components": [{ "component": "rent", "amount_min": 3000, "unit": "per_month" }] }],
+      "goods": [],
+      "recruitments": [],
+      "expected": { "session_types": ["night_market"], "weekdays": [], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true }
     }
   ],
   "queries": [
@@ -293,9 +310,24 @@ select $cases$
       "expected": ["子", "B", "a", "丑", "午", "同名乙", "同名甲", "寅", "戌", "未", "申", "酉"]
     },
     {
-      "name": "包含未查證：多出「卯」",
+      "name": "包含未查證：多出「亥」「卯」",
       "params": { "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["子", "B", "a", "丑", "午", "卯", "同名乙", "同名甲", "寅", "戌", "未", "申", "酉"]
+      "expected": ["子", "B", "a", "丑", "亥", "午", "卯", "同名乙", "同名甲", "寅", "戌", "未", "申", "酉"]
+    },
+    {
+      "name": "夜市（包含未查證）：只知道是夜市、不知道哪幾天的「亥」也列出",
+      "params": { "p_session_types": ["night_market"], "p_include_unknown_legal": true, "p_limit": 50 },
+      "expected": ["子", "亥", "卯", "未", "申", "酉"]
+    },
+    {
+      "name": "週六夜市（包含未查證）：不知道哪幾天營業的「亥」不列",
+      "params": { "p_weekday": 6, "p_session_types": ["night_market"], "p_include_unknown_legal": true, "p_limit": 50 },
+      "expected": ["子", "卯", "未", "酉"]
+    },
+    {
+      "name": "攤位費上限很高（包含未查證）：不知道一個月營業幾天，月租估不出來的「亥」不列",
+      "params": { "p_max_daily_fee": 100000, "p_session_types": ["night_market"], "p_include_unknown_legal": true, "p_limit": 50 },
+      "expected": ["子", "卯", "申", "酉"]
     },
     {
       "name": "分頁（每頁 6 筆）第 1 頁：同名的兩個場地被切在兩頁",
