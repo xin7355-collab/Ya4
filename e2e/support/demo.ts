@@ -131,6 +131,9 @@ export const BEITUN_WEEKDAY_NIGHT = { name: '【示意】北屯週間夜市' } a
 export const NANTUN_EVENING = {
   id: '7b1c4a10-0004-4000-8000-000000000004',
   name: '【示意】南屯黃昏市場',
+  area: '臺中市南屯區',
+  /** 從名稱看不出來的別名：用它搜，結果列要寫「又稱「…」」；場地頁寫「又稱：…」 */
+  alias: '示意樹下市場',
   feeCaption: '來源：示意資料（非真實）・確認日期 2025/12/01・觀察日期 2025/11/28',
 } as const;
 

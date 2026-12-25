@@ -450,6 +450,8 @@ export interface SearchResult {
    */
   rank: number;
   isDemo?: boolean;
+  /** 場地的全部別名（搜尋結果用來寫「又稱「…」」）；縣市與鄉鎮市區沒有這一欄 */
+  aliases?: readonly string[];
 }
 
 export type DataMode = 'mock' | 'supabase';

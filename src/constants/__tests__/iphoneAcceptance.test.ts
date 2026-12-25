@@ -21,6 +21,7 @@ import { DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
 import { adminCountyName } from '@/features/admin/adminCounty';
 import { DISTANCE_OPTIONS_KM, dayLabel } from '@/features/find/filters';
 import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
+import { withAliasHints } from '@/features/search/aliasHint';
 import { bulkPublishConfirmCopy, summarizeBulkPublish, type PublishPick } from '@/lib/adminBulkPublish';
 import { closureDateHints, emptyClosureForm } from '@/lib/adminClosure';
 import { deleteFactSubmitLabel, deletedFactDone, type DeleteTarget } from '@/lib/adminDeleteFact';
@@ -43,6 +44,7 @@ import { prepareSessionImport, SESSION_IMPORT_TEMPLATE_HEADER } from '@/lib/impo
 import { mapVenueHeader, prepareVenueImport, VENUE_IMPORT_TEMPLATE_HEADER } from '@/lib/importVenueCsv';
 import { formatSessionWhen, publicSessions, sessionOpenStatus } from '@/lib/schedule';
 import { venueActionBar } from '@/lib/venueActions';
+import { shownAliases } from '@/lib/venueAliases';
 import { buildDemoDetail, MockVenueRepository } from '@/services/repositories/mock';
 import type { CountyVenueCount, DistrictVenueCount } from '@/types/domain';
 
@@ -152,6 +154,11 @@ function demo(name: string): DemoVenueRecord {
 }
 const WUFENG = demo('【示意】霧峰公有市場');
 const TAIPING = demo('【示意】太平早市');
+const NANTUN = demo('【示意】南屯黃昏市場');
+
+/** A7-3、B3-3：打別名找到的場地，搜尋結果名稱下面那一行（資料庫給的列是縣市＋區名與全部別名） */
+const aliasSubtitle = (q: string, title: string, subtitle: string, aliases: readonly string[]) =>
+  withAliasHints([{ kind: 'venue', id: '1', title, subtitle, lng: null, lat: null, rank: 0, aliases }], q)[0].subtitle ?? '';
 
 /** A3-7、A6-8：示意資料的件數。用 App 讀示意資料的同一個 repository 算，不在這裡另寫一套數法 */
 let demoCounties: CountyVenueCount[] | undefined;
@@ -318,6 +325,17 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   },
   '全台有 2 個場地還沒有營業日資料，不會出現。': {
     fn: () => filterCoverageNote('day', '全台', countyCoverage(demoCounties)) ?? '',
+  },
+  // A7-3：用別名找到的示意場地：搜尋結果的那一列、場地頁標題下面（venue/[id].tsx：又稱：{aliases.join('、')}）
+  '臺中市南屯區・又稱「示意樹下市場」': { fn: () => aliasSubtitle('樹下市場', NANTUN.name, '臺中市南屯區', NANTUN.aliases) },
+  '又稱：示意樹下市場': { template: '又稱：{}', value: shownAliases(NANTUN.name, NANTUN.aliases, '臺中市南屯區').join('、') },
+  // B3-3：正式資料裡名稱是路段、別名是市場名的例子
+  '臺北市松山區・又稱「武昌市場」': {
+    fn: () => aliasSubtitle('武昌市場', '南京東路5段59巷27弄攤販集中場', '臺北市松山區', ['武昌市場']),
+  },
+  '又稱：武昌市場': {
+    template: '又稱：{}',
+    value: shownAliases('南京東路5段59巷27弄攤販集中場', ['武昌市場'], '臺北市松山區').join('、'),
   },
   // A11：找攤位的「今天」
   '今天（週X）': { fn: () => dayLabel('today', NOW) },

@@ -58,6 +58,7 @@ import { useClock } from '@/hooks/useClock';
 import { formatTaipeiDate } from '@/lib/datetime';
 import { isSessionValidOn, toTaipeiClock, venueOpenStatus } from '@/lib/schedule';
 import { isHttpsLink } from '@/lib/venueActions';
+import { shownAliases } from '@/lib/venueAliases';
 import { venueSourceEntries } from '@/lib/venueSources';
 import { venueClosureNotice } from '@/lib/venueStatus';
 import { peekVenueSource, trackOutboundClick } from '@/services/analytics';
@@ -125,6 +126,7 @@ export default function VenueScreen() {
   const statusNotice = venueClosureNotice(venue.status);
   const openStatus = statusNotice ? null : venueOpenStatus(venue.sessions, now, closures);
 
+  const aliases = shownAliases(venue.name, venue.aliases, `${venue.countyName}${venue.districtName}`);
   const websiteUrl = isHttpsLink(venue.websiteUrl) ? venue.websiteUrl : null;
   const socialUrl = isHttpsLink(venue.socialUrl) ? venue.socialUrl : null;
 
@@ -147,6 +149,12 @@ export default function VenueScreen() {
         <AppText variant="body" color="textSecondary">
           {venue.countyName}・{venue.districtName}
         </AppText>
+        {/* 平常的叫法：攤販常是用別名搜到的，打開來要看得到同一個名字，才知道沒有點錯 */}
+        {aliases.length > 0 ? (
+          <AppText variant="body" color="textSecondary">
+            又稱：{aliases.join('、')}
+          </AppText>
+        ) : null}
         <LegalBadgeButton basis={venue.legalBasis} />
         {/* 點了看說明：誰確認的、確認日期、來源、多久算過時（以前標頭下方固定一句等級說明，移到說明裡） */}
         <CredibilityBadge

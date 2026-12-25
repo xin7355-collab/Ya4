@@ -32,6 +32,8 @@ interface FixtureVenue {
   name: string;
   aliases: string[];
   venue_kind: string;
+  /** 沒寫＝還沒有營業時間資料 */
+  session_types?: string[];
   address: string | null;
   district_code: string;
   lng: number;
@@ -63,6 +65,7 @@ function toSearchable(v: FixtureVenue): SearchableVenue {
     aliases: v.aliases,
     address: v.address,
     venueKind: v.venue_kind,
+    sessionTypes: v.session_types ?? [],
     status: v.status,
     countyCode: d.countyCode,
     districtCode: d.code,
@@ -134,8 +137,24 @@ describe('場地搜尋共用案例（search_cases.json）', () => {
       expect(qs.find((x) => x.q === q)?.expected.length ?? 0).toBeGreaterThan(0);
     }
     // 攤集區只是「可能是」市場：一定排最後一級；「…夜市」不對到攤集區；只打「假日市集」不會列出全部
-    expect(qs.find((x) => x.q === '智光黃昏市場')?.expected).toEqual([['智光', 5]]);
+    expect(qs.find((x) => x.q === '智光市場')?.expected).toEqual([['智光', 5]]);
     for (const q of ['智光夜市', '假日市集', '大墩1街']) expect(qs.find((x) => x.q === q)?.expected).toEqual([]);
+    // 早市、黃昏市場、夜市看營業時段（20261226000002）：確定是 4、不知道或整天都開 5、已經知道是別種時段的不列
+    expect(qs.find((x) => x.q === '南州早市')?.expected).toEqual([['南州公有', 4]]);
+    for (const q of ['崁頂早市', '新園早市', '新園黃昏市場']) expect(qs.find((x) => x.q === q)?.expected[0]?.[1]).toBe(5);
+    expect(qs.find((x) => x.q === '林邊早市')?.expected).toEqual([]);
+    expect(new Set(doc.venues.flatMap((v) => v.session_types ?? ['沒有'])).size).toBeGreaterThanOrEqual(5);
+    // 同一種地方的不同寫法：攤販集中場／集中區／攤集區、直銷中心、商場、菜市場
+    for (const q of ['港埔路攤販集中場', '永大攤集區', '中芸漁港直銷中心', '公有中洲商場', '林邊菜市場']) {
+      expect(qs.find((x) => x.q === q)?.expected[0]?.[1]).toBe(4);
+    }
+    // 區名不比到別的字裡面：「攤販集中區」的「中區」、「大新市場」的「新市」
+    expect(doc.venues.some((v) => v.name.includes('集中區')) && doc.venues.some((v) => v.name === '大新市場')).toBe(true);
+    for (const q of ['中區夜市', '台中中區夜市']) expect(qs.find((x) => x.q === q)?.expected.map(([k]) => k)).not.toContain('旱溪');
+    expect(qs.find((x) => x.q === '新市市場')?.expected).toEqual([['新市公有', 4]]);
+    // 區名後面接「路」是路名：不拆
+    expect(qs.find((x) => x.q === '大同路3段攤販集中場')?.expected).toEqual([]);
+    expect(qs.find((x) => x.q === '大同延平北路攤販集中場')?.expected).toEqual([['延三', 4]]);
   });
 
   it('縣市名稱清單（示意資料模式）：新竹、嘉義的市與縣都有去掉市／縣的開頭；舊名不去字、名稱不重複', () => {

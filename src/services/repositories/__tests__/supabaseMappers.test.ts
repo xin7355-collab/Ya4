@@ -277,8 +277,12 @@ describe('mapFeeComponent：amount_max／pct_max 為 null 表示固定值（ADV-
 describe('mapVenueSearchRow（search_venues 的列；只回場地）', () => {
   it('欄位對應；DB rank 1–5 → 前端 0–4', () => {
     expect(
-      mapVenueSearchRow({ id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, is_demo: true }),
-    ).toEqual({ kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 1, isDemo: true });
+      mapVenueSearchRow({
+        id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, is_demo: true, aliases: ['東市'],
+      }),
+    ).toEqual({
+      kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 1, isDemo: true, aliases: ['東市'],
+    });
     expect(mapVenueSearchRow({ id: 'v', rank: 1 }).rank).toBe(0);
     expect(mapVenueSearchRow({ id: 'v', rank: 3 }).rank).toBe(2);
     // 拆解比對（俗稱）與「只是那裡的夜市／市場」（migration 20261211000004）
@@ -286,7 +290,7 @@ describe('mapVenueSearchRow（search_venues 的列；只回場地）', () => {
     expect(mapVenueSearchRow({ id: 'v', rank: 5 }).rank).toBe(4);
   });
 
-  it('缺欄位不出錯：rank 缺漏或超出範圍當成最後一級、座標與副標為 null、名稱空字串', () => {
+  it('缺欄位不出錯：rank 缺漏或超出範圍當成最後一級、座標與副標為 null、名稱空字串、別名空陣列（資料庫還沒更新）', () => {
     expect(mapVenueSearchRow({ id: 'v' })).toEqual({
       kind: 'venue',
       id: 'v',
@@ -296,6 +300,7 @@ describe('mapVenueSearchRow（search_venues 的列；只回場地）', () => {
       lat: null,
       rank: 4,
       isDemo: false,
+      aliases: [],
     });
     expect(mapVenueSearchRow({ id: 'v', rank: 9 }).rank).toBe(4);
     expect(mapVenueSearchRow({ id: 'v', rank: -4 }).rank).toBe(0);

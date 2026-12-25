@@ -377,6 +377,7 @@ export function mapNearby(r: Row): NearbyVenue {
  * 夜市或市場；前端 SearchResult.rank 為 0–4（減 1；缺漏或超出範圍當成最後一級）。示意資料模式的 rank 也是 0–4
  * （src/lib/venueSearch.ts；共用案例 searchShared.test.ts 檢查兩邊一致）。
  * isDemo 只有 true 才算（沒有這欄＝不是示意，不把讀不到當成示意）。
+ * aliases 是 migration 20261226000002 加的：資料庫還沒更新時沒有這欄＝空陣列，只是不寫「又稱…」。
  */
 export function mapVenueSearchRow(r: Row): SearchResult {
   return {
@@ -388,6 +389,7 @@ export function mapVenueSearchRow(r: Row): SearchResult {
     lat: num(r.lat),
     rank: Math.min(4, Math.max(0, (num(r.rank) ?? 5) - 1)),
     isDemo: r.is_demo === true,
+    aliases: arr<string>(r.aliases),
   };
 }
 

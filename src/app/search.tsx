@@ -19,6 +19,7 @@ import { Screen } from '@/components/common/Screen';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FontFamily, MIN_TOUCH, Radius, Spacing, Typography } from '@/constants/theme';
+import { withAliasHints } from '@/features/search/aliasHint';
 import { searchLocalPlaces } from '@/features/search/localPlaces';
 import { COLLAPSED_GROUPS, type SearchGroupKey } from '@/features/search/resultGroups';
 import { SearchNotFound, type SearchNotFoundTarget } from '@/features/search/SearchNotFound';
@@ -82,6 +83,7 @@ export default function SearchScreen() {
   const venuesOffline = !online && (venues.data === undefined || venues.isPlaceholderData);
   // 畫面與統計用的場地結果（離線時上一個關鍵字的暫時結果不算）
   const venueResults = venuesOffline ? undefined : venues.data;
+  const venueRows = useMemo(() => withAliasHints(venueResults ?? [], q), [venueResults, q]);
   const hasQuery = q.length > 0;
   // 這個關鍵字的場地還在查。換關鍵字時（keepPreviousData）畫面先留著上一個關鍵字的結果不閃，
   // 但那不是這個關鍵字的答案：上一個是「沒有」時，不能先說這一個也沒有（慢網路時會錯好幾秒）
@@ -224,7 +226,7 @@ export default function SearchScreen() {
       {hasQuery && !nothingFound ? (
         <SearchResultGroup
           group="venue"
-          rows={venueResults ?? []}
+          rows={venueRows}
           expanded={expanded.venue}
           onExpand={() => expand('venue')}
           onSelect={go}>

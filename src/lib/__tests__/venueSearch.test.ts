@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  aliasMatcher,
   countyStem,
   decomposeQuery,
   decomposeRank,
@@ -32,6 +33,7 @@ function venue(partial: Partial<SearchableVenue> & Pick<SearchableVenue, 'id' | 
     aliases: [],
     address: null,
     venueKind: 'other',
+    sessionTypes: [],
     status: 'published',
     countyCode: '66000',
     districtCode: '66000060',
@@ -120,6 +122,46 @@ describe('decomposeQuery', () => {
       { countyCode: '66000', districtCode: null, ending: null, stem: '假日市集', weak: false },
       { countyCode: '66000', districtCode: null, ending: '市集', stem: '', weak: true },
     ]);
+  });
+
+  it('早市、黃昏市場、菜市場、攤販集中場、直銷中心、商場：去掉結尾與不計的字，至少 2 個字', () => {
+    const only = (q: string) => decomposeQuery(q, PLACES).map((t) => [t.ending, t.stem]);
+    expect(only('東門早市')).toEqual([['早市', '東門']]);
+    // 同時符合兩列：黃昏市場、市場（取最好的一級）
+    expect(only('東門公有黃昏市場')).toEqual([
+      ['黃昏市場', '東門'],
+      ['市場', '東門黃昏'],
+    ]);
+    // 「菜」前面只有 1 個字時，「…市場」那一列去掉結尾是「門菜」這種字，多比一次無妨；「…菜市場」那一列才是要找的
+    expect(only('東門菜市場')).toEqual([
+      ['市場', '東門菜'],
+      ['菜市場', '東門'],
+    ]);
+    for (const q of ['東門菜市', '東門菜市仔']) expect(only(q)).toEqual([['菜市場', '東門']]);
+    expect(only('東門傳統市場')).toContainEqual(['菜市場', '東門']);
+    expect(only('東門傳統菜市場')).toContainEqual(['菜市場', '東門']);
+    // 攤販集中場的各種寫法：「臨時」在哪裡、「場」或「區」都一樣；前面夾的「市場」「觀光」不計
+    for (const q of [
+      '中正路攤販集中場',
+      '中正路攤販臨時集中場',
+      '中正路臨時攤販集中場',
+      '中正路攤販集中區',
+      '中正路臨時集中場',
+      '中正路集中場',
+      '中正路攤集區',
+      '中正路攤集場',
+      '中正路觀光市場攤販集中場',
+    ]) {
+      expect(only(q)).toEqual([['攤販集中場', '中正路']]);
+    }
+    for (const q of ['竹圍漁港直銷中心', '竹圍漁港魚貨直銷中心', '竹圍漁港觀光漁產品直銷賣場']) {
+      expect(only(q)).toEqual([['直銷中心', '竹圍漁港']]);
+    }
+    expect(only('公有龍山商場')).toEqual([['商場', '龍山']]);
+    // 前面沒字、或只剩 1 個字（又沒有縣市／區名）：不拆
+    for (const q of ['早市', '黃昏市場', '菜市場', '傳統市場', '攤販集中場', '臨時攤販集中區', '攤集區', '直銷中心', '商場', '東早市']) {
+      expect(only(q).filter(([, stem]) => stem !== '黃昏' && stem !== '傳統')).toEqual([]);
+    }
   });
 
   it('縣市名開頭（全名、簡稱、舊名）：剩下的字只在那個縣市找；剩「夜市」時是 weak', () => {
@@ -211,7 +253,9 @@ describe('decomposeRank', () => {
 
   it('「…市場」「…市集」也找市集場地（攤集區這類），但沒寫市場／市集的排後面＝4；「…夜市」不找', () => {
     const zone = venue({ id: 'z', name: '智光黃昏攤集區', venueKind: 'fair_ground' });
-    expect(decomposeRank(zone, decomposeQuery('智光黃昏市場', PLACES))).toBe(4);
+    expect(decomposeRank(zone, decomposeQuery('智光市場', PLACES))).toBe(4);
+    // 名稱寫著「黃昏」：確定是黃昏市場＝3
+    expect(decomposeRank(zone, decomposeQuery('智光黃昏市場', PLACES))).toBe(3);
     expect(decomposeRank(zone, decomposeQuery('智光市集', PLACES))).toBe(4);
     expect(decomposeRank(zone, decomposeQuery('智光夜市', PLACES))).toBe(-1);
     // 名稱或別名寫著那兩個字＝3
@@ -224,6 +268,52 @@ describe('decomposeRank', () => {
     // 只打「台中市場」「台中市集」（weak）：不把那裡所有的攤集區列出來
     expect(decomposeRank(zone, decomposeQuery('台中市場', PLACES))).toBe(-1);
     expect(decomposeRank(zone, decomposeQuery('台中市集', PLACES))).toBe(-1);
+  });
+
+  it('早市、黃昏市場、夜市也看營業時段：有那種時段＝3；不知道是哪一種、整天都開＝4；已經知道是別種＝-1', () => {
+    const rank = (q: string, sessionTypes: string[], venueKind = 'public_market') =>
+      decomposeRank(venue({ id: 's', name: '東門公有零售市場', venueKind, sessionTypes }), decomposeQuery(q, PLACES));
+    expect(rank('東門早市', ['morning_market'])).toBe(3);
+    expect(rank('東門早市', ['evening_market', 'morning_market'])).toBe(3);
+    expect(rank('東門早市', [])).toBe(4);
+    expect(rank('東門早市', ['daytime_market'])).toBe(4);
+    for (const t of ['evening_market', 'night_market', 'weekend_fair', 'other']) expect(rank('東門早市', [t])).toBe(-1);
+    expect(rank('東門黃昏市場', ['evening_market'])).toBe(3);
+    expect(rank('東門黃昏市場', [])).toBe(4);
+    expect(rank('東門黃昏市場', ['morning_market'])).toBe(-1);
+    // 夜市沒有「可能是」：沒有夜市時段、類型也不是夜市的一律不列
+    expect(rank('東門夜市', ['night_market'])).toBe(3);
+    for (const st of [[], ['daytime_market'], ['evening_market']]) expect(rank('東門夜市', st)).toBe(-1);
+    // 市集場地相同；宮廟這種不是市場也不是市集場地的，有那種時段才算
+    expect(rank('東門早市', [], 'fair_ground')).toBe(4);
+    expect(rank('東門早市', [], 'temple')).toBe(-1);
+    expect(rank('東門早市', ['morning_market'], 'temple')).toBe(3);
+    // 只打縣市（weak）：只列確定是的，「可能是」的不列
+    expect(rank('台中早市', ['morning_market'])).toBe(4);
+    expect(rank('台中早市', [])).toBe(-1);
+    expect(rank('台中早市', ['daytime_market'])).toBe(-1);
+    // 其他結尾和時段無關
+    expect(rank('東門市場', ['evening_market'])).toBe(3);
+  });
+
+  it('攤販集中場的各種寫法互通；商場、直銷中心：名稱寫著的確定是，市場與市集場地是「可能是」', () => {
+    const zone = venue({ id: 'z', name: '中正路攤販臨時集中場', venueKind: 'fair_ground' });
+    for (const q of ['中正路攤販集中場', '中正路攤販集中區', '中正路臨時攤販集中場', '中正路攤集區', '中正路集中場']) {
+      expect(decomposeRank(zone, decomposeQuery(q, PLACES))).toBe(3);
+    }
+    // 名稱沒寫集中場：市集場地、夜市是「可能是」；市場不是
+    const kinds = (venueKind: string) =>
+      decomposeRank(venue({ id: 'k', name: '中正路甲乙', venueKind }), decomposeQuery('中正路攤販集中場', PLACES));
+    expect([kinds('fair_ground'), kinds('night_market'), kinds('public_market'), kinds('temple')]).toEqual([4, 4, -1, -1]);
+    const mall = venue({ id: 'm', name: '龍山商場', venueKind: 'public_market' });
+    expect(decomposeRank(mall, decomposeQuery('公有龍山商場', PLACES))).toBe(3);
+    const market = venue({ id: 'n', name: '龍山市場', venueKind: 'public_market' });
+    expect(decomposeRank(market, decomposeQuery('龍山商場', PLACES))).toBe(4);
+    // 只打「台中商場」：不把那裡所有的市場列出來
+    expect(decomposeRank(market, decomposeQuery('台中商場', PLACES))).toBe(-1);
+    const fish = venue({ id: 'f', name: '竹圍漁港魚貨直銷中心', venueKind: 'fair_ground' });
+    expect(decomposeRank(fish, decomposeQuery('竹圍漁港直銷中心', PLACES))).toBe(3);
+    expect(decomposeRank(market, decomposeQuery('龍山菜市場', PLACES))).toBe(3);
   });
 
   it('市集名稱裡夾的「農民、假日、創意」不計：名稱與關鍵字都去掉再比', () => {
@@ -310,5 +400,53 @@ describe('searchVenuesLocal', () => {
       venue({ id: 'd', name: '甲夜市' }),
     ];
     expect(searchVenuesLocal(venues, '夜市', PLACES).map((r) => r.id)).toEqual(['d', 'a', 'b', 'c']);
+  });
+});
+
+describe('aliasMatcher（搜尋結果的「又稱「…」」：名稱看不出為什麼找到它時，寫哪一個別名）', () => {
+  const pick = (q: string, name: string, aliases: string[]) => aliasMatcher(q, PLACES)(name, aliases);
+
+  it('名稱沒有、別名有：回那個別名（只打一半、台／臺、開頭的縣市與區名、路名數字的兩種寫法都認得）', () => {
+    const name = '南京東路5段59巷27弄攤販集中場';
+    expect(pick('武昌市場', name, ['湖光商圈', '武昌市場'])).toBe('武昌市場');
+    expect(pick('武昌', name, ['湖光商圈', '武昌市場'])).toBe('武昌市場');
+    expect(pick('台中武昌市場', name, ['武昌市場'])).toBe('武昌市場');
+    expect(pick('臺中市西屯區武昌市場', name, ['武昌市場'])).toBe('武昌市場');
+    expect(pick('重慶路三段夜市', '大橋頭攤販集中場', ['重慶路3段夜市'])).toBe('重慶路3段夜市');
+  });
+
+  it('名稱看得出來就不寫：有整個關鍵字、有去掉縣市後剩下的字、有前面的字也寫著那一類（別名剛好一樣也不寫）', () => {
+    expect(pick('東門市場', '東門市場美食街', ['東門市場'])).toBeNull();
+    expect(pick('台中東門市場', '東門市場美食街', ['台中東門市場'])).toBeNull();
+    // 官方名稱夾著的「公有零售」「觀光」不計
+    expect(pick('水仙宮市場', '水仙宮公有零售市場', ['水仙宮市場'])).toBeNull();
+    expect(pick('饒河夜市', '饒河街觀光夜市', ['饒河夜市'])).toBeNull();
+    expect(pick('夜市', '甲夜市', ['乙夜市'])).toBeNull();
+  });
+
+  it('名稱只有前面的字、沒寫那一類：寫有寫著那一類的別名；沒有這種別名就不寫', () => {
+    expect(pick('六合夜市', '六合二路攤販臨時集中場', ['六合二路', '六合觀光夜市'])).toBe('六合觀光夜市');
+    expect(pick('六合夜市', '六合二路攤販臨時集中場', ['六合二路'])).toBeNull();
+    expect(pick('前金第一市場', '前金公有零售市場', ['前金市場', '前金第一公有市場'])).toBe('前金第一公有市場');
+  });
+
+  it('打縣市或區名＋那一類：名稱沒寫是那一類、別名寫著的才寫（「高雄夜市」裡的「六合二路攤販臨時集中場」）', () => {
+    expect(pick('台中夜市', '甲路攤販臨時集中場', ['甲路', '甲觀光夜市'])).toBe('甲觀光夜市');
+    expect(pick('台中早市', '甲市場', ['乙早市'])).toBe('乙早市');
+    expect(pick('台中夜市', '甲夜市', ['乙夜市'])).toBeNull();
+    expect(pick('台中夜市', '甲路攤販臨時集中場', ['甲路'])).toBeNull();
+  });
+
+  it('好幾個別名都有：先取和關鍵字完全一樣的，再取字少的，字數一樣取排在前面的', () => {
+    const name = '林西路攤販臨時集中場';
+    expect(pick('光華', name, ['光華', '光華夜市'])).toBe('光華');
+    expect(pick('光華夜市', name, ['光華夜市商圈', '光華夜市'])).toBe('光華夜市');
+    expect(pick('光華', name, ['光華臨時攤販集中場', '光華夜市', '光華市場'])).toBe('光華夜市');
+  });
+
+  it('不是因為別名找到的（只有地址有）、沒有別名、空的關鍵字：不寫', () => {
+    expect(pick('中正路', '第一市場', ['一市仔'])).toBeNull();
+    expect(pick('武昌市場', '甲攤販集中場', [])).toBeNull();
+    expect(pick('  ', '甲攤販集中場', ['乙夜市'])).toBeNull();
   });
 });

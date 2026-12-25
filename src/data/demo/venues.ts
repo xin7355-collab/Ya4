@@ -531,7 +531,8 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     id: V.nantunEvening,
     shortId: 'tc-s01',
     name: '【示意】南屯黃昏市場',
-    aliases: [],
+    // 從名稱看不出來的別名（正式資料很常見：名冊寫路名、大家叫另一個名字）：搜尋結果與場地頁的「又稱」靠這一筆測
+    aliases: ['示意樹下市場'],
     venueKind: 'public_market',
     legalBasis: 'unknown',
     districtCode: '66000070',

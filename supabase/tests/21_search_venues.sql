@@ -32,7 +32,7 @@ begin
   foreach v_q in array array['夜市', '東區', '東一市場', '台中', '北屯市集', '示意西屯', '觀光夜市', '市集', '示意'] loop
     assert (
       select coalesce(array_agg(format('%s|%s|%s|%s|%s|%s', s.id, s.title, s.subtitle, s.rank, s.lng, s.lat) order by s.ord), '{}')
-      from public.search_venues(v_q, null, 50) with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, ord)
+      from public.search_venues(v_q, null, 50) with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, ord)
     ) = (
       select coalesce(array_agg(format('%s|%s|%s|%s|%s|%s', p.id_or_code, p.title, p.subtitle, p.rank, p.lng, p.lat) order by p.ord), '{}')
       from public.search_places(v_q, null, 50) with ordinality as p(kind, id_or_code, title, subtitle, lng, lat, rank, legal_basis, ord)
@@ -55,6 +55,10 @@ begin
   assert (select s.rank from public.search_venues('非真實地址') s where s.id = 'de000001-0000-4000-a000-000000000001') = 3,
     '地址包含 → rank 3';
   assert (select s.subtitle from public.search_venues('東一市場') s limit 1) = '臺中市東區', '副標題＝縣市名＋區名';
+  -- aliases＝場地的全部別名（migration 20261226000002；App 用來寫「又稱…」），和場地本身的一樣；沒有別名是空陣列、不是 null
+  assert (select s.aliases @> array['東一市場'] from public.search_venues('東一市場') s limit 1), '回傳別名';
+  assert (select count(*) = 9 and bool_and(s.aliases = v.aliases) and bool_or(v.aliases = '{}') and bool_or(v.aliases <> '{}')
+          from public.search_venues('示意', null, 50) s join public.venues v on v.id = s.id), '每個場地的別名都和資料表相同';
 
   -- 4) 縣市篩選
   assert (select count(*) from public.search_venues('夜市', '66000')) = 2, '臺中市的夜市';
@@ -127,11 +131,11 @@ begin
   -- rank 1（名稱完全符合、別名完全符合）→ rank 2（名稱開頭，短的在前）→ rank 3（包含）；草稿、暫停、已刪除都不出現
   assert (
     select array_agg(s.title || ':' || s.rank order by s.ord)
-    from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, ord)
+    from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, ord)
   ) = array['老街:1', '測排序市場:1', '測排序市場一:2', '測排序市場二館:2', '舊測排序市場:3'],
     '排序：' || coalesce((
       select array_agg(s.title || ':' || s.rank order by s.ord)::text
-      from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, ord)), 'null');
+      from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, ord)), 'null');
   assert (select bool_and(not s.is_demo) from public.search_venues('測排序市場') s), '非示意場地 is_demo = false';
 
   -- 筆數：預設 20（明確傳 null 也一樣）、上限 50

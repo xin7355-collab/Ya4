@@ -4,6 +4,7 @@
  * - 「東區」每筆結果都標所屬縣市；每組先 5 筆＋「顯示全部 N 個…」
  * - 找不到：「找不到「關鍵字」」＋建議＋兩個去處
  * - 用平常的叫法（「台中東區市場」「霧峰市場」）也找得到清冊名稱「…公有零售市場」的場地（拆解比對）
+ * - 用別名找到、名稱看不出來的場地：結果列寫「又稱「…」」，點進去場地頁也看得到同一個名字
  * - 送出：快速輸入只送最後一次、只有空白不送、超過 100 字只送前 100 字、搜尋字不存進手機
  *   （示意資料模式數「資料層呼叫」＝正式版的 RPC 次數，見 support/requestLog.ts）
  * 飛航模式下可搜縣市與鄉鎮：offline.spec.ts。
@@ -14,7 +15,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, test } from './fixtures';
-import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, DEMO_COUNTY, WUFENG_MARKET } from './support/demo';
+import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, DEMO_COUNTY, NANTUN_EVENING, WUFENG_MARKET } from './support/demo';
+import { findHorizontalOverflow } from './support/layout';
 import { installRequestLog, searchedQueries } from './support/requestLog';
 import { queryCacheTimestamp, readQueryCache } from './support/storage';
 import { escapeRegExp } from './support/text';
@@ -96,6 +98,30 @@ test.describe('搜尋結果', () => {
     await search.searchFor('霧峰市場');
     await expect(search.venueRows.first()).toHaveAccessibleName(new RegExp(`^${escapeRegExp(WUFENG_MARKET.name)} `));
     await expect(search.emptyTitle('霧峰市場')).toHaveCount(0);
+  });
+
+  test('用別名找到的場地：結果列寫出「又稱「…」」，點進去場地頁也寫著同一個名字；名稱看得出來時不寫', async ({ page, search, venue }) => {
+    // 正式資料的名冊名稱常是路名（「南京東路5段59巷27弄攤販集中場」），攤販打的是「武昌市場」：
+    // 以前那一列只有名冊名稱，看起來像搜錯了；場地頁也從來沒寫別名，點進去還是不知道是不是同一個地方。
+    await search.goto();
+    await search.searchFor('樹下市場');
+    const row = search.venueResult(NANTUN_EVENING.name);
+    await expect(row).toHaveAccessibleName(
+      `${NANTUN_EVENING.name} ${NANTUN_EVENING.area}・又稱「${NANTUN_EVENING.alias}」 示意資料，非真實場地`,
+    );
+    await expect(search.venueRows).toHaveCount(1);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+
+    // 打的字名稱裡就有：不用再寫別名
+    await search.searchFor('南屯黃昏市場');
+    await expect(row).toHaveAccessibleName(`${NANTUN_EVENING.name} ${NANTUN_EVENING.area} 示意資料，非真實場地`);
+
+    await search.searchFor('台中樹下市場');
+    await expect(row).toHaveAccessibleName(new RegExp(`・又稱「${escapeRegExp(NANTUN_EVENING.alias)}」 `));
+    await row.tap();
+    await expect(venue.heading(NANTUN_EVENING.name)).toBeVisible();
+    await expect(venue.aliasLine).toHaveText(`又稱：${NANTUN_EVENING.alias}`);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
   });
 
   test('每組先顯示 5 筆＋「顯示全部 N 個…」；換關鍵字又收回 5 筆', async ({ search }) => {

@@ -26,6 +26,8 @@ export class VenuePage {
   readonly applyButton: Locator;
   /** 「管理或主辦單位：…」（「地點與聯絡」卡片，在電話上面；沒有這筆資料的場地不寫） */
   readonly managerLine: Locator;
+  /** 標頭的「又稱：…」（別名；名稱已經看得出來的不列，全部都看得出來時沒有這一行） */
+  readonly aliasLine: Locator;
   /** 管理或主辦單位的「打電話 04-…」（「地點與聯絡」卡片；沒有電話或電話看不懂的場地不顯示） */
   readonly callButton: Locator;
   /** 沒有電話時「打給嘉義縣民雄鄉公所 05-…」：可以先問的機關（不是場地的電話；示意資料、已歇業的場地不列） */
@@ -79,6 +81,7 @@ export class VenuePage {
     this.closureHeading = page.getByRole('heading', { name: '近期休市', exact: true });
     this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
     this.managerLine = page.getByText(/^管理或主辦單位：/);
+    this.aliasLine = page.getByText(/^又稱：/);
     this.callButton = page.getByRole('button', { name: /^打電話 / });
     this.askFirstButton = page.getByRole('button', { name: /^打給/ });
     this.actionBar = page.getByRole('toolbar', { name: '常用操作' });

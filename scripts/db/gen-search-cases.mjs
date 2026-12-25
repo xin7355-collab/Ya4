@@ -31,6 +31,10 @@ const KINDS = new Set([
   'public_market', 'private_market', 'night_market', 'shopping_district', 'fair_ground',
   'temple', 'tourist_spot', 'event_ground', 'other',
 ]);
+// 營業時段類型（DB enum session_type）
+const SESSION_TYPES = new Set([
+  'morning_market', 'daytime_market', 'evening_market', 'night_market', 'weekend_fair', 'temple_fair', 'other',
+]);
 // merged 需要 merged_into_id，案例不用
 const STATUS = new Set(['draft', 'published', 'temporarily_closed', 'permanently_closed']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -68,7 +72,9 @@ const ids = new Set();
 const districtNames = new Set();
 doc.venues.forEach((v, i) => {
   const where = `${FIXTURE} venues[${i}]`;
-  const allowed = new Set(['key', 'id', 'name', 'aliases', 'venue_kind', 'address', 'district_code', 'lng', 'lat', 'status']);
+  const allowed = new Set([
+    'key', 'id', 'name', 'aliases', 'venue_kind', 'session_types', 'address', 'district_code', 'lng', 'lat', 'status',
+  ]);
   for (const k of Object.keys(v ?? {})) if (!allowed.has(k)) fail(`${where}：不認得的欄位 ${k}`);
   if (typeof v?.key !== 'string' || v.key.trim() === '') fail(`${where} 的 key 必須是非空字串`);
   if (keys.has(v.key)) fail(`${where} 的 key 重複：${v.key}`);
@@ -83,6 +89,13 @@ doc.venues.forEach((v, i) => {
     fail(`${where} 的 aliases 必須是非空字串的陣列`);
   }
   if (!KINDS.has(v.venue_kind)) fail(`${where} 的 venue_kind 不在 DB enum 內：${v.venue_kind}`);
+  // 沒寫＝還沒有營業時間資料；空陣列和沒寫一樣，不准兩種寫法
+  if (v.session_types !== undefined) {
+    const st = v.session_types;
+    if (!Array.isArray(st) || st.length === 0 || new Set(st).size !== st.length || !st.every((t) => SESSION_TYPES.has(t))) {
+      fail(`${where} 的 session_types 必須是不重複的時段類型（DB enum session_type）；沒有營業時間資料就不要寫`);
+    }
+  }
   if (v.address !== null && (typeof v.address !== 'string' || v.address.trim() === '')) fail(`${where} 的 address 必須是 null 或非空字串`);
   if (typeof v.district_code !== 'string' || !/^\d{8}$/.test(v.district_code)) fail(`${where} 的 district_code 必須是 8 碼`);
   if (!COUNTY_SORT.has(v.district_code.slice(0, 5))) fail(`${where} 的 district_code 不在任何縣市裡`);

@@ -563,7 +563,8 @@ describe('SupabaseVenueRepository', () => {
   it('search：呼叫只搜場地的 search_venues；q 去空白並截到 100 字；空字串不送', async () => {
     const f = fakeClient(() =>
       ok([
-        { id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 3, is_demo: false },
+        { id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 3, is_demo: false, aliases: ['東市'] },
+        // 資料庫還沒更新（沒有 aliases 欄）時當成沒有別名
         { id: 'v2', title: '【示意】東區夜市', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 1, is_demo: true },
       ]),
     );
@@ -574,8 +575,8 @@ describe('SupabaseVenueRepository', () => {
     expect(Array.from(f.calls[0].params?.q as string)).toHaveLength(100);
     expect(f.calls[0].params).toMatchObject({ p_county_code: null, p_limit: 20 });
     expect(rows).toEqual([
-      { kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, isDemo: false },
-      { kind: 'venue', id: 'v2', title: '【示意】東區夜市', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 0, isDemo: true },
+      { kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, isDemo: false, aliases: ['東市'] },
+      { kind: 'venue', id: 'v2', title: '【示意】東區夜市', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 0, isDemo: true, aliases: [] },
     ]);
     expect(await repo.search('    ')).toEqual([]);
     expect(f.calls).toHaveLength(1);

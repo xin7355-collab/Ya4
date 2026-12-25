@@ -3,7 +3,8 @@
  * 結果列的名稱＝標題＋副標題（ListRow 念在一起）：
  * - 縣市「臺中市 29 個鄉鎮市區」
  * - 鄉鎮市區「東區 臺中市」
- * - 場地「【示意】東區公有零售市場 臺中市東區 示意資料，非真實場地」
+ * - 場地「【示意】東區公有零售市場 臺中市東區 示意資料，非真實場地」；
+ *   用別名找到、名稱看不出來的「【示意】南屯黃昏市場 臺中市南屯區・又稱「示意樹下市場」 示意資料，非真實場地」
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -36,7 +37,7 @@ export class SearchPage {
     // 「顯示全部 29 個鄉鎮市區」的格式也一樣，要排除
     this.countyRows = page.getByRole('button', { name: /^(?!顯示全部 )\S+ \d+ 個鄉鎮市區$/ });
     this.districtRows = page.getByRole('button', { name: /^\S+ \S+[縣市]$/ });
-    this.venueRows = page.getByRole('button', { name: /^\S+ \S+[縣市]\S*[區鄉鎮市]( |$)/ });
+    this.venueRows = page.getByRole('button', { name: /^\S+ \S+[縣市]\S*[區鄉鎮市]( |・又稱「|$)/ });
     this.idle = page.getByText('想找哪裡？', { exact: true });
     this.tooLongHint = page.getByText('關鍵字最多 100 字，超過的部分不會搜尋。', { exact: true });
     this.emptyHint = page.getByText('試試縣市或區名，台／臺都可以。', { exact: true });
