@@ -8,6 +8,8 @@
  * - 合法性、可信度徽章是圖示＋文字＋顏色 → 本檔
  * - 非 https:// 的網址不當成連結 → 本檔（把手機裡的快取改成 http:// 等網址再打開）
  * - 「地點與聯絡」寫出管理或主辦單位（沒有電話也寫），標頭只寫縣市・區 → 本檔
+ * - 沒有電話時列出可以先問的機關（示意資料不列）→ 本檔；挑哪一個機關 → jest askFirst.test.ts、localOffices.test.ts；
+ *   點了不算 outbound_click → analytics.spec.ts
  * - 飛航模式下打開看過的場地 → 本檔（重新開 App）；App 開著時斷網 → offline.spec.ts
  * - outbound_click → analytics.spec.ts；底部行動列 → venue-action-bar.spec.ts；租金無法換算 → fee.spec.ts；
  *   示意標籤 → demo-banner.spec.ts
@@ -28,7 +30,8 @@ import {
   TAIPING_MORNING,
   XITUN_FAIR,
 } from './support/demo';
-import { readQueryCache, rewriteQueryCache } from './support/storage';
+import { findHorizontalOverflow } from './support/layout';
+import { readQueryCache, rewriteQueryCache, treatCacheAsRealDataOnNextLoad } from './support/storage';
 
 /** 徽章長什麼樣：裡面有幾個圖示、文字、代表色（實心徽章看底色，外框徽章看框線顏色） */
 async function badgeLook(badge: Locator) {
@@ -251,12 +254,72 @@ test.describe('管理單位與聯絡', () => {
       await expect(mapButton).toBeVisible();
       await expect(venue.managerLine).toHaveText(`管理或主辦單位：${EAST_MARKET.managerOrg}`);
       await expect(venue.callButton).toHaveCount(0);
+      // 示意資料的場地是假的：不列「可以先問的機關」，不然會有人真的打去問
+      await expect(venue.askFirstButton).toHaveCount(0);
     });
 
     await test.step('沒有這筆資料：不寫（不留一行空的）', async () => {
       await venue.goto(NANTUN_EVENING.id);
       await expect(mapButton).toBeVisible();
       await expect(venue.managerLine).toHaveCount(0);
+      await expect(venue.askFirstButton).toHaveCount(0);
+    });
+  });
+
+  test('正式資料的場地沒有電話：列出可以先問的機關，說清楚不是場地的電話；有電話的場地不列', async ({ page, venue }) => {
+    const dialed: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().startsWith('tel:')) dialed.push(r.url());
+    });
+    // 三個場地都看過一次（存進手機），再把手機裡的示意資料當成正式資料、離線重開
+    for (const v of [EAST_MARKET, NANTUN_EVENING, XITUN_FAIR]) {
+      await venue.goto(v.id);
+      await expect.poll(() => readQueryCache(page)).toContain(`"${v.id}"`);
+    }
+    await treatCacheAsRealDataOnNextLoad(page);
+    await startAppOfflineOnNextLoad(page);
+
+    await test.step('有管理單位、沒有電話：排在管理單位下面，寫出機關名稱與號碼；行動列不放這一支', async () => {
+      await venue.goto(EAST_MARKET.id);
+      await expect(venue.askFirstButton).toHaveAccessibleName('打給臺中市政府經濟發展局 04-2228-9111');
+      await expect(
+        page.getByText('還沒查到這個場地的電話。可以先打給下面的機關，問要找誰、怎麼申請擺攤。', { exact: true }),
+      ).toBeVisible();
+      await expect(page.getByText('電話取自政府公開資料（2026/12/25 查）。', { exact: true })).toBeVisible();
+      await expectAbove(venue.managerLine, venue.askFirstButton);
+      await expect(venue.callButton).toHaveCount(0);
+      // 行動列的「電話」是打給管理單位，這一支不是
+      expect((await venue.barButtonNames()).filter((n) => /電話|打給/.test(n))).toEqual([]);
+    });
+
+    await test.step('點了：撥那支號碼，留在場地頁', async () => {
+      await venue.askFirstButton.tap();
+      await expect.poll(() => dialed).toEqual(['tel:0422289111']);
+      await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
+      await expect(page.getByText(/不能直接撥號/)).toHaveCount(0);
+    });
+
+    await test.step('連管理單位都沒有：說還沒查到歸誰管，不說這個機關就是管理單位', async () => {
+      await venue.goto(NANTUN_EVENING.id);
+      await expect(venue.askFirstButton).toHaveAccessibleName('打給臺中市政府經濟發展局 04-2228-9111');
+      await expect(
+        page.getByText('還沒查到這裡歸誰管。可以先打給下面的機關，問管理單位是誰、能不能擺攤。', { exact: true }),
+      ).toBeVisible();
+      await expect(venue.managerLine).toHaveCount(0);
+    });
+
+    await test.step('場地有自己的電話：只有那一支', async () => {
+      await venue.goto(XITUN_FAIR.id);
+      await expect(venue.callButton).toHaveAccessibleName(`打電話 ${XITUN_FAIR.phone.number}`);
+      await expect(venue.askFirstButton).toHaveCount(0);
+    });
+
+    await test.step('機關名稱最長的基隆：按鈕裡的字換行，左右不超出畫面，圖示不被擠小', async () => {
+      await treatCacheAsRealDataOnNextLoad(page, [['"countyCode":"66000"', '"countyCode":"10017"']]);
+      await venue.goto(NANTUN_EVENING.id);
+      await expect(venue.askFirstButton).toHaveAccessibleName('打給基隆市政府產業發展處市場及商業發展科 02-2427-1203');
+      expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+      expect((await venue.askFirstButton.locator('svg').boundingBox())?.width).toBe(20);
     });
   });
 });

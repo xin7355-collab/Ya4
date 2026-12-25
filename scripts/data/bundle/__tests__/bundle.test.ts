@@ -13,6 +13,7 @@ import { join, resolve } from 'node:path';
 
 import { CONTACT_SOURCE_DATASETS, CONTACT_SOURCE_LISTED_ABOVE } from '@/constants/attribution';
 import { LEGAL_BASIS, SESSION_TYPE_ORDER, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
+import { CITY_MARKET_OFFICES, COUNTY_SWITCHBOARDS, TOWN_OFFICE_PHONES } from '@/constants/localOffices';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { validateImportSource } from '@/lib/adminImport';
 import { parseContactPhone } from '@/lib/contactPhone';
@@ -2690,6 +2691,9 @@ describe('repo 裡的寫入包（supabase/data）', () => {
         if (id) cited.add(Number(id));
       }
     }
+    // 沒有電話時列出的機關（localOffices.ts）也用這張清單標出處；引用機關網頁的不列（開頭一句寫了「機關的網站」）
+    const offices = [...Object.values(CITY_MARKET_OFFICES), ...Object.values(COUNTY_SWITCHBOARDS)].map((o) => o.source);
+    for (const id of [...offices, ...TOWN_OFFICE_PHONES.map((g) => g.dataset)]) if (typeof id === 'number') cited.add(id);
     // 公廁資料在座標出處那張清單已經列過，不重複列，只在開頭一句寫「上面列的」（attribution.test.ts 檢查真的列在上面）
     const listed = [...CONTACT_SOURCE_DATASETS, CONTACT_SOURCE_LISTED_ABOVE];
     expect(listed.map((d) => d.dataset).sort((a, b) => a - b)).toEqual([...cited].sort((a, b) => a - b));

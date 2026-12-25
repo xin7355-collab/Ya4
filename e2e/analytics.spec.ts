@@ -14,7 +14,9 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
+import { startAppOfflineOnNextLoad } from './support/appLifecycle';
 import { EAST_MARKET, XITUN_FAIR } from './support/demo';
+import { readQueryCache, treatCacheAsRealDataOnNextLoad } from './support/storage';
 import { escapeRegExp } from './support/text';
 
 const HOOK = '__VENDORLIFE_ANALYTICS_E2E__';
@@ -300,6 +302,39 @@ test.describe('匿名使用統計', () => {
         expect(json, `送出的內容不應出現「${s}」`).not.toContain(s);
       }
     });
+  });
+
+  test('可以先問的機關（正式資料的場地沒有電話時才列）：照樣撥號，但不算 outbound_click——那支不是場地的聯絡方式', async ({
+    page,
+    venue,
+  }) => {
+    await page.clock.install();
+    await installHook(page);
+    const dialed: string[] = [];
+    page.on('request', (r) => {
+      if (r.url().startsWith('tel:')) dialed.push(r.url());
+    });
+    await page.goto(`/venue/${EAST_MARKET.id}`);
+    await expect.poll(() => readQueryCache(page)).toContain(`"${EAST_MARKET.id}"`);
+    await treatCacheAsRealDataOnNextLoad(page);
+    await startAppOfflineOnNextLoad(page);
+    await page.reload();
+    await expect(venue.askFirstButton).toBeVisible();
+    await expect.poll(() => accepted(page)).toBeGreaterThan(0);
+    const before = await accepted(page);
+
+    await venue.askFirstButton.tap();
+    await expect.poll(() => dialed).toHaveLength(1);
+    // 對照：接著點地圖，只多這一筆（統計有在記，不是因為離線就不記）
+    await page.getByRole('button', { name: 'Google 地圖', exact: true }).tap();
+    await expect.poll(() => accepted(page)).toBe(before + 1);
+
+    await forceFlush(page);
+    await expect.poll(async () => (await snapshot(page))?.queued).toBe(0);
+    const payloads = await sentPayloads(page);
+    const clicks = payloads.flatMap((p) => p.p_events).filter((e) => e.event === 'outbound_click');
+    expect(clicks.map((e) => e.props.target_type)).toEqual(['navigate_google']);
+    expect(JSON.stringify(payloads)).not.toContain(dialed[0].slice('tel:'.length));
   });
 
   test('底部行動列：導航（網頁開 Google 地圖）、報名、電話都在開啟「之前」記下 outbound_click；送出的內容沒有網址、座標與電話', async ({

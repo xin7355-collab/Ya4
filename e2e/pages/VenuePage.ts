@@ -28,6 +28,8 @@ export class VenuePage {
   readonly managerLine: Locator;
   /** 管理或主辦單位的「打電話 04-…」（「地點與聯絡」卡片；沒有電話或電話看不懂的場地不顯示） */
   readonly callButton: Locator;
+  /** 沒有電話時「打給嘉義縣民雄鄉公所 05-…」：可以先問的機關（不是場地的電話；示意資料、已歇業的場地不列） */
+  readonly askFirstButton: Locator;
   /** 底部固定行動列的按鈕列（toolbar「常用操作」）；收藏按鈕只在這裡 */
   readonly actionBar: Locator;
   /** 頁面最下面的「回報錯誤」 */
@@ -78,6 +80,7 @@ export class VenuePage {
     this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
     this.managerLine = page.getByText(/^管理或主辦單位：/);
     this.callButton = page.getByRole('button', { name: /^打電話 / });
+    this.askFirstButton = page.getByRole('button', { name: /^打給/ });
     this.actionBar = page.getByRole('toolbar', { name: '常用操作' });
     this.reportButton = page.getByRole('button', { name: '回報錯誤', exact: true });
     this.disclaimers = page.getByLabel(`注意：${FEE_RECRUITMENT_DISCLAIMER}`, { exact: true });

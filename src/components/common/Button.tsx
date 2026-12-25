@@ -1,5 +1,5 @@
 import type { LucideIcon } from '@/components/common/icons';
-import { ActivityIndicator, Pressable, StyleSheet, type StyleProp, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -64,7 +64,14 @@ export function Button({
         },
         style,
       ]}>
-      {loading ? <ActivityIndicator color={fg} /> : Icon ? <Icon size={20} color={fg} /> : null}
+      {/* 圖示包一層 View：網頁版的 <svg> 預設會被長文字擠小（View 不會），字要換行的按鈕圖示就只剩一小點 */}
+      {loading ? (
+        <ActivityIndicator color={fg} />
+      ) : Icon ? (
+        <View>
+          <Icon size={20} color={fg} />
+        </View>
+      ) : null}
       {/* 窄螢幕（320pt）或大字級時換行，不截成「Apple 地…」（design-qa TRUNCATED）；
           不限行數：輔助字級（約 3.6 倍）下兩行也放不下「Google 地圖」 */}
       <AppText variant="bodyStrong" color={fg} style={styles.label}>

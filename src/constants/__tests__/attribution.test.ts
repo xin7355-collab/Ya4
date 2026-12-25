@@ -62,9 +62,9 @@ describe('圖資出處（attribution.ts）', () => {
   });
 
   it('管理單位與電話用的資料（「關於」頁）：開頭一句寫條款版本，一行一份寫出縣市機關與資料名稱、照縣市順序', () => {
-    // 不多不少＝寫入包引用的資料集，由 scripts/data/bundle/__tests__/bundle.test.ts 用編號比對
+    // 不多不少＝寫入包與 localOffices.ts 引用的資料集，由 scripts/data/bundle/__tests__/bundle.test.ts 用編號比對
     expect(CONTACT_SOURCES_ATTRIBUTION).toBe(
-      '部分場地的管理單位與電話，取自市場處、公所等機關的網站、上面列的「全國公廁建檔資料」，' +
+      '部分場地的管理單位與電話、沒有電話時列出的詢問機關，取自市場處、公所等機關的網站、上面列的「全國公廁建檔資料」，' +
         '或下列政府開放資料（依政府資料開放授權條款第1版提供）：',
     );
     // 「上面列的」真的列在同一張卡片上面（座標出處那張清單），而且下面不再列一次
@@ -82,7 +82,7 @@ describe('圖資出處（attribution.ts）', () => {
     const order = [...taiwanMap.counties].sort((a, b) => a.sort - b.sort).map((c) => c.name);
     // 中央機關的資料排在各縣市的後面：全國一份的在前；公司與商業登記一份只收一個縣市，自己也照縣市順序
     // （資料名稱寫「台」，比對時換成「臺」）。是不是中央機關要列出來，不用「開頭不是縣市」判斷，漏寫縣市的才擋得住
-    const NATIONWIDE = ['內政部役政司', '教育部統計處'];
+    const NATIONWIDE = ['內政部役政司', '環境部資源循環署', '教育部統計處'];
     const at = CONTACT_SOURCE_DATASETS.map((d) => {
       if (NATIONWIDE.includes(d.publisher)) return order.length;
       const central = d.publisher === '經濟部商業發展署';

@@ -2084,8 +2084,8 @@ const COUNTY_LANDLINES: Readonly<Record<string, readonly (readonly [string, numb
   '09007': [['0836', 9]], // 連江縣
 };
 
-/** 電話（統一寫法的主號碼）和場地的縣市對不對得上；免付費電話全國都可以 */
-function phoneFitsCounty(number: string, districtCode: string): boolean {
+/** 電話（統一寫法的主號碼）和場地的縣市對不對得上；免付費電話全國都可以。localOffices.test.ts 也用這一套 */
+export function phoneFitsCounty(number: string, districtCode: string): boolean {
   if (number.startsWith('080')) return true;
   const area = number.slice(0, number.indexOf('-'));
   const length = number.replace(/-/g, '').length;

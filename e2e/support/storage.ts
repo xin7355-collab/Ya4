@@ -50,6 +50,22 @@ export async function rewriteQueryCache(page: Page, pairs: readonly (readonly [s
 }
 
 /**
+ * 之後每次載入頁面，先把手機上那份快取裡的示意資料改成正式資料（is_demo = false），用來看「正式版才有」的畫面。
+ * 要和 startAppOfflineOnNextLoad 一起用：App 離線重開只能用手機裡這份，才不會重新讀到示意資料。
+ * 在新頁面的程式跑之前才改：前一頁的 persister 可能還有一次寫入在排隊，當場改會被蓋回去。
+ * `pairs`：另外要換掉的字（例如把縣市代碼換成別的縣市，看那個縣市的畫面）。
+ */
+export async function treatCacheAsRealDataOnNextLoad(page: Page, pairs: readonly (readonly [string, string])[] = []) {
+  await page.addInitScript(
+    ([key, list]) => {
+      const raw = window.localStorage.getItem(key);
+      if (raw) window.localStorage.setItem(key, list.reduce((text, [from, to]) => text.split(from).join(to), raw));
+    },
+    [WEB_QUERY_CACHE_KEY, [['"isDemo":true', '"isDemo":false'] as const, ...pairs]] as const,
+  );
+}
+
+/**
  * 手機上（網頁版：localStorage）存的收藏場地 id，依存放順序；沒有或讀不懂回傳 null。
  * 用來確定「按了收藏，真的寫進手機了」，不必猜要等幾秒。
  */

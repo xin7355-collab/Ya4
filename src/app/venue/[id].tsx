@@ -9,7 +9,7 @@
  * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url），
  * 畫面上再用 isHttpsLink 擋一次（APP_SPEC §4.4 驗收：非 https:// 的網址不顯示為連結）。
  * 「地點與聯絡」寫出管理或主辦單位（2026-12-25 從標頭移過來：標頭只寫縣市・區，單位名稱沒有標示會被當成地名），
- * 「打電話」只撥這個單位的電話（ContactPhoneButton；看不懂的舊值不顯示）。
+ * 「打電話」只撥這個單位的電話（ContactPhoneButton；看不懂的舊值不顯示）；沒有電話就列可以先問的機關（AskFirstContact）。
  *
  * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：最上面橫幅＋標題列徽章、不標營業中／非營業時間、
  * 招商最上面提醒，已歇業不顯示「前往報名頁面」（src/lib/venueStatus.ts）。
@@ -33,6 +33,7 @@ import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton, SkeletonBlock } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
+import { AskFirstContact } from '@/components/venue/AskFirstContact';
 import { CredibilityBadge } from '@/components/venue/CredibilityBadge';
 import { ContactPhoneButton } from '@/components/venue/ContactPhoneButton';
 import { ExternalMapLinks } from '@/components/venue/ExternalMapLinks';
@@ -215,6 +216,7 @@ export default function VenueScreen() {
           </AppText>
         ) : null}
         <ContactPhoneButton venueId={venue.id} phone={venue.contactPhone} />
+        <AskFirstContact venue={venue} />
         {websiteUrl ? (
           <Button
             label="官方網站"
