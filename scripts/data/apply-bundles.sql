@@ -90,6 +90,9 @@
 --     都已經有了：不動；有人查證過、已歇業、已經有不同的管理單位或電話（創辦人填過）：以資料庫的為準，不動；刪掉或合併的：
 --     不動（都只回報數量）；找不到場地、RPC 擋下（手機、看不懂的電話）：整包不寫。在別名補充之後、攤位清單之前做
 --     （同一包新建的場地也找得到、用原本的區找場地）。出處的網址與依據只寫進稽核紀錄。不發佈任何東西。
+--     改正（那一項多寫 from_phone＝之前寫入包寫錯的那一支，2026-12-25 加入，ADR-0017 補充三十四）：走寫入包專用的
+--     admin_correct_venue_phone，把電話換成正確的，其他都不動。只改「之前的寫入包寫的、之後沒有人動過」的（看稽核紀錄）；
+--     創辦人改過或自己填的、有人查證過、已歇業、管理單位不一樣：以資料庫的為準，不動（只回報數量）。
 --   - 發佈（publish=true）：只發佈這包新建的場地與確認了位置的場地；位置是估計的留在草稿（伺服器本來就不讓發佈）。
 --     合法性未查證的照樣發佈（2026-12-12 起，ADR-0021／migration 20261212000002：卡片與場地頁標
 --     「合法性未查證」）。發佈失敗的不擋寫入（場地留在草稿，回報數量）。
@@ -145,6 +148,8 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_fill_venue_contact(uuid,integer,jsonb)') is null
     -- 20261225000002（結束攤位費方案、招商換新版）：同一支 migration 也讓 admin_put_recruitments 收 replaces
     or pg_catalog.to_regprocedure('public.admin_end_fee_plan(uuid,integer)') is null
+    -- 20261225000004（改正寫錯的電話）：沒有這支，寫錯的電話改不回來
+    or pg_catalog.to_regprocedure('public.admin_correct_venue_phone(uuid,integer,text,text)') is null
     -- 20261212000002（合法性未查證可以發佈，ADR-0021）：舊版的 admin_set_venue_status 會擋下未查證的場地，
     -- 寫入包照樣標成寫過、那些場地卻永遠留在草稿（同一包不會再寫一次）。新版函式本體有「ADR-0021」這行註解
     or coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(
@@ -796,8 +801,9 @@ begin
       return '管理單位與電話要 1–200 個';
     end if;
     for f in select e from pg_catalog.jsonb_array_elements(b -> 'contacts') as e loop
+      -- from_phone 只有改正之前寫錯的電話才寫；其他的欄位都要在
       if pg_catalog.jsonb_typeof(f) is distinct from 'object'
-         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f - 'from_phone') as k)
             is distinct from array['basis', 'contact_phone', 'district_code', 'manager_org', 'name', 'url'] then
         return '管理單位與電話的欄位不對';
       end if;
@@ -812,6 +818,14 @@ begin
       if pg_catalog.jsonb_typeof(f -> 'manager_org') is distinct from 'string'
          or pg_catalog.jsonb_typeof(f -> 'contact_phone') not in ('string', 'null') then
         return '管理單位要是文字、電話要是文字或 null';
+      end if;
+      -- 資料庫存的都是統一寫法：寫法不同的會對不上，看起來像「有人改過」而不是寫入包寫錯
+      if f ? 'from_phone'
+         and (pg_catalog.jsonb_typeof(f -> 'from_phone') is distinct from 'string'
+              or (select p.phone from private.parse_contact_phone(f ->> 'from_phone') as p) is distinct from (f ->> 'from_phone')
+              or pg_catalog.jsonb_typeof(f -> 'contact_phone') is distinct from 'string'
+              or f ->> 'from_phone' = f ->> 'contact_phone') then
+        return '改正電話要寫原本寫錯的那一支（統一寫法）和正確的電話，兩支不能一樣';
       end if;
       -- 出處的網址一定要有：場地頁不會列電話的來源，之後有人問「這支電話哪裡來的」要從稽核紀錄查得到
       if pg_catalog.jsonb_typeof(f -> 'url') is distinct from 'string' or not private.is_safe_https_url(f ->> 'url') then
@@ -2091,11 +2105,12 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- 管理單位與電話（見檔頭）→ {"filled","already","kept","deleted","phones","errors":[{"index","kind"}],"log":[…]}
---   filled：補了幾個場地（管理單位、電話至少補了一欄）；phones：其中補了電話的有幾個；already：要補的都已經有了、不動；
---   kept：有人查證過、已歇業、已經有不同的管理單位或電話、不動；deleted：刪掉或合併了、不動；
---   index 從 1 開始（第幾個）；log：每一項的場地、名稱、行政區、原本的與要補的管理單位與電話、補了哪幾欄、出處、依據、結果
---   （只寫進稽核紀錄，不印到公開的 Actions 紀錄）
+-- 管理單位與電話（見檔頭）→ {"filled","already","kept","deleted","phones","corrected","errors":[{"index","kind"}],"log":[…]}
+--   filled：補了幾個場地（管理單位、電話至少補了一欄）；phones：其中補了電話的有幾個；corrected：之前寫入包寫錯的電話改正了
+--   幾個（那一項有寫 from_phone）；already：要補的、正確的都已經有了、不動；
+--   kept：有人查證過、已歇業、已經有不同的管理單位或電話（改正的：現在的電話不是寫錯的那一支，或不是寫入包寫的）、不動；
+--   deleted：刪掉或合併了、不動；index 從 1 開始（第幾個）；log：每一項的場地、名稱、行政區、原本的與要補的管理單位與電話、
+--   補了哪幾欄、寫錯的那一支、出處、依據、結果（只寫進稽核紀錄，不印到公開的 Actions 紀錄）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_contacts(b jsonb) returns jsonb
 language plpgsql as $$
@@ -2115,7 +2130,8 @@ declare
   v_result text;
   v_kind text;
   v_state text;
-  v_counts jsonb := '{"filled":0,"already":0,"kept":0,"deleted":0,"phones":0}'::jsonb;
+  v_by_bundle boolean;
+  v_counts jsonb := '{"filled":0,"already":0,"kept":0,"deleted":0,"phones":0,"corrected":0}'::jsonb;
   v_errors jsonb := '[]'::jsonb;
   v_log jsonb := '[]'::jsonb;
 begin
@@ -2155,6 +2171,31 @@ begin
           and public.normalize_zh(v_org) = public.normalize_zh(l ->> 'manager_org')
           and (v_new_phone is null or v_phone = v_new_phone) then
       v_result := 'already';             -- 要補的都已經有了（創辦人自己填好了也算）：不動
+    elsif l ? 'from_phone' then
+      -- 改正之前寫錯的：最後一次改這個場地電話的，是不是寫入包。寫入包的整包是一個交易，它改的欄位和 data_sync 那一列的時間
+      -- （交易開始的時間）相同；創辦人在 App 改的是另一個交易，對不到
+      select exists (
+        select 1
+        from (select a.at from private.audit_log a
+              where a.table_name = 'venues' and a.row_id = v_vid and a.diff ? 'contact_phone'
+              order by a.id desc limit 1) as last_change
+          join private.audit_log s on s.table_name = 'data_sync' and s.at = last_change.at)
+        into v_by_bundle;
+      if v_status = 'permanently_closed' or v_level <> 'unverified'
+         or v_phone is distinct from (l ->> 'from_phone')
+         or v_org is null or public.normalize_zh(v_org) <> public.normalize_zh(l ->> 'manager_org')
+         or not v_by_bundle then
+        v_result := 'kept';              -- 有人查證過、已歇業、創辦人改過或自己填的、管理單位不一樣：以資料庫的為準
+      else
+        begin
+          v_res := public.admin_correct_venue_phone(v_vid, v_version, l ->> 'from_phone', l ->> 'contact_phone');
+          v_result := 'corrected';
+        exception
+          when others then
+            get stacked diagnostics v_state = returned_sqlstate;
+            v_kind := case when v_state = 'PT400' then '管理單位或電話不對' else '其他' end;
+        end;
+      end if;
     elsif v_status = 'permanently_closed' or v_level <> 'unverified'
           or (v_org is not null and public.normalize_zh(v_org) <> public.normalize_zh(l ->> 'manager_org'))
           or (v_problem is null and v_phone is not null and v_new_phone is not null and v_phone <> v_new_phone) then
@@ -2185,7 +2226,8 @@ begin
       'previous_manager_org', v_org, 'previous_contact_phone', v_phone,
       'manager_org', l ->> 'manager_org', 'contact_phone', l ->> 'contact_phone',
       'filled', v_res -> 'filled', 'url', l ->> 'url', 'basis', l ->> 'basis',
-      'result', coalesce(v_result, v_kind)));
+      'result', coalesce(v_result, v_kind))
+      || case when l ? 'from_phone' then pg_catalog.jsonb_build_object('from_phone', l ->> 'from_phone') else '{}'::jsonb end);
   end loop;
 
   return v_counts || pg_catalog.jsonb_build_object('errors', v_errors, 'log', v_log);

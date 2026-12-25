@@ -73,6 +73,8 @@
 #      找不到場地（含名稱對、行政區不對）、手機、看不懂的電話：整包不寫；同一包新建的場地也找得到（電話在匯入之後補）；
 #      稽核紀錄有原本的值、補了哪些、出處網址與依據；公開紀錄不印名稱、管理單位、電話、網址與依據；再跑一次什麼都沒變。
 #      repo 的寫入包另外核對：每一項都補上了（場地現在的管理單位與電話＝寫入包寫的）。
+#      之前寫入包寫錯的電話（from_phone）：走寫入包專用的 admin_correct_venue_phone 換成正確的，只改寫入包自己寫的、之後沒有
+#      人動過的；有人改過、查證過、已歇業的不動
 #  17. 攤位費方案結束：Claude 寫入後沒動過的方案有效到昨天、舊的留著當紀錄（走寫入包專用的 admin_end_fee_plan：內容、
 #      費用項目、來源都不動），今天才開始的改成軟刪除；同一包的攤位費檔案再寫入同名的新方案（在檔案之前結束，不會被當成
 #      重複而略過）；下個月再換一次也可以；已經結束的、場地刪掉的不動；找不到場地（含名稱對、行政區不對）、找不到方案
@@ -199,11 +201,13 @@ want_addresses="$(jq -s '[.[].addresses[]?] | length' "$data"/*.json)"
 # 公開的少了這些，anon 用連結還讀得到（RLS）
 want_closed="$(jq -s '[.[].closed_venues[]?] | length' "$data"/*.json)"
 want_published=$((want_venues - want_estimated + want_located_est - want_closed))
-# 管理單位與電話的場地都是前面的寫入包建立的、有要補的（bundle.test.ts 檢查），全新的資料庫上每一項都會補上
-want_contacts="$(jq -s '[.[].contacts[]?] | length' "$data"/*.json)"
-want_contact_phones="$(jq -s '[.[].contacts[]? | select(.contact_phone != null)] | length' "$data"/*.json)"
+# 管理單位與電話的場地都是前面的寫入包建立的、有要補的（bundle.test.ts 檢查），全新的資料庫上每一項都會補上；
+# 有 from_phone 的是改正之前寫錯的電話，另外算
+want_contacts="$(jq -s '[.[].contacts[]? | select(has("from_phone") | not)] | length' "$data"/*.json)"
+want_contact_phones="$(jq -s '[.[].contacts[]? | select((has("from_phone") | not) and .contact_phone != null)] | length' "$data"/*.json)"
+want_corrected="$(jq -s '[.[].contacts[]? | select(has("from_phone"))] | length' "$data"/*.json)"
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、攤位費方案結束 $want_fee_ends"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
 
 DB=vl_sync_repo
 fresh $DB
@@ -346,15 +350,28 @@ check "寫入：歇業註記每一項都標好了（待驗證、沒有確認時�
                 and x ->> 'previous_status' = 'published' and length(x ->> 'basis') > 0")" \
   "$want_closed"
 check "寫入：總數有暫停或歇業的場地數" has "暫停或歇業 $want_closed、"
-# 場地現在的值要和寫入包寫的一樣（已經有的管理單位、電話只差寫法時不改，所以用 normalize_zh 比單位、電話整個比）
+# 場地現在的值要和寫入包寫的一樣（已經有的管理單位、電話只差寫法時不改，所以用 normalize_zh 比單位、電話整個比）；
+# 之後又被改正的（寫錯了），現在的電話是改正的那一支
 check "寫入：管理單位與電話每一項都補上了，稽核紀錄有出處網址與依據" eq \
   "$(val $DB "select count(*) || '/' || count(*) filter (where x ->> 'contact_phone' is not null)
               from private.audit_log a, jsonb_array_elements(a.diff -> 'contacts' -> 'log') as x, public.venues v
               where a.table_name = 'data_sync' and x ->> 'result' = 'filled' and v.id = (x ->> 'venue_id')::uuid
                 and public.normalize_zh(v.manager_org) = public.normalize_zh(x ->> 'manager_org')
-                and (x ->> 'contact_phone' is null or v.contact_phone = x ->> 'contact_phone')
+                and (x ->> 'contact_phone' is null or v.contact_phone = x ->> 'contact_phone'
+                     or exists (select 1 from private.audit_log a2, jsonb_array_elements(a2.diff -> 'contacts' -> 'log') as y
+                                where a2.table_name = 'data_sync' and a2.id > a.id and y ->> 'result' = 'corrected'
+                                  and y ->> 'venue_id' = x ->> 'venue_id' and y ->> 'from_phone' = x ->> 'contact_phone'
+                                  and y ->> 'contact_phone' = v.contact_phone))
                 and v.verification_level = 'unverified' and x ->> 'url' like 'https://%' and length(x ->> 'basis') > 0")" \
   "$want_contacts/$want_contact_phones"
+check "寫入：寫錯的電話每一項都改正了（現在的電話是正確的那一支），稽核紀錄有寫錯的那一支、出處網址與依據" eq \
+  "$(val $DB "select count(*)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'contacts' -> 'log') as x, public.venues v
+              where a.table_name = 'data_sync' and x ->> 'result' = 'corrected' and v.id = (x ->> 'venue_id')::uuid
+                and v.contact_phone = x ->> 'contact_phone' and x ->> 'previous_contact_phone' = x ->> 'from_phone'
+                and public.normalize_zh(v.manager_org) = public.normalize_zh(x ->> 'manager_org')
+                and v.verification_level = 'unverified' and x ->> 'url' like 'https://%' and length(x ->> 'basis') > 0")" \
+  "$want_corrected"
 after="$(footprint $DB)"
 run $DB apply "$data"
 check "再跑一次：結束碼 0" [ "$code" -eq 0 ]
@@ -545,6 +562,16 @@ run $DB apply "$data"
 check "管理單位與電話還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "管理單位與電話還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "管理單位與電話還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 改正寫錯的電話的 migration（20261225000004）還沒套用：也算還沒部署
+DB=vl_sync_nocorrect
+fresh $DB
+q -d $DB -c "drop function public.admin_correct_venue_phone(uuid, integer, text, text)" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "改正寫錯的電話還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "改正寫錯的電話還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "改正寫錯的電話還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 結束攤位費方案的 migration（20261225000002，招商的 replaces 也在同一支）還沒套用：也算還沒部署
 DB=vl_sync_noend
@@ -2282,6 +2309,78 @@ check "同一包新建場地並補電話：寫入成功" has "- 20991204-test-co
 check "同一包新建場地並補電話：場地有管理單位與電話" eq \
   "$(val $DB "select manager_org || ':' || contact_phone || ':' || status from public.venues where name = '測試戌電話市場'")" \
   "臺中市測試公所:04-2222-1111:published"
+
+# ---- 16b. 改正寫錯的電話（同一個資料庫；走寫入包專用的 admin_correct_venue_phone，ADR-0017 補充三十四） ----
+# 04-2222-1111 當成寫錯的那一支。子、丑（電話是 CSV 帶進來的）、寅是寫入包寫的、之後沒人動過 → 改得了；未：有人改掉又改回來
+# （現在的字一樣，但最後一次不是寫入包寫的）；卯沒有管理單位；辰有人查證過；巳沒有電話；午刪掉；申已歇業；戌現在的不是那一支
+ct_fix() { # ct_fix <名稱> <寫錯的電話> <正確的電話> [管理單位]
+  ct_item "$1" 66000010 "${4:-臺中市測試公所}" "$3" | jq -c --arg f "$2" '. + {from_phone: $f}'
+}
+q -d $DB -c "update public.venues set contact_phone = '04-2222-7777' where name = '測試未電話市場'" \
+  -c "update public.venues set contact_phone = '04-2222-1111' where name = '測試未電話市場'" >/dev/null
+mkdir -p "$tmp/ctfix" "$tmp/ctfixbad" "$tmp/ctfixagain"
+cat >"$tmp/ctfix/20991205-test-contact-fix.json" <<JSON
+{"format":1,"id":"20991205-test-contact-fix","label":"測試：改正寫錯的電話","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "contacts":[$(ct_fix 測試子電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試丑電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試寅電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試卯電話市場 04-2222-9999 04-2222-3333),$(ct_fix 測試辰電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試巳電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試午電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試未電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試申電話市場 04-2222-1111 04-2222-3333),$(ct_item 測試酉電話市場 66000010 臺中市測試公所 04-2222-3333),$(ct_fix 測試戌電話市場 04-2222-9999 04-2222-3333)]}
+JSON
+# 第 1 個改得了；第 2 個找不到；第 3 個正確的電話是手機 → 整包不寫
+cat >"$tmp/ctfixbad/20991205-test-contact-fix.json" <<JSON
+{"format":1,"id":"20991205-test-contact-fix","label":"測試：改正電話有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "contacts":[$(ct_fix 測試子電話市場 04-2222-1111 04-2222-3333),$(ct_fix 測試不存在市場 04-2222-1111 04-2222-3333),$(ct_fix 測試丑電話市場 04-2222-1111 0912-345-678)]}
+JSON
+before="$(footprint $DB)/$(venuesum $DB)"
+run $DB apply "$tmp/ctfixbad"
+check "改正電話有問題：結束碼 1" [ "$code" -eq 1 ]
+check "改正電話有問題：說得出第幾個與原因類別" has "第 2 個管理單位與電話（找不到場地）、第 3 個管理單位與電話（管理單位或電話不對）"
+check "改正電話有問題：整包沒有寫入（連改得了的第 1 個也退回）" eq "$(footprint $DB)/$(venuesum $DB)" "$before"
+cf_invalid() { # cf_invalid <jq 改法>：改正電話的格式不對
+  jq ".contacts = [.contacts[0]] | $1" "$tmp/ctfix/20991205-test-contact-fix.json" >"$tmp/cfinvalid.json"
+  mkdir -p "$tmp/cfinvalid" && mv "$tmp/cfinvalid.json" "$tmp/cfinvalid/20991205-test-contact-fix.json"
+  run $DB apply "$tmp/cfinvalid"
+  [ "$code" -eq 1 ] && has "寫入包格式不對：改正電話要寫原本寫錯的那一支（統一寫法）和正確的電話，兩支不能一樣"
+}
+check "改正電話：原本的不是文字，格式不對" cf_invalid '.contacts[0].from_phone = null'
+check "改正電話：原本的不是統一寫法，格式不對" cf_invalid '.contacts[0].from_phone = "(04)2222-1111"'
+check "改正電話：沒有正確的電話，格式不對" cf_invalid '.contacts[0].contact_phone = null'
+check "改正電話：兩支一樣，格式不對" cf_invalid '.contacts[0].contact_phone = .contacts[0].from_phone'
+check "改正電話格式不對：什麼都沒寫入" eq "$(footprint $DB)/$(venuesum $DB)" "$before"
+
+cf_line="- 20991205-test-contact-fix：補管理單位與電話 1 個場地（有補電話 1）、改正寫錯的電話 3（有人查證過、已歇業或已經有不同的、不動 6）（刪除了、不動 1）"
+facts_before="$(contact_facts $DB)"
+versions_before="$(versions $DB)"
+run $DB dry-run "$tmp/ctfix"
+check "改正電話試跑：結束碼 0" [ "$code" -eq 0 ]
+check "改正電話試跑：預告改幾個、不動幾個" has "$cf_line"
+check "改正電話試跑：資料庫沒有改動" eq "$(footprint $DB)/$(venuesum $DB)" "$before"
+run $DB apply "$tmp/ctfix"
+check "改正電話：結束碼 0" [ "$code" -eq 0 ]
+check "改正電話：報告改幾個、不動幾個" has "$cf_line"
+check "改正電話：只有寫入包自己寫的、沒人動過的換成正確的（有人改過又改回來的不動），空白的照補" eq \
+  "$(val $DB "select string_agg(substr(name, 3, 1) || ':' || coalesce(contact_phone, '-'), ','
+                                order by array_position(array['子','丑','寅','卯','辰','巳','午','未','申','酉','戌'], substr(name, 3, 1)))
+              from public.venues")" \
+  "子:04-2222-3333,丑:04-2222-3333,寅:04-2222-3333,卯:04-2222-9999,辰:-,巳:-,午:-,未:04-2222-1111,申:-,酉:04-2222-3333,戌:04-2222-1111"
+check "改正電話：其他欄位都不動（可信度、確認時間、來源、狀態、名稱、位置…）" eq "$(contact_facts $DB)" "$facts_before"
+check "改正電話：只有改了的 3 個和補了的 1 個版本 +1" eq "$(versions $DB)" \
+  "$(awk -v RS=, -v ORS=, '{c = substr($0, 1, length($0) - 1); n = substr($0, length($0))
+       print c (c ~ /^(子|丑|寅|酉)$/ ? n + 1 : n)}' <<<"$(printf '%s' "$versions_before")" | tr -d '\n' | sed 's/,$//')"
+check "改正電話：anon 看到的是正確的電話" eq \
+  "$(val $DB "set role anon; select contact_phone from public.v_venue_cards where name = '測試子電話市場'")" "04-2222-3333"
+check "改正電話：稽核紀錄有每一項的結果、原本的電話、寫錯的那一支" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_contact_phone', '-') || ':'
+                                || coalesce(x ->> 'from_phone', '-'), ' ' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'contacts' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991205-test-contact-fix'")" \
+  'corrected:04-2222-1111:04-2222-1111 corrected:04-2222-1111:04-2222-1111 corrected:04-2222-1111:04-2222-1111 kept:04-2222-9999:04-2222-9999 kept:-:04-2222-1111 kept:-:04-2222-1111 deleted:-:04-2222-1111 kept:04-2222-1111:04-2222-1111 kept:-:04-2222-1111 filled:-:- kept:04-2222-1111:04-2222-9999'
+check "改正電話：公開紀錄不印名稱、管理單位、電話、網址與依據" \
+  eval '! grep -q "電話市場\|測試公所\|2222-1111\|2222-3333\|example.org\|測試電話依據" "$tmp/stdout"'
+# 另一包又改同一批：已經是正確的 → 不動（算「已經有了」）
+jq '.id = "20991206-test-contact-fix-again" | .contacts = .contacts[:3]' "$tmp/ctfix/20991205-test-contact-fix.json" \
+  >"$tmp/ctfixagain/20991206-test-contact-fix-again.json"
+facts_before="$(venuesum $DB)"
+run $DB apply "$tmp/ctfixagain"
+check "已經改正過的再改一次：不動、算已經有了" has "- 20991206-test-contact-fix-again：補管理單位與電話 0 個場地（有補電話 0）（已經有了、不動 3）"
+check "已經改正過的再改一次：場地什麼都沒變" eq "$(venuesum $DB)" "$facts_before"
 
 # ---- 17. 攤位費方案結束（測試用寫入包；走寫入包專用的 admin_end_fee_plan，ADR-0017 補充三十） ----
 DB=vl_sync_feeend

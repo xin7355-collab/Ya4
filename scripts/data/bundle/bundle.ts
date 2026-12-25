@@ -92,6 +92,8 @@
  *   用名稱＋行政區找場地；都已經有了、有人查證過、已歇業、已經有不同的管理單位或電話、刪掉的：不動（只回報數量）；
  *   找不到：整包不寫。場地頁不列電話的來源，所以每一項都要附出處的網址，寫進稽核紀錄；政府開放資料的授權標示列在
  *   App「關於」頁（src/constants/attribution.ts）。規則見 checkContacts 與 apply-bundles.sql 的 vl_apply_contacts。
+ *   改正之前寫錯的電話（那一項多寫 from_phone，2026-12-25 加入，ADR-0017 補充三十四）：名單抄錯列，寫成了別的單位的電話。
+ *   伺服器走寫入包專用的 admin_correct_venue_phone：只改寫入包自己寫的、之後沒有人動過的；創辦人改過或查證過的不動。
  *
  * 攤位費方案結束（fee_ends，2026-12-25 加入，ADR-0017 補充三十）：市場處的空攤表換新版時，把之前寫入包寫的舊方案結束，
  *   新的由同一包的攤位費 CSV 寫入（同名的現行方案還在，匯入會當成重複而略過）。伺服器走寫入包專用的 admin_end_fee_plan：
@@ -542,7 +544,9 @@ export interface BundleClosedVenue {
  * 在別名補充之後、攤位清單之前）：
  *   - 用名稱＋行政區找場地（同一區沒刪除的場地不會同名）；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
  *   - 兩個都是空白，或已經有的和這裡寫的一樣：走 admin_fill_venue_contact 把空白的補上（可信度、確認時間、來源都不動）；
- *   - 要補的都已經有了、已經有不同的管理單位或電話（創辦人填過）、有人查證過、已歇業：不動（只回報數量）。
+ *   - 要補的都已經有了、已經有不同的管理單位或電話（創辦人填過）、有人查證過、已歇業：不動（只回報數量）；
+ *   - 有寫 from_phone 的＝改正之前寫入包寫錯的電話：現在的電話剛好是 from_phone、而且是寫入包寫的、之後沒有人動過，才走
+ *     admin_correct_venue_phone 換成 contact_phone；管理單位要和現有的一樣；其他情形不動（只回報數量）。
  */
 export interface BundleContact {
   /** 場地名稱（和正式資料庫的名稱相同） */
@@ -553,6 +557,8 @@ export interface BundleContact {
   manager_org: string;
   /** 管理單位公開的一支電話，要是統一寫法（04-722-2151）；沒有電話、只補管理單位寫 null。手機不收 */
   contact_phone: string | null;
+  /** 選填：之前的寫入包寫錯的那一支（統一寫法）；有寫就是把它改成 contact_phone，不是補空白 */
+  from_phone?: string;
   /** 公布這支電話（或管理單位）的網頁或資料集網址；寫進稽核紀錄 */
   url: string;
   /** 依據（例：市場處網站的市場頁寫的電話、公所總機名單的電話）；寫進稽核紀錄 */
@@ -929,7 +935,10 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   if (addresses.length > 0) lines.push(`地址改正：${addresses.length} 個場地`);
   if (closedVenues.length > 0) lines.push(`歇業註記：${closedVenues.length} 個場地`);
   if (contacts.length > 0) {
-    lines.push(`管理單位與電話：${contacts.length} 個場地（有電話 ${contacts.filter((c) => c.contact_phone !== null).length}）`);
+    const fixes = contacts.filter((c) => c.from_phone !== undefined).length;
+    lines.push(
+      `管理單位與電話：${contacts.length} 個場地（有電話 ${contacts.filter((c) => c.contact_phone !== null).length}${fixes > 0 ? `，其中改正寫錯的 ${fixes}` : ''}）`,
+    );
   }
   if (feeEnds.length > 0) lines.push(`攤位費方案結束：${feeEnds.length} 個方案`);
   return {
@@ -2042,6 +2051,8 @@ export function checkClosedVenues(value: unknown): string[] {
 // ---------------------------------------------------------------------------
 
 const CONTACT_KEYS = ['name', 'district_code', 'manager_org', 'contact_phone', 'url', 'basis'] as const;
+/** 改正之前寫錯的電話時多一個 */
+const CONTACT_FIX_KEY = 'from_phone';
 
 /**
  * 各縣市的市話：[區碼, 連區碼幾碼]。電話和場地的縣市對不上，多半是名單抄錯列，或少打了一碼——解析電話的規則刻意寬鬆
@@ -2088,6 +2099,7 @@ function normalizeContact(l: BundleContact): BundleContact {
     district_code: l.district_code,
     manager_org: l.manager_org,
     contact_phone: l.contact_phone,
+    ...(l.from_phone === undefined ? {} : { from_phone: l.from_phone }),
     url: l.url,
     basis: l.basis,
   };
@@ -2107,6 +2119,26 @@ function contactPhoneProblems(value: unknown, districtCode: unknown, at: string)
   return [];
 }
 
+/** 「臺北市政府工務局水利工程處」→「台北市政府」（台／臺算同一個）；不是縣市政府的局處 → null */
+function governmentOf(org: string): string | null {
+  return /^..[市縣]政府/.exec(normalizeZh(org))?.[0] ?? null;
+}
+
+/**
+ * 改正之前寫錯的電話（from_phone）：要是資料庫裡現在的樣子（統一寫法），寫法不同伺服器會對不上、當成「有人改過」而不動；
+ * 正確的電話一定要寫，兩支不能一樣。不檢查區碼：寫錯的可能就是別的縣市的電話。
+ */
+function contactFixProblems(l: Record<string, unknown>, at: string): string[] {
+  const from = l[CONTACT_FIX_KEY];
+  const r = typeof from === 'string' ? parseContactPhone(from) : null;
+  if (r === null || r.kind !== 'ok' || r.phone.text !== from) {
+    return [`${at}.from_phone 要是之前寫錯的那一支電話（統一寫法，和資料庫現在的一樣）`];
+  }
+  if (l.contact_phone === null) return [`${at}.contact_phone 改正電話時一定要寫正確的電話`];
+  if (l.contact_phone === from) return [`${at}.contact_phone 和 from_phone 一樣，沒有要改的`];
+  return [];
+}
+
 /**
  * 管理單位與電話的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 與 admin_fill_venue_contact 會再檢查）。
  * 回傳問題清單，空的＝沒問題。
@@ -2114,6 +2146,7 @@ function contactPhoneProblems(value: unknown, districtCode: unknown, at: string)
  *     （人名幾乎都不到 5 個字；「市場處」「公所」這種看不出是哪裡的寫法也擋）；不能有電話號碼或電子信箱；
  *   - 電話見 contactPhoneProblems；同一支電話不能寫成兩個單位（名單抄錯列）；
  *   - 出處一定要有 https:// 的網址：場地頁不列電話的來源，之後有人問「這支電話哪裡來的」要從稽核紀錄查得到；
+ *   - 改正之前寫錯的電話多寫 from_phone（見 contactFixProblems）；
  *   - 同一個場地（同一區、同名）只能出現一次。
  */
 export function checkContacts(value: unknown): string[] {
@@ -2125,8 +2158,9 @@ export function checkContacts(value: unknown): string[] {
   const orgByPhone = new Map<string, string>();
   value.forEach((l: unknown, i) => {
     const at = `contacts[${i}]`;
-    if (!isObject(l) || !sameKeys(l, CONTACT_KEYS)) {
-      p.push(`${at} 的欄位要剛好是 ${CONTACT_KEYS.join('、')}`);
+    const fixing = isObject(l) && Object.prototype.hasOwnProperty.call(l, CONTACT_FIX_KEY);
+    if (!isObject(l) || !sameKeys(l, fixing ? [...CONTACT_KEYS, CONTACT_FIX_KEY] : CONTACT_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${CONTACT_KEYS.join('、')}（改正之前寫錯的電話另加 ${CONTACT_FIX_KEY}）`);
       return;
     }
     p.push(...venueRefProblems(l, at, seen, '同一個場地只要補一次'));
@@ -2142,11 +2176,14 @@ export function checkContacts(value: unknown): string[] {
     p.push(...phoneProblems);
     if (phoneProblems.length === 0 && typeof l.contact_phone === 'string' && typeof org === 'string') {
       const other = orgByPhone.get(l.contact_phone);
-      if (other !== undefined && normalizeZh(other) !== normalizeZh(org)) {
+      // 同一個縣市政府的局處共用總機是正常的（臺北市政府的水利工程處和產業發展局都是 02-2720-8889），不是抄錯列
+      const shared = governmentOf(org) !== null && governmentOf(org) === governmentOf(other ?? '');
+      if (other !== undefined && normalizeZh(other) !== normalizeZh(org) && !shared) {
         p.push(`${at}.contact_phone 和前面「${other}」的電話一樣，管理單位卻寫「${org}」（抄錯列？）`);
       }
       orgByPhone.set(l.contact_phone, other ?? org);
     }
+    if (fixing) p.push(...contactFixProblems(l, at));
     if (!(typeof l.url === 'string' && l.url.trim() === l.url && isSafeHttpsUrl(l.url))) {
       p.push(`${at}.url 一定要有，要是 https:// 開頭的網址（前後不能有空白、不能有帳號密碼）`);
     }

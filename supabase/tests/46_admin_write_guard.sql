@@ -921,6 +921,11 @@ begin
     v6, (select version from public.venues where id = v6),
     '{"manager_org":"稽核測試市集籌備處","contact_phone":"04-22223333"}'));
   assert v -> 'filled' = '["manager_org","contact_phone"]'::jsonb, '補管理單位與電話：' || v::text;
+  -- 寫入包改正自己寫錯的電話（ADR-0017 補充三十四）：剛剛補的那一支換成正確的
+  v := vltest.a46_step('改正寫錯的電話（寫入包）', format(
+    $q$select public.admin_correct_venue_phone(%L, %s, '04-2222-3333', '04-2222-4444')$q$,
+    v6, (select version from public.venues where id = v6)));
+  assert v ->> 'contact_phone' = '04-2222-4444' and v ->> 'previous_contact_phone' = '04-2222-3333', '改正寫錯的電話：' || v::text;
 
   -- 寫入包標「已歇業」（ADR-0017 補充二十六）：公開、還沒有人查證過的場地 → 建來源（新聞）、換狀態與來源
   v := vltest.a46_step('發佈匯入的場地', format($q$select public.admin_set_venue_status(%L, %s, 'published')$q$,

@@ -72,25 +72,33 @@ export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用下
 )}標定，都依${OGDL_LICENSE_NAME}提供：`;
 
 /**
- * 場地「管理或主辦單位」與電話用的政府開放資料（「關於」頁「場地資料來源」，一行一份；2026-12-25，ADR-0017 補充二十九、三十二、三十三）。
+ * 場地「管理或主辦單位」與電話用的政府開放資料（「關於」頁「場地資料來源」，一行一份；2026-12-25，ADR-0017 補充二十九、三十二～三十四）。
  * 場地頁的「資料來源」只列場地基本資料原本那一筆，後來由寫入包補上的管理單位與電話不換來源，所以出處統一標在這裡
  * （授權條款要求標示提供機關與資料名稱）。`dataset` 是政府資料開放平臺的資料集編號：寫入包「管理單位與電話」引用的資料集
  * 和這份名單加上 CONTACT_SOURCE_LISTED_ABOVE 一樣、不多不少，由 scripts/data/bundle/__tests__/bundle.test.ts 比對。
  * 順序照 App 的縣市順序，中央機關的放最後（一樣照縣市排）；名稱與提供機關照資料集頁，改字前先核對。
  */
 export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: string; title: string }[] = [
+  { dataset: 132134, publisher: '臺北市政府人事處', title: '臺北市政府各機關學校聯絡資訊' },
+  { dataset: 123113, publisher: '新北市政府人事處', title: '新北市政府各機關電話、地址資訊' },
   { dataset: 125797, publisher: '新北市政府農業局', title: '新北市漁會通訊資料' },
   { dataset: 26113, publisher: '桃園市政府農業局', title: '桃園市漁會通訊資料' },
   { dataset: 67539, publisher: '新竹市政府產業發展處', title: '新竹市公有零售市場名冊' },
   { dataset: 162710, publisher: '新竹縣政府社會處', title: '新竹縣鄉鎮市公所' },
+  { dataset: 109277, publisher: '新竹縣政府人事處', title: '新竹縣政府機關通訊錄' },
   { dataset: 85788, publisher: '宜蘭縣政府', title: '宜蘭縣各鄉鎮市公所資訊' },
   { dataset: 173804, publisher: '苗栗縣政府社會處', title: '苗栗縣國民年金服務據點' },
+  { dataset: 173930, publisher: '苗栗縣政府社會處', title: '苗栗縣社區活動中心' },
+  { dataset: 85005, publisher: '臺中市政府人事處', title: '臺中市政府及所屬各級機關學校基本資訊' },
+  { dataset: 83850, publisher: '臺中市政府農業局', title: '臺中市漁會資料' },
   { dataset: 85003, publisher: '臺中市政府經濟發展局', title: '臺中市公有零售市場地址及聯絡電話' },
   { dataset: 84958, publisher: '臺中市政府經濟發展局', title: '臺中市公有市場委託經營清冊' },
   { dataset: 85708, publisher: '彰化縣政府民政處', title: '彰化縣各鄉鎮市公所通訊資料' },
   { dataset: 110050, publisher: '南投縣政府', title: '國民年金服務據點' },
   { dataset: 114356, publisher: '雲林縣政府', title: '鄉鎮市區公所' },
   { dataset: 137452, publisher: '嘉義縣衛生局', title: '嘉義縣依法設置哺集乳室清冊' },
+  { dataset: 90375, publisher: '嘉義縣社會局', title: '嘉義縣避難收容處所' },
+  { dataset: 133979, publisher: '嘉義縣社會局', title: '嘉義縣物資儲備所' },
   { dataset: 134983, publisher: '屏東縣政府社會處', title: '國民年金服務據點' },
   { dataset: 155914, publisher: '屏東縣政府衛生局', title: '哺集乳室' },
   { dataset: 148075, publisher: '花蓮縣政府', title: '花蓮縣政府暨各鄉鎮公所役政單位聯絡一覽表' },
@@ -98,7 +106,10 @@ export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: str
   { dataset: 165808, publisher: '臺東縣政府社會處', title: '109年度臺東縣鄉鎮市區公所' },
   { dataset: 113384, publisher: '澎湖縣政府', title: '澎湖縣馬公市颱(洪)災害、地震災害避難收容場所一覽表' },
   { dataset: 113389, publisher: '澎湖縣政府', title: '澎湖縣七美鄉颱(洪)災害、地震災害避難收容場所一覽表' },
+  { dataset: 113387, publisher: '澎湖縣政府', title: '澎湖縣西嶼鄉颱(洪)災害、地震災害避難收容場所一覽表' },
   { dataset: 109785, publisher: '金門縣政府社會處', title: '金門縣社區活動中心' },
+  { dataset: 8218, publisher: '內政部役政司', title: '全國役政單位資料' },
+  { dataset: 6091, publisher: '教育部統計處', title: '大專校院名錄' },
   // 公司與商業登記（ADR-0017 補充三十三）：登記在市場的門牌上、或名稱裡有市場名字的業者。資料名稱照平臺寫「台」
   { dataset: 54293, publisher: '經濟部商業發展署', title: '台北市公司登記資料-F零售、批發及餐飲業' },
   { dataset: 52927, publisher: '經濟部商業發展署', title: '桃園市商業登記資料-F零售、批發及餐飲業' },

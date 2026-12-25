@@ -25,7 +25,7 @@
  *   VL_BUNDLE_CLOSED   選填，歇業註記檔（JSON 陣列：[{name, district_code, source:{kind,title,publisher,url}, basis}]；
  *                      bundle.ts BundleClosedVenue）
  *   VL_BUNDLE_CONTACTS 選填，管理單位與電話檔（JSON 陣列：[{name, district_code, manager_org, contact_phone, url, basis}]；
- *                      沒有電話寫 null；bundle.ts BundleContact）
+ *                      沒有電話寫 null；要改正之前寫入包寫錯的電話，多寫 from_phone＝寫錯的那一支；bundle.ts BundleContact）
  *   VL_BUNDLE_FEE_ENDS 選填，攤位費方案結束檔（JSON 陣列：[{name, district_code, plan_label, goods_scope, reason}]；
  *                      新的方案放在同一包的攤位費 CSV；bundle.ts BundleFeeEnd）
  *   VL_BUNDLE_ID       寫入包代碼（例 20261209-taichung-open-data；也是檔名）。寫入順序＝檔名排序：

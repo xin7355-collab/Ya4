@@ -1207,6 +1207,23 @@ describe('管理單位與電話（contacts）：把場地空白的管理單位�
     expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
   });
 
+  it('改正之前寫錯的電話（from_phone）：欄位順序固定、摘要寫幾個；可以和補空白的放在同一包', () => {
+    const fix = ct({ name: '乙市場', contact_phone: '03-954-5102', from_phone: '03-925-1000' });
+    const result = buildBundle(spec({ publish: false, contacts: [ct(), fix] }), []);
+    const b = okBundle(result);
+    expect(Object.keys(b.contacts![1]!)).toEqual([
+      'name', 'district_code', 'manager_org', 'contact_phone', 'from_phone', 'url', 'basis',
+    ]);
+    expect(b.contacts![1]!.from_phone).toBe('03-925-1000');
+    expect(Object.keys(b.contacts![0]!)).not.toContain('from_phone');
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['管理單位與電話：2 個場地（有電話 2，其中改正寫錯的 1）']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    // 寫錯的那一支可能是別的縣市的電話、有分機：和資料庫現在的一樣就可以
+    expect(checkContacts([ct({ from_phone: '08-732-5598' })])).toEqual([]);
+    expect(checkContacts([ct({ from_phone: '03-954-5102 轉 13' })])).toEqual([]);
+  });
+
   it('同一個公所的電話可以給好幾個市場；同名但不同區算不同場地；有分機、免付費電話可以；長度剛好在界線可以', () => {
     expect(
       checkContacts([
@@ -1288,6 +1305,14 @@ describe('管理單位與電話（contacts）：把場地空白的管理單位�
     ['兩支電話', [ct({ contact_phone: '03-9545102、03-9545103' })], '.contact_phone 不對：電話只能填一支'],
     ['電話沒整理成統一寫法', [ct({ contact_phone: '(03)9545102' })], '.contact_phone 要寫成統一寫法「03-954-5102」'],
     ['手機', [ct({ contact_phone: '0912-345-678' })], '.contact_phone 不能是手機號碼'],
+    ['改正電話：原本的是 null', [ct({ from_phone: null })], '.from_phone 要是之前寫錯的那一支電話'],
+    ['改正電話：原本的是空字串', [ct({ from_phone: '' })], '.from_phone 要是之前寫錯的那一支電話'],
+    ['改正電話：原本的看不懂', [ct({ from_phone: '請洽公所' })], '.from_phone 要是之前寫錯的那一支電話'],
+    ['改正電話：原本的不是統一寫法（和資料庫對不上）', [ct({ from_phone: '(03)9251000' })], '.from_phone 要是之前寫錯的那一支電話'],
+    ['改正電話：沒有寫正確的電話', [ct({ from_phone: '03-925-1000', contact_phone: null })], '.contact_phone 改正電話時一定要寫正確的電話'],
+    ['改正電話：兩支一樣', [ct({ from_phone: '03-954-5102' })], '和 from_phone 一樣，沒有要改的'],
+    ['改正電話：正確的是手機', [ct({ from_phone: '03-925-1000', contact_phone: '0912-345-678' })], '.contact_phone 不能是手機號碼'],
+    ['改正電話：還多了別的欄位', [{ ...ct({ from_phone: '03-925-1000' }), website_url: 'x' }], '（改正之前寫錯的電話另加 from_phone）'],
     [
       '同一支電話寫成兩個單位（名單抄錯列）',
       [ct(), ct({ name: '乙市場', manager_org: '冬山鄉公所', district_code: '10002080' })],
@@ -1318,6 +1343,16 @@ describe('管理單位與電話（contacts）：把場地空白的管理單位�
     ).toEqual([]);
   });
 
+  it('同一個縣市政府的局處共用總機可以；別的縣市政府、公所、管理委員會寫了同一支就是抄錯列', () => {
+    const taipei = (name: string, manager_org: string) =>
+      ct({ name, district_code: '63000040', manager_org, contact_phone: '02-2720-8889' });
+    expect(checkContacts([taipei('甲', '臺北市政府工務局水利工程處'), taipei('乙', '台北市政府產業發展局')])).toEqual([]);
+    for (const org of ['新北市政府水利局', '臺北市中山區公所', '甲市場管理委員會', '臺北市市場處']) {
+      expect(checkContacts([taipei('甲', '臺北市政府產業發展局'), taipei('乙', org)]).join('\n')).toContain('（抄錯列？）');
+      expect(checkContacts([taipei('乙', org), taipei('甲', '臺北市政府產業發展局')]).join('\n')).toContain('（抄錯列？）');
+    }
+  });
+
   it('規則和伺服器的 admin_fill_venue_contact 相同：欄位、管理單位的長度、手機不收、只補空白的', () => {
     const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261225000001_admin_fill_venue_contact.sql'), 'utf8');
     expect(rpc).toContain("where k not in ('manager_org', 'contact_phone')");
@@ -1327,6 +1362,13 @@ describe('管理單位與電話（contacts）：把場地空白的管理單位�
     const update = rpc.slice(rpc.indexOf('update public.venues'), rpc.indexOf('returning * into v_row'));
     expect([...update.matchAll(/^\s+(?:set )?([a-z_]+) = case/gm)].map((m) => m[1])).toEqual(['manager_org', 'contact_phone']);
     expect(update).not.toMatch(/verif|source_id|status/);
+  });
+
+  it('改正寫錯的電話：伺服器只改電話這一欄，現在的電話要剛好是寫錯的那一支、手機不收', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261225000004_admin_correct_venue_phone.sql'), 'utf8');
+    expect(rpc).toContain("v_to like '09%'");
+    expect(rpc).toContain('v_old.contact_phone is distinct from v_from');
+    expect([...rpc.matchAll(/^ {2}update public\.venues set (.+) where id = p_venue_id/gm)].map((m) => m[1])).toEqual(['contact_phone = v_to']);
   });
 });
 
@@ -2582,9 +2624,9 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
-  it('管理單位與電話的每一個場地，都是前面或同一包建立的、在那個縣市（＋行政區）、真的有要補的、不和已經有的衝突', () => {
+  it('管理單位與電話的每一個場地，都是前面或同一包建立的、在那個縣市（＋行政區）、真的有要補或要改正的、不和已經有的衝突', () => {
     // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一項都要真的補上：找不到場地整包不寫；已經都有了、
-    // 或已經有不同的，伺服器會當成「不動」，看起來像沒做
+    // 或已經有不同的，伺服器會當成「不動」，看起來像沒做。改正的（from_phone）：現在的電話要剛好是寫錯的那一支
     const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
     const district = new Map(
       [...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, { county: m[2]!, name: m[3]! }]),
@@ -2623,6 +2665,12 @@ describe('repo 裡的寫入包（supabase/data）', () => {
         expect(v ? 'ok' : `${where}不是前面的寫入包建立的、地址在${target}的場地`).toBe('ok');
         if (!v) continue;
         const orgClash = v.org !== '' && normalizeZh(v.org) !== normalizeZh(l.manager_org);
+        if (l.from_phone !== undefined) {
+          expect(v.org === '' || orgClash ? `${where}要改正電話，管理單位卻和現有的不一樣` : 'ok').toBe('ok');
+          expect(v.phone === l.from_phone ? 'ok' : `${where}現在的電話不是 from_phone 那一支`).toBe('ok');
+          v.phone = l.contact_phone ?? '';
+          continue;
+        }
         const phoneClash = v.phone !== '' && l.contact_phone !== null && v.phone !== l.contact_phone;
         expect(orgClash || phoneClash ? `${where}已經有不同的管理單位或電話` : 'ok').toBe('ok');
         expect(v.org === '' || (v.phone === '' && l.contact_phone !== null) ? 'ok' : `${where}沒有要補的`).toBe('ok');
@@ -3038,6 +3086,10 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain("return '管理單位與電話有重複的場地'");
     expect(sql).toContain("to_regprocedure('public.admin_fill_venue_contact(uuid,integer,jsonb)')");
     expect(sql).toContain('public.admin_fill_venue_contact(v_vid, v_version,');
+    // 改正寫錯的電話（from_phone）：走寫入包專用的 admin_correct_venue_phone，只改寫入包自己寫的
+    expect(sql).toContain("jsonb_object_keys(f - 'from_phone')");
+    expect(sql).toContain("to_regprocedure('public.admin_correct_venue_phone(uuid,integer,text,text)')");
+    expect(sql).toContain("public.admin_correct_venue_phone(v_vid, v_version, l ->> 'from_phone', l ->> 'contact_phone')");
     // App「修改基本資料」的 RPC 會把可信度標成有人確認過、換掉來源：寫入包不能用它
     expect(sql).not.toContain('admin_update_venue(');
     // 同一包裡先匯入的場地找得到；行政區指定改區之前，用原本的區找場地

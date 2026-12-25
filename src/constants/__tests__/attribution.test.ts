@@ -80,13 +80,17 @@ describe('圖資出處（attribution.ts）', () => {
     expect(new Set(CONTACT_SOURCE_DATASETS.map((d) => d.dataset)).size).toBe(CONTACT_SOURCE_DATASETS.length);
     // 平臺的搜尋結果有時只寫「社會處」，看不出是哪個縣市：一定要寫出縣市，而且照 App 的縣市順序
     const order = [...taiwanMap.counties].sort((a, b) => a.sort - b.sort).map((c) => c.name);
-    // 中央機關的公司與商業登記一份只收一個縣市：排在各縣市的後面，自己也照縣市順序（資料名稱寫「台」，比對時換成「臺」）
+    // 中央機關的資料排在各縣市的後面：全國一份的在前；公司與商業登記一份只收一個縣市，自己也照縣市順序
+    // （資料名稱寫「台」，比對時換成「臺」）。是不是中央機關要列出來，不用「開頭不是縣市」判斷，漏寫縣市的才擋得住
+    const NATIONWIDE = ['內政部役政司', '教育部統計處'];
     const at = CONTACT_SOURCE_DATASETS.map((d) => {
+      if (NATIONWIDE.includes(d.publisher)) return order.length;
       const central = d.publisher === '經濟部商業發展署';
       const county = order.findIndex((name) => (central ? d.title.replace('台', '臺') : d.publisher).startsWith(name));
-      return central && county >= 0 ? order.length + county : county;
+      return central && county >= 0 ? order.length + 1 + county : county;
     });
     expect(at).not.toContain(-1);
+    expect(CONTACT_SOURCE_LINES).toContain('內政部役政司「全國役政單位資料」');
     expect(CONTACT_SOURCE_LINES).toContain('經濟部商業發展署「高雄市公司登記資料-F零售、批發及餐飲業」');
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });

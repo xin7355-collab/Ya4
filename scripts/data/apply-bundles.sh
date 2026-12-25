@@ -197,6 +197,7 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
              else "" end),
             (if $b.contacts != null then
                ($b.contacts | "補管理單位與電話 \(.filled) 個場地（有補電話 \(.phones)）"
+                 + (if .corrected > 0 then "、改正寫錯的電話 \(.corrected)" else "" end)
                  + (if .already > 0 then "（已經有了、不動 \(.already)）" else "" end)
                  + (if .kept > 0 then "（有人查證過、已歇業或已經有不同的、不動 \(.kept)）" else "" end)
                  + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
