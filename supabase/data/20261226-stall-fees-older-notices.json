@@ -1,0 +1,184 @@
+{
+  "format": 1,
+  "id": "20261226-stall-fees-older-notices",
+  "label": "22 座市場的攤位使用費（新北市 115 年、臺南市 113 年 4 月以後的空攤公告，同一期的合起來寫）",
+  "made_on": "2026-12-26",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年12月空攤招募公告的攤位使用費（併入全年各期）.csv",
+      "source": {"kind":"official_site","title":"新北市公有零售市場115年12月份未使用攤(鋪)位招募公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=206&chk=5D52A07C-2AB9-4BCF-BC7F-85085DF17BCB"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"泰山公有市場","district_name":"新北市泰山區","plan_label":"一般攤位","components":[{"component":"rent","amount_min":1673,"amount_max":2868,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"6 個空攤：A201 號 2,868 元，A188 號 2,637 元，A169 號 2,578 元，A193 號 2,344 元，A197、A200 號 1,673 元"}],"restrictions":"本場有營業業種限制，禁止販賣菸酒。A193 限經營百貨；A169 限經營畜肉、禽肉；A188、A197、A200 限經營百貨、雜貨。營業項目不含按摩及美容。","note":"新北市政府市場處 115 年的未使用攤（鋪）位招募公告，7 到 12 月一共列過 6 個空攤（使用費 7 月起調低過，這裡是調整後的）。12 月的公告列 A169、A188、A201 號，其他的可能已經租出去，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}},
+        {"row_no":3,"raw":{"venue_name":"厚德公有市場","district_name":"新北市汐止區","plan_label":"一般攤位","components":[{"component":"rent","amount_min":2781,"amount_max":3863,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"15 個空攤：A039 號 3,863 元，A067 號 3,399 元，A003、A006、A042 號 2,935 元，其他 10 個 2,781 元"}],"restrictions":"市場是空調密閉空間，禁止油煙業種（115 年 1、2、3、7 月的公告寫的）。營業項目不含按摩及美容。","note":"新北市政府市場處 115 年的未使用攤（鋪）位招募公告（1、2、3、5、7、10、11、12 月）一共列過 15 個空攤，重複出現的使用費都一樣。12 月的公告列 A077、A083、A101 號（都是 2,781 元），其他的可能已經租出去，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}},
+        {"row_no":4,"raw":{"venue_name":"民享公有市場","district_name":"新北市中和區","plan_label":"一般攤位","components":[{"component":"rent","amount_min":1503,"amount_max":5343,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"15 個空攤：B013 號 5,343 元，A033、A053、A083 號 2,005 元，其他 11 個 1,503 元"}],"restrictions":"營業項目不含按摩及美容。","note":"新北市政府市場處 115 年的未使用攤（鋪）位招募公告一共列過 15 個空攤，重複出現的使用費都一樣。12 月的公告列其中 11 個（1,503 或 2,005 元）；B013 號（5,343 元）只有 2 月列過，A070、A071、A101 號 12 月也沒有再列，這 4 個可能已經租出去，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}},
+        {"row_no":5,"raw":{"venue_name":"中山公有零售市場","district_name":"新北市淡水區","plan_label":"一般攤位","components":[{"component":"rent","amount_min":2410,"amount_max":3277,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"5 個空攤：A002 號 3,277 元，A026 號 3,033 元，A016 號 2,946 元，A025 號 2,927 元，A027 號 2,410 元"}],"restrictions":"營業項目不含按摩及美容。","note":"新北市政府市場處 115 年的未使用攤（鋪）位招募公告（5 到 9 月、11 月、12 月）一共列過 5 個空攤，重複出現的使用費都一樣。12 月的公告只列 A025 號（2,927 元），其他的可能已經租出去，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年1月空攤招募公告的攤位使用費.csv",
+      "source": {"kind":"official_site","title":"新北市公有零售市場115年1月份未使用攤(鋪)位招募公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=184&chk=57790049-6F2D-4FD1-8475-73AEF7101677"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"汐止林森攤集區","district_name":"新北市汐止區","plan_label":"C 區攤位","components":[{"component":"rent","amount_min":214,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"5 個空攤（C002、C004、C005、C007、C008 號）都是 214 元"}],"power_available":false,"water_available":false,"restrictions":"C 區不是飲食區，限制使用明火、熱源的業種；C 區攤位沒有提供水電線路、攤台等設備。營業項目不含按摩及美容。","note":"新北市政府市場處 115 年 1 月未使用攤（鋪）位招募公告列出 C 區 5 個空攤的每月使用費（公告寫「林森攤集場」）。2 到 12 月的公告沒有再列這個地方，這些攤位可能已經租出去、使用費也可能重算過，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年1月空攤招募公告的攤位使用費（鶯歌一樓）.csv",
+      "source": {"kind":"official_site","title":"新北市公有零售市場115年1月份未使用攤(鋪)位招募公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=184&chk=57790049-6F2D-4FD1-8475-73AEF7101677"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鶯歌公有市場","district_name":"新北市鶯歌區","plan_label":"一樓攤位","components":[{"component":"rent","amount_min":990,"amount_max":3208,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"2 個空攤：C001 號 3,208 元，A024 號 990 元"}],"restrictions":"營業項目不含按摩及美容。","note":"新北市政府市場處 115 年 1 月未使用攤（鋪）位招募公告列出一樓 2 個空攤的每月使用費。2 到 12 月的公告只列地下一樓的空攤，這些攤位可能已經租出去、使用費也可能重算過，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年2月空攤招募公告的攤位使用費.csv",
+      "source": {"kind":"official_site","title":"新北市公有零售市場115年2月份未使用攤(鋪)位招募公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=186&chk=C25B7CBA-47C1-4BD7-A53D-4CC11C09078F"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"永安公有市場","district_name":"新北市永和區","plan_label":"一般攤位","components":[{"component":"rent","amount_min":1603,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"1 個空攤（A053 號）的使用費"}],"restrictions":"營業項目不含按摩及美容。","note":"新北市政府市場處 115 年 2 月未使用攤（鋪）位招募公告列出 1 個空攤的每月使用費。3 到 12 月的公告沒有再列這個市場，這個攤位可能已經租出去、使用費也可能重算過，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年5月現代化市場招商的攤位使用費.csv",
+      "source": {"kind":"official_site","title":"115年5月本市現代化公有零售市場(淡水中正及鶯歌美食廣場暨三重中央及五股公有零售市場）攤位招商公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=193&chk=C2BAC2ED-B759-445E-B08F-8835BDC2ADCB"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中正美食廣場","district_name":"新北市淡水區","plan_label":"招商攤位（投標）","components":[{"component":"rent","amount_min":4764,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"核定使用費（投標金額不能低於這個金額）"}],"goods_scope":"food","size_note":"1 攤（A027 號），4.5 平方公尺","restrictions":"限餐飲業。攤位招牌、正面看板要符合市場整體風格，招牌要搭配主菜圖片；要提供菜色清單（附照片）。市場內禁止販售菸酒，營業項目不含按摩及美容。","note":"新北市政府市場處 115 年 5 月現代化公有零售市場攤位招商公告：這個市場招商 1 個攤位，申請期間 115 年 5 月 11 日至 26 日，已經截止；6 到 12 月的招商公告沒有再列這個市場，這個攤位可能已經租出去。金額是核定的每月使用費，投標金額不能低於這個金額，得標後照投標金額繳。由委員會評選（經營特色、回饋計畫、品牌設計、設備投資），80 分及格，同分時投標金額高的得標。另外按月繳自治會清潔費、管理費、空調冷氣費、水電費等（洽市場自治會）。契約 4 年，履約保證金是 4 年使用費總額的 10%。申請資格：設籍新北市、年滿 18 歲的自然人，或政府立案的法人、商家。市場營業時間 11:00–20:00。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年5月空攤招募公告的攤位使用費.csv",
+      "source": {"kind":"official_site","title":"新北市公有零售市場115年5月份未使用攤(鋪)位招募公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=192&chk=37047797-63BA-41D0-8AB1-33A9A7C75DE1"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"萬里公有市場","district_name":"新北市萬里區","plan_label":"一般攤位","components":[{"component":"rent","amount_min":2465,"amount_max":3895,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"15 個空攤：A020 號 3,895 元，A029、A030 號 3,201 元，其他 12 個 2,465–3,081 元"}],"restrictions":"營業項目不含按摩及美容。","note":"新北市政府市場處 115 年 1 到 5 月的未使用攤（鋪）位招募公告都列出這 15 個空攤，每月使用費一樣。6 到 12 月的公告沒有再列這個市場，這些攤位可能已經租出去、使用費也可能重算過，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年7月空攤招募公告的攤位使用費.csv",
+      "source": {"kind":"official_site","title":"新北市公有零售市場115年7月份未使用攤(鋪)位招募公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=196&chk=7434E582-E4F2-4813-94A9-2DE2310B392A"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三峽公有市場","district_name":"新北市三峽區","plan_label":"二樓攤位","components":[{"component":"rent","amount_min":2049,"amount_max":4756,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"4 個空攤：A045 號 4,756 元，A020 號 2,228 元，A005 號 2,076 元，A008 號 2,049 元"}],"restrictions":"營業項目不含按摩及美容。","note":"新北市政府市場處 115 年的未使用攤（鋪）位招募公告列出二樓 4 個、三樓 2 個空攤：二樓 A045 號（1、7 月）、A020 號（1、2 月）、A008 號（2 月）、A005 號（1 月），三樓 A023 號（1 月）、A017 號（9 月）。10 到 12 月的公告沒有再列這個市場，這些攤位可能已經租出去、使用費也可能重算過，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "新北市政府市場處115年9月空攤招募公告的攤位使用費.csv",
+      "source": {"kind":"official_site","title":"新北市公有零售市場115年9月份未使用攤(鋪)位招募公告","publisher":"新北市政府市場處","url":"https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=200&chk=A77CD89E-ABA4-4B34-BFEF-034A3B6D728B"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"三峽公有市場","district_name":"新北市三峽區","plan_label":"三樓攤位","components":[{"component":"rent","amount_min":1428,"amount_max":1751,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"2 個空攤：A023 號 1,751 元，A017 號 1,428 元"}],"restrictions":"營業項目不含按摩及美容。","note":"新北市政府市場處 115 年的未使用攤（鋪）位招募公告列出二樓 4 個、三樓 2 個空攤：二樓 A045 號（1、7 月）、A020 號（1、2 月）、A008 號（2 月）、A005 號（1 月），三樓 A023 號（1 月）、A017 號（9 月）。10 到 12 月的公告沒有再列這個市場，這些攤位可能已經租出去、使用費也可能重算過，去之前先打電話問。水電費、自治組織管理費和其他應分攤的費用另洽市場自治會。設籍新北市的成年市民可以同時申請空攤活化計畫：第 1 年每月使用費 1 元、第 2 年 5 折（自治會費、清潔管理費、水電費照繳，由市場處審核）。空攤每月 1–10 日公告招募；公告過 2 次以上的空攤，公告期間可以直接向市場管理員申請，其他的同一個攤位有 2 人以上申請時，截止後 7 日內在市場公開抽籤。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處113年10月後營公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-後營區後營公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8697928"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"後營公有零售市場","district_name":"臺南市西港區","plan_label":"攤位","components":[{"component":"rent","amount_min":867,"amount_max":993,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"2 個空攤位：7 號 993 元，6 號 867 元"}],"restrictions":"公告的空攤表沒寫營業種類，申請前先問市場管理室。","note":"臺南市市場處 113 年 10 月公告後營公有零售市場空攤申請使用（受理 113 年 10 月 9 日至 15 日），列出 6 號空攤位的每月使用費；7 號是 113 年 4 月的公告（受理 113 年 5 月 3 日至 9 日）列的。表上的清潔費欄是空白的。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處113年11月菁寮公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-後壁區菁寮公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8702368"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"菁寮公有零售市場","district_name":"臺南市後壁區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"6 個空攤位（13、14、16、19、20、21 號）都是 300 元"}],"restrictions":"公告的空攤表寫「不限種類」。","note":"臺南市市場處 113 年 11 月公告菁寮公有零售市場空攤申請使用（受理 113 年 11 月 2 日至 8 日），附件列出 6 個空攤位的每月使用費；表上沒有清潔費欄。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處113年4月安溪公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-後壁區安溪公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8634105"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"安溪公有零售市場","district_name":"臺南市後壁區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"1 個空攤位（26 號）的使用費"}],"restrictions":"公告的空攤表寫「不限種類」。","note":"臺南市市場處 113 年 4 月公告安溪公有零售市場空攤申請使用（受理 113 年 4 月 26 日至 30 日），附件列出 1 個空攤位的每月使用費；表上沒有清潔費欄。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這個攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處113年4月柳營公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-柳營區柳營公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8633214"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"柳營公有零售市場","district_name":"臺南市柳營區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"2 個空攤位（20、29 號）都是 300 元"},{"component":"cleaning","amount_min":30,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 30 元"}],"restrictions":"公告的空攤表沒寫營業種類，申請前先問市場管理室。","note":"臺南市市場處 113 年 4 月公告柳營公有零售市場空攤申請使用（受理 113 年 4 月 22 日至 28 日），附件列出 2 個空攤位的每月使用費和清潔費。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處114年1月鹽水公有零售市場空攤公告的使用費（併入113年7、10月）.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-臺南市公有零售市場攤（鋪）位多元申請使用計畫鹽水區鹽水公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8715134"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹽水公有零售市場","district_name":"臺南市鹽水區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":825,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"17 個空攤位：825 元 3 個，642 元 3 個，535 元 6 個，413 元 3 個，300 元 2 個（定期契約使用費）"},{"component":"cleaning","amount_min":70,"amount_max":140,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，依攤位不同：B011、B012、B035、B050、B060 號 70 元，其他 12 個 140 元"}],"restrictions":"這些空攤可以做的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 113 年 7 月、10 月和 114 年 1 月（受理 114 年 1 月 8 日至 14 日）的鹽水公有零售市場空攤公告一共列過 17 個空攤位，重複出現的金額都一樣。115 年 10 月的公告（受理 10 月 14 日至 20 日）還在招其中 11 個，表上的使用費是空白的，照攤號對：B067、B068 號 825 元；B027、B042 號 642 元；B029、B031、B033、B044、B046 號 535 元；B035、B050 號 300 元。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。114 年 1 月的公告另列「青年優惠使用費」每月 300–578 元，現在還有沒有、資格是什麼，要問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處114年2月學甲公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-臺南市公有零售市場攤（鋪）位多元申請使用計畫學甲區學甲公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8719294"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"學甲市場公有零售市場","district_name":"臺南市學甲區","plan_label":"攤位","components":[{"component":"rent","amount_min":1064,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"1 個空攤位（147 號）的使用費（定期契約使用費）"},{"component":"cleaning","amount_min":100,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"公告表列，每攤每月 100 元"}],"restrictions":"這個空攤可以做的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 114 年 2 月公告學甲公有零售市場空攤申請使用（受理 114 年 2 月 4 日至 10 日），列出 1 個空攤位的每月使用費和清潔費。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這個攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。公告另列「青年優惠使用費」每月 745 元，現在還有沒有、資格是什麼，要問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處114年6月西港公有零售市場空攤公告的使用費.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-臺南市公有零售市場攤（鋪）位多元申請使用計畫西港區西港公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8749050"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西港公有零售市場","district_name":"臺南市西港區","plan_label":"攤位","components":[{"component":"rent","amount_min":1097,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"1 個空攤位（68 號）的使用費（定期契約使用費）"}],"restrictions":"這個空攤可以做的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 114 年 6 月公告西港公有零售市場空攤申請使用（受理 114 年 7 月 1 日至 7 日），列出 1 個空攤位的每月使用費；公告的清潔費是每月 0 元。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這個攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。公告另列「青年優惠使用費」每月 768 元，現在還有沒有、資格是什麼，要問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處114年9月白河公有零售市場空攤公告的使用費（併入113年4月起各期）.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-白河區白河公有零售市場空攤（鋪）位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8768393"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"白河公有零售市場","district_name":"臺南市白河區","plan_label":"鋪位","components":[{"component":"rent","amount_min":300,"amount_max":2183,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"17 個空鋪位：228 號 2,183 元，51、52 號 1,090 元，33 號 900 元，248、249 號 300 元，其他 11 個 449 元"}],"restrictions":"114 年 9 月列的鋪位：51、158 號可以做百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品；105、106 號不含水產、禽肉、畜肉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 113 年 4 月到 114 年 9 月的白河公有零售市場空攤公告（有使用費表的 6 則）一共列過 17 個鋪位、2 個攤位，重複出現的使用費都一樣；公告的清潔費是每月 0 元。最近一則（受理 114 年 9 月 18 日至 23 日）只列 51、105、106、158 號鋪位和 182 號攤位，其他的可能已經租出去。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期；水電費等其他費用公告沒寫，洽市場管理室。114 年 1 月的公告另列「青年優惠使用費」：51 號鋪位每月 763 元、其他鋪位 314 元、攤位 300 元，現在還有沒有、資格是什麼，要問市場處。"}},
+        {"row_no":3,"raw":{"venue_name":"白河公有零售市場","district_name":"臺南市白河區","plan_label":"攤位","components":[{"component":"rent","amount_min":355,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"2 個空攤位（182、202 號）都是 355 元"}],"restrictions":"114 年 9 月列的 182 號可以做的營業種類：青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品。","note":"臺南市市場處 113 年 4 月到 114 年 9 月的白河公有零售市場空攤公告（有使用費表的 6 則）一共列過 17 個鋪位、2 個攤位，重複出現的使用費都一樣；公告的清潔費是每月 0 元。最近一則（受理 114 年 9 月 18 日至 23 日）只列 51、105、106、158 號鋪位和 182 號攤位，其他的可能已經租出去。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期；水電費等其他費用公告沒寫，洽市場管理室。114 年 1 月的公告另列「青年優惠使用費」：51 號鋪位每月 763 元、其他鋪位 314 元、攤位 300 元，現在還有沒有、資格是什麼，要問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月新營第三公有零售市場空攤公告的使用費（併入113年4月起各期）.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-新營區新營第三公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8840228"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新營第三公有零售市場","district_name":"臺南市新營區","plan_label":"攤位","components":[{"component":"rent","amount_min":300,"amount_max":361,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"10 個空攤位：70 號 361 元，其他 9 個都是 300 元"}],"restrictions":"最近一則列的空攤都可以做的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 113 年 4 月、7 月和 115 年 10 月的新營第三公有零售市場空攤公告一共列過 10 個空攤位，重複出現的使用費都一樣。最近一則（受理 115 年 10 月 13 日至 19 日）列 5 個，都是 300 元，清潔費是每月 0 元；70 號（361 元）只有 113 年 4 月列過。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年10月麻豆市五公有零售市場空攤公告的使用費（併入113年4月起各期）.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-麻豆區市五公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8842645"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"麻豆市五公有零售市場","district_name":"臺南市麻豆區","plan_label":"攤位","components":[{"component":"rent","amount_min":435,"amount_max":978,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"118 個空攤位：77 個 435 元，18 個 522 元，A1–A18 號 978 元，D66 號 725 元，其他 4 個 493–696 元"}],"restrictions":"最近一則列的空攤都可以做的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 113 年 4 月到 115 年 10 月的麻豆市五公有零售市場空攤公告合起來看，有幾個攤位前後寫的金額不一樣，以最近一次為準。最近一則（受理 115 年 10 月 21 日至 27 日）列 43 個：34 個 435 元、8 個 522 元、D14 號 507 元。A1–A18 號（978 元）先開放給原麻豆市四市場的攤商，115 年 4 月的公告只剩 A4 號。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年12月下營公有零售市場空攤公告的使用費（併入113年5月起各期）.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-下營區下營公有零售市場空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8852142"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"下營公有零售市場","district_name":"臺南市下營區","plan_label":"攤位","components":[{"component":"rent","amount_min":2349,"amount_max":3550,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"16 個空攤位：15 號 3,550 元，17、45 號 3,548 元，其他 13 個 2,349–2,916 元"}],"restrictions":"最近一則列的空攤都可以做的營業種類：百貨、飲食、食品、其他、青果、蔬菜、花卉、水產、禽肉、畜肉、農產加工品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 115 年 12 月公告下營公有零售市場空攤申請使用（受理 115 年 12 月 22 日上午 8 時至 28 日中午 12 時），列出 13 個空攤位；113 年 5 月以來的公告還列過 20、36、39 號，重複出現的使用費都一樣，公告的清潔費是每月 0 元。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺南市市場處115年12月鹽水觀光美食城空攤公告的使用費（併入113年4月起各期）.csv",
+      "source": {"kind":"official_site","title":"臺南市市場處-鹽水區鹽水觀光美食城空攤位申請使用，歡迎市民朋友加入經營團隊！","publisher":"臺南市市場處","url":"https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850187"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹽水觀光美食城","district_name":"臺南市鹽水區","plan_label":"攤位","components":[{"component":"rent","amount_min":3547,"amount_max":4375,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"18 個空攤位：6 個 3,547 元，6 個 3,605 元，8、14 號 4,256 元，15、20 號 4,327 元，17、19 號 4,375 元"}],"goods_scope":"food","restrictions":"營業種類限飲食、食品（飲食是可以內用的餐飲，食品是不能內用的餐飲）。","note":"臺南市市場處 113 年 4 月到 115 年 12 月的鹽水觀光美食城空攤公告一共列過 18 個空攤位，重複出現的使用費都一樣。最近一則（受理 115 年 12 月 5 日至 11 日）列 6 個：17、19 號 4,375 元，24、26、27、28 號 3,605 元；3,547 元的 4 號 115 年 11 月還列過。臺南市公有市場的使用費每三年調整一次（上次 113 年 4 月、下次 116 年 4 月），所以這是現在這一期的金額。申請資格（市場處的空攤申請書、查核表）：成年、設籍臺南市，一戶限一攤（鋪）位，要有保證人；受理期間只有一人申請就直接簽約，兩人以上由市場處通知公開抽籤。空攤公告不定期，這些攤位可能已經租出去；水電費等其他費用公告沒寫，洽市場管理室。"}}
+      ]
+    }
+  ],
+  "fee_ends": [
+    {"name":"泰山公有市場","district_code":"65000160","plan_label":"一般攤位","goods_scope":"any","reason":"原本只寫 115 年 12 月那一期公告列的空攤，改成把 115 年 7 到 12 月各期列過的攤位合起來寫（ADR-0017 補充三十九）"},
+    {"name":"厚德公有市場","district_code":"65000110","plan_label":"一般攤位","goods_scope":"any","reason":"原本只寫 115 年 12 月那一期公告列的空攤，改成把 115 年各期列過的攤位合起來寫（ADR-0017 補充三十九）"},
+    {"name":"民享公有市場","district_code":"65000030","plan_label":"一般攤位","goods_scope":"any","reason":"原本只寫 115 年 12 月那一期公告列的空攤，改成把 115 年各期列過的攤位合起來寫（ADR-0017 補充三十九）"},
+    {"name":"中山公有零售市場","district_code":"65000100","plan_label":"一般攤位","goods_scope":"any","reason":"原本只寫 115 年 12 月那一期公告列的空攤，改成把 115 年各期列過的攤位合起來寫（ADR-0017 補充三十九）"},
+    {"name":"下營公有零售市場","district_code":"67000080","plan_label":"攤位","goods_scope":"any","reason":"115 年 12 月 22 日有新公告；同一期（113 年 4 月調整後）的空攤公告合起來寫（ADR-0017 補充三十九）"},
+    {"name":"新營第三公有零售市場","district_code":"67000010","plan_label":"攤位","goods_scope":"any","reason":"113 年 4 月還列過 361 元的 70 號；同一期（113 年 4 月調整後）的空攤公告合起來寫（ADR-0017 補充三十九）"},
+    {"name":"鹽水觀光美食城","district_code":"67000020","plan_label":"攤位","goods_scope":"food","reason":"3,547 元和 4,256、4,327 元的攤位原本沒寫到；同一期（113 年 4 月調整後）的空攤公告合起來寫（ADR-0017 補充三十九）"},
+    {"name":"麻豆市五公有零售市場","district_code":"67000070","plan_label":"攤位","goods_scope":"any","reason":"A 區 978 元、D66 號 725 元的攤位原本沒寫到；同一期（113 年 4 月調整後）的空攤公告合起來寫（ADR-0017 補充三十九）"}
+  ]
+}
