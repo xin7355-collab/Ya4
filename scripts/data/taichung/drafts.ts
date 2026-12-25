@@ -10,8 +10,8 @@
  *   - 不讀自然人的姓名電話：委託經營清冊的「承租人姓名」、七處集中區的自治會長（CLAUDE.md §8）。讀檔時只取用得到的欄位，
  *     七處集中區那份整份不讀。
  *   - 不用觀光景點資料的 Google 地點 ID（ROADMAP「建資料」禁止 Google Places）。
- *   - 門牌對不到的，不當成確切的位置：用附近的門牌估計（「估計的位置」一節），另外輸出成填「估計經度」「估計緯度」
- *     的匯入檔；匯入後是「位置要確認」，確認之前伺服器不讓發佈（ADR-0014 補充二十四）。估計也做不到的才列進「要手動新增」。
+ *   - 門牌對不到的，不當成確切的位置：用附近的門牌或觀光景點的座標估計（「估計的位置」一節），另外輸出成填「估計經度」
+ *     「估計緯度」的匯入檔；匯入後是「位置要確認」，確認之前伺服器不讓發佈（ADR-0014 補充二十四）。估計也做不到的才列進「要手動新增」。
  *     錯的座標混在確切的位置裡，比沒有座標更難發現，所以兩種永遠分開輸出。
  *   - 不寫死年份：優良市集同一個市場有很多年的紀錄，用年度最新的那一列。
  *
@@ -707,6 +707,14 @@ export function doorplateNumber(cell: string): string | null {
 }
 
 /**
+ * 「號」格子在號碼後面還寫了樓層（「１２１號二樓之２」「９號地下一層」）：不是一樓的正門牌。樓層門牌的座標可能標在
+ * 同一塊地後面的另一棟（后里第一市場：「四村路１２１號二樓之２」離「１２１號」45 公尺）。
+ */
+export function isFloorPlate(cell: string): boolean {
+  return doorplateNumber(cell) !== null && !/^\d+(?:之\d+)*號(?:之\d+)?$/.test(normalizeText(cell));
+}
+
+/**
  * 門牌檔一列 → 比對用的門牌各段；讀不懂回傳 null。
  * 沒有路名的鄉下門牌（街路段空白、地點寫在「地區」：「北門里 北門 287號」）也讀，街路段是空字串；
  * 連地區都沒有的不讀（只有「里＋號」的門牌，臺南市 84 萬列裡只有 1 列）。
@@ -784,7 +792,7 @@ function toLngLat(p: { x: number; y: number }, format: DoorplateFormat): LngLat 
 
 /**
  * 建立門牌比對器：只記下要找的那些地址（targets），其他門牌讀過就丟，記憶體用量和門牌檔大小無關。
- * 同一個鍵有很多筆（各樓層）時用第一筆的座標，並記下最遠差幾公尺。
+ * 同一個鍵有很多筆（各樓層）時用沒有樓層的正門牌的座標（沒有正門牌就用先讀到的那一筆），並記下最遠差幾公尺。
  * format：哪個縣市的門牌檔（預設臺中市）。
  */
 export function createDoorplateMatcher(
@@ -806,21 +814,23 @@ export function createDoorplateMatcher(
   let rows = 0;
   let skipped = 0;
 
-  // 主號對照（找不到 50之2號、改用 50號）時，座標要用「50號」那一筆，不是剛好先讀到的「50之1號」
-  const baseFromMain = new Set<string>();
-  const record = (map: Map<string, DoorplateHit>, key: string, pt: { lng: number; lat: number }, main = false) => {
+  // 座標用哪一筆：rank 大的（正門牌；主號對照找不到 50之2號、改用 50號時是「50號」，不是剛好先讀到的「50之1號」），
+  // 一樣大的用先讀到的
+  const rankOf = new Map<DoorplateHit, number>();
+  const record = (map: Map<string, DoorplateHit>, key: string, pt: { lng: number; lat: number }, rank: number) => {
     const hit = map.get(key);
     if (!hit) {
-      map.set(key, { lng: pt.lng, lat: pt.lat, count: 1, maxSpreadM: 0 });
-      if (main) baseFromMain.add(key);
+      const first = { lng: pt.lng, lat: pt.lat, count: 1, maxSpreadM: 0 };
+      map.set(key, first);
+      rankOf.set(first, rank);
       return;
     }
     hit.count += 1;
     hit.maxSpreadM = Math.max(hit.maxSpreadM, distanceM(hit, pt));
-    if (main && !baseFromMain.has(key)) {
+    if (rank > (rankOf.get(hit) ?? 0)) {
       hit.lng = pt.lng;
       hit.lat = pt.lat;
-      baseFromMain.add(key);
+      rankOf.set(hit, rank);
     }
   };
 
@@ -853,8 +863,9 @@ export function createDoorplateMatcher(
       if (es.length === 0 && bs.length === 0) return true;
       // 用得到的門牌才換座標（新北市的門牌檔有 200 萬列，大部分用不到）
       const pt = toLngLat(raw, format);
-      for (const e of es) record(exact, e, pt);
-      for (const b of bs) record(base, b, pt, !parts.number.includes('之'));
+      const ground = isFloorPlate(get('number')) ? 0 : 1;
+      for (const e of es) record(exact, e, pt, ground);
+      for (const b of bs) record(base, b, pt, parts.number.includes('之') ? 0 : 1 + ground);
       return true;
     },
     result(): DoorplateScanResult {
@@ -1386,14 +1397,15 @@ function districtOrder(d: string | null): number {
 // 座標
 // ---------------------------------------------------------------------------
 
-export type LocateMethod = 'doorplate_exact' | 'doorplate_base' | 'tourist_spot';
+/** 確切位置只有門牌換得到；觀光景點的座標只當估計位置（DATASET_COORD_ERROR_M） */
+export type LocateMethod = 'doorplate_exact' | 'doorplate_base';
 
 export interface Located {
   lng: number;
   lat: number;
   method: LocateMethod;
-  /** 用哪一個地址換到的（觀光景點是 null） */
-  address: CandidateAddress | null;
+  /** 用哪一個地址換到的 */
+  address: CandidateAddress;
   /** 同一個門牌鍵最遠差幾公尺 */
   spreadM: number;
 }
@@ -1414,8 +1426,7 @@ export function doorplateTargets(venues: readonly MergedVenue[]): AddressParts[]
 export const MAX_BASE_SPREAD_M = 100;
 
 /**
- * 換座標：照地址順序先找完全相同的門牌，再找主號相同的，最後才用觀光景點的座標。
- * 都沒有回傳 null（改用估計的位置，見下一節）。
+ * 換座標：照地址順序先找完全相同的門牌，再找主號相同的。都沒有回傳 null（改用估計的位置，見下一節）。
  */
 export function locateVenue(v: MergedVenue, scan: Pick<DoorplateScanResult, 'exact' | 'base'>): Located | null {
   for (const base of [false, true]) {
@@ -1436,7 +1447,6 @@ export function locateVenue(v: MergedVenue, scan: Pick<DoorplateScanResult, 'exa
       }
     }
   }
-  if (v.tourist) return { lng: v.tourist.lng, lat: v.tourist.lat, method: 'tourist_spot', address: null, spreadM: 0 };
   return null;
 }
 
@@ -1458,6 +1468,7 @@ export function locateVenue(v: MergedVenue, scan: Pick<DoorplateScanResult, 'exa
 // - segment：一條路在兩個路口之間的中點。
 // - street：整條路（或那條巷）的門牌裡，最靠近中心的那一個（不用平均點：彎的路平均點可能不在路上）。
 // - village：整個里的門牌裡，最靠近中心的那一個。
+// - tourist_spot：觀光景點資料的座標（誤差 DATASET_COORD_ERROR_M）；有這個就用它，不用上面門牌估的。
 // 每個估計都附誤差（公尺）：App 的場地管理頁寫出來，審核頁也列出來，創辦人先處理誤差大的。
 
 /** 估計誤差的上限（公尺；和 App 的 ESTIMATE_ERROR_MAX_M、伺服器 admin_apply_import_batch 的檢查相同） */
@@ -1469,7 +1480,19 @@ export const MAX_NEIGHBOR_SPAN_M = 600;
 /** 同一邊的門牌號碼差超過這個數，就不算「附近的門牌」 */
 export const MAX_NEIGHBOR_NUMBER_GAP = 60;
 
-export type EstimateMethod = 'neighbor' | 'lane_entrance' | 'intersection' | 'segment' | 'street' | 'village';
+export type EstimateMethod = 'neighbor' | 'lane_entrance' | 'intersection' | 'segment' | 'street' | 'village' | 'tourist_spot';
+
+/**
+ * 資料集自己寫的座標當估計位置時的誤差（公尺；全國轉檔的 national.ts 也用這個）。寫得再細也不是確切位置，對照底圖確認後
+ * 才發佈（ADR-0017 補充三十六；以前直接當確切位置，釘錯的就這樣公開了）。對照底圖與門牌的結果：
+ * - 臺北市攤販集中場（121594）45 個座標改了 20 個，43 個在 250 公尺內（2026-12-12 改的建國假日玉市 309 公尺、社中街
+ *   547 公尺，和 2026-12-25 改的 18 個，差 18–244 公尺）。有的在巷子對面、街廓中間，有的在同一條路、但不在地址寫的
+ *   那一段（西昌街、梧州街）。「離地址寫的路近」（national.ts 的 coordStreetDistances）看不出這種錯。
+ * - 臺中市觀光景點（85008）用到的 6 個座標改了 1 個（旱溪夜市 241 公尺：釘在北邊的東英三街口）。
+ * 有這種座標的，估計位置先用它，不用門牌估的：臺北那 45 個離正確位置超過 100 公尺的有 6 個；拿掉座標改用門牌估，
+ * 估得出來的 41 個裡有 13 個（估的是路口或整條路的中間，攤位常在路的另一頭）。旱溪夜市照地址寫的路口估也差 342 公尺。
+ */
+export const DATASET_COORD_ERROR_M = 250;
 
 /** 地址裡的一條路（和門牌各段一樣；號碼可以是空的） */
 export interface StreetPiece {
@@ -1981,8 +2004,8 @@ export function estimateFromPlan(plan: EstimatePlan, scan: EstimateScan): Estima
 export const COARSE_ESTIMATE_M = 500;
 
 export interface VenueEstimate extends Estimate {
-  /** 用哪一個地址估的 */
-  address: CandidateAddress;
+  /** 用哪一個地址估的（觀光景點的座標：場地的第一個地址） */
+  address: CandidateAddress | null;
   /** 誤差超過 COARSE_ESTIMATE_M */
   coarse: boolean;
 }
@@ -2006,8 +2029,16 @@ export function estimateTargetsFor(
   return estimateTargets(venues.filter((v) => !locateVenue(v, scan)).flatMap((v) => venuePlans(v).map((p) => p.plan)));
 }
 
-/** 場地的估計位置：每個候選地址都估一次，用誤差最小的（一樣就用比較可信的資料集，也就是前面的地址） */
+/**
+ * 場地的估計位置：觀光景點資料有這個場地就用它的座標（為什麼先用它，見 DATASET_COORD_ERROR_M）；沒有的每個候選地址
+ * 都估一次，用誤差最小的（一樣就用比較可信的資料集，也就是前面的地址）。
+ */
 export function estimateVenue(v: MergedVenue, scan: EstimateScan): VenueEstimate | null {
+  if (v.tourist) {
+    const { lng, lat } = v.tourist;
+    const address = v.addresses[0] ?? null;
+    return { lng, lat, method: 'tourist_spot', errorM: DATASET_COORD_ERROR_M, basis: '觀光景點資料的座標', address, coarse: false };
+  }
   let best: { e: Estimate; address: CandidateAddress } | null = null;
   for (const { address, plan } of venuePlans(v)) {
     const e = estimateFromPlan(plan, scan);
@@ -2341,7 +2372,7 @@ export interface VenueReview {
 
 /**
  * 場地分三群，各有自己的匯入檔（資料夾）：
- * located＝有確切座標（門牌或觀光景點）；estimated＝位置是估計的（匯入後位置要確認、確認前不能發佈）；
+ * located＝有確切座標（門牌）；estimated＝位置是估計的（匯入後位置要確認、確認前不能發佈）；
  * manual＝估計也做不到，要在 App 用「新增場地」手動建立（只有營業時段的匯入檔，場地建好才對得上）。
  */
 export type VenueGroup = 'located' | 'estimated' | 'manual';
@@ -2417,7 +2448,6 @@ export const REVIEW_FILE_NAME = '審核清單.html';
 const METHOD_LABEL: Readonly<Record<LocateMethod, string>> = {
   doorplate_exact: '門牌完全相符',
   doorplate_base: '門牌主號相符（「之」號或樓層不同）',
-  tourist_spot: '觀光景點資料的座標',
 };
 
 /** 估計的方式（白話；審核頁、命令列的統計） */
@@ -2428,6 +2458,7 @@ export const ESTIMATE_METHOD_LABEL: Readonly<Record<EstimateMethod, string>> = {
   segment: '路段的中間',
   street: '整條路的中間',
   village: '整個里的中間',
+  tourist_spot: '觀光景點的座標',
 };
 
 /** 換不到座標的原因（白話） */
@@ -2460,8 +2491,9 @@ function flagsOf(
   }
   if (!located && estimate) {
     // 按鈕名稱照 App（場地管理頁「位置」卡片的「改位置」「位置沒錯」）
+    const how = estimate.method === 'tourist_spot' ? '位置用觀光景點資料的座標，只當估計的' : '位置是用門牌資料估計的';
     flags.push(
-      `${manualReason(v, scan)}，位置是用門牌資料估計的：匯入後標「位置要確認」，確認之前不能發佈。` +
+      `${manualReason(v, scan)}，${how}：匯入後標「位置要確認」，確認之前不能發佈。` +
         '請到 App 的場地管理頁「位置」，用「改位置」放到正確的地方；看過地圖、位置確實沒錯才按「位置沒錯」',
     );
     if (estimate.coarse) {
@@ -2473,9 +2505,8 @@ function flagsOf(
     flags.push(`${manualReason(v, scan)}，請在 App 用「新增場地」在地圖上釘點`);
   } else {
     if (located.method === 'doorplate_base') flags.push('門牌只對到主號（例：50之2號對到 50號），位置可能差幾公尺');
-    if (located.method === 'tourist_spot') flags.push('座標來自觀光景點資料（不是門牌），請確認標記位置');
     if (located.spreadM > 50) flags.push(`同一個門牌有好幾筆，最遠差 ${Math.round(located.spreadM)} 公尺，請確認標記位置`);
-    if (located.method !== 'tourist_spot' && v.tourist) {
+    if (v.tourist) {
       const d = distanceM(located, v.tourist);
       if (d > 300) flags.push(`門牌位置和觀光景點資料差 ${Math.round(d)} 公尺，請確認`);
     }
@@ -2510,7 +2541,7 @@ export function buildDrafts(
   unreadable: readonly UnreadableRow[] = [],
 ): DraftBuild {
   const groups: Record<VenueGroup, VenueReview[]> = { located: [], estimated: [], manual: [] };
-  const byMethod: Record<LocateMethod, number> = { doorplate_exact: 0, doorplate_base: 0, tourist_spot: 0 };
+  const byMethod: Record<LocateMethod, number> = { doorplate_exact: 0, doorplate_base: 0 };
   const byEstimateMethod: Record<EstimateMethod, number> = {
     neighbor: 0,
     lane_entrance: 0,
@@ -2518,6 +2549,7 @@ export function buildDrafts(
     segment: 0,
     street: 0,
     village: 0,
+    tourist_spot: 0,
   };
   type Rows = { rows: string[][]; ids: string[] };
   // 場地檔照資料集分（檔名＝資料集名稱）；manual 沒有場地檔（要用「新增場地」建立）

@@ -242,10 +242,8 @@ export function locateWithPins(
 }
 
 const LOCATED_LABEL: Readonly<Record<NationalLocated['method'], string>> = {
-  dataset: '資料集座標',
   doorplate_exact: '門牌',
   doorplate_base: '主號門牌',
-  toilet: '公廁資料',
 };
 
 /**
@@ -271,7 +269,7 @@ export function pinReplacements(
       continue;
     }
     const what = located
-      ? `${LOCATED_LABEL[located.method]}確切位置${located.address ? `（${located.address}）` : ''}`
+      ? `${LOCATED_LABEL[located.method]}確切位置（${located.address}）`
       : `估計位置（誤差約 ${estimate?.errorM ?? '?'} 公尺）`;
     const meters = Math.round(distanceM(at, pin));
     notes.push({ dataset: v.dataset, name: v.name, note: `標定點取代資料的${what}，相距 ${meters} 公尺：${pin.replaces}` });

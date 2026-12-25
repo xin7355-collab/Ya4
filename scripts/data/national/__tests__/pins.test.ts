@@ -249,7 +249,7 @@ describe('估計位置加上標定點、分類、只輸出標定的場地', () =
   ];
   const { byVenue, problems: matchProblems } = matchPins(pins, venues);
   const located = new Map<string, NationalLocated>([
-    ['N061', { lng: 120.3, lat: 22.65, method: 'dataset', address: '高雄市三民區測試路3號', district: '三民區' }],
+    ['N061', { lng: 120.3, lat: 22.65, method: 'doorplate_exact', address: '高雄市三民區測試路3號', district: '三民區' }],
   ]);
   const dataEstimates = new Map<string, NationalEstimate>([
     ['N060', toiletEstimate({ lng: 120.31, lat: 22.65 }, '高雄市三民區測試路2號')],
@@ -334,7 +334,7 @@ describe('估計位置加上標定點、分類、只輸出標定的場地', () =
         {
           dataset: '59855',
           name: '測試乙市場',
-          note: '標定點取代資料的資料集座標確切位置（高雄市三民區測試路3號），相距 490 公尺：測試用：門牌只對到範圍一端',
+          note: '標定點取代資料的門牌確切位置（高雄市三民區測試路3號），相距 490 公尺：測試用：門牌只對到範圍一端',
         },
       ],
       problems: [],
@@ -417,7 +417,7 @@ describe('估計位置加上標定點、分類、只輸出標定的場地', () =
       pins: { count: pins.length },
     });
     expect(report.summary).toContain('標定檔 6 個點：底圖標定 3 個場地（只輸出這些）');
-    expect(report.markdown).toContain('、估計位置 4（公廁資料 1、底圖標定 3）、要手動 2');
+    expect(report.markdown).toContain('、估計位置 4（資料集座標 0、公廁資料 1、底圖標定 3）、要手動 2');
     expect(report.markdown).toContain('## 底圖標定的場地（標定檔）\n\n標定檔 6 個點，對到 3 個場地。');
     expect(report.markdown).toContain('| N027 | 九曲堂市場 | 大樹區 | 30 公尺 | 國土測繪中心臺灣通用電子地圖標示「九曲堂市場」 |');
     expect(report.markdown).toContain('| 九曲堂市場 | 公有市場 | 公有市場 | 大樹區 | 估計（底圖標定，誤差約 30 公尺） |');
@@ -425,7 +425,7 @@ describe('估計位置加上標定點、分類、只輸出標定的場地', () =
     const plain = reviewMarkdown({ ...input, outcomes: outcomesWithoutPins, files: buildNationalFiles(outcomesWithoutPins, KAOHSIUNG) });
     expect(plain.markdown).not.toContain('底圖標定');
     expect(plain.markdown).not.toContain('標定檔');
-    expect(plain.markdown).toContain('- 確切位置 1（資料集座標 1、門牌 0、主號門牌 0、公廁資料 0）、估計位置 1（公廁資料 1）、要手動 5\n');
+    expect(plain.markdown).toContain('- 確切位置 1（門牌 1、主號門牌 0）、估計位置 1（資料集座標 0、公廁資料 1）、要手動 5\n');
     expect(plain.summary.join('\n')).not.toContain('標定檔');
   });
 });

@@ -11,7 +11,13 @@ import { join } from 'node:path';
 
 import { prepareSessionImport } from '@/lib/importSessionCsv';
 
-import { SESSION_CSV_HEADER, createDoorplateMatcher, toCsvFile } from '../../taichung/drafts';
+import {
+  type EstimateScan,
+  DATASET_COORD_ERROR_M,
+  SESSION_CSV_HEADER,
+  createDoorplateMatcher,
+  toCsvFile,
+} from '../../taichung/drafts';
 import { COUNTY_DATASETS, DOORPLATE_COLUMNS } from '../counties';
 import {
   NTPC_MARKETS,
@@ -39,6 +45,7 @@ import {
 } from '../datasets';
 import {
   type Candidate,
+  type NationalEstimate,
   type NationalFile,
   type NationalOutcome,
   type NationalVenue,
@@ -46,10 +53,12 @@ import {
   buildNationalFiles,
   checkNationalFiles,
   classifyOutcomes,
+  closerEstimate,
   countyContext,
   districtAt,
   doorplateFormat,
   duplicateProblems,
+  estimateNational,
   locateNational,
   mergeCandidates,
   nameKey,
@@ -679,7 +688,7 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
   const located = venue({
     id: 'N001',
     name: '臨江街攤販集中場',
-    coords: { lng: 121.555250, lat: 25.030056 },
+    addresses: ['臺北市大安區臨江街40巷1號'],
     sessions: [{ sessionType: '夜市', recurrence: '每天', opensAt: '18:00', closesAt: '00:00', note: '' }],
     sessionDataset: '121594',
     sessionSource: TAIPEI_STALL_ZONES.source,
@@ -701,13 +710,14 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
   const manual = venue({ id: 'N003', name: '找不到的地方', district: null, addresses: [] });
   const outcomes = classifyOutcomes(
     [located, estimated, manual],
-    (v) => (v.coords ? { ...v.coords, method: 'dataset', address: null, district: v.district } : null),
+    (v) =>
+      v.id === 'N001' ? { lng: 121.55525, lat: 25.030056, method: 'doorplate_exact', address: v.addresses[0] ?? '', district: v.district } : null,
     (v) => (v.id === 'N002' ? { lng: 121.5213, lat: 25.0331, method: 'street', errorM: 200, basis: '測試', address: v.addresses[0] ?? '' } : null),
     TAIPEI_BOUNDARIES,
     TAIPEI,
   );
 
-  it('有座標的是確切位置、估得出來的是估計位置、都沒有的要手動（列出原因）', () => {
+  it('門牌對到的是確切位置、估得出來的是估計位置、都沒有的要手動（列出原因）', () => {
     expect(outcomes.map((o) => [o.venue.id, o.group, o.serverDistrict, o.reason])).toEqual([
       ['N001', 'located', '大安區', null],
       ['N002', 'estimated', '中正區', null],
@@ -715,7 +725,40 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
     ]);
   });
 
-  it('時段 CSV 的行政區寫「縣市＋伺服器判的區」；資料集座標寫滿 6 位小數；全部過 App 的匯入檢查', () => {
+  it('資料集自己的座標只當估計位置（誤差 250 公尺）：市府寫的座標也會釘在隔壁街廓，對照底圖確認後才發佈', () => {
+    const own = venue({ id: 'N004', name: '測試夜市', district: '大安區', coords: { lng: 121.55525, lat: 25.030056 }, addresses: ['臺北市大安區臨江街(基隆路2段至通化街)'] });
+    const noScan = { exact: new Map(), base: new Map() };
+    const streets: EstimateScan = { streets: new Map(), villages: new Map(), rows: 0, noVillageColumn: false, headerProblem: null };
+    expect(locateNational(own, noScan, TAIPEI)).toBeNull();
+    const estimate = estimateNational(own, streets, TAIPEI);
+    expect(estimate).toEqual({
+      lng: 121.55525,
+      lat: 25.030056,
+      method: 'dataset',
+      errorM: DATASET_COORD_ERROR_M,
+      basis: '資料集自己的座標',
+      address: '臺北市大安區臨江街(基隆路2段至通化街)',
+    });
+    const [outcome] = classifyOutcomes([own], (v) => locateNational(v, noScan, TAIPEI), (v) => estimateNational(v, streets, TAIPEI), TAIPEI_BOUNDARIES, TAIPEI);
+    expect(outcome).toMatchObject({ group: 'estimated', serverDistrict: '大安區' });
+    const files = buildNationalFiles(outcome ? [outcome] : [], TAIPEI);
+    expect(files.map((f) => f.folder)).toEqual([NATIONAL_FOLDERS.estimated]);
+    expect(files[0]?.rows[1]?.slice(6, 9)).toEqual(['121.55525', '25.030056', '250']);
+    expect(checkNationalFiles(files, TODAY)).toEqual([]);
+    // 地址有確切門牌的還是用門牌（資料集座標不再優先）：找門牌時有座標的場地也要找
+    expect(nationalDoorplateTargets([{ ...own, addresses: ['臺北市大安區臨江街40巷1號'] }], TAIPEI)).toHaveLength(1);
+  });
+
+  it('兩種估計都有時用誤差小的；一樣大用前面的；只有一種就用那一種', () => {
+    const at = (errorM: number, basis: string): NationalEstimate => ({ lng: 121.5, lat: 25, method: 'toilet', errorM, basis, address: '' });
+    const doorplate = at(200, '門牌');
+    expect(closerEstimate(doorplate, at(150, '公廁'))?.basis).toBe('公廁');
+    expect(closerEstimate(doorplate, at(200, '公廁'))?.basis).toBe('門牌');
+    expect(closerEstimate(doorplate, at(500, '公廁'))?.basis).toBe('門牌');
+    expect([closerEstimate(null, doorplate), closerEstimate(doorplate, null), closerEstimate(null, null)]).toEqual([doorplate, doorplate, null]);
+  });
+
+  it('時段 CSV 的行政區寫「縣市＋伺服器判的區」；全部過 App 的匯入檢查', () => {
     const files = buildNationalFiles(outcomes, TAIPEI);
     expect(files.map((f) => `${f.folder}/${f.fileName}`)).toEqual([
       '1 場地/臺北市攤販集中場.csv',
@@ -723,7 +766,7 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
       '3 估計位置的場地/臺北市市場處「傳統市(商)場」：東門中繼市場.csv',
       '4 估計位置場地的營業時段/臺北市市場處「傳統市(商)場」：東門中繼市場.csv',
     ]);
-    expect(files[0]?.rows[1]?.slice(6, 8)).toEqual(['121.555250', '25.030056']);
+    expect(files[0]?.rows[1]?.slice(6, 8)).toEqual(['121.55525', '25.030056']);
     expect(files[3]?.rows[1]?.[2]).toBe('臺北市中正區');
     expect(checkNationalFiles(files, TODAY)).toEqual([]);
   });
@@ -732,7 +775,7 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
     const wrong = outcomes.map((o) =>
       o.venue.id === 'N002' ? { ...o, venue: { ...o.venue, source: { ...TAIPEI_STALL_ZONES.source, url: 'https://data.gov.tw/dataset/1' } } } : o,
     );
-    const both = [...wrong, { ...wrong[1]!, group: 'located' as const, located: { lng: 121.55, lat: 25.03, method: 'dataset' as const, address: null, district: '大安區' } }];
+    const both = [...wrong, { ...wrong[1]!, group: 'located' as const, located: { lng: 121.55, lat: 25.03, method: 'doorplate_exact' as const, address: '', district: '大安區' } }];
     expect(() => buildNationalFiles(both, TAIPEI)).toThrow('兩個不同的資料來源用了同一個標題');
   });
 
@@ -774,7 +817,7 @@ describe('分類與輸出：一個來源一份 CSV，全部過得了 App 的匯�
     const at = (id: string, name: string, district: string, lng: number, lat: number, group: 'located' | 'estimated' = 'located'): NationalOutcome => ({
       venue: venue({ id, name }),
       group,
-      located: group === 'located' ? { lng, lat, method: 'dataset', address: null, district } : null,
+      located: group === 'located' ? { lng, lat, method: 'doorplate_exact', address: '', district } : null,
       estimate: group === 'estimated' ? { lng, lat, method: 'street', errorM: 300, basis: '', address: '' } : null,
       serverDistrict: district,
       reason: null,

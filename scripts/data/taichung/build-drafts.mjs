@@ -174,7 +174,7 @@ const estimateMethods = Object.entries(s.byEstimateMethod)
   .filter(([, n]) => n > 0)
   .map(([k, n]) => `${d.ESTIMATE_METHOD_LABEL[k]} ${n}`)
   .join('、');
-console.log(`場地 ${s.venues} 個：有座標 ${s.located}（門牌完全相符 ${s.byMethod.doorplate_exact}、主號相符 ${s.byMethod.doorplate_base}、觀光景點 ${s.byMethod.tourist_spot}），位置是估計的 ${s.estimated}${s.estimated > 0 ? `（${estimateMethods}；誤差超過 ${d.COARSE_ESTIMATE_M} 公尺的 ${s.coarseEstimates}）` : ''}，要手動新增 ${s.manual}`);
+console.log(`場地 ${s.venues} 個：有座標 ${s.located}（門牌完全相符 ${s.byMethod.doorplate_exact}、主號相符 ${s.byMethod.doorplate_base}），位置是估計的 ${s.estimated}${s.estimated > 0 ? `（${estimateMethods}；誤差超過 ${d.COARSE_ESTIMATE_M} 公尺的 ${s.coarseEstimates}）` : ''}，要手動新增 ${s.manual}`);
 console.log(`營業時段 ${s.sessions} 筆可匯入、${s.sessionsForEstimated} 筆是估計位置場地的、${s.sessionsForManual} 筆等手動新增場地後匯入、${s.sessionProblems} 個場地的時間看不懂`);
 console.log(`沒有放進來 ${build.excluded.length} 個；門牌檔讀了 ${scan.rows.toLocaleString('en-US')} 列${estimates.rows > 0 ? '（估計位置時又讀了一次）' : ''}`);
 for (const w of warnings) console.log(`注意：${w}`);

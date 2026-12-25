@@ -160,8 +160,10 @@ want_fees="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .
 want_fee_items="$(jq -s '[.[].files[] | select(.entity_type == "stall_fee_plans") | .rows[] | .raw.components | length] | add // 0' "$data"/*.json)"
 # 位置確認的場地都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一個都會改好：
 #   沒有 from＝估計的位置（草稿），改好就發佈；
-#   有 from＝開放資料原本就錯的座標（當初當成確切位置、已經發佈），from 等於當初寫入的座標，改成新位置、公開數不變
+#   有 from＝已經發佈、但座標是錯的（開放資料原本就錯，或前面的包確認錯了），from 等於當時的座標，改成新位置、公開數不變
+# 一個場地可能確認過又改正（五福黃昏攤集場、善化夜市、新同安夜市），所以場地數另外算不重複的
 want_located="$(jq -s '[.[].locations[]?] | length' "$data"/*.json)"
+want_located_venues="$(jq -s '[.[].locations[]? | [.district_code, .name]] | unique | length' "$data"/*.json)"
 want_located_fix="$(jq -s '[.[].locations[]? | select(has("from"))] | length' "$data"/*.json)"
 want_located_est=$((want_located - want_located_fix))
 # 分類調整的場地都是前面的寫入包建立的、當時的分類是 from（bundle.test.ts 檢查），全新的資料庫上每一個都會改
@@ -207,7 +209,7 @@ want_contacts="$(jq -s '[.[].contacts[]? | select(has("from_phone") | not)] | le
 want_contact_phones="$(jq -s '[.[].contacts[]? | select((has("from_phone") | not) and .contact_phone != null)] | length' "$data"/*.json)"
 want_corrected="$(jq -s '[.[].contacts[]? | select(has("from_phone"))] | length' "$data"/*.json)"
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正開放資料原本的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正已經發佈的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
 
 DB=vl_sync_repo
 fresh $DB
@@ -254,11 +256,11 @@ check "寫入：位置確切的與確認了位置的都發佈了" eq "$(val $DB 
 check "寫入：沒有確認位置的估計位置留在草稿、位置要確認" eq \
   "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" \
   "$((want_estimated - want_located_est))"
-# 改正原本座標的場地也改成地圖選點（pin），所以這裡是全部的位置確認；後來標成已歇業的場地也是先發佈過的
+# 改正座標的場地也改成地圖選點（pin），所以這裡是全部確認過位置的場地；後來標成已歇業的場地也是先發佈過的
 check "寫入：確認了位置的場地（地圖選點或估計的位置沒錯）都發佈了、不用再確認" eq \
   "$(val $DB "select count(*) from public.venues where status in ('published', 'permanently_closed') and not needs_review
                 and location_method in ('pin', 'geocode')")" \
-  "$want_located"
+  "$want_located_venues"
 check "寫入：位置確認的稽核紀錄有原本的座標與依據" eq \
   "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'locations' -> 'log') as x
               where a.table_name = 'data_sync' and x ->> 'result' in ('moved', 'accepted')

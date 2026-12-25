@@ -165,7 +165,7 @@ export function renderReviewHtml(build: DraftBuild, meta: ReviewMeta): string {
   ].filter((x) => x !== '');
   parts.push(
     `<div class="card"><p><strong>共 ${s.venues} 個場地</strong></p><ul>` +
-      `<li>有座標、可以直接匯入：${s.located} 個（門牌完全相符 ${s.byMethod.doorplate_exact}、門牌主號相符 ${s.byMethod.doorplate_base}、觀光景點座標 ${s.byMethod.tourist_spot}）</li>` +
+      `<li>有座標、可以直接匯入：${s.located} 個（門牌完全相符 ${s.byMethod.doorplate_exact}、門牌主號相符 ${s.byMethod.doorplate_base}）</li>` +
       (s.estimated > 0
         ? `<li>門牌對不到、位置是估計的：${s.estimated} 個（用${e(methods)}）。匯入後標「位置要確認」，在 App 確認位置之前不能發佈` +
           (coarse.length > 0
@@ -249,7 +249,7 @@ export function renderReviewHtml(build: DraftBuild, meta: ReviewMeta): string {
 
   if (estimatedVenueFiles.length > 0) {
     parts.push(
-      `<h2>位置是估計的場地（${build.estimated.length} 個）</h2><p class="muted">門牌資料對不到這些地址（路口、某某路旁、只有路名或里名、門牌資料沒有那一號），位置是用附近的門牌估計的。卡片寫了怎麼估的、誤差大概多少；匯入後在 App 確認位置之前不能發佈（步驟見上面「怎麼匯入」）。</p>`,
+      `<h2>位置是估計的場地（${build.estimated.length} 個）</h2><p class="muted">門牌資料對不到這些地址（路口、某某路旁、只有路名或里名、門牌資料沒有那一號），位置是用附近的門牌或觀光景點的座標估計的。卡片寫了怎麼估的、誤差大概多少；匯入後在 App 確認位置之前不能發佈（步驟見上面「怎麼匯入」）。</p>`,
     );
     parts.push(...fileSections(build, estimatedVenueFiles, build.estimated, meta));
   }

@@ -52,6 +52,7 @@ import {
   buildNationalFiles,
   checkNationalFiles,
   classifyOutcomes,
+  closerEstimate,
   coordCheckPlans,
   coordStreetDistances,
   coordsFarFromStreets,
@@ -238,14 +239,7 @@ test(
       const format = doorplateFormat(ctx, columns);
       // 門牌檔讀之前的改寫（「一欄地址」拆欄、「號」欄錯字）：每次逐行讀都要一個新的（記得標題列在第幾欄）
       const transform = () => doorplateLineTransform(columns, ctx.region);
-      // 有資料集座標的場地也找門牌：座標核對不過（下面）時改用門牌
-      const matcher = createDoorplateMatcher(
-        nationalDoorplateTargets(
-          merged.venues.map((v) => (v.coords ? { ...v, coords: null } : v)),
-          ctx,
-        ),
-        format,
-      );
+      const matcher = createDoorplateMatcher(nationalDoorplateTargets(merged.venues, ctx), format);
       let brokenLines = 0;
       // 「?」：門牌檔把少數罕用字寫成「?」（data.gov.tw 的副本與縣府的原檔都有；臺東「土坂村」變「土?村」）；地址不會有「?」，
       // 這些行的路名、村里對不到。不算讀錯編碼（不停下來），數字寫進審核紀錄
@@ -310,13 +304,12 @@ test(
     }
 
     // 4. 分類、輸出前檢查
-    // 換座標的順序：資料集座標、門牌（完全相同、主號）→ 公廁確切位置 → 門牌估計 → 公廁估計 → 標定點
+    // 換座標的順序：門牌（完全相同、主號；確切位置）→ 估計位置：資料集座標、門牌估計與公廁資料裡誤差小的 → 標定點
     // （資料估的點落在區界外時標定點優先：estimateWithPins；標定點寫了 replaces 的一律用標定點，
     // 資料原本的位置和相距幾公尺記在審核紀錄：pinReplacements）
-    const dataLocate = (v: (typeof merged.venues)[number]) =>
-      locateNational(v, scan, ctx) ?? toiletResults.get(v.id)?.located ?? null;
+    const dataLocate = (v: (typeof merged.venues)[number]) => locateNational(v, scan, ctx);
     const dataEstimate = (v: (typeof merged.venues)[number]) =>
-      estimateNational(v, estimates, ctx) ?? toiletResults.get(v.id)?.estimate ?? null;
+      closerEstimate(estimateNational(v, estimates, ctx), toiletResults.get(v.id)?.estimate ?? null);
     const replaced = pinMatch ? pinReplacements(merged.venues, pinMatch.byVenue, dataLocate, dataEstimate) : null;
     if (replaced) notes.push(...replaced.notes);
     const outcomes = classifyOutcomes(

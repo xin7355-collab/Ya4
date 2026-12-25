@@ -8,7 +8,7 @@ import { describe, expect, it } from '@jest/globals';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { distanceM, errorMeters } from '../../taichung/drafts';
+import { coordText, distanceM, errorMeters } from '../../taichung/drafts';
 import { KAOHSIUNG_PUBLIC_MARKETS } from '../kaohsiung';
 import { MOEA_MARKETS_SOURCE } from '../moea';
 import {
@@ -22,7 +22,7 @@ import {
 } from '../national';
 import { reviewMarkdown } from '../report';
 import {
-  TOILET_MAX_SPREAD_M,
+  TOILET_ADDRESS_ERROR_M,
   TOILET_NAME_ONLY_ERROR_M,
   TOILET_SOURCE,
   type ToiletResult,
@@ -31,9 +31,9 @@ import {
   groupToilets,
   matchToilets,
   parseToiletPage,
+  toiletErrorM,
   toiletNameKey,
   toiletPlace,
-  toiletPlacement,
   toiletResult,
 } from '../toilets';
 
@@ -236,19 +236,22 @@ describe('分組與比對（groupToilets／matchToilets）', () => {
     expect(groupNamed(keelungGroups, '市場及商業發展科1F').marketish).toBe(false);
   });
 
-  it('名稱＋地址 → 確切位置（各間的平均）；同一個地址的另一個市場（只有地址那一層）不會蓋過名稱也對上的', () => {
+  it('名稱＋地址 → 估計位置（各間的平均，誤差 150 公尺）；同一個地址的另一個市場（只有地址那一層）不會蓋過名稱也對上的', () => {
     const v = venue({ name: '博愛公有零售市場', addresses: ['基隆市愛三路21號2樓'] });
     const r = toiletResult(v, keelungGroups, KEELUNG);
     expect(r.match).toMatchObject({ tier: 'name_address', district: '仁愛區', address: '基隆市愛三路21號2樓' });
     expect(r.match?.groups.map((g) => g.place)).toEqual(['博愛市場']);
-    expect(r.located).toEqual({
+    // 座標再近也不當確切位置：公廁常登在馬路上或隔壁棟，對照底圖確認之後才發佈（檔頭）
+    expect(r.estimate).toEqual({
       lng: (121.741876 + 121.741991 + 121.741876) / 3,
       lat: (25.127578 + 25.127639 + 25.127578) / 3,
       method: 'toilet',
+      errorM: TOILET_ADDRESS_ERROR_M,
+      basis: `公廁資料「博愛市場」3 間（名稱與地址都對上，彼此相距 ${Math.round(r.match?.spreadM ?? 0)} 公尺內）`,
       address: '基隆市愛三路21號2樓',
       district: '仁愛區',
     });
-    expect(r.estimate).toBeNull();
+    expect(r.problem).toBeNull();
   });
 
   it('只有地址相同、名稱不同：公廁看得出是市場才用（岡山的「文賢市場」）；市府辦公室、衛生所的公廁不用', () => {
@@ -258,7 +261,7 @@ describe('分組與比對（groupToilets／matchToilets）', () => {
       KAOHSIUNG,
     );
     expect(okayama.match?.tier).toBe('address');
-    expect(okayama.located).toMatchObject({ method: 'toilet', district: '岡山區' });
+    expect(okayama.estimate).toMatchObject({ method: 'toilet', district: '岡山區', errorM: TOILET_ADDRESS_ERROR_M });
     const office = matchToilets(venue({ name: '測試攤販集中場', addresses: ['基隆市信二路224巷8號'] }), keelungGroups, KEELUNG);
     expect(office).toEqual({ match: null, problem: null });
     const clinic = matchToilets(venue({ name: '測試市場', district: '甲仙區', addresses: ['高雄市甲仙區中山路52號'] }), kaohsiungGroups, KAOHSIUNG);
@@ -271,7 +274,6 @@ describe('分組與比對（groupToilets／matchToilets）', () => {
   it('只有名稱（地址對不上）→ 估計位置，誤差至少 500 公尺；名稱只是互相包含的不用', () => {
     const r = toiletResult(venue({ name: '甲仙市場', district: '甲仙區', addresses: ['高雄市甲仙區文化路1號'] }), kaohsiungGroups, KAOHSIUNG);
     expect(r.match?.tier).toBe('name');
-    expect(r.located).toBeNull();
     expect(r.estimate).toEqual({
       lng: 120.58846951,
       lat: 23.08456309,
@@ -282,20 +284,24 @@ describe('分組與比對（groupToilets／matchToilets）', () => {
       district: '甲仙區',
     });
     // 地址一樣就是名稱＋地址
-    expect(toiletResult(venue({ name: '甲仙市場', district: '甲仙區', addresses: ['高雄市甲仙區和安街103號'] }), kaohsiungGroups, KAOHSIUNG).located).not.toBeNull();
+    const both = toiletResult(venue({ name: '甲仙市場', district: '甲仙區', addresses: ['高雄市甲仙區和安街103號'] }), kaohsiungGroups, KAOHSIUNG);
+    expect([both.match?.tier, both.estimate?.errorM]).toEqual(['name_address', TOILET_ADDRESS_ERROR_M]);
     // 「七堵第一公有零售市場」不會對到「七堵零售市場」
     expect(matchToilets(venue({ name: '七堵第一公有零售市場', district: '七堵區', addresses: ['基隆市七堵區明德一路1號'] }), keelungGroups, KEELUNG).match).toBeNull();
   });
 
-  it('對到的公廁彼此超過 100 公尺：不當確切位置，改成估計位置（誤差＝彼此的距離）', () => {
+  it('誤差：名稱＋地址或地址相同至少 150 公尺、只有名稱至少 500 公尺；公廁彼此離得更遠就用彼此的距離', () => {
     const r = toiletResult(venue({ name: '北辰公有零售市場', district: '馬公市', addresses: ['澎湖縣馬公市北辰街20號'] }), penghuGroups, PENGHU);
     expect(r.match?.tier).toBe('name_address');
     const spread = r.match?.spreadM ?? 0;
-    expect(spread).toBeGreaterThan(TOILET_MAX_SPREAD_M);
-    expect(r.located).toBeNull();
-    expect(r.estimate?.errorM).toBe(errorMeters(spread));
-    expect(toiletPlacement({ ...r.match!, spreadM: TOILET_MAX_SPREAD_M })).toEqual({ exact: true, errorM: 0 });
-    expect(toiletPlacement({ ...r.match!, tier: 'name', spreadM: 0 })).toEqual({ exact: false, errorM: 500 });
+    // 北辰的兩間相距 146 公尺（中心點離最遠的那一間）：還在 150 公尺裡，誤差就是 150
+    expect(spread).toBeGreaterThan(100);
+    expect(r.estimate?.errorM).toBe(errorMeters(Math.max(spread, TOILET_ADDRESS_ERROR_M)));
+    expect(toiletErrorM({ tier: 'name_address', spreadM: 0 })).toBe(150);
+    expect(toiletErrorM({ tier: 'address', spreadM: 149 })).toBe(150);
+    expect(toiletErrorM({ tier: 'address', spreadM: 151 })).toBe(160);
+    expect(toiletErrorM({ tier: 'name', spreadM: 0 })).toBe(500);
+    expect(toiletErrorM({ tier: 'name', spreadM: 900 })).toBe(900);
   });
 
   it('區知道的只找那一區；不知道的（基隆）全縣市找、區用公廁的區；兩區都對到就分不出來（寫原因）', () => {
@@ -303,7 +309,7 @@ describe('分組與比對（groupToilets／matchToilets）', () => {
     expect(matchToilets({ ...fengshan, district: '鳳山區' }, kaohsiungGroups, KAOHSIUNG).match?.district).toBe('鳳山區');
     expect(matchToilets({ ...fengshan, district: '苓雅區' }, kaohsiungGroups, KAOHSIUNG).match).toBeNull();
     const xinyi = toiletResult(venue({ name: '信義公有零售市場', addresses: ['基隆市信二路204號'] }), keelungGroups, KEELUNG);
-    expect(xinyi.located?.district).toBe('信義區');
+    expect(xinyi.estimate?.district).toBe('信義區');
     expect(matchToilets(venue({ name: '東光公有零售市場', addresses: ['基隆市東信路55巷'] }), keelungGroups, KEELUNG)).toEqual({
       match: null,
       problem: '公廁資料在信義區、仁愛區都有對到（東光市場、東光市場），分不出是哪一個',
@@ -334,7 +340,7 @@ describe('要手動的原因、輸出的 CSV、審核紀錄', () => {
   const results = new Map<string, ToiletResult>(venues.map((v) => [v.id, toiletResult(v, penghuGroups, PENGHU)]));
   const outcomes = classifyOutcomes(
     venues,
-    (v) => results.get(v.id)?.located ?? null,
+    () => null,
     (v) => results.get(v.id)?.estimate ?? null,
     PENGHU_BOUNDARIES,
     PENGHU,
@@ -353,24 +359,24 @@ describe('要手動的原因、輸出的 CSV、審核紀錄', () => {
     expect(both[0]?.reason).toBe('地址對不到門牌或公廁資料，也估不出位置');
   });
 
-  it('公廁的確切位置寫滿 6 位小數、估計位置寫誤差與場地自己的地址；全部過 App 的匯入檢查', () => {
+  it('公廁的座標輸出成估計位置：寫誤差、場地自己的地址（補上公廁所在的區）；全部過 App 的匯入檢查', () => {
     const keelungVenue = venue({ id: 'N010', name: '信義公有零售市場', addresses: ['基隆市信二路204號'] });
     const r = toiletResult(keelungVenue, keelungGroups, KEELUNG);
     const keelungOutcomes = classifyOutcomes(
       [keelungVenue],
-      () => r.located,
+      () => null,
       () => r.estimate,
       parseDistrictBoundaries(SEED, '10017'),
       KEELUNG,
       { doorplate: false, toilets: true },
     );
-    expect(keelungOutcomes[0]).toMatchObject({ group: 'located', serverDistrict: '信義區' });
+    expect(keelungOutcomes[0]).toMatchObject({ group: 'estimated', serverDistrict: '信義區' });
     const files = buildNationalFiles(keelungOutcomes, KEELUNG);
-    expect(files.map((f) => `${f.folder}/${f.fileName}`)).toEqual([`${NATIONAL_FOLDERS.located}/公有零售市場基本資料（2017 年）.csv`]);
+    expect(files.map((f) => `${f.folder}/${f.fileName}`)).toEqual([`${NATIONAL_FOLDERS.estimated}/公有零售市場基本資料（2017 年）.csv`]);
     const row = files[0]?.rows[1] ?? [];
     // 地址補上公廁所在的區（資料沒寫區）
     expect(row[3]).toBe('基隆市信義區信二路204號');
-    expect(row.slice(6, 8).map((x) => x.split('.')[1]?.length)).toEqual([6, 6]);
+    expect(row.slice(6, 9)).toEqual([coordText(r.estimate!.lng), coordText(r.estimate!.lat), String(TOILET_ADDRESS_ERROR_M)]);
     expect(checkNationalFiles(files, TODAY)).toEqual([]);
 
     const penghuFiles = buildNationalFiles(outcomes, PENGHU);
@@ -398,13 +404,14 @@ describe('要手動的原因、輸出的 CSV、審核紀錄', () => {
     expect(report.markdown).toContain(
       `- ${TOILET_SOURCE.title}（${TOILET_SOURCE.publisher}；${TOILET_SOURCE.url}）讀了 46 頁：澎湖縣 5 間（不收 0 間：區碼不對或座標不在那一區），分成 2 組`,
     );
-    expect(report.markdown).toContain('- 確切位置 0（資料集座標 0、門牌 0、主號門牌 0、公廁資料 0）、估計位置 1（公廁資料 1）、要手動 4');
+    expect(report.markdown).toContain('- 確切位置 0（門牌 0、主號門牌 0）、估計位置 1（資料集座標 0、公廁資料 1）、要手動 4');
+    expect(report.markdown).toContain('公廁的座標一律是估計位置，對照底圖確認後才發佈。');
     const spread = Math.round(results.get('N001')?.match?.spreadM ?? 0);
     expect(report.markdown).toContain(
       `| N001 | 北辰公有零售市場 | 馬公市 | 名稱＋地址 | 估計（誤差約 ${results.get('N001')?.estimate?.errorM} 公尺） | 北辰公有市場（2 間） | ${spread} 公尺 | 澎湖縣馬公市北辰街20號 |`,
     );
     expect(report.markdown).toMatch(/\| N002 \| 赤崁攤販集中場 \| 白沙鄉 \| 只有名稱 \| 沒用（手動：估計位置不在本縣市的區界內） \| 赤崁攤販集中場（3 間） \| \d+ 公尺 \|/);
-    expect(report.summary).toContain('公廁資料：5 間、2 組；確切位置 0、估計位置 1');
+    expect(report.summary).toContain('公廁資料：5 間、2 組；估計位置 1');
   });
 });
 

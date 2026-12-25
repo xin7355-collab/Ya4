@@ -5,16 +5,19 @@
  * 在環境部的公廁資料裡有登記（「岡山區文賢市場-男廁」，地址就是市場的地址，附經緯度）：市場裡的公廁就在市場裡。
  *
  * 規則（2026-12-10 用寫入包裡已有確切位置的 528 個場地核對過：門牌定位或對照底圖確認的；數字見 ADR-0017 補充九）：
+ * - 公廁的座標一律是估計位置，對照底圖確認之後才發佈。原本把名稱與地址都對上的直接當確切位置發佈；2026-12-25
+ *   把 157 個用公廁座標的場地逐一對照底圖與門牌，26 個釘在馬路上、隔壁棟或對面（差 12–132 公尺）：18 個用一間公廁的
+ *   座標，8 個用好幾間的平均（平均點常常落在兩間中間的馬路上）。ADR-0017 補充三十六。
  * - 公廁名稱去掉「-女廁」「1F混合廁所」「(北鳳)」這種字之後是場所名稱；同一區、同一個場所名稱的公廁是一組。
- * - 名稱鍵（toiletNameKey）相同，而且地址的門牌（完整或主號）相同 → 確切位置。
+ * - 名稱鍵（toiletNameKey）相同，而且地址的門牌（完整或主號）相同 → 誤差至少 150 公尺。
  *   核對：171 個（同一組的公廁彼此在 100 公尺內的），和已知位置的距離中位數 14 公尺、95% 在 72 公尺內、
  *   最遠 251 公尺（3 個超過 150 公尺：公廁在市場旁邊的另一棟）。
- * - 名稱對不上、但地址的門牌完全相同，而且公廁的場所名稱看得出是市場（市場、市集、攤販、夜市…）→ 確切位置。
+ * - 名稱對不上、但地址的門牌完全相同，而且公廁的場所名稱看得出是市場（市場、市集、攤販、夜市…）→ 一樣至少 150 公尺。
  *   核對：18 個，中位數 22 公尺、最遠 102 公尺（同一棟樓的另一個名稱：岡山第二公有零售市場的公廁叫「文賢市場」）。
- * - 只有名稱鍵相同（地址對不上）→ 估計位置，誤差至少 500 公尺，要對照底圖確認才能發佈。
+ * - 只有名稱鍵相同（地址對不上）→ 誤差至少 500 公尺。
  *   核對：86 個，中位數 40 公尺，但 6 個超過 300 公尺、最遠 1.8 公里（公廁登記在市場外的另一處、或座標登錯）。
- * - 對到的公廁彼此超過 100 公尺：有公廁的座標登錯或分在兩處，不當確切位置，改成估計位置（誤差＝彼此的距離）。
- *   核對時 8 個這種的有 4 個離已知位置 300 公尺以上（霧峰市場的三間公廁相距 2.3 公里）。
+ * - 對到的公廁彼此離得更遠：有公廁的座標登錯或分在兩處，誤差用彼此的距離。
+ *   核對時 8 個彼此超過 100 公尺的有 4 個離已知位置 300 公尺以上（霧峰市場的三間公廁相距 2.3 公里）。
  * - 名稱只是互相包含（「南苗」對「南苗公有零售市場」）不用：核對時會對到隔壁的另一個場地。
  * - 區不知道的場地（基隆的經濟部資料地址沒寫區）：全縣市找，對到的組都要在同一區；區用公廁登記的區。
  *
@@ -34,7 +37,6 @@ import {
 import {
   type CountyContext,
   type NationalEstimate,
-  type NationalLocated,
   type NationalVenue,
   inDistrictBox,
 } from './national';
@@ -46,8 +48,8 @@ export const TOILET_SOURCE = {
   url: 'https://data.gov.tw/dataset/30794',
 } as const;
 
-/** 對到的公廁彼此在這個距離內，才當確切位置（核對見檔頭） */
-export const TOILET_MAX_SPREAD_M = 100;
+/** 名稱與地址都對上（或地址的門牌相同）的估計誤差下限：核對過的 171 個有 168 個在這個距離內（見檔頭） */
+export const TOILET_ADDRESS_ERROR_M = 150;
 
 /**
  * 只有名稱對上（地址對不上）的估計誤差下限：核對時 86 個有 6 個超過 300 公尺、5 個超過 500 公尺，
@@ -376,18 +378,15 @@ export function toiletBasis(m: ToiletMatch): string {
   return `公廁資料「${m.groups.map((g) => g.place).join('、')}」${count} 間（${how}${spread}）`;
 }
 
-/** 對到的公廁 → 確切位置（名稱＋地址或地址相同，而且彼此夠近）或估計位置；估計誤差見檔頭 */
-export function toiletPlacement(m: ToiletMatch): { exact: boolean; errorM: number } {
-  if (m.tier !== 'name' && m.spreadM <= TOILET_MAX_SPREAD_M) return { exact: true, errorM: 0 };
-  return { exact: false, errorM: errorMeters(m.tier === 'name' ? Math.max(TOILET_NAME_ONLY_ERROR_M, m.spreadM) : m.spreadM) };
+/** 用公廁座標估的位置誤差多少公尺：看怎麼對上的（見檔頭），公廁彼此離得更遠就用彼此的距離 */
+export function toiletErrorM(m: Pick<ToiletMatch, 'tier' | 'spreadM'>): number {
+  return errorMeters(Math.max(m.tier === 'name' ? TOILET_NAME_ONLY_ERROR_M : TOILET_ADDRESS_ERROR_M, m.spreadM));
 }
 
-/** 一個場地用公廁資料定位的結果（build-national.gen.ts 先算好，換座標與估計位置共用） */
+/** 一個場地用公廁資料定位的結果（build-national.gen.ts 先算好，估計位置與審核紀錄共用） */
 export interface ToiletResult {
   match: ToiletMatch | null;
-  /** 確切位置（名稱＋地址或地址相同，而且對到的公廁彼此在 100 公尺內） */
-  located: NationalLocated | null;
-  /** 估計位置（只有名稱對上，或對到的公廁彼此太遠） */
+  /** 估計位置（對到的公廁座標；好幾間就是平均） */
   estimate: NationalEstimate | null;
   /** 對不到的原因（對到好幾區、分不出是哪一個）；單純沒對到是 null */
   problem: string | null;
@@ -399,21 +398,17 @@ export function toiletResult(
   ctx: CountyContext,
 ): ToiletResult {
   const { match, problem } = matchToilets(v, groups, ctx);
-  if (!match) return { match: null, located: null, estimate: null, problem };
-  const { exact, errorM } = toiletPlacement(match);
-  const { lng, lat } = match.center;
-  if (exact) {
-    return {
-      match,
-      located: { lng, lat, method: 'toilet', address: match.address || null, district: match.district },
-      estimate: null,
-      problem: null,
-    };
-  }
+  if (!match) return { match: null, estimate: null, problem };
   return {
     match,
-    located: null,
-    estimate: { lng, lat, method: 'toilet', errorM, basis: toiletBasis(match), address: match.address, district: match.district },
+    estimate: {
+      ...match.center,
+      method: 'toilet',
+      errorM: toiletErrorM(match),
+      basis: toiletBasis(match),
+      address: match.address,
+      district: match.district,
+    },
     problem: null,
   };
 }

@@ -25,6 +25,7 @@ import {
 
 import {
   COARSE_ESTIMATE_M,
+  DATASET_COORD_ERROR_M,
   DATASETS,
   DOORPLATE_DATASET,
   DRAFT_FOLDERS,
@@ -64,6 +65,7 @@ import {
   estimateTargetsFor,
   estimateVenue,
   formatWeekdays,
+  isFloorPlate,
   locateVenue,
   mergeVenues,
   nameKey,
@@ -276,6 +278,39 @@ describe('門牌檔比對（逐行，不整份載入）', () => {
     expect(scan.exact.size).toBe(1);
     expect(scan.exact.get(doorplateKey(targets[0]!) ?? '')).toMatchObject({ count: 2, maxSpreadM: 0 });
     expect(scan.headerProblem).toBeNull();
+  });
+
+  it('同一個號碼有樓層門牌也有正門牌：用正門牌的座標，不管哪一筆先讀到', () => {
+    // 后里第一市場（四村路121號）：先讀到的「１２１號二樓之２」在後棟，離正門牌 45 公尺
+    const t = parseAddress('臺中市后里區四村路121號');
+    const upstairs = plate('6601500', '四村路', '１２１號二樓之２', 120.712807, 24.30613);
+    const ground = plate('6601500', '四村路', '１２１號', 120.71322, 24.305979);
+    const hitOf = (lines: readonly string[]) => scanOf(t ? [t] : [], [DOORPLATE_HEADER, ...lines]).exact.get(doorplateKey(t!) ?? '');
+    for (const lines of [[upstairs, ground], [ground, upstairs]]) {
+      expect(hitOf(lines)).toMatchObject({ lng: 120.71322, lat: 24.305979, count: 2 });
+      expect(hitOf(lines)?.maxSpreadM).toBeGreaterThan(40);
+    }
+    // 只有樓層門牌：用先讀到的那一筆（比對不到比釘在同一棟的樓上更糟）
+    expect(hitOf([upstairs, plate('6601500', '四村路', '１２１號三樓', 120.72, 24.31)])).toMatchObject({ lng: 120.712807, count: 2 });
+  });
+
+  it('主號對照：正門牌 → 同號的樓層門牌 → 「之」號，讀到的順序不影響', () => {
+    const t = parseAddress('臺中市西區大明街9之5號');
+    const rows = [
+      plate('6600400', '大明街', '９之１號', 120.7, 24.2),
+      plate('6600400', '大明街', '９號二樓', 120.6727, 24.1383),
+      plate('6600400', '大明街', '９號', 120.6728, 24.1384),
+    ];
+    const lngOf = (lines: readonly string[]) =>
+      scanOf(t ? [t] : [], [DOORPLATE_HEADER, ...lines]).base.get(doorplateKey(t!, true) ?? '')?.lng;
+    expect([lngOf(rows), lngOf([...rows].reverse())]).toEqual([120.6728, 120.6728]);
+    expect([lngOf(rows.slice(0, 2)), lngOf(rows.slice(0, 2).reverse())]).toEqual([120.6727, 120.6727]);
+    expect(lngOf(rows.slice(0, 1))).toBe(120.7);
+  });
+
+  it('看得出樓層門牌：號碼後面還有字的才是；「之」號、「號之」不是樓層', () => {
+    for (const cell of ['１２１號二樓之２', '９號地下一層', '１７０號地下一層', '８號之１０三樓']) expect([cell, isFloorPlate(cell)]).toEqual([cell, true]);
+    for (const cell of ['１２１號', '２之３之２號', '８號之１０', '地下一層', '']) expect([cell, isFloorPlate(cell)]).toEqual([cell, false]);
   });
 
   it('主號對照用「9號」那一筆的座標，不是先讀到的「9之1號」', () => {
@@ -557,7 +592,7 @@ describe('原始資料有壞掉的字（U+FFFD）：不進匯入檔、列在審�
     plate('6600800', '河北路三段', '１１１號', 120.683697, 24.179436),
   ]);
   const build = buildDrafts(merged, scan, noEstimates(), unreadable);
-  const review = (n: string) => [...build.reviews, ...build.manual].find((r) => r.venue.name === n);
+  const review = (n: string) => [...build.reviews, ...build.estimated, ...build.manual].find((r) => r.venue.name === n);
 
   it('名稱、行政區、地址（觀光景點加座標）壞掉的那一筆不用、列出來；看得出用不到的不列', () => {
     expect(build.unreadable.map((u) => [u.source, u.index, u.name, u.district, u.columns])).toEqual([
@@ -581,8 +616,8 @@ describe('原始資料有壞掉的字（U+FFFD）：不進匯入檔、列在審�
     expect(build.files.map((f) => [f.folder, f.kind, f.rows.length - 1])).toEqual([
       [DRAFT_FOLDERS.venues, 'venues', 2],
       [DRAFT_FOLDERS.venues, 'venues', 1],
-      [DRAFT_FOLDERS.venues, 'venues', 1],
       [DRAFT_FOLDERS.sessions, 'sessions', 1],
+      [DRAFT_FOLDERS.estimatedVenues, 'venues', 1],
       [DRAFT_FOLDERS.manualSessions, 'sessions', 1],
     ]);
     for (const f of build.files) {
@@ -597,7 +632,8 @@ describe('原始資料有壞掉的字（U+FFFD）：不進匯入檔、列在審�
     expect(review('東勢市場')?.venue.phone).toBeNull();
     expect(review('東勢市場')?.flags.join()).toContain('看不懂，沒有放進 CSV');
     const fengjia = review('逢甲觀光夜市攤販集中區');
-    expect(fengjia?.located?.method).toBe('tourist_spot');
+    expect(fengjia?.located).toBeNull();
+    expect(fengjia?.estimate?.method).toBe('tourist_spot');
     expect(fengjia?.session?.ok).toBe(false);
     expect(fengjia?.flags.join()).toContain('壞掉的字');
     expect(build.stats.unreadableSessions).toBe(1);
@@ -707,9 +743,13 @@ describe('合併去重、換座標、輸出', () => {
     expect(merged.excluded[0]?.reason).toContain('列管夜市名單還列著');
   });
 
-  it('座標：門牌完全相符、觀光景點、都沒有＝手動', () => {
+  it('座標：門牌完全相符＝確切；只有觀光景點的座標＝估計；都沒有＝手動', () => {
     expect(locateVenue(byName('建國市場')!, scan)).toMatchObject({ method: 'doorplate_exact', lng: 120.695437 });
-    expect(locateVenue(byName('逢甲觀光夜市攤販集中區')!, scan)).toMatchObject({ method: 'tourist_spot' });
+    expect(locateVenue(byName('逢甲觀光夜市攤販集中區')!, scan)).toBeNull();
+    expect(build.estimated.map((r) => [r.venue.name, r.estimate?.method, r.estimate?.errorM])).toEqual([
+      ['逢甲觀光夜市攤販集中區', 'tourist_spot', DATASET_COORD_ERROR_M],
+    ]);
+    expect(build.estimated[0]?.flags.join()).toContain('位置用觀光景點資料的座標，只當估計的');
     expect(locateVenue(byName('華美市集攤販集中區')!, scan)).toBeNull();
     expect(build.manual.map((r) => r.venue.name)).toEqual(['華美市集攤販集中區']);
   });
@@ -736,9 +776,10 @@ describe('合併去重、換座標、輸出', () => {
     expect(SESSION_CSV_HEADER.join(',')).toBe(SESSION_IMPORT_TEMPLATE_HEADER);
     expect(build.files.map((f) => [f.folder, f.fileName, f.kind, f.group, f.rows.length - 1])).toEqual([
       [DRAFT_FOLDERS.venues, `${DATASETS.public_markets.title}.csv`, 'venues', 'located', 3],
-      [DRAFT_FOLDERS.venues, `${DATASETS.awards.title}.csv`, 'venues', 'located', 1],
       [DRAFT_FOLDERS.venues, `${DATASETS.commissioned.title}.csv`, 'venues', 'located', 1],
-      [DRAFT_FOLDERS.sessions, `${DATASETS.awards.title}.csv`, 'sessions', 'located', 3],
+      [DRAFT_FOLDERS.sessions, `${DATASETS.awards.title}.csv`, 'sessions', 'located', 2],
+      [DRAFT_FOLDERS.estimatedVenues, `${DATASETS.awards.title}.csv`, 'venues', 'estimated', 1],
+      [DRAFT_FOLDERS.estimatedSessions, `${DATASETS.awards.title}.csv`, 'sessions', 'estimated', 1],
       [DRAFT_FOLDERS.manualSessions, `${DATASETS.awards.title}.csv`, 'sessions', 'manual', 1],
     ]);
     // App 的「資料名稱」預設＝檔名去掉 .csv：每個檔案都要正好是它的資料集名稱
@@ -775,9 +816,10 @@ describe('合併去重、換座標、輸出', () => {
 
   it('App 的「核對過的資料集」清單＝會變成匯入檔的資料集（不多不少、內容相同）', () => {
     const used = new Map(build.files.map((f) => [f.dataset.key, f.dataset]));
+    const byUrl = (x: { url: string }, y: { url: string }) => x.url.localeCompare(y.url);
     expect(
-      [...used.values()].map(({ title, publisher, url }) => ({ title, publisher, url })),
-    ).toEqual(KNOWN_OPEN_DATASETS);
+      [...used.values()].map(({ title, publisher, url }) => ({ title, publisher, url })).sort(byUrl),
+    ).toEqual([...KNOWN_OPEN_DATASETS].sort(byUrl));
   });
 
   it('場地 CSV 讓 App 的匯入檢查全部通過，內容照我們給的', () => {
@@ -1139,6 +1181,29 @@ describe('估計的位置（門牌對不到時；ADR-0014 補充二十四）', (
       expect(coarse?.method).toBe('village');
       expect(coarse?.coarse).toBe(true);
       expect(coarse!.errorM).toBeGreaterThan(COARSE_ESTIMATE_M);
+    });
+
+    it('觀光景點的座標：只當估計位置（旱溪夜市的差 241 公尺，以前直接當確切位置），而且先用它、不用門牌估的路口', () => {
+      const v = mergeVenues({
+        ...EMPTY_INPUT,
+        awards: [award({ name: '旱溪夜市攤販集中區', district: '東區', nature: '夜市', address: '臺中市東區旱溪東路一段(振興路口)' })],
+        touristSpots: [{ name: '旱溪觀光夜市', district: '東區', ...at(0, 0) }],
+      }).venues[0]!;
+      expect(v.tourist).not.toBeNull();
+      // 路口兩側都有門牌、估得出來；但路口常在場地的另一頭（旱溪夜市差 342 公尺），寫的誤差小不代表比較準
+      const scan = collect(
+        v.addresses.map((a) => planOf(a.text)),
+        [row('東區', '旱溪東路一段', '1號', at(0, 200)), row('東區', '振興路', '100號', at(20, 200))],
+      );
+      expect(estimateVenue({ ...v, tourist: null }, scan)?.method).toBe('intersection');
+      expect(estimateVenue(v, scan)).toEqual({
+        ...at(0, 0),
+        method: 'tourist_spot',
+        errorM: DATASET_COORD_ERROR_M,
+        basis: '觀光景點資料的座標',
+        address: v.addresses[0],
+        coarse: false,
+      });
     });
   });
 

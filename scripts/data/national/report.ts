@@ -68,10 +68,8 @@ function table(header: readonly string[], rows: readonly (readonly string[])[]):
 }
 
 const METHOD_LABEL: Readonly<Record<string, string>> = {
-  dataset: '資料集座標',
   doorplate_exact: '門牌',
   doorplate_base: '主號門牌',
-  toilet: '公廁資料',
 };
 
 const TIER_LABEL: Readonly<Record<string, string>> = {
@@ -81,6 +79,7 @@ const TIER_LABEL: Readonly<Record<string, string>> = {
 };
 
 const ESTIMATE_LABEL: Readonly<Record<string, string>> = {
+  dataset: '資料集座標，',
   toilet: '公廁資料，',
   pin: '底圖標定，',
 };
@@ -95,6 +94,7 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
   const { ctx, outcomes, merged } = input;
   const count = (g: NationalOutcome['group']) => outcomes.filter((o) => o.group === g).length;
   const byMethod = (m: string) => outcomes.filter((o) => o.group === 'located' && o.located?.method === m).length;
+  const estimatedBy = (m: string) => outcomes.filter((o) => o.group === 'estimated' && o.estimate?.method === m).length;
   const sessionRows = (folder: string) =>
     input.files.filter((f) => f.folder === folder).reduce((n, f) => n + f.rows.length - 1, 0);
   const located = count('located');
@@ -110,9 +110,7 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
     `合併後 ${merged.venues.length} 個場地：確切位置 ${located}、估計位置 ${estimated}、要手動 ${manual}`,
     ...(input.toilets
       ? [
-          `公廁資料：${input.toilets.records} 間、${input.toilets.groups} 組；確切位置 ${byMethod('toilet')}、估計位置 ${
-            outcomes.filter((o) => o.group === 'estimated' && o.estimate?.method === 'toilet').length
-          }`,
+          `公廁資料：${input.toilets.records} 間、${input.toilets.groups} 組；估計位置 ${estimatedBy('toilet')}`,
         ]
       : []),
     ...(input.pins ? [`標定檔 ${input.pins.count} 個點：底圖標定 ${pinned} 個場地（只輸出這些）`] : []),
@@ -123,17 +121,12 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
   const districtDiff = outcomes.filter((o) => o.serverDistrict && o.venue.district && o.serverDistrict !== o.venue.district);
   const multi = merged.venues.filter((v) => v.datasets.length > 1);
   const toilets = input.toilets;
-  const toiletEstimated = outcomes.filter((o) => o.group === 'estimated' && o.estimate?.method === 'toilet').length;
   const toiletRows = toilets
     ? outcomes.flatMap((o) => {
         const r = toilets.results.get(o.venue.id);
         if (!r?.match) return [];
-        const used = o.located?.method === 'toilet' || o.estimate?.method === 'toilet';
-        const result = !used
-          ? `沒用（${placeText(o)}）`
-          : r.located
-            ? '確切位置'
-            : `估計（誤差約 ${r.estimate?.errorM ?? '?'} 公尺）`;
+        const result =
+          o.estimate?.method === 'toilet' ? `估計（誤差約 ${o.estimate.errorM} 公尺）` : `沒用（${placeText(o)}）`;
         return [
           [
             o.venue.id,
@@ -157,7 +150,7 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
       (r) => `- ${r.title}（${r.id}，${r.encoding}）：${r.records} 列，收 ${r.candidates}、不收 ${r.skipped}`,
     ),
     `- 合併後 ${merged.venues.length} 個場地；只補資料、沒對上的 ${merged.unmatched.length} 筆（沒有新增）`,
-    `- 確切位置 ${located}（資料集座標 ${byMethod('dataset')}、門牌 ${byMethod('doorplate_exact')}、主號門牌 ${byMethod('doorplate_base')}、公廁資料 ${byMethod('toilet')}）、估計位置 ${estimated}（公廁資料 ${toiletEstimated}${pinned > 0 ? `、底圖標定 ${pinned}` : ''}）、要手動 ${manual}`,
+    `- 確切位置 ${located}（門牌 ${byMethod('doorplate_exact')}、主號門牌 ${byMethod('doorplate_base')}）、估計位置 ${estimated}（資料集座標 ${estimatedBy('dataset')}、公廁資料 ${estimatedBy('toilet')}${pinned > 0 ? `、底圖標定 ${pinned}` : ''}）、要手動 ${manual}`,
     `- 營業時段：確切位置的場地 ${sessionsLocated} 筆、估計位置的場地 ${sessionsEstimated} 筆`,
     doorplateLine(input.doorplate),
     ...(toilets
@@ -170,7 +163,7 @@ export function reviewMarkdown(input: ReviewInput): { markdown: string; summary:
       ? [
           '## 用公廁資料定位的場地',
           '',
-          '名稱＋地址、只有地址（公廁看得出是市場），而且對到的公廁彼此在 100 公尺內：確切位置；只有名稱、或彼此太遠：估計位置（對照底圖確認後才發佈）。',
+          '公廁的座標一律是估計位置，對照底圖確認後才發佈。誤差：名稱＋地址、只有地址（公廁看得出是市場）至少 150 公尺，只有名稱至少 500 公尺；公廁彼此離得更遠就用彼此的距離。',
           '',
           ...table(['編號', '名稱', '區', '怎麼對上', '結果', '對到的公廁', '彼此相距', '用的地址'], toiletRows),
           '',
