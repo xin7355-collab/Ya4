@@ -80,8 +80,14 @@ describe('圖資出處（attribution.ts）', () => {
     expect(new Set(CONTACT_SOURCE_DATASETS.map((d) => d.dataset)).size).toBe(CONTACT_SOURCE_DATASETS.length);
     // 平臺的搜尋結果有時只寫「社會處」，看不出是哪個縣市：一定要寫出縣市，而且照 App 的縣市順序
     const order = [...taiwanMap.counties].sort((a, b) => a.sort - b.sort).map((c) => c.name);
-    const at = CONTACT_SOURCE_DATASETS.map((d) => order.findIndex((name) => d.publisher.startsWith(name)));
+    // 中央機關的公司與商業登記一份只收一個縣市：排在各縣市的後面，自己也照縣市順序（資料名稱寫「台」，比對時換成「臺」）
+    const at = CONTACT_SOURCE_DATASETS.map((d) => {
+      const central = d.publisher === '經濟部商業發展署';
+      const county = order.findIndex((name) => (central ? d.title.replace('台', '臺') : d.publisher).startsWith(name));
+      return central && county >= 0 ? order.length + county : county;
+    });
     expect(at).not.toContain(-1);
+    expect(CONTACT_SOURCE_LINES).toContain('經濟部商業發展署「高雄市公司登記資料-F零售、批發及餐飲業」');
     expect(at).toEqual([...at].sort((a, b) => a - b));
   });
 });

@@ -1,0 +1,77 @@
+{
+  "format": 1,
+  "id": "20261225-tagged-night-markets",
+  "label": "電子地圖標示的夜市與市場、政府點位資料的市集：14 處新場地、12 個場地的管理單位、大社夜市俗名",
+  "made_on": "2026-12-25",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "國土測繪中心電子地圖標示的市場.csv",
+      "source": {"kind":"official_site","title":"國土測繪圖資服務雲 臺灣通用電子地圖（2026 年 8～11 月版）","publisher":"內政部國土測繪中心","url":"https://maps.nlsc.gov.tw/"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"永安市場","venue_kind":"fair_ground","address":"臺中市西區永成街19號","lng":120.6652,"lat":24.13157}},
+        {"row_no":3,"raw":{"name":"內新市場","venue_kind":"fair_ground","address":"臺中市大里區中興路二段309巷1號","lng":120.689575,"lat":24.109355}},
+        {"row_no":4,"raw":{"name":"泰興市場","venue_kind":"fair_ground","address":"臺中市大里區塗城路1011號旁","lng":120.694511,"lat":24.090909}},
+        {"row_no":5,"raw":{"name":"同安黃昏市場","venue_kind":"fair_ground","address":"桃園市桃園區同安街451號","lng":121.30077,"lat":25.01923}},
+        {"row_no":6,"raw":{"name":"福和橋市集","venue_kind":"fair_ground","address":"新北市永和區福和橋下（河濱公園側）","lng":121.5291,"lat":25.0063}},
+        {"row_no":7,"raw":{"name":"信維市場","venue_kind":"fair_ground","address":"臺北市大安區信義路四段60號","lng":121.545855,"lat":25.03299}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "國土測繪中心電子地圖標示的夜市.csv",
+      "source": {"kind":"official_site","title":"國土測繪圖資服務雲 臺灣通用電子地圖（2026 年 8～11 月版）","publisher":"內政部國土測繪中心","url":"https://maps.nlsc.gov.tw/"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"東平夜市","venue_kind":"night_market","address":"臺中市太平區東平路720之1號旁","lng":120.719165,"lat":24.133905}},
+        {"row_no":3,"raw":{"name":"岡山夜市","venue_kind":"night_market","address":"高雄市岡山區中山北路79號南側（後興北路、平和東街之間）","lng":120.29842,"lat":22.79498}},
+        {"row_no":4,"raw":{"name":"路竹夜市","venue_kind":"night_market","address":"高雄市路竹區民富街東側（路竹公有零售市場旁）","lng":120.26343,"lat":22.85369}},
+        {"row_no":5,"raw":{"name":"建國頭份觀光夜市","venue_kind":"night_market","address":"苗栗縣頭份市建國路二段56之1號旁","lng":120.906451,"lat":24.697558}},
+        {"row_no":6,"raw":{"name":"公11夜市市集","venue_kind":"night_market","address":"苗栗縣頭份市東桃路100之1號旁（公11夜市市集停車場）","lng":120.9024,"lat":24.69015}},
+        {"row_no":7,"raw":{"name":"仁愛路王子夜市","venue_kind":"night_market","address":"彰化縣二林鎮四維街、福安街口","lng":120.365235,"lat":23.904426}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "iTaiwan 熱點資料裡的攤販區.csv",
+      "source": {"kind":"gov_open_data","title":"iTaiwan公共區域免費服務無線上網熱點","publisher":"數位發展部","url":"https://data.gov.tw/dataset/5962"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"怡心園假日攤販區","venue_kind":"fair_ground","address":"彰化縣田尾鄉民族路一段154號","lng":120.53129,"lat":23.89572}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "國發會中興新村地圖上的市集.csv",
+      "source": {"kind":"gov_open_data","title":"中興新村商圈聚落地圖","publisher":"國家發展委員會","url":"https://data.gov.tw/dataset/178282"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"轆轆市集","venue_kind":"fair_ground","address":"南投縣南投市中興新村光明一路53號旁","lng":120.70102,"lat":23.94221}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "國發會中興新村地圖寫的假日市集.csv",
+      "source": {"kind":"gov_open_data","title":"中興新村商圈聚落地圖","publisher":"國家發展委員會","url":"https://data.gov.tw/dataset/178282"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"轆轆市集","district_name":"南投縣南投市","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"國家發展委員會「中興新村商圈聚落地圖」寫性質是「假日市集」；沒有寫星期幾、幾點，出發前請先確認。"}}
+      ]
+    }
+  ],
+  "aliases": [
+    {"name":"青雲宮夜市","district_code":"64000160","add":["大社夜市"],"basis":"內政部國土測繪中心臺灣通用電子地圖（2026 年 8～11 月版）把「大社夜市」標在中華路與金龍路口，就是這座夜市登記的路段（中華路，金龍路到中華路四巷之間）。"}
+  ],
+  "contacts": [
+    {"name":"內新市場","district_code":"66000280","manager_org":"內新商場企業有限公司","contact_phone":null,"url":"https://data.gov.tw/dataset/54286","basis":"經濟部商業發展署「台中市公司登記資料-I專業、科學及技術服務業」：登記地址和這個場地是同一個門牌，行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"同安黃昏市場","district_code":"68000010","manager_org":"閤家登企業社","contact_phone":null,"url":"https://data.gov.tw/dataset/52927","basis":"經濟部商業發展署「桃園市商業登記資料-F零售、批發及餐飲業」：登記地址和這個場地是同一個門牌，行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"尚青黃昏市場","district_code":"67000310","manager_org":"永康尚青有限公司","contact_phone":null,"url":"https://data.gov.tw/dataset/54298","basis":"經濟部商業發展署「台南市公司登記資料-F零售、批發及餐飲業」：登記地址和這個場地是同一個門牌，行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"復國黃昏市場","district_code":"67000310","manager_org":"昇意旺企業社","contact_phone":null,"url":"https://data.gov.tw/dataset/52933","basis":"經濟部商業發展署「台南市商業登記資料-F零售、批發及餐飲業」：登記地址和這個場地是同一個門牌，行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"金鑽跳蚤攤販臨時集中場","district_code":"64000090","manager_org":"大高雄事業有限公司","contact_phone":null,"url":"https://data.gov.tw/dataset/54297","basis":"經濟部商業發展署「高雄市公司登記資料-F零售、批發及餐飲業」：登記地址和這個場地是同一個門牌，行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"中安市場","district_code":"64000120","manager_org":"中安實業社","contact_phone":null,"url":"https://data.gov.tw/dataset/52931","basis":"經濟部商業發展署「高雄市商業登記資料-F零售、批發及餐飲業」：登記地址和這個場地是同一個門牌，行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"德民黃昏市場","district_code":"64000040","manager_org":"德民有限公司","contact_phone":null,"url":"https://data.gov.tw/dataset/54297","basis":"經濟部商業發展署「高雄市公司登記資料-F零售、批發及餐飲業」：名稱裡有「德民」、登記在同一區（楠梓區），行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"瑞豐夜市","district_code":"64000030","manager_org":"瑞豐夜市管理顧問股份有限公司","contact_phone":null,"url":"https://data.gov.tw/dataset/54297","basis":"經濟部商業發展署「高雄市公司登記資料-F零售、批發及餐飲業」：名稱裡有「瑞豐夜市」、登記在同一區（左營區），行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"文心第一黃昏市場","district_code":"66000070","manager_org":"文心第一商行","contact_phone":null,"url":"https://data.gov.tw/dataset/52935","basis":"經濟部商業發展署「台中市商業登記資料-F零售、批發及餐飲業」：名稱裡有「文心第一」、登記在同一區（南屯區），行業代號是6891-12（市場管理）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"天天新黃昏市場","district_code":"64000050","manager_org":"天天新實業有限公司","contact_phone":null,"url":"https://data.gov.tw/dataset/54297","basis":"經濟部商業發展署「高雄市公司登記資料-F零售、批發及餐飲業」：登記地址和這個場地是同一個門牌，行業代號是6811-12（不動產租賃）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"松德市場","district_code":"63000020","manager_org":"松德新實業有限公司","contact_phone":null,"url":"https://data.gov.tw/dataset/54293","basis":"經濟部商業發展署「台北市公司登記資料-F零售、批發及餐飲業」：登記地址和這個場地是同一個門牌，行業代號是6811-12（不動產租賃）；資料日期 2026-11-26。沒有查到公開的電話。"},
+    {"name":"怡心園假日攤販區","district_code":"10007210","manager_org":"彰化縣田尾鄉公所","contact_phone":"04-883-2171","url":"https://data.gov.tw/dataset/85708","basis":"環境部公廁資料：同一個園區的「田尾怡心園」公廁（民族路一段156號）由田尾鄉公所管理；電話照彰化縣政府民政處開放資料「彰化縣各鄉鎮市公所通訊資料」的公所電話。"}
+  ]
+}

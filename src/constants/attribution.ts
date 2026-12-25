@@ -72,11 +72,11 @@ export const COORDINATE_SOURCES_ATTRIBUTION = `部分場地的經緯度是用下
 )}標定，都依${OGDL_LICENSE_NAME}提供：`;
 
 /**
- * 場地「管理或主辦單位」與電話用的政府開放資料（「關於」頁「場地資料來源」，一行一份；2026-12-25，ADR-0017 補充二十九、三十二）。
+ * 場地「管理或主辦單位」與電話用的政府開放資料（「關於」頁「場地資料來源」，一行一份；2026-12-25，ADR-0017 補充二十九、三十二、三十三）。
  * 場地頁的「資料來源」只列場地基本資料原本那一筆，後來由寫入包補上的管理單位與電話不換來源，所以出處統一標在這裡
  * （授權條款要求標示提供機關與資料名稱）。`dataset` 是政府資料開放平臺的資料集編號：寫入包「管理單位與電話」引用的資料集
  * 和這份名單加上 CONTACT_SOURCE_LISTED_ABOVE 一樣、不多不少，由 scripts/data/bundle/__tests__/bundle.test.ts 比對。
- * 順序照 App 的縣市順序；名稱與提供機關照資料集頁，改字前先核對。
+ * 順序照 App 的縣市順序，中央機關的放最後（一樣照縣市排）；名稱與提供機關照資料集頁，改字前先核對。
  */
 export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: string; title: string }[] = [
   { dataset: 125797, publisher: '新北市政府農業局', title: '新北市漁會通訊資料' },
@@ -99,6 +99,15 @@ export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: str
   { dataset: 113384, publisher: '澎湖縣政府', title: '澎湖縣馬公市颱(洪)災害、地震災害避難收容場所一覽表' },
   { dataset: 113389, publisher: '澎湖縣政府', title: '澎湖縣七美鄉颱(洪)災害、地震災害避難收容場所一覽表' },
   { dataset: 109785, publisher: '金門縣政府社會處', title: '金門縣社區活動中心' },
+  // 公司與商業登記（ADR-0017 補充三十三）：登記在市場的門牌上、或名稱裡有市場名字的業者。資料名稱照平臺寫「台」
+  { dataset: 54293, publisher: '經濟部商業發展署', title: '台北市公司登記資料-F零售、批發及餐飲業' },
+  { dataset: 52927, publisher: '經濟部商業發展署', title: '桃園市商業登記資料-F零售、批發及餐飲業' },
+  { dataset: 54286, publisher: '經濟部商業發展署', title: '台中市公司登記資料-I專業、科學及技術服務業' },
+  { dataset: 52935, publisher: '經濟部商業發展署', title: '台中市商業登記資料-F零售、批發及餐飲業' },
+  { dataset: 54298, publisher: '經濟部商業發展署', title: '台南市公司登記資料-F零售、批發及餐飲業' },
+  { dataset: 52933, publisher: '經濟部商業發展署', title: '台南市商業登記資料-F零售、批發及餐飲業' },
+  { dataset: 54297, publisher: '經濟部商業發展署', title: '高雄市公司登記資料-F零售、批發及餐飲業' },
+  { dataset: 52931, publisher: '經濟部商業發展署', title: '高雄市商業登記資料-F零售、批發及餐飲業' },
 ];
 
 /** 「關於」頁一行一份：提供機關「資料名稱」 */
