@@ -53,7 +53,7 @@ begin
     'lng double precision', 'lat double precision', 'distance_m double precision',
     'session_types text[]', 'weekdays smallint[]', 'daily_fee_min integer', 'daily_fee_max integer',
     'has_commission boolean', 'recruitment_status text', 'verification_level verification_level',
-    'verified_at timestamp with time zone', 'freshness text', 'is_demo boolean'],
+    'verified_at timestamp with time zone', 'freshness text', 'is_demo boolean', 'has_fee_plan boolean'],
     '回傳欄位：' || v_out::text;
   assert (select pronargdefaults from pg_proc where proname = 'find_venues') = 13, '13 個參數都有預設值';
   assert (select not prosecdef from pg_proc where proname = 'find_venues'), 'find_venues 為 SECURITY INVOKER';
@@ -77,20 +77,22 @@ begin
   assert (select legal_basis from public.find_venues(p_include_unknown_legal => true) where short_id = 'tcdemo06') = 'unknown', 'legal_basis 輸出';
 
   -- 沒座標 → 依名稱排序、distance_m 為 null
-  assert (select array_agg(name order by ord) from public.find_venues() with ordinality as f(id, short_id, name, a, b, c, d, e, g, h, i, j, k, l, m, n, o, p, q, r, s, t, ord))
+  assert (select array_agg(name order by ord) from public.find_venues() with ordinality as f(id, short_id, name, a, b, c, d, e, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, ord))
        = (select array_agg(name order by name, id) from public.find_venues()), '無座標時依名稱排序';
   assert (select bool_and(distance_m is null) from public.find_venues()), '無座標時 distance_m 為 null';
 
-  -- 與 v_venue_cards 一致（名稱、行政區、座標、合法依據、時效、招商實際狀態、時段類型）
+  -- 與 v_venue_cards 一致（名稱、行政區、座標、合法依據、時效、招商實際狀態、時段類型、有沒有攤位費方案）
   assert not exists (
     select 1
     from public.find_venues(p_include_unknown_legal => true) f
     join public.v_venue_cards c on c.id = f.id
     where (f.name, f.venue_kind, f.legal_basis, f.district_code, f.district_name, f.county_code, f.county_name,
-           f.lng, f.lat, f.session_types, f.recruitment_status, f.verification_level, f.verified_at, f.freshness, f.is_demo)
+           f.lng, f.lat, f.session_types, f.recruitment_status, f.verification_level, f.verified_at, f.freshness, f.is_demo,
+           f.has_fee_plan)
           is distinct from
           (c.name, c.venue_kind, c.legal_basis, c.district_code, c.district_name, c.county_code, c.county_name,
-           c.lng, c.lat, c.session_types, c.recruitment_status, c.verification_level, c.verified_at, c.freshness, c.is_demo)
+           c.lng, c.lat, c.session_types, c.recruitment_status, c.verification_level, c.verified_at, c.freshness, c.is_demo,
+           c.has_fee_plan)
   ), 'find_venues 欄位與 v_venue_cards 一致';
 
   -- 每營業日費用與 v_stall_fee_plan_summary 現行方案一致
@@ -183,7 +185,7 @@ begin
   assert (select bool_and(d >= prev) from (
             select distance_m d, lag(distance_m, 1, 0::double precision) over (order by ord) prev
             from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)
-                 with ordinality as f(id, short_id, name, a, b, c, dd, e, g, h, i, distance_m, j, k, l, m, n, o, p, q, s, t, ord)) x),
+                 with ordinality as f(id, short_id, name, a, b, c, dd, e, g, h, i, distance_m, j, k, l, m, n, o, p, q, s, t, u, ord)) x),
     '有座標時依距離遞增';
   assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)) = 8, '只給座標不限距離';
   assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 0.5)) = 1, '500 公尺內只有東區';
@@ -220,6 +222,78 @@ begin
   assert r.daily_fee_min = 850 and r.daily_fee_max = 1850 and not r.has_commission, '北區：兩個方案 850–1850';
 end
 $$;
+
+-- ---------------------------------------------------------------------
+-- has_fee_plan（20261225000006）：場地頁列得出攤位費方案＝目前有效或未來生效；已結束、已刪除的不算。
+-- 和金額算不算得出來無關（只有抽成的也算有）；find_venues 與 v_venue_cards 同一條線
+-- ---------------------------------------------------------------------
+do $$
+declare
+  r record;
+begin
+  select * into r from public.find_venues() where short_id = 'tcdemo08';
+  assert r.has_fee_plan and r.daily_fee_min is null, '沙鹿：只有抽成，算不出每營業日金額，但有方案';
+  assert (select bool_and(has_fee_plan) from public.find_venues(p_include_unknown_legal => true)), '示意資料每個場地都有方案';
+end
+$$;
+reset role;
+
+-- 下面會改掉南屯的方案，後面的測試還要用原本的：做完回到這裡
+savepoint has_fee_plan;
+create temporary table fee_plan_cases (label text, during daterange, deleted boolean, want boolean) on commit drop;
+insert into fee_plan_cases values
+  ('只有昨天結束的方案', daterange('2024-01-01', public.taipei_today()), false, false),
+  ('今天是最後一天', daterange('2024-01-01', public.taipei_today() + 1), false, true),
+  ('明天才開始', daterange(public.taipei_today() + 1, null), false, true),
+  ('沒有寫期間', daterange(null, null), false, true),
+  ('已刪除', daterange(null, null), true, false);
+
+create function vltest.fee_plan_flags(p_short_id text)
+returns table (found_flag boolean, card_flag boolean)
+language sql
+as $$
+  select (select f.has_fee_plan from public.find_venues() f where f.short_id = p_short_id),
+         (select c.has_fee_plan from public.v_venue_cards c where c.short_id = p_short_id);
+$$;
+grant execute on function vltest.fee_plan_flags(text) to anon;
+
+do $$
+declare
+  c record;
+  r record;
+begin
+  -- 南屯只留一個方案，逐一換成各種期間
+  delete from public.stall_fee_plans p
+   where p.venue_id = 'de000001-0000-4000-a000-000000000004'
+     and p.id <> (select q.id from public.stall_fee_plans q
+                   where q.venue_id = 'de000001-0000-4000-a000-000000000004' order by q.id limit 1);
+  for c in select * from fee_plan_cases loop
+    update public.stall_fee_plans
+       set valid_during = c.during,
+           deleted_at = case when c.deleted then now() end,
+           deleted_reason = case when c.deleted then '測試' end
+     where venue_id = 'de000001-0000-4000-a000-000000000004';
+    set local role anon;
+    select * into r from vltest.fee_plan_flags('tcdemo04');
+    reset role;
+    assert (r.found_flag, r.card_flag) = (c.want, c.want),
+      format('%s：應為 %s，find_venues %s、v_venue_cards %s', c.label, c.want, r.found_flag, r.card_flag);
+    -- 不靠 RLS 再看一次：匿名者本來就讀不到已刪除的方案，讀得到的人（管理員）看到的也要一樣
+    select * into r from vltest.fee_plan_flags('tcdemo04');
+    assert (r.found_flag, r.card_flag) = (c.want, c.want),
+      format('%s（不經 RLS）：應為 %s，find_venues %s、v_venue_cards %s', c.label, c.want, r.found_flag, r.card_flag);
+  end loop;
+
+  -- 一個方案都沒有（正式資料大多數場地）
+  delete from public.stall_fee_plans where venue_id = 'de000001-0000-4000-a000-000000000004';
+  set local role anon;
+  select * into r from vltest.fee_plan_flags('tcdemo04');
+  reset role;
+  assert (r.found_flag, r.card_flag) = (false, false), '沒有方案 → 都是 false（不是 null）';
+end
+$$;
+rollback to savepoint has_fee_plan;
+set local role anon;
 
 -- ---------------------------------------------------------------------
 -- 商品類別：子類、大類（含子類）、子類也符合只標大類的場地

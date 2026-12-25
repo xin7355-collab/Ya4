@@ -1,13 +1,14 @@
 /**
  * 首頁（地圖）：標題、搜尋、營業時段篩選、地圖／清單切換、全台縣市地圖（縣市彙總標記＋附近）、圖例、縣市清單。
  *
- * - 縣市標記：只標「有符合時段的場地」的縣市；件數 < 10 只顯示圓點（counts.ts）。點標記 → 底部摘要卡；
+ * - 縣市標記：只標「有符合時段的場地」的縣市；泡泡寫縣市名＋件數，件數 < 10 只寫名稱（counts.ts）。點標記 → 底部摘要卡；
  *   點縣市色塊 → 直接進縣市頁（原本的行為不變）
  * - 「附近」：定位結果放在同一張底部卡（不再列在地圖下方），目前位置畫在地圖上（只在本機）
  * - 清單模式：同一組條件的場地，依縣市／鄉鎮市區分組（HomeVenueList，FlashList）
  * - 區域 chip 移到縣市清單上方（仍會淡化地圖上區域外的縣市），讓 320pt 寬時地圖不被篩選列往下擠
  * - 從標記或摘要卡打開場地頁，統計來源記為 'map'（ADR-0008 既有的值）
  * - 地圖下方是出處標示（CLAUDE.md §8）；件數查不到時說明文字說「未取得」，不說「沒有」（src/lib/homeMap.ts）
+ * - 選了時段時多一行「另有 N 個場地還沒有營業時間資料，沒有算進來」（src/lib/coverage.ts）
  * - 縣市 chip：有資料的縣市醒目（不是「已選取」）＋件數（≥ 10 才顯示），確定沒有的顯示「建置中」，
  *   件數還沒取得時兩者都不顯示（APP_SPEC §4.1；ADR-0019 全國開放，不再寫死試點縣市）
  */
@@ -39,6 +40,7 @@ import { NEARBY_RADIUS_M, useNearby } from '@/features/map/useNearby';
 import { useCountyCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { countyAccessibilityLabel, countyDataStatus, displayCount } from '@/lib/counts';
+import { cardCoverageNote, countyCoverage, districtCoverage, homeCoverageNote } from '@/lib/coverage';
 import { countyChipView, homeMapCaption, sessionCountsKnown } from '@/lib/homeMap';
 import { buildCountyMarkers, countyCountsForSession, sumSessionCounts } from '@/lib/mapMarkers';
 import { projectToMap } from '@/lib/mapProjection';
@@ -118,23 +120,33 @@ export default function HomeScreen() {
     countsKnown: sessionCountsKnown(countyCounts.data !== undefined, category !== null, codesWithData, sessionRows.rowsByCounty),
     markerCount: markers.length,
   });
+  // 沒有營業時間資料的場地不屬於任何一個時段：選了時段就要說有幾個沒算進來。
+  // 地圖只畫選到的區域；清單不看區域，所以算全台
+  const coverageCounties =
+    mode === 'map' && region !== null ? COUNTIES.filter((c) => c.region === region).map((c) => c.code) : undefined;
+  const coverageNote = category ? homeCoverageNote(countyCoverage(countyCounts.data, coverageCounties), mode) : null;
   const header = (
-    <HomeHeader mode={mode} onModeChange={changeMode} category={category} onCategoryChange={setCategory} modeCaption={modeCaption} />
+    <HomeHeader
+      mode={mode}
+      onModeChange={changeMode}
+      category={category}
+      onCategoryChange={setCategory}
+      modeCaption={modeCaption}
+      coverageNote={coverageNote}
+    />
   );
   const tone = category
     ? { background: SESSION_TYPES[category].solid, foreground: '#FFFFFF' }
     : { background: colors.primary, foreground: colors.onPrimary };
 
+  const selectedRows = selectedCounty ? sessionRows.rowsByCounty[selectedCounty.code] : undefined;
   const card =
     selection?.kind === 'county' && selectedCounty ? (
       <CountySummaryCard
         countyName={selectedCounty.name}
         sessionType={category}
-        sessionCounts={
-          sessionRows.rowsByCounty[selectedCounty.code]
-            ? sumSessionCounts(sessionRows.rowsByCounty[selectedCounty.code] ?? [])
-            : undefined
-        }
+        sessionCounts={selectedRows ? sumSessionCounts(selectedRows) : undefined}
+        coverageNote={cardCoverageNote(districtCoverage(selectedRows))}
         venues={top.data}
         venuesLoading={top.isPending}
         // 先看資料，再看錯誤（ADR-0016）：手上有清單時重新整理失敗不另外說，交給網路橫幅

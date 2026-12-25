@@ -22,7 +22,7 @@ import type {
  * 1. 案例的參數就是 App 會送出的參數：把案例參數還原成畫面的篩選條件，toFindVenuesRpcParams 要得到同一組（含預設值）
  *    → SQL 那邊測到的，就是正式版會收到的請求
  * 2. 示意資料模式（findVenues）依序回傳的場地＝expected；距離與 approx_m 相差 ≤ 1%（DB 橢球距離、這裡 haversine）
- * 3. 每個已發佈場地的彙整欄位（時段類型、營業星期、招商狀態、每營業日攤位費）＝expected
+ * 3. 每個已發佈場地的彙整欄位（時段類型、營業星期、招商狀態、每營業日攤位費、有沒有攤位費方案）＝expected
  * 4. 案例本身還留著這次要防的情況（排序規則會對調的名稱、同名同點、子類找上層、半徑上限…），以免日後改案例時刪掉
  */
 // 讀測試資料檔：與 feeShared.test.ts 相同，不載入 @types/node，只宣告用到的最小介面
@@ -53,6 +53,7 @@ interface FixtureVenue {
     recruitment_status: RecruitmentStatus | null;
     daily_fee_min: number | null;
     daily_fee_max: number | null;
+    has_fee_plan: boolean;
   };
 }
 interface FixtureParams {
@@ -210,6 +211,7 @@ describe('與 DB 共用的找攤位案例（find_cases.json）：每個已發佈
       recruitment_status: row?.recruitmentStatus,
       daily_fee_min: row?.dailyFeeMin,
       daily_fee_max: row?.dailyFeeMax,
+      has_fee_plan: row?.hasFeePlan,
     }).toEqual(v.expected);
   });
 });

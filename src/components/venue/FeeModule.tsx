@@ -16,10 +16,8 @@ import { Badge } from '@/components/common/Badge';
 import { Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import {
-  FEE_COMPONENT_LABEL,
   GOODS_SCOPE_LABEL,
   describeDailyEstimate,
-  formatComponentAmount,
   planNote,
   publicFeePlans,
   sharedPlanNote,
@@ -30,27 +28,9 @@ import type { Recurrence, StallFeeComponent, StallFeePlan } from '@/types/domain
 
 import { CredibilityBadge } from './CredibilityBadge';
 import { Disclaimer } from './Disclaimer';
+import { FeeComponentRow } from './FeeComponentRow';
 import { FeePlanNote } from './FeePlanNote';
 import { FeeUtilities } from './FeeUtilities';
-
-function FeeRow({ c }: { c: StallFeeComponent }) {
-  const { colors } = useAppTheme();
-  return (
-    <View style={[styles.row, { borderBottomColor: colors.border }]}>
-      <View style={styles.rowLabel}>
-        <AppText variant="body">{FEE_COMPONENT_LABEL[c.component]}</AppText>
-        {c.note || c.refundable ? (
-          <AppText variant="caption" color="textSecondary">
-            {[c.refundable ? '可退還' : null, c.note].filter(Boolean).join('・')}
-          </AppText>
-        ) : null}
-      </View>
-      <AppText variant="bodyStrong" color="accentText" tabular style={styles.amount}>
-        {formatComponentAmount(c)}
-      </AppText>
-    </View>
-  );
-}
 
 function Group({ title, items }: { title: string; items: StallFeeComponent[] }) {
   if (items.length === 0) return null;
@@ -60,7 +40,7 @@ function Group({ title, items }: { title: string; items: StallFeeComponent[] }) 
         {title}
       </AppText>
       {items.map((c) => (
-        <FeeRow key={c.id} c={c} />
+        <FeeComponentRow key={c.id} component={c} />
       ))}
     </View>
   );
@@ -145,11 +125,14 @@ export function FeeModule({
   plans,
   recurrences,
   today,
+  askForFees = true,
 }: {
   plans: StallFeePlan[];
   recurrences: Recurrence[];
   /** 台灣今天 'YYYY-MM-DD'（判斷已結束／未來生效） */
   today: string;
+  /** 沒有方案時請知道的人提供；已歇業的場地傳 false（已經不能去擺，請人提供收費方式說不通） */
+  askForFees?: boolean;
 }) {
   const shown = publicFeePlans(plans, today);
   const sharedNote = sharedPlanNote(shown.map((s) => s.plan));
@@ -157,7 +140,7 @@ export function FeeModule({
     <View style={styles.list}>
       {shown.length === 0 ? (
         <AppText variant="body" color="textSecondary">
-          尚無攤位費資料。知道收費方式嗎？歡迎到「投稿」分頁提供。
+          尚無攤位費資料。{askForFees ? '知道收費方式嗎？歡迎到「投稿」分頁提供。' : ''}
         </AppText>
       ) : null}
       {shown.map((s) => (
@@ -182,15 +165,6 @@ const styles = StyleSheet.create({
   // 徽章不撐滿整行（左對齊、照文字寬度）
   badgeRow: { flexDirection: 'row' },
   group: { gap: 2 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  rowLabel: { flex: 1, gap: 2 },
-  amount: { textAlign: 'right', flexShrink: 1, maxWidth: '60%' },
   estimate: { borderRadius: Radius.sm, padding: Spacing.md, gap: Spacing.xs },
   assumption: { flexDirection: 'row', gap: Spacing.xs, alignItems: 'flex-start' },
   flex: { flex: 1 },

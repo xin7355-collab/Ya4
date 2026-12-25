@@ -10,7 +10,7 @@
 --   作法：交易裡先把既有場地（示意資料）都標成已刪除，再照案例建場地、時段、攤位費、可擺類別與招商，
 --   讓 find_venues 看到的場地和 jest 交給 findVenues 的完全相同。之後以 anon 身分比對：
 --     1. 每個查詢：依序回傳的場地＝案例的 expected；有座標時距離與 approx_m 相差 ≤ 1%（DB 橢球距離、前端 haversine）
---     2. 每個已發佈場地：session_types、weekdays、recruitment_status、daily_fee_min／max＝案例的 expected
+--     2. 每個已發佈場地：session_types、weekdays、recruitment_status、daily_fee_min／max、has_fee_plan＝案例的 expected
 --   結束時 rollback，資料庫不留任何東西。
 -- =====================================================================
 \o /dev/null
@@ -41,7 +41,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 500, "unit": "per_operating_day" }] }],
       "goods": ["food_fried"],
       "recruitments": [{ "status": "open", "deadline_at": "2099-12-31T09:00:00Z" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": 500, "daily_fee_max": 500 }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": 500, "daily_fee_max": 500, "has_fee_plan": true }
     },
     {
       "key": "丑",
@@ -58,7 +58,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 300, "unit": "per_operating_day" }] }],
       "goods": ["food"],
       "recruitments": [{ "status": "open", "deadline_at": "2020-01-01T09:00:00Z" }],
-      "expected": { "session_types": ["morning_market"], "weekdays": [2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 300, "daily_fee_max": 300 }
+      "expected": { "session_types": ["morning_market"], "weekdays": [2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 300, "daily_fee_max": 300, "has_fee_plan": true }
     },
     {
       "key": "B",
@@ -75,7 +75,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 800, "amount_max": 1200, "unit": "per_operating_day" }] }],
       "goods": ["crafts_creative"],
       "recruitments": [{ "status": "always_open" }],
-      "expected": { "session_types": ["weekend_fair"], "weekdays": [6, 7], "recruitment_status": "always_open", "daily_fee_min": 800, "daily_fee_max": 1200 }
+      "expected": { "session_types": ["weekend_fair"], "weekdays": [6, 7], "recruitment_status": "always_open", "daily_fee_min": 800, "daily_fee_max": 1200, "has_fee_plan": true }
     },
     {
       "key": "a",
@@ -92,7 +92,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 1500, "unit": "per_event" }] }],
       "goods": ["agri_produce"],
       "recruitments": [],
-      "expected": { "session_types": ["temple_fair"], "weekdays": [], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["temple_fair"], "weekdays": [], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true }
     },
     {
       "key": "寅",
@@ -109,7 +109,7 @@ select $cases$
       "plans": [],
       "goods": ["food_grill"],
       "recruitments": [{ "status": "full" }, { "status": "not_announced" }],
-      "expected": { "session_types": ["other"], "weekdays": [], "recruitment_status": "not_announced", "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["other"], "weekdays": [], "recruitment_status": "not_announced", "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false }
     },
     {
       "key": "卯",
@@ -126,7 +126,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 200, "unit": "per_operating_day" }] }],
       "goods": ["food_snack"],
       "recruitments": [{ "status": "open", "apply_from": "2019-12-01", "apply_until": "2020-01-01" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "closed", "daily_fee_min": 200, "daily_fee_max": 200 }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "closed", "daily_fee_min": 200, "daily_fee_max": 200, "has_fee_plan": true }
     },
     {
       "key": "辰",
@@ -178,7 +178,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 400, "unit": "per_operating_day" }] }],
       "goods": ["drink_tea"],
       "recruitments": [{ "status": "full" }],
-      "expected": { "session_types": ["morning_market"], "weekdays": [3], "recruitment_status": "full", "daily_fee_min": 400, "daily_fee_max": 400 }
+      "expected": { "session_types": ["morning_market"], "weekdays": [3], "recruitment_status": "full", "daily_fee_min": 400, "daily_fee_max": 400, "has_fee_plan": true }
     },
     {
       "key": "未",
@@ -195,7 +195,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 6000, "unit": "per_month" }] }],
       "goods": ["apparel_clothing"],
       "recruitments": [{ "status": "open", "apply_from": "2099-01-01" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true }
     },
     {
       "key": "申",
@@ -215,7 +215,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 250, "unit": "per_operating_day" }] }],
       "goods": ["agri_flowers"],
       "recruitments": [{ "status": "closed" }],
-      "expected": { "session_types": ["morning_market", "night_market"], "weekdays": [1, 2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 250, "daily_fee_max": 250 }
+      "expected": { "session_types": ["morning_market", "night_market"], "weekdays": [1, 2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 250, "daily_fee_max": 250, "has_fee_plan": true }
     },
     {
       "key": "酉",
@@ -232,7 +232,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 450, "unit": "per_operating_day" }] }],
       "goods": ["food_snack"],
       "recruitments": [{ "status": "open", "deadline_at": "2099-12-31T09:00:00Z" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [5, 6], "recruitment_status": "open", "daily_fee_min": 450, "daily_fee_max": 450 }
+      "expected": { "session_types": ["night_market"], "weekdays": [5, 6], "recruitment_status": "open", "daily_fee_min": 450, "daily_fee_max": 450, "has_fee_plan": true }
     },
     {
       "key": "戌",
@@ -249,7 +249,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 100, "unit": "per_operating_day" }] }],
       "goods": ["games"],
       "recruitments": [],
-      "expected": { "session_types": ["weekend_fair"], "weekdays": [6], "recruitment_status": null, "daily_fee_min": 100, "daily_fee_max": 100 }
+      "expected": { "session_types": ["weekend_fair"], "weekdays": [6], "recruitment_status": null, "daily_fee_min": 100, "daily_fee_max": 100, "has_fee_plan": true }
     },
     {
       "key": "同名甲",
@@ -266,13 +266,13 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 150, "unit": "per_operating_day" }] }],
       "goods": ["daily_goods"],
       "recruitments": [],
-      "expected": { "session_types": ["evening_market"], "weekdays": [2, 4], "recruitment_status": null, "daily_fee_min": 150, "daily_fee_max": 150 }
+      "expected": { "session_types": ["evening_market"], "weekdays": [2, 4], "recruitment_status": null, "daily_fee_min": 150, "daily_fee_max": 150, "has_fee_plan": true }
     },
     {
       "key": "同名乙",
       "id": "0f1d0000-0000-4000-a000-000000000014",
       "name": "找攤位案例同名",
-      "note": "約 33.3 公里；別的區（同一區不能同名）；週一日間市場；服務；沒有攤位費資料",
+      "note": "約 33.3 公里；別的區（同一區不能同名）；週一日間市場；服務；攤位費方案 2019 年就結束了（場地頁不列）→ 等於沒有攤位費資料",
       "district_code": "66000280",
       "lng": 121.2,
       "lat": 24.5,
@@ -280,10 +280,10 @@ select $cases$
       "legal_basis": "public_market",
       "status": "published",
       "sessions": [{ "session_type": "daytime_market", "recurrence": { "kind": "weekly", "byday": [1] } }],
-      "plans": [],
+      "plans": [{ "valid_from": "2018-01-01", "valid_until": "2019-01-01", "components": [{ "component": "rent", "amount_min": 120, "unit": "per_operating_day" }] }],
       "goods": ["services"],
       "recruitments": [],
-      "expected": { "session_types": ["daytime_market"], "weekdays": [1], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["daytime_market"], "weekdays": [1], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false }
     }
   ],
   "queries": [
@@ -592,7 +592,7 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- 2. 每個已發佈場地的彙整欄位（卡片顯示用）：時段類型、營業星期、招商狀態、每營業日攤位費
+-- 2. 每個已發佈場地的彙整欄位（卡片顯示用）：時段類型、營業星期、招商狀態、每營業日攤位費、有沒有攤位費方案
 --    未發佈（草稿、暫停營業）的場地不會出現；已發佈的每一個都要出現
 -- ---------------------------------------------------------------------
 do $$
@@ -602,7 +602,7 @@ declare
 begin
   for r in
     select cv.key, cv.doc -> 'expected' as exp, f.id as f_id,
-           f.session_types, f.weekdays, f.recruitment_status, f.daily_fee_min, f.daily_fee_max, f.is_demo
+           f.session_types, f.weekdays, f.recruitment_status, f.daily_fee_min, f.daily_fee_max, f.is_demo, f.has_fee_plan
       from find_case_venues cv
       full join public.find_venues(p_include_unknown_legal => true, p_limit => 50) f on f.id = cv.venue_id
      order by cv.key
@@ -625,6 +625,8 @@ begin
       format('「%s」的每營業日攤位費應為 %s–%s，實際 %s–%s', r.key,
              coalesce(r.exp ->> 'daily_fee_min', 'null'), coalesce(r.exp ->> 'daily_fee_max', 'null'),
              coalesce(r.daily_fee_min::text, 'null'), coalesce(r.daily_fee_max::text, 'null'));
+    assert r.has_fee_plan = (r.exp ->> 'has_fee_plan')::boolean,
+      format('「%s」的 has_fee_plan 應為 %s，實際 %s', r.key, r.exp ->> 'has_fee_plan', r.has_fee_plan);
     assert r.is_demo = false, format('「%s」不是示意資料', r.key);
     v_n := v_n + 1;
   end loop;

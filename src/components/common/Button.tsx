@@ -85,6 +85,8 @@ const styles = StyleSheet.create({
   button: {
     minHeight: MIN_TOUCH + 4,
     paddingHorizontal: Spacing.lg,
+    // 一行字時高度由 minHeight 決定；字換成兩行（「打給花蓮縣鳳林鎮公所」＋號碼）時上下要留白，不然字貼著框線
+    paddingVertical: Spacing.sm,
     borderRadius: Radius.md,
     borderWidth: 1,
     flexDirection: 'row',

@@ -177,7 +177,12 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="攤位費" subtitle="押金與抽成另列；每營業日估算僅供比較參考" />
-        <FeeModule plans={venue.feePlans} recurrences={recurrences} today={today} />
+        <FeeModule
+          plans={venue.feePlans}
+          recurrences={recurrences}
+          today={today}
+          askForFees={venue.status !== 'permanently_closed'}
+        />
       </Card>
 
       <Card>
@@ -185,10 +190,13 @@ export default function VenueScreen() {
         <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} now={now} closure={statusNotice} />
       </Card>
 
-      <Card>
-        <SectionHeader title="常見攤販種類" />
-        <GoodsChips goods={venue.goods} />
-      </Card>
+      {/* 有資料才出現（營業時段、攤位費、招商沒有資料也留著）：這項目前還沒有來源，每一頁都是一張「尚未提供」的空卡片 */}
+      {venue.goods.length > 0 ? (
+        <Card>
+          <SectionHeader title="常見攤販種類" />
+          <GoodsChips goods={venue.goods} />
+        </Card>
+      ) : null}
 
       {/* 用場地 uuid（路由參數可能是 short_id）；沒有清單時整塊不顯示 */}
       <StallListsSection venueId={venue.id} countyCode={venue.countyCode} today={today} />
@@ -245,7 +253,8 @@ export default function VenueScreen() {
         <SectionHeader title="資料來源" />
         <VenueSources entries={sources} />
         <AppText variant="caption" color="textSecondary" tabular>
-          場地基本資料確認日期：{formatTaipeiDate(venue.verifiedAt)}
+          {/* 開放資料寫進來的還沒有人確認過：和上面徽章旁的「尚未確認」同一句，不是一個「—」 */}
+          場地基本資料確認日期：{venue.verifiedAt ? formatTaipeiDate(venue.verifiedAt) : '尚未確認'}
         </AppText>
         <AppText variant="caption" color="textSecondary">
           {DISCLAIMER_SHORT}

@@ -346,6 +346,22 @@ describe('攤位費上限（每營業日估算的最低值）', () => {
     expect(row.dailyFeeMax).toBe(700);
   });
 
+  it('hasFeePlan＝場地頁列得出攤位費方案（與 DB 的 has_fee_plan 相同）：算不出金額也算有；已結束的不算、未來生效的算', () => {
+    const rows = findVenues(all, {}, {}, NOW);
+    expect(rows.find((r) => r.name === '只有抽成')).toMatchObject({ hasFeePlan: true, dailyFeeMin: null });
+    expect(rows.find((r) => r.name === '按檔計費')).toMatchObject({ hasFeePlan: true, dailyFeeMin: null });
+    expect(rows.find((r) => r.name === '沒有攤位費')).toMatchObject({ hasFeePlan: false, dailyFeeMin: null });
+
+    const rent = [fee('rent', 500, 500, 'per_operating_day')];
+    const flag = (validFrom: string | null, validUntil: string | null) =>
+      findVenues([venue({ feePlans: [plan(rent, { validFrom, validUntil })] })], {}, {}, NOW)[0].hasFeePlan;
+    // 結束日不含：今天就是結束日 → 已結束；明天才結束 → 今天還有效
+    expect(flag('2026-01-01', TODAY)).toBe(false);
+    expect(flag('2026-01-01', '2026-12-01')).toBe(true);
+    expect(flag('2027-01-01', null)).toBe(true);
+    expect(flag(null, null)).toBe(true);
+  });
+
   it('venueDailyFee 只用目前有效的時段推算營業日', () => {
     const fee2 = venueDailyFee(
       [plan([fee('rent', 2600, 2600, 'per_month')])],

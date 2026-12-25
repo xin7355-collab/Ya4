@@ -217,6 +217,7 @@ export function mapVenueCard(r: Row): VenueCard {
     rentMin: num(r.rent_min),
     rentMax: num(r.rent_max),
     rentUnit: (str(r.rent_unit) as VenueCard['rentUnit']) ?? null,
+    hasFeePlan: optBool(r.has_fee_plan),
     recruitmentStatus: (str(r.recruitment_status) as VenueCard['recruitmentStatus']) ?? null,
     verificationLevel: (r.verification_level as VenueCard['verificationLevel']) ?? 'unverified',
     verifiedAt,
@@ -386,6 +387,15 @@ export function mapVenueSearchRow(r: Row): SearchResult {
 
 // ---------- 計數視圖 ----------
 
+/**
+ * 「有某種資料的場地數」的欄位：沒有這一欄（還沒要、或資料庫還沒有）＝不知道，回 null——
+ * 當成 0 的話畫面會說「都還沒有資料」。數字夾在 0 到總數之間。
+ */
+function coveredCount(v: unknown, total: number): number | null {
+  const n = num(v);
+  return n === null ? null : Math.min(Math.max(n, 0), total);
+}
+
 /** v_county_venue_counts 的列 → CountyVenueCount；0 筆或代碼缺漏的列略過（與「沒有場地的縣市不回傳」一致） */
 export function mapCountyCounts(rows: readonly Row[]): CountyVenueCount[] {
   const out: CountyVenueCount[] = [];
@@ -393,23 +403,31 @@ export function mapCountyCounts(rows: readonly Row[]): CountyVenueCount[] {
     const countyCode = str(r.county_code);
     const venueCount = num(r.venue_count) ?? 0;
     if (!countyCode || venueCount <= 0) continue;
-    out.push({ countyCode, venueCount });
+    out.push({
+      countyCode,
+      venueCount,
+      sessionVenueCount: coveredCount(r.session_venue_count, venueCount),
+      feeVenueCount: coveredCount(r.fee_venue_count, venueCount),
+      goodsVenueCount: coveredCount(r.goods_venue_count, venueCount),
+    });
   }
   return out;
 }
 
 /**
- * v_district_venue_totals（總數、「其他」磚的不重複數）＋ v_district_venue_counts（各時段）→ DistrictVenueCount[]。
+ * v_district_venue_totals（總數、「其他」磚的不重複數、有營業時間的場地數）＋ v_district_venue_counts（各時段）
+ * → DistrictVenueCount[]。
  * 總數以 totals 為準（一個場地只算一次）；萬一某區只出現在時段計數（兩個視圖讀取時間差），
  * 總數至少取該區最大的時段計數，避免顯示 0 個場地卻有分類磚。
  * 「其他」同理：至少取「其他類」時段裡最大的件數，最多不超過總數（同一個場地只算一次，不能把各時段相加）。
+ * 有營業時間的場地數也一樣；不知道的（沒有這一欄、或這一區不在 totals 裡）留 null。
  */
 export function buildDistrictCounts(totals: readonly Row[], bySession: readonly Row[]): DistrictVenueCount[] {
   const map = new Map<string, DistrictVenueCount>();
   const ensure = (code: string) => {
     let row = map.get(code);
     if (!row) {
-      row = { districtCode: code, total: 0, bySession: {}, otherVenueCount: 0 };
+      row = { districtCode: code, total: 0, bySession: {}, otherVenueCount: 0, sessionVenueCount: null };
       map.set(code, row);
     }
     return row;
@@ -421,6 +439,7 @@ export function buildDistrictCounts(totals: readonly Row[], bySession: readonly 
     const row = ensure(code);
     row.total += n;
     row.otherVenueCount += Math.max(num(r.other_venue_count) ?? 0, 0);
+    row.sessionVenueCount = coveredCount(r.session_venue_count, n);
   }
   for (const r of bySession) {
     const code = str(r.district_code);
@@ -431,6 +450,7 @@ export function buildDistrictCounts(totals: readonly Row[], bySession: readonly 
     row.bySession[t] = (row.bySession[t] ?? 0) + n;
     if (row.total < row.bySession[t]) row.total = row.bySession[t];
     if (tileOfSession(t) === 'other' && row.otherVenueCount < row.bySession[t]) row.otherVenueCount = row.bySession[t];
+    if (row.sessionVenueCount != null) row.sessionVenueCount = Math.max(row.sessionVenueCount, row.bySession[t]);
   }
   for (const row of map.values()) row.otherVenueCount = Math.min(row.otherVenueCount, row.total);
   return Array.from(map.values());
@@ -522,6 +542,7 @@ export function mapFoundVenue(r: Row): FoundVenue {
     dailyFeeMin: num(r.daily_fee_min),
     dailyFeeMax: num(r.daily_fee_max),
     hasCommission: bool(r.has_commission),
+    hasFeePlan: optBool(r.has_fee_plan),
     recruitmentStatus: (str(r.recruitment_status) as FoundVenue['recruitmentStatus']) ?? null,
     verificationLevel: (r.verification_level as FoundVenue['verificationLevel']) ?? 'unverified',
     verifiedAt,

@@ -17,7 +17,7 @@ export class HomePage {
   readonly closeCardButton: Locator;
   readonly listModeTab: Locator;
   readonly mapModeTab: Locator;
-  /** 切換列左側的說明（標記載入中／有收錄…的縣市／目前沒有收錄…） */
+  /** 切換列左側的說明（標記載入中／有收錄…的縣市／目前沒有…） */
   readonly modeCaption: Locator;
 
   constructor(page: Page) {
@@ -31,7 +31,7 @@ export class HomePage {
     this.closeCardButton = this.bottomCard.getByRole('button', { name: '關閉資訊卡', exact: true });
     this.listModeTab = page.getByRole('tab', { name: '清單模式', exact: true });
     this.mapModeTab = page.getByRole('tab', { name: '地圖模式', exact: true });
-    this.modeCaption = page.getByText(/^(地圖標記|目前沒有收錄|清單：)/);
+    this.modeCaption = page.getByText(/^(地圖標記|目前沒有|清單：)/);
   }
 
   /** 營業時段 chip（「全部時段」「早市」「夜市」…） */
@@ -85,7 +85,29 @@ export class HomePage {
   }
 
   /**
-   * 在地圖上點縣市標籤（例：「台中」）。
+   * 在地圖上點縣市的形狀（例：「臺中市」）→ 直接進縣市頁。有標記的縣市名稱寫在泡泡裡，點泡泡是開摘要卡，
+   * 所以像真人一樣找一個沒被標記、別的縣市名稱蓋住的地方點：周圍 8px 都還是這個縣市的點。
+   */
+  async tapCountyShape(name: string) {
+    const point = await this.page.getByTestId('taiwan-map').evaluate((root, name) => {
+      const shape = root.querySelector(`path[aria-label="${name}"]`);
+      if (!shape) return null;
+      shape.scrollIntoView({ block: 'center', inline: 'center' });
+      const r = shape.getBoundingClientRect();
+      const onShape = (x: number, y: number) => document.elementFromPoint(x, y) === shape;
+      for (let y = r.top + 8; y < r.bottom - 8; y += 4) {
+        for (let x = r.left + 8; x < r.right - 8; x += 4) {
+          if (onShape(x, y) && onShape(x - 8, y) && onShape(x + 8, y) && onShape(x, y - 8) && onShape(x, y + 8)) return { x, y };
+        }
+      }
+      return null;
+    }, name);
+    if (!point) throw new Error(`地圖上找不到「${name}」可以點的地方`);
+    await this.page.touchscreen.tap(point.x, point.y);
+  }
+
+  /**
+   * 在地圖上點縣市標籤（例：「台中」；有標記的縣市沒有標籤，見 tapCountyShape）。
    * 標籤本身 pointer-events: none（點擊要穿透到底下的縣市色塊），
    * 所以像真人一樣點標籤所在的座標，而不是對標籤元素發點擊事件。
    */

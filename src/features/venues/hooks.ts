@@ -13,7 +13,7 @@ import { useMemo, useState } from 'react';
 import { bboxPinsView, nextLastGoodPins } from '@/lib/bboxPins';
 import { FIND_PAGE_SIZE, normalizeFindFilters, type NormalizedFindFilters } from '@/lib/findVenues';
 import { BBOX_MAX_LIMIT, quantizeBBox, roundLngLat } from '@/lib/geo';
-import { clampSearchQuery } from '@/lib/searchQuery';
+import { SEARCH_VENUE_LIMIT, clampSearchQuery } from '@/lib/searchQuery';
 import { persistedQueryOptions } from '@/services/query/queryClient';
 import { getVenueRepository } from '@/services/repositories';
 import type { BBox, DistrictVenueCount, FindVenuesFilters, FoundVenue, SessionType, VenuePin } from '@/types/domain';
@@ -85,13 +85,16 @@ export function useVenue(id: string | undefined) {
   });
 }
 
-/** 場地搜尋：q 先去空白並截到 100 字（與 repository、DB 上限一致），query key 也用截過的字 */
-export function useVenueSearch(q: string, opts?: { countyCode?: string; limit?: number }) {
+/**
+ * 場地搜尋：q 先去空白並截到 100 字（與 repository、DB 上限一致），query key 也用截過的字。
+ * 一次要到資料庫的上限（SEARCH_VENUE_LIMIT）：拿滿了畫面會說「可能還有」（resultGroups.ts）
+ */
+export function useVenueSearch(q: string, opts?: { countyCode?: string }) {
   const trimmed = clampSearchQuery(q);
   return useQuery({
     queryKey: venueKeys.search(trimmed, opts?.countyCode),
     queryFn: ({ signal }) =>
-      getVenueRepository().search(trimmed, { signal, countyCode: opts?.countyCode, limit: opts?.limit }),
+      getVenueRepository().search(trimmed, { signal, countyCode: opts?.countyCode, limit: SEARCH_VENUE_LIMIT }),
     enabled: trimmed.length > 0,
     placeholderData: keepPreviousData,
     staleTime: 60 * 1000,

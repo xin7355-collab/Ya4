@@ -17,7 +17,7 @@ export function MapLegend({ markerColor, countsKnown = true }: { markerColor?: s
           { color: colors.mapLand, label: '資料建置中', round: false },
         ]
       : []),
-    ...(markerColor ? [{ color: markerColor, label: '有收錄場地（未滿 10 個只顯示圓點）', round: true }] : []),
+    ...(markerColor ? [{ color: markerColor, label: '有收錄場地（未滿 10 個不顯示數字）', round: true }] : []),
   ];
   return (
     <View style={styles.row} accessibilityRole="summary">

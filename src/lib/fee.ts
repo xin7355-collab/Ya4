@@ -484,6 +484,8 @@ export interface CardFeeInput {
   rentMax?: number | null;
   rentUnit?: FeeUnit | null;
   hasCommission?: boolean;
+  /** 場地頁列不列得出攤位費方案（has_fee_plan）；null／undefined＝不知道 */
+  hasFeePlan?: boolean | null;
 }
 
 export interface CardFeeLine {
@@ -501,7 +503,7 @@ export interface CardFeeDisplay {
   estimateNote: string | null;
   /** 有抽成時「另有抽成」（估算不含抽成，可能偏低） */
   commissionNote: string | null;
-  /** 兩者都沒有時「攤位費見詳情」 */
+  /** 兩者都沒有時：確定沒有方案「尚無攤位費資料」，有方案（或不知道）「攤位費見詳情」 */
   fallback: string | null;
 }
 
@@ -517,6 +519,9 @@ function spokenRange(min: number | null | undefined, max: number | null | undefi
  * - 原始租金（v_venue_cards）→「月租 NT$6,000–9,000」「按檔 NT$9,000／檔」（formatRawRent；沒有單位就叫「租金」）
  * - 租金按檔等無法換算、又沒有估算 →「無法換算每營業日」
  * - 有抽成 →「另有抽成」
+ * - 兩者都沒有：有方案但沒有一個數字可以寫（只有抽成、只有管理費）→「攤位費見詳情」；
+ *   一個方案都沒有 →「尚無攤位費資料」（正式資料九成以上的場地是這種：寫「見詳情」等於請攤販白跑一趟）；
+ *   不知道有沒有（舊快取）→ 照舊「攤位費見詳情」
  */
 export function cardFeeDisplay(v: CardFeeInput): CardFeeDisplay {
   const lines: CardFeeLine[] = [];
@@ -542,7 +547,7 @@ export function cardFeeDisplay(v: CardFeeInput): CardFeeDisplay {
     estimateNote:
       !hasEstimate && hasRent && v.rentUnit != null && !TIME_BASED_UNITS.has(v.rentUnit) ? '無法換算每營業日' : null,
     commissionNote: v.hasCommission ? '另有抽成' : null,
-    fallback: lines.length === 0 ? '攤位費見詳情' : null,
+    fallback: lines.length > 0 ? null : v.hasFeePlan === false ? '尚無攤位費資料' : '攤位費見詳情',
   };
 }
 

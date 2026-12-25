@@ -4,6 +4,8 @@
  */
 import type { Page } from '@playwright/test';
 
+import type { CountyVenueCount, VenueDetail } from '../../src/types/domain';
+
 export const WEB_FAVORITES_KEY = 'vendorlife.favorites.v2';
 /** 持久化的查詢快取（src/services/query/queryClient.ts 的 queryPersister key；網頁版存在 localStorage） */
 export const WEB_QUERY_CACHE_KEY = 'vendorlife.query-cache.v2';
@@ -62,6 +64,54 @@ export async function treatCacheAsRealDataOnNextLoad(page: Page, pairs: readonly
       if (raw) window.localStorage.setItem(key, list.reduce((text, [from, to]) => text.split(from).join(to), raw));
     },
     [WEB_QUERY_CACHE_KEY, [['"isDemo":true', '"isDemo":false'] as const, ...pairs]] as const,
+  );
+}
+
+/**
+ * 之後每次載入頁面，先把手機上那份快取裡某個場地的欄位換掉（整個欄位換成 patch 裡的值），用來看「示意資料沒有、
+ * 正式資料常見」的內容（很長的備註、沒有確認日期…）。和 treatCacheAsRealDataOnNextLoad 一樣要離線重開 App 才看得到；
+ * 兩個一起用時先呼叫哪一個都可以。
+ */
+export async function patchCachedVenueOnNextLoad(page: Page, venueId: string, patch: Partial<VenueDetail>) {
+  await page.addInitScript(
+    ([key, id, fields]) => {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return;
+      const cache = JSON.parse(raw) as { clientState?: { queries?: { queryKey?: unknown[]; state?: { data?: unknown } }[] } };
+      for (const q of cache.clientState?.queries ?? []) {
+        const data = q.state?.data as { id?: string } | null | undefined;
+        if (q.queryKey?.[0] === 'venue' && data?.id === id) Object.assign(data, fields);
+      }
+      window.localStorage.setItem(key, JSON.stringify(cache));
+    },
+    [WEB_QUERY_CACHE_KEY, venueId, patch] as const,
+  );
+}
+
+/**
+ * 之後每次載入頁面，先把手機上那份快取裡「各縣市件數」每一列的欄位換掉（undefined＝那個欄位不存在，像舊版 App 存的快取）。
+ * 用來看「沒有一個場地登記可擺類別」「整個縣市都沒有攤位費」這種示意資料沒有、正式資料就是這樣的情況。
+ * 要離線重開 App 才看得到（同 patchCachedVenueOnNextLoad）。
+ */
+export async function patchCachedCountyCountsOnNextLoad(page: Page, patch: Partial<CountyVenueCount>) {
+  // 傳進瀏覽器的參數會轉成 JSON，值是 undefined 的欄位直接不見：要刪掉的欄位另外傳名稱
+  const removed = Object.entries(patch).flatMap(([field, value]) => (value === undefined ? [field] : []));
+  await page.addInitScript(
+    ([key, fields, dropped]) => {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return;
+      const cache = JSON.parse(raw) as { clientState?: { queries?: { queryKey?: unknown[]; state?: { data?: unknown } }[] } };
+      for (const q of cache.clientState?.queries ?? []) {
+        if (q.queryKey?.[0] === 'county-counts' && Array.isArray(q.state?.data)) {
+          for (const row of q.state.data as Record<string, unknown>[]) {
+            Object.assign(row, fields);
+            for (const field of dropped) delete row[field];
+          }
+        }
+      }
+      window.localStorage.setItem(key, JSON.stringify(cache));
+    },
+    [WEB_QUERY_CACHE_KEY, patch, removed] as const,
   );
 }
 

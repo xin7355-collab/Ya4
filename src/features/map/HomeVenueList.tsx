@@ -63,7 +63,7 @@ export function HomeVenueList({ filters, category, header, onOpenVenue, onShowMa
     result.data !== undefined ? (
       <EmptyState
         icon={MapPinOff}
-        title={category ? `目前沒有收錄「${SESSION_TYPES[category].label}」` : '目前沒有收錄場地'}
+        title={category ? `目前沒有「${SESSION_TYPES[category].label}」的資料` : '目前沒有收錄場地'}
         message="換一個營業時段，或回到地圖看看各縣市。"
         action={<Button label="回到地圖" variant="outline" onPress={onShowMap} />}
       />

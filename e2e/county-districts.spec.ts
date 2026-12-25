@@ -120,7 +120,7 @@ test.describe(`縣市頁（${DEMO_COUNTY.name}）：鄉鎮市區清單`, () => {
 });
 
 test.describe('分類磚：磚上的數字＝點磚後的清單筆數（APP_SPEC §4.3）', () => {
-  test('縣市頁：每個磚的數字＝點磚後清單上各區件數的加總；0 筆的區收合成「其他 N 區沒有「…」」', async ({
+  test('縣市頁：每個磚的數字＝點磚後清單上各區件數的加總；0 筆的區收合成「其他 N 區沒有「…」的資料」', async ({
     page,
     county,
   }) => {
@@ -135,7 +135,7 @@ test.describe('分類磚：磚上的數字＝點磚後的清單筆數（APP_SPEC
         await expect
           .poll(async () => (await county.districtRowEntries()).reduce((sum, r) => sum + (r.count ?? 0), 0))
           .toBe(n);
-        await expect(county.emptyDistrictsToggle).toHaveText(new RegExp(`區沒有「${label}」$`));
+        await expect(county.emptyDistrictsToggle).toHaveText(new RegExp(`區沒有「${label}」的資料$`));
         // 再點一次取消篩選
         await county.sessionTile(label).tap();
         await expect(county.sessionTile(label)).not.toHaveAccessibleName(/已篩選/);

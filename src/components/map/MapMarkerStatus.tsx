@@ -36,7 +36,7 @@ export function MapMarkerStatus({
     ? '場地標記載入中…'
     : count === 0
       ? tile
-        ? `${countyName}目前沒有收錄「${SESSION_TYPES[tile].label}」的場地`
+        ? `${countyName}目前沒有「${SESSION_TYPES[tile].label}」的資料`
         : `${countyName}目前沒有可標在地圖上的場地`
       : `地圖上有 ${count} 個場地${loadingMore ? '（載入中）' : ''}；有數字的圓圈代表這一帶有好幾個，點一下可放大`;
   return (

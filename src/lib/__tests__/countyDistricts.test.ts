@@ -57,10 +57,10 @@ describe('收合列與 0 筆區的文字', () => {
     expect(collapsedDistrictsLabel(29, { tileLabel: null, anyListed: false })).toBe('29 區都尚無資料');
   });
 
-  it('有篩選：說「沒有某分類」而不是「尚無資料」（那一區可能有別的場地）', () => {
-    expect(collapsedDistrictsLabel(26, { tileLabel: '夜市', anyListed: true })).toBe('其他 26 區沒有「夜市」');
-    expect(collapsedDistrictsLabel(29, { tileLabel: '夜市', anyListed: false })).toBe('29 區都沒有「夜市」');
+  it('有篩選：說「沒有某分類的資料」——不說「尚無資料」（那一區可能有別的場地），也不說「沒有夜市」（可能只是還不知道營業時間）', () => {
+    expect(collapsedDistrictsLabel(26, { tileLabel: '夜市', anyListed: true })).toBe('其他 26 區沒有「夜市」的資料');
+    expect(collapsedDistrictsLabel(29, { tileLabel: '夜市', anyListed: false })).toBe('29 區都沒有「夜市」的資料');
     expect(emptyDistrictText(null)).toBe('尚無收錄場地');
-    expect(emptyDistrictText('早市')).toBe('沒有「早市」');
+    expect(emptyDistrictText('早市')).toBe('沒有「早市」的資料');
   });
 });

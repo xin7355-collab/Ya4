@@ -1,3 +1,6 @@
+/**
+ * 常見／允許的攤販種類（唯讀標籤）。沒有資料時場地頁整張卡片不顯示（APP_SPEC §4.4「空狀態」），這裡不處理空清單。
+ */
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
@@ -5,16 +8,8 @@ import { Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { GoodsCategory } from '@/types/domain';
 
-/** 常見/允許的攤販種類（唯讀標籤） */
 export function GoodsChips({ goods }: { goods: GoodsCategory[] }) {
   const { colors } = useAppTheme();
-  if (goods.length === 0) {
-    return (
-      <AppText variant="body" color="textSecondary">
-        尚未提供。
-      </AppText>
-    );
-  }
   return (
     <View style={styles.wrap}>
       {goods.map((g) => (

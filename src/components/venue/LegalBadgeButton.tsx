@@ -30,12 +30,16 @@ export function LegalBadgeButton({ basis }: { basis: LegalBasis }) {
         accessibilityLabel={legalBadgeAccessibilityLabel(basis)}
         accessibilityHint={LEGAL_BADGE_HINT}
         onPress={() => setOpen(true)}
-        style={({ pressed }) => [styles.row, { backgroundColor: pressed ? colors.surfaceMuted : 'transparent' }]}>
-        <AppText variant="caption" color="textSecondary">
-          合法性
-        </AppText>
-        <LegalBadge basis={basis} />
-        <CircleHelp size={18} color={colors.textSecondary} />
+        style={({ pressed }) => [styles.button, { backgroundColor: pressed ? colors.surfaceMuted : 'transparent' }]}>
+        {/* 徽章自己靠上（Badge 的 alignSelf）：外面包一層高度只有一行的列，三個才對得齊。直接放在 44pt 高的按鈕裡，
+            徽章會貼著按鈕上緣，比左邊的字和右邊的問號高 11pt */}
+        <View style={styles.row}>
+          <AppText variant="caption" color="textSecondary">
+            合法性
+          </AppText>
+          <LegalBadge basis={basis} />
+          <CircleHelp size={18} color={colors.textSecondary} />
+        </View>
       </Pressable>
       {LEGAL_BASIS[basis].verified ? null : (
         <AppText variant="caption" color="textSecondary">
@@ -49,11 +53,10 @@ export function LegalBadgeButton({ basis }: { basis: LegalBasis }) {
 
 const styles = StyleSheet.create({
   box: { gap: Spacing.xs },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  button: {
     alignSelf: 'flex-start',
-    gap: Spacing.sm,
+    justifyContent: 'center',
     minHeight: MIN_TOUCH,
     // 按下時的底色有一點留白，不貼著文字；左邊用負的外距抵掉，徽章仍跟上下文字對齊
     paddingHorizontal: Spacing.xs,

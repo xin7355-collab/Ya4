@@ -20,7 +20,7 @@ import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venu
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
 import { getVenueSearchPlaces } from '@/features/search/venueSearchPlaces';
 import { taipeiToday } from '@/lib/datetime';
-import { planHasCommission, summarizeFeePlan } from '@/lib/fee';
+import { planHasCommission, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
@@ -130,6 +130,8 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     lat: v.lat,
     sessionTypes,
     ...rentRange(v.feePlans, today),
+    // 與 v_venue_cards.has_fee_plan 相同：場地頁列得出來的方案（目前有效＋未來生效）
+    hasFeePlan: publicFeePlans(v.feePlans, today).length > 0,
     // 實際狀態（與 v_venue_cards.recruitment_status 相同）
     recruitmentStatus: venueRecruitmentStatus(v.recruitments, now),
     verificationLevel: v.verificationLevel,
@@ -175,6 +177,7 @@ export function toCard(d: VenueDetail): VenueCard {
     rentMin: d.rentMin,
     rentMax: d.rentMax,
     rentUnit: d.rentUnit,
+    hasFeePlan: d.hasFeePlan,
     recruitmentStatus: d.recruitmentStatus,
     verificationLevel: d.verificationLevel,
     verifiedAt: d.verifiedAt,
@@ -257,25 +260,50 @@ export class MockVenueRepository implements VenueRepository {
       .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
   }
 
-  /** 模擬 v_county_venue_counts：各縣市 published 場地數，只列 > 0 */
+  /**
+   * 模擬 v_county_venue_counts：各縣市 published 場地數（只列 > 0），以及其中有營業時間（還沒結束的時段）、
+   * 有攤位費方案（同 v_venue_cards.has_fee_plan）、登記了可擺類別的各有幾個
+   */
   async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {
     await this.roundTrip(opts?.signal);
-    const counts = new Map<string, number>();
-    for (const v of this.all()) counts.set(v.countyCode, (counts.get(v.countyCode) ?? 0) + 1);
-    return Array.from(counts, ([countyCode, venueCount]) => ({ countyCode, venueCount }));
+    const counts = new Map<string, Required<CountyVenueCount>>();
+    for (const v of this.all()) {
+      const row = counts.get(v.countyCode) ?? {
+        countyCode: v.countyCode,
+        venueCount: 0,
+        sessionVenueCount: 0,
+        feeVenueCount: 0,
+        goodsVenueCount: 0,
+      };
+      counts.set(v.countyCode, {
+        countyCode: v.countyCode,
+        venueCount: row.venueCount + 1,
+        sessionVenueCount: (row.sessionVenueCount ?? 0) + (v.sessionTypes.length > 0 ? 1 : 0),
+        feeVenueCount: (row.feeVenueCount ?? 0) + (v.hasFeePlan ? 1 : 0),
+        goodsVenueCount: (row.goodsVenueCount ?? 0) + (v.goods.length > 0 ? 1 : 0),
+      });
+    }
+    return Array.from(counts.values());
   }
 
   /**
-   * 模擬 v_district_venue_totals（total：一個場地算一次，含沒有有效時段的場地）
+   * 模擬 v_district_venue_totals（total：一個場地算一次，含沒有有效時段的場地；sessionVenueCount：其中有營業時間的）
    * ＋ v_district_venue_counts（bySession：只算尚未結束的時段，同一場地多種時段分別計入）
    */
   async countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]> {
     await this.roundTrip(opts?.signal);
-    const map = new Map<string, DistrictVenueCount>();
+    const map = new Map<string, DistrictVenueCount & { sessionVenueCount: number }>();
     for (const v of this.all()) {
       if (v.countyCode !== countyCode) continue;
-      const row = map.get(v.districtCode) ?? { districtCode: v.districtCode, total: 0, bySession: {}, otherVenueCount: 0 };
+      const row = map.get(v.districtCode) ?? {
+        districtCode: v.districtCode,
+        total: 0,
+        bySession: {},
+        otherVenueCount: 0,
+        sessionVenueCount: 0,
+      };
       row.total += 1;
+      if (v.sessionTypes.length > 0) row.sessionVenueCount += 1;
       for (const t of v.sessionTypes) row.bySession[t] = (row.bySession[t] ?? 0) + 1;
       // 「其他」磚：一個場地只算一次（v_district_venue_totals.other_venue_count）；用清單篩選同一個判斷，磚數＝清單筆數
       if (matchesTile(v.sessionTypes, 'other')) row.otherVenueCount += 1;

@@ -141,7 +141,7 @@ describe('縣市件數（全台標記）', () => {
     expect(countyMarkerAccessibilityLabel('臺北市', 40, '早市')).toBe('臺北市，早市，40 個場地');
   });
 
-  it('buildCountyMarkers：只有件數 ≥ 1 的縣市；≥ 10 才顯示數字（每個縣市同一套規則），其餘只顯示圓點', () => {
+  it('buildCountyMarkers：只有件數 ≥ 1 的縣市；≥ 10 才顯示數字（每個縣市同一套規則），其餘不顯示數字', () => {
     const counties = [
       { code: '63000', name: '臺北市', labelPoint: [1, 2] as [number, number] },
       { code: TAICHUNG, name: '臺中市', labelPoint: [3, 4] as [number, number] },

@@ -10,6 +10,7 @@
  *   所以「清除」「放寬條件」不用特別處理
  * - 未選＝不限
  */
+import { filterCoverageNote, type Coverage, type CoverageFact } from '@/lib/coverage';
 import { formatThousands } from '@/lib/fee';
 import { todayWeekday } from '@/lib/findVenues';
 import { WEEKDAY_ZH } from '@/lib/schedule';
@@ -124,6 +125,22 @@ export function findNotes(f: Pick<FindUiFilters, 'verifiedLegalOnly'>): string[]
       ? '目前只列出合法性已查證的場地。'
       : '合法性未查證的場地也會列出，卡片上有灰色標示：擺攤前請先向主管機關確認。只想看查到依據的，打開「只看合法性已查證」。',
   ];
+}
+
+/**
+ * 清單上方（地圖模式在操作列）的說明：設了要看某種資料的條件時，沒有那種資料的場地不會出現，要說這個範圍差多少
+ * （src/lib/coverage.ts）。0 筆的時候最需要：「沒有符合條件的場地」多半是還沒有資料，不是都不符合。
+ * @param scope 範圍名稱，和那個範圍的件數；件數還沒取得、或有距離條件（不知道幾公里內有幾個）時傳 null
+ */
+export function findCoverageNotes(
+  f: Pick<FindUiFilters, 'day' | 'sessionTiles' | 'maxDailyFee' | 'goods'>,
+  scope: { name: string; coverage: Coverage | null },
+): string[] {
+  const facts: CoverageFact[] = [];
+  if (f.day != null || f.sessionTiles.length > 0) facts.push('session');
+  if (f.maxDailyFee != null) facts.push('fee');
+  if (f.goods.length > 0) facts.push('goods');
+  return facts.map((fact) => filterCoverageNote(fact, scope.name, scope.coverage)).filter((t) => t !== null);
 }
 
 /**

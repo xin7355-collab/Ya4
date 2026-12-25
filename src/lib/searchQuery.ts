@@ -9,6 +9,12 @@
 /** search_venues（與 search_places）接受的最大字數 */
 export const SEARCH_QUERY_MAX_CHARS = 100;
 
+/**
+ * 搜尋場地最多幾筆（search_venues 的 p_limit 上限；DB 夾在 1–50）。拿到這麼多筆就可能還有沒列出來的，
+ * 畫面不能寫「全部」：以前只要 20 筆，搜「夜市」寫「顯示全部 20 個場地」，其實有一百多個，而且列出來的全在臺北市。
+ */
+export const SEARCH_VENUE_LIMIT = 50;
+
 /** 字數（code point），與 PostgreSQL char_length 相同 */
 export function charLength(s: string): number {
   return Array.from(s).length;

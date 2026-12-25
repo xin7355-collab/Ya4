@@ -7,13 +7,14 @@
  * - 點擊範圍由下而上（DESIGN §6.1）：縣市色塊 → 小縣市放大點擊區（螢幕半徑 ≥ 22pt，
  *   跟別的縣市重疊的部分歸代表點較近者）→ 名稱（點到字就進那個縣市）→ 插圖框（金門、馬祖整個框）。
  *   面積太小的縣市不顯示名稱（地圖下方的縣市 chip 清單是等價的無障礙路徑）
- * - 縣市彙總標記（markers）：疊在 SVG 上的 RN 按鈕（MapMarkers.tsx），泡泡尾巴指向縣市名稱上緣，不蓋住名稱；
- *   被別的縣市標記蓋住的名稱不畫（標記優先，完整名稱在下方 chip 清單）。
+ * - 縣市彙總標記（markers）：疊在 SVG 上的 RN 按鈕（MapMarkers.tsx），泡泡寫「名稱＋件數」、互相推開不重疊、
+ *   尾巴指回代表點（排版在 src/lib/countyMarkerLayout.ts）。有標記的縣市名稱寫在泡泡裡，地圖上不再畫一次；
+ *   其他縣市的名稱被標記蓋住就不畫（標記優先，完整名稱在下方 chip 清單）。
  *   點標記＝開底部摘要卡（onSelectMarker），點縣市色塊＝直接進縣市頁（onSelectCounty，維持原本行為）
  * - userPoint：「附近」定位後，目前位置投影到同一張圖上（src/lib/mapProjection.ts；只在本機畫，不送出）
  */
 import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -28,15 +29,21 @@ import { SMALL_COUNTY_CODES } from '@/constants/regions';
 import { Motion } from '@/constants/theme';
 import { COUNTIES } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { layoutCountyMarkers } from '@/lib/countyMarkerLayout';
 import { taiwanMapA11yLabel } from '@/lib/homeMap';
 import { mapLabelColors } from '@/lib/mapColors';
 import type { CountyMarker as CountyMarkerData } from '@/lib/mapMarkers';
 import { labelsCoveredBy } from '@/lib/mapHitAreas';
-import { padBox, type SvgBox } from '@/lib/svgPath';
+import { padBox } from '@/lib/svgPath';
 import {
+  INSET_TITLE_SIZE,
   TAIWAN_LABEL_SIZE as LABEL_SIZE,
+  boxToScreen,
   buildTaiwanGeometry,
   countyLabelBox,
+  countyMarkerSpots,
+  insetFrame,
+  insetTitle,
   smallCountyHitAreas,
   type TaiwanCountyGeom as CountyGeom,
 } from '@/lib/taiwanMapGeometry';
@@ -44,10 +51,8 @@ import { CREDIBILITY } from '@/constants/kinds';
 import type { RegionKey } from '@/types/domain';
 import type { SvgPoint } from '@/types/map';
 
-import { COUNTY_BUBBLE, COUNTY_TAIL, CountyMarker, MARKER_HIT } from './MapMarkers';
+import { CountyMarker, CountyMarkerTails } from './MapMarkers';
 
-/** 插圖框標題字級（SVG 單位） */
-const INSET_LABEL_SIZE = 25;
 const PRESS_ANIMATION_MS = Motion.fast;
 
 /**
@@ -79,8 +84,8 @@ interface TaiwanMapProps {
   userPoint?: SvgPoint | null;
 }
 
-/** 標記尾巴尖端與縣市標籤上緣的間距（pt） */
-const MARKER_GAP = 2;
+/** 沒有給標記時用同一個空陣列（每次都是新的 [] 會讓下面的排版重算） */
+const NO_MARKERS: readonly CountyMarkerData[] = [];
 
 export function TaiwanMap({
   width,
@@ -88,13 +93,14 @@ export function TaiwanMap({
   countsKnown,
   region,
   onSelectCounty,
-  markers = [],
+  markers = NO_MARKERS,
   selectedMarker = null,
   onSelectMarker,
   markerTone,
   userPoint = null,
 }: TaiwanMapProps) {
   const { colors, isDark } = useAppTheme();
+  const { fontScale } = useWindowDimensions();
   const reduceMotion = useReducedMotion();
   // 用行內箭頭函式包起來：react-hooks/use-memo 要求 useMemo 第一個參數是行內函式（React Compiler 才看得懂相依）
   const { viewBox, counties } = useMemo(() => buildTaiwanGeometry(taiwanMap), []);
@@ -151,7 +157,6 @@ export function TaiwanMap({
 
   const overlayBox = pressed ? padBox(pressed.box, 6) : null;
   const toScreen = (p: SvgPoint) => ({ x: (p[0] - viewBox.x) * pxPerUnit, y: (p[1] - viewBox.y) * pxPerUnit });
-  const toScreenBox = (b: SvgBox): SvgBox => ({ ...toScreen([b.x, b.y]), width: b.width * pxPerUnit, height: b.height * pxPerUnit });
   const geomByCode = new Map(counties.map((c) => [c.code, c]));
   const userScreen = userPoint ? toScreen(userPoint) : null;
   const userColor = isDark ? CREDIBILITY.recent.accentDark : CREDIBILITY.recent.accent;
@@ -162,24 +167,25 @@ export function TaiwanMap({
     [viewBox, counties, pxPerUnit],
   );
 
-  // 縣市標記（畫面座標）：尾巴尖端指向名稱上緣；觸控範圍是以泡泡中心為中心的 44pt 方塊（MapMarkers.tsx）。
-  // 名稱沒顯示的小縣市，尾巴直接指向代表點
-  const markerSlots = markers.map((m) => {
-    const geom = geomByCode.get(m.code);
-    const p = toScreen(m.point);
-    const labelTop = geom?.showLabel ? LABEL_SIZE * 0.65 * pxPerUnit + MARKER_GAP : 0;
-    const tipX = Math.min(Math.max(p.x, MARKER_HIT / 2), width - MARKER_HIT / 2);
-    const tipY = Math.max(p.y - labelTop, MARKER_HIT);
-    const centerY = tipY - COUNTY_TAIL - COUNTY_BUBBLE / 2;
-    const box = { x: tipX - MARKER_HIT / 2, y: centerY - MARKER_HIT / 2, width: MARKER_HIT, height: MARKER_HIT };
-    return { marker: m, tipX, tipY, box };
-  });
+  // 縣市標記：互相推開、排好位置與觸控範圍（順序和 markers 一樣）
+  const placements = useMemo(
+    () =>
+      layoutCountyMarkers(
+        countyMarkerSpots({ viewBox, counties }, taiwanMap.insets, markers, pxPerUnit),
+        { width, height, obstacles: taiwanMap.insets.map((inset) => boxToScreen(insetFrame(inset), viewBox, pxPerUnit)) },
+        fontScale,
+      ),
+    [viewBox, counties, markers, pxPerUnit, width, height, fontScale],
+  );
+  const markerBackground = markerTone?.background ?? colors.primary;
 
-  // 畫出來的名稱：放得下、不在淡化的區域外、沒被別的縣市標記蓋住（字被蓋一半像錯字，點下去也會點到標記）
-  const labelCandidates = counties.filter((c) => c.showLabel && !isDimmed(c));
+  // 畫出來的名稱：放得下、不在淡化的區域外、還沒寫在標記的泡泡裡、也沒被標記蓋住
+  // （字被蓋一半像錯字，點下去也會點到標記）
+  const marked = new Set(markers.map((m) => m.code));
+  const labelCandidates = counties.filter((c) => c.showLabel && !isDimmed(c) && !marked.has(c.code));
   const coveredLabels = labelsCoveredBy(
-    labelCandidates.map((c) => ({ code: c.code, box: toScreenBox(countyLabelBox(c)) })),
-    markerSlots.map((s) => ({ code: s.marker.code, box: s.box })),
+    labelCandidates.map((c) => ({ code: c.code, box: boxToScreen(countyLabelBox(c), viewBox, pxPerUnit) })),
+    placements.map((p) => ({ code: p.code, box: p.hit })),
   );
   const labelled = labelCandidates.filter((c) => !coveredLabels.has(c.code));
 
@@ -199,6 +205,7 @@ export function TaiwanMap({
           {/* 插圖框 */}
           {taiwanMap.insets.map((inset) => {
             const [x, y, w, h] = inset.frame;
+            const title = insetTitle(inset);
             return (
               <G key={inset.id}>
                 <Rect
@@ -212,7 +219,7 @@ export function TaiwanMap({
                   strokeWidth={2}
                   strokeDasharray="8 6"
                 />
-                <SvgText x={x + 10} y={y + 30} fontSize={INSET_LABEL_SIZE} fill={colors.textSecondary} fontWeight="700">
+                <SvgText x={title.x} y={title.y} fontSize={INSET_TITLE_SIZE} fill={colors.textSecondary} fontWeight="700">
                   {inset.label}
                 </SvgText>
               </G>
@@ -346,18 +353,17 @@ export function TaiwanMap({
         />
       ) : null}
 
-      {/* 縣市彙總標記：泡泡放在縣市名稱上方 */}
-      {markerSlots.map(({ marker: m, tipX, tipY }) => (
+      {/* 縣市彙總標記：尾巴在下、泡泡在上 */}
+      <CountyMarkerTails placements={placements} width={width} height={height} color={markerBackground} />
+      {placements.map((placement, i) => (
         <CountyMarker
-          key={m.code}
-          tipX={tipX}
-          tipY={tipY}
-          badge={m.badge}
-          background={markerTone?.background ?? colors.primary}
+          key={placement.code}
+          placement={placement}
+          background={markerBackground}
           foreground={markerTone?.foreground ?? colors.onPrimary}
-          accessibilityLabel={m.accessibilityLabel}
-          selected={selectedMarker === m.code}
-          onPress={() => onSelectMarker?.(m.code)}
+          accessibilityLabel={markers[i].accessibilityLabel}
+          selected={selectedMarker === placement.code}
+          onPress={() => onSelectMarker?.(placement.code)}
         />
       ))}
     </View>

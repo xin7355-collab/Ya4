@@ -5,6 +5,8 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { escapeRegExp } from '../support/text';
+
 const STATUS = /已顯示 (\d+) 筆/;
 
 export class FindPage {
@@ -58,6 +60,31 @@ export class FindPage {
     return this.page.getByRole('button', { name: new RegExp(`^${label}，`) });
   }
 
+  /**
+   * 設了條件時的說明：「全台有 1 個場地還沒有攤位費資料，不會出現。」「臺中市 119 個場地都還沒有攤位費資料，所以沒有結果。」
+   * 清單模式在狀態文字下面，地圖模式在操作列
+   */
+  coverageNote(text: string): Locator {
+    return this.page.getByText(text, { exact: true });
+  }
+
+  /** 「時段」選單勾一個分類後按「完成」（可多選，不會自動關閉） */
+  async chooseSession(label: '早市' | '黃昏市場' | '夜市') {
+    await this.filterChip('時段').tap();
+    await this.page.getByRole('checkbox', { name: label, exact: true }).tap();
+    await this.page.getByRole('button', { name: '完成', exact: true }).tap();
+    await expect(this.page.getByRole('button', { name: '完成', exact: true })).toBeHidden();
+    await expect(this.filterChip('時段')).toHaveAccessibleName(`時段，${label}，已選取`);
+  }
+
+  /** 選一個縣市（選單自動關閉） */
+  async chooseCounty(countyName: string) {
+    await this.filterChip('縣市').tap();
+    await this.countyRadio(countyName).tap();
+    await expect(this.countyRadio(countyName)).toBeHidden();
+    await this.waitForSettled();
+  }
+
   /** 有任何條件時，篩選列最前面的「清除」 */
   get clearButton(): Locator {
     return this.page.getByRole('button', { name: '清除，不限', exact: true });
@@ -97,6 +124,11 @@ export class FindPage {
    */
   venueCards(): Locator {
     return this.page.getByRole('button', { name: /^.+，臺中市・[^，]+，/ });
+  }
+
+  /** 某一個場地的卡片（要在畫面上才有：清單是虛擬化的） */
+  venueCard(name: string): Locator {
+    return this.page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}，`) });
   }
 
   /** 目前渲染出來的卡片的無障礙名稱，依畫面順序 */

@@ -4,7 +4,7 @@
  * 第二列：定位提示／排序說明＋右端「清單｜地圖」切換
  *
  * 縣市 chip 在最前面（未選＝全台，ADR-0019）；距離 chip 只在已取得定位時出現；未授權時顯示小提示與「使用我的位置」，
- * 拒絕後隱藏距離 chip，不再自動詢問（APP_SPEC §4.5）。
+ * 拒絕後隱藏距離 chip，不再自動詢問（APP_SPEC §4.5）。可擺類別 chip 只在有場地登記類別時出現（showGoods）。
  */
 import { useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -52,6 +52,10 @@ interface Props {
    * 地圖模式只有這裡看得到筆數，不能被「使用我的位置」蓋掉（E2E.md 發現 2）。
    */
   statusText: string | null;
+  /** 地圖模式：篩選列下面的說明（有幾個場地沒有那種資料、不會出現）；清單模式放在清單頂端，這裡傳空陣列 */
+  notes: readonly string[];
+  /** 要不要列「可擺類別」：沒有任何場地登記類別時選哪一類都是 0 筆，不列 */
+  showGoods: boolean;
   /** 「今天（週X）」用的時間：找攤位畫面的共用時鐘，和查詢的「今天」同一個 */
   now: Date;
   /** 「縣市」選單：22 個縣市（縣市清單順序），hint 是有沒有資料的小字 */
@@ -71,6 +75,8 @@ export function FindFilterBar({
   viewMode,
   onViewMode,
   statusText,
+  notes,
+  showGoods,
   now,
   countyOptions,
 }: Props) {
@@ -153,12 +159,14 @@ export function FindFilterBar({
           hasMenu
           onPress={() => setSheet('maxDailyFee')}
         />
-        <FilterChip
-          label="可擺類別"
-          value={filters.goods.length ? summarize(filters.goods.map((g) => GOODS_NAME.get(g) ?? g)) : null}
-          hasMenu
-          onPress={() => setSheet('goods')}
-        />
+        {showGoods ? (
+          <FilterChip
+            label="可擺類別"
+            value={filters.goods.length ? summarize(filters.goods.map((g) => GOODS_NAME.get(g) ?? g)) : null}
+            hasMenu
+            onPress={() => setSheet('goods')}
+          />
+        ) : null}
         <FilterChip
           label="時段"
           value={
@@ -180,6 +188,16 @@ export function FindFilterBar({
           onPress={() => setFilter('verifiedLegalOnly', !filters.verifiedLegalOnly)}
         />
       </ScrollView>
+
+      {notes.length > 0 ? (
+        <View style={styles.notes}>
+          {notes.map((n) => (
+            <AppText key={n} variant="caption" color="textSecondary" tabular>
+              {n}
+            </AppText>
+          ))}
+        </View>
+      ) : null}
 
       <View style={styles.second}>
         <View style={styles.status}>
@@ -209,7 +227,7 @@ export function FindFilterBar({
       <FilterSheet<DayChoice>
         visible={sheet === 'day'}
         title="哪一天擺攤？"
-        description="農曆或不定期營業的場地不列入星期篩選。"
+        description="還沒有營業時間資料、農曆或不定期營業的場地不會出現。"
         options={DAY_OPTIONS.map((d) => ({ value: d, label: dayLabel(d, now) }))}
         selected={filters.day ? [filters.day] : []}
         onChange={(v) => setFilter('day', v[0] ?? null)}
@@ -236,7 +254,7 @@ export function FindFilterBar({
       <FilterSheet<string>
         visible={sheet === 'goods'}
         title="可擺類別（可多選）"
-        description="符合任一類別即顯示；大類包含其下的細項。"
+        description="符合任一類別即顯示；大類包含其下的細項。還沒有登記類別的場地不會出現。"
         multi
         options={TOP_GOODS_CATEGORIES.map((g) => ({ value: g.code, label: g.name }))}
         selected={filters.goods}
@@ -246,6 +264,7 @@ export function FindFilterBar({
       <FilterSheet<SessionTile>
         visible={sheet === 'sessionTiles'}
         title="營業時段（可多選）"
+        description="還沒有營業時間資料的場地不會出現。"
         multi
         options={SESSION_TILE_OPTIONS.map((t) => ({ value: t, label: SESSION_TILE_LABEL[t] }))}
         selected={filters.sessionTiles}
@@ -259,6 +278,7 @@ export function FindFilterBar({
 const styles = StyleSheet.create({
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm, paddingBottom: Spacing.xs, gap: Spacing.xs },
   chips: { gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingVertical: 4, alignItems: 'center' },
+  notes: { gap: 2, paddingHorizontal: Spacing.lg },
   second: {
     flexDirection: 'row',
     alignItems: 'center',

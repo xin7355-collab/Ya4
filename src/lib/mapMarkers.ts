@@ -117,10 +117,10 @@ export interface CountyMarkerInput {
 export interface CountyMarker {
   code: string;
   name: string;
-  /** SVG 座標（縣市標籤點）；畫面上標記放在標籤正上方，不蓋住縣市名稱 */
+  /** SVG 座標（縣市代表點）；畫面上泡泡的位置由 countyMarkerLayout.ts 排，彼此不重疊 */
   point: SvgPoint;
   count: number;
-  /** 標記上顯示的數字；null ＝只顯示圓點（件數 < 10，counts.ts 規則） */
+  /** 標記上顯示的數字；null ＝不顯示數字（件數 < 10，counts.ts 規則） */
   badge: number | null;
   accessibilityLabel: string;
 }

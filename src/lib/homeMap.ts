@@ -4,6 +4,7 @@
  * 件數查不到時（離線又沒有快取、時段件數查詢失敗）不能說「目前沒有收錄…的縣市」：
  * 那是把「不知道」說成「沒有」（ADR-0016「先看資料，再看錯誤」同一條原則）。這時說「場地數未取得」，
  * 地圖照常可點（APP_SPEC §4.1 空狀態）。
+ * 選了時段、一個縣市都沒有時說「沒有「夜市」的資料」，不說沒有收錄：夜市可能收錄了，只是還沒有營業時間資料。
  */
 import type { CountyDataStatus } from '@/lib/counts';
 
@@ -26,7 +27,7 @@ export function homeMapCaption({ mode, sessionLabel, waiting, countsKnown, marke
   // 有標記就照實說：就算有些縣市的件數查不到，畫出來的標記本身是對的
   if (markerCount > 0) return `地圖標記：有收錄${what}的縣市，點標記看摘要`;
   if (!countsKnown) return '地圖標記：場地數未取得，地圖仍可點選縣市';
-  return `目前沒有收錄${what}的縣市`;
+  return sessionLabel ? `目前沒有縣市有${what}的資料` : `目前沒有收錄${what}的縣市`;
 }
 
 /**

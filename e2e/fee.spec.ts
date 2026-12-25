@@ -4,7 +4,7 @@
  */
 import { expect, test } from './fixtures';
 import { FEE_DISCLAIMER } from './pages/VenuePage';
-import { DAJIA_TEMPLE, DALI_NIGHT, EAST_MARKET, NANTUN_EVENING, NORTH_NIGHT } from './support/demo';
+import { DAJIA_TEMPLE, DALI_NIGHT, EAST_MARKET, NANTUN_EVENING, NORTH_NIGHT, SHALU_BARE } from './support/demo';
 
 test.describe('攤位費：租金按檔計價', () => {
   test('場地頁：估算區顯示「無法換算每營業日」與原始租金，沒有「約 NT$…／營業日」', async ({ venue }) => {
@@ -25,6 +25,36 @@ test.describe('攤位費：租金按檔計價', () => {
     await expect(card.getByText(DAJIA_TEMPLE.rawRent, { exact: true })).toBeVisible();
     await expect(card.getByText('無法換算每營業日', { exact: true })).toBeVisible();
     await expect(card).toHaveAccessibleName(/每檔租金 1500 元，無法換算每營業日/);
+  });
+});
+
+test.describe('沒有攤位費資料的場地（正式資料九成以上是這樣）', () => {
+  // 2026-12-25 以前卡片一律寫「攤位費見詳情」，點進去卻什麼都沒有：攤販要一家一家點開才知道白跑
+  test('清單卡片直接寫「尚無攤位費資料」，點進去的說法一樣；整區沒有「攤位費見詳情」', async ({ page, district, venue }) => {
+    await district.goto(SHALU_BARE.district.code);
+    const card = district.venueCard(SHALU_BARE.name);
+    await expect(card.getByText('尚無攤位費資料', { exact: true })).toBeVisible();
+    await expect(card, 'VoiceOver 也唸得到').toHaveAccessibleName(/，尚無攤位費資料/);
+    await expect(page.getByText('攤位費見詳情')).toHaveCount(0);
+
+    await card.tap();
+    await expect(venue.heading(SHALU_BARE.name)).toBeVisible();
+    await expect(venue.sectionHeading('攤位費')).toBeVisible();
+    await expect(page.getByText('尚無攤位費資料。知道收費方式嗎？歡迎到「投稿」分頁提供。', { exact: true })).toBeVisible();
+  });
+
+  test('找攤位的卡片也一樣；設了攤位費上限就不列（不知道貴不貴）', async ({ page, find }) => {
+    // 清單是虛擬化的：畫面拉高，一次畫出全部卡片
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 4000 });
+    await find.goto();
+    const card = find.venueCard(SHALU_BARE.name);
+    await expect(card).toHaveAccessibleName(/，尚無攤位費資料/);
+    // 有方案、只是換算不出每營業日的（大甲：按檔）照舊請攤販進詳情看
+    await expect(find.venueCard(DAJIA_TEMPLE.name)).toHaveAccessibleName(/，攤位費見詳情/);
+
+    await find.chooseOption('攤位費上限', 'NT$2,000 以內');
+    await find.waitForSettled();
+    await expect(card).toHaveCount(0);
   });
 });
 

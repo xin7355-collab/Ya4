@@ -17,23 +17,23 @@ async function markerNames(page: Page): Promise<string[]> {
 }
 
 test.describe('首頁：縣市標記與摘要卡', () => {
-  test('時段篩選改變標記：全部 13 個顯示數字；夜市 3 個只顯示圓點；「其他」沒有標記；回到全部恢復', async ({ page, home }) => {
+  test('時段篩選改變標記：全部 13 個寫「台中 13」；夜市 3 個只寫名稱；「其他」沒有標記；回到全部恢復', async ({ page, home }) => {
     await home.goto();
     await expect(home.mapMarkers).toHaveCount(1);
     expect(await markerNames(page)).toEqual([`${DEMO_COUNTY.name}，13 個場地`]);
-    await expect(home.marker(DEMO_COUNTY.name)).toHaveText('13');
+    await expect(home.marker(DEMO_COUNTY.name)).toHaveText(`${DEMO_COUNTY.mapLabel} 13`);
 
     await test.step('夜市：標記還在，但件數不足 10 不顯示數字、名稱不唸數字', async () => {
       await home.categoryChip('夜市').tap();
       await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，夜市`]);
-      await expect(home.marker(DEMO_COUNTY.name)).toHaveText('');
+      await expect(home.marker(DEMO_COUNTY.name)).toHaveText(DEMO_COUNTY.mapLabel);
       await expect(home.modeCaption).toHaveText('地圖標記：有收錄「夜市」的縣市，點標記看摘要');
     });
 
     await test.step('「其他」：沒有任何縣市有，標記消失並說明', async () => {
       await home.categoryChip('其他').tap();
       await expect(home.mapMarkers).toHaveCount(0);
-      await expect(home.modeCaption).toHaveText('目前沒有收錄「其他」的縣市');
+      await expect(home.modeCaption).toHaveText('目前沒有縣市有「其他」的資料');
     });
 
     await test.step('全部時段：恢復', async () => {

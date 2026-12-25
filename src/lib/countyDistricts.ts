@@ -5,7 +5,8 @@
  * 要捲很久才看得完；正式資料剛開始建的時候更是幾乎整頁都是「尚無收錄場地」。
  * - 件數還沒取得（載入失敗、離線又沒有快取）：不知道哪些區有資料，全部列出、不收合、不顯示件數
  *   （docs/audits/DESIGN_QA.md：件數失敗時不能把 29 區都標成「尚無收錄場地」）
- * - 有篩選分類磚（例：夜市）：件數是該分類的場地數，0 筆的區不是「沒有資料」而是「沒有夜市」，文字跟著換
+ * - 有篩選分類磚（例：夜市）：件數是該分類的場地數，0 筆的區可能有別的場地，文字換成「沒有「夜市」的資料」。
+ *   不能只寫「沒有「夜市」」：公開的場地一半以上還沒有營業時間資料，夜市可能就在裡面，只是我們不知道（src/lib/coverage.ts）
  */
 
 export interface DistrictListItem {
@@ -47,14 +48,14 @@ export function countyDistrictList(
 
 /**
  * 收合列的文字：「其他 16 區尚無資料」；一區都沒有時「29 區都尚無資料」；
- * 有篩選時「其他 20 區沒有「夜市」」「29 區都沒有「夜市」」
+ * 有篩選時「其他 20 區沒有「夜市」的資料」「29 區都沒有「夜市」的資料」
  */
 export function collapsedDistrictsLabel(n: number, opts: { tileLabel: string | null; anyListed: boolean }): string {
   const head = opts.anyListed ? `其他 ${n} 區` : `${n} 區都`;
-  return opts.tileLabel ? `${head}沒有「${opts.tileLabel}」` : `${head}尚無資料`;
+  return opts.tileLabel ? `${head}沒有「${opts.tileLabel}」的資料` : `${head}尚無資料`;
 }
 
-/** 0 筆的區的副標：沒篩選「尚無收錄場地」；有篩選「沒有「夜市」」（這一區可能有別的場地） */
+/** 0 筆的區的副標：沒篩選「尚無收錄場地」；有篩選「沒有「夜市」的資料」（這一區可能有別的場地） */
 export function emptyDistrictText(tileLabel: string | null): string {
-  return tileLabel ? `沒有「${tileLabel}」` : '尚無收錄場地';
+  return tileLabel ? `沒有「${tileLabel}」的資料` : '尚無收錄場地';
 }

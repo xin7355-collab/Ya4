@@ -116,8 +116,8 @@ function checkComponent(x, where) {
 function checkExpected(e, where) {
   if (!isObj(e)) fail(`${where} 缺少 expected`);
   const keys = Object.keys(e).sort().join(',');
-  if (keys !== 'daily_fee_max,daily_fee_min,recruitment_status,session_types,weekdays') {
-    fail(`${where} 必須剛好有 session_types、weekdays、recruitment_status、daily_fee_min、daily_fee_max`);
+  if (keys !== 'daily_fee_max,daily_fee_min,has_fee_plan,recruitment_status,session_types,weekdays') {
+    fail(`${where} 必須剛好有 session_types、weekdays、recruitment_status、daily_fee_min、daily_fee_max、has_fee_plan`);
   }
   if (!Array.isArray(e.session_types) || !e.session_types.every((t) => SESSION_TYPES.includes(t))) fail(`${where}.session_types 不正確`);
   const order = e.session_types.map((t) => SESSION_TYPES.indexOf(t));
@@ -130,6 +130,8 @@ function checkExpected(e, where) {
   if (!fee.every((v) => v === null || isInt(v)) || (fee[0] === null) !== (fee[1] === null) || (fee[0] !== null && fee[0] > fee[1])) {
     fail(`${where} 的 daily_fee_min／max 必須同時為 null 或 min ≤ max 的整數`);
   }
+  if (typeof e.has_fee_plan !== 'boolean') fail(`${where}.has_fee_plan 必須是布林`);
+  if (fee[0] !== null && !e.has_fee_plan) fail(`${where}：算得出攤位費，has_fee_plan 不可能是 false`);
 }
 
 function checkParam(name, value, where) {

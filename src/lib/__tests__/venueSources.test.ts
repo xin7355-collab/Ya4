@@ -110,6 +110,59 @@ describe('venueSourceEntries：列哪些來源、什麼順序', () => {
     expect(entries).toEqual(['ses-upcoming', 'fee-last-day', 'fee-upcoming']);
   });
 
+  it('同一份名冊的場地檔與時段檔各記一筆來源（id 不同、內容一樣）：只列一次，兩段都寫出來', () => {
+    const file = (id: string, extra: Partial<DataSourceRef> = {}) =>
+      src(id, {
+        kind: 'gov_open_data',
+        title: '臺北市攤販集中場',
+        publisher: '臺北市市場處',
+        url: 'https://data.gov.tw/dataset/121594',
+        license: 'ogdl_tw_v1',
+        attributionText: '政府資料開放授權條款第1版',
+        retrievedAt: '2026-12-12T10:00:00+08:00',
+        ...extra,
+      });
+    const entries = venueSourceEntries(venue({ source: file('venues.csv'), sessions: [live(file('sessions.csv'))] }), TODAY);
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      id: 'venues.csv',
+      usedFor: '用於：場地基本資料、營業時段',
+      retrievedLine: '擷取日期：2026/12/12',
+    });
+    // 只差頭尾空白的標題、發布單位也算同一筆
+    const spaced = venueSourceEntries(
+      venue({ source: file('a'), sessions: [live(file('b', { title: ' 臺北市攤販集中場 ', publisher: '臺北市市場處 ' }))] }),
+      TODAY,
+    );
+    expect(spaced).toHaveLength(1);
+  });
+
+  it('同一個來源在不同天抓過：列一筆，日期由舊到新都寫；沒有記錄日期的不影響', () => {
+    const entries = venueSourceEntries(
+      venue({
+        source: src('a', { title: '景點 - 觀光資訊資料庫', retrievedAt: '2026-12-25T09:00:00+08:00' }),
+        sessions: [live(src('b', { title: '景點 - 觀光資訊資料庫', retrievedAt: '2026-12-12T09:00:00+08:00' }))],
+        recruitments: [{ source: src('c', { title: '景點 - 觀光資訊資料庫', retrievedAt: null }) }],
+      }),
+      TODAY,
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0].retrievedLine).toBe('擷取日期：2026/12/12、2026/12/25');
+    expect(entries[0].usedFor).toBe('用於：場地基本資料、營業時段、招商');
+  });
+
+  it('標題一樣，但類型、發布單位、連結、授權標示任何一項不同：是不同的來源，分開列', () => {
+    const base = src('base', { title: '公有市場名冊', publisher: '市場處', url: 'https://example.com/a' });
+    const other = (extra: Partial<DataSourceRef>) =>
+      ids(venue({ source: base, sessions: [live({ ...base, id: 'other', ...extra })] }));
+    expect(other({ kind: 'official_site' })).toEqual(['base', 'other']);
+    expect(other({ publisher: '經濟發展局' })).toEqual(['base', 'other']);
+    expect(other({ url: 'https://example.com/b' })).toEqual(['base', 'other']);
+    expect(other({ url: null })).toEqual(['base', 'other']);
+    expect(other({ attributionText: '政府資料開放授權條款第1版' })).toEqual(['base', 'other']);
+    expect(other({})).toEqual(['base']);
+  });
+
   it('只在已結束的方案用過、但場地本身也用的來源：照樣列，只寫場地基本資料', () => {
     const a = src('a');
     const entries = venueSourceEntries(

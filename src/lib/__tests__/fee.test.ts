@@ -207,6 +207,31 @@ describe('cardFeeDisplay（卡片：原始租金與每營業日估算絕不混�
     expect(none.fallback).toBe('攤位費見詳情');
     expect(none.commissionNote).toBe('另有抽成');
   });
+
+  // 正式資料 1,153 個公開場地有 1,071 個沒有攤位費方案（2026-12-25）：以前全部寫「攤位費見詳情」，點進去卻什麼都沒有
+  it('沒有任何方案 →「尚無攤位費資料」，不叫攤販點進去看；有方案但沒有數字可寫 → 照舊「見詳情」', () => {
+    expect(cardFeeDisplay({ hasFeePlan: false })).toEqual({
+      lines: [],
+      estimateNote: null,
+      commissionNote: null,
+      fallback: '尚無攤位費資料',
+    });
+    // 只收管理費、只有抽成：沒有租金，但場地頁有方案可看
+    expect(cardFeeDisplay({ hasFeePlan: true }).fallback).toBe('攤位費見詳情');
+  });
+
+  it('不知道有沒有方案（這版之前存在手機裡的快取、還沒更新的資料庫）→ 照舊「見詳情」，不說沒有', () => {
+    expect(cardFeeDisplay({}).fallback).toBe('攤位費見詳情');
+    expect(cardFeeDisplay({ hasFeePlan: null }).fallback).toBe('攤位費見詳情');
+    expect(cardFeeDisplay({ hasFeePlan: undefined }).fallback).toBe('攤位費見詳情');
+  });
+
+  it('寫得出金額就只寫金額：有沒有方案都不加這句', () => {
+    for (const hasFeePlan of [true, false, null]) {
+      expect(cardFeeDisplay({ dailyFeeMin: 600, dailyFeeMax: 600, hasFeePlan }).fallback).toBeNull();
+      expect(cardFeeDisplay({ rentMin: 600, rentMax: 600, rentUnit: 'per_month', hasFeePlan }).fallback).toBeNull();
+    }
+  });
 });
 
 /**

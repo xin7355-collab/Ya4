@@ -23,9 +23,18 @@ interface HomeHeaderProps {
   onCategoryChange: (c: SessionType | null) => void;
   /** 切換列左側的說明（例：「地圖標記：有收錄夜市的縣市」） */
   modeCaption: string;
+  /** 選了時段時，切換列下面一行：有幾個場地還沒有營業時間資料、沒算進來；null＝不寫 */
+  coverageNote: string | null;
 }
 
-export function HomeHeader({ mode, onModeChange, category, onCategoryChange, modeCaption }: HomeHeaderProps) {
+export function HomeHeader({
+  mode,
+  onModeChange,
+  category,
+  onCategoryChange,
+  modeCaption,
+  coverageNote,
+}: HomeHeaderProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
   return (
@@ -72,11 +81,19 @@ export function HomeHeader({ mode, onModeChange, category, onCategoryChange, mod
         hintTemplate="地圖標記與清單只顯示有{分類}的場地"
       />
 
-      <View style={styles.modeRow}>
-        <AppText variant="caption" color="textSecondary" style={styles.flex} accessibilityLiveRegion="polite">
-          {modeCaption}
-        </AppText>
-        <ViewToggle mode={mode} onChange={onModeChange} />
+      <View style={styles.modeBox}>
+        <View style={styles.modeRow}>
+          <AppText variant="caption" color="textSecondary" style={styles.flex} accessibilityLiveRegion="polite">
+            {modeCaption}
+          </AppText>
+          <ViewToggle mode={mode} onChange={onModeChange} />
+        </View>
+        {/* 放在切換列下面整行寬：和說明擠在切換鈕左邊會折成四、五行 */}
+        {coverageNote ? (
+          <AppText variant="caption" color="textSecondary" tabular>
+            {coverageNote}
+          </AppText>
+        ) : null}
       </View>
     </View>
   );
@@ -95,5 +112,6 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
   },
+  modeBox: { gap: Spacing.xs },
   modeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
 });

@@ -1,6 +1,6 @@
 /**
  * 找攤位（APP_SPEC §4.5；檔名沿用 explore）：攤販的主力工具。
- * 回答「哪天、多遠、多少錢、能不能擺我的品項、有沒有在招商」。
+ * 回答「哪天、多遠、多少錢、有沒有在招商」（有場地登記可擺類別時，再加上「能不能擺我的品項」）。
  *
  * - 資料：findVenues(filters) ← DB find_venues（query key 'find-venues'＋正規化條件）
  * - 每頁 20 筆，捲到底（或按「載入更多」）載下一頁；只顯示「已顯示 N 筆」，不顯示總數
@@ -8,6 +8,8 @@
  * - 篩選狀態在 Zustand（不持久化）：切換分頁保留，重開 App 重設
  * - 縣市條件（預設全台，ADR-0019）；縣市頁的「在○○找攤位」會帶入
  * - 合法性未查證的場地也列出，卡片上有灰色徽章；只想看查到依據的打開「只看合法性已查證」（ADR-0021 補充八）
+ * - 設了星期、時段、攤位費上限、可擺類別：清單上方說這個範圍有幾個場地沒有那種資料、不會出現（src/lib/coverage.ts）。
+ *   「可擺類別」要有場地登記了才列出來：正式資料一筆都沒有，選哪一類都是 0 筆
  * - 匿名使用統計（ADR-0008）：新的篩選組合第一頁結果回來時記 find_filter_applied（只記 chip 的選擇與筆數，
  *   不記位置）；翻頁、背景重新整理不記
  * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
@@ -33,7 +35,7 @@ import { VenueMap } from '@/components/map/VenueMap';
 import { DEMO_NOTICE } from '@/constants/attribution';
 import { TAIWAN_CENTER } from '@/constants/regions';
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
-import { findNotes, findScopeLabel, toFindFilters } from '@/features/find/filters';
+import { findCoverageNotes, findNotes, findScopeLabel, toFindFilters } from '@/features/find/filters';
 import { useFindLocation } from '@/features/find/useFindLocation';
 import { COUNTIES, getCounty } from '@/features/map/adminAreas';
 import { useCountyCounts, useFindVenues } from '@/features/venues/hooks';
@@ -41,6 +43,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { countyDataStatus, countyStatusText } from '@/lib/counts';
+import { countyCoverage } from '@/lib/coverage';
 import { OFFLINE_EMPTY_TITLE, isOfflineError } from '@/lib/networkBanner';
 import { noteVenueSource } from '@/services/analytics';
 import { useTrackFindFilterApplied } from '@/services/analytics/hooks';
@@ -86,6 +89,13 @@ export default function FindScreen() {
       })),
     [countyCounts.data, countyCounts.counts],
   );
+  const { countyCode, radiusKm } = result.filters;
+  const coverageNotes = findCoverageNotes(filters, {
+    name: scopeCounty?.name ?? '全台',
+    coverage: radiusKm ? null : countyCoverage(countyCounts.data, countyCode ? [countyCode] : undefined),
+  });
+  // 還不知道有沒有場地登記類別時先不列這個條件；已經選了類別就要看得到，才拿得掉
+  const showGoods = (countyCoverage(countyCounts.data)?.goods ?? 0) > 0 || filters.goods.length > 0;
   // 先看資料，再看錯誤：手上有（上一次讀到的）結果就照常說幾筆，重新整理失敗由網路橫幅說明
   const hasResult = result.data !== undefined;
   const statusText = hasResult
@@ -106,6 +116,11 @@ export default function FindScreen() {
       <AppText variant="caption" color="textSecondary" tabular accessibilityLiveRegion="polite">
         {statusText}
       </AppText>
+      {coverageNotes.map((n) => (
+        <AppText key={n} variant="caption" color="textSecondary" tabular>
+          {n}
+        </AppText>
+      ))}
       {dataMode !== 'mock' && venues.some((v) => v.isDemo) ? (
         <View style={[styles.notice, { backgroundColor: colors.warningBg }]}>
           <AppText variant="caption" color="warningText">
@@ -164,7 +179,7 @@ export default function FindScreen() {
             找攤位
           </AppText>
           <AppText variant="caption" color="textSecondary">
-            依星期、距離、攤位費、類別與招商狀態篩選
+            依縣市、星期、攤位費與招商狀態篩選
           </AppText>
         </View>
         <Pressable
@@ -222,8 +237,10 @@ export default function FindScreen() {
         location={location}
         viewMode={viewMode}
         onViewMode={setViewMode}
-        // 清單模式的狀態文字已在清單頂端；地圖模式才放在操作列
+        // 清單模式的狀態文字和說明已在清單頂端；地圖模式才放在操作列
         statusText={viewMode === 'map' ? statusText : null}
+        notes={viewMode === 'map' ? coverageNotes : []}
+        showGoods={showGoods}
         now={now}
         countyOptions={countyOptions}
       />

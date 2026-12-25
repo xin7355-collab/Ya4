@@ -321,6 +321,11 @@ export interface VenueCard {
   rentMin: number | null;
   rentMax: number | null;
   rentUnit: FeeUnit | null;
+  /**
+   * 場地頁列不列得出攤位費方案（目前有效或未來生效）。沒有租金不代表沒有資料：可能只收管理費或抽成。
+   * null／undefined＝不知道（還沒更新的資料庫、這版之前存在手機裡的快取）：卡片照舊寫「攤位費見詳情」。
+   */
+  hasFeePlan?: boolean | null;
   recruitmentStatus: RecruitmentStatus | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
@@ -396,6 +401,14 @@ export interface BBox {
 export interface CountyVenueCount {
   countyCode: string;
   venueCount: number;
+  /**
+   * 其中有營業時間／攤位費／可擺類別資料的場地數（migration 20261225000007）。找攤位設了這些條件時，
+   * 沒有那種資料的場地不會出現，畫面要說清楚還差多少（src/lib/coverage.ts）。
+   * 沒有這幾欄或 null＝不知道（手機裡的舊快取），不能當成 0：0 的意思是「都還沒有資料」。
+   */
+  sessionVenueCount?: number | null;
+  feeVenueCount?: number | null;
+  goodsVenueCount?: number | null;
 }
 
 /**
@@ -408,6 +421,11 @@ export interface DistrictVenueCount {
   total: number;
   bySession: Partial<Record<SessionType, number>>;
   otherVenueCount: number;
+  /**
+   * 有營業時間資料的場地數（一個場地只算一次；migration 20261225000007）。total 減它＝沒有算進任何一個分類磚的場地數。
+   * 沒有或 null＝不知道，不能當成 0。
+   */
+  sessionVenueCount?: number | null;
 }
 
 export type SearchResultKind = 'county' | 'district' | 'venue';
@@ -484,6 +502,8 @@ export interface FoundVenue {
   dailyFeeMin: number | null;
   dailyFeeMax: number | null;
   hasCommission: boolean;
+  /** 場地頁列不列得出攤位費方案（同 VenueCard.hasFeePlan）；null／undefined＝不知道 */
+  hasFeePlan?: boolean | null;
   recruitmentStatus: RecruitmentStatus | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;

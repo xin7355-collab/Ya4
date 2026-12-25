@@ -55,12 +55,12 @@ export function SessionList({
   }
   return (
     <View style={styles.list}>
-      {shown.map(({ session: s, upcoming, periodText }) => {
+      {shown.map(({ session: s, upcoming, periodText }, i) => {
         const meta = SESSION_TYPES[s.sessionType];
         const Icon = meta.icon;
         const status = upcoming || !showOpenStatus ? null : sessionOpenStatus(s, now, closures);
         return (
-          <View key={s.id} style={[styles.item, { borderColor: colors.border }]}>
+          <View key={s.id} style={[styles.item, i < shown.length - 1 && [styles.divided, { borderColor: colors.border }]]}>
             <View style={styles.titleRow}>
               <Icon size={20} color={isDark ? meta.accentDark : meta.accent} />
               <AppText variant="bodyStrong" style={styles.flex}>
@@ -108,7 +108,9 @@ export function SessionList({
 
 const styles = StyleSheet.create({
   list: { gap: Spacing.md },
-  item: { gap: Spacing.xs, paddingBottom: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
+  item: { gap: Spacing.xs },
+  // 分隔線只畫在兩個時段之間：最後一個下面也畫的話，看起來像還有一段沒顯示出來
+  divided: { paddingBottom: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   flex: { flex: 1 },
 });

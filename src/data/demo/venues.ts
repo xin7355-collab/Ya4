@@ -722,23 +722,19 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     lng: 120.5851,
     lat: 24.2351,
     locationMethod: 'pin',
-    description: '每日傍晚營業。',
+    description: '名稱看得出是黃昏市場，但營業時間與攤位費還沒有查到。',
     managerOrg: DEMO_MANAGER,
     websiteUrl: null,
     socialUrl: null,
     verificationLevel: 'staff_verified',
     verifiedAt: '2026-10-20T10:00:00+08:00',
-    sessions: [session('evening_market', daily(), '16:00', '20:00', { verifiedAt: '2026-10-20T10:00:00+08:00' })],
-    feePlans: [
-      plan(
-        V.shaluEvening,
-        '固定攤',
-        [money('rent', 2500, 3500, 'per_month'), money('cleaning', 300, 300, 'per_month')],
-        { verifiedAt: '2026-10-20T10:00:00+08:00' },
-      ),
-    ],
+    // 只有位置和管理單位，沒有營業時間、攤位費、可擺類別：正式資料最常見的樣子（2026-12-25：1,153 個場地裡
+    // 651 個沒有營業時間、1,071 個沒有攤位費、沒有一個登記類別）。示意資料原本每個營業中的場地三樣都有，
+    // 分類磚漏算、設了條件就消失、卡片寫「攤位費見詳情」點進去卻沒有，網頁預覽和 e2e 都走不到。不要補資料進來
+    sessions: [],
+    feePlans: [],
     recruitments: [],
-    goods: ['agri_produce', 'food_snack', 'food_staple'],
+    goods: [],
   },
   {
     id: V.centralCraft,

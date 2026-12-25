@@ -5,7 +5,7 @@ import { expect, test } from './fixtures';
 import { EAST_DISTRICT, EAST_MARKET, DEMO_COUNTY } from './support/demo';
 
 test.describe('地圖探索路徑', () => {
-  test('點地圖「台中」→ 29 區 → 東區 → 同一市場同時屬於早市與黃昏市場 → 場地攤位費估算與免責聲明', async ({
+  test('點地圖上的臺中市 → 29 區 → 東區 → 同一市場同時屬於早市與黃昏市場 → 場地攤位費估算與免責聲明', async ({
     page,
     home,
     county,
@@ -20,8 +20,8 @@ test.describe('地圖探索路徑', () => {
       await expect(home.taiwanMap).toBeVisible();
     });
 
-    await test.step(`在地圖上點「${DEMO_COUNTY.mapLabel}」`, async () => {
-      await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+    await test.step(`在地圖上點${DEMO_COUNTY.name}`, async () => {
+      await home.tapCountyShape(DEMO_COUNTY.name);
       await expect(page).toHaveURL(new RegExp(`/county/${DEMO_COUNTY.code}$`));
       await county.expectLoaded(DEMO_COUNTY.name);
     });

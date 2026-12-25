@@ -9,12 +9,13 @@ import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
 import { CircleCheck, CirclePlus } from '@/components/common/icons';
+import { FeeComponentRow } from '@/components/venue/FeeComponentRow';
 import { FeeUtilities } from '@/components/venue/FeeUtilities';
 import { CREDIBILITY } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { formatDate } from '@/lib/datetime';
-import { FEE_COMPONENT_LABEL, GOODS_SCOPE_LABEL, formatComponentAmount } from '@/lib/fee';
+import { GOODS_SCOPE_LABEL } from '@/lib/fee';
 import type { AddedFeePlan } from '@/lib/feeInput';
 import type { ReplacedFeePlan } from '@/lib/feeReplace';
 import { credibilityLabel } from '@/lib/freshness';
@@ -60,24 +61,9 @@ export function AddedFeePlanCard({ plan, venueName, title, outcome, onAddAnother
           </AppText>
           <FeeUtilities plan={plan} />
           <View>
-            {plan.components.map((c) => {
-              const extra = [c.refundable ? '可退還' : null, c.note].filter(Boolean).join('・');
-              return (
-                <View key={c.id} style={[styles.line, { borderBottomColor: colors.border }]}>
-                  <View style={styles.label}>
-                    <AppText variant="body">{FEE_COMPONENT_LABEL[c.component]}</AppText>
-                    {extra ? (
-                      <AppText variant="caption" color="textSecondary">
-                        {extra}
-                      </AppText>
-                    ) : null}
-                  </View>
-                  <AppText variant="bodyStrong" color="accentText" tabular style={styles.amount}>
-                    {formatComponentAmount(c)}
-                  </AppText>
-                </View>
-              );
-            })}
+            {plan.components.map((c) => (
+              <FeeComponentRow key={c.id} component={c} />
+            ))}
           </View>
           {plan.note ? (
             <AppText variant="body" color="textSecondary">
@@ -99,13 +85,4 @@ const styles = StyleSheet.create({
   box: { gap: Spacing.md },
   row: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   flex: { flex: 1 },
-  line: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: Spacing.sm,
-    paddingVertical: Spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  label: { flex: 1, gap: 2 },
-  amount: { textAlign: 'right', flexShrink: 1, maxWidth: '60%' },
 });

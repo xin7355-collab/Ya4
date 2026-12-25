@@ -113,6 +113,24 @@ test.describe('合法性徽章點開說明（APP_SPEC §4.4）', () => {
     }
   });
 
+  test('小標、徽章、問號在同一條水平線上（以前徽章貼著按鈕上緣，比左右兩邊高 11pt）', async ({ venue }) => {
+    for (const v of [EAST_MARKET, FENGYUAN_DISTRICT]) {
+      await venue.goto(v.id);
+      await expect(venue.heading(v.name)).toBeVisible();
+      const middles: number[] = [];
+      for (const part of [
+        venue.legalButton.getByText('合法性', { exact: true }),
+        venue.legalBadge,
+        venue.legalButton.locator('svg').last(),
+      ]) {
+        const box = await part.boundingBox();
+        expect(box, '小標、徽章或問號沒有畫出來').not.toBeNull();
+        middles.push(box!.y + box!.height / 2);
+      }
+      expect(Math.max(...middles) - Math.min(...middles), `${v.name}：${middles.join('、')}`).toBeLessThanOrEqual(2);
+    }
+  });
+
   test('點背後遮罩、按 Esc 也能關；關了可以再打開', async ({ page, venue }) => {
     const { backdrop } = sheetControls(page);
     await venue.goto(XITUN_FAIR.id);

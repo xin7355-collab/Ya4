@@ -21,7 +21,7 @@
  * - limit 預設 20、上限 50
  */
 import { GOODS_BY_CODE } from '@/constants/goodsCategories';
-import { planHasCommission, summarizeFeePlan } from '@/lib/fee';
+import { planHasCommission, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
 import { isRecruiting, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
@@ -256,6 +256,8 @@ export function findVenues(
       dailyFeeMin: fee.min,
       dailyFeeMax: fee.max,
       hasCommission: fee.hasCommission,
+      // 與 SQL 的 has_fee_plan 同一條線：場地頁列得出來的方案（目前有效＋未來生效）
+      hasFeePlan: publicFeePlans(v.feePlans, today).length > 0,
       recruitmentStatus,
       verificationLevel: v.verificationLevel,
       verifiedAt: v.verifiedAt,

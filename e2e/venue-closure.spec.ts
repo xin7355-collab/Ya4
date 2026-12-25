@@ -43,6 +43,7 @@ test.describe('暫停營業／已歇業的場地頁', () => {
   });
 
   test('照新聞報導標的已歇業（還沒有人確認）：橫幅寫憑哪一份報導、不寫確認日期；資料來源列出那則報導與連結', async ({
+    page,
     venue,
   }) => {
     await venue.goto(WUQI_CLOSED_BY_NEWS.id);
@@ -64,6 +65,10 @@ test.describe('暫停營業／已歇業的場地頁', () => {
       await expect(item.getByText(line, { exact: true })).toBeVisible();
     }
     await expect(venue.sourceLink(source.title)).toBeVisible();
+
+    // 沒有攤位費資料：已經不能去擺了，不再請人提供收費方式（營業中的場地才寫「歡迎到「投稿」分頁提供」）
+    await expect(page.getByText('尚無攤位費資料。', { exact: true })).toBeVisible();
+    await expect(page.getByText(/知道收費方式嗎/)).toHaveCount(0);
   });
 
   test('用代碼（short_id）的舊連結也打得開', async ({ venue }) => {

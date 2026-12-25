@@ -17,7 +17,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 500, "unit": "per_operating_day" }] }],
       "goods": ["food_fried"],
       "recruitments": [{ "status": "open", "deadline_at": "2099-12-31T09:00:00Z" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": 500, "daily_fee_max": 500 }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": 500, "daily_fee_max": 500, "has_fee_plan": true }
     },
     {
       "key": "丑",
@@ -34,7 +34,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 300, "unit": "per_operating_day" }] }],
       "goods": ["food"],
       "recruitments": [{ "status": "open", "deadline_at": "2020-01-01T09:00:00Z" }],
-      "expected": { "session_types": ["morning_market"], "weekdays": [2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 300, "daily_fee_max": 300 }
+      "expected": { "session_types": ["morning_market"], "weekdays": [2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 300, "daily_fee_max": 300, "has_fee_plan": true }
     },
     {
       "key": "B",
@@ -51,7 +51,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 800, "amount_max": 1200, "unit": "per_operating_day" }] }],
       "goods": ["crafts_creative"],
       "recruitments": [{ "status": "always_open" }],
-      "expected": { "session_types": ["weekend_fair"], "weekdays": [6, 7], "recruitment_status": "always_open", "daily_fee_min": 800, "daily_fee_max": 1200 }
+      "expected": { "session_types": ["weekend_fair"], "weekdays": [6, 7], "recruitment_status": "always_open", "daily_fee_min": 800, "daily_fee_max": 1200, "has_fee_plan": true }
     },
     {
       "key": "a",
@@ -68,7 +68,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 1500, "unit": "per_event" }] }],
       "goods": ["agri_produce"],
       "recruitments": [],
-      "expected": { "session_types": ["temple_fair"], "weekdays": [], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["temple_fair"], "weekdays": [], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true }
     },
     {
       "key": "寅",
@@ -85,7 +85,7 @@
       "plans": [],
       "goods": ["food_grill"],
       "recruitments": [{ "status": "full" }, { "status": "not_announced" }],
-      "expected": { "session_types": ["other"], "weekdays": [], "recruitment_status": "not_announced", "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["other"], "weekdays": [], "recruitment_status": "not_announced", "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false }
     },
     {
       "key": "卯",
@@ -102,7 +102,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 200, "unit": "per_operating_day" }] }],
       "goods": ["food_snack"],
       "recruitments": [{ "status": "open", "apply_from": "2019-12-01", "apply_until": "2020-01-01" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "closed", "daily_fee_min": 200, "daily_fee_max": 200 }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "closed", "daily_fee_min": 200, "daily_fee_max": 200, "has_fee_plan": true }
     },
     {
       "key": "辰",
@@ -154,7 +154,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 400, "unit": "per_operating_day" }] }],
       "goods": ["drink_tea"],
       "recruitments": [{ "status": "full" }],
-      "expected": { "session_types": ["morning_market"], "weekdays": [3], "recruitment_status": "full", "daily_fee_min": 400, "daily_fee_max": 400 }
+      "expected": { "session_types": ["morning_market"], "weekdays": [3], "recruitment_status": "full", "daily_fee_min": 400, "daily_fee_max": 400, "has_fee_plan": true }
     },
     {
       "key": "未",
@@ -171,7 +171,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 6000, "unit": "per_month" }] }],
       "goods": ["apparel_clothing"],
       "recruitments": [{ "status": "open", "apply_from": "2099-01-01" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true }
     },
     {
       "key": "申",
@@ -191,7 +191,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 250, "unit": "per_operating_day" }] }],
       "goods": ["agri_flowers"],
       "recruitments": [{ "status": "closed" }],
-      "expected": { "session_types": ["morning_market", "night_market"], "weekdays": [1, 2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 250, "daily_fee_max": 250 }
+      "expected": { "session_types": ["morning_market", "night_market"], "weekdays": [1, 2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 250, "daily_fee_max": 250, "has_fee_plan": true }
     },
     {
       "key": "酉",
@@ -208,7 +208,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 450, "unit": "per_operating_day" }] }],
       "goods": ["food_snack"],
       "recruitments": [{ "status": "open", "deadline_at": "2099-12-31T09:00:00Z" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [5, 6], "recruitment_status": "open", "daily_fee_min": 450, "daily_fee_max": 450 }
+      "expected": { "session_types": ["night_market"], "weekdays": [5, 6], "recruitment_status": "open", "daily_fee_min": 450, "daily_fee_max": 450, "has_fee_plan": true }
     },
     {
       "key": "戌",
@@ -225,7 +225,7 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 100, "unit": "per_operating_day" }] }],
       "goods": ["games"],
       "recruitments": [],
-      "expected": { "session_types": ["weekend_fair"], "weekdays": [6], "recruitment_status": null, "daily_fee_min": 100, "daily_fee_max": 100 }
+      "expected": { "session_types": ["weekend_fair"], "weekdays": [6], "recruitment_status": null, "daily_fee_min": 100, "daily_fee_max": 100, "has_fee_plan": true }
     },
     {
       "key": "同名甲",
@@ -242,13 +242,13 @@
       "plans": [{ "components": [{ "component": "rent", "amount_min": 150, "unit": "per_operating_day" }] }],
       "goods": ["daily_goods"],
       "recruitments": [],
-      "expected": { "session_types": ["evening_market"], "weekdays": [2, 4], "recruitment_status": null, "daily_fee_min": 150, "daily_fee_max": 150 }
+      "expected": { "session_types": ["evening_market"], "weekdays": [2, 4], "recruitment_status": null, "daily_fee_min": 150, "daily_fee_max": 150, "has_fee_plan": true }
     },
     {
       "key": "同名乙",
       "id": "0f1d0000-0000-4000-a000-000000000014",
       "name": "找攤位案例同名",
-      "note": "約 33.3 公里；別的區（同一區不能同名）；週一日間市場；服務；沒有攤位費資料",
+      "note": "約 33.3 公里；別的區（同一區不能同名）；週一日間市場；服務；攤位費方案 2019 年就結束了（場地頁不列）→ 等於沒有攤位費資料",
       "district_code": "66000280",
       "lng": 121.2,
       "lat": 24.5,
@@ -256,10 +256,10 @@
       "legal_basis": "public_market",
       "status": "published",
       "sessions": [{ "session_type": "daytime_market", "recurrence": { "kind": "weekly", "byday": [1] } }],
-      "plans": [],
+      "plans": [{ "valid_from": "2018-01-01", "valid_until": "2019-01-01", "components": [{ "component": "rent", "amount_min": 120, "unit": "per_operating_day" }] }],
       "goods": ["services"],
       "recruitments": [],
-      "expected": { "session_types": ["daytime_market"], "weekdays": [1], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null }
+      "expected": { "session_types": ["daytime_market"], "weekdays": [1], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false }
     }
   ],
   "queries": [

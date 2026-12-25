@@ -4,6 +4,9 @@
  * 場地頁上每一段資料各有自己的來源：場地基本資料、營業時段、休市、攤位費方案、招商。同一個來源只列一次，後面寫
  * 「用於：攤位費、招商」，攤販才分得出哪一段是從哪裡來的（以前只列場地本身那一筆：攤位費明明抄自另一份招商公告，
  * 頁面上也看不出來，攤販要查證不知道去哪裡查）。
+ * - 「同一個來源」看畫面上寫的內容（類型、標題、發布單位、連結、授權），不看 data_sources 的 id：資料是一個檔一個檔
+ *   寫進資料庫的，每個檔各記一筆來源，同一份名冊的場地檔與時段檔就有兩筆。照 id 去重時，正式資料有 226 個場地把
+ *   同一個網頁列兩次（2026-12-25 發現）。擷取日期不同也算同一個，日期都列出來。
  * - 只算畫面上列出來的資料：已結束的時段與方案不顯示（與 publicSessions／publicFeePlans 同一條線）、
  *   休市只列今天起 60 天內的（upcomingClosures），其他的來源也不列，免得攤販去看一份已經不適用的舊公告。
  * - 順序：照頁面由上到下第一次用到的先後（場地基本資料 → 營業時段 → 休市 → 攤位費 → 招商）。
@@ -52,7 +55,7 @@ export interface VenueSourceEntry {
   kindLine: string;
   /** 「用於：營業時段、攤位費」 */
   usedFor: string;
-  /** 「擷取日期：2026/11/18」；沒有記錄是 null */
+  /** 「擷取日期：2026/11/18」；同一個來源抓過好幾次就都列（「2026/12/12、2026/12/25」）；沒有記錄是 null */
   retrievedLine: string | null;
   /** 授權標示（data_sources.attribution_text）；沒有是 null */
   attribution: string | null;
@@ -81,15 +84,15 @@ export interface VenueSourcesInput {
  */
 export function venueSourceEntries(venue: VenueSourcesInput, today: string): VenueSourceEntry[] {
   // Map 依加入順序列舉：第一次用到的先後就是頁面順序
-  const byId = new Map<string, { source: DataSourceRef; uses: Set<SourceUse> }>();
+  const groups = new Map<string, SourceGroup>();
   const add = (source: DataSourceRef | null | undefined, use: SourceUse) => {
     if (!source) return;
-    const seen = byId.get(source.id);
-    if (seen) {
-      seen.uses.add(use);
-      return;
-    }
-    byId.set(source.id, { source, uses: new Set([use]) });
+    const key = sourceKey(source);
+    const group = groups.get(key) ?? { source, uses: new Set<SourceUse>(), retrieved: new Set<string>() };
+    group.uses.add(use);
+    const date = retrievedDate(source);
+    if (date) group.retrieved.add(date);
+    groups.set(key, group);
   };
 
   add(venue.source, 'venue_core');
@@ -98,7 +101,27 @@ export function venueSourceEntries(venue: VenueSourcesInput, today: string): Ven
   for (const { plan } of publicFeePlans(venue.feePlans, today)) add(plan.source, 'stall_fee');
   for (const r of venue.recruitments) add(r.source, 'recruitment');
 
-  return Array.from(byId.values(), ({ source, uses }) => toEntry(source, uses));
+  return Array.from(groups.values(), toEntry);
+}
+
+/** 畫面上同一筆來源的所有資料（可能是 data_sources 的好幾列） */
+interface SourceGroup {
+  /** 第一次用到的那一列 */
+  source: DataSourceRef;
+  uses: Set<SourceUse>;
+  /** 擷取日期 'YYYY-MM-DD'（台灣日期） */
+  retrieved: Set<string>;
+}
+
+/** 畫面上寫出來的內容一樣（日期除外）＝同一筆來源 */
+function sourceKey(s: DataSourceRef): string {
+  return JSON.stringify([s.kind, s.title.trim(), s.publisher?.trim() || null, s.url || null, s.attributionText?.trim() || null]);
+}
+
+/** 擷取日期（台灣日期）；沒有記錄或看不懂是 null */
+function retrievedDate(s: DataSourceRef): string | null {
+  const date = s.retrievedAt ? formatDateTw(s.retrievedAt) : null;
+  return date && isDateOnly(date) ? date : null;
 }
 
 /**
@@ -120,11 +143,10 @@ export function closureBasisLine(source: DataSourceRef | null | undefined, verif
   return `依據：${kind}${title ? `「${title}」` : ''}${publisher ? `（${publisher}）` : ''}。還沒有人打電話或到現場確認。`;
 }
 
-function toEntry(source: DataSourceRef, uses: ReadonlySet<SourceUse>): VenueSourceEntry {
+function toEntry({ source, uses, retrieved }: SourceGroup): VenueSourceEntry {
   // 資料庫的 kind 是 enum，但讀回來沒有逐一檢查：認不得的值當成「其他」，不顯示 undefined
   const kind = SOURCE_KIND_LABEL[source.kind] ?? SOURCE_KIND_LABEL.other;
   const publisher = source.publisher?.trim() || null;
-  const retrieved = source.retrievedAt ? formatDateTw(source.retrievedAt) : null;
   // 固定照頁面順序寫（不依賴加入的先後）：同一個來源用在攤位費與招商，一律寫「攤位費、招商」
   const usedFor = (Object.keys(SOURCE_USE_LABEL) as SourceUse[])
     .filter((u) => uses.has(u))
@@ -136,7 +158,8 @@ function toEntry(source: DataSourceRef, uses: ReadonlySet<SourceUse>): VenueSour
     title: source.title.trim() || '未命名的來源',
     kindLine: publisher ? `${kind}・${publisher}` : kind,
     usedFor: `用於：${usedFor}`,
-    retrievedLine: retrieved && isDateOnly(retrieved) ? `擷取日期：${formatDate(retrieved)}` : null,
+    // 'YYYY-MM-DD' 依字串排就是由舊到新
+    retrievedLine: retrieved.size > 0 ? `擷取日期：${Array.from(retrieved).sort().map(formatDate).join('、')}` : null,
     attribution: source.attributionText?.trim() || null,
     url: isHttpsLink(source.url) ? source.url : null,
   };

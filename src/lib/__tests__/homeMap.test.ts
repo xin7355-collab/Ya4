@@ -30,9 +30,9 @@ describe('homeMapCaption', () => {
     expect(homeMapCaption({ ...base, sessionLabel: '夜市', countsKnown: false, markerCount: 0 })).toBe(text);
   });
 
-  it('件數已知、真的沒有：才說「目前沒有收錄」', () => {
+  it('件數已知、真的沒有：才說「目前沒有收錄」；選了時段時說沒有那種「資料」（可能收錄了、只是沒有營業時間）', () => {
     expect(homeMapCaption({ ...base, markerCount: 0 })).toBe('目前沒有收錄場地的縣市');
-    expect(homeMapCaption({ ...base, sessionLabel: '其他', markerCount: 0 })).toBe('目前沒有收錄「其他」的縣市');
+    expect(homeMapCaption({ ...base, sessionLabel: '其他', markerCount: 0 })).toBe('目前沒有縣市有「其他」的資料');
   });
 });
 

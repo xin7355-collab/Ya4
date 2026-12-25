@@ -8,6 +8,7 @@
  * - 合法性、可信度徽章是圖示＋文字＋顏色 → 本檔
  * - 非 https:// 的網址不當成連結 → 本檔（把手機裡的快取改成 http:// 等網址再打開）
  * - 「地點與聯絡」寫出管理或主辦單位（沒有電話也寫），標頭只寫縣市・區 → 本檔
+ * - 正式資料常見、示意資料沒有的樣子（項目備註很長、沒有確認日期、沒有常見攤販種類）→ 本檔
  * - 沒有電話時列出可以先問的機關（示意資料不列）→ 本檔；挑哪一個機關 → jest askFirst.test.ts、localOffices.test.ts；
  *   點了不算 outbound_click → analytics.spec.ts
  * - 飛航模式下打開看過的場地 → 本檔（重新開 App）；App 開著時斷網 → offline.spec.ts
@@ -18,6 +19,7 @@
  */
 import type { Locator } from '@playwright/test';
 
+import type { StallFeeComponent, StallFeePlan } from '../src/types/domain';
 import { expect, test } from './fixtures';
 import { setVisibility, startAppOfflineOnNextLoad } from './support/appLifecycle';
 import {
@@ -31,7 +33,12 @@ import {
   XITUN_FAIR,
 } from './support/demo';
 import { findHorizontalOverflow } from './support/layout';
-import { readQueryCache, rewriteQueryCache, treatCacheAsRealDataOnNextLoad } from './support/storage';
+import {
+  patchCachedVenueOnNextLoad,
+  readQueryCache,
+  rewriteQueryCache,
+  treatCacheAsRealDataOnNextLoad,
+} from './support/storage';
 
 /** 徽章長什麼樣：裡面有幾個圖示、文字、代表色（實心徽章看底色，外框徽章看框線顏色） */
 async function badgeLook(badge: Locator) {
@@ -91,6 +98,83 @@ test.describe('攤位費', () => {
     await expect(venue.feeSection.getByText('營業額抽成依實際營收計算，未列入估算。', { exact: true })).toBeVisible();
     // 沒有押金就沒有押金那一組
     await expect(venue.feeSection.getByText('押金／保證金（另列）', { exact: true })).toHaveCount(0);
+  });
+});
+
+test.describe('正式資料常見、示意資料沒有的樣子', () => {
+  /** 照正式資料（北斗、關廟公有市場的空攤表）的長度寫的項目備註 */
+  const RENT_NOTE = '15 個空攤位：96 號 1,252 元、7 個 1,258 元、4 個 1,409 元、90 和 100 號 2,378 元、103 號 2,504 元';
+  const DEPOSIT_NOTE = '簽約時繳，2 個月的使用費（照表上的租金算）；退租時沒有欠費、攤位沒有損壞才退還';
+  const RENT: StallFeeComponent = {
+    id: 'c1',
+    component: 'rent',
+    amountMin: 1252,
+    amountMax: 2504,
+    pctMin: null,
+    pctMax: null,
+    unit: 'per_month',
+    refundable: false,
+    note: RENT_NOTE,
+  };
+  const PLAN: StallFeePlan = {
+    id: 'p1',
+    venueId: DALI_NIGHT.id,
+    planLabel: '攤位',
+    locationTier: 'general',
+    goodsScope: 'any',
+    stallWidthM: null,
+    stallDepthM: null,
+    sizeNote: null,
+    validFrom: null,
+    validUntil: null,
+    observedAt: null,
+    verifiedAt: null,
+    verificationLevel: 'unverified',
+    source: null,
+    note: null,
+    powerAvailable: null,
+    waterAvailable: null,
+    restrictions: null,
+    version: 1,
+    components: [
+      RENT,
+      { ...RENT, id: 'c2', component: 'deposit', amountMin: 2200, amountMax: 3400, unit: 'one_time', refundable: true, note: DEPOSIT_NOTE },
+    ],
+  };
+
+  test('項目備註用整行寬寫在金額下面；金額一行放不下時整段換行、不從中間斷開；沒有的資料寫「尚未確認」或不列', async ({
+    page,
+    venue,
+  }) => {
+    await venue.goto(DALI_NIGHT.id);
+    await expect(venue.sectionHeading('常見攤販種類')).toBeVisible();
+    await expect.poll(() => readQueryCache(page)).toContain(`"${DALI_NIGHT.id}"`);
+    await patchCachedVenueOnNextLoad(page, DALI_NIGHT.id, { goods: [], verifiedAt: null, feePlans: [PLAN] });
+    await startAppOfflineOnNextLoad(page);
+    await page.reload();
+
+    for (const [group, amountText, noteText] of [
+      ['定期費用', 'NT$1,252–2,504／月', RENT_NOTE],
+      ['押金／保證金（另列）', 'NT$2,200–3,400（一次）', `可退還・${DEPOSIT_NOTE}`],
+    ] as const) {
+      await test.step(group, async () => {
+        const rows = venue.feeGroup(group);
+        const amount = await rows.getByText(amountText, { exact: true }).boundingBox();
+        const note = await rows.getByText(noteText, { exact: true }).boundingBox();
+        const box = await rows.boundingBox();
+        // 內文一行高 24pt；從中間斷成兩行會是 48（以前寫成「NT$2,200–3,400（一」「次）」）
+        expect(amount!.height, '金額只有一行').toBeLessThan(30);
+        expect(note!.y, '備註在金額下面').toBeGreaterThanOrEqual(amount!.y + amount!.height - 1);
+        // 以前備註和金額並排，只分到四成多的寬度
+        expect(note!.width, '備註用整行寬').toBeGreaterThan(box!.width * 0.9);
+      });
+    }
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+
+    await expect(page.getByText('場地基本資料確認日期：尚未確認', { exact: true })).toBeVisible();
+    // 沒有資料的「常見攤販種類」整張卡片不出現；營業時段、攤位費、招商沒有資料也要留著（讓人知道可以回報）
+    await expect(venue.sectionHeading('常見攤販種類')).toHaveCount(0);
+    for (const title of ['營業時段', '攤位費', '招商']) await expect(venue.sectionHeading(title)).toBeVisible();
   });
 });
 

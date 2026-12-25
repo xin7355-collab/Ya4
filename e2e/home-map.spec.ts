@@ -150,14 +150,21 @@ function screenPointOf(page: Page, county: CountyAsset): Promise<{ x: number; y:
 }
 
 /**
- * 等地圖上的標記載入、彈出動畫（0.6→1.08→1 倍，約 0.24 秒）結束，觸控範圍變成 44pt 之後再量。
+ * 等地圖上的標記載入、彈出動畫（0.6→1.08→1 倍，約 0.24 秒）結束再量：縮放中的觸控範圍大小不對。
+ * 縮放在按鈕外層（Animated.View）；看縮放是不是 1，不看寬度——縣市標記依字數有寬有窄，不一定是 44pt。
  * 標記是非同步載入的：縣市圖的區名被標記蓋到就不畫，全台圖的標記蓋住小縣市點擊區的一角——
  * 標記出現前後量到的名稱與點擊範圍不一樣。
  */
 async function waitForSettledMarkers(markers: Locator) {
   await expect(markers.first()).toBeVisible();
   await expect
-    .poll(() => markers.evaluateAll((els) => els.length > 0 && els.every((e) => Math.abs(e.getBoundingClientRect().width - 44) < 0.5)))
+    .poll(() =>
+      markers.evaluateAll(
+        (els) =>
+          els.length > 0 &&
+          els.every((e) => ['none', 'matrix(1, 0, 0, 1, 0, 0)'].includes(getComputedStyle(e.parentElement as Element).transform)),
+      ),
+    )
     .toBe(true);
 }
 
@@ -180,9 +187,12 @@ test.describe('首頁地圖：點到哪裡就進哪裡', () => {
     await waitForSettledMarkers(home.mapMarkers);
     const targets = await labelCharTargets(page, 'taiwan-map', Object.keys(COUNTY_BY_SHORT));
     const labels = new Set(targets.map((t) => t.label));
-    // 名稱放得下的縣市（小縣市、插圖框裡的金門與馬祖不放）：至少 15 個；台北、新北、嘉義縣一定在
+    // 名稱放得下、也沒有標記的縣市（小縣市、插圖框裡的金門與馬祖不放）：至少 15 個；台北、新北、嘉義縣一定在。
+    // 有標記的臺中市名稱寫在泡泡裡，地圖上不再畫一次
     expect(labels.size).toBeGreaterThanOrEqual(15);
-    for (const must of ['台北', '新北', '嘉義縣', DEMO_COUNTY.mapLabel]) expect(labels).toContain(must);
+    for (const must of ['台北', '新北', '嘉義縣']) expect(labels).toContain(must);
+    expect(labels).not.toContain(DEMO_COUNTY.mapLabel);
+    await expect(home.marker(DEMO_COUNTY.name)).toHaveText(`${DEMO_COUNTY.mapLabel} 13`);
     const wrong = targets.filter((t) => t.hit !== COUNTY_BY_SHORT[t.label]);
     expect(wrong).toEqual([]);
   });
@@ -380,7 +390,7 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
   test('對照組（一般設定）：點縣市會先出現高亮放大圖層再進縣市頁——下一個測試的「沒有」才有意義', async ({ page, home, county }) => {
     await home.goto();
     await watchPressHighlight(page);
-    await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+    await home.tapCountyShape(DEMO_COUNTY.name);
     await county.expectLoaded(DEMO_COUNTY.name);
     expect(await pressHighlightSeen(page)).toBe(true);
   });
@@ -389,7 +399,7 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await home.goto();
     await watchPressHighlight(page);
-    await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+    await home.tapCountyShape(DEMO_COUNTY.name);
     await county.expectLoaded(DEMO_COUNTY.name);
     expect(await pressHighlightSeen(page)).toBe(false);
   });
@@ -404,7 +414,7 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
   }) => {
     await home.goto();
     await test.step('有網路時先開過縣市頁（網頁版的畫面是分開下載的；手機 App 全部打包在裡面）', async () => {
-      await home.tapMapLabel(DEMO_COUNTY.mapLabel);
+      await home.tapCountyShape(DEMO_COUNTY.name);
       await county.expectLoaded(DEMO_COUNTY.name);
       await page.goBack();
       await expect(home.title).toBeVisible();
@@ -425,7 +435,7 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
     await test.step('不知道件數：不說「沒有」、沒有標記、chip 不唸數字，離線橫幅在', async () => {
       await expect(network.root).toBeVisible();
       await expect(home.modeCaption).toHaveText('地圖標記：場地數未取得，地圖仍可點選縣市');
-      await expect(page.getByText(/目前沒有收錄/)).toHaveCount(0);
+      await expect(page.getByText(/目前沒有/)).toHaveCount(0);
       await expect(home.mapMarkers).toHaveCount(0);
       // 不知道件數時 chip 只唸縣市名：不唸件數，也不把每個縣市說成「建置中」（ADR-0016）
       await expect(page.getByRole('button', { name: DEMO_COUNTY.name, exact: true })).toBeVisible();
@@ -433,7 +443,7 @@ test.describe('首頁地圖：減少動態效果、離線', () => {
       await expect(page.getByText('建置中', { exact: true })).toHaveCount(0);
     });
 
-    await test.step('點地圖上的「台中」照常進縣市頁', async () => {
+    await test.step('點地圖上的「台中」照常進縣市頁（沒有標記，名稱畫在地圖上）', async () => {
       await home.tapMapLabel(DEMO_COUNTY.mapLabel);
       await expect(page).toHaveURL(new RegExp(`/county/${DEMO_COUNTY.code}$`));
       await expect(county.heading(DEMO_COUNTY.name)).toBeVisible();

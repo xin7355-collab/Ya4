@@ -112,7 +112,7 @@ test.describe('搜尋結果', () => {
     await expect(search.venueRows).toHaveCount(5);
     const venueTotal = await search.showAllCount('場地');
     expect(venueTotal).toBeGreaterThan(5);
-    expect(venueTotal, '場地結果最多 20 筆').toBeLessThanOrEqual(20);
+    expect(venueTotal, '不到 50 筆（資料庫上限）才能寫「全部」').toBeLessThan(50);
 
     await search.showAllButton('鄉鎮市區').tap();
     await expect(search.districtRows).toHaveCount(districtTotal);

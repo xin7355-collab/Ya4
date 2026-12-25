@@ -49,7 +49,7 @@ export const FIND_MAX_DAILY_FEE = [500, 1000, 2000] as const;
 export const FIND_SESSION_TILES = ['morning_market', 'evening_market', 'night_market', 'other'] as const;
 /** 篩選的商品分類最多幾個（伺服器另外檢查代碼存在且是第一層） */
 export const FIND_MAX_GOODS = 10;
-/** search_performed 的結果數上限（本機縣市＋鄉鎮最多 50、場地第一頁最多 20） */
+/** search_performed 的結果數上限：超過就記成上限（場地 20＝20 個以上；畫面最多列 50 個，伺服器只收 0–20） */
 export const SEARCH_MAX_PLACE_RESULTS = 50;
 export const SEARCH_MAX_VENUE_RESULTS = 20;
 /** 找攤位第一頁最多 20 筆 */

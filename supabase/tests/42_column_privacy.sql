@@ -142,7 +142,7 @@ begin
                  district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status,
                  verification_level, verified_at, freshness, aliases, description, manager_org, website_url, social_url,
                  contact_phone, source_id, source_title, source_kind, source_url, source_license, source_attribution,
-                 version, needs_review
+                 version, needs_review, has_fee_plan
             from public.v_venue_cards where status = 'published'$s$),
       ('v_venue_cards county_code / district_code',
        $s$select county_code, district_code from public.v_venue_cards where status = 'published' and county_code = '66000'$s$),
@@ -152,9 +152,11 @@ begin
        $s$select plan_id, venue_id, venue_name, is_demo, county_name, district_name, plan_label, rent_min, rent_max, rent_unit,
                  has_deposit, has_commission, daily_estimate_min, daily_estimate_max, verified_at, verification_level, is_current
             from public.v_stall_fee_plan_summary$s$),
-      ('v_county_venue_counts', $s$select county_code, venue_count from public.v_county_venue_counts$s$),
+      ('v_county_venue_counts', $s$select county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count
+            from public.v_county_venue_counts$s$),
       ('v_district_venue_totals',
-       $s$select district_code, county_code, venue_count, other_venue_count from public.v_district_venue_totals where county_code = '66000'$s$),
+       $s$select district_code, county_code, venue_count, other_venue_count, session_venue_count
+            from public.v_district_venue_totals where county_code = '66000'$s$),
       ('venue_sessions',
        $s$select id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level,
                  verified_at, version, venue_id, deleted_at

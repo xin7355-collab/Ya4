@@ -1,7 +1,7 @@
 /**
  * 縣市頁（APP_SPEC §4.2；ADR-0019 全國開放：看這個縣市有沒有收錄場地，不再寫死試點縣市）：
- * - 有資料：鄉鎮市區地圖、時段分類磚（全縣市）、鄉鎮市區清單（有資料的區依場地數排前面，
- *   0 筆的區收合成「其他 N 區尚無資料」，見 CountyDistrictList）
+ * - 有資料：鄉鎮市區地圖、時段分類磚（全縣市；下面說有幾個場地還沒有營業時間資料、沒算進磚裡）、鄉鎮市區清單
+ *   （有資料的區依場地數排前面，0 筆的區收合成「其他 N 區尚無資料」，見 CountyDistrictList）
  * - 確定沒有：淡色地圖＋「{縣市}資料建置中」空狀態（說明＋「回到地圖」「我要投稿」），
  *   畫面上不出現任何「0」；鄉鎮市區清單預設收合
  * - 還不知道（載入中）：骨架；查不到（離線又沒有快取）：照有資料的版面畫，錯誤訊息＋重試（src/lib/countyPage.ts）
@@ -37,6 +37,7 @@ import { getCounty, getCountyMap } from '@/features/map/adminAreas';
 import { MAX_MAP_MARKERS, useMapVenues } from '@/features/map/useMapData';
 import { useCountyCounts, useDistrictCounts } from '@/features/venues/hooks';
 import { countyPageState } from '@/lib/countyPage';
+import { districtCoverage, tilesCoverageNote } from '@/lib/coverage';
 import { countyTileCounts, districtTileCounts, sessionTypesOfTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
 import { useFindStore } from '@/store/find';
@@ -155,6 +156,7 @@ export default function CountyScreen() {
   // status 會變成 error 但資料還在，用 isSuccess 判斷會讓件數突然消失、清單全部展開。
   // 真的沒有件數（第一次載入就失敗）時清單照樣可點，但不顯示件數、不收合，不把每一區都說成沒有資料
   const countsKnown = counts.data !== undefined;
+  const tilesNote = tilesCoverageNote(districtCoverage(counts.data));
 
   const venueById = new Map(mapVenues.venues.map((v) => [v.id, v]));
   const selectedVenue = selection?.kind === 'venue' ? venueById.get(selection.id) : undefined;
@@ -215,6 +217,11 @@ export default function CountyScreen() {
           <View style={styles.section}>
             <SectionHeader title="依營業時段" subtitle="點選分類，下方清單只顯示有該時段的區" />
             <SessionTypeTiles counts={countyTiles} selected={tile} onSelect={selectTile} />
+            {tilesNote ? (
+              <AppText variant="caption" color="textSecondary" tabular>
+                {tilesNote}
+              </AppText>
+            ) : null}
           </View>
         ) : null}
 

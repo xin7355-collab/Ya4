@@ -6,9 +6,10 @@ import { classifyApiError } from '@/lib/apiError';
 import { MockVenueRepository } from '@/services/repositories/mock';
 import { RepositoryError } from '@/services/repositories/types';
 import { parseContactPhone } from '@/lib/contactPhone';
-import { summarizeFeePlan } from '@/lib/fee';
+import { taipeiToday } from '@/lib/datetime';
+import { publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { districtTileCounts, matchesTile } from '@/lib/mapMarkers';
-import type { Freshness } from '@/types/domain';
+import type { FindVenuesFilters, Freshness } from '@/types/domain';
 
 const NOW = new Date('2026-11-30T04:00:00Z');
 const repo = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
@@ -97,9 +98,34 @@ describe('示意資料完整性', () => {
 });
 
 describe('MockVenueRepository', () => {
-  it('countsByCounty：只有臺中市有資料', async () => {
+  it('countsByCounty：只有臺中市有資料；其中有營業時間、攤位費、可擺類別的各有幾個（沙鹿三樣都沒有）', async () => {
     const rows = await repo.countsByCounty();
-    expect(rows).toEqual([{ countyCode: '66000', venueCount: PUBLISHED.length }]);
+    const n = PUBLISHED.length;
+    expect(rows).toEqual([
+      { countyCode: '66000', venueCount: n, sessionVenueCount: n - 1, feeVenueCount: n - 1, goodsVenueCount: n - 1 },
+    ]);
+  });
+
+  it('有資料的場地數：已結束的時段、已結束的方案不算，還沒開始的算（和 v_county_venue_counts、v_district_venue_totals 同一條線）', async () => {
+    const base = PUBLISHED[0];
+    const from = (over: { validFrom?: string | null; validUntil?: string | null }, n: number) => ({
+      ...base,
+      id: `cover-${n}`,
+      shortId: `cover-${n}`,
+      sessions: [{ ...base.sessions[0], ...over }],
+      feePlans: [{ ...base.feePlans[0], ...over }],
+      goods: [],
+    });
+    const venues = [
+      from({ validFrom: '2026-01-01', validUntil: null }, 1),
+      from({ validFrom: '2026-01-01', validUntil: '2026-11-01' }, 2),
+      from({ validFrom: '2027-01-01', validUntil: null }, 3),
+    ];
+    const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues });
+    expect(await r.countsByCounty()).toEqual([
+      { countyCode: '66000', venueCount: 3, sessionVenueCount: 2, feeVenueCount: 2, goodsVenueCount: 0 },
+    ]);
+    expect(await r.countsByDistrict('66000')).toMatchObject([{ total: 3, sessionVenueCount: 2 }]);
   });
 
   it('countsByDistrict：東區公有市場同時算進早市與黃昏市場', async () => {
@@ -135,6 +161,21 @@ describe('MockVenueRepository', () => {
     expect(evening[0].districtName).toBe('東區');
     expect(evening[0].rentMin).toBe(4500);
     expect(evening[0].rentUnit).toBe('per_month');
+  });
+
+  it('hasFeePlan：清單卡片、詳情、找攤位三處一致，而且等於場地頁列不列得出方案；有和沒有兩種都有示意', async () => {
+    const today = taipeiToday(NOW);
+    const seen = new Set<boolean>();
+    for (const v of PUBLISHED) {
+      const want = publicFeePlans(v.feePlans, today).length > 0;
+      seen.add(want);
+      expect((await repo.getVenue(v.id))?.hasFeePlan).toBe(want);
+      const card = (await repo.listByDistrict(v.districtCode)).find((c) => c.id === v.id);
+      expect(card?.hasFeePlan).toBe(want);
+      const found = (await repo.findVenues({ districtCode: v.districtCode, includeUnknownLegal: true }, {})).find((f) => f.id === v.id);
+      expect(found?.hasFeePlan).toBe(want);
+    }
+    expect([...seen].sort()).toEqual([false, true]);
   });
 
   it('getVenue：uuid 或 short_id；找不到回 null', async () => {
@@ -309,11 +350,25 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
         '西屯假日創意市集',
         '太平早市',
         '大里週三週六夜市',
-        '沙鹿黃昏市場',
         '中區綠川文創市集',
         '霧峰公有市場',
       ].sort(),
     );
+  });
+
+  it('沒有營業時間、攤位費、可擺類別的場地（沙鹿）：不設條件照常列出；設了其中一種條件就不列（不知道符不符合）', async () => {
+    expect(nameSet(await repo.findVenues({}))).toContain('沙鹿黃昏市場');
+    for (const filters of [
+      { weekday: 6 },
+      { sessionTypes: ['evening_market'] },
+      { maxDailyFee: 100_000 },
+      { goods: ['food_snack'] },
+    ] as FindVenuesFilters[]) {
+      expect({ filters, names: nameSet(await repo.findVenues(filters)) }).toEqual({
+        filters,
+        names: expect.not.arrayContaining(['沙鹿黃昏市場']),
+      });
+    }
   });
 
   it('攤費上限 NT$500：北區夜市（約 933 起）被排除', async () => {
@@ -401,10 +456,18 @@ describe('Mock 與 DB 視圖語意一致', () => {
     }
   });
 
-  it('countsByCounty（v_county_venue_counts）與 countsByDistrict 的總數一致', async () => {
+  it('countsByCounty（v_county_venue_counts）與 countsByDistrict 的總數一致；每一區「有營業時間的」＝卡片寫得出時段的筆數', async () => {
     const [county] = await repo.countsByCounty();
     const districts = await repo.countsByDistrict('66000');
     expect(districts.reduce((n, d) => n + d.total, 0)).toBe(county.venueCount);
+    expect(districts.reduce((n, d) => n + (d.sessionVenueCount ?? 0), 0)).toBe(county.sessionVenueCount);
+    for (const d of districts) {
+      const cards = await repo.listByDistrict(d.districtCode);
+      expect({ district: d.districtCode, n: d.sessionVenueCount }).toEqual({
+        district: d.districtCode,
+        n: cards.filter((c) => c.sessionTypes.length > 0).length,
+      });
+    }
   });
 
   it('招商實際狀態：open 但已過截止 → 卡片與找攤位都是 closed（v_venue_cards／find_venues）', async () => {

@@ -1,6 +1,8 @@
 /**
  * 鄉鎮市區頁：時段分類磚（早市／黃昏市場／夜市／其他）＋場地清單（FlashList）＋地圖模式。
  * 分類以 venue_sessions.session_type 為準（同一公有市場可同時出現在早市與黃昏市場）。
+ * 沒有營業時間資料的場地不在任何一個分類裡：磚的下面說有幾個；選了分類卻一筆都沒有時，說它們可能就是、
+ * 給「看全部場地」（只說「這一區還沒有夜市」是把沒有資料說成沒有）。
  */
 import { FlashList } from '@shopify/flash-list';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -24,6 +26,7 @@ import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { getDistrict } from '@/features/map/adminAreas';
 import { useDistrictCounts, useDistrictVenues, useVenuesInBBox } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { districtCoverage, tileMaybeNote, tilesCoverageNote, unscheduledCount } from '@/lib/coverage';
 import { districtTileCounts, matchesTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
 import { useUiStore } from '@/store/ui';
@@ -50,6 +53,12 @@ export default function DistrictScreen() {
     () => districtTileCounts(district ? counts.byDistrict[district.code] : undefined),
     [counts.byDistrict, district],
   );
+
+  // 這一區沒有列在件數裡＝0 個場地；件數還沒取得時是 null（不知道就不寫）
+  const districtRow = district ? counts.byDistrict[district.code] : undefined;
+  const coverage = counts.data !== undefined ? districtCoverage(districtRow ? [districtRow] : []) : null;
+  const tilesNote = tilesCoverageNote(coverage);
+  const unscheduled = unscheduledCount(coverage) ?? 0;
 
   const list: VenueCard[] = useMemo(() => {
     const data = venues.data ?? [];
@@ -103,6 +112,11 @@ export default function DistrictScreen() {
         selected={tile}
         onSelect={setTile}
       />
+      {tilesNote ? (
+        <AppText variant="caption" color="textSecondary" tabular>
+          {tilesNote}
+        </AppText>
+      ) : null}
       <View style={[styles.segment, { backgroundColor: colors.surfaceMuted }]} accessibilityRole="tablist">
         {(
           [
@@ -150,11 +164,19 @@ export default function DistrictScreen() {
   // 完全沒有資料才用全頁錯誤（離線時 ErrorState 會改說「目前離線」）
   const empty =
     venues.data !== undefined ? (
-      <EmptyState
-        title={tile ? `這一區還沒有「${SESSION_TYPES[tile].label}」` : '這一區還沒有收錄場地'}
-        message="資料建置中，歡迎投稿。只收錄有管理單位或合法招商的地點。"
-        action={<Button label="我要投稿" variant="outline" onPress={() => router.push('/submit')} />}
-      />
+      tile && unscheduled > 0 ? (
+        <EmptyState
+          title={`這一區還沒有「${SESSION_TYPES[tile].label}」的資料`}
+          message={tileMaybeNote(unscheduled)}
+          action={<Button label="看全部場地" variant="outline" onPress={() => setTile(null)} />}
+        />
+      ) : (
+        <EmptyState
+          title={tile ? `這一區還沒有「${SESSION_TYPES[tile].label}」的資料` : '這一區還沒有收錄場地'}
+          message="資料建置中，歡迎投稿。只收錄有管理單位或合法招商的地點。"
+          action={<Button label="我要投稿" variant="outline" onPress={() => router.push('/submit')} />}
+        />
+      )
     ) : venues.isError ? (
       <ErrorState error={venues.error} onRetry={() => venues.refetch()} />
     ) : (

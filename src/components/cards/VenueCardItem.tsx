@@ -7,7 +7,7 @@
  *    - find_venues 的每營業日估算 →「約 NT$600–800／營業日」
  *    - v_venue_cards 的原始租金 → 連同單位「月租 NT$6,000–9,000」（**不是**每營業日估算，兩者格式刻意不同）
  *    - 租金按檔等無法換算、又沒有估算 →「按檔 NT$9,000／檔」加「無法換算每營業日」
- *    - 都沒有 →「攤位費見詳情」；有抽成加「另有抽成」
+ *    - 都沒有 → 有方案「攤位費見詳情」、沒有方案「尚無攤位費資料」；有抽成加「另有抽成」
  * 5. 徽章列：示意 → 招商狀態 → 合法性 → 可信度（附確認日期「11/02 確認」；卡片上只顯示、不能點）
  *
  * 同時支援 find_venues 結果（FoundVenue，有每營業日估算）與 v_venue_cards（VenueCard，只有租金）。
@@ -49,6 +49,7 @@ export type CardVenue = Pick<
   dailyFeeMin?: number | null;
   dailyFeeMax?: number | null;
   hasCommission?: boolean;
+  hasFeePlan?: boolean | null;
   rentMin?: number | null;
   rentMax?: number | null;
   rentUnit?: FeeUnit | null;

@@ -29,7 +29,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { classifyApiError } from '@/lib/apiError';
 import { roundCoord } from '@/lib/geo';
-import { clampSearchQuery } from '@/lib/searchQuery';
+import { SEARCH_VENUE_LIMIT, clampSearchQuery } from '@/lib/searchQuery';
 import { QueueAbortError, createLatestOnly, requestQueue, type RequestQueue } from '@/lib/requestQueue';
 import { isVenueStatus, venueStatusChunks } from '@/lib/venueStatus';
 import type {
@@ -124,9 +124,6 @@ function abortable<Q extends { abortSignal(signal: AbortSignal): unknown }>(q: Q
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/** search_venues 的 p_limit 上限（DB 夾在 1–50） */
-const SEARCH_RPC_MAX_LIMIT = 50;
 
 /**
  * 場地頁一次讀幾筆休市（依期間由新到舊；期間先比開始日，所以未來與正在休市的排在前面）：
@@ -323,7 +320,7 @@ export class SupabaseVenueRepository implements VenueRepository {
     // 去空白並截到 100 字（DB 對更長的 q 回 22023）；空字串不送
     const term = clampSearchQuery(q);
     if (!term) return [];
-    const limit = Math.min(SEARCH_RPC_MAX_LIMIT, Math.max(1, Math.floor(opts?.limit ?? 20)));
+    const limit = Math.min(SEARCH_VENUE_LIMIT, Math.max(1, Math.floor(opts?.limit ?? 20)));
     // 只搜場地（縣市與鄉鎮市區在手機上搜）。以前用 search_places：縣市與區名排在場地前面、最多 50 筆，
     // 搜「市」「區」時 50 筆全是縣市與區名，丟掉之後一個場地都不剩（migration 20261204000005）
     const rows = await this.run<Row[]>('搜尋', opts?.signal, (s) =>
