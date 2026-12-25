@@ -84,17 +84,17 @@ describe('countyStem', () => {
 });
 
 describe('decomposeQuery', () => {
-  it('空字串沒有拆法；不是縣市／區名開頭、也不是夜市／市場結尾的沒有拆法', () => {
+  it('空字串沒有拆法；不是縣市／區名開頭、也不是夜市／市場／市集這類結尾的沒有拆法', () => {
     expect(decomposeQuery('', PLACES)).toEqual([]);
     expect(decomposeQuery('廟口', PLACES)).toEqual([]);
   });
 
   it('「…夜市」「…市場」：前面的字去掉觀光／公有民有零售，至少 2 個字', () => {
     expect(decomposeQuery('六合觀光夜市', PLACES)).toEqual([
-      { countyCode: null, districtCode: null, kind: 'night', stem: '六合', weak: false },
+      { countyCode: null, districtCode: null, ending: '夜市', stem: '六合', weak: false },
     ]);
     expect(decomposeQuery('水仙宮公有零售市場', PLACES)).toEqual([
-      { countyCode: null, districtCode: null, kind: 'market', stem: '水仙宮', weak: false },
+      { countyCode: null, districtCode: null, ending: '市場', stem: '水仙宮', weak: false },
     ]);
     // 前面只剩 1 個字、或什麼都不剩（又沒有縣市／區名）：不拆
     expect(decomposeQuery('東夜市', PLACES)).toEqual([]);
@@ -102,34 +102,54 @@ describe('decomposeQuery', () => {
     expect(decomposeQuery('夜市', PLACES)).toEqual([]);
   });
 
+  it('「…市集」「…花市」「…玉市」「…漁市」：前面的字去掉假日／農民／創意這類，至少 2 個字', () => {
+    for (const [q, ending, stem] of [
+      ['花博農民市集', '市集', '花博'],
+      ['紅樓創意市集', '市集', '紅樓'],
+      ['建國假日花市', '花市', '建國'],
+      ['建國玉市', '玉市', '建國'],
+      ['旗津觀光漁市', '漁市', '旗津'],
+    ] as const) {
+      expect(decomposeQuery(q, PLACES)).toEqual([{ countyCode: null, districtCode: null, ending, stem, weak: false }]);
+    }
+    // 前面只剩 1 個字、或去掉後什麼都不剩（又沒有縣市／區名）：不拆
+    for (const q of ['峰市集', '假日農民市集', '市集', '花市']) expect(decomposeQuery(q, PLACES)).toEqual([]);
+    // 縣市名＋市集：照原本的「名稱、別名、地址有市集」，再加上那裡所有的市集（weak）
+    expect(decomposeQuery('台中假日市集', PLACES)).toEqual([
+      { countyCode: null, districtCode: null, ending: '市集', stem: '台中', weak: false },
+      { countyCode: '66000', districtCode: null, ending: null, stem: '假日市集', weak: false },
+      { countyCode: '66000', districtCode: null, ending: '市集', stem: '', weak: true },
+    ]);
+  });
+
   it('縣市名開頭（全名、簡稱、舊名）：剩下的字只在那個縣市找；剩「夜市」時是 weak', () => {
     // 整個關鍵字也照「…夜市」拆一次（名稱有「台中」的夜市）
     expect(decomposeQuery('台中夜市', PLACES)).toEqual([
-      { countyCode: null, districtCode: null, kind: 'night', stem: '台中', weak: false },
-      { countyCode: '66000', districtCode: null, kind: 'night', stem: '', weak: true },
+      { countyCode: null, districtCode: null, ending: '夜市', stem: '台中', weak: false },
+      { countyCode: '66000', districtCode: null, ending: '夜市', stem: '', weak: true },
     ]);
     expect(decomposeQuery('台中縣夜市', PLACES)).toContainEqual({
       countyCode: '66000',
       districtCode: null,
-      kind: 'night',
+      ending: '夜市',
       stem: '',
       weak: true,
     });
     expect(decomposeQuery('台南水仙宮', PLACES)).toEqual([
-      { countyCode: '67000', districtCode: null, kind: 'any', stem: '水仙宮', weak: false },
+      { countyCode: '67000', districtCode: null, ending: null, stem: '水仙宮', weak: false },
     ]);
   });
 
   it('縣市名＋區名、區簡稱開頭；同名的區（東區）各自一個範圍', () => {
     expect(decomposeQuery('台南中西區水仙宮', PLACES)).toEqual([
-      { countyCode: '67000', districtCode: null, kind: 'any', stem: '中西區水仙宮', weak: false },
-      { countyCode: '67000', districtCode: '67000370', kind: 'any', stem: '水仙宮', weak: false },
-      { countyCode: '67000', districtCode: '67000370', kind: 'any', stem: '區水仙宮', weak: false },
+      { countyCode: '67000', districtCode: null, ending: null, stem: '中西區水仙宮', weak: false },
+      { countyCode: '67000', districtCode: '67000370', ending: null, stem: '水仙宮', weak: false },
+      { countyCode: '67000', districtCode: '67000370', ending: null, stem: '區水仙宮', weak: false },
     ]);
     expect(decomposeQuery('東區市場', PLACES)).toEqual([
-      { countyCode: null, districtCode: null, kind: 'market', stem: '東區', weak: false },
-      { countyCode: '66000', districtCode: '66000020', kind: 'market', stem: '', weak: true },
-      { countyCode: '67000', districtCode: '67000020', kind: 'market', stem: '', weak: true },
+      { countyCode: null, districtCode: null, ending: '市場', stem: '東區', weak: false },
+      { countyCode: '66000', districtCode: '66000020', ending: '市場', stem: '', weak: true },
+      { countyCode: '67000', districtCode: '67000020', ending: '市場', stem: '', weak: true },
     ]);
   });
 
@@ -145,17 +165,17 @@ describe('decomposeQuery', () => {
       ],
     };
     expect(decomposeQuery('新竹竹蓮市場', hsinchu)).toEqual([
-      { countyCode: null, districtCode: null, kind: 'market', stem: '新竹竹蓮', weak: false },
-      { countyCode: '10018', districtCode: null, kind: 'any', stem: '竹蓮市場', weak: false },
-      { countyCode: '10018', districtCode: null, kind: 'market', stem: '竹蓮', weak: false },
-      { countyCode: '10004', districtCode: null, kind: 'any', stem: '竹蓮市場', weak: false },
-      { countyCode: '10004', districtCode: null, kind: 'market', stem: '竹蓮', weak: false },
+      { countyCode: null, districtCode: null, ending: '市場', stem: '新竹竹蓮', weak: false },
+      { countyCode: '10018', districtCode: null, ending: null, stem: '竹蓮市場', weak: false },
+      { countyCode: '10018', districtCode: null, ending: '市場', stem: '竹蓮', weak: false },
+      { countyCode: '10004', districtCode: null, ending: null, stem: '竹蓮市場', weak: false },
+      { countyCode: '10004', districtCode: null, ending: '市場', stem: '竹蓮', weak: false },
     ]);
     // 開頭＋區名（新竹竹北）只在那個區
     expect(decomposeQuery('新竹竹北夜市', hsinchu)).toContainEqual({
       countyCode: '10004',
       districtCode: '10004010',
-      kind: 'night',
+      ending: '夜市',
       stem: '',
       weak: true,
     });
@@ -165,7 +185,7 @@ describe('decomposeQuery', () => {
     expect(decomposeQuery('台中廟', PLACES)).toEqual([]);
     expect(decomposeQuery('台中𠮷', PLACES)).toEqual([]);
     expect(decomposeQuery('台中𠮷𠮷', PLACES)).toEqual([
-      { countyCode: '66000', districtCode: null, kind: 'any', stem: '𠮷𠮷', weak: false },
+      { countyCode: '66000', districtCode: null, ending: null, stem: '𠮷𠮷', weak: false },
     ]);
   });
 });
@@ -187,6 +207,32 @@ describe('decomposeRank', () => {
     expect(decomposeRank(fair, decomposeQuery('大坑夜市', PLACES))).toBe(-1);
     const market = venue({ id: 'z', name: '第一公有零售市場', venueKind: 'public_market' });
     expect(decomposeRank(market, decomposeQuery('第一市場', PLACES))).toBe(3);
+  });
+
+  it('「…市場」「…市集」也找市集場地（攤集區這類），但沒寫市場／市集的排後面＝4；「…夜市」不找', () => {
+    const zone = venue({ id: 'z', name: '智光黃昏攤集區', venueKind: 'fair_ground' });
+    expect(decomposeRank(zone, decomposeQuery('智光黃昏市場', PLACES))).toBe(4);
+    expect(decomposeRank(zone, decomposeQuery('智光市集', PLACES))).toBe(4);
+    expect(decomposeRank(zone, decomposeQuery('智光夜市', PLACES))).toBe(-1);
+    // 名稱或別名寫著那兩個字＝3
+    const named = venue({ id: 'm', name: '重新橋市場', aliases: ['重新橋觀光市集'], venueKind: 'fair_ground' });
+    expect(decomposeRank(named, decomposeQuery('重新橋市集', PLACES))).toBe(3);
+    expect(decomposeRank(named, decomposeQuery('重新橋公有市場', PLACES))).toBe(3);
+    // 不是市集場地、名稱也沒寫：不算
+    const temple = venue({ id: 't', name: '智光寺', venueKind: 'temple' });
+    expect(decomposeRank(temple, decomposeQuery('智光市場', PLACES))).toBe(-1);
+    // 只打「台中市場」「台中市集」（weak）：不把那裡所有的攤集區列出來
+    expect(decomposeRank(zone, decomposeQuery('台中市場', PLACES))).toBe(-1);
+    expect(decomposeRank(zone, decomposeQuery('台中市集', PLACES))).toBe(-1);
+  });
+
+  it('市集名稱裡夾的「農民、假日、創意」不計：名稱與關鍵字都去掉再比', () => {
+    const v = venue({ id: 'f', name: '臺北花博農民市集', aliases: ['花博農民市集'], venueKind: 'fair_ground' });
+    for (const q of ['花博市集', '花博假日市集', '花博有機農民市集']) expect(decomposeRank(v, decomposeQuery(q, PLACES))).toBe(3);
+    // 花市、玉市各找各的字：只是同一個地名的市集場地排後面
+    const jade = venue({ id: 'j', name: '建國假日玉市', venueKind: 'fair_ground' });
+    expect(decomposeRank(jade, decomposeQuery('建國玉市', PLACES))).toBe(3);
+    expect(decomposeRank(jade, decomposeQuery('建國花市', PLACES))).toBe(4);
   });
 
   it('夜市／市場的拆法不比地址；縣市名開頭的拆法比地址', () => {
@@ -218,6 +264,26 @@ describe('searchVenuesLocal', () => {
       ['3', 2],
     ]);
     expect(searchVenuesLocal(venues, '西屯', PLACES, { countyCode: '67000' })).toEqual([]);
+  });
+
+  it('路名數字的兩種寫法都找得到，等級與原本的寫法相同', () => {
+    const venues = [
+      venue({ id: '1', name: '延平北路3段攤販集中場', aliases: ['延三市集'] }),
+      venue({ id: '2', name: '大新市場', address: '臺中市南屯區大墩十一街88號', venueKind: 'private_market' }),
+      venue({ id: '3', name: '第一市場', venueKind: 'public_market' }),
+    ];
+    const got = (q: string) => searchVenuesLocal(venues, q, PLACES).map((r) => [r.id, r.rank]);
+    expect(got('延平北路3段')).toEqual([['1', 1]]);
+    expect(got('延平北路三段')).toEqual([['1', 1]]);
+    expect(got('延平北路三段攤販集中場')).toEqual([['1', 0]]);
+    expect(got('大墩11街')).toEqual([['2', 2]]);
+    expect(got('大墩１１街')).toEqual([['2', 2]]);
+    expect(got('第1市場')).toEqual([['3', 0]]);
+    // 縣市名開頭的拆法也用每一種寫法
+    expect(got('台中大墩11街')).toEqual([['2', 3]]);
+    // 打到一半（還沒打「段」）照原本的字比，不會因為換寫法而找不到
+    expect(got('延平北路3')).toEqual([['1', 1]]);
+    expect(got('延平北路三')).toEqual([]);
   });
 
   it('別名開頭不算名稱開頭（與 DB 相同：是包含 2）', () => {

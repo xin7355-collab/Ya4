@@ -141,6 +141,22 @@ doc.queries.forEach((q, i) => {
   }
 });
 
+// 路名數字換寫法（public.road_number_forms／roadNumberForms）：輸入是正規化過的字，第一個輸出是原本的字、不重複、最多 5 種
+if (!Array.isArray(doc.number_forms) || doc.number_forms.length === 0) fail(`${FIXTURE} 缺少 number_forms 陣列`);
+const formTexts = new Set();
+doc.number_forms.forEach((f, i) => {
+  const where = `${FIXTURE} number_forms[${i}]（${f?.text}）`;
+  const allowed = new Set(['text', 'forms', 'note']);
+  for (const k of Object.keys(f ?? {})) if (!allowed.has(k)) fail(`${where}：不認得的欄位 ${k}`);
+  if (typeof f?.text !== 'string' || f.text === '' || /[\s臺０-９]/.test(f.text)) fail(`${where} 的 text 必須是正規化過的非空字串`);
+  if (formTexts.has(f.text)) fail(`${where}：同樣的 text 重複`);
+  formTexts.add(f.text);
+  if (typeof f.note !== 'string' || f.note.trim() === '') fail(`${where} 要寫 note（這個案例在防什麼）`);
+  if (!Array.isArray(f.forms) || f.forms[0] !== f.text || f.forms.length > 5 || new Set(f.forms).size !== f.forms.length) {
+    fail(`${where} 的 forms 第一個必須是 text 本身、不重複、最多 5 種`);
+  }
+});
+
 if (jsonText.includes(TAG)) fail(`${FIXTURE} 不可含 ${TAG}（SQL 的引號標記）`);
 // 標記字串出現在 JSON 裡，下次產生時會找錯範圍、把 SQL 測試切壞
 if (jsonText.includes(BEGIN) || jsonText.includes(END)) fail(`${FIXTURE} 不可含「${BEGIN}」或「${END}」`);
@@ -163,7 +179,7 @@ const stop = sql.indexOf(END);
 if (start < 0 || stop < start) fail(`${TARGET} 找不到「${BEGIN}」…「${END}」標記`);
 const next = sql.slice(0, start) + block + sql.slice(stop + END.length);
 
-const summary = `${doc.venues.length} 個場地、${doc.queries.length} 個查詢`;
+const summary = `${doc.venues.length} 個場地、${doc.queries.length} 個查詢、${doc.number_forms.length} 個數字寫法`;
 if (process.argv.includes('--check')) {
   if (next !== sql) fail(`${TARGET} 與 ${FIXTURE} 不同步，請執行 npm run db:gen-search`);
   console.log(`gen-search-cases：${TARGET} 已同步（${summary}）`);

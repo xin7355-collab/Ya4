@@ -13,7 +13,7 @@
 --   場地清單 admin_list_venues
 --     - 權限同上；縣市不存在 → PT404；狀態、缺資料篩選、搜尋長度、分頁參數不合 → PT400
 --     - 範圍：該縣市、未刪除、非示意、非合併；草稿與已發佈都列；只回傳清單需要的欄位
---     - 搜尋：名稱、別名、地址（台／臺互通、全形）、短代碼；% 照字面比對、_ 不是萬用字元
+--     - 搜尋：名稱、別名、地址（台／臺互通、全形、路名數字三段＝3段）、短代碼；% 照字面比對、_ 不是萬用字元
 --     - 排序：最近更新在前；分頁 total／limit／offset
 --     - 三項狀態 missing／stale／ok：剛好 30 天與 30 天又 1 秒的邊界、沒有確認時間、多筆取最新、
 --       已結束或已刪除的不算、未來才開始的算；與管理首頁的「完整」數一致
@@ -121,7 +121,7 @@ values
    'unknown', false, 'staff_verified', now(), now() - interval '2 minutes', null, null),
   ('清單測試丙市集', '{"百分百市集 100%"}', null, 'SRID=4326;POINT(120.69786 24.13716)', 'pin', 'published',
    'vendor_zone', false, 'staff_verified', now(), now() - interval '3 minutes', null, null),
-  ('清單測試丁廣場', '{}', null, 'SRID=4326;POINT(120.68178 24.13955)', 'pin', 'published',
+  ('清單測試丁廣場', '{}', '臺中市中區清單大道3段 2 號', 'SRID=4326;POINT(120.68178 24.13955)', 'pin', 'published',
    'event_permit', false, 'staff_verified', now(), now() - interval '4 minutes', null, null),
   ('清單測試戊商圈', '{"Wu Market"}', null, 'SRID=4326;POINT(120.69786 24.13716)', 'pin', 'draft',
    'unknown', false, 'staff_verified', now(), now() - interval '5 minutes', null, null),
@@ -663,6 +663,10 @@ begin
   assert vltest.names(public.admin_list_venues(p_query => '阿甲')) = array['清單測試甲市場'], '別名';
   assert vltest.names(public.admin_list_venues(p_query => '台中市東區清單路')) = array['清單測試甲市場'], '地址（台／臺互通）';
   assert vltest.names(public.admin_list_venues(p_query => 'ＷＵ　ｍａｒｋｅｔ')) = array['清單測試戊商圈'], '全形英文與全形空白';
+  -- 路名數字的兩種寫法都找得到（migration 20261225000003；與公開搜尋同一支 road_number_forms）
+  assert vltest.names(public.admin_list_venues(p_query => '清單大道3段')) = array['清單測試丁廣場'], '地址寫 3 段、打 3 段';
+  assert vltest.names(public.admin_list_venues(p_query => '清單大道三段')) = array['清單測試丁廣場'], '地址寫 3 段、打三段';
+  assert (public.admin_list_venues(p_query => '清單大道二段') ->> 'total')::int = 0, '不同段不算';
   assert vltest.names(public.admin_list_venues(
            p_query => ' ' || pg_catalog.upper(vltest.row_of('public.venues', vltest.vid('清單測試丙市集')) ->> 'short_id') || ' '))
          = array['清單測試丙市集'], '短代碼（大小寫、前後空白不影響）';

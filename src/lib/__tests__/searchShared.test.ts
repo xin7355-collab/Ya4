@@ -2,6 +2,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 
 import { getDistrict } from '@/features/map/adminAreas';
 import { getVenueSearchPlaces } from '@/features/search/venueSearchPlaces';
+import { roadNumberForms } from '@/lib/roadNumberForms';
 import { searchVenuesLocal, type SearchableVenue } from '@/lib/venueSearch';
 import { mapVenueSearchRow } from '@/services/repositories/supabaseMappers';
 
@@ -13,8 +14,9 @@ import { mapVenueSearchRow } from '@/services/repositories/supabaseMappers';
  * 這裡檢查：
  * 1. SQL 測試裡嵌的就是這份 JSON（忘了重新產生會在這裡失敗）
  * 2. 示意資料模式（searchVenuesLocal）依序回傳的 [代號, rank]＝expected（rank 換成 DB 的寫法比）
- * 3. 正式版的 rank 換算（mapVenueSearchRow：DB 1–5 → 前端 0–4）和示意資料模式一致
- * 4. 案例本身還留著這次要防的情況（俗稱、縣市／區名開頭、舊縣市名、只是那裡的夜市、不該找到的…），以免日後改案例時刪掉
+ * 3. 路名數字的每一種寫法（roadNumberForms）＝案例的 number_forms（DB 的 road_number_forms 跑同一份）
+ * 4. 正式版的 rank 換算（mapVenueSearchRow：DB 1–5 → 前端 0–4）和示意資料模式一致
+ * 5. 案例本身還留著這次要防的情況（俗稱、縣市／區名開頭、舊縣市名、只是那裡的夜市、不該找到的…），以免日後改案例時刪掉
  */
 // 讀測試資料檔：與 findShared.test.ts 相同，不載入 @types/node，只宣告用到的最小介面
 declare const __dirname: string;
@@ -43,7 +45,12 @@ interface FixtureQuery {
   note: string;
   expected: [string, number][];
 }
-const doc = JSON.parse(fixtureText) as { venues: FixtureVenue[]; queries: FixtureQuery[] };
+interface FixtureNumberForms {
+  text: string;
+  forms: string[];
+  note: string;
+}
+const doc = JSON.parse(fixtureText) as { venues: FixtureVenue[]; queries: FixtureQuery[]; number_forms: FixtureNumberForms[] };
 
 const keyById = new Map(doc.venues.map((v) => [v.id, v.key]));
 
@@ -91,6 +98,10 @@ describe('場地搜尋共用案例（search_cases.json）', () => {
     },
   );
 
+  it.each(doc.number_forms.map((f) => [f.text, f] as const))('路名數字的每一種寫法：%s', (_text, f) => {
+    expect(roadNumberForms(f.text)).toEqual(f.forms);
+  });
+
   it('正式版的 rank 換算與示意資料模式一致：DB 1–5 → 前端 0–4', () => {
     for (const r of [1, 2, 3, 4, 5]) expect(mapVenueSearchRow({ id: 'v', rank: r }).rank).toBe(r - 1);
   });
@@ -118,6 +129,13 @@ describe('場地搜尋共用案例（search_cases.json）', () => {
       expect(qs.find((x) => x.q === q)?.expected.length ?? 0).toBeGreaterThan(0);
     }
     expect(qs.find((x) => x.q === '台北新莊第一市場')?.expected).toEqual([]);
+    // 路名數字的兩種寫法、市集的平常叫法（20261225000003）
+    for (const q of ['延平北路三段', '大墩11街', '六合2路夜市', '花博市集', '建國玉市']) {
+      expect(qs.find((x) => x.q === q)?.expected.length ?? 0).toBeGreaterThan(0);
+    }
+    // 攤集區只是「可能是」市場：一定排最後一級；「…夜市」不對到攤集區；只打「假日市集」不會列出全部
+    expect(qs.find((x) => x.q === '智光黃昏市場')?.expected).toEqual([['智光', 5]]);
+    for (const q of ['智光夜市', '假日市集', '大墩1街']) expect(qs.find((x) => x.q === q)?.expected).toEqual([]);
   });
 
   it('縣市名稱清單（示意資料模式）：新竹、嘉義的市與縣都有去掉市／縣的開頭；舊名不去字、名稱不重複', () => {

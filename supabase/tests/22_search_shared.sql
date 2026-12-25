@@ -2,6 +2,7 @@
 -- 測試 22：場地搜尋——前端與 DB 共用案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」）
 --          ＋ migration 20261211000004_search_venues_decompose（俗稱也找得到：拆解比對，rank 4／5）
 --          ＋ migration 20261213000001_search_venues_county_stem（開頭打「新竹」「嘉義」也會拆開：縣市全名去掉市／縣）
+--          ＋ migration 20261225000003_search_venues_number_forms（路名數字的兩種寫法；「…市集」「…花市」結尾；攤集區排 5）
 --
 --   案例在 src/lib/__tests__/fixtures/search_cases.json；下方標記之間的區塊由
 --   scripts/db/gen-search-cases.mjs 產生（npm run db:gen-search），jest（src/lib/__tests__/searchShared.test.ts）
@@ -11,7 +12,8 @@
 --   作法：交易裡先把既有場地（示意資料）都標成已刪除，再照案例建場地（行政區照案例手動指定），
 --   讓 search_venues 看到的場地和 jest 交給 searchVenuesLocal 的完全相同。之後以 anon 身分比對：
 --     1. 每個查詢依序回傳的 [代號, rank]＝案例的 expected（含縣市篩選與筆數上限）
---     2. 拆解比對靠的前提：縣市與區名的 normalize_zh 只換「臺峯舘」（search_venues 先比第一個字再正規化）
+--     2. 路名數字的每一種寫法（road_number_forms）＝案例的 number_forms；函式的屬性、權限與長度上限
+--     3. 拆解比對靠的前提：縣市與區名的 normalize_zh 只換「臺峯舘」（search_venues 先比第一個字再正規化）
 --   結束時 rollback，資料庫不留任何東西。
 -- =====================================================================
 \o /dev/null
@@ -24,7 +26,7 @@ select set_config('request.jwt.claims', '', true);
 create temporary table search_cases_doc on commit drop as
 select $cases$
 {
-  "$comment": "場地搜尋：前端（src/lib/venueSearch.ts searchVenuesLocal，示意資料模式）與 DB（public.search_venues）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」；migration 20261211000004 的拆解比對、20261213000001 的縣市全名去掉市／縣（新竹、嘉義））。jest：src/lib/__tests__/searchShared.test.ts；SQL：supabase/tests/22_search_shared.sql（改完本檔執行 npm run db:gen-search 同步，jest 會檢查兩邊一致）。兩邊看到的場地完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地交給 searchVenuesLocal。venues[].key 是案例裡的代號（名稱可以重複，代號不行）；queries[].expected 是依序應回傳的 [代號, rank]，rank 用 DB 的寫法（1 名稱或別名完全符合、2 名稱開頭、3 名稱／別名／地址包含、4 拆解比對、5 只是那個縣市／區的夜市或市場；前端的 rank 是這個減 1）。county、limit 是 search_venues 的 p_county_code、p_limit，沒寫＝不限、20。名稱是照真實的官方名稱與俗稱挑的（這次要修的就是「名稱照清冊寫、攤販打俗稱」），所在的區與類型只為了測試方便，不代表真實資料。排序：同 rank 先比縣市排序、再比名稱字數；兩邊只有「同 rank、同縣市、同字數、不同名稱」時，DB 的預設排序規則與前端的字碼順序可能對調，產生器會擋下這種案例；同名的場地（新莊、瑞芳的第一公有市場）依 id 排。",
+  "$comment": "場地搜尋：前端（src/lib/venueSearch.ts searchVenuesLocal，示意資料模式）與 DB（public.search_venues）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」；migration 20261211000004 的拆解比對、20261213000001 的縣市全名去掉市／縣（新竹、嘉義）、20261225000003 的路名數字兩種寫法與「…市集」「…花市」結尾）。jest：src/lib/__tests__/searchShared.test.ts；SQL：supabase/tests/22_search_shared.sql（改完本檔執行 npm run db:gen-search 同步，jest 會檢查兩邊一致）。兩邊看到的場地完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地交給 searchVenuesLocal。venues[].key 是案例裡的代號（名稱可以重複，代號不行）；queries[].expected 是依序應回傳的 [代號, rank]，rank 用 DB 的寫法（1 名稱或別名完全符合、2 名稱開頭、3 名稱／別名／地址包含、4 拆解比對、5 只是那個縣市／區的夜市、市場或市集，或名稱有那幾個字但沒寫市場／市集的市集場地（攤集區）；前端的 rank 是這個減 1）。county、limit 是 search_venues 的 p_county_code、p_limit，沒寫＝不限、20。number_forms 是路名數字換寫法（前端 roadNumberForms、DB public.road_number_forms）的輸入（已正規化）與依序回傳的每一種寫法。名稱是照真實的官方名稱與俗稱挑的（這次要修的就是「名稱照清冊寫、攤販打俗稱」），所在的區與類型只為了測試方便，不代表真實資料。排序：同 rank 先比縣市排序、再比名稱字數；兩邊只有「同 rank、同縣市、同字數、不同名稱」時，DB 的預設排序規則與前端的字碼順序可能對調，產生器會擋下這種案例；同名的場地（新莊、瑞芳的第一公有市場）依 id 排。",
   "venues": [
     { "key": "水仙宮公有", "id": "2c5e0000-0000-4000-a000-000000000001", "name": "水仙宮公有零售市場", "aliases": [], "venue_kind": "public_market", "address": null, "district_code": "67000370", "lng": 120.19928, "lat": 22.99312, "status": "published" },
     { "key": "水仙宮民有", "id": "2c5e0000-0000-4000-a000-000000000002", "name": "水仙宮民有市場", "aliases": [], "venue_kind": "private_market", "address": null, "district_code": "67000370", "lng": 120.1995, "lat": 22.9933, "status": "published" },
@@ -49,7 +51,15 @@ select $cases$
     { "key": "小寫a", "id": "2c5e0000-0000-4000-a000-000000000021", "name": "搜尋案例a夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "66000010", "lng": 120.682, "lat": 24.143, "status": "published" },
     { "key": "竹蓮公有", "id": "2c5e0000-0000-4000-a000-000000000022", "name": "竹蓮公有零售市場", "aliases": ["竹蓮市場"], "venue_kind": "public_market", "address": null, "district_code": "10018020", "lng": 120.9585, "lat": 24.8205, "status": "published" },
     { "key": "竹北夜市", "id": "2c5e0000-0000-4000-a000-000000000023", "name": "竹北夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "10004010", "lng": 120.993, "lat": 24.8335, "status": "published" },
-    { "key": "文化路", "id": "2c5e0000-0000-4000-a000-000000000024", "name": "文化路夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "10020010", "lng": 120.4497, "lat": 23.4806, "status": "published" }
+    { "key": "文化路", "id": "2c5e0000-0000-4000-a000-000000000024", "name": "文化路夜市", "aliases": [], "venue_kind": "night_market", "address": null, "district_code": "10020010", "lng": 120.4497, "lat": 23.4806, "status": "published" },
+    { "key": "延三", "id": "2c5e0000-0000-4000-a000-000000000025", "name": "延平北路3段攤販集中場", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "63000060", "lng": 121.511, "lat": 25.066, "status": "published" },
+    { "key": "大新", "id": "2c5e0000-0000-4000-a000-000000000026", "name": "大新市場", "aliases": [], "venue_kind": "private_market", "address": "臺中市南屯區大墩十一街88號", "district_code": "66000070", "lng": 120.649, "lat": 24.152, "status": "published" },
+    { "key": "花博", "id": "2c5e0000-0000-4000-a000-000000000027", "name": "臺北花博農民市集", "aliases": ["花博農民市集"], "venue_kind": "fair_ground", "address": null, "district_code": "63000040", "lng": 121.522, "lat": 25.07, "status": "published" },
+    { "key": "建國花市", "id": "2c5e0000-0000-4000-a000-000000000028", "name": "建國假日花市", "aliases": ["建國花市"], "venue_kind": "fair_ground", "address": null, "district_code": "63000030", "lng": 121.537, "lat": 25.036, "status": "published" },
+    { "key": "建國玉市", "id": "2c5e0000-0000-4000-a000-000000000029", "name": "建國假日玉市", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "63000030", "lng": 121.5375, "lat": 25.034, "status": "published" },
+    { "key": "智光", "id": "2c5e0000-0000-4000-a000-000000000030", "name": "智光黃昏攤集區", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "65000030", "lng": 121.503, "lat": 25.0, "status": "published" },
+    { "key": "新化攤集", "id": "2c5e0000-0000-4000-a000-000000000031", "name": "新化老街攤集區", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "67000180", "lng": 120.31, "lat": 23.038, "status": "published" },
+    { "key": "虎頭埤", "id": "2c5e0000-0000-4000-a000-000000000032", "name": "虎頭埤攤販集中場", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "67000180", "lng": 120.345, "lat": 23.04, "status": "published" }
   ],
   "queries": [
     { "q": "水仙宮市場", "note": "「…市場」：前面的字在市場類場地的名稱裡（公有、民有、零售不計）；同 rank 名稱短的在前", "expected": [["水仙宮民有", 4], ["水仙宮公有", 4]] },
@@ -58,7 +68,7 @@ select $cases$
     { "q": "水仙宮市場", "county": "66000", "note": "縣市篩選照舊：限臺中市就沒有", "expected": [] },
     { "q": "水仙宮市場", "county": "67000", "note": "限臺南市", "expected": [["水仙宮民有", 4], ["水仙宮公有", 4]] },
     { "q": "開元市場", "note": "草稿不會因為拆解比對而出現", "expected": [["開元民有", 4]] },
-    { "q": "新化市場", "note": "名稱有「新化」的排 4；新化區其他的市場排 5", "expected": [["新化公有", 4], ["正新黃昏", 5]] },
+    { "q": "新化市場", "note": "名稱有「新化」的市場排 4；新化區其他的市場、名稱有「新化」但沒寫市場的攤集區排 5；名稱沒有「新化」的攤集區（虎頭埤）不列", "expected": [["新化公有", 4], ["正新黃昏", 5], ["新化攤集", 5]] },
     { "q": "六合夜市", "note": "「…夜市」：前面的字在夜市類場地的名稱或別名裡（觀光不計）", "expected": [["六合", 4]] },
     { "q": "六合觀光夜市", "note": "別名完全符合仍是 1", "expected": [["六合", 1]] },
     { "q": "六合", "note": "名稱開頭是 2（不是縣市／區名、也不是夜市／市場結尾：不拆）", "expected": [["六合", 2]] },
@@ -100,7 +110,49 @@ select $cases$
     { "q": "新竹夜市", "note": "新竹＋夜市＝新竹市、新竹縣所有的夜市（5）", "expected": [["竹北夜市", 5]] },
     { "q": "新竹市場", "note": "新竹＋市場＝新竹市、新竹縣所有的市場（5）；照全名「新竹市」拆只剩「場」一個字，不拆", "expected": [["竹蓮公有", 5]] },
     { "q": "嘉義文化路夜市", "note": "「嘉義」是嘉義市、嘉義縣共同的開頭", "expected": [["文化路", 4]] },
-    { "q": "台北新莊第一市場", "note": "只有官方全名去掉市／縣，舊名不去字：臺北縣（新北市的舊名）不會變成「臺北」，台北只拆到臺北市", "expected": [] }
+    { "q": "台北新莊第一市場", "note": "只有官方全名去掉市／縣，舊名不去字：臺北縣（新北市的舊名）不會變成「臺北」，台北只拆到臺北市", "expected": [] },
+    { "q": "延平北路三段", "note": "路名數字的兩種寫法都比（20261225000003）：名稱寫 3 段、關鍵字打三段，仍是名稱開頭", "expected": [["延三", 2]] },
+    { "q": "延平北路3段", "note": "原本的寫法照舊", "expected": [["延三", 2]] },
+    { "q": "延平北路三段攤販集中場", "note": "換寫法後完全符合是 1", "expected": [["延三", 1]] },
+    { "q": "延平北路三", "note": "還沒打到「段」：不換寫法（打到一半的字照原本比）", "expected": [] },
+    { "q": "台北延平北路三段", "note": "縣市名開頭的拆法也用每一種寫法", "expected": [["延三", 4]] },
+    { "q": "大墩11街", "note": "地址寫十一街、關鍵字打 11 街：包含是 3", "expected": [["大新", 3]] },
+    { "q": "大墩十一街", "note": "原本的寫法照舊", "expected": [["大新", 3]] },
+    { "q": "大墩1街", "note": "1 街不是 11 街的一部分：換成一街也不會對到「十一街」", "expected": [] },
+    { "q": "六合2路夜市", "note": "「…夜市」的拆法也用每一種寫法", "expected": [["六合", 4]] },
+    { "q": "基隆愛4路", "note": "縣市名開頭＋地址", "expected": [["廟口", 4]] },
+    { "q": "第1公有市場", "note": "「第」後面的數字也換；結果與「第一公有市場」相同", "expected": [["新莊第一", 1], ["瑞芳第一", 1], ["東區第一", 4]] },
+    { "q": "花博市集", "note": "「…市集」：名稱與前面的字都去掉「農民、假日、創意」這類再比", "expected": [["花博", 4]] },
+    { "q": "花博假日市集", "note": "關鍵字夾的「假日」也不計", "expected": [["花博", 4]] },
+    { "q": "農民市集", "note": "去掉「農民」後前面是空的、又沒有縣市／區名：不拆，只有包含", "expected": [["花博", 3]] },
+    { "q": "假日市集", "note": "同上，沒有名稱包含「假日市集」：不會把所有市集都列出來", "expected": [] },
+    { "q": "台北市集", "note": "縣市＋市集：那個縣市名稱有「市集」的（花市、玉市不算）", "expected": [["花博", 4]] },
+    { "q": "建國花市", "note": "別名完全符合是 1；同樣有「建國」的市集場地（玉市）排最後", "expected": [["建國花市", 1], ["建國玉市", 5]] },
+    { "q": "建國玉市", "note": "「…玉市」：名稱夾著「假日」", "expected": [["建國玉市", 4], ["建國花市", 5]] },
+    { "q": "智光黃昏市場", "note": "攤販把攤集區叫市場：名稱沒寫市場，是「可能是」，排 5", "expected": [["智光", 5]] },
+    { "q": "智光夜市", "note": "「…夜市」不對到市集場地（很多攤集區是早市）", "expected": [] }
+  ],
+  "number_forms": [
+    { "text": "延平北路三段", "forms": ["延平北路三段", "延平北路3段"], "note": "國字換阿拉伯數字；第一個是原本的字" },
+    { "text": "延平北路3段", "forms": ["延平北路3段", "延平北路三段"], "note": "反過來" },
+    { "text": "四維三路2段", "forms": ["四維三路2段", "四維3路2段", "四維3路二段", "四維三路二段"], "note": "路和段各自一組" },
+    { "text": "中山一段二街3街", "forms": ["中山一段二街3街", "中山1段2街3街", "中山1段二街三街", "中山一段2街3街", "中山一段二街三街"], "note": "最多 5 種：原本的字加四種組合" },
+    { "text": "大墩十一街", "forms": ["大墩十一街", "大墩11街"], "note": "十一" },
+    { "text": "中山二十街", "forms": ["中山二十街", "中山20街"], "note": "二十" },
+    { "text": "中山21街", "forms": ["中山21街", "中山二十一街"], "note": "二十一" },
+    { "text": "中山99街", "forms": ["中山99街", "中山九十九街"], "note": "上限 99" },
+    { "text": "十路", "forms": ["十路", "10路"], "note": "十" },
+    { "text": "第一公有市場", "forms": ["第一公有市場", "第1公有市場"], "note": "「第」後面的數字" },
+    { "text": "第12市場", "forms": ["第12市場", "第十二市場"], "note": "「第」後面兩位數" },
+    { "text": "第3段", "forms": ["第3段", "第三段"], "note": "「第」優先：數字跟「第」走" },
+    { "text": "中港一二三街", "forms": ["中港一二三街", "中港一二3街"], "note": "國字連寫只換最後一個" },
+    { "text": "100路", "forms": ["100路"], "note": "三位數不換" },
+    { "text": "05街", "forms": ["05街"], "note": "0 開頭不換" },
+    { "text": "三民路五權南路", "forms": ["三民路五權南路"], "note": "路名本身的數字不換" },
+    { "text": "中正路29巷3弄88號", "forms": ["中正路29巷3弄88號"], "note": "巷弄號不換" },
+    { "text": "一中街", "forms": ["一中街"], "note": "一中不是數字＋街" },
+    { "text": "延平北路三", "forms": ["延平北路三"], "note": "還沒打到「段」" },
+    { "text": "夜市", "forms": ["夜市"], "note": "沒有數字" }
   ]
 }
 $cases$::jsonb as doc;
@@ -180,10 +232,66 @@ begin
 end
 $$;
 
+-- ---------------------------------------------------------------------
+-- 2. 路名數字的每一種寫法：與前端 roadNumberForms 相同（同一份案例；內容與順序）
+-- ---------------------------------------------------------------------
+do $$
+declare
+  f record;
+  v_got text[];
+  v_want text[];
+  v_n integer := 0;
+begin
+  for f in
+    select x.e as doc from search_cases_doc d
+     cross join lateral pg_catalog.jsonb_array_elements(d.doc -> 'number_forms') as x(e)
+  loop
+    v_got := public.road_number_forms(f.doc ->> 'text');
+    v_want := array(select t.e from pg_catalog.jsonb_array_elements_text(f.doc -> 'forms') with ordinality as t(e, ord) order by t.ord);
+    if v_got is distinct from v_want then
+      raise exception 'road_number_forms(「%」；%）應為 %，實際 %', f.doc ->> 'text', f.doc ->> 'note', v_want, v_got;
+    end if;
+    v_n := v_n + 1;
+  end loop;
+  assert v_n >= 15, '數字寫法只有 ' || v_n || ' 個（JSON 沒有正確嵌入？）';
+
+  -- 1–99 兩個方向：換過去再換回來是原本的字（與 jest roadNumberForms.test.ts 相同的檢查）
+  assert not exists (
+    select 1 from pg_catalog.generate_series(1, 99) as n
+     where (public.road_number_forms((public.road_number_forms('甲' || n || '路'))[2]))[2] is distinct from '甲' || n || '路'
+  ), '1–99 換過去再換回來應該是原本的字';
+  assert public.road_number_forms('') = array[''], '空字串：只有原本的字';
+  assert public.road_number_forms(null) is null, 'null → null';
+  -- 長度上限（公開 RPC）：10,000 字可以、10,001 字立即以 22023 拒絕
+  assert pg_catalog.cardinality(public.road_number_forms(pg_catalog.repeat('市', 10000))) = 1, '10,000 字可以';
+  perform vltest.expect_error(pg_catalog.format('select public.road_number_forms(%L)', pg_catalog.repeat('市', 10001)),
+    '22023', 'road_number_forms 10,001 字');
+end
+$$;
+
 reset role;
 
+-- 函式的屬性與權限：search_venues 是 security invoker，匿名使用者要能執行它呼叫的函式
+do $$
+declare
+  p record;
+begin
+  select pr.provolatile, pr.proisstrict, pr.proparallel, pr.prosecdef, pr.proconfig into p
+    from pg_catalog.pg_proc pr where pr.oid = 'public.road_number_forms(text)'::regprocedure;
+  assert p.provolatile = 'i' and p.proisstrict and p.proparallel = 's' and not p.prosecdef, 'road_number_forms 的屬性與 normalize_zh 相同';
+  assert p.proconfig = array['search_path=""'], 'road_number_forms 的 search_path 固定為空';
+  assert has_function_privilege('anon', 'public.road_number_forms(text)', 'execute')
+     and has_function_privilege('authenticated', 'public.road_number_forms(text)', 'execute')
+     and has_function_privilege('service_role', 'public.road_number_forms(text)', 'execute'), '三種身分都能執行';
+  assert not exists (
+    select 1 from pg_catalog.pg_proc pr cross join lateral pg_catalog.aclexplode(pr.proacl) a
+     where pr.oid = 'public.road_number_forms(text)'::regprocedure and a.grantee = 0
+  ), 'PUBLIC 的預設執行權已撤銷';
+end
+$$;
+
 -- ---------------------------------------------------------------------
--- 2. 縣市與區名只有中文字：normalize_zh 對它們只做「臺峯舘→台峰館」。search_venues 先用這個比第一個字再正規化
+-- 3. 縣市與區名只有中文字：normalize_zh 對它們只做「臺峯舘→台峰館」。search_venues 先用這個比第一個字再正規化
 --    （不用每次搜尋都把 390 個名稱正規化一遍）；名稱裡要是出現英數、空白或標點，這個前提就不成立、比對會漏掉。
 -- ---------------------------------------------------------------------
 do $$
