@@ -217,6 +217,16 @@ test.describe('營業時段（手機設成美國時區也用台灣時間判斷�
     await expect(page.getByText('農曆日期請以主辦單位公告為準。', { exact: true })).toBeVisible();
     await expect(venue.openStatusBadges).toHaveCount(0);
   });
+
+  test('只知道是早市（名冊沒寫哪幾天、幾點）：寫還沒有資料和類型從哪裡來，不標營業中也不標非營業時間', async ({ page, venue }) => {
+    await page.clock.install({ time: new Date('2026-12-04T07:00:00+08:00') });
+    await venue.goto(TAIPING_MORNING.id);
+    await expect(venue.heading(TAIPING_MORNING.name)).toBeVisible();
+    await expect(page.getByText(TAIPING_MORNING.scheduleText, { exact: true })).toBeVisible();
+    await expect(page.getByText(TAIPING_MORNING.sessionNote, { exact: true })).toBeVisible();
+    await expect(venue.openStatusBadges).toHaveCount(0);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+  });
 });
 
 test.describe('招商截止：場地頁與清單卡片同一個狀態', () => {

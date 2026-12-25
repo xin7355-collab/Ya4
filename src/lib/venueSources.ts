@@ -18,9 +18,9 @@ import { upcomingClosures } from '@/lib/closures';
 import { formatDate, isDateOnly, type Period } from '@/lib/datetime';
 import { publicFeePlans } from '@/lib/fee';
 import { formatDateTw } from '@/lib/freshness';
-import { publicSessions } from '@/lib/schedule';
+import { publicSessions, type PublicSessionFields } from '@/lib/schedule';
 import { isHttpsLink } from '@/lib/venueActions';
-import type { DataSourceRef, SourceKind, StallFeePlan, VenueSession } from '@/types/domain';
+import type { DataSourceRef, SourceKind, StallFeePlan } from '@/types/domain';
 
 /** 來源類型（data_sources.kind）的顯示文字 */
 export const SOURCE_KIND_LABEL: Readonly<Record<SourceKind, string>> = {
@@ -70,7 +70,7 @@ interface WithSource {
 export interface VenueSourcesInput {
   /** 場地基本資料的來源 */
   source: DataSourceRef | null;
-  sessions: readonly (Pick<VenueSession, 'validFrom' | 'validUntil'> & WithSource)[];
+  sessions: readonly (PublicSessionFields & WithSource)[];
   /** 例外休市；undefined＝這次沒讀到休市（舊快取），一筆都不算 */
   closures?: readonly (Period & WithSource)[];
   feePlans: readonly (Pick<StallFeePlan, 'validFrom' | 'validUntil'> & WithSource)[];

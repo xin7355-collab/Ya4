@@ -23,7 +23,7 @@ interface HomeHeaderProps {
   onCategoryChange: (c: SessionType | null) => void;
   /** 切換列左側的說明（例：「地圖標記：有收錄夜市的縣市」） */
   modeCaption: string;
-  /** 選了時段時，切換列下面一行：有幾個場地還沒有營業時間資料、沒算進來；null＝不寫 */
+  /** 選了時段時，切換列下面一行：有幾個場地還不知道是哪一類、沒算進來；null＝不寫 */
   coverageNote: string | null;
 }
 

@@ -1,7 +1,7 @@
 /**
  * 鄉鎮市區頁：時段分類磚（早市／黃昏市場／夜市／其他）＋場地清單（FlashList）＋地圖模式。
  * 分類以 venue_sessions.session_type 為準（同一公有市場可同時出現在早市與黃昏市場）。
- * 沒有營業時間資料的場地不在任何一個分類裡：磚的下面說有幾個；選了分類卻一筆都沒有時，說它們可能就是、
+ * 還不知道是哪一類市場的場地不在任何一個分類裡：磚的下面說有幾個；選了分類卻一筆都沒有時，說它們可能就是、
  * 給「看全部場地」（只說「這一區還沒有夜市」是把沒有資料說成沒有）。
  */
 import { FlashList } from '@shopify/flash-list';
@@ -26,7 +26,7 @@ import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { getDistrict } from '@/features/map/adminAreas';
 import { useDistrictCounts, useDistrictVenues, useVenuesInBBox } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { districtCoverage, tileMaybeNote, tilesCoverageNote, unscheduledCount } from '@/lib/coverage';
+import { districtCoverage, tileMaybeNote, tilesCoverageNote, untypedCount } from '@/lib/coverage';
 import { districtTileCounts, matchesTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
 import { useUiStore } from '@/store/ui';
@@ -58,7 +58,7 @@ export default function DistrictScreen() {
   const districtRow = district ? counts.byDistrict[district.code] : undefined;
   const coverage = counts.data !== undefined ? districtCoverage(districtRow ? [districtRow] : []) : null;
   const tilesNote = tilesCoverageNote(coverage);
-  const unscheduled = unscheduledCount(coverage) ?? 0;
+  const untyped = untypedCount(coverage) ?? 0;
 
   const list: VenueCard[] = useMemo(() => {
     const data = venues.data ?? [];
@@ -164,10 +164,10 @@ export default function DistrictScreen() {
   // 完全沒有資料才用全頁錯誤（離線時 ErrorState 會改說「目前離線」）
   const empty =
     venues.data !== undefined ? (
-      tile && unscheduled > 0 ? (
+      tile && untyped > 0 ? (
         <EmptyState
           title={`這一區還沒有「${SESSION_TYPES[tile].label}」的資料`}
-          message={tileMaybeNote(unscheduled)}
+          message={tileMaybeNote(untyped)}
           action={<Button label="看全部場地" variant="outline" onPress={() => setTile(null)} />}
         />
       ) : (

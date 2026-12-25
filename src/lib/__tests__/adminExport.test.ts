@@ -620,6 +620,16 @@ describe('總表的格子', () => {
     expect(OVERVIEW_NO_SESSIONS).toBe('（尚無）');
   });
 
+  it('只知道是哪一種市場的時段：總表寫一句話；營業時段 CSV 的「營業日」寫「營業日未提供」、時間空白（匯入讀得回來）', () => {
+    const typeOnly = { ...OV_FAIR, recurrence: { kind: 'unknown' }, opens_at: null, closes_at: null, valid_from: null, valid_until: null };
+    const [cells] = pageRecords(page('overview', [{ ...OVERVIEW, sessions: [typeOnly] }]), TODAY);
+    expect(cells![6]).toBe('假日市集 營業日、營業時間還沒有資料');
+
+    const row = { ...SESSION, recurrence: { kind: 'unknown' }, opens_at: null, closes_at: null, closes_next_day: false };
+    const [session] = pageRecords(page('sessions', [row]), TODAY);
+    expect(session!.slice(4, 7)).toEqual(['營業日未提供', '', '']);
+  });
+
   it('暫停營業、已歇業照實寫；招商多筆寫筆數', () => {
     const rows = [
       { ...OVERVIEW, status: 'temporarily_closed', open_recruitments: 3 },

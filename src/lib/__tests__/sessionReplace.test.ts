@@ -106,6 +106,17 @@ describe('sessionToForm（打開「修改這個時段」時帶入）', () => {
     expect(sessionToForm(session({ recurrence: { kind: 'irregular' } })).irregularNote).toBe('');
   });
 
+  it('只知道是哪一種市場：帶入「還不知道」，時間空白（不能變成「每週固定幾天」卻一天都沒勾）', () => {
+    expect(sessionToForm(session({ recurrence: { kind: 'unknown' }, opensAt: null, closesAt: null }))).toMatchObject({
+      dayMode: 'unknown',
+      weekdays: [],
+      lunarDays: [],
+      irregularNote: '',
+      opensAt: '',
+      closesAt: '',
+    });
+  });
+
   it('帶入的陣列是複本（改表單不會改到原本的資料）', () => {
     const s = session();
     const f = sessionToForm(s);
@@ -141,6 +152,12 @@ describe('recurrenceKey（與伺服器 normalize_recurrence 相同的比法）',
   it('農曆日排序、不定期說明去空白', () => {
     expect(recurrenceKey({ kind: 'lunar_monthly', days: [15, 1] })).toBe(recurrenceKey({ kind: 'lunar_monthly', days: [1, 15] }));
     expect(recurrenceKey({ kind: 'irregular', note: ' 依公告 ' })).toBe(recurrenceKey({ kind: 'irregular', note: '依公告' }));
+  });
+
+  it('未提供和不定期是兩回事：一個是不知道，一個是知道它不固定', () => {
+    expect(recurrenceKey({ kind: 'unknown' })).toBe('unknown');
+    expect(recurrenceKey({ kind: 'unknown' })).not.toBe(recurrenceKey({ kind: 'irregular' }));
+    expect(recurrenceKey({ kind: 'unknown' })).not.toBe(recurrenceKey({ kind: 'daily' }));
   });
 
   it('不同的營業日不相同；「每天、週一公休」與「週二到週日」寫法不同（伺服器也當成不同）', () => {

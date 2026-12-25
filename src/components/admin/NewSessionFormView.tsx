@@ -131,18 +131,19 @@ export function NewSessionFormView({
 function SessionPreviewCard({ form }: { form: NewSessionForm }) {
   const preview = sessionDraftPreview(form);
   const typeLabel = form.sessionType ? SESSION_TYPES[form.sessionType].label : '（還沒選類型）';
+  const spoken = preview.when ?? `${preview.days ?? '營業日還沒選好'}，${preview.time ?? '時間還沒填好'}`;
   return (
     <Card>
       <View
         style={styles.preview}
         accessible
-        accessibilityLabel={`預覽：${typeLabel}，${preview.days ?? '營業日還沒選好'}，${preview.time ?? '時間還沒填好'}`}>
+        accessibilityLabel={`預覽：${typeLabel}，${spoken}`}>
         <AppText variant="captionStrong" color="textSecondary">
           會存成這樣
         </AppText>
         <AppText variant="bodyStrong">{typeLabel}</AppText>
         <AppText variant="body" tabular>
-          {preview.days ?? '（營業日還沒選好）'}・{preview.time ?? '（時間還沒填好）'}
+          {preview.when ?? `${preview.days ?? '（營業日還沒選好）'}・${preview.time ?? '（時間還沒填好）'}`}
         </AppText>
       </View>
     </Card>

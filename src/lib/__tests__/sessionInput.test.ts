@@ -112,6 +112,17 @@ describe('buildRecurrence', () => {
       value: { kind: 'lunar_monthly', days: [1] },
     });
   });
+
+  it('還不知道：不用選哪幾天；只送 kind（伺服器不收多的欄位），之前勾的星期、寫的說明不會跟著送', () => {
+    expect(buildRecurrence(form({ dayMode: 'unknown', weekdays: [], irregularNote: '' }))).toEqual({
+      ok: true,
+      value: { kind: 'unknown' },
+    });
+    expect(buildRecurrence(form({ dayMode: 'unknown', weekdays: [6], lunarDays: [1], irregularNote: '依公告' }))).toEqual({
+      ok: true,
+      value: { kind: 'unknown' },
+    });
+  });
 });
 
 describe('validateNewSession', () => {
@@ -132,6 +143,14 @@ describe('validateNewSession', () => {
         method: 'phone',
         evidenceUrl: null,
       },
+    });
+  });
+
+  it('只知道是哪一種市場也能新增：營業日選「還不知道」、時間不填', () => {
+    const r = validateNewSession(VENUE, form({ dayMode: 'unknown', weekdays: [], opensAt: '', closesAt: '' }));
+    expect(r).toMatchObject({
+      ok: true,
+      request: { session: { recurrence: { kind: 'unknown' }, opens_at: null, closes_at: null } },
     });
   });
 
@@ -187,6 +206,7 @@ describe('recurrenceFromPayload', () => {
       [{ kind: 'daily', except_byday: [1] }, '每天（週一公休）'],
       [{ kind: 'lunar_monthly', days: [1, 15] }, '農曆每月初一、十五'],
       [{ kind: 'irregular', note: '依廟方公告' }, '不定期（依廟方公告）'],
+      [{ kind: 'unknown' }, '營業日未提供'],
     ];
     for (const [raw, text] of cases) {
       const r = recurrenceFromPayload(raw);
@@ -269,7 +289,12 @@ describe('parseAddedSession', () => {
 
 describe('sessionDraftPreview（送出前的白話預覽）', () => {
   it('看得懂的部分才顯示：營業日照伺服器的整理規則、收攤比開始早寫「翌日」', () => {
-    expect(sessionDraftPreview(form())).toEqual({ days: '每週六、日', time: '17:00–翌日01:00', closesNextDay: true });
+    expect(sessionDraftPreview(form())).toEqual({
+      days: '每週六、日',
+      time: '17:00–翌日01:00',
+      when: '每週六、日・17:00–翌日01:00',
+      closesNextDay: true,
+    });
     expect(sessionDraftPreview(form({ weekdays: [7, 1, 2, 3, 4, 5, 6] }))).toMatchObject({ days: '每天' });
     expect(sessionDraftPreview(form({ opensAt: '06:00', closesAt: '12:00' }))).toMatchObject({
       time: '06:00–12:00',
@@ -289,6 +314,17 @@ describe('sessionDraftPreview（送出前的白話預覽）', () => {
   it('時間都空白 → 時間未提供；只填開始 → 「起」', () => {
     expect(sessionDraftPreview(form({ opensAt: '', closesAt: '' })).time).toBe('時間未提供');
     expect(sessionDraftPreview(form({ opensAt: '17', closesAt: '' })).time).toBe('17:00 起');
+  });
+
+  it('還不知道哪幾天：整句和場地頁一樣；有打時間就照樣顯示時間', () => {
+    const blank = form({ dayMode: 'unknown', weekdays: [], opensAt: '', closesAt: '' });
+    expect(sessionDraftPreview(blank).when).toBe('營業日、營業時間還沒有資料');
+    expect(sessionDraftPreview({ ...blank, opensAt: '6', closesAt: '12' }).when).toBe('營業日未提供・06:00–12:00');
+  });
+
+  it('整句要營業日、時間都看得懂才有；少一樣就是 null，畫面照舊分開寫缺哪一樣', () => {
+    expect(sessionDraftPreview(form({ weekdays: [] }))).toMatchObject({ days: null, time: '17:00–翌日01:00', when: null });
+    expect(sessionDraftPreview(form({ opensAt: '25:00' }))).toMatchObject({ days: '每週六、日', time: null, when: null });
   });
 
   it('看不懂或還沒選 → null（錯誤在按送出後才顯示），不會顯示錯的預覽', () => {

@@ -1271,8 +1271,8 @@ const SESSION_REMOVAL_KEYS = [
 /** 'HH:MM'（00:00–23:59；和資料庫 time 欄位比對，秒數一律 0） */
 const HHMM_RE = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
-/** 資料庫營業日的 kind（public.is_valid_recurrence 認得的四種；其他欄位對不對由伺服器檢查） */
-const RECURRENCE_KINDS: readonly string[] = ['weekly', 'daily', 'lunar_monthly', 'irregular'];
+/** 資料庫營業日的 kind（public.is_valid_recurrence 認得的五種；其他欄位對不對由伺服器檢查） */
+const RECURRENCE_KINDS: readonly string[] = ['weekly', 'daily', 'lunar_monthly', 'irregular', 'unknown'];
 
 /** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
 function normalizeSessionRemoval(l: BundleSessionRemoval): BundleSessionRemoval {
@@ -1303,7 +1303,7 @@ function canonicalJson(v: unknown): string {
  * 營業時段刪除的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
  * 回傳問題清單，空的＝沒問題。
  *   - session_type 是時段類型的代碼；recurrence 是資料庫營業日的 JSON 物件（kind 是 weekly／daily／lunar_monthly／
- *     irregular；其他欄位由伺服器的 is_valid_recurrence 檢查，對不上那個時段伺服器會整包不寫）；
+ *     irregular／unknown；其他欄位由伺服器的 is_valid_recurrence 檢查，對不上那個時段伺服器會整包不寫）；
  *     opens_at、closes_at 是 'HH:MM' 或 null。
  *   - reason 要寫（去頭尾空白後 1–200 字，和 admin_delete_fact 相同）：稽核紀錄看得到為什麼刪。
  *   - 同一個時段（同一區、同名、類型、營業日、時間都相同）只能出現一次：第二次會找不到，整包不寫。

@@ -493,14 +493,14 @@ describe('SupabaseVenueRepository', () => {
     );
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
     const rows = await repo.countsByCounty();
-    const unknown = { sessionVenueCount: null, feeVenueCount: null, goodsVenueCount: null };
+    const unknown = { sessionVenueCount: null, openDaysVenueCount: null, feeVenueCount: null, goodsVenueCount: null };
     expect(rows).toEqual([
       { countyCode: '66000', venueCount: 1234, ...unknown },
       { countyCode: '63000', venueCount: 7, ...unknown },
     ]);
     expect(f.calls.map((c) => c.name)).toEqual(['v_county_venue_counts']);
     expect(f.calls[0].chain.find(([m]) => m === 'select')?.[1][0]).toBe(
-      'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count',
+      'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count, open_days_venue_count',
     );
     expect(f.calls.some((c) => c.name === 'v_venue_cards')).toBe(false);
   });
@@ -744,17 +744,28 @@ describe('計數視圖 mappers', () => {
         { county_code: null, venue_count: 3 },
         { county_code: '63000', venue_count: 0 },
       ]),
-    ).toEqual([{ countyCode: '66000', venueCount: 12, sessionVenueCount: null, feeVenueCount: null, goodsVenueCount: null }]);
+    ).toEqual([
+      {
+        countyCode: '66000',
+        venueCount: 12,
+        sessionVenueCount: null,
+        openDaysVenueCount: null,
+        feeVenueCount: null,
+        goodsVenueCount: null,
+      },
+    ]);
   });
 
   it('mapCountyCounts：有資料的場地數——沒有這一欄或 null＝不知道（null），0 就是 0；夾在 0 到總數之間', () => {
     const covered = (r: Record<string, unknown>) => {
       const [row] = mapCountyCounts([{ county_code: '66000', venue_count: 10, ...r }]);
-      return [row.sessionVenueCount, row.feeVenueCount, row.goodsVenueCount];
+      return [row.sessionVenueCount, row.feeVenueCount, row.goodsVenueCount, row.openDaysVenueCount];
     };
-    expect(covered({ session_venue_count: 4, fee_venue_count: 0, goods_venue_count: '3' })).toEqual([4, 0, 3]);
-    expect(covered({ session_venue_count: null })).toEqual([null, null, null]);
-    expect(covered({ session_venue_count: 11, fee_venue_count: -1, goods_venue_count: 'x' })).toEqual([10, 0, null]);
+    const full = { session_venue_count: 4, fee_venue_count: 0, goods_venue_count: '3', open_days_venue_count: 2 };
+    expect(covered(full)).toEqual([4, 0, 3, 2]);
+    expect(covered({ session_venue_count: null })).toEqual([null, null, null, null]);
+    const odd = { session_venue_count: 11, fee_venue_count: -1, goods_venue_count: 'x', open_days_venue_count: 99 };
+    expect(covered(odd)).toEqual([10, 0, null, 10]);
   });
 
   it('buildDistrictCounts：v_district_venue_totals 會列出 0 的區，前端略過（沒有場地的區不回傳）', () => {
@@ -769,7 +780,7 @@ describe('計數視圖 mappers', () => {
     ).toEqual([{ districtCode: 'B', total: 2, bySession: {}, otherVenueCount: 0, sessionVenueCount: null }]);
   });
 
-  it('buildDistrictCounts：有營業時間的場地數——用 session_venue_count，至少是最大的時段件數；沒有這一欄、或只出現在時段計數的區＝不知道', () => {
+  it('buildDistrictCounts：知道是哪一類的場地數——用 session_venue_count，至少是最大的時段件數；沒有這一欄、或只出現在時段計數的區＝不知道', () => {
     const rows = buildDistrictCounts(
       [
         { district_code: 'A', venue_count: 5, session_venue_count: 3 },

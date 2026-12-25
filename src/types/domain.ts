@@ -74,13 +74,17 @@ export type CredibilityLabel = 'official' | 'recent' | 'unverified' | 'outdated'
 /**
  * 營業週期（venue_sessions.recurrence jsonb）。
  * DB 格式：{"kind":"weekly","byday":[1..7]}、{"kind":"daily","except_byday":[1]}、
- * {"kind":"lunar_monthly","days":[1,15]}、{"kind":"irregular","note":"..."}
+ * {"kind":"lunar_monthly","days":[1,15]}、{"kind":"irregular","note":"..."}、{"kind":"unknown"}
+ *
+ * unknown（未提供）：只知道是哪一種市場（早市、夜市…），還沒查到哪幾天營業（ADR-0017 補充三十八）。
+ * 和 irregular 不同：不定期是知道、但不是每週同一天。
  */
 export type Recurrence =
   | { kind: 'weekly'; byday: IsoWeekday[] }
   | { kind: 'daily'; exceptByday?: IsoWeekday[] }
   | { kind: 'lunar_monthly'; days: number[] }
-  | { kind: 'irregular'; note?: string };
+  | { kind: 'irregular'; note?: string }
+  | { kind: 'unknown' };
 
 export type SourceKind =
   | 'gov_open_data'
@@ -402,13 +406,15 @@ export interface CountyVenueCount {
   countyCode: string;
   venueCount: number;
   /**
-   * 其中有營業時間／攤位費／可擺類別資料的場地數（migration 20261225000007）。找攤位設了這些條件時，
+   * 其中知道是哪一種市場／有攤位費方案／登記了可擺類別的場地數（migration 20261225000007）。找攤位設了這些條件時，
    * 沒有那種資料的場地不會出現，畫面要說清楚還差多少（src/lib/coverage.ts）。
    * 沒有這幾欄或 null＝不知道（手機裡的舊快取），不能當成 0：0 的意思是「都還沒有資料」。
    */
   sessionVenueCount?: number | null;
   feeVenueCount?: number | null;
   goodsVenueCount?: number | null;
+  /** 其中知道哪幾天營業的（migration 20261226000001）。只知道是哪一種市場的不算：用星期篩選時看這一欄 */
+  openDaysVenueCount?: number | null;
 }
 
 /**
@@ -422,7 +428,7 @@ export interface DistrictVenueCount {
   bySession: Partial<Record<SessionType, number>>;
   otherVenueCount: number;
   /**
-   * 有營業時間資料的場地數（一個場地只算一次；migration 20261225000007）。total 減它＝沒有算進任何一個分類磚的場地數。
+   * 知道是哪一種市場的場地數（一個場地只算一次；migration 20261225000007）。total 減它＝沒有算進任何一個分類磚的場地數。
    * 沒有或 null＝不知道，不能當成 0。
    */
   sessionVenueCount?: number | null;

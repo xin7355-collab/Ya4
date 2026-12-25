@@ -8,7 +8,7 @@
  * - 區域 chip 移到縣市清單上方（仍會淡化地圖上區域外的縣市），讓 320pt 寬時地圖不被篩選列往下擠
  * - 從標記或摘要卡打開場地頁，統計來源記為 'map'（ADR-0008 既有的值）
  * - 地圖下方是出處標示（CLAUDE.md §8）；件數查不到時說明文字說「未取得」，不說「沒有」（src/lib/homeMap.ts）
- * - 選了時段時多一行「另有 N 個場地還沒有營業時間資料，沒有算進來」（src/lib/coverage.ts）
+ * - 選了時段時多一行「另有 N 個場地還不知道是哪一類，沒有算進來」（src/lib/coverage.ts）
  * - 縣市 chip：有資料的縣市醒目（不是「已選取」）＋件數（≥ 10 才顯示），確定沒有的顯示「建置中」，
  *   件數還沒取得時兩者都不顯示（APP_SPEC §4.1；ADR-0019 全國開放，不再寫死試點縣市）
  */
@@ -120,7 +120,7 @@ export default function HomeScreen() {
     countsKnown: sessionCountsKnown(countyCounts.data !== undefined, category !== null, codesWithData, sessionRows.rowsByCounty),
     markerCount: markers.length,
   });
-  // 沒有營業時間資料的場地不屬於任何一個時段：選了時段就要說有幾個沒算進來。
+  // 還不知道是哪一類市場的場地不屬於任何一個時段：選了時段就要說有幾個沒算進來。
   // 地圖只畫選到的區域；清單不看區域，所以算全台
   const coverageCounties =
     mode === 'map' && region !== null ? COUNTIES.filter((c) => c.region === region).map((c) => c.code) : undefined;

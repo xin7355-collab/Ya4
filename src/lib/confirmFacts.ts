@@ -22,7 +22,7 @@ import { isPeriodEnded, isVerifiedStale, verifiedAgoText } from '@/lib/adminVenu
 import { formatDate, formatDateRange } from '@/lib/datetime';
 import { FEE_COMPONENT_LABEL, formatComponentAmount } from '@/lib/fee';
 import { computeFreshness, credibilityLabel } from '@/lib/freshness';
-import { formatRecurrence, formatTimeRange, toTaipeiClock } from '@/lib/schedule';
+import { formatSessionWhen, toTaipeiClock } from '@/lib/schedule';
 import type { FreshnessFactType, StallFeePlan, VenueDetail } from '@/types/domain';
 
 /** 與伺服器 admin_confirm_fact 的 p_fact_type 相同（freshness_policies 的鍵） */
@@ -110,7 +110,7 @@ function sessionItems(v: VenueDetail, now: Date): { items: ConfirmItem[]; endedC
       title: SESSION_TYPES[s.sessionType].label,
       badge: s.validFrom !== null && s.validFrom > today ? `${formatDate(s.validFrom)} 起` : null,
       lines: [
-        `${formatRecurrence(s.recurrence)}・${formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}`,
+        formatSessionWhen(s),
         period ? `適用期間：${period}` : null,
         s.note ? `備註：${s.note}` : null,
       ].filter((x): x is string => Boolean(x)),

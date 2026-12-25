@@ -105,8 +105,9 @@ describe('findNotes（結果下方的固定小字）', () => {
 });
 
 describe('findCoverageNotes（設了條件時，清單上方說沒有那種資料的場地不會出現）', () => {
-  const taichung = { name: '臺中市', coverage: { total: 119, session: 54, fee: 0, goods: 0 } };
-  const SESSION = '臺中市有 65 個場地還沒有營業時間資料，不會出現。';
+  const taichung = { name: '臺中市', coverage: { total: 119, session: 103, day: 54, fee: 0, goods: 0 } };
+  const SESSION = '臺中市有 16 個場地還不知道是哪一類市場，不會出現。';
+  const DAY = '臺中市有 65 個場地還沒有營業日資料，不會出現。';
   const FEE = '臺中市 119 個場地都還沒有攤位費資料，所以沒有結果。';
 
   it('沒設條件、或只設和資料有無無關的條件（縣市、招商中、合法性）：不寫', () => {
@@ -114,17 +115,17 @@ describe('findCoverageNotes（設了條件時，清單上方說沒有那種資�
     expect(findCoverageNotes(f({ countyCode: '66000', recruitingOnly: true, verifiedLegalOnly: true, radiusKm: 5 }), taichung)).toEqual([]);
   });
 
-  it('星期（含「今天」）和時段都看營業時間：一起設也只寫一次', () => {
-    expect(findCoverageNotes(f({ day: 6 }), taichung)).toEqual([SESSION]);
-    expect(findCoverageNotes(f({ day: 'today' }), taichung)).toEqual([SESSION]);
+  it('星期（含「今天」）看營業日、時段看是哪一類市場；一起設只寫營業日那一句（不知道哪一類的也不知道營業日）', () => {
+    expect(findCoverageNotes(f({ day: 6 }), taichung)).toEqual([DAY]);
+    expect(findCoverageNotes(f({ day: 'today' }), taichung)).toEqual([DAY]);
     expect(findCoverageNotes(f({ sessionTiles: ['night_market'] }), taichung)).toEqual([SESSION]);
-    expect(findCoverageNotes(f({ day: 7, sessionTiles: ['other'] }), taichung)).toEqual([SESSION]);
+    expect(findCoverageNotes(f({ day: 7, sessionTiles: ['other'] }), taichung)).toEqual([DAY]);
   });
 
-  it('攤位費上限、可擺類別各一行；順序固定：營業時間、攤位費、可擺類別', () => {
+  it('攤位費上限、可擺類別各一行；順序固定：營業日、攤位費、可擺類別', () => {
     expect(findCoverageNotes(f({ maxDailyFee: 500 }), taichung)).toEqual([FEE]);
     expect(findCoverageNotes(f({ goods: ['drink'], maxDailyFee: 500, day: 6 }), taichung)).toEqual([
-      SESSION,
+      DAY,
       FEE,
       '臺中市 119 個場地都還沒有可擺類別資料，所以沒有結果。',
     ]);
@@ -132,10 +133,10 @@ describe('findCoverageNotes（設了條件時，清單上方說沒有那種資�
 
   it('不知道件數（有距離條件、還沒取得）：只說一般的那一句；每個場地都有資料：不寫', () => {
     expect(findCoverageNotes(f({ day: 6, maxDailyFee: 500 }), { name: '臺中市', coverage: null })).toEqual([
-      '還沒有營業時間資料的場地不會出現。',
+      '還沒有營業日資料的場地不會出現。',
       '還沒有攤位費資料的場地不會出現。',
     ]);
-    expect(findCoverageNotes(f({ day: 6 }), { name: '某縣', coverage: { total: 12, session: 12, fee: 0, goods: 0 } })).toEqual([]);
+    expect(findCoverageNotes(f({ day: 6 }), { name: '某縣', coverage: { total: 12, session: 12, day: 12, fee: 0, goods: 0 } })).toEqual([]);
   });
 });
 

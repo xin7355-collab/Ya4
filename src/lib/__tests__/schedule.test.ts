@@ -2,17 +2,21 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   formatRecurrence,
+  formatSessionWhen,
   formatTimeRange,
   formatWeekdays,
   isOpenNow,
   isSessionOpenAt,
   isSessionValidOn,
+  isTypeOnlySession,
   normalizeTime,
+  operatesOnWeekday,
   operatingDaysPerMonth,
   publicSessions,
   sessionOpenStatus,
   toTaipeiClock,
   venueOpenStatus,
+  weekdaysOf,
 } from '@/lib/schedule';
 import type { VenueSession } from '@/types/domain';
 
@@ -63,6 +67,41 @@ describe('時間格式', () => {
     expect(formatRecurrence({ kind: 'lunar_monthly', days: [15, 1] })).toBe('農曆每月初一、十五');
     expect(formatRecurrence({ kind: 'irregular', note: '依公告' })).toBe('不定期（依公告）');
     expect(formatRecurrence({ kind: 'irregular' })).toBe('不定期');
+    expect(formatRecurrence({ kind: 'unknown' })).toBe('營業日未提供');
+  });
+});
+
+describe('只知道是哪一種市場（營業日未提供；ADR-0017 補充三十八）', () => {
+  const typeOnly = session({ recurrence: { kind: 'unknown' }, opensAt: null, closesAt: null });
+
+  it('formatSessionWhen：哪幾天・幾點；兩樣都沒有併成一句，只缺一樣就照實寫缺哪一樣', () => {
+    expect(formatSessionWhen(session({ recurrence: { kind: 'weekly', byday: [6, 7] } }))).toBe('每週六、日・17:00–23:00');
+    expect(formatSessionWhen(session({ closesAt: '01:00', closesNextDay: true }), '\u3000')).toBe('每天\u300017:00–翌日01:00');
+    expect(formatSessionWhen(typeOnly)).toBe('營業日、營業時間還沒有資料');
+    expect(formatSessionWhen(typeOnly, ' ')).toBe('營業日、營業時間還沒有資料');
+    expect(formatSessionWhen(session({ recurrence: { kind: 'unknown' } }))).toBe('營業日未提供・17:00–23:00');
+    expect(formatSessionWhen(session({ opensAt: null, closesAt: null }))).toBe('每天・時間未提供');
+  });
+
+  it('isTypeOnlySession：營業日未提供，開始、收攤也都沒有才算（寫了任何一個就不是）', () => {
+    expect(isTypeOnlySession(typeOnly)).toBe(true);
+    expect(isTypeOnlySession({ ...typeOnly, opensAt: '06:00' })).toBe(false);
+    expect(isTypeOnlySession({ ...typeOnly, closesAt: '12:00' })).toBe(false);
+    for (const recurrence of [{ kind: 'daily' }, { kind: 'irregular' }] as const) {
+      expect(isTypeOnlySession({ ...typeOnly, recurrence })).toBe(false);
+    }
+  });
+
+  it('星期判斷不出來（不是「沒有營業」）：不列入星期、不算每月營業日、不標營業中', () => {
+    expect(operatesOnWeekday({ kind: 'unknown' }, 6)).toBeNull();
+    expect(weekdaysOf({ kind: 'unknown' })).toBeNull();
+    expect(operatingDaysPerMonth([{ kind: 'unknown' }])).toBeNull();
+    expect(operatingDaysPerMonth([{ kind: 'unknown' }, { kind: 'weekly', byday: [3] }])).toBeCloseTo(4.3482, 4);
+    // 有寫時間、不知道哪幾天：今天開不開也判斷不出來
+    expect(isSessionOpenAt(session({ recurrence: { kind: 'unknown' } }), tw('2026-12-01T18:00:00'))).toBeNull();
+    const morning = session({ opensAt: '06:00', closesAt: '12:00' });
+    expect(isOpenNow([morning, typeOnly], tw('2026-12-01T13:00:00'))).toBeNull();
+    expect(isOpenNow([morning, typeOnly], tw('2026-12-01T07:00:00'))).toBe(true);
   });
 });
 
@@ -288,5 +327,19 @@ describe('publicSessions（公開頁面只列目前有效與未來才開始的�
 
   it('明天才開始也算未來', () => {
     expect(publicSessions([session({ validFrom: '2026-12-04' })], TODAY)[0]?.upcoming).toBe(true);
+  });
+
+  it('只知道類型的時段：同一種市場已經有寫了哪幾天或幾點的現行時段就不列；沒有、或那一筆還沒開始就照列', () => {
+    const typeOnly = session({ id: 'type-only', recurrence: { kind: 'unknown' }, opensAt: null, closesAt: null });
+    const shown = (...list: VenueSession[]) => publicSessions([typeOnly, ...list], TODAY).map((x) => x.session.id);
+    expect(shown()).toEqual(['type-only']);
+    expect(shown(session({ id: 'full' }))).toEqual(['full']);
+    expect(shown(session({ id: 'days-only', opensAt: null, closesAt: null }))).toEqual(['days-only']);
+    expect(shown(session({ id: 'time-only', recurrence: { kind: 'unknown' } }))).toEqual(['time-only']);
+    // 別種市場不能代替：知道有早市時段，不代表夜市那一筆可以不寫
+    expect(shown(session({ id: 'morning', sessionType: 'morning_market' }))).toEqual(['type-only', 'morning']);
+    // 還沒開始的、已經結束的都不能代替現在這一筆
+    expect(shown(session({ id: 'next-year', validFrom: '2027-01-01' }))).toEqual(['type-only', 'next-year']);
+    expect(shown(session({ id: 'ended', validUntil: '2026-12-01' }))).toEqual(['type-only']);
   });
 });

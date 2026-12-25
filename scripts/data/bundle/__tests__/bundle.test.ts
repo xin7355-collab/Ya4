@@ -891,6 +891,8 @@ describe('營業時段刪除（session_removals）：刪掉之前的寫入包建
         sr({ session_type: 'morning_market' }),
         sr({ opens_at: null, closes_at: null }),
         sr({ recurrence: { kind: 'weekly', byday: [6, 7] } }),
+        // 只知道是哪一種市場的時段（ADR-0017 補充三十八）查到時間以後，要能照原樣刪掉換成完整的
+        sr({ recurrence: { kind: 'unknown' }, opens_at: null, closes_at: null }),
       ]),
     ).toEqual([]);
     const sameRule = [

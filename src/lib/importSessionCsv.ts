@@ -39,8 +39,8 @@ import {
   type VenueRefPayload,
 } from '@/lib/importCsvShared';
 import { normalizeZh } from '@/lib/normalizeZh';
-import { formatImportRecurrence, parseRecurrenceText, type ImportRecurrence } from '@/lib/recurrenceText';
-import { formatTimeRange } from '@/lib/schedule';
+import { parseRecurrenceText, toRecurrence, type ImportRecurrence } from '@/lib/recurrenceText';
+import { formatSessionWhen } from '@/lib/schedule';
 import { SESSION_LIMITS, closesNextDayOf, parseTimeInput } from '@/lib/sessionInput';
 import type { SessionType } from '@/types/domain';
 
@@ -271,13 +271,18 @@ export function checkSessionRow(record: CsvRecord, map: SessionHeaderMap, today:
   if (opens.value !== null) raw.opens_at = opens.value;
   if (closes.value !== null) raw.closes_at = closes.value;
   if (note) raw.note = note;
-  const nextDay = closesNextDayOf(opens.value, closes.value);
+  const when = formatSessionWhen({
+    recurrence: toRecurrence(rec.value),
+    opensAt: opens.value,
+    closesAt: closes.value,
+    closesNextDay: closesNextDayOf(opens.value, closes.value),
+  });
   return {
     ok: true,
     rowNo: record.rowNo,
     name,
     payload: { row_no: record.rowNo, raw },
-    detail: `${SESSION_TYPES[type].label}・${formatImportRecurrence(rec.value)}・${formatTimeRange(opens.value, closes.value, nextDay)}`,
+    detail: `${SESSION_TYPES[type].label}・${when}`,
   };
 }
 

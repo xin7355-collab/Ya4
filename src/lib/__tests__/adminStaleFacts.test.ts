@@ -246,6 +246,11 @@ describe('每一列的文字', () => {
       detail: { ...RAW_SESSION.detail, session_type: 'temple_fair', recurrence: { kind: 'lunar_monthly', days: [1, 15] } },
     });
     expect(staleFactText(lunar)).toBe('營業時段：廟會・農曆每月初一、十五・17:00–翌日01:00');
+    const typeOnly = parsed({
+      ...RAW_SESSION,
+      detail: { ...RAW_SESSION.detail, recurrence: { kind: 'unknown' }, opens_at: null, closes_at: null, closes_next_day: false },
+    });
+    expect(staleFactText(typeOnly)).toBe('營業時段：夜市・營業日、營業時間還沒有資料');
   });
 
   it('營業日看不懂：寫明去場地管理頁看，不顯示成空白', () => {

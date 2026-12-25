@@ -130,6 +130,8 @@ export function sessionToForm(
       return { ...base, dayMode: 'lunar', lunarDays: [...r.days] };
     case 'irregular':
       return { ...base, dayMode: 'irregular', irregularNote: r.note ?? '' };
+    case 'unknown':
+      return { ...base, dayMode: 'unknown' };
   }
 }
 
@@ -152,6 +154,8 @@ export function recurrenceKey(r: Recurrence | RecurrencePayload): string {
       return `lunar:${sorted(r.days)}`;
     case 'irregular':
       return `irregular:${(r.note ?? '').trim()}`;
+    case 'unknown':
+      return 'unknown';
   }
 }
 

@@ -12,10 +12,10 @@
  */
 import { evidenceUrlError, charCount, type ConfirmMethod } from '@/lib/adminVenue';
 import { toHalfWidth } from '@/lib/halfWidth';
-import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
+import { formatRecurrence, formatSessionWhen, formatTimeRange } from '@/lib/schedule';
 import type { IsoWeekday, Recurrence, SessionType, VerificationLevel } from '@/types/domain';
 
-export type DayMode = 'weekly' | 'lunar' | 'irregular';
+export type DayMode = 'weekly' | 'lunar' | 'irregular' | 'unknown';
 
 export interface NewSessionForm {
   sessionType: SessionType | null;
@@ -39,6 +39,7 @@ export const DAY_MODES: readonly { value: DayMode; label: string }[] = [
   { value: 'weekly', label: '每週固定幾天' },
   { value: 'lunar', label: '農曆固定日' },
   { value: 'irregular', label: '不定期' },
+  { value: 'unknown', label: '還不知道' },
 ];
 
 export const ALL_WEEKDAYS: readonly IsoWeekday[] = [1, 2, 3, 4, 5, 6, 7];
@@ -66,7 +67,8 @@ export type RecurrencePayload =
   | { kind: 'weekly'; byday: IsoWeekday[] }
   | { kind: 'daily' }
   | { kind: 'lunar_monthly'; days: number[] }
-  | { kind: 'irregular'; note: string };
+  | { kind: 'irregular'; note: string }
+  | { kind: 'unknown' };
 
 export interface AddSessionRequest {
   venueId: string;
@@ -147,6 +149,9 @@ export function buildRecurrence(
       }
       return { ok: true, value: { kind: 'irregular', note } };
     }
+    case 'unknown':
+      // 伺服器只收 kind：切換選項後藏起來的星期、說明不能一起送
+      return { ok: true, value: { kind: 'unknown' } };
   }
 }
 
@@ -172,6 +177,8 @@ export function recurrenceFromPayload(raw: unknown): Recurrence | null {
     }
     case 'irregular':
       return typeof r.note === 'string' && r.note.trim() ? { kind: 'irregular', note: r.note } : null;
+    case 'unknown':
+      return { kind: 'unknown' };
     default:
       return null;
   }
@@ -258,21 +265,25 @@ export function validateNewSession(venueId: string, form: NewSessionForm): NewSe
  * 表單目前內容的白話預覽（營業日、時間），看得懂的部分才有值。
  * 讓創辦人送出前看到實際會存的樣子：7 天全選會變「每天」、收攤比開始早會寫「翌日」
  * （把 05:00 打成 17:00 這類錯誤在這裡就看得出來）。
+ * when：營業日和時間都看得懂時的整句，和場地頁同一種寫法；還有一樣沒填好是 null。
  */
 export function sessionDraftPreview(
   form: Pick<NewSessionForm, 'dayMode' | 'weekdays' | 'lunarDays' | 'irregularNote' | 'opensAt' | 'closesAt'>,
-): { days: string | null; time: string | null; closesNextDay: boolean } {
+): { days: string | null; time: string | null; when: string | null; closesNextDay: boolean } {
   const rec = buildRecurrence(form);
   const display = rec.ok ? recurrenceFromPayload(rec.value) : null;
   const opens = parseTimeInput(form.opensAt);
   const closes = parseTimeInput(form.closesAt);
   if (!opens.ok || !closes.ok || (opens.value !== null && opens.value === closes.value)) {
-    return { days: display ? formatRecurrence(display) : null, time: null, closesNextDay: false };
+    return { days: display ? formatRecurrence(display) : null, time: null, when: null, closesNextDay: false };
   }
   const nextDay = closesNextDayOf(opens.value, closes.value);
   return {
     days: display ? formatRecurrence(display) : null,
     time: formatTimeRange(opens.value, closes.value, nextDay),
+    when: display
+      ? formatSessionWhen({ recurrence: display, opensAt: opens.value, closesAt: closes.value, closesNextDay: nextDay })
+      : null,
     closesNextDay: nextDay,
   };
 }

@@ -103,6 +103,10 @@ export function SessionContentCards({ venueName, form, onChange, err, n }: Props
               quickPicks={LUNAR_PICKS}
               error={err('days')}
             />
+          ) : form.dayMode === 'unknown' ? (
+            <AppText variant="caption" color="textSecondary">
+              只知道是哪一種市場時選這個：在早市、夜市這些分類裡找得到，用星期篩選時不會出現。查到哪幾天再回來改。
+            </AppText>
           ) : (
             <TextField
               label="怎麼不定期（一句話）"

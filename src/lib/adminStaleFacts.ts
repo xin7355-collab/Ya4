@@ -16,7 +16,7 @@ import { FACT_WINDOW_DAYS, verifiedAgoText } from '@/lib/adminVenueList';
 import { addDays, formatDate, formatTaipeiDateTime, isDateOnly } from '@/lib/datetime';
 import { GOODS_SCOPE_LABEL } from '@/lib/fee';
 import { CREDIBILITY_TEXT } from '@/lib/freshness';
-import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
+import { formatSessionWhen, formatTimeRange } from '@/lib/schedule';
 import { recurrenceFromPayload } from '@/lib/sessionInput';
 import type {
   Freshness,
@@ -353,8 +353,10 @@ export function staleEmptyText(filter: StaleFilter, due: StaleDueDays | null): {
 }
 
 function sessionText(d: StaleSessionDetail): string {
-  const days = d.recurrence ? formatRecurrence(d.recurrence) : '營業日的寫法 App 看不懂（請在場地管理頁查看）';
-  return `${STALE_FACT_LABELS.venue_session}：${SESSION_TYPES[d.sessionType].label}・${days}・${formatTimeRange(d.opensAt, d.closesAt, d.closesNextDay)}`;
+  const when = d.recurrence
+    ? formatSessionWhen({ recurrence: d.recurrence, opensAt: d.opensAt, closesAt: d.closesAt, closesNextDay: d.closesNextDay })
+    : `營業日的寫法 App 看不懂（請在場地管理頁查看）・${formatTimeRange(d.opensAt, d.closesAt, d.closesNextDay)}`;
+  return `${STALE_FACT_LABELS.venue_session}：${SESSION_TYPES[d.sessionType].label}・${when}`;
 }
 
 function recruitmentText(d: StaleRecruitmentDetail, why: StaleWhy): string {

@@ -227,7 +227,7 @@ export function FindFilterBar({
       <FilterSheet<DayChoice>
         visible={sheet === 'day'}
         title="哪一天擺攤？"
-        description="還沒有營業時間資料、農曆或不定期營業的場地不會出現。"
+        description="還沒有營業日資料、農曆或不定期營業的場地不會出現。"
         options={DAY_OPTIONS.map((d) => ({ value: d, label: dayLabel(d, now) }))}
         selected={filters.day ? [filters.day] : []}
         onChange={(v) => setFilter('day', v[0] ?? null)}
@@ -264,7 +264,7 @@ export function FindFilterBar({
       <FilterSheet<SessionTile>
         visible={sheet === 'sessionTiles'}
         title="營業時段（可多選）"
-        description="還沒有營業時間資料的場地不會出現。"
+        description="還不知道是哪一類市場的場地不會出現。"
         multi
         options={SESSION_TILE_OPTIONS.map((t) => ({ value: t, label: SESSION_TILE_LABEL[t] }))}
         selected={filters.sessionTiles}

@@ -46,6 +46,7 @@ import type {
   VenueCard,
   VenueDetail,
   VenuePin,
+  VenueSession,
   VenueStallList,
   VenueStatus,
   VenueStatusLookup,
@@ -97,6 +98,11 @@ function rentRange(plans: readonly StallFeePlan[], today: string) {
     rentMax: rent?.amountMax ?? null,
     rentUnit: rent?.unit ?? null,
   };
+}
+
+/** 有還沒結束、而且知道哪幾天營業的時段（同 v_county_venue_counts.open_days_venue_count；農曆、不定期算知道） */
+function knowsOpenDays(sessions: readonly VenueSession[], today: string): boolean {
+  return sessions.some((s) => (!s.validUntil || s.validUntil > today) && s.recurrence.kind !== 'unknown');
 }
 
 export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
@@ -261,11 +267,12 @@ export class MockVenueRepository implements VenueRepository {
   }
 
   /**
-   * 模擬 v_county_venue_counts：各縣市 published 場地數（只列 > 0），以及其中有營業時間（還沒結束的時段）、
-   * 有攤位費方案（同 v_venue_cards.has_fee_plan）、登記了可擺類別的各有幾個
+   * 模擬 v_county_venue_counts：各縣市 published 場地數（只列 > 0），以及其中知道是哪一種市場（有還沒結束的時段）、
+   * 有攤位費方案（同 v_venue_cards.has_fee_plan）、登記了可擺類別、知道哪幾天營業的各有幾個
    */
   async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {
     await this.roundTrip(opts?.signal);
+    const today = taipeiToday(this.now());
     const counts = new Map<string, Required<CountyVenueCount>>();
     for (const v of this.all()) {
       const row = counts.get(v.countyCode) ?? {
@@ -274,6 +281,7 @@ export class MockVenueRepository implements VenueRepository {
         sessionVenueCount: 0,
         feeVenueCount: 0,
         goodsVenueCount: 0,
+        openDaysVenueCount: 0,
       };
       counts.set(v.countyCode, {
         countyCode: v.countyCode,
@@ -281,13 +289,14 @@ export class MockVenueRepository implements VenueRepository {
         sessionVenueCount: (row.sessionVenueCount ?? 0) + (v.sessionTypes.length > 0 ? 1 : 0),
         feeVenueCount: (row.feeVenueCount ?? 0) + (v.hasFeePlan ? 1 : 0),
         goodsVenueCount: (row.goodsVenueCount ?? 0) + (v.goods.length > 0 ? 1 : 0),
+        openDaysVenueCount: (row.openDaysVenueCount ?? 0) + (knowsOpenDays(v.sessions, today) ? 1 : 0),
       });
     }
     return Array.from(counts.values());
   }
 
   /**
-   * 模擬 v_district_venue_totals（total：一個場地算一次，含沒有有效時段的場地；sessionVenueCount：其中有營業時間的）
+   * 模擬 v_district_venue_totals（total：一個場地算一次，含沒有有效時段的場地；sessionVenueCount：其中知道是哪一種市場的）
    * ＋ v_district_venue_counts（bySession：只算尚未結束的時段，同一場地多種時段分別計入）
    */
   async countsByDistrict(countyCode: string, opts?: RequestOptions): Promise<DistrictVenueCount[]> {

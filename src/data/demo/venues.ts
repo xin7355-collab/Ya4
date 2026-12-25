@@ -158,8 +158,8 @@ const lunar = (...days: number[]): Recurrence => ({ kind: 'lunar_monthly', days 
 function session(
   sessionType: SessionType,
   recurrence: Recurrence,
-  opensAt: string,
-  closesAt: string,
+  opensAt: string | null,
+  closesAt: string | null,
   extra: Partial<VenueSession> = {},
 ): VenueSession {
   return {
@@ -649,13 +649,21 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     lng: 120.7709,
     lat: 24.1265,
     locationMethod: 'pin',
-    description: '週二至週日的清晨早市。',
+    description: '市場清單只寫「早市」，哪幾天、幾點開市還沒有查到。',
     managerOrg: DEMO_MANAGER,
     websiteUrl: null,
     socialUrl: null,
     verificationLevel: 'staff_verified',
     verifiedAt: '2026-11-10T10:00:00+08:00',
-    sessions: [session('morning_market', weekly(2, 3, 4, 5, 6, 7), '05:30', '11:30')],
+    // 只知道是早市，不知道哪幾天、幾點：正式資料有四百多個場地是這樣（名冊只寫「早市」「夜市」；ADR-0017 補充三十八）。
+    // 分類裡找得到、用星期篩選找不到、攤位費換算不成每營業日，三種情況都要走得到。不要補時間進來
+    sessions: [
+      session('morning_market', { kind: 'unknown' }, null, null, {
+        verificationLevel: 'unverified',
+        verifiedAt: null,
+        note: '【示意】市場清單只寫「早市」，沒有寫哪幾天、幾點，請先向管理單位確認。',
+      }),
+    ],
     feePlans: [
       plan(V.taipingMorning, '週租攤位', [money('rent', 1200, 1500, 'per_week')], {
         verifiedAt: '2026-11-10T10:00:00+08:00',

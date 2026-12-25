@@ -86,7 +86,8 @@ export const FEE_SUMMARY_COLUMNS =
 
 /** v_county_venue_counts：各縣市 published 場地數（DB 端彙總，不把場地列拉到前端） */
 export const COUNTY_COUNTS_VIEW = 'v_county_venue_counts';
-export const COUNTY_COUNT_COLUMNS = 'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count';
+export const COUNTY_COUNT_COLUMNS =
+  'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count, open_days_venue_count';
 
 /**
  * v_district_venue_totals：各鄉鎮市區 published 場地總數（一個場地只算一次）＋「其他」分類磚的不重複場地數
@@ -134,7 +135,10 @@ export function parseDateRange(v: unknown): { from: string | null; until: string
   return { from: m[2] || null, until: m[3] || null };
 }
 
-/** DB recurrence jsonb → Recurrence（except_byday → exceptByday） */
+/**
+ * DB recurrence jsonb → Recurrence（except_byday → exceptByday）。
+ * 不認得的寫法（資料庫比這版 App 新）當成未提供，不當成不定期：「不定期」是知道、但不是每週同一天，寫出來就是錯的資訊。
+ */
 export function mapRecurrence(v: unknown): Recurrence {
   const r = (v ?? {}) as Row;
   switch (r.kind) {
@@ -144,8 +148,10 @@ export function mapRecurrence(v: unknown): Recurrence {
       return { kind: 'daily', exceptByday: arr<IsoWeekday>(r.except_byday) };
     case 'lunar_monthly':
       return { kind: 'lunar_monthly', days: arr<number>(r.days) };
-    default:
+    case 'irregular':
       return { kind: 'irregular', note: str(r.note) ?? undefined };
+    default:
+      return { kind: 'unknown' };
   }
 }
 
@@ -409,18 +415,19 @@ export function mapCountyCounts(rows: readonly Row[]): CountyVenueCount[] {
       sessionVenueCount: coveredCount(r.session_venue_count, venueCount),
       feeVenueCount: coveredCount(r.fee_venue_count, venueCount),
       goodsVenueCount: coveredCount(r.goods_venue_count, venueCount),
+      openDaysVenueCount: coveredCount(r.open_days_venue_count, venueCount),
     });
   }
   return out;
 }
 
 /**
- * v_district_venue_totals（總數、「其他」磚的不重複數、有營業時間的場地數）＋ v_district_venue_counts（各時段）
+ * v_district_venue_totals（總數、「其他」磚的不重複數、知道是哪一種市場的場地數）＋ v_district_venue_counts（各時段）
  * → DistrictVenueCount[]。
  * 總數以 totals 為準（一個場地只算一次）；萬一某區只出現在時段計數（兩個視圖讀取時間差），
  * 總數至少取該區最大的時段計數，避免顯示 0 個場地卻有分類磚。
  * 「其他」同理：至少取「其他類」時段裡最大的件數，最多不超過總數（同一個場地只算一次，不能把各時段相加）。
- * 有營業時間的場地數也一樣；不知道的（沒有這一欄、或這一區不在 totals 裡）留 null。
+ * 知道是哪一種市場的場地數也一樣；不知道的（沒有這一欄、或這一區不在 totals 裡）留 null。
  */
 export function buildDistrictCounts(totals: readonly Row[], bySession: readonly Row[]): DistrictVenueCount[] {
   const map = new Map<string, DistrictVenueCount>();

@@ -25,7 +25,7 @@ import { useIsOnline } from '@/hooks/useIsOnline';
 import { taipeiToday } from '@/lib/datetime';
 import { cardFeeDisplay } from '@/lib/fee';
 import { isOfflineError } from '@/lib/networkBanner';
-import { formatRecurrence, formatTimeRange, publicSessions } from '@/lib/schedule';
+import { formatSessionWhen, publicSessions } from '@/lib/schedule';
 import type { FoundVenue } from '@/types/domain';
 
 import { MapBottomCard } from './MapBottomCard';
@@ -91,7 +91,7 @@ function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<
       {sessions.map(({ session: s, periodText }) => {
         const meta = SESSION_TYPES[s.sessionType];
         const Icon = meta.icon;
-        const time = `${formatRecurrence(s.recurrence)}・${formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}`;
+        const time = formatSessionWhen(s);
         const when = periodText ? `${time}（${periodText}）` : time;
         return (
           <View key={s.id} style={styles.sessionRow} accessible accessibilityLabel={`${meta.label}，${when}`}>

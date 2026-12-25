@@ -2,13 +2,14 @@
  * 營業日文字 → 資料庫格式（CSV 匯入「營業日」欄用；純函式）。
  *
  * 一定讀得回 CSV 匯出檔的寫法（schedule.ts formatRecurrence 的輸出：每週六、日／週一至週五／每天／
- * 每天（週一公休）／農曆每月初一、十五／不定期（說明）），匯出 → 在試算表改 → 匯入才不會整欄看不懂；
- * 另外收手打常見的寫法（星期／禮拜／周、六日、平日、週末、週一公休、初一十五）。
+ * 每天（週一公休）／農曆每月初一、十五／不定期（說明）／營業日未提供），匯出 → 在試算表改 → 匯入才不會整欄看不懂；
+ * 另外收手打常見的寫法（星期／禮拜／周、六日、平日、週末、週一公休、初一十五、不詳）。
  *
  * 會讓人誤會的寫法一律回錯誤（附可以怎麼寫），不猜：
  * - 「1-5」：週一到週五？每月 1 到 5 號？（數字只在有寫「週」時當星期）
  * - 國定假日、連假、每月幾號、每月第幾個週六：資料庫只能存星期、農曆日或不定期
  * - 時間寫在營業日欄（17:00、晚上）
+ * - 空白：可能是漏填。真的不知道要寫「未提供」，才分得出「還沒查到」和「忘了填」
  *
  * 輸出與伺服器 private.normalize_recurrence 的固定寫法相同（排序、去重、7 天＝每天），
  * 預覽看到的就是會存的，重複檢查（伺服器比對整理後的營業日）也才比得到。
@@ -17,16 +18,15 @@
 import { charCount } from '@/lib/adminVenue';
 import { toHalfWidth } from '@/lib/halfWidth';
 import { hasLineBreakOrControl } from '@/lib/importCsvShared';
-import { formatRecurrence } from '@/lib/schedule';
-import { recurrenceFromPayload } from '@/lib/sessionInput';
-import type { IsoWeekday } from '@/types/domain';
+import type { IsoWeekday, Recurrence } from '@/types/domain';
 
 /** 送給伺服器的營業日（資料庫格式；比表單多一種「每天，某幾天公休」） */
 export type ImportRecurrence =
   | { kind: 'weekly'; byday: IsoWeekday[] }
   | { kind: 'daily'; except_byday?: IsoWeekday[] }
   | { kind: 'lunar_monthly'; days: number[] }
-  | { kind: 'irregular'; note: string };
+  | { kind: 'irregular'; note: string }
+  | { kind: 'unknown' };
 
 export type RecurrenceTextResult = { ok: true; value: ImportRecurrence } | { ok: false; error: string };
 
@@ -35,7 +35,7 @@ export const IRREGULAR_NOTE_MAX = 100;
 
 const EXAMPLES = '每週六、日／週一至週五／每天／每天（週一公休）／農曆每月初一、十五／不定期（依公告）';
 
-const MISSING_ERROR = `缺少營業日（例：${EXAMPLES}）`;
+const MISSING_ERROR = `缺少營業日（例：${EXAMPLES}；還不知道哪幾天就寫「未提供」）`;
 const LINE_BREAK_ERROR = '營業日不能有換行';
 const TIME_ERROR = '營業日這一欄只寫哪幾天；時間請寫在「開始時間」「結束時間」欄';
 const MONTHLY_ERROR =
@@ -79,6 +79,9 @@ function parseIrregular(original: string): RecurrenceTextResult | null {
   }
   return { ok: true, value: { kind: 'irregular', note } };
 }
+
+/** 還沒查到哪幾天（整格就是這個意思才算；匯出的寫法是「營業日未提供」） */
+const UNKNOWN_RE = /^(?:營業日)?(?:未提供|未知|不知道|還不知道|不詳|不明|待查)$/;
 
 // ---------------------------------------------------------------------------
 // 星期
@@ -269,6 +272,7 @@ export function parseRecurrenceText(raw: string): RecurrenceTextResult {
   };
   if (!s) return unreadable;
 
+  if (UNKNOWN_RE.test(s)) return { ok: true, value: { kind: 'unknown' } };
   if (TIME_RE.test(s)) return { ok: false, error: TIME_ERROR };
   if (LUNAR_HINT_RE.test(s)) return parseLunar(s);
   if (MONTHLY_RE.test(s)) return { ok: false, error: MONTHLY_ERROR };
@@ -284,8 +288,7 @@ export function parseRecurrenceText(raw: string): RecurrenceTextResult {
   return { ok: true, value: { kind: 'weekly', byday: days } };
 }
 
-/** 預覽用的白話（與場地頁、CSV 匯出相同的寫法） */
-export function formatImportRecurrence(value: ImportRecurrence): string {
-  const r = recurrenceFromPayload(value);
-  return r ? formatRecurrence(r) : '';
+/** 解析結果 → 顯示用的營業日：預覽和場地頁、CSV 匯出用同一套寫法（schedule.ts） */
+export function toRecurrence(value: ImportRecurrence): Recurrence {
+  return value.kind === 'daily' ? { kind: 'daily', exceptByday: value.except_byday } : value;
 }

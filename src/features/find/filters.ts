@@ -137,7 +137,9 @@ export function findCoverageNotes(
   scope: { name: string; coverage: Coverage | null },
 ): string[] {
   const facts: CoverageFact[] = [];
-  if (f.day != null || f.sessionTiles.length > 0) facts.push('session');
+  // 選了星期就看營業日：不知道是哪一類市場的一定也不知道營業日，兩個條件都設時寫這一句就夠
+  if (f.day != null) facts.push('day');
+  else if (f.sessionTiles.length > 0) facts.push('session');
   if (f.maxDailyFee != null) facts.push('fee');
   if (f.goods.length > 0) facts.push('goods');
   return facts.map((fact) => filterCoverageNote(fact, scope.name, scope.coverage)).filter((t) => t !== null);

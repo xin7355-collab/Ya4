@@ -19,7 +19,7 @@ import { Spacing } from '@/constants/theme';
 import { parseDateInput } from '@/lib/dateInput';
 import { formatDate, formatDateRange, formatShortDate, taipeiToday } from '@/lib/datetime';
 import { dateInputHint } from '@/lib/recruitmentInput';
-import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
+import { formatSessionWhen, isTypeOnlySession } from '@/lib/schedule';
 import {
   SESSION_REPLACE_MODE_OPTIONS,
   replaceDateShortcuts,
@@ -31,6 +31,10 @@ import type { VenueSession } from '@/types/domain';
 import { ChoiceChips, type ChoiceOption } from './ChoiceChips';
 
 const MODE_OPTIONS: readonly ChoiceOption<SessionReplaceMode>[] = SESSION_REPLACE_MODE_OPTIONS;
+
+const DEFAULT_HINT = '時間改了，原本的要留著當紀錄；原本填錯了就直接換掉；不開了就填最後一天。';
+/** 原本只知道是哪一種市場、現在查到時間了：不是「改了」也不是「填錯了」，要說選哪一個 */
+const TYPE_ONLY_HINT = '原本只知道是哪一種市場。查到哪幾天、幾點了，就選「原本就填錯了」，直接換成完整的內容。';
 
 interface Props {
   /** 打開表單時的時段 */
@@ -51,7 +55,7 @@ export function ReplaceSessionModeCard({ original, choice, onChange, err, now }:
         <SectionHeader title="1. 怎麼改" subtitle={`原本：${SESSION_TYPES[original.sessionType].label}`} />
         <View style={styles.was}>
           <AppText variant="body" tabular>
-            {`${formatRecurrence(original.recurrence)}・${formatTimeRange(original.opensAt, original.closesAt, original.closesNextDay)}`}
+            {formatSessionWhen(original)}
           </AppText>
           {range ? (
             <AppText variant="caption" color="textSecondary" tabular>
@@ -69,7 +73,7 @@ export function ReplaceSessionModeCard({ original, choice, onChange, err, now }:
           options={MODE_OPTIONS}
           value={choice.mode}
           onChange={(mode) => onChange({ mode })}
-          hint={selected?.hint ?? '時間改了，原本的要留著當紀錄；原本填錯了就直接換掉；不開了就填最後一天。'}
+          hint={selected?.hint ?? (isTypeOnlySession(original) ? TYPE_ONLY_HINT : DEFAULT_HINT)}
           error={err('mode')}
         />
         {choice.mode === 'change' ? (

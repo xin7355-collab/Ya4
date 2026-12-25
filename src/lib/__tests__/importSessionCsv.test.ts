@@ -226,6 +226,18 @@ describe('checkSessionRow：送出內容', () => {
     expect(r.ok && r.detail).toBe('早市・每天（週一公休）・06:00–12:00');
   });
 
+  it('只知道是哪一種市場：營業日寫「未提供」、時間空白，預覽和場地頁同一句；空白的營業日照舊擋下（可能是漏填）', () => {
+    const r = check({ recurrence: '未提供', sessionType: '早市' });
+    expect(r.ok && r.payload.raw).toEqual({
+      venue_short_id: 'k7m2p9qa',
+      venue_name: '逢甲夜市',
+      session_type: 'morning_market',
+      recurrence: { kind: 'unknown' },
+    });
+    expect(r.ok && r.detail).toBe('早市・營業日、營業時間還沒有資料');
+    expect(check({ recurrence: '' })).toMatchObject({ ok: false });
+  });
+
   it('備註 200 字可以', () => {
     expect(rawOf({ note: '字'.repeat(200) }).note).toHaveLength(200);
   });
@@ -312,6 +324,7 @@ describe('匯出檔原樣匯入', () => {
       exported({ recurrence: { kind: 'daily', exceptByday: [1, 3] }, opensAt: null, closesAt: null }),
       exported({ sessionType: 'temple_fair', recurrence: { kind: 'lunar_monthly', days: [1, 15] }, opensAt: '05:00', closesAt: '11:00' }),
       exported({ sessionType: 'other', recurrence: { kind: 'irregular', note: '依公告（颱風停）' }, opensAt: null, closesAt: '22:00' }),
+      exported({ sessionType: 'evening_market', recurrence: { kind: 'unknown' }, opensAt: null, closesAt: null }),
       exported({ validUntil: '2026-12-01' }), // 已結束
       exported({ validFrom: '2026-12-20' }), // 還沒開始
       exported({ validUntil: '2027-01-31' }), // 現行、有結束日
@@ -319,23 +332,24 @@ describe('匯出檔原樣匯入', () => {
     const r = prepareSessionImport(file, TODAY);
     if (!r.ok) throw new Error(r.message);
     const { plan } = r;
-    expect(plan.totalRows).toBe(8);
+    expect(plan.totalRows).toBe(9);
     expect(plan.rows.map((x) => x.raw)).toEqual([
       { venue_short_id: 'k7m2p9qa', venue_name: '逢甲夜市', district_name: '西屯區', session_type: 'night_market', recurrence: { kind: 'daily' }, opens_at: '17:00', closes_at: '01:00' },
       { venue_short_id: 'k7m2p9qa', venue_name: '逢甲夜市', district_name: '西屯區', session_type: 'morning_market', recurrence: { kind: 'weekly', byday: [6, 7] }, opens_at: '06:00', closes_at: '12:00', note: '=第一排（防公式）' },
       { venue_short_id: 'k7m2p9qa', venue_name: '逢甲夜市', district_name: '西屯區', session_type: 'night_market', recurrence: { kind: 'daily', except_byday: [1, 3] } },
       { venue_short_id: 'k7m2p9qa', venue_name: '逢甲夜市', district_name: '西屯區', session_type: 'temple_fair', recurrence: { kind: 'lunar_monthly', days: [1, 15] }, opens_at: '05:00', closes_at: '11:00' },
       { venue_short_id: 'k7m2p9qa', venue_name: '逢甲夜市', district_name: '西屯區', session_type: 'other', recurrence: { kind: 'irregular', note: '依公告（颱風停）' }, closes_at: '22:00' },
+      { venue_short_id: 'k7m2p9qa', venue_name: '逢甲夜市', district_name: '西屯區', session_type: 'evening_market', recurrence: { kind: 'unknown' } },
     ]);
     expect(plan.issues).toEqual([
-      { rowNo: 7, name: '逢甲夜市（夜市）', message: '這個時段已經結束（狀態：已結束），匯入只新增現行的時段' },
+      { rowNo: 8, name: '逢甲夜市（夜市）', message: '這個時段已經結束（狀態：已結束），匯入只新增現行的時段' },
       {
-        rowNo: 8,
+        rowNo: 9,
         name: '逢甲夜市（夜市）',
         message: '這個時段還沒開始（狀態：還沒開始）；匯入的時段會從今天起有效，請等開始那天再匯入，或到場地管理頁處理',
       },
       {
-        rowNo: 9,
+        rowNo: 10,
         name: '逢甲夜市（夜市）',
         message: '有填適用迄日：匯入的時段沒有結束日，這一列不匯入（要結束時段，請到場地管理頁按那個時段的「修改／結束這個時段」）',
       },
@@ -348,6 +362,7 @@ describe('匯出檔原樣匯入', () => {
       [4, '逢甲夜市（夜市）'],
       [5, '逢甲夜市（廟會）'],
       [6, '逢甲夜市（其他）'],
+      [7, '逢甲夜市（黃昏市場）'],
     ]);
   });
 

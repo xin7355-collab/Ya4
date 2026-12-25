@@ -6,6 +6,7 @@
  * - 目前有效、有結束日的（之後要改時間或不開了）寫「到 2026/12/31 為止」。
  * - 場地暫停營業或已歇業時（showOpenStatus＝false）不標營業中／非營業時間：照時段算出「營業中」是錯的，
  *   場地頁最上面的橫幅已經說明這些是暫停前的資料。
+ * - 只知道是哪一種市場的（名冊只寫「早市」）：寫「營業日、營業時間還沒有資料」，下面的備註說類型是從哪裡知道的。
  * - 例外休市（APP_SPEC §4.4「未來 60 天內的休市」）：今天起 60 天內的列在最下面（ClosureNotice）；
  *   今天在休市期間，每個時段標「今天休市」，不標「營業中／非營業時間」（sessionOpenStatus）。
  */
@@ -18,7 +19,7 @@ import { OPEN_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { closureLines } from '@/lib/closures';
-import { formatRecurrence, formatTimeRange, publicSessions, sessionOpenStatus, toTaipeiClock } from '@/lib/schedule';
+import { formatSessionWhen, publicSessions, sessionOpenStatus, toTaipeiClock } from '@/lib/schedule';
 import type { VenueClosure, VenueSession } from '@/types/domain';
 
 import { ClosureNotice } from './ClosureNotice';
@@ -72,9 +73,7 @@ export function SessionList({
               {status ? <Badge label={OPEN_STATUS[status].label} color={OPEN_STATUS[status].solid} /> : null}
             </View>
             <AppText variant="body" tabular>
-              {formatRecurrence(s.recurrence)}
-              {'\u3000'}
-              {formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}
+              {formatSessionWhen(s, '\u3000')}
             </AppText>
             {!upcoming && periodText ? (
               <AppText variant="caption" color="textSecondary" tabular>

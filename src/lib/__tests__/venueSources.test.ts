@@ -32,8 +32,11 @@ function src(id: string, extra: Partial<DataSourceRef> = {}): DataSourceRef {
   };
 }
 
+/** 寫了哪幾天、幾點的時段（時段才用得到；方案只看期間） */
+const NIGHTLY = { sessionType: 'night_market', recurrence: { kind: 'daily' }, opensAt: '17:00', closesAt: '23:00' } as const;
+
 /** 目前有效（沒有期間限制）的時段或方案 */
-const live = (source: DataSourceRef | null | undefined) => ({ validFrom: null, validUntil: null, source });
+const live = (source: DataSourceRef | null | undefined) => ({ ...NIGHTLY, validFrom: null, validUntil: null, source });
 
 function venue(over: Partial<VenueSourcesInput> = {}): VenueSourcesInput {
   return { source: null, sessions: [], feePlans: [], recruitments: [], ...over };
@@ -97,8 +100,8 @@ describe('venueSourceEntries：列哪些來源、什麼順序', () => {
     const entries = ids(
       venue({
         sessions: [
-          { validFrom: '2026-01-01', validUntil: '2026-12-04', source: src('ses-ended') }, // 結束日不含：今天已不適用
-          { validFrom: '2027-01-01', validUntil: null, source: src('ses-upcoming') },
+          { ...NIGHTLY, validFrom: '2026-01-01', validUntil: '2026-12-04', source: src('ses-ended') }, // 結束日不含：今天已不適用
+          { ...NIGHTLY, validFrom: '2027-01-01', validUntil: null, source: src('ses-upcoming') },
         ],
         feePlans: [
           { validFrom: '2026-01-01', validUntil: '2026-06-01', source: src('fee-ended') },
@@ -108,6 +111,12 @@ describe('venueSourceEntries：列哪些來源、什麼順序', () => {
       }),
     );
     expect(entries).toEqual(['ses-upcoming', 'fee-last-day', 'fee-upcoming']);
+  });
+
+  it('只知道是夜市的時段：有寫得完整的夜市時段就不顯示，它的來源也不列；沒有的話照樣顯示、照樣列', () => {
+    const typeOnly = { ...live(src('roster')), recurrence: { kind: 'unknown' } as const, opensAt: null, closesAt: null };
+    expect(ids(venue({ sessions: [typeOnly, live(src('notice'))] }))).toEqual(['notice']);
+    expect(ids(venue({ sessions: [typeOnly] }))).toEqual(['roster']);
   });
 
   it('同一份名冊的場地檔與時段檔各記一筆來源（id 不同、內容一樣）：只列一次，兩段都寫出來', () => {

@@ -13,7 +13,7 @@ import { CREDIBILITY, SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { credibilityLabel } from '@/lib/freshness';
-import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
+import { formatSessionWhen } from '@/lib/schedule';
 import type { AddedSession } from '@/lib/sessionInput';
 
 interface Props {
@@ -44,7 +44,7 @@ export function AddedSessionCard({ session, venueName, onAddAnother, onBackToVen
           </View>
           <AppText variant="body">{venueName}</AppText>
           <AppText variant="bodyStrong" tabular>
-            {formatRecurrence(session.recurrence)}・{formatTimeRange(session.opensAt, session.closesAt, session.closesNextDay)}
+            {formatSessionWhen(session)}
           </AppText>
           {session.note ? (
             <AppText variant="body" color="textSecondary">

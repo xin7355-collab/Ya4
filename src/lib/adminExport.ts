@@ -46,7 +46,7 @@ import { FEE_COMPONENT_LABEL, FEE_UNIT_LABEL, GOODS_SCOPE_LABEL } from '@/lib/fe
 import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
 import { QueueAbortError } from '@/lib/requestQueue';
 import { withRetry } from '@/lib/retry';
-import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
+import { formatRecurrence, formatSessionWhen } from '@/lib/schedule';
 import { recurrenceFromPayload } from '@/lib/sessionInput';
 import type {
   FeeComponentKind,
@@ -824,11 +824,7 @@ const OVERVIEW_STATUS_TEXT: Readonly<Record<VenueStatus, string>> = {
  * （寫法和管理畫面的適用期間相同，迄日是最後一天）。
  */
 export function overviewSessionText(s: ExportOverviewSession, today: string): string {
-  const base = `${SESSION_TYPES[s.sessionType].label} ${formatRecurrence(s.recurrence)} ${formatTimeRange(
-    s.opensAt,
-    s.closesAt,
-    s.closesNextDay,
-  )}`;
+  const base = `${SESSION_TYPES[s.sessionType].label} ${formatSessionWhen(s, ' ')}`;
   const upcoming = s.validFrom !== null && s.validFrom > today;
   const period = upcoming
     ? formatDateRange(s.validFrom, s.validUntil)

@@ -11,7 +11,7 @@
  */
 import { isPeriodEnded, isVerifiedStale, verifiedAgoText } from '@/lib/adminVenueList';
 import { formatDateRange, taipeiToday } from '@/lib/datetime';
-import { formatRecurrence, formatTimeRange } from '@/lib/schedule';
+import { formatSessionWhen } from '@/lib/schedule';
 import { canEditSession } from '@/lib/sessionReplace';
 import type { SessionType, VenueSession } from '@/types/domain';
 
@@ -48,7 +48,7 @@ export function managedSessionRows(sessions: readonly VenueSession[], now: Date)
       return {
         id: s.id,
         sessionType: s.sessionType,
-        schedule: `${formatRecurrence(s.recurrence)}・${formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}`,
+        schedule: formatSessionWhen(s),
         note: s.note?.trim() ? s.note : null,
         badge: ended ? { kind: 'ended', label: '已結束' } : r === 1 ? { kind: 'future', label: '還沒開始' } : null,
         period: range ? `期間：${range}` : null,

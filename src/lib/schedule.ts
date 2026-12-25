@@ -112,7 +112,7 @@ export function formatWeekdays(days: readonly number[]): string {
     .join('、');
 }
 
-/** 週期文字：「每週六、日」「每天（週一公休）」「農曆每月初一、十五」「不定期」 */
+/** 週期文字：「每週六、日」「每天（週一公休）」「農曆每月初一、十五」「不定期」「營業日未提供」 */
 export function formatRecurrence(r: Recurrence): string {
   switch (r.kind) {
     case 'weekly':
@@ -131,10 +131,29 @@ export function formatRecurrence(r: Recurrence): string {
     }
     case 'irregular':
       return r.note ? `不定期（${r.note}）` : '不定期';
+    case 'unknown':
+      return '營業日未提供';
   }
 }
 
-/** 該週期在某個 ISO 星期是否營業；農曆/不定期無法以星期判斷時回傳 null */
+/** 只知道是哪一種市場：營業日、開始和收攤時間都還沒有資料（ADR-0017 補充三十八） */
+export function isTypeOnlySession(s: Pick<VenueSession, 'recurrence' | 'opensAt' | 'closesAt'>): boolean {
+  return s.recurrence.kind === 'unknown' && s.opensAt === null && s.closesAt === null;
+}
+
+/**
+ * 一個時段的「哪幾天・幾點」：「每週六、日・06:00–12:00」。
+ * 兩樣都沒有時併成一句：「營業日未提供・時間未提供」像是壞掉的畫面。
+ */
+export function formatSessionWhen(
+  s: Pick<VenueSession, 'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay'>,
+  separator = '・',
+): string {
+  if (isTypeOnlySession(s)) return '營業日、營業時間還沒有資料';
+  return `${formatRecurrence(s.recurrence)}${separator}${formatTimeRange(s.opensAt, s.closesAt, s.closesNextDay)}`;
+}
+
+/** 該週期在某個 ISO 星期是否營業；農曆、不定期、未提供沒辦法用星期判斷，回傳 null */
 export function operatesOnWeekday(r: Recurrence, weekday: IsoWeekday): boolean | null {
   switch (r.kind) {
     case 'weekly':
@@ -143,11 +162,12 @@ export function operatesOnWeekday(r: Recurrence, weekday: IsoWeekday): boolean |
       return !(r.exceptByday ?? []).includes(weekday);
     case 'lunar_monthly':
     case 'irregular':
+    case 'unknown':
       return null;
   }
 }
 
-/** 週期中的營業星期（農曆/不定期回傳 null） */
+/** 週期中的營業星期（農曆、不定期、未提供回傳 null） */
 export function weekdaysOf(r: Recurrence): IsoWeekday[] | null {
   switch (r.kind) {
     case 'weekly':
@@ -169,7 +189,7 @@ export const DAYS_PER_MONTH = 365.25 / 12;
  * - weekly / daily：營業星期的聯集 × 365.25 ÷ 7 ÷ 12（同一天多時段只算一次，
  *   例：同一公有市場的早市與黃昏市場）
  * - lunar_monthly：農曆固定日數直接加總
- * - irregular：無法推算，略過
+ * - irregular、unknown：無法推算，略過
  * 完全無法推算 → null。回傳值取到小數 4 位（顯示時再四捨五入）。
  * 呼叫端應只傳入「目前有效」的時段（見 isSessionValidOn）。
  */
@@ -206,6 +226,12 @@ function previousDate(date: string): string {
   return new Date(t).toISOString().slice(0, 10);
 }
 
+/** 判斷公開頁面要不要列一個時段，需要的欄位 */
+export type PublicSessionFields = Pick<
+  VenueSession,
+  'sessionType' | 'recurrence' | 'opensAt' | 'closesAt' | 'validFrom' | 'validUntil'
+>;
+
 /** 公開頁面的一個營業時段＋它的期間說明 */
 export interface PublicSession<T> {
   session: T;
@@ -223,8 +249,10 @@ export interface PublicSession<T> {
  * - 期間：未來才開始「自 2027/01/01 起」；目前有效、有結束日「到 2026/12/31 為止」（結束日不含，寫前一天）；
  *   目前有效、沒有結束日不寫（開始日已經過了，寫出來沒有幫助）。
  * - 「今天」用台灣日期（呼叫端傳入，toTaipeiClock）。最後一晚跨過半夜的時段，過了 0 點就不列（與伺服器同一條線）。
+ * - 只知道類型的時段（isTypeOnlySession），同一種市場已經有寫了哪幾天或幾點的現行時段就不列：查到時間之後新增一筆、
+ *   沒有把原本那筆換掉，畫面會同時寫「早市 每天 06:00–12:00」和「早市 還沒有資料」。
  */
-export function publicSessions<T extends Pick<VenueSession, 'validFrom' | 'validUntil'>>(
+export function publicSessions<T extends PublicSessionFields>(
   sessions: readonly T[],
   today: string,
 ): PublicSession<T>[] {
@@ -241,13 +269,15 @@ export function publicSessions<T extends Pick<VenueSession, 'validFrom' | 'valid
   }
   // sort 是穩定排序：同一天開始的保持原本順序
   upcoming.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
-  return [...current, ...upcoming.map((u) => u.item)];
+  const detailed = new Set(current.filter(({ session: s }) => !isTypeOnlySession(s)).map(({ session: s }) => s.sessionType));
+  const shown = current.filter(({ session: s }) => !isTypeOnlySession(s) || !detailed.has(s.sessionType));
+  return [...shown, ...upcoming.map((u) => u.item)];
 }
 
 /**
  * 某時段在指定時間（以台灣時間判斷）是否營業中。
  * - 跨午夜（closesNextDay）：前一天開市的場次在今天凌晨 closesAt 之前仍算營業
- * - 農曆/不定期週期或缺少時間 → null（不確定，UI 不顯示「營業中」）
+ * - 農曆、不定期、未提供的營業日，或缺少時間 → null（不確定，UI 不顯示「營業中」）
  * - closures：例外休市（venue_closures）。看的是「那一場開市的日子」：夜市 2/4 晚上開到 2/5 凌晨 1 點，
  *   2/5 開始休市的話，2/5 凌晨那一場（2/4 開市）照常營業；休市最後一天晚上開市、隔天凌晨收的那一場不算營業。
  */
@@ -281,7 +311,7 @@ export function isSessionOpenAt(
 /**
  * 場地目前是否營業：
  * - 任一時段正在營業 → true
- * - 沒有時段正在營業，但**任一**時段無法判斷（例如農曆、不定期）→ null（不能說「今天休息」）
+ * - 沒有時段正在營業，但**任一**時段無法判斷（例如農曆、不定期、營業日未提供）→ null（不能說「今天休息」）
  * - 沒有任何時段 → null
  * - 其餘（每個時段都能判斷且都不在營業）→ false
  */
@@ -308,7 +338,7 @@ export type OpenStatus = 'open' | 'closed' | 'holiday';
 
 /**
  * 營業時段列要標什麼：正在營業 →「營業中」；今天在休市期間 →「今天休市」（不寫「非營業時間」：那會讓人以為晚一點就開）；
- * 其他照時段算；農曆、不定期、沒有時間的不標（null），但今天休市一樣標（整個場地今天不開，與時段的寫法無關）。
+ * 其他照時段算；農曆、不定期、營業日未提供、沒有時間的不標（null），但今天休市一樣標（整個場地今天不開，與時段的寫法無關）。
  */
 export function sessionOpenStatus(
   session: Pick<VenueSession, 'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'>,

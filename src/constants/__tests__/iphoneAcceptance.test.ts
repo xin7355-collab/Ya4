@@ -14,7 +14,7 @@
  * 兩張表的項目在清單不再引用時要刪掉（測試會擋），不留過期的例外。
  * 這個測試只確認字對得上，不確認畫面在哪一頁出現；那是 e2e 與實機驗收的事。
  */
-import { describe, expect, it, jest } from '@jest/globals';
+import { beforeAll, describe, expect, it, jest } from '@jest/globals';
 import type * as TS from 'typescript';
 
 import { DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venues';
@@ -34,15 +34,17 @@ import { formatMoveDistance, locationDistrictNote } from '@/lib/adminVenueLocati
 import { closureLines } from '@/lib/closures';
 import { contactPhoneHint } from '@/lib/contactPhoneAdmin';
 import { countyAccessibilityLabel } from '@/lib/counts';
+import { countyCoverage, districtCoverage, filterCoverageNote, tileMaybeNote, tilesCoverageNote, untypedCount } from '@/lib/coverage';
 import { credibilityView } from '@/lib/credibilityInfo';
 import { describeDailyEstimate, formatDailyEstimate, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { FEE_IMPORT_TEMPLATE_HEADER, prepareFeeImport } from '@/lib/importFeeCsv';
 import { IMPORT_KINDS } from '@/lib/importKinds';
 import { prepareSessionImport, SESSION_IMPORT_TEMPLATE_HEADER } from '@/lib/importSessionCsv';
 import { mapVenueHeader, prepareVenueImport, VENUE_IMPORT_TEMPLATE_HEADER } from '@/lib/importVenueCsv';
-import { publicSessions } from '@/lib/schedule';
+import { formatSessionWhen, publicSessions, sessionOpenStatus } from '@/lib/schedule';
 import { venueActionBar } from '@/lib/venueActions';
-import { buildDemoDetail } from '@/services/repositories/mock';
+import { buildDemoDetail, MockVenueRepository } from '@/services/repositories/mock';
+import type { CountyVenueCount, DistrictVenueCount } from '@/types/domain';
 
 const ts = jest.requireActual<typeof TS>('typescript');
 
@@ -149,8 +151,23 @@ function demo(name: string): DemoVenueRecord {
   return v;
 }
 const WUFENG = demo('【示意】霧峰公有市場');
+const TAIPING = demo('【示意】太平早市');
+
+/** A3-7、A6-8：示意資料的件數。用 App 讀示意資料的同一個 repository 算，不在這裡另寫一套數法 */
+let demoCounties: CountyVenueCount[] | undefined;
+let demoDistricts: DistrictVenueCount[] | undefined;
+beforeAll(async () => {
+  const repo = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
+  demoCounties = await repo.countsByCounty();
+  demoDistricts = await repo.countsByDistrict('66000');
+});
+/** 沙鹿區只有一個場地，沒有任何營業時段 */
+const shaluCoverage = () => districtCoverage(demoDistricts?.filter((r) => r.districtCode === '66000130'));
 
 /** C17：驗收時在 B 新增、當成建錯再刪掉的早市（照「新增營業時段」存下的樣子） */
+/** 早市的內容（期間另外寫）：公開頁面判斷要不要列、怎麼寫期間 */
+const MORNING = { sessionType: 'morning_market', recurrence: { kind: 'daily' }, opensAt: '06:00', closesAt: '12:00' } as const;
+
 const MORNING_TARGET: DeleteTarget = {
   type: 'venue_session',
   item: {
@@ -289,6 +306,19 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   },
   // A3-6：縣市頁的按鈕（county/[code].tsx：`在${county.name}找攤位`）
   '在臺中市找攤位': { template: '在{}找攤位', value: '臺中市' },
+  // A3-7：有場地還不知道是哪一類市場：臺中市頁磚的下面、沙鹿區頁、沙鹿區選了「夜市」
+  '另有 1 個場地還不知道是哪一類，沒有算在這四類裡。': {
+    fn: () => tilesCoverageNote(countyCoverage(demoCounties, ['66000'])) ?? '',
+  },
+  '這個場地還不知道是哪一類，所以四類都是 0。': { fn: () => tilesCoverageNote(shaluCoverage()) ?? '' },
+  '可能就在還不知道是哪一類的 1 個場地裡。': { fn: () => tileMaybeNote(untypedCount(shaluCoverage()) ?? 0) },
+  // A6-8：找攤位選了時段、再選星期，清單上方的那一行（explore.tsx：沒選縣市時範圍寫「全台」）
+  '全台有 1 個場地還不知道是哪一類市場，不會出現。': {
+    fn: () => filterCoverageNote('session', '全台', countyCoverage(demoCounties)) ?? '',
+  },
+  '全台有 2 個場地還沒有營業日資料，不會出現。': {
+    fn: () => filterCoverageNote('day', '全台', countyCoverage(demoCounties)) ?? '',
+  },
   // A11：找攤位的「今天」
   '今天（週X）': { fn: () => dayLabel('today', NOW) },
   // A13-2：縣市 chip 念法
@@ -318,8 +348,8 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
     fn: () =>
       publicSessions(
         [
-          { validFrom: null, validUntil: '2027-01-01' },
-          { validFrom: '2027-01-01', validUntil: null },
+          { ...MORNING, validFrom: null, validUntil: '2027-01-01' },
+          { ...MORNING, validFrom: '2027-01-01', validUntil: null },
         ],
         TODAY,
       ).map((s) => s.periodText ?? ''),
@@ -531,6 +561,15 @@ describe('示意場地的事實（A5、A6）', () => {
     expect(lines(TODAY).map((l) => l.note)).toEqual(['示意：全場清潔消毒，隔天照常營業']);
     expect(lines('2026-12-07')).toHaveLength(1);
     expect(lines('2026-12-08')).toHaveLength(2);
+  });
+
+  it('太平早市（A5-13、A6-8）：只有一個時段、只知道是早市，備註寫了從哪裡知道的，不標營業中／非營業時間', () => {
+    const venue = buildDemoDetail(TAIPING, NOW);
+    expect(venue.sessionTypes).toEqual(['morning_market']);
+    expect(venue.sessions).toHaveLength(1);
+    expect(formatSessionWhen(venue.sessions[0])).toBe('營業日、營業時間還沒有資料');
+    expect(venue.sessions[0].note).toContain('市場清單只寫「早市」');
+    expect(sessionOpenStatus(venue.sessions[0], NOW, venue.closures ?? [])).toBeNull();
   });
 
   it('找攤位的距離選項是 5、15、30、50 公里', () => {

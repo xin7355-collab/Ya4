@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from '@jest/globals';
 
-import { formatImportRecurrence, parseRecurrenceText, type ImportRecurrence } from '@/lib/recurrenceText';
+import { parseRecurrenceText, toRecurrence, type ImportRecurrence } from '@/lib/recurrenceText';
 import { formatRecurrence } from '@/lib/schedule';
 import type { IsoWeekday } from '@/types/domain';
 
@@ -34,6 +34,8 @@ function isServerNormalized(v: ImportRecurrence): boolean {
       return Object.keys(v).length === 2 && v.days.length >= 1 && isSortedUnique(v.days, 1, 30);
     case 'irregular':
       return Object.keys(v).length === 2 && v.note.trim() === v.note && v.note.length > 0 && Array.from(v.note).length <= 100;
+    case 'unknown':
+      return Object.keys(v).length === 1;
   }
 }
 
@@ -57,7 +59,7 @@ describe('讀回 CSV 匯出檔的寫法（formatRecurrence 的輸出）', () => 
       const expected: ImportRecurrence = days.length === 7 ? { kind: 'daily' } : { kind: 'weekly', byday: days };
       expect({ text, value: ok(text) }).toEqual({ text, value: expected });
       // 預覽的寫法與匯出檔一樣（看到的就是會存的）
-      expect(formatImportRecurrence(ok(text))).toBe(text);
+      expect(formatRecurrence(toRecurrence(ok(text)))).toBe(text);
     }
   });
 
@@ -72,7 +74,7 @@ describe('讀回 CSV 匯出檔的寫法（formatRecurrence 的輸出）', () => 
         continue;
       }
       expect({ text, value: ok(text) }).toEqual({ text, value: { kind: 'daily', except_byday: days } });
-      expect(formatImportRecurrence(ok(text))).toBe(text);
+      expect(formatRecurrence(toRecurrence(ok(text)))).toBe(text);
       checked += 1;
     }
     expect(checked).toBe(126);
@@ -89,7 +91,7 @@ describe('讀回 CSV 匯出檔的寫法（formatRecurrence 的輸出）', () => 
     for (const days of sets) {
       const text = formatRecurrence({ kind: 'lunar_monthly', days });
       expect({ text, value: ok(text) }).toEqual({ text, value: { kind: 'lunar_monthly', days } });
-      expect(formatImportRecurrence(ok(text))).toBe(text);
+      expect(formatRecurrence(toRecurrence(ok(text)))).toBe(text);
     }
     expect(sets.length).toBe(30 + 435 + 2);
   });
@@ -110,7 +112,7 @@ describe('讀回 CSV 匯出檔的寫法（formatRecurrence 的輸出）', () => 
     for (const note of notes) {
       const text = formatRecurrence({ kind: 'irregular', note });
       expect({ text, value: ok(text) }).toEqual({ text, value: { kind: 'irregular', note } });
-      expect(formatImportRecurrence(ok(text))).toBe(text);
+      expect(formatRecurrence(toRecurrence(ok(text)))).toBe(text);
     }
   });
 });
@@ -195,12 +197,33 @@ describe('手打的寫法', () => {
   });
 
   it('「不定期（A）（B）」存成 A）（B，但顯示回來和原文一樣', () => {
-    expect(formatImportRecurrence(ok('不定期（依公告）（颱風停）'))).toBe('不定期（依公告）（颱風停）');
+    expect(formatRecurrence(toRecurrence(ok('不定期（依公告）（颱風停）')))).toBe('不定期（依公告）（颱風停）');
   });
 
   it('全形、半形括號混用也讀得懂', () => {
     expect(ok('每天（週一公休)')).toEqual({ kind: 'daily', except_byday: [1] });
     expect(ok('不定期(依公告）')).toEqual({ kind: 'irregular', note: '依公告' });
+  });
+});
+
+describe('還不知道哪幾天', () => {
+  it('匯出的寫法讀得回來；手打常見的說法也算', () => {
+    const text = formatRecurrence({ kind: 'unknown' });
+    expect(text).toBe('營業日未提供');
+    expect(ok(text)).toEqual({ kind: 'unknown' });
+    expect(formatRecurrence(toRecurrence(ok(text)))).toBe(text);
+    for (const raw of ['未提供', ' 未提供 ', '未知', '不知道', '還不知道', '不詳', '不明', '待查', '營業日不詳']) {
+      expect({ raw, value: ok(raw) }).toEqual({ raw, value: { kind: 'unknown' } });
+    }
+  });
+
+  it('整格就是「不知道」才算；夾在別的字裡照舊回錯誤或照原本的意思讀', () => {
+    expect(err('週六未提供')).toMatch(/營業日/);
+    expect(ok('不定期（待查）')).toEqual({ kind: 'irregular', note: '待查' });
+  });
+
+  it('空白不當成「不知道」：可能是漏填，錯誤訊息要寫怎麼表示還不知道', () => {
+    expect(err('')).toContain('還不知道哪幾天就寫「未提供」');
   });
 });
 

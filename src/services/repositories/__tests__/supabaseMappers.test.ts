@@ -39,6 +39,13 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
     expect(mapRecurrence({ kind: 'weekly', byday: [6, 7] })).toEqual({ kind: 'weekly', byday: [6, 7] });
     expect(mapRecurrence({ kind: 'lunar_monthly', days: [1, 15] })).toEqual({ kind: 'lunar_monthly', days: [1, 15] });
     expect(mapRecurrence({ kind: 'irregular', note: '依公告' })).toEqual({ kind: 'irregular', note: '依公告' });
+    expect(mapRecurrence({ kind: 'unknown' })).toEqual({ kind: 'unknown' });
+  });
+
+  it('recurrence 不認得的寫法（之後新增的種類、壞資料）當成「未提供」，不能寫成「不定期」（那是知道它不固定）', () => {
+    for (const raw of [{ kind: 'solar_monthly', days: [3, 6, 9] }, {}, null, 'daily', []]) {
+      expect({ raw, value: mapRecurrence(raw) }).toEqual({ raw, value: { kind: 'unknown' } });
+    }
   });
 
   it('venue_sessions 列', () => {

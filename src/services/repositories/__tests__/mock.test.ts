@@ -98,11 +98,18 @@ describe('示意資料完整性', () => {
 });
 
 describe('MockVenueRepository', () => {
-  it('countsByCounty：只有臺中市有資料；其中有營業時間、攤位費、可擺類別的各有幾個（沙鹿三樣都沒有）', async () => {
+  it('countsByCounty：只有臺中市有資料；其中知道哪一類、哪幾天、有攤位費、可擺類別的各有幾個（沙鹿都沒有、太平只知道是早市）', async () => {
     const rows = await repo.countsByCounty();
     const n = PUBLISHED.length;
     expect(rows).toEqual([
-      { countyCode: '66000', venueCount: n, sessionVenueCount: n - 1, feeVenueCount: n - 1, goodsVenueCount: n - 1 },
+      {
+        countyCode: '66000',
+        venueCount: n,
+        sessionVenueCount: n - 1,
+        openDaysVenueCount: n - 2,
+        feeVenueCount: n - 1,
+        goodsVenueCount: n - 1,
+      },
     ]);
   });
 
@@ -123,9 +130,27 @@ describe('MockVenueRepository', () => {
     ];
     const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues });
     expect(await r.countsByCounty()).toEqual([
-      { countyCode: '66000', venueCount: 3, sessionVenueCount: 2, feeVenueCount: 2, goodsVenueCount: 0 },
+      { countyCode: '66000', venueCount: 3, sessionVenueCount: 2, openDaysVenueCount: 2, feeVenueCount: 2, goodsVenueCount: 0 },
     ]);
     expect(await r.countsByDistrict('66000')).toMatchObject([{ total: 3, sessionVenueCount: 2 }]);
+  });
+
+  it('知道哪幾天的場地數：只有「營業日未提供」的不算；農曆、不定期算；同一個場地有一筆知道就算；已結束的不算', async () => {
+    const base = PUBLISHED[0];
+    const s = base.sessions[0];
+    const unknown = { ...s, recurrence: { kind: 'unknown' } as const, opensAt: null, closesAt: null };
+    const count = async (...sessions: (typeof s)[]) => {
+      const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues: [{ ...base, sessions }] });
+      const [row] = await r.countsByCounty();
+      return [row.sessionVenueCount, row.openDaysVenueCount];
+    };
+    expect(await count(unknown)).toEqual([1, 0]);
+    expect(await count({ ...s, recurrence: { kind: 'lunar_monthly', days: [1, 15] } })).toEqual([1, 1]);
+    expect(await count({ ...s, recurrence: { kind: 'irregular', note: '依公告' } })).toEqual([1, 1]);
+    expect(await count(unknown, s)).toEqual([1, 1]);
+    // 原本知道哪幾天的那一筆已經結束、現在只剩「只知道是哪一類」
+    expect(await count(unknown, { ...s, validUntil: '2026-11-01' })).toEqual([1, 0]);
+    expect(await count()).toEqual([0, 0]);
   });
 
   it('countsByDistrict：東區公有市場同時算進早市與黃昏市場', async () => {
@@ -348,12 +373,24 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
         '東區假日農夫市集',
         '北區學區夜市',
         '西屯假日創意市集',
-        '太平早市',
         '大里週三週六夜市',
         '中區綠川文創市集',
         '霧峰公有市場',
       ].sort(),
     );
+  });
+
+  it('只知道是早市、不知道哪幾天的場地（太平）：選早市找得到；選星期、攤位費上限都不列（換算不成每營業日多少）', async () => {
+    expect(nameSet(await repo.findVenues({ sessionTypes: ['morning_market'] }))).toContain('太平早市');
+    for (const weekday of [1, 2, 3, 4, 5, 6, 7] as const) {
+      expect({ weekday, names: nameSet(await repo.findVenues({ weekday })) }).toEqual({
+        weekday,
+        names: expect.not.arrayContaining(['太平早市']),
+      });
+    }
+    expect(nameSet(await repo.findVenues({ maxDailyFee: 100_000 }))).not.toContain('太平早市');
+    const taiping = (await repo.findVenues({})).find((r) => r.name.includes('太平早市'));
+    expect(taiping).toMatchObject({ sessionTypes: ['morning_market'], dailyFeeMin: null, dailyFeeMax: null, hasFeePlan: true });
   });
 
   it('沒有營業時間、攤位費、可擺類別的場地（沙鹿）：不設條件照常列出；設了其中一種條件就不列（不知道符不符合）', async () => {
@@ -456,7 +493,7 @@ describe('Mock 與 DB 視圖語意一致', () => {
     }
   });
 
-  it('countsByCounty（v_county_venue_counts）與 countsByDistrict 的總數一致；每一區「有營業時間的」＝卡片寫得出時段的筆數', async () => {
+  it('countsByCounty（v_county_venue_counts）與 countsByDistrict 的總數一致；每一區「知道是哪一類的」＝卡片寫得出時段的筆數', async () => {
     const [county] = await repo.countsByCounty();
     const districts = await repo.countsByDistrict('66000');
     expect(districts.reduce((n, d) => n + d.total, 0)).toBe(county.venueCount);
