@@ -9,6 +9,7 @@ import { taiwanMap } from '@/assets/maps';
 import {
   CONTACT_SOURCE_DATASETS,
   CONTACT_SOURCE_LINES,
+  CONTACT_SOURCE_LISTED_ABOVE,
   CONTACT_SOURCES_ATTRIBUTION,
   COORDINATE_SOURCE_DATASETS,
   COORDINATE_SOURCE_LINES,
@@ -60,11 +61,16 @@ describe('圖資出處（attribution.ts）', () => {
     }
   });
 
-  it('公有市場管理單位與電話用的資料（「關於」頁）：開頭一句寫條款版本，一行一份寫出縣市機關與資料名稱、照縣市順序', () => {
+  it('管理單位與電話用的資料（「關於」頁）：開頭一句寫條款版本，一行一份寫出縣市機關與資料名稱、照縣市順序', () => {
     // 不多不少＝寫入包引用的資料集，由 scripts/data/bundle/__tests__/bundle.test.ts 用編號比對
     expect(CONTACT_SOURCES_ATTRIBUTION).toBe(
-      '部分公有市場的管理單位與電話，取自市場處、公所等機關的網站，或下列政府開放資料（依政府資料開放授權條款第1版提供）：',
+      '部分場地的管理單位與電話，取自市場處、公所等機關的網站、上面列的「全國公廁建檔資料」，' +
+        '或下列政府開放資料（依政府資料開放授權條款第1版提供）：',
     );
+    // 「上面列的」真的列在同一張卡片上面（座標出處那張清單），而且下面不再列一次
+    const { dataset, publisher, title } = CONTACT_SOURCE_LISTED_ABOVE;
+    expect(COORDINATE_SOURCE_LINES).toContain(`${publisher}「${title}」`);
+    expect(CONTACT_SOURCE_DATASETS.map((d) => d.dataset)).not.toContain(dataset);
     expect(CONTACT_SOURCE_LINES).toEqual(CONTACT_SOURCE_DATASETS.map((d) => `${d.publisher}「${d.title}」`));
     expect(CONTACT_SOURCE_LINES).toContain('屏東縣政府社會處「國民年金服務據點」');
     // 每一行都不同：很多縣市的資料名稱一樣（「鄉鎮市區公所」），靠機關全名分辨；也不和座標換算那一段重複

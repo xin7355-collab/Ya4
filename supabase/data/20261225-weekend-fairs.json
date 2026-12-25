@@ -1,0 +1,126 @@
+{
+  "format": 1,
+  "id": "20261225-weekend-fairs",
+  "label": "觀光署寫到的市集與攤販區、花博農民市集、臺北河濱輕食區、新北河濱行動餐車：33 處新場地",
+  "made_on": "2026-12-25",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "觀光署觀光資訊資料庫.csv",
+      "source": {"kind":"gov_open_data","title":"景點 - 觀光資訊資料庫","publisher":"交通部觀光署","url":"https://data.gov.tw/dataset/7777"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"西門紅樓創意市集","venue_kind":"fair_ground","address":"臺北市萬華區成都路10號","manager_org":"財團法人台北市文化基金會","aliases":["紅樓創意市集"],"lng":121.50682,"lat":25.04223}},
+        {"row_no":3,"raw":{"name":"行啟記念館小農市集","venue_kind":"fair_ground","address":"雲林縣斗六市府前街101號","lng":120.541716,"lat":23.705864}},
+        {"row_no":4,"raw":{"name":"大兵市集","venue_kind":"fair_ground","address":"臺中市北屯區天祥街19號","manager_org":"兩果文化創意有限公司","aliases":["北屯新村大兵市集","眷村文物館大兵市集"],"lng":120.6953,"lat":24.16127}},
+        {"row_no":5,"raw":{"name":"大稻埕碼頭貨櫃市集","venue_kind":"fair_ground","address":"臺北市大同區大稻埕碼頭（延平河濱公園）","lng":121.50761,"lat":25.0564}},
+        {"row_no":6,"raw":{"name":"彌陀漁港假日漁市","venue_kind":"fair_ground","address":"高雄市彌陀區漁港一路60號","aliases":["南寮漁港假日漁市"],"lng":120.23545,"lat":22.7623}},
+        {"row_no":7,"raw":{"name":"那羅部落市集","venue_kind":"fair_ground","address":"新竹縣尖石鄉錦屏村（那羅文學公園廣場）","aliases":["那羅青蛙石園區市集"],"lng":121.24033,"lat":24.68015}},
+        {"row_no":8,"raw":{"name":"峰市集","venue_kind":"fair_ground","address":"新竹縣五峰鄉桃山村清泉164-6號（五峰鄉原住民族館旁）","lng":121.103918,"lat":24.575758}},
+        {"row_no":9,"raw":{"name":"北港牛墟","venue_kind":"fair_ground","address":"雲林縣北港鎮北港大橋下（北港溪畔）","lng":120.29999,"lat":23.56471}},
+        {"row_no":10,"raw":{"name":"公館水岸廣場市集","venue_kind":"fair_ground","address":"臺北市中正區公館水岸廣場（新店溪邊）","lng":121.5284,"lat":25.01125}},
+        {"row_no":11,"raw":{"name":"苗栗工藝園區創意市集","venue_kind":"fair_ground","address":"苗栗縣苗栗市水源里11鄰水流娘8-2號","manager_org":"國立臺灣工藝研究發展中心","lng":120.8162,"lat":24.53266}},
+        {"row_no":12,"raw":{"name":"泰雅原住民文化產業區攤販區","venue_kind":"fair_ground","address":"苗栗縣泰安鄉錦水村圓墩46之3號","manager_org":"苗栗縣政府原住民族族群發展處","lng":120.94597,"lat":24.468264}},
+        {"row_no":13,"raw":{"name":"中興莊假日市集","venue_kind":"fair_ground","address":"彰化縣彰化市中興莊65號（中興莊眷村文化園區）","manager_org":"人文中興文創股份有限公司","aliases":["彰化中興莊"],"lng":120.548942,"lat":24.082588}},
+        {"row_no":14,"raw":{"name":"又一村文創園區假日市集","venue_kind":"fair_ground","address":"花蓮縣花蓮市仁愛街104巷2號","lng":121.602394,"lat":23.978167}},
+        {"row_no":15,"raw":{"name":"台北花卉村假日攤位","venue_kind":"fair_ground","address":"臺北市士林區社子島（台北花卉村）","lng":121.497749,"lat":25.094679}},
+        {"row_no":16,"raw":{"name":"MAJI集食行樂創意市集","venue_kind":"fair_ground","address":"臺北市中山區花博公園圓山園區","aliases":["MAJI2"],"lng":121.52173,"lat":25.06966}},
+        {"row_no":17,"raw":{"name":"東山農會咖啡文化館小吃攤","venue_kind":"fair_ground","address":"臺南市東山區東中里中興路1號","aliases":["東山驛站","東山咖啡文化館"],"lng":120.402791,"lat":23.32175}},
+        {"row_no":18,"raw":{"name":"寶山假日市集","venue_kind":"fair_ground","address":"高雄市桃源區寶山里98號","lng":120.721195,"lat":23.055336}},
+        {"row_no":19,"raw":{"name":"台泥DAKA市集","venue_kind":"fair_ground","address":"花蓮縣秀林鄉和平村和平263號","manager_org":"台泥DAKA開放生態循環工廠","lng":121.752039,"lat":24.30035}},
+        {"row_no":20,"raw":{"name":"幾散市集","venue_kind":"fair_ground","address":"新竹縣竹東鎮東林路196-1號","manager_org":"新竹縣政府原住民族行政處","aliases":["幾散竹東"],"lng":121.094209,"lat":24.738469}},
+        {"row_no":21,"raw":{"name":"石壁松竹廣場攤販區","venue_kind":"fair_ground","address":"雲林縣古坑鄉草嶺石壁森林療癒基地","lng":120.714544,"lat":23.623775}},
+        {"row_no":22,"raw":{"name":"琉璃仙境假日市集","venue_kind":"fair_ground","address":"彰化縣員林市大饒里香山路87-11號","aliases":["假日琉璃市集"],"lng":120.581189,"lat":23.941265}},
+        {"row_no":23,"raw":{"name":"新竹都城隍廟廟埕小吃攤","venue_kind":"fair_ground","address":"新竹市北區中山路75號","manager_org":"新竹都城隍廟","lng":120.965899,"lat":24.8045}},
+        {"row_no":24,"raw":{"name":"膨鼠森林公園市集","venue_kind":"fair_ground","address":"雲林縣斗六市大學路三段222-1號","manager_org":"雲林縣斗六市公所","lng":120.52994,"lat":23.69693}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北花博農民市集.csv",
+      "source": {"kind":"gov_open_data","title":"台北花博農民市集全國農特產品展售會業績表","publisher":"臺北市政府產業發展局","url":"https://data.gov.tw/dataset/121860"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"臺北花博農民市集","venue_kind":"fair_ground","address":"臺北市中山區玉門街1號（花博公園圓山園區）","manager_org":"臺北市政府產業發展局","aliases":["花博農民市集"],"lng":121.521848,"lat":25.071036}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "臺北市河濱輕食區.csv",
+      "source": {"kind":"gov_open_data","title":"臺北市河濱輕食區","publisher":"臺北市政府工務局水利工程處","url":"https://data.gov.tw/dataset/143896"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"美堤輕食區","venue_kind":"fair_ground","address":"臺北市中山區美堤河濱公園","manager_org":"臺北市政府工務局水利工程處","aliases":["美堤河濱公園輕食區"],"lng":121.560032,"lat":25.076117}},
+        {"row_no":3,"raw":{"name":"大佳輕食區（停車場旁）","venue_kind":"fair_ground","address":"臺北市中山區大佳河濱公園","manager_org":"臺北市政府工務局水利工程處","aliases":["大佳河濱公園輕食區"],"lng":121.539527,"lat":25.073964}},
+        {"row_no":4,"raw":{"name":"大佳輕食區（大佳碼頭旁）","venue_kind":"fair_ground","address":"臺北市中山區大佳河濱公園","manager_org":"臺北市政府工務局水利工程處","aliases":["大佳河濱公園輕食區"],"lng":121.536958,"lat":25.075384}},
+        {"row_no":5,"raw":{"name":"越野運動場輕食區","venue_kind":"fair_ground","address":"臺北市北投區河雙21號公園","manager_org":"臺北市政府工務局水利工程處","aliases":["河雙21號公園輕食區"],"lng":121.49961,"lat":25.114647}},
+        {"row_no":6,"raw":{"name":"大稻埕輕食區","venue_kind":"fair_ground","address":"臺北市大同區延平河濱公園","manager_org":"臺北市政府工務局水利工程處","aliases":["延平河濱公園輕食區"],"lng":121.507278,"lat":25.055694}},
+        {"row_no":7,"raw":{"name":"關渡輕食區","venue_kind":"fair_ground","address":"臺北市北投區關渡水岸公園","manager_org":"臺北市政府工務局水利工程處","aliases":["關渡水岸公園輕食區"],"lng":121.462157,"lat":25.120883}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "新北市河濱公園行動餐車.csv",
+      "source": {"kind":"gov_open_data","title":"新北市河濱公園行動餐車位置","publisher":"新北市政府水利局","url":"https://data.gov.tw/dataset/124154"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"陽光運動公園行動餐車","venue_kind":"fair_ground","address":"新北市新店區陽光運動公園","manager_org":"新北市政府水利局","lng":121.520172,"lat":24.976718}},
+        {"row_no":3,"raw":{"name":"熊猴森樂園行動餐車","venue_kind":"fair_ground","address":"新北市三重區新北大都會公園（熊猴森樂園）","manager_org":"新北市政府水利局","lng":121.481608,"lat":25.056518}},
+        {"row_no":4,"raw":{"name":"八里文化公園行動餐車","venue_kind":"fair_ground","address":"新北市八里區八里文化公園","manager_org":"新北市政府水利局","aliases":["十三行文化公園行動餐車"],"lng":121.41255,"lat":25.16369}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "新北市河濱公園行動餐車.csv",
+      "source": {"kind":"gov_open_data","title":"新北市河濱公園行動餐車位置","publisher":"新北市政府水利局","url":"https://data.gov.tw/dataset/124154"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"陽光運動公園行動餐車","district_name":"新北市新店區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"國定假日也有；資料沒寫幾點。販售：熱狗堡、飲料、水。餐車怎麼申請資料沒寫，請問新北市政府水利局。"}},
+        {"row_no":3,"raw":{"venue_name":"熊猴森樂園行動餐車","district_name":"新北市三重區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"國定假日也有；資料沒寫幾點。販售：輕食、飲料。餐車怎麼申請資料沒寫，請問新北市政府水利局。"}},
+        {"row_no":4,"raw":{"venue_name":"八里文化公園行動餐車","district_name":"新北市八里區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"國定假日也有；資料沒寫幾點。販售：輕食、飲料。餐車怎麼申請資料沒寫，請問新北市政府水利局。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市河濱輕食區.csv",
+      "source": {"kind":"gov_open_data","title":"臺北市河濱輕食區","publisher":"臺北市政府工務局水利工程處","url":"https://data.gov.tw/dataset/143896"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"美堤輕食區","district_name":"臺北市中山區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"10:00","closes_at":"18:00","note":"國定假日也有；下雨天看情況不營業。販售：咖啡、茶、罐裝飲料、吐司、爆米花、鬆餅、冰淇淋（夏天）。攤位怎麼申請資料沒寫，請問水利工程處。"}},
+        {"row_no":3,"raw":{"venue_name":"大佳輕食區（停車場旁）","district_name":"臺北市中山區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"10:00","closes_at":"18:00","note":"國定假日也有；下雨天看情況不營業。販售：咖啡、茶、罐裝飲料、吐司、童玩。攤位怎麼申請資料沒寫，請問水利工程處。"}},
+        {"row_no":4,"raw":{"venue_name":"大佳輕食區（大佳碼頭旁）","district_name":"臺北市中山區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"10:00","closes_at":"18:00","note":"國定假日也有；下雨天看情況不營業。販售：咖啡、茶、罐裝飲料、吐司、爆米花、鬆餅、炸物、冰淇淋（夏天）。攤位怎麼申請資料沒寫，請問水利工程處。"}},
+        {"row_no":5,"raw":{"venue_name":"越野運動場輕食區","district_name":"臺北市北投區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"10:00","closes_at":"18:00","note":"國定假日也有；下雨天看情況不營業。販售：咖啡、茶、罐裝飲料、吐司、自行車週邊配備。攤位怎麼申請資料沒寫，請問水利工程處。"}},
+        {"row_no":6,"raw":{"venue_name":"大稻埕輕食區","district_name":"臺北市大同區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"10:00","closes_at":"18:00","note":"國定假日也有；下雨天看情況不營業。販售：咖啡、輕食、飲料、自行車週邊配備。攤位怎麼申請資料沒寫，請問水利工程處。"}},
+        {"row_no":7,"raw":{"venue_name":"關渡輕食區","district_name":"臺北市北投區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"10:00","closes_at":"18:00","note":"國定假日也有；下雨天看情況不營業。販售：咖啡、輕食、飲料、自行車週邊配備。攤位怎麼申請資料沒寫，請問水利工程處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北花博農民市集.csv",
+      "source": {"kind":"gov_open_data","title":"台北花博農民市集全國農特產品展售會業績表","publisher":"臺北市政府產業發展局","url":"https://data.gov.tw/dataset/121860"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"臺北花博農民市集","district_name":"臺北市中山區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"臺北市政府產業發展局的業績表：2025/1/4～2026/2/8 的 58 個週末辦了 49 個（週六、日連兩天），每次 101～131 攤；沒寫幾點，哪些週末停辦請問主辦單位。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "觀光署觀光資訊資料庫.csv",
+      "source": {"kind":"gov_open_data","title":"景點 - 觀光資訊資料庫","publisher":"交通部觀光署","url":"https://data.gov.tw/dataset/7777"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西門紅樓創意市集","district_name":"臺北市萬華區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"交通部觀光署景點資料（2026-05-25 更新）寫「每個週末還有創意市集」，在南北廣場；沒寫幾點，去之前先問主辦單位。"}},
+        {"row_no":3,"raw":{"venue_name":"行啟記念館小農市集","district_name":"雲林縣斗六市","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[7]},"note":"交通部觀光署景點資料（2026-12-01 更新）寫「每周日前廣場舉辦在地小農市集」，沒寫幾點，去之前先確認。"}},
+        {"row_no":4,"raw":{"venue_name":"大兵市集","district_name":"臺中市北屯區","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"每月第一個週末"},"note":"交通部觀光署景點資料（2026-03-09 更新）寫每個月第一週的週六、日辦一次，攤商有野餐、軍用品、古著、老道具、文創、小食、植栽等；沒寫幾點。"}},
+        {"row_no":5,"raw":{"venue_name":"彌陀漁港假日漁市","district_name":"高雄市彌陀區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"交通部觀光署景點資料（2022-04-26 更新）寫「週休二日全天候漁市」；資料比較舊、沒寫幾點，去之前先確認。"}},
+        {"row_no":6,"raw":{"venue_name":"北港牛墟","district_name":"雲林縣北港鎮","session_type":"morning_market","recurrence":{"kind":"irregular","note":"國曆每月 3、6、9、13、16、19、23、26、29 日"},"opens_at":"06:00","closes_at":"12:00","note":"交通部觀光署景點資料（2026-12-01 更新）寫國曆逢 3、6、9 日一大清早開市、中午收市；賣民生用品、小吃、文藝品、二手電機工具等。"}},
+        {"row_no":7,"raw":{"venue_name":"公館水岸廣場市集","district_name":"臺北市中正區","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2026-06-25 更新）寫廣場假日定期辦市集，主打青年文創和手作商品；晚上另外有異國美食攤區。哪幾天辦、幾點開始沒寫。"}},
+        {"row_no":8,"raw":{"venue_name":"苗栗工藝園區創意市集","district_name":"苗栗縣苗栗市","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2026-12-09 更新）寫戶外廣場假日有表演活動和創意市集；園區週二～週日 09:00–17:00 開放，市集幾點開始沒寫。"}},
+        {"row_no":9,"raw":{"venue_name":"中興莊假日市集","district_name":"彰化縣彰化市","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2026-11-17 更新）寫園區持續辦假日市集；園區週三～週日 10:00–17:00 開放，預計 2026 年 12 月底全區開幕。"}},
+        {"row_no":10,"raw":{"venue_name":"又一村文創園區假日市集","district_name":"花蓮縣花蓮市","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2026-08-06 更新）寫園區有假日市集；哪幾天辦、幾點開始沒寫。"}},
+        {"row_no":11,"raw":{"venue_name":"台北花卉村假日攤位","district_name":"臺北市士林區","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2026-06-25 更新）寫園區有「假日攤商」；哪幾天、幾點開始沒寫。"}},
+        {"row_no":12,"raw":{"venue_name":"寶山假日市集","district_name":"高雄市六龜區","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2022-03-04 更新）寫市集賣當地農特產，假日社區會安排歌舞展演；資料比較舊、沒寫幾點，去之前先確認還有沒有在辦。"}},
+        {"row_no":13,"raw":{"venue_name":"琉璃仙境假日市集","district_name":"彰化縣員林市","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2024-01-17 更新）把「假日琉璃市集」列為園區活動；資料比較舊、沒寫幾點，去之前先確認還有沒有在辦。"}},
+        {"row_no":14,"raw":{"venue_name":"膨鼠森林公園市集","district_name":"雲林縣斗六市","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"假日，日期要先問"},"note":"交通部觀光署景點資料（2026-12-01 更新）寫公園假日常有大型活動和市集；日期看主辦單位的公告。"}},
+        {"row_no":15,"raw":{"venue_name":"西門市場","district_name":"臺南市中西區","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"週末，日期要先問"},"note":"交通部觀光署景點資料（2026-08-25 更新）寫週末廣場會辦市集和樂團演出；哪幾個週末、幾點開始沒寫。"}}
+      ]
+    }
+  ],
+  "districts": [
+    {"name":"寶山假日市集","from":"64000320","to":"64000370","basis":"觀光署景點資料寫桃源區寶山里98號；伺服器用簡化過的區界判成六龜區，離桃源區界 87 公尺（旁邊同在寶山里的寶山國小也被判成六龜區）"}
+  ]
+}

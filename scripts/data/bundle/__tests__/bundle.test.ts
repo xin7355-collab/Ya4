@@ -11,7 +11,7 @@ import { describe, expect, it } from '@jest/globals';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { CONTACT_SOURCE_DATASETS } from '@/constants/attribution';
+import { CONTACT_SOURCE_DATASETS, CONTACT_SOURCE_LISTED_ABOVE } from '@/constants/attribution';
 import { LEGAL_BASIS, SESSION_TYPE_ORDER, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { validateImportSource } from '@/lib/adminImport';
@@ -2630,8 +2630,10 @@ describe('repo 裡的寫入包（supabase/data）', () => {
         if (id) cited.add(Number(id));
       }
     }
-    expect(CONTACT_SOURCE_DATASETS.map((d) => d.dataset).sort((a, b) => a - b)).toEqual([...cited].sort((a, b) => a - b));
-    for (const d of CONTACT_SOURCE_DATASETS) {
+    // 公廁資料在座標出處那張清單已經列過，不重複列，只在開頭一句寫「上面列的」（attribution.test.ts 檢查真的列在上面）
+    const listed = [...CONTACT_SOURCE_DATASETS, CONTACT_SOURCE_LISTED_ABOVE];
+    expect(listed.map((d) => d.dataset).sort((a, b) => a - b)).toEqual([...cited].sort((a, b) => a - b));
+    for (const d of listed) {
       const known = KNOWN_OPEN_DATASETS.find((k) => k.url === `https://data.gov.tw/dataset/${d.dataset}`);
       if (known) expect({ title: d.title, publisher: d.publisher }).toEqual({ title: known.title, publisher: known.publisher });
     }
