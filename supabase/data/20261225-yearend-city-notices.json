@@ -1,0 +1,376 @@
+{
+  "format": 1,
+  "id": "20261225-yearend-city-notices",
+  "label": "2026 年底各市府公告與第二輪位置檢查：臺北攤販集中場時段與分類、3 處已經沒有市場、雙城街空攤、41 處位置、6 處市場、別名",
+  "made_on": "2026-12-25",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "國土測繪中心電子地圖標示的市場.csv",
+      "source": {"kind":"official_site","title":"國土測繪圖資服務雲 臺灣通用電子地圖（2026 年 8～11 月版）","publisher":"內政部國土測繪中心","url":"https://maps.nlsc.gov.tw/"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"美崙市場","venue_kind":"fair_ground","address":"花蓮縣花蓮市民權路189之4號旁","lng":121.630294,"lat":23.993796}},
+        {"row_no":3,"raw":{"name":"大灣市場","venue_kind":"fair_ground","address":"臺南市永康區民族路363號旁","lng":120.267927,"lat":23.006764}},
+        {"row_no":4,"raw":{"name":"大三重力行綜合市場","venue_kind":"fair_ground","address":"新北市三重區力行路一段36巷與38巷之間","lng":121.486706,"lat":25.067583}},
+        {"row_no":5,"raw":{"name":"中央市場","venue_kind":"fair_ground","address":"臺南市麻豆區中正路29號旁","lng":120.248435,"lat":23.18484}},
+        {"row_no":6,"raw":{"name":"博愛市場","venue_kind":"fair_ground","address":"新北市淡水區博愛街61號","lng":121.446999,"lat":25.169014}},
+        {"row_no":7,"raw":{"name":"福和市場","venue_kind":"private_market","address":"新北市中和區保平路340巷與362巷之間","aliases":["福和民有市場"],"lng":121.506298,"lat":25.00414}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "01 臺北市市場處 成德市場外攤.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：成德市場外攤","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=A25606A8FB78E1E5"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"成德市場外攤","district_name":"臺北市南港區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"14:30","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "02 臺北市市場處 建國假日玉市（臺北市玉石文物協進會）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：建國假日玉市（臺北市玉石文物協進會）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=9F4FABC9AE28984A"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"建國假日玉市","district_name":"臺北市大安區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"09:00","closes_at":"20:00"}},
+        {"row_no":3,"raw":{"venue_name":"建國假日玉市","district_name":"臺北市大安區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"09:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "03 臺北市市場處 臨江街日市.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：臨江街日市","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=5D43CC45A3FC779A"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"臨江街攤販集中場","district_name":"臺北市大安區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"這是白天的日市：市場處網頁寫是「無證攤販聚集區」，由市府專案納管輔導，想來擺攤要先問市場處。晚上的夜市才是市府公告設置的攤販集中場。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "04 臺北市市場處 關渡宮攤販集中場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：關渡宮攤販集中場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=C12B6A8B1659C635"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"關渡宮攤販集中場","district_name":"臺北市北投區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "05 臺北市市場處 中坡市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：中坡市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=51785DE718C4F140"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"中坡市場","district_name":"臺北市信義區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"14:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "06 臺北市市場處 西昌街攤販集中場（俗稱西昌街夜市）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：西昌街攤販集中場（俗稱西昌街夜市）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=B9D9C9236194FD6C"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"西昌街攤販集中場","district_name":"臺北市萬華區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"21:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "07 臺北市市場處 福華廣場攤販集中場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：福華廣場攤販集中場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=015CE7C5C565E624"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"福華廣場","district_name":"臺北市士林區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"07:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "08 臺北市市場處 雙城街攤販集中場（俗稱雙城夜市）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：雙城街攤販集中場（俗稱雙城夜市）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=379543A1C1FBF20B"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"雙城街攤販集中場","district_name":"臺北市中山區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"16:00","note":"日攤。"}},
+        {"row_no":3,"raw":{"venue_name":"雙城街攤販集中場","district_name":"臺北市中山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"16:00","closes_at":"00:00","note":"夜攤。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "09 臺北市市場處 延平北路三段攤販集中場（俗稱臺北橋夜市、大橋頭夜市、延三夜市）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：延平北路三段攤販集中場（俗稱臺北橋夜市、大橋頭夜市、延三夜市）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=3465654D959E7A0E"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"延平北路3段攤販集中場","district_name":"臺北市大同區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"23:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "10 臺北市市場處 新東街攤販集中場（俗稱草埔市場）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：新東街攤販集中場（俗稱草埔市場）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=AFBAC5971526F23F"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新東街攤販集中場","district_name":"臺北市松山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"農曆春節初一到初三休市。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "11 臺北市市場處 新北投攤販集中場（復興市場）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：新北投攤販集中場（復興市場）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=FA1745CD674DB8C2"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"新北投攤販集中場","district_name":"臺北市北投區","session_type":"daytime_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"08:00","closes_at":"18:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "12 臺北市市場處 五常街攤販集中場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：五常街攤販集中場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=3CEF031323CA996B"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"五常街攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "13 臺北市市場處 安居街9巷攤販集中場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：安居街9巷攤販集中場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=06603833BEF3153D"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"安居街9巷攤販集中場","district_name":"臺北市大安區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "14 臺北市市場處 德昌街攤販集中場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：德昌街攤販集中場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=EAA1963C0B19BA0C"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"德昌街攤販集中場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "15 臺北市市場處 景美街攤販集中場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：景美街攤販集中場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=AB1DE5B27849FDC1"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"景美街攤販集中場","district_name":"臺北市文山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "16 臺北市市場處 東三水街攤販集中場（俗稱東三水市場）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：東三水街攤販集中場（俗稱東三水市場）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=0D229E3F22691D88"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"東三水街攤販集中場","district_name":"臺北市萬華區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "17 臺北市市場處 榮星攤販集中場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：榮星攤販集中場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=85DAA96C5B392AD3"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"榮星攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "18 臺北市市場處 湖光攤販集中場（俗稱湖光市場）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：湖光攤販集中場（俗稱湖光市場）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=BE8704607666CBC8"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"湖光攤販集中場","district_name":"臺北市內湖區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "19 臺北市市場處 興德路攤販集中場（興德市場）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：興德路攤販集中場（興德市場）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=2D29EC912B9A48B8"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興德路兩側攤販集中場","district_name":"臺北市文山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "20 臺北市市場處 麗山攤販集中場（俗稱麗山市場）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「臨時攤販集中場」：麗山攤販集中場（俗稱麗山市場）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=A9BB1B0A83D75AB7"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"麗山攤販集中場","district_name":"臺北市內湖區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "21 臺北市市場處 景美夜市.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：景美夜市","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=C784E7F773A38D3E"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"景美夜市","district_name":"臺北市文山區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "22 臺北市市場處 民族東路410巷（俗稱榮濱商圈）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：民族東路410巷（俗稱榮濱商圈）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=B1CCEBDF43409083"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"民族東路410巷攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"15:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "23 臺北市市場處 民生西路45巷（俗稱雙連市集）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：民生西路45巷（俗稱雙連市集）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=64409AADB4FA491D"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"民生西路45巷攤販集中場","district_name":"臺北市中山區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "24 臺北市市場處 公館夜市.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：公館夜市","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=01DFBEEC7B87B051"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"公館夜市","district_name":"臺北市中正區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "25 臺北市市場處 太平市場.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：太平市場","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=1D7822C4EC9AEF39"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"太平市場","district_name":"臺北市大同區","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "26 臺北市市場處 艋舺夜市（俗稱萬華夜市）.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：艋舺夜市（俗稱萬華夜市）","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=E822B5A7B1948512"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"艋舺夜市","district_name":"臺北市萬華區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "27 臺北市市場處 士林夜市.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：士林夜市","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=AF2DC775A3AA076A"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"士林夜市","district_name":"臺北市士林區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "28 臺北市市場處 石牌商城.csv",
+      "source": {"kind":"official_site","title":"臺北市市場處「無證攤販聚集區」：石牌商城","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=FAC14AD2DE4E01A4&sms=32F7BA052C5CA548&s=3DDC1C1C5A31A24F"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"石牌商城","district_name":"臺北市北投區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","note":"市場處網頁寫這裡是「無證攤販聚集區」，由市府專案納管輔導。想來擺攤要先問市場處。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "臺北市市場處 雙城街短期攤位.csv",
+      "source": {"kind":"official_site","title":"臺北市雙城街臨時攤販集中場短期攤位使用申請","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=C8C0234CA3FE2D1E&sms=49BD316F1261F897&s=2844117DD34489C0"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"雙城街攤販集中場","district_name":"臺北市中山區","plan_label":"空攤短期使用（6 個月）","components":[{"component":"rent","amount_min":4375,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"契約寫的使用費，6 個月共 26,250 元"},{"component":"deposit","amount_min":8750,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"one_time","refundable":true,"note":"履約保證金，2 個月的使用費，簽約當天繳現金，無息退還"}],"size_note":"5.44 平方公尺","power_available":true,"restrictions":"資格：設籍臺北市、有完全行為能力，沒有受監護或輔助宣告；同戶籍的本人和直系親屬沒有在用臺北市其他零售市(商)場的攤位，同戶也沒有攤販許可證或列管攤販；沒有領過市府的攤位使用人補助費。契約規定：每天 8 時到 16 時（日市）使用，要自己經營，不能轉租、轉借，不能設固定設施，不能賣檳榔、宰殺或販售活禽；要提供電子支付，重油煙的攤位要裝靜電式吸油煙機，飲食攤內用不能用一次性和美耐皿餐具；簽約一個月內要加入集中場的管理委員會。","note":"臺北市市場處網頁（114 年 8 月 15 日更新）列出日市 12 個空攤：06、14、16、19、20、22、30、36、38、39、40、41 號，可能已經租出去，去之前先打電話問市場處。短期使用以 6 個月為限，期滿不能續約，想繼續要參加市場處的公開招標。契約寫 6 個月總使用費 26,250 元，一個月繳一次、每次 4,375 元。另外要繳電力設備保證金、設施維護費、管理費、攤位的營業用電費，網頁和契約沒寫金額。只有這些短期空攤的金額，不是整個集中場的價目。"}}
+      ]
+    }
+  ],
+  "locations": [
+    {"name":"建國假日藝文特區","district_code":"63000030","lng":121.537842,"lat":25.033295,"basis":"國土測繪中心臺灣通用電子地圖（2026 年 10 月版）標示的「建國假日藝文特區(橋下)」，在信義路南側的高架橋下，和市場處網頁寫的一樣；原本的點在信義路中間","from":{"lng":121.537861,"lat":25.033556}},
+    {"name":"北園市場","district_code":"67000340","lng":120.223547,"lat":23.012221,"basis":"2026 年 11 月版臺灣通用電子地圖把「北園市場」標在這裡：北園街68號之1到之16那棟獨立的大屋頂（對照正射影像，浮水印 2023）。原本釘在82號那排沿街的房子","from":{"lng":120.223052,"lat":23.012433}},
+    {"name":"中興新村第一市場","district_code":"10008010","lng":120.689822,"lat":23.954217,"basis":"2026 年 10 月版臺灣通用電子地圖把「中興新村第一市場」標在這裡：光華二路旁連在一起的那片屋頂（對照正射影像，浮水印 2023）。原本釘在那片屋頂南端外面的13號","from":{"lng":120.689928,"lat":23.953843}},
+    {"name":"仁義黃昏市場","district_code":"67000270","lng":120.254316,"lat":22.968346,"basis":"2026 年 11 月版臺灣通用電子地圖把「仁義黃昏市場」標在這裡：仁義路北側的長條大屋頂（對照正射影像，浮水印 2022）。原本釘在旁邊的45號","from":{"lng":120.253904,"lat":22.968275}},
+    {"name":"公有零售中山市場","district_code":"10015010","lng":121.598731,"lat":23.989891,"basis":"2026 年 11 月版臺灣通用電子地圖把「中山市場」標在這裡：中山路667巷口的大屋頂（對照正射影像，浮水印 2024）。原本釘在隔一條路的651號","from":{"lng":121.598958,"lat":23.989581}},
+    {"name":"公有零售大同市場","district_code":"10015010","lng":121.606306,"lat":23.980527,"basis":"2026 年 11 月版臺灣通用電子地圖把「大同市場」標在這裡：大同街和中山路口的白色屋頂（對照正射影像，浮水印 2024）。原本釘在大同街中段的34號","from":{"lng":121.606038,"lat":23.980355}},
+    {"name":"花壇鄉公有零售市場","district_code":"10007080","lng":120.538606,"lat":24.025068,"basis":"2026 年 10 月版臺灣通用電子地圖把「花壇鄉市場」標在這裡：花壇街288巷旁的大屋頂（對照正射影像，浮水印 2023）。原本釘在旁邊的32號","from":{"lng":120.538776,"lat":24.024936}},
+    {"name":"龍城市場","district_code":"63000010","lng":121.553791,"lat":25.054732,"basis":"2026 年 11 月版臺灣通用電子地圖把「龍城市場」標在這裡：健康路35巷西側那棟（對照正射影像，浮水印 2024）。原本釘在巷子對面、東側的39號（幼兒園那棟）","from":{"lng":121.554216,"lat":25.054682}},
+    {"name":"三民民有零售市場","district_code":"10007010","lng":120.545905,"lat":24.085379,"basis":"2026 年 10 月版臺灣通用電子地圖把「三民市場」標在這裡：街區裡面的暗紅色大屋頂（對照正射影像，浮水印 2023）。原本釘在陽明街49號沿街的店面","from":{"lng":120.545601,"lat":24.085147}},
+    {"name":"模範市場","district_code":"66000040","lng":120.667095,"lat":24.150251,"basis":"2026 年 11 月版臺灣通用電子地圖把「模範市場」標在這裡：街區裡面，攤位門牌是模範市場一巷、二巷（對照正射影像，浮水印 2024）。原本釘在模範街68號沿街的店面","from":{"lng":120.666776,"lat":24.150377}},
+    {"name":"崇誨民有市場","district_code":"67000320","lng":120.22423,"lat":22.989195,"basis":"2026 年 11 月版臺灣通用電子地圖把「崇誨市場」標在這裡：林森路二段192巷南側的長屋頂（對照正射影像，浮水印 2023）。原本釘在巷子對面的公寓大樓","from":{"lng":120.224582,"lat":22.989537}},
+    {"name":"建良農產行","district_code":"67000100","lng":120.329978,"lat":23.218598,"basis":"2026 年 8 月版臺灣通用電子地圖把「二鎮黃昏市場」標在這裡：工業北路南側的棚屋（對照正射影像，浮水印 2023）。原本釘在北側的176號（地址寫的是176號對面）","from":{"lng":120.329794,"lat":23.218853}},
+    {"name":"和順公有零售市場","district_code":"67000350","lng":120.196389,"lat":23.042946,"basis":"2026 年 11 月版臺灣通用電子地圖把「和順市場」標在這裡：加油站東邊、屋頂有太陽能板的大建物（對照正射影像，浮水印 2023）。原本釘在加油站西側","from":{"lng":120.195693,"lat":23.043176}},
+    {"name":"和緯黃昏市場","district_code":"67000340","lng":120.186514,"lat":23.007433,"basis":"2026 年 11 月版臺灣通用電子地圖把「和緯黃昏市場」標在這裡：和緯市場停車場西邊的大屋頂（對照正射影像，浮水印 2023）。原本釘在停車場東邊的大豐公園裡","from":{"lng":120.18733,"lat":23.007487}},
+    {"name":"清水第一市場","district_code":"66000120","lng":120.576223,"lat":24.268115,"basis":"2026 年 11 月版臺灣通用電子地圖把「清水第一市場」標在這裡：鎮北街和新興路口那棟，攤位門牌是鎮北街9之1到9之40號（對照正射影像，浮水印 2024）。原本釘在南邊另一個街區的房子","from":{"lng":120.576047,"lat":24.267723}},
+    {"name":"莿桐公有零售市場","district_code":"10009090","lng":120.500268,"lat":23.756955,"basis":"2026 年 10 月版臺灣通用電子地圖把「莿桐市場」標在這裡：中山路和中正路口的長條大屋頂（對照正射影像）。原本釘在隔壁街區","from":{"lng":120.500491,"lat":23.756587}},
+    {"name":"保安公有零售市場","district_code":"67000370","lng":120.193748,"lat":22.98898,"basis":"2026 年 11 月版臺灣通用電子地圖把「保安市場」標在這裡：建安街北側、屋頂有太陽能板的大樓（對照正射影像，浮水印 2023）。原本釘在路口對面郡西路35號的房子","from":{"lng":120.194166,"lat":22.988487}},
+    {"name":"中興新村第三市場","district_code":"10008010","lng":120.696854,"lat":23.944759,"basis":"2026 年 10 月版臺灣通用電子地圖把「中興新村第三市場」標在這裡：光榮西路對面連在一起的那片屋頂（對照正射影像，浮水印 2023）。原本釘在路口另一邊宿舍區的13號","from":{"lng":120.69632,"lat":23.944459}},
+    {"name":"民有綜合零售市場","district_code":"10007100","lng":120.572989,"lat":23.954172,"basis":"2026 年 10 月版臺灣通用電子地圖把「員林市綜合市場」標在這裡：街區裡面的大屋頂（對照正射影像，浮水印 2023）。原本釘在南昌路39號沿街的店面","from":{"lng":120.572943,"lat":23.954553}},
+    {"name":"大甲第二市場","district_code":"66000110","lng":120.626238,"lat":24.34866,"basis":"2026 年 11 月版臺灣通用電子地圖把「大甲第二市場」標在這裡：順天路292號、屋頂是停車場的那棟（對照正射影像，浮水印 2024）。原本釘在新政路38號的路口","from":{"lng":120.625994,"lat":24.348362}},
+    {"name":"永康公有零售市場","district_code":"67000310","lng":120.256763,"lat":23.025566,"basis":"2026 年 11 月版臺灣通用電子地圖把「永康市場」標在這裡：中山南路南側的大片屋頂（對照正射影像，浮水印 2022）。原本釘在1116巷口","from":{"lng":120.257149,"lat":23.025694}},
+    {"name":"大發市場","district_code":"64000140","lng":120.398238,"lat":22.600944,"basis":"2026 年 11 月版臺灣通用電子地圖把「大寮大發市場」標在這裡：鳳林三路315之1到之22號、中間有中庭的那棟大樓，和地址同一棟（對照正射影像，浮水印 2024）。原本釘在隔壁廠房的屋頂","from":{"lng":120.397703,"lat":22.600953}},
+    {"name":"雙連市場","district_code":"63000060","lng":121.516718,"lat":25.05691,"basis":"2026 年 10 月版臺灣通用電子地圖把「雙連市場」標在這裡：同一棟長大樓靠太原路的東端（對照正射影像，浮水印 2024）。原本釘在大樓西端的圖書館門口","from":{"lng":121.516126,"lat":25.056948}},
+    {"name":"新化公有零售市場","district_code":"67000180","lng":120.307838,"lat":23.034691,"basis":"2026 年 11 月版臺灣通用電子地圖把「新化市場」標在這裡：中正路369巷北側的長條大屋頂（對照正射影像，浮水印 2023）。原本釘在巷子裡的房子","from":{"lng":120.307645,"lat":23.034492}},
+    {"name":"文賢市場","district_code":"64000190","lng":120.295462,"lat":22.793107,"basis":"2026 年 10 月版臺灣通用電子地圖把「文賢市場」標在這裡：岡山路旁那棟的中段，239號也在東段（對照正射影像，浮水印 2023）。原本釘在同一棟的西端","from":{"lng":120.295048,"lat":22.793045}},
+    {"name":"白河公有零售市場","district_code":"67000030","lng":120.415421,"lat":23.349123,"basis":"2026 年 11 月版臺灣通用電子地圖把「白河市場」標在這裡：中山路和中正路口南側的整片大屋頂（對照正射影像）。原本釘在南邊靠文明街的房子","from":{"lng":120.415601,"lat":23.348742}},
+    {"name":"雨農市場","district_code":"63000110","lng":121.532303,"lat":25.09915,"basis":"2026 年 10 月版臺灣通用電子地圖把「雨農市場」標在這裡：雨農路29到41號的長條屋頂（對照正射影像，浮水印 2024）。原本釘在南端25號的便利商店","from":{"lng":121.532229,"lat":25.098571}},
+    {"name":"豐銘市場","district_code":"66000270","lng":120.722319,"lat":24.119598,"basis":"2026 年 11 月版臺灣通用電子地圖把「豐銘市場」標在這裡：街區裡面的大屋頂，攤位門牌是鵬儀路5之62到5之67號（對照正射影像，浮水印 2024）。原本釘在鵬儀路17號沿街的房子","from":{"lng":120.722749,"lat":24.119623}},
+    {"name":"環南市場","district_code":"63000070","lng":121.490089,"lat":25.029068,"basis":"2026 年 10 月版臺灣通用電子地圖把「環南市場」標在這裡：環南市場大樓的中間（對照正射影像，浮水印 2024）。原本釘在基地北端的尖角","from":{"lng":121.489815,"lat":25.029891}},
+    {"name":"西門市場","district_code":"67000370","lng":120.198188,"lat":22.993477,"basis":"2026 年 11 月版臺灣通用電子地圖把「西門市場」標在這裡：L 形的大屋頂（舊西市場）（對照正射影像，浮水印 2023）。原本釘在西門路和正興街的路口","from":{"lng":120.198878,"lat":22.993982}},
+    {"name":"北門公有零售市場","district_code":"10018020","lng":120.963048,"lat":24.807151,"basis":"2026 年 9 月版臺灣通用電子地圖把「北門市場」標在這裡：和新民市民活動中心同一棟的大屋頂（對照正射影像，浮水印 2024）。原本釘在仁德街87號的房子","from":{"lng":120.962874,"lat":24.807938}},
+    {"name":"大智市場","district_code":"66000020","lng":120.691039,"lat":24.131496,"basis":"2026 年 11 月版臺灣通用電子地圖把「大智市場」標在這裡：大振街西側街區裡面的大屋頂，有幾十個攤位門牌（大振街2巷、14巷）（對照正射影像，浮水印 2024）。原本釘在大振街東側","from":{"lng":120.691931,"lat":24.131724}},
+    {"name":"向上市場","district_code":"66000040","lng":120.659874,"lat":24.147036,"basis":"臺中市 GIS 門牌資料（2026 年 10 月）有 34 個「向上市場」門牌，集中在向上路一段、中美街、218巷圍起來的街區裡；2026 年 11 月版臺灣通用電子地圖也把「向上市場」標在這個街區的巷口。原本釘在北邊的 218巷26號","from":{"lng":120.65963,"lat":24.147598}},
+    {"name":"新埔第一公有零售市場","district_code":"10004030","lng":121.077106,"lat":24.827249,"basis":"新竹縣門牌位置資料裡寫著「第一市場」的 27 個門牌都在這棟：和平街北側的紅色長屋頂（正射影像浮水印 2024 看得到）。電子地圖的「新埔第一市場」標在北邊的巷口，原本照那個標示釘在巷口","from":{"lng":121.077136,"lat":24.827803}},
+    {"name":"關渡宮攤販集中場","district_code":"63000120","lng":121.463178,"lat":25.117194,"basis":"2026 年 10 月版臺灣通用電子地圖把「關渡宮攤販集中場」標在這棟：大度路三段301巷西側、靠河邊的紅瓦大建物（正射影像浮水印 2024 看得到）。原本釘在關渡宮的廟裡","from":{"lng":121.463944,"lat":25.117861}},
+    {"name":"茄萣市場","district_code":"64000260","lng":120.183767,"lat":22.898737,"basis":"2026 年 8 月版臺灣通用電子地圖把「茄萣第一市場」標在這條街的東端；正射影像（浮水印 2023）看得到茄萣路二段東邊的頂漁路整條蓋著拱形大棚。原本釘在茄萣路二段西邊的一般房子","from":{"lng":120.182686,"lat":22.898741}},
+    {"name":"楊梅第二公有零售市場","district_code":"68000040","lng":121.145465,"lat":24.907637,"basis":"2026 年 8 月版臺灣通用電子地圖把「楊梅第二市場」標在大成路23號和大華街5號的轉角，在地址寫的兩段路中間。原本釘在最南端的大成路1號","from":{"lng":121.145561,"lat":24.907134}},
+    {"name":"草屯公有零售市場","district_code":"10008030","lng":120.684676,"lat":23.978142,"basis":"2026 年版臺灣通用電子地圖把「草屯鎮市場」標在這棟大樓：太平路二段328巷、和興街、碧山路之間（正射影像浮水印 2023 看得到）。原本釘在328巷北邊的另一個街區","from":{"lng":120.684916,"lat":23.978561}},
+    {"name":"興德路兩側攤販集中場","district_code":"63000080","lng":121.555789,"lat":25.000941,"basis":"2026 年 11 月版臺灣通用電子地圖把「興德市場」標在興德路10號旁；正射影像（浮水印 2024）看得到興德路上整排綠色棚子。原本釘在興隆路三段的路口","from":{"lng":121.555056,"lat":25.000806}},
+    {"name":"德昌街攤販集中場","district_code":"63000070","lng":121.497741,"lat":25.024606,"basis":"2026 年 10 月版臺灣通用電子地圖把「德昌街攤販集中場」標在德昌街和94巷的路口。原本釘在94巷裡面","from":{"lng":121.497694,"lat":25.025139}},
+    {"name":"青雲宮夜市","district_code":"64000160","lng":120.353926,"lat":22.727102,"basis":"2026 年 11 月版臺灣通用電子地圖把「大社夜市」標在中華路和金龍路的路口，是核定路段（金龍路到中華路四巷）的東端，青雲宮就在旁邊。原本取兩端路口的直線中點，路是彎的，點落在民宅裡","from":{"lng":120.351545,"lat":22.727315}}
+  ],
+  "legal_bases": [
+    {"name":"成德市場外攤","district_code":"63000090","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"中坡市場","district_code":"63000020","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"景美夜市","district_code":"63000080","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"民族東路410巷攤販集中場","district_code":"63000040","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"民生西路45巷攤販集中場","district_code":"63000040","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"公館夜市","district_code":"63000050","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"太平市場","district_code":"63000060","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"艋舺夜市","district_code":"63000070","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"士林夜市","district_code":"63000110","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"},
+    {"name":"石牌商城","district_code":"63000120","from":"vendor_zone","to":"unknown","basis":"市場處網頁標題寫「無證攤販聚集區」；《臺北市攤販管理工作執行試辦計畫》附表三也把它列在「無證攤販聚集區」（https://laws.gov.taipei/Law/File/0000409206），不在附表一（公告設置的臨時攤販集中場）"}
+  ],
+  "session_removals": [
+    {"name":"成德市場外攤","district_code":"63000090","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"05:00","closes_at":"14:00","reason":"改用市場處網頁寫的時間（115年11月5日更新），收攤時間不一樣；原本是開放資料的 05:00–14:00，同一包重新寫入"},
+    {"name":"建國假日玉市","district_code":"63000030","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"18:00","reason":"改用市場處網頁寫的時間（115年11月5日更新），週六收攤時間不一樣；原本是開放資料的 09:00–18:00，同一包重新寫入"},
+    {"name":"臨江街攤販集中場","district_code":"63000030","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","reason":"改用市場處網頁寫的時間（115年5月27日更新），收攤時間不一樣；原本是開放資料的 06:00–12:00，同一包重新寫入"},
+    {"name":"關渡宮攤販集中場","district_code":"63000120","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00","reason":"改用市場處網頁寫的時間（115年5月27日更新），休市日不一樣；原本是開放資料的每天 08:00–18:00，同一包重新寫入"},
+    {"name":"中坡市場","district_code":"63000020","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","reason":"改用市場處網頁寫的時間（114年5月13日更新），休市日不一樣；原本是開放資料的每天 06:00–14:00，同一包重新寫入"},
+    {"name":"西昌街攤販集中場","district_code":"63000070","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"15:00","closes_at":"09:00","reason":"改用市場處網頁寫的時間（113年5月31日更新），收攤時間不一樣；原本是開放資料的 15:00–09:00，同一包重新寫入"},
+    {"name":"福華廣場","district_code":"63000110","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","reason":"改用市場處網頁寫的時間（113年5月31日更新），休市日不一樣；原本是開放資料的每天 07:00–14:00，同一包重新寫入"},
+    {"name":"雙城街攤販集中場","district_code":"63000040","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"00:00","reason":"改用市場處網頁寫的時間（113年5月31日更新），日攤和夜攤分開寫；原本是開放資料的 08:00–00:00，同一包重新寫入"},
+    {"name":"延平北路3段攤販集中場","district_code":"63000060","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"18:00","closes_at":"00:00","reason":"改用市場處網頁寫的時間（113年5月31日更新），營業時間不一樣；原本是開放資料的 18:00–00:00，同一包重新寫入"},
+    {"name":"新東街攤販集中場","district_code":"63000010","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"12:00","reason":"改用市場處網頁寫的時間（113年5月31日更新），營業時間不一樣；原本是開放資料的 08:00–12:00，同一包重新寫入"},
+    {"name":"新北投攤販集中場","district_code":"63000120","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00","reason":"改用市場處網頁寫的時間（113年5月31日更新），休市日不一樣；原本是開放資料的每天 08:00–18:00，同一包重新寫入"},
+    {"name":"五常街攤販集中場","district_code":"63000040","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"安居街9巷攤販集中場","district_code":"63000030","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"德昌街攤販集中場","district_code":"63000070","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"13:00","reason":"市場處網頁（114年2月10日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"景美街攤販集中場","district_code":"63000080","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"12:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"東三水街攤販集中場","district_code":"63000070","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"榮星攤販集中場","district_code":"63000040","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"湖光攤販集中場","district_code":"63000100","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"興德路兩側攤販集中場","district_code":"63000080","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"麗山攤販集中場","district_code":"63000100","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"12:00","reason":"市場處網頁（113年5月31日更新）寫沒有休市日，拿掉「請向管理單位確認」；時間不變，同一包重新寫入"},
+    {"name":"景美夜市","district_code":"63000080","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","reason":"市場處網頁（115年11月5日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"},
+    {"name":"民族東路410巷攤販集中場","district_code":"63000040","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"15:00","reason":"市場處網頁（114年5月13日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"},
+    {"name":"民生西路45巷攤販集中場","district_code":"63000040","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"07:00","closes_at":"14:00","reason":"市場處網頁（114年5月13日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"},
+    {"name":"公館夜市","district_code":"63000050","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","reason":"市場處網頁（114年5月13日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"},
+    {"name":"太平市場","district_code":"63000060","session_type":"morning_market","recurrence":{"kind":"daily"},"opens_at":"06:00","closes_at":"14:00","reason":"市場處網頁（115年5月27日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"},
+    {"name":"艋舺夜市","district_code":"63000070","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","reason":"市場處網頁（115年11月5日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"},
+    {"name":"士林夜市","district_code":"63000110","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","reason":"市場處網頁（114年5月13日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"},
+    {"name":"石牌商城","district_code":"63000120","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"17:00","closes_at":"00:00","reason":"市場處網頁（114年1月8日更新）寫這裡是無證攤販聚集區，時段補上說明；時間不變，同一包重新寫入"}
+  ],
+  "aliases": [
+    {"name":"雙城街攤販集中場","district_code":"63000040","add":["雙城夜市"],"basis":"臺北市市場處網頁標題：雙城街攤販集中場（俗稱雙城夜市）"},
+    {"name":"興德路兩側攤販集中場","district_code":"63000080","add":["興德市場"],"basis":"臺北市市場處網頁標題：興德路攤販集中場(興德市場)"},
+    {"name":"新北投攤販集中場","district_code":"63000120","add":["復興市場"],"basis":"臺北市市場處網頁標題：新北投攤販集中場(復興市場)"},
+    {"name":"延平北路3段攤販集中場","district_code":"63000060","add":["延三夜市"],"basis":"臺北市市場處網頁標題：延平北路三段攤販集中場（俗稱臺北橋夜市、大橋頭夜市、延三夜市）"},
+    {"name":"臨江街攤販集中場","district_code":"63000030","add":["臨江街日市"],"basis":"臺北市市場處網頁標題：無證攤販聚集區-臨江街日市"},
+    {"name":"華榮街攤販集中場","district_code":"63000110","add":["華榮市場"],"basis":"臺北市市場處網頁標題：華榮街攤販集中場(華榮市場)"},
+    {"name":"四平街攤販集中場","district_code":"63000040","add":["四平陽光商圈"],"basis":"臺北市市場處網頁標題：四平街攤販集中場（臺北市四平陽光商圈）"},
+    {"name":"饒河街觀光夜市","district_code":"63000010","add":["饒河夜市"],"basis":"臺北市市場處網頁標題：饒河街攤販集中場（饒河街觀光夜市，俗稱饒河夜市）"},
+    {"name":"梧州街攤販集中場","district_code":"63000070","add":["梧州街夜市"],"basis":"臺北市市場處網頁標題：梧州街攤販集中場（俗稱梧州街夜市）"},
+    {"name":"建良農產行","district_code":"67000100","add":["二鎮黃昏市場"],"basis":"2026 年 8 月版臺灣通用電子地圖在這裡（工業北路176號對面的棚屋）標的是「二鎮黃昏市場」"},
+    {"name":"臺東市第四公有零售市場","district_code":"10014010","add":["開封市場"],"basis":"2026 年版臺灣通用電子地圖在這棟標的是「開封市場」"},
+    {"name":"東明市場","district_code":"67000320","add":["光明市場"],"basis":"2026 年版臺灣通用電子地圖在這棟標的是「光明市場」"},
+    {"name":"凱旋青年攤販臨時集中場","district_code":"64000090","add":["凱旋跳蚤市場"],"basis":"2026 年版臺灣通用電子地圖在這裡標的是「凱旋跳蚤市場」"},
+    {"name":"第四攤販臨時集中場","district_code":"64000010","add":["鹽埕老街賊仔市"],"basis":"2026 年 8 月版臺灣通用電子地圖在鹽埕街北端（富野路口）標的是「鹽埕老街賊仔市」"},
+    {"name":"尚青黃昏市場","district_code":"67000310","add":["尚青黃昏商場"],"basis":"2026 年版臺灣通用電子地圖在這棟標的是「尚青黃昏商場」"},
+    {"name":"蘇澳公有零售市場","district_code":"10002030","add":["中原市場"],"basis":"2026 年版臺灣通用電子地圖在這棟（中原路）標的是「中原市場」"}
+  ],
+  "recruitments": [
+    {
+      "source": {"kind":"official_site","title":"臺北市雙城街臨時攤販集中場短期攤位使用申請","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=C8C0234CA3FE2D1E&sms=49BD316F1261F897&s=2844117DD34489C0"},
+      "venues": [
+        {"name":"雙城街攤販集中場","district_code":"63000040","recruitment":{"status":"always_open","apply_start":null,"apply_end":null,"deadline_taipei":null,"result_announce_taipei":null,"apply_method":"onsite","apply_url":"https://www.tcma.gov.taipei/News_Content.aspx?n=C8C0234CA3FE2D1E&sms=49BD316F1261F897&s=2844117DD34489C0","selection":null,"quota":12,"goods_restrictions":"網頁沒有限定賣什麼。契約寫不能賣檳榔、不能宰殺或販售活禽，簽約後不能自己改營業種類。","food_safety_req":"飲食攤要附公立醫院體檢表 1 份（含胸部 X 光和 A 型肝炎檢查）。","required_documents":["印章","身分證正反面影本 1 份","最近 3 個月內 2 吋照片 1 張","飲食攤另附公立醫院體檢表 1 份（含胸部 X 光和 A 型肝炎檢查）"],"contact_note":"日市空攤 12 個（06、14、16、19、20、22、30、36、38、39、40、41 號），只能短期使用 6 個月，期滿不能續約，想繼續要參加市場處的公開招標。先到雙城街臨時攤販集中場選好空攤，再帶資料到臺北市市場處辦。要設籍臺北市，其他資格見攤位費的限制。網頁沒寫截止日。這份是 114 年 8 月 15 日更新的，可能已經租出去，去之前先打電話問市場處。電話見公告。"}}
+      ]
+    }
+  ],
+  "addresses": [
+    {"name":"建國假日藝文特區","district_code":"63000030","from":"臺北市大安區建國南路高架橋下靠信義路","to":"臺北市大安區建國南路高架橋下（信義路至和平東路間，第一橋孔至第三橋孔）","basis":"市場處網頁（112年5月18日更新）：信義路至和平東路間之臺北市建國南路高架橋下第一橋孔至第三橋孔"}
+  ],
+  "closed_venues": [
+    {"name":"前鎮第一臨時市場","district_code":"64000090","source":{"kind":"official_site","title":"前鎮第一公有臨時市場新聞稿 2026-12-22（臨時市場已經拆除，原址改成停車場）","publisher":"高雄市政府經濟發展局","url":"https://edbkcg.kcg.gov.tw/News_Content.aspx?n=FA86438944BB37E5&sms=4773608F226124D4&s=21CC53710BFBDA8E"},"basis":"經發局新聞稿：115年12月完成拆除，原址12月21日下午啟用為停車場。新的前鎮第一公有市場在中華五路與復興三路口，預計2027年完工（2026-12-04 新聞稿）"},
+    {"name":"中央市場","district_code":"66000050","source":{"kind":"official_site","title":"中央市場拆除工程完成98% 月底前完工報竣 菜奇鴉園區開發邁向新階段（市場建物已經全數拆除）","publisher":"臺中市政府","url":"https://www.taichung.gov.tw/3323887/post"},"basis":"市府新聞 2026-07-16：地上建物已全數拆除完成；2025-07-01 新聞：251席攤商2024年10月完成搬遷。2026年11月版電子地圖上，五權路176號那裡是空地"},
+    {"name":"烏日光日市場","district_code":"66000230","source":{"kind":"official_site","title":"中市經發局多元活化市場用地 BOT招商及出租經營雙軌併進（光日市場已由超市進駐）","publisher":"臺中市政府","url":"https://www.taichung.gov.tw/3215116/post"},"basis":"市府新聞 2026-02-16：光日市場已委託超市業者進駐；2023-12-11 新聞：市府終止前一家委外、收回市場。2026年11月版電子地圖上，公園路52號那棟標的是全聯烏日公園店"}
+  ]
+}

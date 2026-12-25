@@ -1,17 +1,19 @@
 -- =====================================================================
 -- 測試 72：合法性依據「民有市場」（20261209000001）＋只調整分類的 admin_reclassify_legal_basis
 --   （20261209000002；20261211000001 多開放「待驗證的公有市場 → 民有市場」，ADR-0018 補充二；
---     20261212000003 多開放「待驗證的合法夜市 → 合法性未查證」，ADR-0021 補充一）
+--     20261212000003 多開放「待驗證的合法夜市 → 合法性未查證」，ADR-0021 補充一；
+--     20261225000005 多開放「待驗證的攤販集中區 → 合法性未查證」，ADR-0021 補充十三）
 --     - enum 有 private_market（排在 private_land 後面）；新增／修改場地的伺服器檢查自動認得新值
 --     - 結構：SECURITY DEFINER、固定 search_path；anon 不能執行，authenticated 可呼叫（函式內檢查管理員）
 --     - 權限：anon → 42501；一般帳號、審核員、沒完成兩步驟驗證的管理員 → PT403，什麼都沒寫入
 --     - 參數錯誤 → PT400，什麼都沒寫入：缺 id、缺版本號（null、0）、缺分類、要改成私人場地、民有市場、
 --       合法性未查證以外的值（公有市場、合法夜市、不存在的值、空字串、大小寫不同）；檢查的先後順序
 --     - PT404：場地不存在、已刪除、已合併（找不到在版本號之前）；PT409：版本號不符（含連按兩次）、
---       不能直接這樣改（公有市場→私人場地、未查證→任何分類、合法夜市→民有市場、私人場地或公有市場→未查證，
---       連待驗證的也不行）、已經有人查證過的公有市場→民有市場、合法夜市→未查證（官方確認、本站查證、使用者回報）
+--       不能直接這樣改（公有市場→私人場地、未查證→任何分類、合法夜市或攤販集中區→民有市場、私人場地或公有市場→
+--       未查證，連待驗證的也不行）、已經有人查證過的公有市場→民有市場、合法夜市或攤販集中區→未查證（官方確認、
+--       本站查證、使用者回報）
 --     - 分類和原本一樣 → PT400
---     - 成功：私人場地 → 民有市場、民有市場 → 私人場地、待驗證的公有市場 → 民有市場、待驗證的合法夜市 →
+--     - 成功：私人場地 → 民有市場、民有市場 → 私人場地、待驗證的公有市場 → 民有市場、待驗證的合法夜市或攤販集中區 →
 --       合法性未查證；版本號＋1；只改分類：來源、可信度（還是待驗證）、確認時間、狀態（已發佈的還是已發佈）、
 --       名稱、位置、行政區、搜尋字串都不變；沒有新來源；稽核記到管理員、只記分類與版本號；
 --       草稿、暫停營業、已歇業都可以改（狀態不變）
@@ -136,15 +138,24 @@ begin
   perform vltest.mk_venue('night_off', '分類測試官方確認合法夜市', 'published', 'licensed_night_market');
   perform vltest.mk_venue('night_staff', '分類測試本站查證合法夜市', 'published', 'licensed_night_market');
   perform vltest.mk_venue('land_unv', '分類測試待驗證私人場地', 'published', 'private_land');
+  -- 攤販集中區（20261225000005）：待驗證（臺北市「攤販集中場」開放資料照抄）的可以改成合法性未查證；有人查證過的不行
+  perform vltest.mk_venue('zone_unv', '分類測試待驗證攤販集中區', 'published', 'vendor_zone');
+  perform vltest.mk_venue('zone_unv2', '分類測試待驗證攤販集中區二', 'published', 'vendor_zone');
+  perform vltest.mk_venue('zone_unv_draft', '分類測試待驗證攤販集中區草稿', 'draft', 'vendor_zone');
+  perform vltest.mk_venue('zone_off', '分類測試官方確認攤販集中區', 'published', 'vendor_zone');
+  perform vltest.mk_venue('zone_staff', '分類測試本站查證攤販集中區', 'published', 'vendor_zone');
+  perform vltest.mk_venue('zone_comm', '分類測試使用者回報攤販集中區', 'published', 'vendor_zone');
 end
 $$;
 update public.venues set deleted_at = now(), deleted_reason = '測試' where id = vltest.v('deleted');
 update public.venues set status = 'merged', merged_into_id = vltest.v('merge_target') where id = vltest.v('merged');
 update public.venues set verification_level = 'unverified', verified_at = null
  where id in (vltest.v('pub_unv'), vltest.v('pub_unv2'), vltest.v('pub_unv_draft'), vltest.v('unknown_unv'),
-              vltest.v('night_unv'), vltest.v('night_unv2'), vltest.v('night_unv_draft'), vltest.v('land_unv'));
-update public.venues set verification_level = 'staff_verified' where id in (vltest.v('pub_staff'), vltest.v('night_staff'));
-update public.venues set verification_level = 'community_reported' where id = vltest.v('pub_comm');
+              vltest.v('night_unv'), vltest.v('night_unv2'), vltest.v('night_unv_draft'), vltest.v('land_unv'),
+              vltest.v('zone_unv'), vltest.v('zone_unv2'), vltest.v('zone_unv_draft'));
+update public.venues set verification_level = 'staff_verified'
+ where id in (vltest.v('pub_staff'), vltest.v('night_staff'), vltest.v('zone_staff'));
+update public.venues set verification_level = 'community_reported' where id in (vltest.v('pub_comm'), vltest.v('zone_comm'));
 
 -- ---------------------------------------------------------------------
 -- enum 與結構、權限設定
@@ -248,9 +259,9 @@ begin
   perform vltest.expect_reclass_error(m, 1, 'private_land', 'PT400', '分類和原本一樣，沒有要改的地方', '分類和原本一樣');
   -- 不能直接這樣改：公有市場 → 私人場地（連待驗證的也不行）、未查證 → 任何分類（未查證的不能發佈，改掉等於查證）
   perform vltest.expect_reclass_error(vltest.v('pub_unv2'), vltest.ver('pub_unv2'), 'private_land', 'PT409',
-    '這個場地的合法性不能直接這樣調整（只能私人場地↔民有市場、待驗證的公有市場→民有市場、待驗證的合法夜市→合法性未查證）；請用「修改基本資料」並選確認方式',
+    '這個場地的合法性不能直接這樣調整（只能私人場地↔民有市場、待驗證的公有市場→民有市場、待驗證的合法夜市或攤販集中區→合法性未查證）；請用「修改基本資料」並選確認方式',
     '待驗證的公有市場改成私人場地');
-  -- 改成未查證只開放合法夜市那一種（其他分類 → 未查證目前沒有這種資料錯誤，連待驗證的也不行）
+  -- 改成未查證只開放合法夜市、攤販集中區兩種（其他分類 → 未查證目前沒有這種資料錯誤，連待驗證的也不行）
   perform vltest.expect_reclass_error(vltest.v('pub_unv2'), vltest.ver('pub_unv2'), 'unknown', 'PT409',
     '這個場地的合法性不能直接這樣調整%', '待驗證的公有市場改成未查證');
   perform vltest.expect_reclass_error(vltest.v('land_unv'), vltest.ver('land_unv'), 'unknown', 'PT409',
@@ -262,6 +273,13 @@ begin
     '這個場地的合法性不能直接這樣調整%', '待驗證的合法夜市改成民有市場');
   perform vltest.expect_reclass_error(vltest.v('night_unv2'), vltest.ver('night_unv2'), 'private_land', 'PT409',
     '這個場地的合法性不能直接這樣調整%', '待驗證的合法夜市改成私人場地');
+  -- 攤販集中區也只能改成未查證（20261225000005）；未查證改成攤販集中區等於查證，不開放
+  perform vltest.expect_reclass_error(vltest.v('zone_unv2'), vltest.ver('zone_unv2'), 'private_market', 'PT409',
+    '這個場地的合法性不能直接這樣調整%', '待驗證的攤販集中區改成民有市場');
+  perform vltest.expect_reclass_error(vltest.v('zone_unv2'), vltest.ver('zone_unv2'), 'private_land', 'PT409',
+    '這個場地的合法性不能直接這樣調整%', '待驗證的攤販集中區改成私人場地');
+  perform vltest.expect_reclass_error(vltest.v('unknown_unv'), vltest.ver('unknown_unv'), 'vendor_zone', 'PT400',
+    '這裡只能改成%', '待驗證的未查證改成攤販集中區');
   perform vltest.expect_reclass_error(vltest.v('unknown'), vltest.ver('unknown'), 'private_land', 'PT409',
     '這個場地的合法性不能直接這樣調整%', '未查證改成私人場地（未查證要查證後再改）');
   perform vltest.expect_reclass_error(vltest.v('unknown_unv'), vltest.ver('unknown_unv'), 'private_market', 'PT409',
@@ -280,6 +298,14 @@ begin
     '官方確認的合法夜市改成未查證');
   perform vltest.expect_reclass_error(vltest.v('night_staff'), vltest.ver('night_staff'), 'unknown', 'PT409',
     '這個場地已經有人查證過%', '本站查證的合法夜市改成未查證');
+  -- 有人查證過的攤販集中區（官方確認、本站查證、使用者回報）也一樣；訊息說得出是哪一種分類
+  perform vltest.expect_reclass_error(vltest.v('zone_off'), vltest.ver('zone_off'), 'unknown', 'PT409',
+    '這個場地已經有人查證過（可信度不是「待驗證」），攤販集中區不能直接改成合法性未查證；請用「修改基本資料」並選確認方式',
+    '官方確認的攤販集中區改成未查證');
+  perform vltest.expect_reclass_error(vltest.v('zone_staff'), vltest.ver('zone_staff'), 'unknown', 'PT409',
+    '這個場地已經有人查證過%', '本站查證的攤販集中區改成未查證');
+  perform vltest.expect_reclass_error(vltest.v('zone_comm'), vltest.ver('zone_comm'), 'unknown', 'PT409',
+    '這個場地已經有人查證過%', '使用者回報的攤販集中區改成未查證');
   -- 順序：不能這樣改，在有人查證過之前（官方確認的公有市場改成私人場地，說的是「不能這樣改」）
   perform vltest.expect_reclass_error(vltest.v('public'), vltest.ver('public'), 'private_land', 'PT409',
     '這個場地的合法性不能直接這樣調整%', '順序：不能這樣改在有人查證過之前');
@@ -434,6 +460,48 @@ begin
 end
 $$;
 
+-- 待驗證的攤販集中區 → 合法性未查證（20261225000005）：只改分類，已發佈的還是已發佈、還是待驗證、沒有新來源
+do $$
+declare
+  z constant uuid := vltest.v('zone_unv');
+  v_before jsonb := vltest.row_of('public.venues', vltest.v('zone_unv'));
+  v_n bigint := vltest.n_sources();
+  v_res jsonb;
+  v_row jsonb;
+  v_audit jsonb;
+  v_keys text[];
+begin
+  v_res := public.admin_reclassify_legal_basis(z, vltest.ver('zone_unv'), 'unknown');
+  assert v_res ->> 'legal_basis' = 'unknown' and v_res ->> 'previous_legal_basis' = 'vendor_zone',
+    '待驗證的攤販集中區改成未查證：' || v_res::text;
+  assert (v_res ->> 'version')::int = (v_before ->> 'version')::int + 1, '版本號＋1';
+  assert v_res ->> 'verification_level' = 'unverified' and v_res -> 'verified_at' = 'null'::jsonb
+     and v_res ->> 'status' = 'published' and v_res ->> 'source_id' = vltest.src()::text,
+    '還是待驗證、沒有確認時間、還是已發佈、來源不變：' || v_res::text;
+  assert vltest.n_sources() = v_n, '沒有建立來源';
+  v_row := vltest.row_of('public.venues', z);
+  assert (v_row - 'legal_basis' - 'version' - 'updated_at') = (v_before - 'legal_basis' - 'version' - 'updated_at'),
+    '只改分類：來源、可信度、確認時間、狀態、名稱、位置、行政區、搜尋字串都不變';
+  v_audit := vltest.last_audit('venues', z);
+  select pg_catalog.array_agg(k order by k) into v_keys from pg_catalog.jsonb_object_keys(v_audit -> 'diff') as k;
+  assert v_keys = array['legal_basis', 'version'] and (v_audit ->> 'actor')::uuid = vltest.admin_id(),
+    '稽核記到管理員、只記分類與版本號：' || v_audit::text;
+  assert v_audit -> 'diff' -> 'legal_basis' ->> 'old' = 'vendor_zone'
+     and v_audit -> 'diff' -> 'legal_basis' ->> 'new' = 'unknown', '稽核記下改前與改後';
+
+  -- 改好之後：同樣的再送一次（分類一樣）、改回攤販集中區（不開放：改掉未查證等於查證）
+  perform vltest.expect_reclass_error(z, vltest.ver('zone_unv'), 'unknown', 'PT400', '分類和原本一樣%',
+    '攤販集中區改好之後分類一樣');
+  perform vltest.expect_reclass_error(z, vltest.ver('zone_unv'), 'vendor_zone', 'PT400', '這裡只能改成%',
+    '改好之後不能改回攤販集中區');
+
+  -- 草稿也可以（狀態不變）
+  v_res := public.admin_reclassify_legal_basis(vltest.v('zone_unv_draft'), vltest.ver('zone_unv_draft'), 'unknown');
+  assert v_res ->> 'legal_basis' = 'unknown' and v_res ->> 'status' = 'draft'
+     and v_res ->> 'verification_level' = 'unverified', '待驗證的攤販集中區草稿：' || v_res::text;
+end
+$$;
+
 -- 「修改基本資料」（查證後修改）也能直接選民有市場（伺服器用 enum_range 檢查，自動認得新值）
 do $$
 declare
@@ -484,6 +552,19 @@ begin
   assert exists (
     select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f where f.id = vltest.v('night_unv2')),
     '對照：沒改的待驗證合法夜市，找攤位預設照樣列出';
+  -- 攤販集中區改成未查證（20261225000005）：一樣還是公開、送 p_include_unknown_legal 才列
+  assert (select v.legal_basis::text || ':' || v.verification_level::text || ':' || v.status::text from public.venues v
+          where v.id = vltest.v('zone_unv')) = 'unknown:unverified:published',
+    'anon 看得到攤販集中區改成的未查證（還是待驗證、還是已發佈）';
+  assert not exists (
+    select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f where f.id = vltest.v('zone_unv'))
+    and exists (
+    select 1 from public.find_venues(p_district_code => '66000020', p_include_unknown_legal => true, p_limit => 50) f
+    where f.id = vltest.v('zone_unv') and f.legal_basis = 'unknown'),
+    '攤販集中區改成未查證之後，find_venues 送 p_include_unknown_legal => true 才列出';
+  assert exists (
+    select 1 from public.find_venues(p_district_code => '66000020', p_limit => 50) f where f.id = vltest.v('zone_unv2')),
+    '對照：沒改的待驗證攤販集中區，find_venues 預設照樣列出';
 end
 $$;
 reset role;

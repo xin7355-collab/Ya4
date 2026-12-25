@@ -26,6 +26,7 @@ import {
   TAIPEI_NIGHT_MARKET_MATCH,
   TAIPEI_PRIVATE_MARKETS,
   TAIPEI_STALL_ZONES,
+  TAIPEI_UNLICENSED_ZONES,
   TCMA_SESSIONS,
   datasetRecords,
   decodeDatasetBytes,
@@ -481,12 +482,36 @@ describe('臺北市：攤販集中場（121594）', () => {
   const byName = (name: string) => out.candidates.filter((c) => c.name === name);
 
   it('名稱只寫路名的補上「攤販集中場」；「日市」是同一個地方的白天時段；管理單位的括號不要', () => {
-    expect(stallZoneName('臨江街日市')).toEqual({ name: '臨江街攤販集中場', base: '臨江街', aliases: [], daySession: true });
+    expect(stallZoneName('臨江街日市')).toEqual({
+      name: '臨江街攤販集中場',
+      base: '臨江街',
+      aliases: [],
+      daySession: true,
+      unlicensed: true,
+    });
     expect(stallZoneName('士林夜市').name).toBe('士林夜市');
     expect(stallZoneName('民生西路45巷(俗稱雙連市集)')).toMatchObject({ name: '民生西路45巷攤販集中場', aliases: ['雙連市集'] });
     expect(byName('臨江街攤販集中場')).toHaveLength(2);
     expect(byName('建國假日玉市')).toHaveLength(2);
     expect(byName('建國假日玉市')[0]?.aliases).toEqual([]);
+  });
+
+  it('市場處寫明是「無證攤販聚集區」的標合法性未查證，其他才是攤販集中區；名單的名稱都要對得到資料', () => {
+    expect(TAIPEI_UNLICENSED_ZONES).toHaveLength(11);
+    expect(byName('公館夜市').map((c) => c.legal)).toEqual(['合法性未查證']);
+    expect(byName('景美夜市').map((c) => c.legal)).toEqual(['合法性未查證']);
+    // 名稱後面有括號的也要認得（「艋舺夜市(俗稱萬華夜市)」）
+    expect(byName('艋舺夜市').map((c) => c.legal)).toEqual(['合法性未查證']);
+    expect(byName('寧夏夜市').map((c) => c.legal)).toEqual(['攤販集中區']);
+    // 臨江街：夜市是公告設置的攤販集中場，日市是無證聚集區
+    expect(byName('臨江街攤販集中場').map((c) => [c.sessions[0]?.sessionType, c.legal])).toEqual([
+      ['夜市', '攤販集中區'],
+      ['早市', '合法性未查證'],
+    ]);
+    // 測試資料只有名單裡的 4 處：其他 7 處要列出來（真的資料少了一處，轉檔會停）
+    const stale = staleOverrides(out.candidates, [TAIPEI_STALL_ZONES]);
+    expect(stale).toHaveLength(7);
+    expect(stale).toContain('無證攤販聚集區名單（TAIPEI_UNLICENSED_ZONES）的「士林夜市」對不到 121594 的任何一筆');
   });
 
   it('地址只寫起訖的補上路名；寧夏夜市補「寧夏路」', () => {
@@ -591,9 +616,10 @@ describe('臺北市的合併（市場處＞民有市場＞攤販集中場＞經�
   );
   const find = (name: string) => merged.venues.find((v) => v.name === name);
 
-  it('臨江街的夜市與日市合成一個場地的兩個時段；經濟部的名稱變別名', () => {
+  it('臨江街的夜市與日市合成一個場地的兩個時段；經濟部的名稱變別名；合法性照公告設置的夜市', () => {
     expect(find('臨江街攤販集中場')).toMatchObject({
       kind: '夜市',
+      legal: '攤販集中區',
       datasets: ['121594', '95760'],
       aliases: ['臨江街臨時攤販集中場'],
     });

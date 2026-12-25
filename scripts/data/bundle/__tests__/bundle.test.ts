@@ -481,7 +481,7 @@ function vk(over: Partial<Record<keyof BundleVenueKind, unknown>> = {}): BundleV
   } as BundleVenueKind;
 }
 
-describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗證的公有市場 → 民有市場', () => {
+describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗證的公有市場 → 民有市場、待驗證的合法夜市或攤販集中區 → 未查證', () => {
   it('只有分類調整的寫入包：沒有檔案也可以，欄位整理成固定順序', () => {
     const shuffled = { basis: '依據', to: 'private_market', from: 'private_land', district_code: '66000020', name: '甲市場' };
     const result = buildBundle(spec({ legalBases: [shuffled as unknown as BundleLegalBasis, lb({ name: '乙市場' })] }), []);
@@ -503,6 +503,11 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     // 公有市場 → 民有市場：結構上可以，「只限待驗證的場地」由伺服器看正式資料庫判斷（ADR-0018 補充二）
     expect(checkLegalBases([lb({ from: 'public_market', to: 'private_market' })])).toEqual([]);
     expect(checkLegalBases([lb(), lb({ district_code: '66000040' })])).toEqual([]);
+  });
+
+  it('合法夜市、攤販集中區 → 合法性未查證也可以（只限待驗證的場地，由伺服器判斷；ADR-0021 補充一、補充十三）', () => {
+    expect(checkLegalBases([lb({ from: 'licensed_night_market', to: 'unknown' })])).toEqual([]);
+    expect(checkLegalBases([lb({ from: 'vendor_zone', to: 'unknown' })])).toEqual([]);
   });
 
   it('檔案、位置確認、分類調整可以同一包；沒有分類調整就不寫 legal_bases 這個鍵（舊的寫入包格式不變）', () => {
@@ -538,12 +543,13 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     );
   });
 
-  it('只收這四種改法（和伺服器的 admin_reclassify_legal_basis 相同）；只有改成「合法性未查證」那一種會讓找攤位預設不列', () => {
+  it('只收這五種改法（和伺服器的 admin_reclassify_legal_basis 相同）；只有改成「合法性未查證」那兩種會讓 find_venues 預設不列', () => {
     expect(LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}>${t}`)).toEqual([
       'private_land>private_market',
       'private_market>private_land',
       'public_market>private_market',
       'licensed_night_market>unknown',
+      'vendor_zone>unknown',
     ]);
     // 改前都是查證過的類別（未查證改成任何分類都等於查證，不開放）；改後是查證過的類別，或改回未查證
     for (const [from, to] of LEGAL_BASIS_RECLASSIFICATIONS) {
@@ -551,9 +557,15 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       expect(`${to}:${LEGAL_BASIS[to].verified}`).toBe(`${to}:${to !== 'unknown'}`);
     }
     // 改回未查證、從公有市場改走的，都只限待驗證的場地（開放資料照抄或轉檔猜的分類；有人查證過的以查證的為準）
-    expect(LEGAL_BASIS_UNVERIFIED_ONLY).toEqual(['public_market>private_market', 'licensed_night_market>unknown']);
+    expect(LEGAL_BASIS_UNVERIFIED_ONLY).toEqual([
+      'public_market>private_market',
+      'licensed_night_market>unknown',
+      'vendor_zone>unknown',
+    ]);
     const moves = LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}>${t}`);
     for (const m of LEGAL_BASIS_UNVERIFIED_ONLY) expect(moves).toContain(m);
+    // 改成「合法性未查證」的每一種，都只限待驗證的場地（有人查證過的，不能由寫入包說成沒查證過）
+    for (const m of moves.filter((x) => x.endsWith('>unknown'))) expect(LEGAL_BASIS_UNVERIFIED_ONLY).toContain(m);
   });
 
   it.each<[string, unknown, string]>([
@@ -569,7 +581,9 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     ['民有市場改成公有市場（反方向不開放）', [lb({ from: 'private_market', to: 'public_market' })], 'from、to 只能是'],
     ['公有市場改成私人場地（沒有開放）', [lb({ from: 'public_market', to: 'private_land' })], 'from、to 只能是'],
     ['從未查證改過來', [lb({ from: 'unknown' })], 'from、to 只能是'],
-    ['攤販集中區改成民有市場（只開放公有市場）', [lb({ from: 'vendor_zone' })], 'from、to 只能是'],
+    ['攤販集中區改成民有市場（只開放改成未查證）', [lb({ from: 'vendor_zone' })], 'from、to 只能是'],
+    ['攤販集中區改成合法夜市（要有人確認）', [lb({ from: 'vendor_zone', to: 'licensed_night_market' })], 'from、to 只能是'],
+    ['未查證改成攤販集中區（反方向不開放）', [lb({ from: 'unknown', to: 'vendor_zone' })], 'from、to 只能是'],
     ['用中文名稱（要用代碼）', [lb({ to: '民有市場' })], 'from、to 只能是'],
     ['from 和 to 一樣', [lb({ to: 'private_land' })], '沒有要改的'],
     ['沒有依據', [lb({ basis: ' ' })], 'basis 要寫調整的依據'],
@@ -2749,7 +2763,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
       .filter((f) => readFileSync(join(dir, f), 'utf8').includes('create or replace function public.admin_reclassify_legal_basis('))
       .sort()
       .at(-1);
-    expect(latest).toBe('20261212000003_reclassify_unverified_night_market.sql');
+    expect(latest).toBe('20261225000005_reclassify_unlicensed_vendor_zone.sql');
     const rpc = readFileSync(join(dir, latest!), 'utf8');
     expect(rpc).toContain(`v_moves constant text[] := ${moves};`);
     expect(rpc).toContain(`v_targets constant text[] := ${list([...new Set(LEGAL_BASIS_RECLASSIFICATIONS.map(([, t]) => t))].sort())};`);

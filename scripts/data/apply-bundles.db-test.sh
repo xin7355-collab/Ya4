@@ -524,6 +524,15 @@ run $DB apply "$data"
 check "分類調整是上一版：結束碼 1" [ "$code" -eq 1 ]
 check "分類調整是上一版：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "分類調整是上一版：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+# 分類調整是 20261212000003 那一版（20261225000005 還沒套用，認不得「待驗證的攤販集中區→合法性未查證」）：也算還沒部署
+DB=vl_sync_oldrpc3
+fresh $DB
+q -d $DB -f "$ROOT/supabase/migrations/20261212000003_reclassify_unverified_night_market.sql" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "分類調整認不得攤販集中區：結束碼 1" [ "$code" -eq 1 ]
+check "分類調整認不得攤販集中區：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "分類調整認不得攤販集中區：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 攤位清單的 migration（20261211000002）還沒套用：也算還沒部署（不是整包退回、不寫一半）
 DB=vl_sync_nostall
@@ -1002,6 +1011,53 @@ check "合法夜市改未查證：稽核紀錄有每一項的結果與原本的�
               where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20990306-test-legal-night'")" \
   "changed:licensed_night_market,verified:licensed_night_market"
 check "合法夜市改未查證：公開紀錄不印依據" eval '! grep -q "夜市清單沒寫合不合法" "$tmp/stdout"'
+
+# 攤販集中區 → 合法性未查證（20261225000005，ADR-0021 補充十三）：和合法夜市那一種同一套規則
+#   未是寫入包建的（開放資料把無證攤販聚集區也列在攤販集中場：待驗證、已發佈）→ 改；
+#   申是創辦人在 App 新增、電話確認過的攤販集中區（本站查證）→ 不動，只回報數量
+mkdir -p "$tmp/lzbase" "$tmp/lzone"
+cat >"$tmp/lzbase/20990307-test-legal-zone-base.json" <<JSON
+{"format":1,"id":"20990307-test-legal-zone-base","label":"測試：照抄成攤販集中區的聚集區","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(lb_row 7 測試未攤販聚集區 vendor_zone 120.68050 24.14060)]}]}
+JSON
+run $DB apply "$tmp/lzbase"
+check "攤販集中區改未查證前：未寫入、發佈（待驗證）" eq \
+  "$(val $DB "select legal_basis || ':' || verification_level || ':' || status from public.venues where name = '測試未攤販聚集區'")" \
+  "vendor_zone:unverified:published"
+as_admin_sql $DB "select public.admin_create_venue('{\"name\":\"測試申攤販集中區\",\"venue_kind\":\"other\",\"legal_basis\":\"vendor_zone\",\"address\":\"臺中市中區測試路11號\",\"lng\":120.68185,\"lat\":24.14085}', 'phone');"
+check "攤販集中區改未查證前：申是本站查證的攤販集中區" eq \
+  "$(val $DB "select legal_basis || ':' || verification_level from public.venues where name = '測試申攤販集中區'")" \
+  "vendor_zone:staff_verified"
+lbz() { # lbz <名稱> <行政區代碼>：攤販集中區 → 合法性未查證
+  printf '{"name":"%s","district_code":"%s","from":"vendor_zone","to":"unknown","basis":"測試：市場處網頁寫無證攤販聚集區"}' "$1" "$2"
+}
+cat >"$tmp/lzone/20990308-test-legal-zone.json" <<JSON
+{"format":1,"id":"20990308-test-legal-zone","label":"測試：攤販集中區改成合法性未查證","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "legal_bases":[$(lbz 測試未攤販聚集區 66000010),$(lbz 測試申攤販集中區 66000010)]}
+JSON
+wei_facts() { # wei_facts <資料庫> <版本號的位移>：未的來源、可信度、確認時間、狀態、版本（改完之後版本 -1 要和改之前一樣）
+  val "$1" "select coalesce(source_id::text, '-') || ':' || verification_level || ':' || coalesce(verified_at::text, '-')
+                   || ':' || status || ':' || (version - $2) from public.venues where name = '測試未攤販聚集區'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+shen_facts() { # 申的整列（不動＝完全一樣）
+  val "$1" "select md5(to_jsonb(v)::text) from public.venues v where name = '測試申攤販集中區'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+wei_before="$(wei_facts $DB 0)"
+shen_before="$(shen_facts $DB)"
+before="$(footprint $DB)/$(legalsum $DB)"
+zone_line="- 20990308-test-legal-zone：分類調整 1（已經有人查證過、不動 1）"
+run $DB dry-run "$tmp/lzone"
+check "攤販集中區改未查證試跑：預告改 1 個、查證過的不動 1 個" has "$zone_line"
+check "攤販集中區改未查證試跑：資料庫沒有改動" eq "$(footprint $DB)/$(legalsum $DB)" "$before"
+run $DB apply "$tmp/lzone"
+check "攤販集中區改未查證：結束碼 0" [ "$code" -eq 0 ]
+check "攤販集中區改未查證：報告" has "$zone_line"
+check "攤販集中區改未查證：未改成合法性未查證（anon 看得到）" eq \
+  "$(val $DB "set role anon; select legal_basis from public.venues where name = '測試未攤販聚集區'")" "unknown"
+check "攤販集中區改未查證：未只改分類（還是待驗證、還是已發佈；來源、確認時間不動；版本 +1）" eq "$(wei_facts $DB 1)" "$wei_before"
+check "攤販集中區改未查證：申（本站查證過）整列都沒動" eq "$(shen_facts $DB)" "$shen_before"
+check "攤販集中區改未查證：公開紀錄不印依據" eval '! grep -q "市場處網頁寫無證攤販聚集區" "$tmp/stdout"'
 
 # ---- 8. 類型調整（測試用寫入包；規則和分類調整相同，只差改的是場地類型、任何兩個類型之間都可以） ----
 DB=vl_sync_kind

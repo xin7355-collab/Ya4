@@ -25,7 +25,9 @@
  *   改過去（之後要在這兩個之間改也一樣）。伺服器走 admin_reclassify_legal_basis：只改分類，來源、可信度、確認時間、
  *   狀態都不動。2026-12-11 多一種改法：「待驗證」的公有市場改成民有市場（經濟部公有零售市場資料把民有市場也列進去，
  *   轉檔照抄成公有市場；ADR-0018 補充二）。2026-12-12 再多一種：「待驗證」的合法夜市改成合法性未查證（經濟部夜市清單
- *   沒寫合不合法，轉檔一律標成合法夜市；ADR-0021 補充一）。只收 LEGAL_BASIS_RECLASSIFICATIONS 這幾種——其他合法性的
+ *   沒寫合不合法，轉檔一律標成合法夜市；ADR-0021 補充一）。2026-12-25 又多一種：「待驗證」的攤販集中區改成合法性未查證
+ *   （臺北市開放資料把市場處寫明的「無證攤販聚集區」也列在攤販集中場；ADR-0021 補充十三）。
+ *   只收 LEGAL_BASIS_RECLASSIFICATIONS 這幾種——其他合法性的
  *   修改要有人確認，用 App「修改基本資料」。規則見 checkLegalBases 與 apply-bundles.sql 的 vl_apply_reclassify。
  *
  * 類型調整（venue_kinds，2026-12-10 加入，ADR-0018 補充一）：新增「民有市場」場地類型後，把當初類型寫成「其他」的
@@ -284,6 +286,8 @@ export interface BundleLngLat {
  *     經濟部「公有零售市場基本資料」把一些民有市場也列進去，轉檔照抄成公有市場（ADR-0018 補充二）。
  *   - 合法夜市 → 合法性未查證：只限可信度是「待驗證」的場地（同上）。經濟部「各縣市夜市基本資料」沒寫合不合法，
  *     轉檔一律標成合法夜市，是猜的分類（ADR-0021 補充一）。改完卡片與場地頁標「合法性未查證」。
+ *   - 攤販集中區 → 合法性未查證：只限可信度是「待驗證」的場地（同上）。臺北市「攤販集中場」開放資料也列了市場處寫明的
+ *     「無證攤販聚集區」，表上分不出來，轉檔一律標成攤販集中區（ADR-0021 補充十三）。
  * 其他合法性的修改（改成公有市場、合法夜市，未查證改成任何分類…）是實質變更，要有人確認，用 App「修改基本資料」。
  */
 export const LEGAL_BASIS_RECLASSIFICATIONS = [
@@ -291,6 +295,7 @@ export const LEGAL_BASIS_RECLASSIFICATIONS = [
   ['private_market', 'private_land'],
   ['public_market', 'private_market'],
   ['licensed_night_market', 'unknown'],
+  ['vendor_zone', 'unknown'],
 ] as const satisfies readonly (readonly [LegalBasis, LegalBasis])[];
 type LegalBasisReclassification = (typeof LEGAL_BASIS_RECLASSIFICATIONS)[number];
 
@@ -299,7 +304,11 @@ type LegalBasisReclassification = (typeof LEGAL_BASIS_RECLASSIFICATIONS)[number]
  * vl_apply_reclassify 相同，Jest 比對）。改前的分類是開放資料照抄或轉檔猜的：還沒有人查證過才能直接改；
  * 有人查證過的以查證的為準，寫入包不動、只回報數量。
  */
-export const LEGAL_BASIS_UNVERIFIED_ONLY = ['public_market>private_market', 'licensed_night_market>unknown'] as const;
+export const LEGAL_BASIS_UNVERIFIED_ONLY = [
+  'public_market>private_market',
+  'licensed_night_market>unknown',
+  'vendor_zone>unknown',
+] as const;
 
 /**
  * 分類調整：把場地的合法性分類照 LEGAL_BASIS_RECLASSIFICATIONS 改過去。伺服器的做法（apply-bundles.sql vl_apply_reclassify）：
@@ -307,7 +316,7 @@ export const LEGAL_BASIS_UNVERIFIED_ONLY = ['public_market>private_market', 'lic
  *     所以最多找到一個，不會改到別的區的同名場地；
  *   - 現在的分類是 from：改成 to（admin_reclassify_legal_basis）；已經是 to：不動（之前改過）；
  *     兩個都不是：創辦人改成別的分類了，以創辦人的為準，不動；刪掉的、合併的：不動（只回報數量）；
- *     LEGAL_BASIS_UNVERIFIED_ONLY 的改法（公有市場 → 民有市場、合法夜市 → 合法性未查證）、但場地已經有人查證過
+ *     LEGAL_BASIS_UNVERIFIED_ONLY 的改法（公有市場 → 民有市場、合法夜市或攤販集中區 → 合法性未查證）、但場地已經有人查證過
  *     （可信度不是待驗證）：以查證的為準，不動（只回報數量）；
  *   - 找不到場地：整包不寫。
  */
@@ -1180,7 +1189,7 @@ export function checkLegalBases(value: unknown): string[] {
     noun: '分類調整',
     allowed: [...new Set(LEGAL_BASIS_RECLASSIFICATIONS.flat())],
     pairs: LEGAL_BASIS_RECLASSIFICATIONS,
-    allowedHint: `只能是 ${LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}→${t}`).join('、')}（公有市場、合法夜市只限待驗證的場地；其他合法性的修改要有人確認，用 App「修改基本資料」）`,
+    allowedHint: `只能是 ${LEGAL_BASIS_RECLASSIFICATIONS.map(([f, t]) => `${f}→${t}`).join('、')}（公有市場、合法夜市、攤販集中區只限待驗證的場地；其他合法性的修改要有人確認，用 App「修改基本資料」）`,
   });
 }
 

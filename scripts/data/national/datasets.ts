@@ -405,17 +405,50 @@ export const TAIPEI_PRIVATE_MARKETS = defineDataset(
 // 座標欄寫成度分秒（121°29'51.4），但有幾列其實是小數（121°49'92.6＝121.49926）：兩種讀法都試，
 // 落在資料寫的那一區的才用。
 
+/**
+ * 市場處寫明是「無證攤販聚集區」的 11 處：《臺北市攤販管理工作執行試辦計畫》附表三（市府專案納管；
+ * https://laws.gov.taipei/Law/File/0000409206），市場處網站各場地頁的標題也這樣寫。
+ * 這份資料集把它們和市府公告設置的臨時攤販集中場放在同一張表，沒有欄位可以分；以前全部標成攤販集中區，
+ * App 就顯示合法性已經查證，攤販會以為去了就能合法擺（ADR-0021 補充十三，2026-12-25 改正）。
+ * 名稱照資料集寫的（括號不算）。附表改版、資料集改名稱時，對不到的會讓轉檔停下來（staleOverrides）。
+ */
+export const TAIPEI_UNLICENSED_ZONES: readonly string[] = [
+  '臨江街日市',
+  '民生西路45巷',
+  '民族東路410巷',
+  '公館夜市',
+  '太平市場',
+  '艋舺夜市',
+  '景美夜市',
+  '石牌商城',
+  '士林夜市',
+  '中坡市場',
+  '成德市場外攤',
+];
+
 const STALL_NAME_END_RE = /(?:夜市|市場|市集|商圈|玉市|特區|廣場|商城|攤)$/;
 const STALL_SUFFIX = '攤販集中場';
 const STREET_IN_NAME_RE = /^(.+?(?:路|街|大道)(?:[一二三四五六七八九十\d]+段)?)/;
 /** 名稱看不出路名、地址欄只寫起訖路口的：補上路名（地址才看得出在哪條路上） */
 const STALL_STREET_FIX: Readonly<Record<string, string>> = { 寧夏夜市: '寧夏路' };
 
-export function stallZoneName(raw: string): { name: string; base: string; aliases: string[]; daySession: boolean } {
+export function stallZoneName(raw: string): {
+  name: string;
+  base: string;
+  aliases: string[];
+  daySession: boolean;
+  unlicensed: boolean;
+} {
   const { name: full, aliases } = splitNameAliases(raw);
   const daySession = full.length > 3 && full.endsWith('日市');
   const base = daySession ? full.slice(0, -2) : full;
-  return { name: STALL_NAME_END_RE.test(base) ? base : `${base}${STALL_SUFFIX}`, base, aliases, daySession };
+  return {
+    name: STALL_NAME_END_RE.test(base) ? base : `${base}${STALL_SUFFIX}`,
+    base,
+    aliases,
+    daySession,
+    unlicensed: TAIPEI_UNLICENSED_ZONES.includes(full),
+  };
 }
 
 /** 地址欄只寫起訖（「梧州街至環河南路間」）時，前面補上名稱的路名：「廣州街（梧州街至環河南路間）」 */
@@ -477,6 +510,11 @@ export const TAIPEI_STALL_ZONES = defineDataset(
     id: '121594',
     file: '121594.csv',
     source: { kind: 'gov_open_data', title: '臺北市攤販集中場', publisher: '臺北市市場處', url: 'https://data.gov.tw/dataset/121594' },
+    overrides: {
+      label: '無證攤販聚集區名單（TAIPEI_UNLICENSED_ZONES）',
+      // 臨江街日市和臨江街（夜市）讀成同一個場地名稱
+      names: [...new Set(TAIPEI_UNLICENSED_ZONES.map((n) => stallZoneName(n).name))],
+    },
   },
   (records, { ctx }, info) => {
     const out: ReadOutput = { candidates: [], skipped: [], notes: [] };
@@ -484,7 +522,7 @@ export const TAIPEI_STALL_ZONES = defineDataset(
       const raw = cell(r, 'xbody');
       if (!raw) continue;
       // 「臨江街日市」是臨江街的白天時段：名稱相同，合併時成為同一個場地的另一個時段
-      const { name, base, aliases } = stallZoneName(raw);
+      const { name, base, aliases, unlicensed } = stallZoneName(raw);
       const district = districtOf(cell(r, 'stitle'), ctx);
       if (!district) {
         out.skipped.push({ dataset: info.id, name, reason: `看不懂行政區「${cell(r, 'stitle')}」` });
@@ -519,7 +557,8 @@ export const TAIPEI_STALL_ZONES = defineDataset(
         aliases,
         district,
         address: stallZoneAddress(base, cell(r, 'xAddress')),
-        legal: '攤販集中區',
+        // 臨江街的日市是無證聚集區、夜市是公告設置的：合成一個場地，照夜市那一列（清冊裡排在前面，合併取第一筆）
+        legal: unlicensed ? '合法性未查證' : '攤販集中區',
         kind: isNight ? '夜市' : '市集場地',
         sessions,
         coords,
