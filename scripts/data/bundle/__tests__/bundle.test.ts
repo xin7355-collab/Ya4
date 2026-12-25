@@ -2357,6 +2357,20 @@ const bundleFiles = readdirSync(DATA_DIR)
   .filter((n) => n.endsWith('.json'))
   .sort();
 
+/** 行政區代碼 → 「縣市＋區名」（種子 01，不另抄一份）。區名會重複（東區、北區好幾個縣市都有），一定連縣市一起比 */
+function readAreaNames(): Map<string, string> {
+  const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
+  const county = new Map([...seed.matchAll(/^ {2}\('(\d{5})', '([^']+)', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => [m[1]!, m[2]!]));
+  return new Map([...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, `${county.get(m[2]!)}${m[3]!}`]));
+}
+
+/**
+ * 寫入包指的是哪一座：伺服器用「名稱＋行政區」找，這裡沒有資料庫，看地址寫的縣市＋區名。
+ * 不能只看名稱：苗栗頭份、臺北中山區都有「中山市場」，後寫入的會蓋掉前面的，變成拿另一座的座標、分類去比。
+ */
+const inArea = <T extends { address: string }>(sameName: readonly T[] | undefined, area: string): T | undefined =>
+  sameName?.find((v) => normalizeZh(v.address).includes(normalizeZh(area)));
+
 describe('repo 裡的寫入包（supabase/data）', () => {
   it('至少有一份，而且資料夾裡只有寫入包', () => {
     expect(bundleFiles.length).toBeGreaterThan(0);
@@ -2385,33 +2399,33 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且真的會改：
     //   沒有 from：還是估計的位置（伺服器只改估計的位置）；
     //   有 from：資料庫的座標要等於 from（伺服器小數 6 位比對；不一樣會被當成創辦人改過而不動，看起來像沒做）
-    const estimatedBefore = new Set<string>();
-    const coordsBefore = new Map<string, { lng: number; lat: number }>();
-    const at6 = (n: number): number => Math.round(n * 1e6);
+    const areas = readAreaNames();
+    expect(areas.get('66000020')).toBe('臺中市東區');
+    const venues = new Map<string, { address: string; estimated: boolean; at: string }[]>(); // normalizeZh(場地名稱) → 每一個同名場地
+    const at6 = (lng: unknown, lat: unknown): string => `${Math.round(Number(lng) * 1e6) / 1e6}, ${Math.round(Number(lat) * 1e6) / 1e6}`;
     for (const name of bundleFiles) {
       const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
       for (const l of b.locations ?? []) {
-        const key = normalizeZh(l.name);
+        const same = venues.get(normalizeZh(l.name));
+        // 地址寫的區和 district_code 不同的（搬到隔壁區、座標落在隔壁區）：沒有別的同名場地才認，
+        // 確切的行政區由 apply-bundles.db-test.sh 在資料庫核對
+        const v = inArea(same, areas.get(l.district_code) ?? '（不存在的代碼）') ?? (same?.length === 1 ? same[0] : undefined);
+        const where = `${name}：「${l.name}」`;
         if (l.from === undefined) {
-          expect(estimatedBefore.has(key) ? 'ok' : `${name}：「${l.name}」不是前面的寫入包建立的估計位置`).toBe('ok');
+          expect(v?.estimated ? 'ok' : `${where}不是前面的寫入包建立的估計位置`).toBe('ok');
         } else {
-          const was = coordsBefore.get(key);
           expect(
-            was && at6(was.lng) === at6(l.from.lng) && at6(was.lat) === at6(l.from.lat)
-              ? 'ok'
-              : `${name}：「${l.name}」的 from 不是前面的寫入包寫的座標（${was ? `${was.lng}, ${was.lat}` : '沒有這個場地'}）`,
+            v?.at === at6(l.from.lng, l.from.lat) ? 'ok' : `${where}的 from 不是前面的寫入包寫的座標（${v ? v.at : '沒有這個場地'}）`,
           ).toBe('ok');
         }
+        // 確認完就不是估計的位置；改完的座標是之後 from 要對的座標
+        if (v) Object.assign(v, { estimated: false, at: at6(l.lng, l.lat) });
       }
-      // 位置確認改完的座標，是之後 from 要對的座標
-      for (const l of b.locations ?? []) coordsBefore.set(normalizeZh(l.name), { lng: l.lng, lat: l.lat });
       for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
         for (const r of f.rows) {
           const key = normalizeZh(String(r.raw.name));
-          if (r.raw.location_estimated === true) estimatedBefore.add(key);
-          if (typeof r.raw.lng === 'number' && typeof r.raw.lat === 'number') {
-            coordsBefore.set(key, { lng: r.raw.lng, lat: r.raw.lat });
-          }
+          const v = { address: String(r.raw.address ?? ''), estimated: r.raw.location_estimated === true, at: at6(r.raw.lng, r.raw.lat) };
+          venues.set(key, [...(venues.get(key) ?? []), v]);
         }
       }
     }
@@ -2419,26 +2433,25 @@ describe('repo 裡的寫入包（supabase/data）', () => {
 
   it('分類調整的每一個場地，都是排在前面的寫入包建立的、當時的分類是 from、地址在那個行政區（寫入順序＝檔名排序）', () => {
     // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且分類真的會改
-    // 行政區名稱從種子 01 讀（內政部代碼 → 名稱），不另抄一份
-    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
-    const districtName = new Map([...seed.matchAll(/\('(\d{8})', '\d{5}', '([^']+)'/g)].map((m) => [m[1]!, m[2]!]));
-    expect(districtName.get('66000020')).toBe('東區');
-    const venues = new Map<string, { basis: string; address: string }>();
+    const areas = readAreaNames();
+    const venues = new Map<string, { basis: string; address: string }[]>();
     for (const name of bundleFiles) {
       const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
       for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
         for (const r of f.rows) {
-          venues.set(normalizeZh(String(r.raw.name)), { basis: String(r.raw.legal_basis), address: String(r.raw.address ?? '') });
+          const key = normalizeZh(String(r.raw.name));
+          venues.set(key, [...(venues.get(key) ?? []), { basis: String(r.raw.legal_basis), address: String(r.raw.address ?? '') }]);
         }
       }
       for (const l of b.legal_bases ?? []) {
-        const v = venues.get(normalizeZh(l.name));
         const where = `${name}：「${l.name}」`;
-        expect(v ? 'ok' : `${where}不是前面的寫入包建立的場地`).toBe('ok');
+        const area = areas.get(l.district_code) ?? '（不存在的代碼）';
+        const same = venues.get(normalizeZh(l.name));
+        expect(same ? 'ok' : `${where}不是前面的寫入包建立的場地`).toBe('ok');
+        const v = inArea(same, area);
+        expect(v ? 'ok' : `${where}的地址不在${area}`).toBe('ok');
         if (!v) continue;
         expect(v.basis === l.from ? 'ok' : `${where}當時的分類是 ${v.basis}，不是 ${l.from}`).toBe('ok');
-        const district = districtName.get(l.district_code) ?? '（不存在的代碼）';
-        expect(v.address.includes(district) ? 'ok' : `${where}的地址「${v.address}」不在${district}`).toBe('ok');
         v.basis = l.to;
       }
     }
@@ -2446,28 +2459,27 @@ describe('repo 裡的寫入包（supabase/data）', () => {
 
   it('類型調整的每一個場地，都是排在前面的寫入包建立的、當時的類型是 from、地址在那個行政區（寫入順序＝檔名排序）', () => {
     // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到、而且類型真的會改
-    const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
-    const districtName = new Map([...seed.matchAll(/\('(\d{8})', '\d{5}', '([^']+)'/g)].map((m) => [m[1]!, m[2]!]));
-    const venues = new Map<string, { kind: string; address: string }>();
+    const areas = readAreaNames();
+    const venues = new Map<string, { kind: string; address: string }[]>();
     for (const name of bundleFiles) {
       const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
       for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
         for (const r of f.rows) {
           // CSV 沒填類型：資料庫預設「其他」（venues.venue_kind default 'other'）
-          venues.set(normalizeZh(String(r.raw.name)), {
-            kind: typeof r.raw.venue_kind === 'string' ? r.raw.venue_kind : 'other',
-            address: String(r.raw.address ?? ''),
-          });
+          const key = normalizeZh(String(r.raw.name));
+          const kind = typeof r.raw.venue_kind === 'string' ? r.raw.venue_kind : 'other';
+          venues.set(key, [...(venues.get(key) ?? []), { kind, address: String(r.raw.address ?? '') }]);
         }
       }
       for (const l of b.venue_kinds ?? []) {
-        const v = venues.get(normalizeZh(l.name));
         const where = `${name}：「${l.name}」`;
-        expect(v ? 'ok' : `${where}不是前面的寫入包建立的場地`).toBe('ok');
+        const area = areas.get(l.district_code) ?? '（不存在的代碼）';
+        const same = venues.get(normalizeZh(l.name));
+        expect(same ? 'ok' : `${where}不是前面的寫入包建立的場地`).toBe('ok');
+        const v = inArea(same, area);
+        expect(v ? 'ok' : `${where}的地址不在${area}`).toBe('ok');
         if (!v) continue;
         expect(v.kind === l.from ? 'ok' : `${where}當時的類型是 ${v.kind}，不是 ${l.from}`).toBe('ok');
-        const district = districtName.get(l.district_code) ?? '（不存在的代碼）';
-        expect(v.address.includes(district) ? 'ok' : `${where}的地址「${v.address}」不在${district}`).toBe('ok');
         v.kind = l.to;
       }
     }

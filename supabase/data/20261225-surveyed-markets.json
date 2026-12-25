@@ -1,0 +1,121 @@
+{
+  "format": 1,
+  "id": "20261225-surveyed-markets",
+  "label": "臺中市地標圖、內政部地名資料、經濟部名冊與電子地圖上還標著的市場：54 處新場地、4 處位置、9 個場地的俗名",
+  "made_on": "2026-12-25",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "臺中市 GIS 地標圖.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市GIS地標圖(114年成果版本)","publisher":"臺中市政府數位發展局","url":"https://data.gov.tw/dataset/177461"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"上富生鮮黃昏市場","venue_kind":"fair_ground","address":"臺中市清水區五權東路178號","aliases":["上富市場"],"lng":120.571813,"lat":24.274704}},
+        {"row_no":3,"raw":{"name":"上楓黃昏市場","venue_kind":"fair_ground","address":"臺中市大雅區民生路四段192號","lng":120.670339,"lat":24.238194}},
+        {"row_no":4,"raw":{"name":"中山市場","venue_kind":"fair_ground","address":"臺中市太平區中山路二段477巷","lng":120.72667,"lat":24.149769}},
+        {"row_no":5,"raw":{"name":"仁化黃昏市場","venue_kind":"fair_ground","address":"臺中市大里區仁化路565號","aliases":["仁化市場"],"lng":120.698813,"lat":24.096384}},
+        {"row_no":6,"raw":{"name":"光復新村供應市場","venue_kind":"fair_ground","address":"臺中市霧峰區新生路73～91號","aliases":["光復市場"],"lng":120.695122,"lat":24.044593}},
+        {"row_no":7,"raw":{"name":"全日發黃昏市場","venue_kind":"fair_ground","address":"臺中市烏日區光德路309號","aliases":["全日發市場"],"lng":120.641693,"lat":24.107083}},
+        {"row_no":8,"raw":{"name":"北平路黃昏市場","venue_kind":"fair_ground","address":"臺中市北區北平路二段169號旁","aliases":["北平路市場"],"lng":120.67894,"lat":24.17146}},
+        {"row_no":9,"raw":{"name":"十甲旺市場","venue_kind":"fair_ground","address":"臺中市東區東光路與十甲路口","lng":120.697869,"lat":24.145456}},
+        {"row_no":10,"raw":{"name":"大台中環保觀光市場","venue_kind":"fair_ground","address":"臺中市北屯區太原路三段（東光路665號旁）","aliases":["大臺中環保市場"],"lng":120.70032,"lat":24.164326}},
+        {"row_no":11,"raw":{"name":"大嶺東黃昏市場","venue_kind":"fair_ground","address":"臺中市南屯區文山五街96號","lng":120.61236,"lat":24.147551}},
+        {"row_no":12,"raw":{"name":"大社黃昏市場","venue_kind":"fair_ground","address":"臺中市神岡區岸裡里岸裡1街1號","aliases":["大社市場"],"lng":120.698952,"lat":24.247791}},
+        {"row_no":13,"raw":{"name":"大隆路黃昏商店街","venue_kind":"fair_ground","address":"臺中市西屯區大隆路54號","aliases":["大隆路黃昏市場"],"lng":120.653575,"lat":24.156147}},
+        {"row_no":14,"raw":{"name":"工學市場","venue_kind":"fair_ground","address":"臺中市南區工學路175號旁","lng":120.658676,"lat":24.116993}},
+        {"row_no":15,"raw":{"name":"廟東夜市","venue_kind":"night_market","address":"臺中市豐原區中正路167巷","lng":120.71926,"lat":24.25161}},
+        {"row_no":16,"raw":{"name":"建昌市場","venue_kind":"fair_ground","address":"臺中市北屯區昌平路二段51號旁","lng":120.682687,"lat":24.191863}},
+        {"row_no":17,"raw":{"name":"文心第一黃昏市場","venue_kind":"fair_ground","address":"臺中市南屯區大墩四街183號旁","aliases":["文心第一市場"],"lng":120.650292,"lat":24.14064}},
+        {"row_no":18,"raw":{"name":"新一點利商店街","venue_kind":"fair_ground","address":"臺中市北屯區遼寧路一段376號","aliases":["新一點利市場","新一點利黃昏市場"],"lng":120.696868,"lat":24.176766}},
+        {"row_no":19,"raw":{"name":"新光黃昏市場","venue_kind":"fair_ground","address":"臺中市東區十甲路478號旁","aliases":["新光市場"],"lng":120.710389,"lat":24.144326}},
+        {"row_no":20,"raw":{"name":"櫻花市場","venue_kind":"fair_ground","address":"臺中市西屯區弘孝路（福星路693之3號旁）","lng":120.65004,"lat":24.17267}},
+        {"row_no":21,"raw":{"name":"復興市場","venue_kind":"fair_ground","address":"臺中市南區國光路2巷15之1號","aliases":["民生市場"],"lng":120.675413,"lat":24.13174}},
+        {"row_no":22,"raw":{"name":"水堀頭黃昏市場","venue_kind":"fair_ground","address":"臺中市西屯區西屯路三段159號","aliases":["水堀頭市場"],"lng":120.619983,"lat":24.18741}},
+        {"row_no":23,"raw":{"name":"潭秀好康黃昏市場","venue_kind":"fair_ground","address":"臺中市潭子區勝利路436號旁","lng":120.7009,"lat":24.216381}},
+        {"row_no":24,"raw":{"name":"統一黃昏市場","venue_kind":"fair_ground","address":"臺中市沙鹿區鎮政路48號","aliases":["統一市場"],"lng":120.566414,"lat":24.236145}},
+        {"row_no":25,"raw":{"name":"義成黃昏市場","venue_kind":"fair_ground","address":"臺中市太平區長億六街102號","aliases":["義成市場"],"lng":120.716494,"lat":24.118252}},
+        {"row_no":26,"raw":{"name":"軍功市場","venue_kind":"fair_ground","address":"臺中市北屯區軍和街227巷15弄48號","lng":120.720126,"lat":24.177261}},
+        {"row_no":27,"raw":{"name":"頭家厝市場","venue_kind":"fair_ground","address":"臺中市潭子區頭張路一段89之16號","aliases":["頭家社區市場"],"lng":120.699725,"lat":24.193654}},
+        {"row_no":28,"raw":{"name":"馬岡黃昏市場","venue_kind":"fair_ground","address":"臺中市大雅區雅潭路四段158號旁","lng":120.665275,"lat":24.217942}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "內政部地名資料的市場.csv",
+      "source": {"kind":"gov_open_data","title":"臺灣地區地名資料_具有地標意義公共設施類","publisher":"內政部地政司","url":"https://data.gov.tw/dataset/40454"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"天天新黃昏市場","venue_kind":"fair_ground","address":"高雄市三民區明誠一路508號","aliases":["天天新市場"],"lng":120.32143,"lat":22.66063}},
+        {"row_no":3,"raw":{"name":"十全玉市","venue_kind":"fair_ground","address":"高雄市三民區自立一路369號","aliases":["十全古董市場"],"lng":120.296417,"lat":22.646071}},
+        {"row_no":4,"raw":{"name":"英明市場","venue_kind":"fair_ground","address":"高雄市苓雅區英明路196號","aliases":["黃昏市仔"],"lng":120.3249,"lat":22.6173}},
+        {"row_no":5,"raw":{"name":"仲平黃昏市場","venue_kind":"fair_ground","address":"桃園市桃園區中州街59號旁","aliases":["中平市場"],"lng":121.293091,"lat":24.988372}},
+        {"row_no":6,"raw":{"name":"龍泉市場","venue_kind":"fair_ground","address":"臺北市大安區師大路117巷8號旁","lng":121.528804,"lat":25.021947}},
+        {"row_no":7,"raw":{"name":"建國市場（建華一街）","venue_kind":"fair_ground","address":"屏東縣屏東市建國里建華一街","aliases":["賊仔市"],"lng":120.483107,"lat":22.668333}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "經濟部公有零售市場基本資料裡的早市.csv",
+      "source": {"kind":"gov_open_data","title":"公有零售市場基本資料（2017 年）","publisher":"經濟部商業發展署","url":"https://data.gov.tw/dataset/59855"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"和平市場","venue_kind":"fair_ground","address":"桃園市平鎮區和平路86～93號","lng":121.220594,"lat":24.947951}},
+        {"row_no":3,"raw":{"name":"萬利市場","venue_kind":"fair_ground","address":"桃園市中壢區中央西路二段59號旁","aliases":["中壢市萬利市場"],"lng":121.216863,"lat":24.958349}}
+      ]
+    },
+    {
+      "entity_type": "venues",
+      "file_name": "國土測繪中心電子地圖標示的市場.csv",
+      "source": {"kind":"official_site","title":"國土測繪圖資服務雲 臺灣通用電子地圖（2026 年 8～11 月版）","publisher":"內政部國土測繪中心","url":"https://maps.nlsc.gov.tw/"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"惠隆市場","venue_kind":"fair_ground","address":"基隆市仁愛區水錦里仁一路、仁二路之間","lng":121.750064,"lat":25.127908}},
+        {"row_no":3,"raw":{"name":"大業黃昏市場","venue_kind":"fair_ground","address":"桃園市桃園區大業路一段322號旁","lng":121.313497,"lat":25.010824}},
+        {"row_no":4,"raw":{"name":"大樹林黃昏市場","venue_kind":"fair_ground","address":"桃園市桃園區延平路99號旁","lng":121.314645,"lat":24.984716}},
+        {"row_no":5,"raw":{"name":"營盛黃昏市場","venue_kind":"fair_ground","address":"桃園市龜山區自強南路1號旁","lng":121.341167,"lat":24.993711}},
+        {"row_no":6,"raw":{"name":"貝殼市集","venue_kind":"fair_ground","address":"新竹市北區新港路（風力活動公園）","lng":120.927718,"lat":24.849929}},
+        {"row_no":7,"raw":{"name":"苗栗黃昏市場","venue_kind":"fair_ground","address":"苗栗縣苗栗市中正路360之1號旁","lng":120.822814,"lat":24.561771}},
+        {"row_no":8,"raw":{"name":"茄苳媽市場","venue_kind":"fair_ground","address":"臺中市大肚區文昌二街30巷","lng":120.540592,"lat":24.15205}},
+        {"row_no":9,"raw":{"name":"臺中市假日玉市","venue_kind":"fair_ground","address":"臺中市中區市府路161號旁","lng":120.683028,"lat":24.142779}},
+        {"row_no":10,"raw":{"name":"東山黃昏市場","venue_kind":"fair_ground","address":"臺中市北屯區和福路269號旁","lng":120.722331,"lat":24.175416}},
+        {"row_no":11,"raw":{"name":"斗六黃昏市場","venue_kind":"fair_ground","address":"雲林縣斗六市民生南路92號旁","lng":120.536869,"lat":23.704246}},
+        {"row_no":12,"raw":{"name":"民雄市場","venue_kind":"fair_ground","address":"嘉義縣民雄鄉文化路48之1號旁","lng":120.430407,"lat":23.55371}},
+        {"row_no":13,"raw":{"name":"第一市場","venue_kind":"fair_ground","address":"屏東縣里港鄉永豐路三段","lng":120.496647,"lat":22.773253}},
+        {"row_no":14,"raw":{"name":"尚青市場","venue_kind":"fair_ground","address":"屏東縣潮州鎮朝昇路397號旁","lng":120.537888,"lat":22.554822}},
+        {"row_no":15,"raw":{"name":"福安宮市場","venue_kind":"fair_ground","address":"屏東縣車城鄉福安村（福安宮旁）","lng":120.710451,"lat":22.071114}},
+        {"row_no":16,"raw":{"name":"金鑾宮市場","venue_kind":"fair_ground","address":"高雄市茄萣區仁愛路一段90之13號旁","lng":120.186605,"lat":22.892425}},
+        {"row_no":17,"raw":{"name":"德民黃昏市場","venue_kind":"fair_ground","address":"高雄市楠梓區中昌街","lng":120.288776,"lat":22.720091}},
+        {"row_no":18,"raw":{"name":"仁春黃昏市場","venue_kind":"fair_ground","address":"高雄市仁武區中正路（85巷旁）","lng":120.347291,"lat":22.701485}},
+        {"row_no":19,"raw":{"name":"前鎮第一臨時市場","venue_kind":"fair_ground","address":"高雄市前鎮區中華五路1361巷旁","lng":120.304043,"lat":22.607692}},
+        {"row_no":20,"raw":{"name":"中安市場","venue_kind":"fair_ground","address":"高雄市鳳山區中安路677號","lng":120.35975,"lat":22.5854}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "內政部地名資料寫的營業時間.csv",
+      "source": {"kind":"gov_open_data","title":"臺灣地區地名資料_具有地標意義公共設施類","publisher":"內政部地政司","url":"https://data.gov.tw/dataset/40454"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"自由黃昏市場","district_name":"高雄市左營區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"19:00","note":"內政部地名資料寫「營業時間由下午2點至7點」；沒有寫休市日，出發前請先確認。"}}
+      ]
+    }
+  ],
+  "locations": [
+    {"name":"中山市場","district_code":"10005050","lng":120.906681,"lat":24.683092,"basis":"內政部國土測繪中心臺灣通用電子地圖（2026 年 8～11 月版）在和平里的中山路13號旁標示「中山市場」，正射影像看得到大型市場建物。經濟部名冊寫的是和平里，原本的座標對到隔壁仁愛里的中山路146號門牌。","from":{"lng":120.909575,"lat":24.684615}},
+    {"name":"太麻里第一公有零售市場","district_code":"10014090","lng":121.005022,"lat":22.610941,"basis":"內政部國土測繪中心臺灣通用電子地圖（2026 年 8～11 月版）標示「太麻里市場」；環境部公廁資料「太麻里鄉公有零售市場」（鄉公所管理，太麻里街南里巷15號）就在旁邊。"},
+    {"name":"景美市場","district_code":"63000080","lng":121.541107,"lat":24.99002,"basis":"環境部公廁資料「公有景美市場」（臺北市市場處管理）登記在景文街137號，和這個場地的地址相同；臺北市門牌檔的景文街135號在旁邊 4 公尺。"},
+    {"name":"東區公有零售市場","district_code":"10013010","lng":120.496379,"lat":22.66867,"basis":"內政部國土測繪中心臺灣通用電子地圖（2026 年 8～11 月版）在民生路114號旁標示「東區市場」；環境部公廁資料「東區公有零售市場」（市公所管理）的地址就是民生路114號。"}
+  ],
+  "aliases": [
+    {"name":"鹽埕埔夜市","district_code":"64000010","add":["橋下夜市","駁二夜市"],"basis":"內政部地名資料（江西里「橋下夜市」）：位於建國四路，陸橋拆除後以駁二為招牌，稱為駁二夜市，每周一次；座標和這個場地相差 50 公尺。"},
+    {"name":"林靖攤販臨時集中場","district_code":"64000080","add":["林靖市場"],"basis":"內政部地名資料（福西里「夜市仔」）：位於河北路、武慶三路、三多一路與河南路間的第二號運河上，故名「林靖市場」；座標和這個場地相差 20 公尺以內。"},
+    {"name":"旗津公有零售市場","district_code":"64000100","add":["旗後市場"],"basis":"內政部地名資料（振興里「旗後市場」）：在中洲三路接近大關路處，座標和這個場地相差 20 公尺以內。"},
+    {"name":"松德市場","district_code":"63000020","add":["松福市場"],"basis":"內政部地名資料（信義區松光里「松福市場」）：又名松德市場。"},
+    {"name":"四維攤集區","district_code":"65000050","add":["四維路黃昏市場"],"basis":"內政部地名資料（新莊區四維里）登記「四維路黃昏市場」；這個攤集區的範圍（四維路107至125號、119巷）照新北市門牌檔都在四維里。"},
+    {"name":"南光早市","district_code":"64000120","add":["南光攤販集中場"],"basis":"內政部國土測繪中心臺灣通用電子地圖（2026 年 8～11 月版）在南光街、錦田路口標示「南光攤販集中場」，離這個場地的標記 140 公尺。"},
+    {"name":"瑞芳美食廣場","district_code":"65000120","add":["瑞芳美食街"],"basis":"環境部公廁資料「瑞芳美食街」登記的地址一樣是民生街35巷2號，管理單位是瑞芳美食廣場自治會；內政部地名資料也叫瑞芳美食街。"},
+    {"name":"福東市場","district_code":"64000080","add":["大菜市"],"basis":"內政部地名資料（福康里「大菜市」）：址在漢昌街24巷21號，和這個場地的地址相同。"},
+    {"name":"自強路攤販集中場","district_code":"10005030","add":["自強路臨時攤販集中區"],"basis":"環境部公廁資料「通霄鎮自強路臨時攤販集中區」（通霄鎮公所管理）；電子地圖也標「自強路臨時攤販集中區」。"}
+  ],
+  "addresses": [
+    {"name":"太麻里第一公有零售市場","district_code":"10014090","from":"臺東縣太麻里鄉太麻里街140號","to":"臺東縣太麻里鄉太麻里街南里巷15號","basis":"環境部公廁資料「太麻里鄉公有零售市場」（鄉公所管理）登記的地址；和電子地圖的「太麻里市場」標示相差 32 公尺。原本名冊寫的太麻里街140號在北邊約 400 公尺。"},
+    {"name":"東區公有零售市場","district_code":"10013010","from":"屏東縣屏東市民生路","to":"屏東縣屏東市民生路114號","basis":"環境部公廁資料「東區公有零售市場」（屏東市公所管理）登記的地址；電子地圖的「東區市場」標示就在民生路114號旁。"}
+  ]
+}
