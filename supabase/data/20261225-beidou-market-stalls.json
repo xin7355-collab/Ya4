@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "id": "20261225-beidou-market-stalls",
+  "label": "北斗鎮公有零售市場：公所公開招攬 21 個空攤（登記到 2027 年 7 月 27 日）的招商與攤位費",
+  "made_on": "2026-12-25",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "北斗鎮公有零售市場空攤.csv",
+      "source": {"kind":"official_site","title":"【公告】本鎮公有零售市場公開招攬","publisher":"彰化縣北斗鎮公所","url":"https://www.chcg.gov.tw/TSO/beidou/04bulletin/bulletin02_con.aspx?bull_id=435405"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"北斗鎮公有零售市場","district_name":"彰化縣北斗鎮","plan_label":"攤位","components":[{"component":"rent","amount_min":1100,"amount_max":1700,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"20 個空攤，每攤的金額見備註"},{"component":"cleaning","amount_min":0,"amount_max":200,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"1 到 30 號 200 元、50 到 53 號 150 元、b 棟 7、8 號 0 元"},{"component":"deposit","amount_min":2200,"amount_max":3400,"pct_min":null,"pct_max":null,"unit":"one_time","refundable":true,"note":"簽約時繳，2 個月的使用費（照表上的租金算）"}],"size_note":"7.41–10.02 平方公尺","restrictions":"要本國籍、有完全行為能力、設籍彰化縣，同一戶籍一戶一攤。要自己經營，不能分租或轉租。簽約次日起一個月內要加入市場自治組織，才能營業。","note":"北斗鎮公所 115 年 7 月 31 日公告公開招攬，登記到 116 年 7 月 27 日。網頁上的空攤明細表是 115 年 7 月 29 日的，列出 20 個空攤，可能已經租出去，去之前先打電話問公所。每月租金：1、24、30 號 1,700 元；2、20、23 號 1,650 元；3 號 1,600 元；8、15 號 1,550 元；13 號 1,450 元；9 號 1,400 元；14 號 1,350 元；17 號 1,300 元；27 號 1,250 元；50 到 53 號、b 棟 7、8 號 1,100 元。表上只寫「租金」「清潔費」，公告寫押金是 2 個月的使用費，所以寫成每月，請向公所確認。水電費等其他費用表上沒寫。只有這些空攤的金額，不是整個市場的價目。"}},
+        {"row_no":5,"raw":{"venue_name":"北斗鎮公有零售市場","district_name":"彰化縣北斗鎮","plan_label":"二樓店鋪（A 棟 13 號）","components":[{"component":"rent","amount_min":3840,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"1 間空的店鋪"},{"component":"deposit","amount_min":7680,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"one_time","refundable":true,"note":"簽約時繳，2 個月的使用費（照表上的租金算）"}],"size_note":"39.9 平方公尺","restrictions":"要本國籍、有完全行為能力、設籍彰化縣，同一戶籍一戶一攤。要自己經營，不能分租或轉租。簽約次日起一個月內要加入市場自治組織，才能營業。","note":"北斗鎮公所 115 年 7 月 31 日公告公開招攬，登記到 116 年 7 月 27 日。網頁上的空攤明細表是 115 年 7 月 29 日的，列出 1 個空的店鋪，可能已經租出去，去之前先打電話問公所。清潔費表上寫 0 元。表上只寫「租金」「清潔費」，公告寫押金是 2 個月的使用費，所以寫成每月，請向公所確認。水電費等其他費用表上沒寫。只有這一間的金額，不是整個市場的價目。"}}
+      ]
+    }
+  ],
+  "recruitments": [
+    {
+      "source": {"kind":"official_site","title":"【公告】本鎮公有零售市場公開招攬","publisher":"彰化縣北斗鎮公所","url":"https://www.chcg.gov.tw/TSO/beidou/04bulletin/bulletin02_con.aspx?bull_id=435405"},
+      "venues": [
+        {"name":"北斗鎮公有零售市場","district_code":"10007190","recruitment":{"status":"open","apply_start":"2026-07-31","apply_end":"2027-07-27","deadline_taipei":null,"result_announce_taipei":null,"apply_method":"onsite","apply_url":"https://www.chcg.gov.tw/TSO/beidou/04bulletin/bulletin02_con.aspx?bull_id=435405","selection":"lottery","quota":21,"goods_restrictions":"公告沒有限制賣什麼。申請表要圈選營業種類（可以複選）：蔬菜、青果、獸肉、禽肉、漁產、飲食、百貨、雜貨、糧食、花卉、調理加工食品、其他。","food_safety_req":null,"required_documents":["使用申請表（公告附件 4，貼 2 吋大頭照和身分證正反面影本）","最近三個月內的全戶戶籍謄本 1 份","抽籤：身分證（請人代抽的，另帶授權委託書和雙方身分證）","簽約：身分證、印章、押金（2 個月使用費）"],"contact_note":"空攤 21 個（攤位 20、二樓店鋪 1）是 115 年 7 月 29 日的表，公所說會不定期更新，可能已經租出去，去之前先打電話問公所。要本國籍、有完全行為能力、設籍彰化縣，同一戶籍一戶一攤；身心障礙者優先（到攤位總數的 3% 為止）。到北斗鎮公所建設課（公所街 2 號）登記，要本人去。一週一期：星期三下午 1 時到隔週星期二下午（公告寫 3 時、作業要點寫 4 時），上班時間受理；收件後的星期三上午 10 時公開抽籤，同一攤只有 1 人登記就直接取得簽約權。抽籤次日起 15 日內簽約。金額見攤位費。電話見公告。"}}
+      ]
+    }
+  ]
+}
