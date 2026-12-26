@@ -5,7 +5,7 @@
  * 字放大後標籤會掉出分頁列、壓到底部的主畫面指示條。這裡依標籤「實際放大的倍率」把分頁列加高同樣的量。
  *
  * 56pt 怎麼來的（React Navigation 直式分頁）：上下各 5pt 內距＋圖示框 28pt＋標籤行高 16pt＝54pt，再留 2pt。
- * 網頁版拿不到系統字級（react-native-web 的 fontScale 永遠是 1），分頁列維持 56pt。
+ * 倍率從 useFontScale 拿；網頁版拿不到系統字級（永遠是 1），分頁列維持 56pt。
  */
 import { FontScaleCap } from '@/constants/fontScale';
 

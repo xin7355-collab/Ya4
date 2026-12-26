@@ -4,7 +4,7 @@
  */
 import { BottomSheet } from '@/components/common/BottomSheet';
 import { Check } from '@/components/common/icons';
-import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
@@ -50,7 +50,30 @@ export function FilterSheet<V extends string | number>({
   };
 
   return (
-    <BottomSheet visible={visible} onClose={onClose} closeLabel="關閉選項" label={title}>
+    <BottomSheet
+      visible={visible}
+      onClose={onClose}
+      closeLabel="關閉選項"
+      label={title}
+      footer={
+        <View style={styles.footer}>
+          <View style={styles.flex}>
+            <Button
+              label="不限"
+              variant="outline"
+              onPress={() => {
+                onChange([]);
+                onClose();
+              }}
+            />
+          </View>
+          {multi ? (
+            <View style={styles.flex}>
+              <Button label="完成" onPress={onClose} />
+            </View>
+          ) : null}
+        </View>
+      }>
       <AppText variant="heading" accessibilityRole="header">
         {title}
       </AppText>
@@ -59,7 +82,7 @@ export function FilterSheet<V extends string | number>({
           {description}
         </AppText>
       ) : null}
-      <ScrollView style={styles.options} contentContainerStyle={styles.optionsContent}>
+      <View>
         {options.map((o) => {
           const on = selected.includes(o.value);
           return (
@@ -92,31 +115,12 @@ export function FilterSheet<V extends string | number>({
             </Pressable>
           );
         })}
-      </ScrollView>
-      <View style={styles.footer}>
-        <View style={styles.flex}>
-          <Button
-            label="不限"
-            variant="outline"
-            onPress={() => {
-              onChange([]);
-              onClose();
-            }}
-          />
-        </View>
-        {multi ? (
-          <View style={styles.flex}>
-            <Button label="完成" onPress={onClose} />
-          </View>
-        ) : null}
       </View>
     </BottomSheet>
   );
 }
 
 const styles = StyleSheet.create({
-  options: { flexGrow: 0 },
-  optionsContent: { paddingBottom: Spacing.xs },
   option: {
     minHeight: 48,
     flexDirection: 'row',

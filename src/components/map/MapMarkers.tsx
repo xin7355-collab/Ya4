@@ -29,13 +29,12 @@ import {
   COUNTY_MARKER_LINE_HEIGHT,
   type CountyMarkerPlacement,
 } from '@/lib/countyMarkerLayout';
+import { CLUSTER_DOT, clusterDotWidth } from '@/lib/mapMarkers';
 import type { SvgBox } from '@/lib/svgPath';
 
 export const MARKER_HIT = MIN_TOUCH;
 /** 單一場地圓點直徑（pt） */
 export const VENUE_DOT = 26;
-/** 群聚圓直徑（pt） */
-export const CLUSTER_DOT = 32;
 
 /** 出現時的輕微彈出：0.6 → 1.08 → 1（約 240ms）；減少動態效果時不播放 */
 function usePopIn() {
@@ -193,21 +192,23 @@ export interface ClusterMarkerProps {
 /** 群聚：深色圓＋件數（≥ 2 一定顯示數字：這是「這一帶有幾個點」，不是縣市收錄總數，不適用 < 10 規則） */
 export function ClusterMarker({ x, y, count, accessibilityLabel, accessibilityHint, selected, onPress }: ClusterMarkerProps) {
   const { colors } = useAppTheme();
+  const width = clusterDotWidth(count);
   return (
     <MarkerButton
       box={slotAround(x, y)}
       accessibilityLabel={accessibilityLabel}
       accessibilityHint={accessibilityHint}
       selected={selected}
+      testID="cluster-marker"
       onPress={onPress}>
       {({ focused }) => (
         <>
-          <Ring size={CLUSTER_DOT} visible={focused || selected} />
+          <Ring size={CLUSTER_DOT} width={width} visible={focused || selected} />
           <View
             style={[
               styles.dot,
               {
-                width: CLUSTER_DOT,
+                width,
                 height: CLUSTER_DOT,
                 borderRadius: CLUSTER_DOT / 2,
                 backgroundColor: colors.secondary,

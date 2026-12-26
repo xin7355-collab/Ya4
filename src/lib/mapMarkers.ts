@@ -152,6 +152,19 @@ export function buildCountyMarkers(
 
 // ---------------------------------------------------------------- 縣市圖場地標記
 
+/** 群聚圓直徑（pt） */
+export const CLUSTER_DOT = 32;
+/** 三位數的群聚改成長圓形的寬度（pt）；群聚彼此至少隔 44pt（MIN_TOUCH），不會碰到隔壁 */
+const CLUSTER_DOT_WIDE = 40;
+
+/**
+ * 群聚圓多寬。三位數（新北、高雄、臺中市中心，2026-12 有 107–130 個場地擠在一起）放不進圓：字放大到上限 1.2 倍時
+ * 約 30pt 寬，圓扣掉描邊只剩 28pt，「112」會折成上下兩行的「11」「2」，看起來像別的數字。
+ */
+export function clusterDotWidth(count: number): number {
+  return count >= 100 ? CLUSTER_DOT_WIDE : CLUSTER_DOT;
+}
+
 export interface ScreenPoint {
   id: string;
   x: number;

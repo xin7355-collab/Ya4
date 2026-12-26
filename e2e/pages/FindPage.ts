@@ -1,7 +1,7 @@
 /**
  * 找攤位（explore 分頁）：底部篩選 chip 列＋清單／地圖切換。
  * 狀態文字「全台・依名稱排序・已顯示 N 筆」（選了縣市是「臺中市・…」），N 是目前查詢結果的筆數：
- * 清單模式在清單頂端；地圖模式在底部操作列（即使同時顯示「使用我的位置」提示也要看得到）。
+ * 在標題與說明下面：清單模式跟著清單一起捲，地圖模式固定在地圖上面。
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -62,7 +62,7 @@ export class FindPage {
 
   /**
    * 設了條件時的說明：「全台有 1 個場地還沒有攤位費資料，不會出現。」「臺中市 119 個場地都還沒有攤位費資料，所以沒有結果。」
-   * 清單模式在狀態文字下面，地圖模式在操作列
+   * 兩種模式都在狀態文字下面
    */
   coverageNote(text: string): Locator {
     return this.page.getByText(text, { exact: true });

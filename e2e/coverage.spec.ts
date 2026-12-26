@@ -131,15 +131,19 @@ test.describe('找攤位：設了條件，說有幾個場地不會出現', () =>
     await expect(find.coverageNote('臺中市有 1 個場地還沒有攤位費資料，不會出現。')).toBeVisible();
     await expect(find.coverageNote(FIND_FEE_NOTE)).toHaveCount(0);
 
-    await test.step('地圖模式：說明在篩選列下面，不蓋到切換鈕、不超出畫面', async () => {
+    await test.step('地圖模式：說明在標題下面、地圖上面，不蓋到篩選列與切換鈕、不超出畫面', async () => {
       await find.mapModeTab.tap();
       const note = find.coverageNote('臺中市有 1 個場地還沒有攤位費資料，不會出現。');
       await expect(note).toBeVisible();
       const box = (await note.boundingBox())!;
+      const title = (await find.title.boundingBox())!;
+      const map = (await find.webMapNotice.boundingBox())!;
       const chip = (await find.filterChip('縣市').boundingBox())!;
       const toggle = (await find.mapModeTab.boundingBox())!;
-      expect(box.y).toBeGreaterThanOrEqual(chip.y + chip.height);
-      expect(box.y + box.height).toBeLessThanOrEqual(toggle.y);
+      expect(box.y).toBeGreaterThanOrEqual(title.y + title.height);
+      expect(box.y + box.height).toBeLessThanOrEqual(map.y);
+      expect(map.y).toBeLessThan(chip.y);
+      expect(chip.y + chip.height).toBeLessThanOrEqual(toggle.y);
       expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
       await find.listModeTab.tap();
     });

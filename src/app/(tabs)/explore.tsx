@@ -15,28 +15,28 @@
  *   不記位置）；翻頁、背景重新整理不記
  * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
  * - 示意資料模式：最上面放示意資料橫幅（同 Screen）。清單的示意說明只在正式資料裡混到示意場地時才出現（示意模式由橫幅說過一次）
- * - 標題右邊「我要賣什麼」（ADR-0020）：查各場地的攤位清冊上有沒有人賣某樣東西。放標題列而不是清單頂端：地圖模式也看得到
+ * - 標題、「我要賣什麼」（ADR-0020）、狀態文字都在 FindHeader：清單模式在清單最上面一起捲，地圖模式在地圖上面
  */
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
 import { useMemo, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { VenueCardItem } from '@/components/cards/VenueCardItem';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
-import { ClipboardList, ListFilter } from '@/components/common/icons';
+import { ListFilter } from '@/components/common/icons';
 import { DemoModeBanner } from '@/components/common/DemoModeBanner';
 import { NetworkBanner } from '@/components/common/NetworkBanner';
 import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FindFilterBar } from '@/components/find/FindFilterBar';
+import { FindHeader } from '@/components/find/FindHeader';
 import { VenueMap } from '@/components/map/VenueMap';
-import { DEMO_NOTICE } from '@/constants/attribution';
 import { KEEP_SCROLL_OFFSET } from '@/constants/list';
 import { TAIWAN_CENTER } from '@/constants/regions';
-import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { countyOptions } from '@/features/find/countyOptions';
 import { findCoverageNotes, findNotes, findScopeLabel, findSortLabel, toFindFilters } from '@/features/find/filters';
 import { useFindLocation } from '@/features/find/useFindLocation';
@@ -106,29 +106,15 @@ export default function FindScreen() {
     router.push({ pathname: '/venue/[id]', params: { id } });
   };
 
-  const header = (
-    <View style={styles.listHeader}>
-      <AppText variant="caption" color="textSecondary" tabular accessibilityLiveRegion="polite">
-        {statusText}
-      </AppText>
-      {coverageNotes.map((n) => (
-        <AppText key={n} variant="caption" color="textSecondary" tabular>
-          {n}
-        </AppText>
-      ))}
-      {dataMode !== 'mock' && venues.some((v) => v.isDemo) ? (
-        <View style={[styles.notice, { backgroundColor: colors.warningBg }]}>
-          <AppText variant="caption" color="warningText">
-            {DEMO_NOTICE}
-          </AppText>
-        </View>
-      ) : null}
-      {result.isFetching && !result.isPending && !result.isFetchingNextPage ? (
-        <AppText variant="caption" color="textSecondary">
-          更新中…
-        </AppText>
-      ) : null}
-    </View>
+  /** 地圖模式不寫「更新中…」：多一行、少一行都會讓地圖跟著變高變矮 */
+  const header = (updating: boolean) => (
+    <FindHeader
+      statusText={statusText}
+      notes={coverageNotes}
+      showDemoNotice={dataMode !== 'mock' && venues.some((v) => v.isDemo)}
+      updating={updating}
+      onOpenStallItems={() => router.push('/stall-items')}
+    />
   );
 
   const footer = (
@@ -168,29 +154,11 @@ export default function FindScreen() {
     <SafeAreaView edges={['top']} style={[styles.root, { backgroundColor: colors.background }]}>
       <DemoModeBanner />
       <NetworkBanner queries={[result]} />
-      <View style={styles.titleRow}>
-        <View style={styles.titleText}>
-          <AppText variant="display" accessibilityRole="header">
-            找攤位
-          </AppText>
-          <AppText variant="caption" color="textSecondary">
-            依縣市、星期、攤位費與招商狀態篩選
-          </AppText>
-        </View>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint="輸入要賣的東西，查各場地的攤位清冊上有沒有人賣"
-          onPress={() => router.push('/stall-items')}
-          style={({ pressed }) => [
-            styles.sellButton,
-            { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.75 : 1 },
-          ]}>
-          <ClipboardList size={18} color={colors.text} />
-          <AppText variant="captionStrong" style={styles.sellLabel}>
-            我要賣什麼
-          </AppText>
-        </Pressable>
-      </View>
+      {viewMode === 'map' ? (
+        <ScrollView style={styles.mapHeader} contentContainerStyle={styles.mapHeaderContent}>
+          {header(false)}
+        </ScrollView>
+      ) : null}
 
       <View style={styles.flex}>
         {viewMode === 'list' ? (
@@ -204,7 +172,7 @@ export default function FindScreen() {
                 <VenueCardItem venue={item} onPress={() => openVenue(item.id)} />
               </View>
             )}
-            ListHeaderComponent={header}
+            ListHeaderComponent={header(result.isFetching && !result.isPending && !result.isFetchingNextPage)}
             ListFooterComponent={footer}
             ListEmptyComponent={empty}
             onEndReached={() => {
@@ -234,9 +202,6 @@ export default function FindScreen() {
         location={location}
         viewMode={viewMode}
         onViewMode={setViewMode}
-        // 清單模式的狀態文字和說明已在清單頂端；地圖模式才放在操作列
-        statusText={viewMode === 'map' ? statusText : null}
-        notes={viewMode === 'map' ? coverageNotes : []}
         showGoods={showGoods}
         now={now}
         countyOptions={countyChoices}
@@ -248,34 +213,10 @@ export default function FindScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  // 字放大（輔助字級）時「我要賣什麼」換到標題下一行，不擠扁標題（不設字級上限：DESIGN §3.1）
-  titleRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: Spacing.sm,
-    paddingHorizontal: Spacing.lg,
-    paddingTop: Spacing.sm,
-    paddingBottom: Spacing.sm,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  titleText: { flexGrow: 1, flexShrink: 1, flexBasis: 150 },
-  sellButton: {
-    minHeight: MIN_TOUCH,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.xs + 2,
-    paddingHorizontal: Spacing.md,
-    borderRadius: Radius.pill,
-    borderWidth: 1,
-  },
-  // 最大字級在 320pt 寬時按鈕放不下一行：字換行，不撐出畫面
-  sellLabel: { flexShrink: 1 },
+  // 標題與說明最多佔四成高：字放到最大時在裡面捲，地圖和下面的切換鈕才留得住
+  mapHeader: { flexGrow: 0, flexShrink: 1, maxHeight: '40%' },
+  mapHeaderContent: { paddingHorizontal: Spacing.lg },
   listContent: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.lg },
-  listHeader: { gap: Spacing.sm, paddingBottom: Spacing.sm, maxWidth: MaxContentWidth, width: '100%', alignSelf: 'center' },
-  notice: { borderRadius: Radius.sm, padding: Spacing.md },
   item: { paddingBottom: Spacing.md, maxWidth: MaxContentWidth, width: '100%', alignSelf: 'center' },
   footer: { gap: Spacing.sm, paddingTop: Spacing.xs, maxWidth: MaxContentWidth, width: '100%', alignSelf: 'center' },
   mapScroll: { padding: Spacing.lg },

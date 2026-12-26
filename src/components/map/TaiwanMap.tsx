@@ -14,7 +14,7 @@
  * - userPoint：「附近」定位後，目前位置投影到同一張圖上（src/lib/mapProjection.ts；只在本機畫，不送出）
  */
 import { useMemo, useRef, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import Animated, {
   useAnimatedStyle,
   useReducedMotion,
@@ -29,6 +29,7 @@ import { SMALL_COUNTY_CODES } from '@/constants/regions';
 import { Motion } from '@/constants/theme';
 import { COUNTIES } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useFontScale } from '@/hooks/useFontScale';
 import { layoutCountyMarkers } from '@/lib/countyMarkerLayout';
 import { taiwanMapA11yLabel } from '@/lib/homeMap';
 import { MAP_LABEL_HALO_RATIO, mapLabelColors } from '@/lib/mapColors';
@@ -100,7 +101,7 @@ export function TaiwanMap({
   userPoint = null,
 }: TaiwanMapProps) {
   const { colors, isDark } = useAppTheme();
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useFontScale();
   const reduceMotion = useReducedMotion();
   // 用行內箭頭函式包起來：react-hooks/use-memo 要求 useMemo 第一個參數是行內函式（React Compiler 才看得懂相依）
   const { viewBox, counties } = useMemo(() => buildTaiwanGeometry(taiwanMap), []);

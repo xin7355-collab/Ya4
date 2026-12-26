@@ -36,7 +36,7 @@ export function FeeUtilities({ plan }: Props) {
           return (
             <View key={u.kind} style={styles.item}>
               <Icon size={18} color={known ? colors.text : colors.textSecondary} />
-              <AppText variant={known ? 'bodyStrong' : 'body'} color={known ? 'text' : 'textSecondary'}>
+              <AppText variant={known ? 'bodyStrong' : 'body'} color={known ? 'text' : 'textSecondary'} style={styles.label}>
                 {u.label}
               </AppText>
             </View>
@@ -58,7 +58,9 @@ export function FeeUtilities({ plan }: Props) {
 const styles = StyleSheet.create({
   box: { gap: Spacing.xs },
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.lg, rowGap: Spacing.xs },
-  item: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  item: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, maxWidth: '100%' },
+  // 字放大到一行放不下時換行，不跑出卡片
+  label: { flexShrink: 1 },
   restrict: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.xs },
   flex: { flex: 1 },
 });

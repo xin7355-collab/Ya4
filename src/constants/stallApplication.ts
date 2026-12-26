@@ -27,7 +27,7 @@ export interface StallGuideLink {
   url: string;
 }
 
-/** 說明的一行：左邊欄名（四個字以內，欄寬固定）、右邊內容 */
+/** 說明的一行：左邊欄名（四個字以內，放大字級時內容才放得下）、右邊內容 */
 export interface StallGuideLine {
   label: string;
   text: string;

@@ -1,6 +1,6 @@
 /**
  * 縣市頁：點場地標記後的底部摘要卡（DESIGN §地圖頁「選取地點後呈現底部資訊卡」）。
- * - 名稱、縣市・區、示意徽章
+ * - 名稱、縣市・區（固定在上面不捲；示意徽章不放在名稱旁邊：字放到最大時會把名稱擠成一條，和清單卡片一樣放徽章列）
  * - 營業時段（含星期與時間）：時段明細在場地詳情（useVenue，'venue' 快取會持久化，之後開詳情頁直接有資料）；
  *   還沒回來先顯示時段徽章，失敗時說明並可重試
  * - 攤位費標示（cardFeeDisplay：find_venues 的每營業日估算＋詳情的原始租金；與清單卡片同一套文字）
@@ -22,15 +22,20 @@ import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
+import { useFontScale } from '@/hooks/useFontScale';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { taipeiToday } from '@/lib/datetime';
 import { cardFeeDisplay } from '@/lib/fee';
 import { isOfflineError } from '@/lib/networkBanner';
+import { scaledNumberWidth } from '@/lib/numberText';
 import { cardRecruitment } from '@/lib/recruitment';
 import { formatSessionWhen, publicSessions } from '@/lib/schedule';
 import type { FoundVenue } from '@/types/domain';
 
 import { MapBottomCard } from './MapBottomCard';
+
+/** 「每天・06:00–10:00」有多寬（16pt；網頁版實測約 125pt）：類型旁邊放不下時，時間換到下一行用整行寬 */
+const WHEN_WIDTH = 130;
 
 interface VenueSummaryCardProps {
   venue: FoundVenue;
@@ -42,6 +47,7 @@ interface VenueSummaryCardProps {
 
 function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<typeof useVenue> }) {
   const { isDark } = useAppTheme();
+  const fontScale = useFontScale();
   const online = useIsOnline();
   // 換日時更新（共用時鐘）：卡片開著過了午夜，昨天結束的時段要拿掉
   const today = taipeiToday(useClock('day'));
@@ -99,7 +105,11 @@ function SessionRows({ venue, detail }: { venue: FoundVenue; detail: ReturnType<
           <View key={s.id} style={styles.sessionRow} accessible accessibilityLabel={`${meta.label}，${when}`}>
             <Icon size={18} color={isDark ? meta.accentDark : meta.accent} />
             <AppText variant="bodyStrong">{meta.label}</AppText>
-            <AppText variant="body" color="textSecondary" tabular style={styles.flex}>
+            <AppText
+              variant="body"
+              color="textSecondary"
+              tabular
+              style={[styles.when, { flexBasis: scaledNumberWidth(WHEN_WIDTH, fontScale) }]}>
               {when}
             </AppText>
           </View>
@@ -121,7 +131,6 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
       contentKey={`venue-${venue.id}`}
       title={venue.name}
       subtitle={`${venue.countyName}・${venue.districtName}`}
-      accessory={venue.isDemo ? <DemoBadge /> : null}
       onClose={onClose}
       bottomInset={bottomInset}
       onHeightChange={onHeightChange}
@@ -157,6 +166,7 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
       </View>
 
       <View style={styles.badges}>
+        {venue.isDemo ? <DemoBadge /> : null}
         <CardRecruitmentBadge recruitment={recruitment} />
         <LegalBadge basis={venue.legalBasis} />
       </View>
@@ -171,7 +181,8 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   sessions: { gap: Spacing.xs },
-  sessionRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexWrap: 'wrap' },
+  sessionRow: { flexDirection: 'row', alignItems: 'center', columnGap: Spacing.sm, flexWrap: 'wrap' },
+  when: { flexGrow: 1, flexShrink: 1 },
   badges: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.xs },
   inline: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   fee: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', columnGap: Spacing.sm },

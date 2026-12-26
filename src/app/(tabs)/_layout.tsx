@@ -11,18 +11,18 @@ import {
   User,
 } from '@/components/common/icons';
 
-import { useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { TabLabel } from '@/components/common/TabLabel';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useFontScale } from '@/hooks/useFontScale';
 import { tabBarContentHeight } from '@/lib/tabBarLayout';
 
 export default function TabsLayout() {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   // 系統字級倍率（iPhone「更大的文字」）：分頁標籤最多放大 1.5 倍，分頁列跟著加高（中文標籤比預設 49pt 需要更高）
-  const { fontScale } = useWindowDimensions();
+  const fontScale = useFontScale();
   return (
     <Tabs
       screenOptions={{

@@ -63,10 +63,12 @@ export function SessionList({
         return (
           <View key={s.id} style={[styles.item, i < shown.length - 1 && [styles.divided, { borderColor: colors.border }]]}>
             <View style={styles.titleRow}>
-              <Icon size={20} color={isDark ? meta.accentDark : meta.accent} />
-              <AppText variant="bodyStrong" style={styles.flex}>
-                {meta.label}
-              </AppText>
+              <View style={styles.name}>
+                <Icon size={20} color={isDark ? meta.accentDark : meta.accent} />
+                <AppText variant="bodyStrong" style={styles.nameText}>
+                  {meta.label}
+                </AppText>
+              </View>
               {upcoming && periodText ? (
                 <Badge label={periodText} icon={CalendarClock} variant="outline" color={colors.accentText} />
               ) : null}
@@ -110,6 +112,8 @@ const styles = StyleSheet.create({
   item: { gap: Spacing.xs },
   // 分隔線只畫在兩個時段之間：最後一個下面也畫的話，看起來像還有一段沒顯示出來
   divided: { paddingBottom: Spacing.md, borderBottomWidth: StyleSheet.hairlineWidth },
-  titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
-  flex: { flex: 1 },
+  // 字放大到「早市」和「非營業時間」一行放不下時，徽章換到下一行，不跑出卡片
+  titleRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: Spacing.sm, rowGap: Spacing.xs },
+  name: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, flexGrow: 1, flexShrink: 1, maxWidth: '100%' },
+  nameText: { flexShrink: 1 },
 });

@@ -7,9 +7,10 @@ import {
   MapIcon,
   Navigation,
 } from '@/components/common/icons';
-import { Alert, Linking, StyleSheet, View } from 'react-native';
+import { Alert, Linking, StyleSheet } from 'react-native';
 
 import { Button } from '@/components/common/Button';
+import { HalfGrid } from '@/components/common/HalfGrid';
 import { Spacing } from '@/constants/theme';
 import type { OutboundSurface, OutboundTarget } from '@/lib/analyticsEvents';
 import { externalMapUrls } from '@/lib/geo';
@@ -41,13 +42,13 @@ export function ExternalMapLinks({ lat, lng, label, venueId, surface = 'venue_de
     void openExternalMap(url);
   };
   return (
-    <View style={styles.row}>
+    <HalfGrid>
       <Button
         label="Apple 地圖"
         icon={MapIcon}
         variant="outline"
         onPress={() => go(urls.apple, 'navigate_apple')}
-        style={styles.flex}
+        style={styles.button}
         accessibilityHint={`在 Apple 地圖開啟${label}`}
       />
       <Button
@@ -55,17 +56,14 @@ export function ExternalMapLinks({ lat, lng, label, venueId, surface = 'venue_de
         icon={Navigation}
         variant="outline"
         onPress={() => go(urls.google, 'navigate_google')}
-        style={styles.flex}
+        style={styles.button}
         accessibilityHint={`在 Google 地圖開啟${label}`}
       />
-    </View>
+    </HalfGrid>
   );
 }
 
-/** 每顆按鈕至少這麼寬才並排；320pt 螢幕或大字級時自動換成上下兩排 */
-const MIN_BUTTON_WIDTH = 150;
-
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
-  flex: { flexGrow: 1, flexBasis: MIN_BUTTON_WIDTH },
+  // 左右留白比一般按鈕少 4pt：375pt 寬、一般字級時「Google 地圖」才放得進半排（少了就斷成「Google 地」「圖」）
+  button: { flexGrow: 1, paddingHorizontal: Spacing.md },
 });

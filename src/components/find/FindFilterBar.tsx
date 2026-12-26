@@ -1,7 +1,8 @@
 /**
  * 找攤位的固定操作列（DESIGN §5.3，分頁列正上方的拇指區）：
  * 第一列：橫向捲動的篩選 chip（有條件時最前面出現「清除」）
- * 第二列：定位提示／排序說明＋右端「清單｜地圖」切換
+ * 第二列：定位提示＋右端「清單｜地圖」切換；字放大到一行放不下時，切換鈕換到下一行
+ * 這一列固定在畫面上，會變長的文字（範圍、筆數、說明）不放這裡：字放到最大時會把清單和切換鈕擠出畫面（在 FindHeader）
  *
  * 縣市 chip 在最前面（未選＝全台，ADR-0019）；距離 chip 只在已取得定位時出現；未授權時顯示小提示與「使用我的位置」，
  * 拒絕後隱藏距離 chip，不再自動詢問（APP_SPEC §4.5）。可擺類別 chip 只在有場地登記類別時出現（showGoods）。
@@ -28,6 +29,7 @@ import {
 import type { FindLocationStatus } from '@/features/find/useFindLocation';
 import { MIN_TOUCH, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useFontScale } from '@/hooks/useFontScale';
 import { formatThousands } from '@/lib/fee';
 import type { FindViewMode } from '@/store/find';
 
@@ -38,6 +40,9 @@ import { ViewToggle } from './ViewToggle';
 /** 可擺類別只列第一層（APP_SPEC §4.5）；名稱與資料庫 goods_categories 相同 */
 const GOODS_NAME = new Map(TOP_GOODS_CATEGORIES.map((g) => [g.code, g.name]));
 
+/** 切換鈕旁邊至少留這麼寬給定位提示（一般字級約 9 個字），跟著字級放大；不夠時切換鈕換到下一行，提示用整行 */
+const HINT_WIDTH = 120;
+
 type SheetKey = 'countyCode' | 'day' | 'radiusKm' | 'maxDailyFee' | 'goods' | 'sessionTiles';
 
 interface Props {
@@ -47,13 +52,6 @@ interface Props {
   location: { status: FindLocationStatus; locate: () => void };
   viewMode: FindViewMode;
   onViewMode: (m: FindViewMode) => void;
-  /**
-   * 第二列左側的狀態文字（例：全台・依名稱排序・已顯示 9 筆）。有定位提示時兩者都顯示（提示在上）：
-   * 地圖模式只有這裡看得到筆數，不能被「使用我的位置」蓋掉（E2E.md 發現 2）。
-   */
-  statusText: string | null;
-  /** 地圖模式：篩選列下面的說明（有幾個場地沒有那種資料、不會出現）；清單模式放在清單頂端，這裡傳空陣列 */
-  notes: readonly string[];
   /** 要不要列「可擺類別」：沒有任何場地登記類別時選哪一類都是 0 筆，不列 */
   showGoods: boolean;
   /** 「今天（週X）」用的時間：找攤位畫面的共用時鐘，和查詢的「今天」同一個 */
@@ -74,13 +72,12 @@ export function FindFilterBar({
   location,
   viewMode,
   onViewMode,
-  statusText,
-  notes,
   showGoods,
   now,
   countyOptions,
 }: Props) {
   const { colors } = useAppTheme();
+  const fontScale = useFontScale();
   const [sheet, setSheet] = useState<SheetKey | null>(null);
   const hasLocation = location.status === 'granted';
   const close = () => setSheet(null);
@@ -95,7 +92,7 @@ export function FindFilterBar({
         hitSlop={8}
         style={styles.hintBtn}>
         <LocateFixed size={16} color={colors.tint} />
-        <AppText variant="captionStrong" color="tint">
+        <AppText variant="captionStrong" color="tint" style={styles.flexShrink}>
           {location.status === 'error' ? '無法取得位置，再試一次' : '使用我的位置（距離篩選）'}
         </AppText>
       </Pressable>
@@ -189,29 +186,8 @@ export function FindFilterBar({
         />
       </ScrollView>
 
-      {notes.length > 0 ? (
-        <View style={styles.notes}>
-          {notes.map((n) => (
-            <AppText key={n} variant="caption" color="textSecondary" tabular>
-              {n}
-            </AppText>
-          ))}
-        </View>
-      ) : null}
-
       <View style={styles.second}>
-        <View style={styles.status}>
-          {hint}
-          {statusText ? (
-            <AppText
-              variant="caption"
-              color="textSecondary"
-              tabular
-              accessibilityLiveRegion="polite">
-              {statusText}
-            </AppText>
-          ) : null}
-        </View>
+        <View style={[styles.hint, { flexBasis: HINT_WIDTH * fontScale }]}>{hint}</View>
         <ViewToggle mode={viewMode} onChange={onViewMode} />
       </View>
 
@@ -278,15 +254,16 @@ export function FindFilterBar({
 const styles = StyleSheet.create({
   bar: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: Spacing.sm, paddingBottom: Spacing.xs, gap: Spacing.xs },
   chips: { gap: Spacing.sm, paddingHorizontal: Spacing.lg, paddingVertical: 4, alignItems: 'center' },
-  notes: { gap: 2, paddingHorizontal: Spacing.lg },
   second: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'flex-end',
     gap: Spacing.sm,
     paddingHorizontal: Spacing.lg,
     minHeight: MIN_TOUCH,
   },
-  status: { flex: 1, gap: 2 },
+  hint: { flexGrow: 1, flexShrink: 1 },
   hintBtn: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, minHeight: MIN_TOUCH - 8 },
   flexShrink: { flexShrink: 1 },
 });

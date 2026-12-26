@@ -8,9 +8,10 @@
  *   iOS／Android 用 AccessibilityInfo.sendAccessibilityEvent(…, 'focus')；網頁版 focus() 標題（tabIndex=-1），
  *   關閉後焦點還給原本按下的標記（網頁鍵盤使用者不會掉回頁首）
  * - 網頁版按 Esc 關閉；鍵盤 Tab 到被卡片蓋住的頁面內容時，先把它捲到卡片上方（WCAG 2.4.11 焦點不被遮蔽）
- * - 高度上限為視窗的 60%，內容超過時卡片內捲動；bottomInset 給沒有分頁列的畫面（縣市頁）避開 Home 指示條
+ * - 高度上限為視窗的 60%，內容超過時卡片內捲動；字放大、標題與按鈕變高時跟著放寬（src/lib/mapCardLayout.ts）
+ * - bottomInset 給沒有分頁列的畫面（縣市頁）避開 Home 指示條
  */
-import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import {
   AccessibilityInfo,
   Platform,
@@ -32,15 +33,16 @@ import Animated, {
 
 import { AppText } from '@/components/common/AppText';
 import { X } from '@/components/common/icons';
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, MaxContentWidth, Motion, Radius, Spacing, shadowFor } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { mapCardMaxHeight } from '@/lib/mapCardLayout';
 
 /** 滑入距離（pt） */
 const SLIDE_DISTANCE = 48;
 /** 往下拖超過這個距離（pt）或速度超過 DISMISS_VELOCITY（pt/秒）就關閉 */
 const DISMISS_DISTANCE = 80;
 const DISMISS_VELOCITY = 800;
-const MAX_HEIGHT_RATIO = 0.6;
 
 interface FocusableDomElement {
   focus?: (opts?: { preventScroll?: boolean }) => void;
@@ -65,8 +67,6 @@ export interface MapBottomCardProps {
   contentKey: string;
   title: string;
   subtitle?: string | null;
-  /** 標題右側、關閉鈕左側的小徽章（例：示意） */
-  accessory?: ReactNode;
   onClose: () => void;
   /** 底部固定的主要動作（例：「看臺中市」「查看詳情」） */
   footer?: ReactNode;
@@ -81,7 +81,6 @@ export function MapBottomCard({
   contentKey,
   title,
   subtitle,
-  accessory,
   onClose,
   footer,
   bottomInset = 0,
@@ -96,6 +95,9 @@ export function MapBottomCard({
   const returnFocusTo = useRef<FocusableDomElement | null>(activeDomElement());
   const progress = useSharedValue(reduceMotion ? 1 : 0);
   const drag = useSharedValue(0);
+  // 標題列與按鈕列實際多高（跟著系統字級長高）：用來算卡片可以多高
+  const [headerHeight, setHeaderHeight] = useState(0);
+  const [footerHeight, setFooterHeight] = useState(0);
 
   // 往下拖曳關閉：只在抓取條＋標題列上（卡片內容區仍是一般捲動）；只往下（activeOffsetY 10：往下移 10pt 才啟動）
   const pan = usePanGesture({
@@ -189,6 +191,7 @@ export function MapBottomCard({
   }));
 
   const onLayout = (e: LayoutChangeEvent) => onHeightChange?.(e.nativeEvent.layout.height);
+  const paddingBottom = bottomInset + Spacing.md;
 
   return (
     <View ref={anchorRef} pointerEvents="box-none" style={styles.anchor}>
@@ -201,13 +204,13 @@ export function MapBottomCard({
           {
             backgroundColor: colors.card,
             borderColor: colors.border,
-            maxHeight: Math.round(windowHeight * MAX_HEIGHT_RATIO),
-            paddingBottom: bottomInset + Spacing.md,
+            maxHeight: mapCardMaxHeight(windowHeight, headerHeight + (footer ? footerHeight : 0) + paddingBottom),
+            paddingBottom,
           },
           animatedStyle,
         ]}>
         <GestureDetector gesture={pan}>
-          <View>
+          <View onLayout={(e) => setHeaderHeight(e.nativeEvent.layout.height)}>
             {/* 抓取條（視覺提示可往下拖；讀屏略過，用關閉按鈕） */}
             <View style={styles.grabberRow} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
               <View style={[styles.grabber, { backgroundColor: colors.textSecondary }]} />
@@ -220,16 +223,15 @@ export function MapBottomCard({
                 accessibilityLabel={subtitle ? `${title}，${subtitle}` : title}
                 tabIndex={-1}
                 style={styles.headingBox}>
-                <AppText variant="heading" numberOfLines={2}>
+                <AppText variant="heading" numberOfLines={2} maxFontSizeMultiplier={FontScaleCap.mapCardTitle}>
                   {title}
                 </AppText>
                 {subtitle ? (
-                  <AppText variant="caption" color="textSecondary" tabular>
+                  <AppText variant="caption" color="textSecondary" tabular maxFontSizeMultiplier={FontScaleCap.mapCardTitle}>
                     {subtitle}
                   </AppText>
                 ) : null}
               </View>
-              {accessory}
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="關閉資訊卡"
@@ -247,7 +249,11 @@ export function MapBottomCard({
         <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
-        {footer ? <View style={styles.footer}>{footer}</View> : null}
+        {footer ? (
+          <View style={styles.footer} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
+            {footer}
+          </View>
+        ) : null}
       </Animated.View>
     </View>
   );

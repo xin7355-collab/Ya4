@@ -30,6 +30,7 @@ import { labelBox } from '@/lib/mapHitAreas';
 import {
   TILE_SESSION_TYPES,
   clusterAccessibilityLabel,
+  clusterDotWidth,
   clusterScreenPoints,
   svgToScreen,
   venueMarkerAccessibilityLabel,
@@ -163,17 +164,21 @@ export function CountyMap({
       })),
       fontSize * 0.2,
     );
-    // 一般標記約 VENUE_DOT＋描邊；選取中的標記有雙層外圈，佔到整個 44pt 觸控目標
-    const markers = clusters.map((c) => ({
-      x: view.x + c.x / pxPerUnit,
-      y: view.y + c.y / pxPerUnit,
-      r: (selectedVenueId != null && c.ids.includes(selectedVenueId) ? MARKER_HIT / 2 + 2 : VENUE_DOT / 2 + 4) / pxPerUnit,
-    }));
+    // 一般標記約 VENUE_DOT＋描邊；選取中的標記有雙層外圈，佔到整個 44pt 觸控目標；三位數的群聚比較寬
+    const markers = clusters.map((c) => {
+      const r = selectedVenueId != null && c.ids.includes(selectedVenueId) ? MARKER_HIT / 2 + 2 : VENUE_DOT / 2 + 4;
+      return {
+        x: view.x + c.x / pxPerUnit,
+        y: view.y + c.y / pxPerUnit,
+        r: r / pxPerUnit,
+        halfWidth: Math.max(r, clusterDotWidth(c.ids.length) / 2 + 1) / pxPerUnit,
+      };
+    });
     for (const d of fits) {
       if (!placed.has(d.code)) continue;
       const covered = markers.some(
         (m) =>
-          Math.abs(m.x - d.labelPoint[0]) < (d.name.length * fontSize) / 2 + m.r &&
+          Math.abs(m.x - d.labelPoint[0]) < (d.name.length * fontSize) / 2 + m.halfWidth &&
           Math.abs(m.y - d.labelPoint[1]) < fontSize * 0.55 + m.r,
       );
       if (covered) placed.delete(d.code);
@@ -346,7 +351,7 @@ export function CountyMap({
       {/* 放大狀態列放在地圖下方，不蓋住任何標記 */}
       {zoom ? (
         <View style={styles.zoomRow}>
-          <AppText variant="caption" color="textSecondary" style={styles.flex}>
+          <AppText variant="caption" color="textSecondary" style={styles.zoomText}>
             {zoomLevel >= MAX_COUNTY_ZOOM - 1e-6 ? '已放到最大；點數字會列出這幾個場地' : '已放大地圖；點數字可再放大'}
           </AppText>
           <Pressable
@@ -371,8 +376,9 @@ export function CountyMap({
 }
 
 const styles = StyleSheet.create({
-  flex: { flex: 1 },
-  zoomRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs },
+  // 字放大到旁邊剩不到 160pt 時，按鈕換到下一行、說明用整行寬
+  zoomRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: Spacing.sm, marginTop: Spacing.xs },
+  zoomText: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   reset: {
     minHeight: MIN_TOUCH,
     paddingHorizontal: Spacing.md,

@@ -39,7 +39,10 @@ const CAP_FILES: Record<CapKey, string[]> = {
     'components/find/ViewToggle.tsx',
   ],
   actionBar: ['components/venue/FavoriteButton.tsx', 'components/venue/VenueActionBar.tsx'],
-  mapControl: ['components/map/CountyMap.tsx'],
+  // Button 只有疊在地圖上的（overMap）才有上限
+  mapControl: ['components/common/Button.tsx', 'components/map/CountyMap.tsx'],
+  mapCardTitle: ['components/map/MapBottomCard.tsx'],
+  number: ['components/common/AppText.tsx'],
   mapMarker: ['components/map/MapMarkers.tsx'],
 };
 
@@ -68,6 +71,12 @@ interface Scan {
   caps: { key: CapKey | null; raw: string }[];
   /** numberOfLines 出現幾次 */
   lineLimits: number;
+  /** 限制了行數、卻沒有放大上限的標籤：字放大後只剩前幾個字 */
+  uncappedLimits: number;
+  /** 宣告成常數、卻沒有套到任何字上的上限（網頁版沒有這個屬性，e2e 看不出來） */
+  unusedCaps: string[];
+  /** 直接從 useWindowDimensions 拿系統字級倍率 */
+  rawFontScale: boolean;
 }
 
 function scanSource(source: string): Scan {
@@ -79,7 +88,12 @@ function scanSource(source: string): Scan {
     return { key: key !== undefined && key in FontScaleCap ? (key as CapKey) : null, raw: raw || '(沒有值)' };
   });
   const lineLimits = [...code.matchAll(/\bnumberOfLines\b/g)].length;
-  return { noScaling, caps, lineLimits };
+  const uncappedLimits = [...code.matchAll(/<\w+\b[^<>]*\bnumberOfLines\b[^<>]*>/g)].filter((m) => !m[0].includes('maxFontSizeMultiplier')).length;
+  const unusedCaps = [...code.matchAll(/\bconst (\w+) = \{\s*maxFontSizeMultiplier\b/g)]
+    .map((m) => m[1])
+    .filter((name) => [...code.matchAll(new RegExp(`\\b${name}\\b`, 'g'))].length < 2);
+  const rawFontScale = /\{[^}]*\bfontScale\b[^}]*\}\s*=\s*useWindowDimensions\(|useWindowDimensions\(\)\.fontScale\b/.test(code);
+  return { noScaling, caps, lineLimits, uncappedLimits, unusedCaps, rawFontScale };
 }
 
 function sourceFiles(dir: string): string[] {
@@ -120,6 +134,13 @@ describe('判斷方式本身（對照組）', () => {
     expect(scanSource('const p = { numberOfLines: 3 };').lineLimits).toBe(1);
   });
 
+  it('限制行數卻沒有放大上限、上限宣告了沒用到，都抓得到', () => {
+    expect(scanSource('<AppText variant="heading" numberOfLines={2}>{title}</AppText>').uncappedLimits).toBe(1);
+    expect(scanSource('<AppText\n  numberOfLines={2}\n  maxFontSizeMultiplier={FontScaleCap.mapCardTitle}>\n  a</AppText>').uncappedLimits).toBe(0);
+    expect(scanSource('const CAP = { maxFontSizeMultiplier: FontScaleCap.number };\n<Text {...rest} />').unusedCaps).toEqual(['CAP']);
+    expect(scanSource('const CAP = { maxFontSizeMultiplier: FontScaleCap.number };\n<Text {...(tabular ? CAP : null)} />').unusedCaps).toEqual([]);
+  });
+
   it('註解裡提到不算；網址裡的 // 不會把後面的程式當成註解吃掉', () => {
     const s = scanSource(
       [
@@ -129,7 +150,14 @@ describe('判斷方式本身（對照組）', () => {
         "const url = 'https://example.com'; const p = { numberOfLines: 1 };",
       ].join('\n'),
     );
-    expect(s).toEqual({ noScaling: [], caps: [], lineLimits: 1 });
+    expect(s).toEqual({ noScaling: [], caps: [], lineLimits: 1, uncappedLimits: 0, unusedCaps: [], rawFontScale: false });
+  });
+
+  it('抓得到直接從 useWindowDimensions 拿倍率的寫法；只拿寬高、用 useFontScale 的不算', () => {
+    expect(scanSource('const { fontScale } = useWindowDimensions();').rawFontScale).toBe(true);
+    expect(scanSource('const { width, fontScale: k } = useWindowDimensions();').rawFontScale).toBe(true);
+    expect(scanSource('const k = useWindowDimensions().fontScale;').rawFontScale).toBe(true);
+    expect(scanSource('const { width } = useWindowDimensions(); const fontScale = useFontScale();').rawFontScale).toBe(false);
   });
 });
 
@@ -143,6 +171,10 @@ describe('src 裡的動態字級（DESIGN §3.1）', () => {
 
   it('沒有關掉字級縮放，也沒有把字縮回去', () => {
     expect(files.filter((f) => f.scan.noScaling.length > 0).map((f) => `${f.rel}：${f.scan.noScaling.join('、')}`)).toEqual([]);
+  });
+
+  it('系統字級倍率一律用 useFontScale（直接拿的話，網頁版永遠是 1，大字體的 e2e 驗不到）', () => {
+    expect(files.filter((f) => f.scan.rawFontScale).map((f) => f.rel)).toEqual(['hooks/useFontScale.ts']);
   });
 
   it('放大上限只寫 FontScaleCap.<位置>，而且只出現在例外表列的檔案', () => {
@@ -164,6 +196,12 @@ describe('src 裡的動態字級（DESIGN §3.1）', () => {
       files.filter((f) => f.scan.lineLimits > 0 && !f.rel.startsWith(ADMIN_DIR)).map((f) => [f.rel, f.scan.lineLimits]),
     );
     expect(found).toEqual(LINE_LIMIT_FILES);
+    // 限制了行數的字一定也有放大上限：不然最大字級時只剩前幾個字
+    expect(files.filter((f) => f.scan.uncappedLimits > 0 && !f.rel.startsWith(ADMIN_DIR)).map((f) => f.rel)).toEqual([]);
+  });
+
+  it('宣告成常數的上限都有套到字上', () => {
+    expect(files.flatMap((f) => f.scan.unusedCaps.map((name) => `${f.rel}：${name}`))).toEqual([]);
   });
 
   it('上限的值：地圖標記 1.2（固定大小的圓），其他都 ≥ 1.5', () => {

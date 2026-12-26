@@ -38,7 +38,7 @@ export function MapLegend({ markerColor, countsKnown = true, loading = false }: 
               { backgroundColor: it.color, borderColor: it.round ? colors.mapStroke : colors.border },
             ]}
           />
-          <AppText variant="caption" color="textSecondary">
+          <AppText variant="caption" color="textSecondary" style={styles.label}>
             {it.label}
           </AppText>
         </View>
@@ -49,7 +49,9 @@ export function MapLegend({ markerColor, countsKnown = true, loading = false }: 
 
 const styles = StyleSheet.create({
   row: { flexDirection: 'row', flexWrap: 'wrap', columnGap: Spacing.lg, rowGap: Spacing.xs },
-  item: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs },
+  item: { flexDirection: 'row', alignItems: 'center', gap: Spacing.xs, maxWidth: '100%' },
+  // 字放大到一行放不下時換行，不跑出畫面
+  label: { flexShrink: 1 },
   swatch: { width: 14, height: 14, borderRadius: 4, borderWidth: StyleSheet.hairlineWidth },
   round: { borderRadius: 7, borderWidth: 2 },
   hidden: { opacity: 0 },

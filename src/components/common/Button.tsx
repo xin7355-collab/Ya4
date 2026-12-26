@@ -1,10 +1,13 @@
 import type { LucideIcon } from '@/components/common/icons';
 import { ActivityIndicator, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
 import { AppText } from './AppText';
+
+const OVER_MAP = { maxFontSizeMultiplier: FontScaleCap.mapControl };
 
 /** danger：不能復原的動作（例：清除收藏的確認）。紅字紅框、透明底，danger 對卡片底的對比在 contrast 測試裡 */
 type Variant = 'primary' | 'secondary' | 'outline' | 'danger';
@@ -23,6 +26,8 @@ interface ButtonProps {
    */
   accessibilityLabel?: string;
   accessibilityHint?: string;
+  /** 疊在地圖上：字最多放大到 FontScaleCap.mapControl，不蓋住標記（DESIGN §3.1 的例外表） */
+  overMap?: boolean;
 }
 
 export function Button({
@@ -35,6 +40,7 @@ export function Button({
   style,
   accessibilityLabel,
   accessibilityHint,
+  overMap,
 }: ButtonProps) {
   const { colors } = useAppTheme();
   const bg =
@@ -74,7 +80,7 @@ export function Button({
       ) : null}
       {/* 窄螢幕（320pt）或大字級時換行，不截成「Apple 地…」（design-qa TRUNCATED）；
           不限行數：輔助字級（約 3.6 倍）下兩行也放不下「Google 地圖」 */}
-      <AppText variant="bodyStrong" color={fg} style={styles.label}>
+      <AppText variant="bodyStrong" color={fg} style={styles.label} {...(overMap ? OVER_MAP : null)}>
         {label}
       </AppText>
     </Pressable>

@@ -53,11 +53,11 @@ test.describe('找攤位', () => {
       }
     });
 
-    await test.step('切到地圖模式：筆數相同、條件保留、操作列看得到「已顯示 N 筆」', async () => {
+    await test.step('切到地圖模式：筆數相同、條件保留、地圖上面看得到「已顯示 N 筆」', async () => {
       await find.switchTo('map');
       await expect(find.webMapNotice).toBeVisible();
       await expect(find.mapModeVenueLinks).toHaveCount(after);
-      // 沒有定位權限時操作列同時有「使用我的位置」提示與筆數（E2E.md 發現 2）
+      // 沒有定位權限時操作列有「使用我的位置」提示，筆數寫在標題下面、一樣看得到（E2E.md 發現 2）
       await expect(page.getByRole('button', { name: /使用我的位置/ })).toBeVisible();
       expect(await find.resultCount()).toBe(after);
       await expect(find.filterChip('星期')).toHaveAccessibleName('星期，週六，已選取');

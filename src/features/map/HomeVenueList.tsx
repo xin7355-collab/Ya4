@@ -75,11 +75,14 @@ export function HomeVenueList({ category, onCategoryChange, countyRows, onModeCh
       modeCaption={homeListCaption(sessionLabel, county?.name ?? null)}
       coverageNote={category ? homeCoverageNote(countyCoverage(countyRows, county ? [county.code] : undefined), 'list') : null}
       areaFilter={
-        <View style={styles.areaFilter}>
-          <FilterChip label="縣市" value={county?.name ?? null} hasMenu onPress={() => setChoosing(true)} />
-          {/* 新的一份還沒回來，清單還是上一份的：說明已經換了，要看得出來正在換 */}
-          {result.isPlaceholderData ? <ActivityIndicator color={colors.tint} accessibilityLabel="更新中" /> : null}
-        </View>
+        // 新的一份還沒回來時清單還是上一份的，說明卻已經換了：要看得出來正在換
+        <FilterChip
+          label="縣市"
+          value={county?.name ?? null}
+          hasMenu
+          busy={result.isPlaceholderData}
+          onPress={() => setChoosing(true)}
+        />
       }
     />
   );
@@ -188,7 +191,6 @@ export function HomeVenueList({ category, onCategoryChange, countyRows, onModeCh
 const styles = StyleSheet.create({
   content: { paddingBottom: Spacing.xxl },
   header: { paddingHorizontal: Spacing.lg, paddingBottom: Spacing.md, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
-  areaFilter: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
   item: { paddingHorizontal: Spacing.lg, width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   // 字放大時件數換到下一行，不擠扁縣市名稱
   countyHeader: {

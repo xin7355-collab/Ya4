@@ -5,6 +5,7 @@
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
+import { HalfGrid } from '@/components/common/HalfGrid';
 import { DISTRICT_TILE_TYPES, SESSION_TYPES, type DistrictTileType } from '@/constants/kinds';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -20,7 +21,7 @@ interface Props {
 export function SessionTypeTiles({ counts, countsKnown = true, selected, onSelect }: Props) {
   const { colors, isDark } = useAppTheme();
   return (
-    <View style={styles.grid}>
+    <HalfGrid>
       {DISTRICT_TILE_TYPES.map((t) => {
         const meta = SESSION_TYPES[t];
         const Icon = meta.icon;
@@ -44,7 +45,7 @@ export function SessionTypeTiles({ counts, countsKnown = true, selected, onSelec
             ]}>
             <View style={[styles.bar, { backgroundColor: isSel ? '#FFFFFF' : accent }]} />
             <Icon size={22} color={isSel ? '#FFFFFF' : accent} />
-            {/* 不截斷：最大字級下「黃昏市場」在半寬的磚裡換行，不變成「黃昏…」 */}
+            {/* 不截斷：字放大到半寬的磚放不下「黃昏市場」時，那一塊自己佔一整行（HalfGrid） */}
             <AppText variant="bodyStrong" color={isSel ? '#FFFFFF' : 'text'}>
               {meta.label}
             </AppText>
@@ -54,14 +55,12 @@ export function SessionTypeTiles({ counts, countsKnown = true, selected, onSelec
           </Pressable>
         );
       })}
-    </View>
+    </HalfGrid>
   );
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },
   tile: {
-    flexBasis: '47%',
     flexGrow: 1,
     minHeight: MIN_TOUCH * 2,
     borderRadius: Radius.md,

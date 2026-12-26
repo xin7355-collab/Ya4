@@ -4,7 +4,7 @@
  */
 import { useRouter } from 'expo-router';
 import type { ReactElement } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
@@ -12,10 +12,17 @@ import { ListFilter, Search } from '@/components/common/icons';
 import { ViewToggle } from '@/components/find/ViewToggle';
 import { MapCategoryChips } from '@/components/map/MapCategoryChips';
 import { SESSION_TYPE_ORDER } from '@/constants/kinds';
-import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
+import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { FindViewMode } from '@/store/find';
 import type { SessionType } from '@/types/domain';
+
+/**
+ * 地圖模式的說明和「清單／地圖」並排時，左右留白、間距與切換鈕一共佔多寬：一般字級最多約 206pt，
+ * 開了輔助字級（切換鈕放大到 1.5 倍）是 214pt。說明分到的寬度比扣掉 210 還少就換到下一行，
+ * 不然一行只剩兩三個字、折成十幾行，把地圖推到畫面外。
+ */
+const BESIDE_CAPTION = 210;
 
 interface HomeHeaderProps {
   mode: FindViewMode;
@@ -41,11 +48,12 @@ export function HomeHeader({
 }: HomeHeaderProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const { width } = useWindowDimensions();
   const caption = (
     <AppText
       variant="caption"
       color="textSecondary"
-      style={areaFilter ? undefined : styles.flex}
+      style={areaFilter ? undefined : [styles.flex, { minWidth: Math.min(width, MaxContentWidth) - BESIDE_CAPTION }]}
       accessibilityLiveRegion="polite">
       {modeCaption}
     </AppText>
@@ -73,7 +81,7 @@ export function HomeHeader({
           { backgroundColor: colors.card, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
         ]}>
         <Search size={20} color={colors.textSecondary} />
-        <AppText variant="body" color="textSecondary">
+        <AppText variant="body" color="textSecondary" style={styles.searchText}>
           搜尋縣市、鄉鎮、市場名稱
         </AppText>
       </Pressable>
@@ -96,7 +104,7 @@ export function HomeHeader({
 
       <View style={styles.modeBox}>
         <View style={styles.modeRow}>
-          {areaFilter ? <View style={styles.flex}>{areaFilter}</View> : caption}
+          {areaFilter ?? caption}
           <ViewToggle mode={mode} onChange={onModeChange} />
         </View>
         {areaFilter ? caption : null}
@@ -124,6 +132,9 @@ const styles = StyleSheet.create({
     gap: Spacing.sm,
     paddingHorizontal: Spacing.md,
   },
+  // 字放大時換行，不跑出搜尋框
+  searchText: { flexShrink: 1 },
   modeBox: { gap: Spacing.xs },
-  modeRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  // 字放到最大、螢幕又窄時一行放不下：切換鈕換到下一行，不疊在縣市上面
+  modeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: Spacing.sm },
 });

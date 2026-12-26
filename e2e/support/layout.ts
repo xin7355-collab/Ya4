@@ -8,6 +8,8 @@
  *   那是預期中的橫向捲動，不算溢出。
  * - 例外：被祖先裁切（overflow-x: hidden/clip，或 <svg> 的視窗；縣市地圖放大後，區界 path 本來就會延伸到 SVG 可視範圍外）
  *   而且該祖先本身完全在視窗內——看得到的部分不可能超出視窗。祖先自己超出視窗時，祖先會被抓出來。
+ *   這條看不出「字被切掉一截」：上下捲動的區塊也會裁掉左右超出的部分（2026-12-27 首頁圖例、「電：未提供資料」），
+ *   由 support/fontScale.ts 的 findSpilledText 檢查。
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 

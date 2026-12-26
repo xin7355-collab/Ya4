@@ -5,8 +5,10 @@
  * 示意資料只有臺中市的 13 個場地，一頁就讀完，看不出「第一頁散在很多縣市、下一頁插到上面」那個問題（2026-12-27 前就是這樣）；
  * 那個由 Jest（findVenues.test.ts）、SQL 測試 90 與推送前檢查（scripts/app/live-api）把關。
  */
+import { FontScaleCap } from '../src/constants/fontScale';
 import { expect, test } from './fixtures';
 import { DEMO_COUNTY } from './support/demo';
+import { emulateFontScale, findTruncatedText } from './support/fontScale';
 import { findHorizontalOverflow } from './support/layout';
 import { installRequestLog, loggedCalls } from './support/requestLog';
 
@@ -98,6 +100,20 @@ test.describe('首頁清單', () => {
       await expect(home.countyChip).toHaveAccessibleName('縣市，不限');
       await expect(page.getByText(/^已顯示 3 筆/)).toBeVisible();
     });
+  });
+
+  test('字放到最大：「縣市」和「清單／地圖」不會疊在一起（放不下時切換鈕換到下一行）', async ({ page, home }) => {
+    await home.goto();
+    await home.listModeTab.tap();
+    await home.chooseCounty(DEMO_COUNTY.name);
+    await expect(page.getByText(/^已顯示 13 筆/)).toBeAttached();
+    await emulateFontScale(page, FontScaleCap.chip); // iPhone 上這兩個最多只放大到這個倍率
+    const chip = (await home.countyChip.boundingBox())!;
+    const list = (await home.listModeTab.boundingBox())!;
+    const sameLine = Math.min(chip.y + chip.height, list.y + list.height) > Math.max(chip.y, list.y);
+    if (sameLine) expect(chip.x + chip.width, '在同一行時，縣市要在切換鈕左邊').toBeLessThanOrEqual(list.x);
+    expect(await findTruncatedText(page)).toEqual([]);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
   });
 
   test('選時段、選縣市時畫面停在原地：剛剛按的 chip 沒有跳走', async ({ page, home }) => {

@@ -38,7 +38,7 @@ export function ClosureNotice({ lines }: { lines: readonly ClosureLine[] }) {
     <View style={[styles.box, { backgroundColor: colors.warningBg }]}>
       <View style={styles.titleRow}>
         <CalendarOff size={20} color={colors.warningText} />
-        <AppText variant="bodyStrong" color="warningText" accessibilityRole="header">
+        <AppText variant="bodyStrong" color="warningText" accessibilityRole="header" style={styles.title}>
           近期休市
         </AppText>
       </View>
@@ -68,6 +68,7 @@ export function ClosureNotice({ lines }: { lines: readonly ClosureLine[] }) {
 const styles = StyleSheet.create({
   box: { gap: Spacing.sm, padding: Spacing.md, borderRadius: Radius.md },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.sm },
+  title: { flexShrink: 1 },
   item: { gap: Spacing.xxs },
   line: { flexDirection: 'row', flexWrap: 'wrap' },
 });

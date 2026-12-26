@@ -82,6 +82,19 @@ export function countyMarkerFontScale(fontScale: number): number {
   return Math.min(fontScale, FontScaleCap.mapMarker);
 }
 
+/** 地圖至少這麼寬（360pt 的螢幕），標記和「附近」按鈕都放大到上限也碰不到 */
+const ROOMY_MAP_WIDTH = 328;
+/** 比這窄的地圖（320pt 的螢幕），字級到這裡為止碰不到（iOS 的字級是 1、1.118、1.235…） */
+const TIGHT_MAP_MAX_SCALE = 1.15;
+
+/**
+ * 首頁的「附近」按鈕能不能疊在地圖右下角。320pt 寬、字級 1.235 倍以上時不行：標記變大、互相推開，
+ * 最下面的屏東縣、臺東縣會被推到按鈕底下（把按鈕當成障礙物也排不開，整張圖已經滿了），改放在地圖下面一行。
+ */
+export function nearbyButtonFitsOnMap(mapWidth: number, fontScale: number): boolean {
+  return mapWidth >= ROOMY_MAP_WIDTH || fontScale <= TIGHT_MAP_MAX_SCALE;
+}
+
 export function countyMarkerText(label: string | null, badge: number | null): string | null {
   const parts = [label, badge == null ? null : String(badge)].filter((p): p is string => !!p);
   return parts.length > 0 ? parts.join(' ') : null;

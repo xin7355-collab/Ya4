@@ -15,6 +15,7 @@ import {
   countyMarkerSize,
   countyMarkerText,
   layoutCountyMarkers,
+  nearbyButtonFitsOnMap,
   type CountyMarkerPlacement,
 } from '../countyMarkerLayout';
 import { displayCount } from '../counts';
@@ -194,6 +195,51 @@ describe('只移動需要的距離', () => {
         expect([c.name, p.tail === null]).toEqual([c.name, covered]);
         if (p.tail) expect([p.tail[2].x, p.tail[2].y]).toEqual([anchor.x, anchor.y]);
       }
+    }
+  });
+});
+
+describe('「附近」按鈕疊在地圖右下角（nearbyButtonFitsOnMap；src/app/(tabs)/index.tsx）', () => {
+  /** iPhone 的字級倍率：一般 7 級、輔助 5 級 */
+  const IOS_FONT_SCALES = [0.823, 0.882, 0.941, 1, 1.118, 1.235, 1.353, 1.786, 2.143, 2.643, 3.143, 3.571];
+  /** 按鈕的範圍：貼右邊、離地圖底部 8pt；圖示 20＋間距 8＋左右留白 32＋框線 2，字「附近」16pt、行高 24pt 跟著字級放大 */
+  const nearbyButton = (screen: number, scale: number): SvgBox => {
+    const { width, height } = mapSize(screen);
+    const w = 62 + 32 * scale;
+    const h = Math.max(MIN_TOUCH + 4, 24 * scale + 18);
+    return { x: width - w, y: height - Spacing.sm - h, width: w, height: h };
+  };
+  /** 被按鈕蓋到的縣市；buttonScale 不給＝照上限放大 */
+  const covered = (
+    counts: Record<string, number>,
+    screen: number,
+    fontScale: number,
+    buttonScale = Math.min(fontScale, FontScaleCap.mapControl),
+  ) =>
+    layout(counts, screen, fontScale)
+      .filter((p) => boxesOverlap(p.bubble, nearbyButton(screen, buttonScale)))
+      .map((p) => nameOf.get(p.code));
+
+  it('說疊得下時不蓋到任何標記；說疊不下的只有 320pt 寬、字級 1.235 倍以上，真的會蓋到屏東縣', () => {
+    const wrong: string[] = [];
+    const below: string[] = [];
+    for (const screen of SCREENS) {
+      for (const fontScale of IOS_FONT_SCALES) {
+        const fits = nearbyButtonFitsOnMap(mapSize(screen).width, fontScale);
+        if (!fits) below.push(`${screen} × ${fontScale}`);
+        for (const [name, counts] of [['正式', PRODUCTION], ['都是三位數', WIDEST]] as const) {
+          const hit = covered(counts, screen, fontScale);
+          if (fits ? hit.length > 0 : !hit.includes('屏東縣')) wrong.push(`${name} ${screen} × ${fontScale}：${hit.join('、') || '沒有蓋到'}`);
+        }
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(below).toEqual([1.235, 1.353, 1.786, 2.143, 2.643, 3.143, 3.571].map((s) => `320 × ${s}`));
+  });
+
+  it('對照組：按鈕沒有放大上限時，最大的輔助字級在每一種手機寬度都會蓋到屏東縣', () => {
+    for (const screen of SCREENS.filter((s) => s <= 440)) {
+      expect([screen, covered(PRODUCTION, screen, 3.571, 3.571).includes('屏東縣')]).toEqual([screen, true]);
     }
   });
 });

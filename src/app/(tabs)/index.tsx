@@ -3,7 +3,8 @@
  *
  * - 縣市標記：只標「有符合時段的場地」的縣市；泡泡寫縣市名＋件數，件數 < 10 只寫名稱（counts.ts）。點標記 → 底部摘要卡；
  *   點縣市色塊 → 直接進縣市頁（原本的行為不變）
- * - 「附近」：定位結果放在同一張底部卡（不再列在地圖下方），目前位置畫在地圖上（只在本機）
+ * - 「附近」：定位結果放在同一張底部卡（不再列在地圖下方），目前位置畫在地圖上（只在本機）；按鈕疊在地圖右下角，
+ *   窄螢幕又放大字級時會蓋到屏東、臺東的標記，改放在地圖下面（nearbyButtonFitsOnMap）
  * - 清單模式：同一組條件的場地，照縣市、鄉鎮市區往下列，可以只看一個縣市（HomeVenueList，FlashList）
  * - 區域 chip 移到縣市清單上方（仍會淡化地圖上區域外的縣市），讓 320pt 寬時地圖不被篩選列往下擠
  * - 從標記或摘要卡打開場地頁，統計來源記為 'map'（ADR-0008 既有的值）
@@ -39,7 +40,9 @@ import { useCountyTopVenues } from '@/features/map/useMapData';
 import { NEARBY_RADIUS_M, useNearby } from '@/features/map/useNearby';
 import { useCountyCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useFontScale } from '@/hooks/useFontScale';
 import { countyAccessibilityLabel, countyDataStatus, displayCount } from '@/lib/counts';
+import { nearbyButtonFitsOnMap } from '@/lib/countyMarkerLayout';
 import { cardCoverageNote, countyCoverage, homeCoverageNote } from '@/lib/coverage';
 import { countyChipView, homeMapCaption, sessionCountsKnown } from '@/lib/homeMap';
 import { buildCountyMarkers, countyCountsForSession } from '@/lib/mapMarkers';
@@ -55,6 +58,7 @@ export default function HomeScreen() {
   const router = useRouter();
   const { colors } = useAppTheme();
   const { width } = useWindowDimensions();
+  const fontScale = useFontScale();
   const mapWidth = Math.min(width, MaxContentWidth) - Spacing.lg * 2;
   const region = useUiStore((s) => s.region);
   const setRegion = useUiStore((s) => s.setRegion);
@@ -200,11 +204,14 @@ export default function HomeScreen() {
             markerTone={tone}
             userPoint={userPoint}
           />
-          <View style={styles.nearbyFab}>
+          <View
+            testID="map-nearby"
+            style={nearbyButtonFitsOnMap(mapWidth, fontScale) ? styles.nearbyOnMap : styles.nearbyBelowMap}>
             <Button
               label="附近"
               icon={LocateFixed}
               variant="secondary"
+              overMap
               loading={nearby.status === 'locating'}
               onPress={locate}
               accessibilityHint="使用目前位置尋找 10 公里內的場地，結果顯示在下方資訊卡"
@@ -280,7 +287,8 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   chips: { gap: Spacing.sm, paddingRight: Spacing.lg },
   mapWrap: { alignItems: 'center' },
-  nearbyFab: { position: 'absolute', right: 0, bottom: Spacing.sm },
+  nearbyOnMap: { position: 'absolute', right: 0, bottom: Spacing.sm },
+  nearbyBelowMap: { alignSelf: 'flex-end', marginTop: Spacing.sm },
   section: { gap: Spacing.md },
   regionGroup: { gap: Spacing.xs },
   countyChips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.sm },

@@ -1,10 +1,14 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { FontScaleCap } from '@/constants/fontScale';
 import { DISTRICT_TILE_TYPES, SESSION_TYPE_ORDER, tileOfSession } from '@/constants/kinds';
+import { MIN_TOUCH, Typography } from '@/constants/theme';
 import {
+  CLUSTER_DOT,
   TILE_SESSION_TYPES,
   buildCountyMarkers,
   clusterAccessibilityLabel,
+  clusterDotWidth,
   clusterScreenPoints,
   countyCountsForSession,
   countyMarkerAccessibilityLabel,
@@ -217,6 +221,25 @@ describe('clusterScreenPoints', () => {
     expect(clusterScreenPoints([pt('a', 10, 10), pt('b', 10, 10)], 44)[0].ids).toEqual(['a', 'b']);
     expect(clusterScreenPoints([pt('a', Number.NaN, 0), pt('b', 1, 1)], 44).map((c) => c.ids)).toEqual([['b']]);
     expect(clusterScreenPoints([], 44)).toEqual([]);
+  });
+});
+
+describe('clusterDotWidth（群聚圓多寬）', () => {
+  /** 數字的寬度約字級的 0.66 倍（和 countyMarkerLayout.ts 估的一樣；網頁版實測 0.65） */
+  const textWidth = (count: number) => String(count).length * 0.66 * Typography.captionStrong.fontSize * FontScaleCap.mapMarker;
+
+  it('字放大到上限時一行放得下（扣掉左右描邊 4pt），也不比群聚之間的最小距離寬', () => {
+    for (const count of [2, 9, 10, 99, 100, 107, 112, 130, 999]) {
+      const width = clusterDotWidth(count);
+      expect([count, textWidth(count) <= width - 4]).toEqual([count, true]);
+      expect(width).toBeLessThanOrEqual(MIN_TOUCH);
+    }
+  });
+
+  it('兩位數以內維持圓形；三位數放不進圓，要加寬', () => {
+    expect([2, 10, 99].map(clusterDotWidth)).toEqual([CLUSTER_DOT, CLUSTER_DOT, CLUSTER_DOT]);
+    expect(textWidth(100)).toBeGreaterThan(CLUSTER_DOT - 4);
+    expect(clusterDotWidth(100)).toBeGreaterThan(CLUSTER_DOT);
   });
 });
 

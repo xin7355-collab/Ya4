@@ -36,6 +36,7 @@ npx playwright show-report   # 打開 HTML 報告（playwright-report/）
 | `recruitment-deadline.spec.ts`（2026-12-27） | 只看招商中時快截止的排前面，卡片寫哪天截止、當天寫「今天截止」、過了最後一天寫「已截止」（固定瀏覽器時間）；離線讀手機裡的清單時也照今天重算。 |
 | `list-position.spec.ts`（2026-12-27） | 換條件以後清單停在哪裡：找攤位換條件就回到最上面；鄉鎮市區頁按分類磚再取消，分類磚留在原地。清單元件的預設值會把畫面捲到中段；改回預設時，這一支和上一支共 6 個測試失敗。 |
 | `home-list.spec.ts`（2026-12-27） | 首頁清單：縣市標題的件數、同一區只出現一段；選一個縣市只送 1 個請求、切到地圖再回來還在、沒有場地的縣市有空狀態與「看全台」；換時段、換縣市時畫面停在原地。示意資料只有一個縣市、一頁就讀完，有兩件事看不出來：分頁順序由 Jest、SQL 測試 90 與推送前檢查把關；清單元件改回預設值時這一支照樣會過，由 Jest `list.test.ts` 擋。 |
+| `large-text.spec.ts`（2026-12-04；2026-12-27 補） | 把字放大到 iPhone 最大的一般字級（×1.353）與最大的輔助字級（×3.571），照 iPhone 的規則排字（`support/fontScale.ts`）。12 個主要頁面：字沒被截成「…」、不左右溢出、不跑出按鈕與區塊、日期與金額不從中間換行、沒有字被擠成一條、內容區至少看得到畫面的四分之一。另外單獨測：找攤位地圖模式切得回清單、四個篩選選單選得到最後一個、兩張地圖資訊卡與兩個說明按得到按鈕、分頁列加高、「附近」在窄螢幕移到地圖下面。以前只查截斷與溢出，清單被擠到剩 0pt、按鈕跑出畫面都沒擋下。 |
 | `console-guard.spec.ts` | **守門對照組**（見下方）。 |
 
 **沒有 console 錯誤**：`e2e/fixtures.ts` 的 `consoleGuard` 是 `auto: true` fixture，所有測試都會自動套用。它收集測試期間每個分頁的 `console.error` 和未攔截的例外（`pageerror`）；只要有一筆，測試就失敗，內容會附在報告裡。上表每個測試走過的頁面都受它檢查，`layout.spec.ts` 等於把 12 個路由都巡過一次。
@@ -113,7 +114,7 @@ npx playwright show-report   # 打開 HTML 報告（playwright-report/）
 | 發現 | 結果 | 回歸測試 |
 |---|---|---|
 | 1. 網頁版沒有輸出選取狀態 | **已修**：`ViewToggle`、鄉鎮頁清單／地圖切換加上 `aria-selected`；篩選選單選項加上 `aria-checked`（checkbox 全平台；radio 只給網頁，因為 RN 會把 `aria-checked` 併進原生的 `accessibilityState.checked`，與 radio 原本的 `selected` 一起會念兩次）。`accessibilityState` 保留給原生 | `find.spec.ts`：切換後 `aria-selected` 為 true／false、重新打開星期選單時「週六」`toBeChecked()`、「週日」沒有；`journey.spec.ts`：鄉鎮頁「清單」`aria-selected="true"`、「地圖模式」`"false"`。`FindPage.switchTo` 改用 `aria-selected` 判斷 |
-| 2. 網頁版地圖模式看不到筆數 | **已修**：`FindFilterBar` 定位提示與狀態文字都顯示（提示在上），狀態文字加 live region | `find.spec.ts`：地圖模式同時看得到「使用我的位置」與「已顯示 N 筆」，N 等於清單筆數 |
+| 2. 網頁版地圖模式看不到筆數 | **已修**：`FindFilterBar` 定位提示與狀態文字都顯示（提示在上），狀態文字加 live region。2026-12-27 起狀態文字改放標題下面（`FindHeader`），地圖模式一樣看得到 | `find.spec.ts`：地圖模式同時看得到「使用我的位置」與「已顯示 N 筆」，N 等於清單筆數 |
 | 3. 返回連結帶著目前頁面的參數 | 未處理（影響低） | — |
 
 另外新增收藏失敗情境的 3 個測試（見 `favorites.spec.ts`）。目前 **50／50 通過**（2 個裝置 × 25 個測試）。`.gitignore` 已加入 `playwright-report/`、`test-results/`、`blob-report/`、`dist-e2e/`、`dist-ci/`；floor-guard 也把這些產物資料夾的 guardrails 結果排除（審計腳本只略過 `dist`）。
