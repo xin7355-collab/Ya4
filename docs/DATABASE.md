@@ -412,6 +412,7 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | `search_places` | INVOKER | anon、登入者 | 縣市／鄉鎮／場地一起搜（舊版 App；新版只用 `search_venues`） |
 | `venues_in_bbox` | INVOKER | anon、登入者 | 地圖可視範圍標記 |
 | `venues_nearby` | INVOKER | anon、登入者 | 附近場地（KNN） |
+| `get_venue_detail` | INVOKER | anon、登入者 | 場地頁一次讀完：場地、來源、營業時段、休市、攤位費、招商、可擺類別（§5.2、[ADR-0006 補充一](./adr/0006-offline-cache-and-request-control.md)） |
 | `get_venue_stall_lists`、`search_stall_items` | INVOKER | anon、登入者 | 場地頁「攤位營業項目」、「我要賣什麼」查詢（§5.2、[ADR-0020](./adr/0020-stall-item-lists.md)） |
 | `healthcheck` | DEFINER、唯讀 | anon、登入者、service_role | 外部保活排程 |
 | `is_admin`／`has_role` | DEFINER | anon、登入者 | 權限判斷（RLS 也用；工作人員都要 aal2） |
@@ -552,6 +553,19 @@ returns table (id uuid, short_id text, name text, venue_kind venue_kind, legal_b
 ```
 
 - 只回 published；KNN 排序；半徑夾在 1 m–100 km；`p_limit` 夾在 1–200。
+
+#### `get_venue_detail`（20261226000004，[ADR-0006 補充一](./adr/0006-offline-cache-and-request-control.md)）
+
+```sql
+public.get_venue_detail(p_ref text) returns jsonb   -- p_ref：uuid 或 short_id；找不到、看不到都是 null
+  -- {"venue":{…},"source":{…}|null,"sessions":[…],"closures":[…],"fee_plans":[…],"recruitments":[…],"goods":[…]}
+```
+
+- 場地頁原本要送 7 個請求（先讀場地、再讀其他 6 個），改成 1 個。每一段的鍵名和內容，與直接查 `v_venue_cards`、`venue_sessions`、`venue_closures`、`stall_fee_plans`（含 `components`）、`recruitments`、`goods_categories`（`goods`）、`data_sources`（`source`）一樣，只給 App 有讀的欄位；沒有資料的段落是空陣列。
+- `SECURITY INVOKER`：看得到哪些場地與欄位照 RLS 與欄位層級權限（草稿只有審核員、管理員看得到；暫停營業、已歇業照樣回傳；已刪除的時段、攤位費、招商不列）。
+- 順序：時段依開始時間、沒有的在最後；休市由新到舊最多 20 筆；攤位費依確認時間新到舊、沒確認過的在最後；費用項目依種類；招商依建立先後；可擺類別依排序。時段與攤位費同值再依建立先後。
+- `p_ref` 不是這兩種寫法、超過 64 字、不存在 → `null`，不丟錯（畫面寫「找不到這個場地」）。
+- **要多讀一個欄位**：先寫 migration 重建這支函式（欄位要先對 anon 開放）、補測試 43 的欄位清單並部署，再推讀它的 App。
 
 #### `get_venue_stall_lists`、`search_stall_items`（20261211000002，[ADR-0020](./adr/0020-stall-item-lists.md)）
 
@@ -1154,7 +1168,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 ```
 
-`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 57 個測試檔）。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
+`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 58 個測試檔）。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
 
 **各檔涵蓋**（assert／預期錯誤 數量，約略）
 
@@ -1169,6 +1183,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |
 | `42_column_privacy.sql` | 內部欄位對 anon／登入者一律 `42501`、`select *` 也 `42501`；**App 實際用到的欄位清單（含嵌入）都能讀**；profiles 不可列舉；視圖不輸出內部欄位；`v_venue_cards` 不輸出指向草稿的 id；兩個計數視圖的數字與排除條件 | 36／15 |
+| `43_venue_detail.sql` | 場地頁一次讀完 `get_venue_detail`（20261226000004，§5.2）：INVOKER、STABLE、固定 search_path、沒有授權給 public；每一段的欄位剛好是 App 要的（內部欄位混不進來）；**每一個場地 × 匿名者／一般帳號／審核員／管理員，和「各自查一次」逐段比對**；草稿、已刪除、暫停營業、已歇業看得到誰；已刪除的時段、攤位費、招商不列；各段順序與休市 20 筆上限；short_id 與 uuid（含大寫）結果相同；空白、太長、不像代碼的 `p_ref` 回 null 不丟錯 | 34／0 |
 | `45_admin_mfa.sql` | admin 與 moderator 在 aal1 都沒有權限（管理 RPC、直接寫表、審核、讀草稿）；aal2 才有；`admin_require_mfa = false` 緊急開關兩者都適用 | 25／14 |
 | `46_admin_write_guard.sql` | 管理寫入的守門與稽核（APP_SPEC §4.10 驗收），**從資料庫目錄自動列出要檢查的東西**，之後新增的 RPC、表或 policy 不必改測試就會被檢查。(A) 守門：`admin_*` 與審核 RPC 必須 DEFINER＋固定 search_path、anon 與 PUBLIC 不能執行（開放給一般使用者的 DEFINER 函式要列白名單）；沒有函式會關掉稽核 trigger（`session_replication_role`、`disable trigger`）；每張 public 表開 RLS、anon／authenticated 沒有 TRUNCATE／TRIGGER／REFERENCES；每條寫入 policy 只限管理員，或列在白名單並綁自己的帳號（審核員的要 `has_role('moderator')`）；每支管理與審核 RPC 用 anon、一般使用者、審核員（aal2／aal1）、管理員（aal1、沒有 aal）呼叫都被拒（`42501`／`PT403`）；有管理員 policy 的表，非管理員直接新增／修改／刪除都被拒或影響 0 列、全庫資料指紋不變，管理員 aal2 寫得進去；該稽核的表都有啟用中的 `t99_audit`（投稿、檢舉只稽核 UPDATE；參考資料不能寫；使用者資料沒有管理員 policy）。(B) 稽核：管理員 aal2 把每一支 volatile 的管理 RPC 與審核 RPC 都成功跑一次（78 步，另含直接寫表；沒放進情境就失敗），每一步比對所有有稽核的表：每一列有變的都有紀錄、照順序套用紀錄裡的新值＝資料庫現在的內容；修改只記有變的欄位、新增與刪除不記空欄位、不記 `updated_at`／`search_norm`、空間欄位只存 md5；沒變的修改不留紀錄；`actor_id`＝管理員；核准投稿的寫入都有 `submission_id`、其他都沒有；沒有稽核的表沒被動到 | 75／動態（52 支 RPC × 6 種身分、13 張表 × 3 種寫入 × 5 種身分） |
 | `50_submissions.sql` | 強制欄位、白名單、型別、去重、16 KB、https 證據連結 ≤ 2,048、臺灣範圍、目標須公開（5 種探測都回同一個 `PT404`）、10／30 限流、每人待審 5、500 待審上限、鎖、核准（套用、version +1、稽核、衝突 diff）、不能審自己的、override 只限 admin、`reviewer_id` 由 trigger 寫入、駁回、新增場地投稿 | 71／50 |

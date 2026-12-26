@@ -12,7 +12,7 @@ ADR（Architecture Decision Record）記錄「為什麼這樣做」。每份只�
 | [0003](./0003-admin-in-app.md) | 管理後台 | 已採用 | P1＝App 內管理模式＋Supabase Dashboard（MFA）；不放 GitHub Pages；CSV 每批 200 列 |
 | [0004](./0004-auth-and-roles.md) | 帳號與角色 | 已採用 | P1 一般使用者免帳號；角色在 private schema、所有工作人員（admin 與 moderator）都要 MFA；P1b 加 Sign in with Apple 與刪帳號 |
 | [0005](./0005-data-model-core.md) | 核心資料模型 | 已採用 | 官方行政區代碼、場地與時段分開、攤位費方案＋組成、新鮮度由視圖算、投稿 patch＋版本 |
-| [0006](./0006-offline-cache-and-request-control.md) | 本機快取與請求控制 | 已採用（收藏儲存一條由 0009 取代） | expo-sqlite（WAL）持久化白名單查詢；請求併發 2；debounce；座標四捨五入 |
+| [0006](./0006-offline-cache-and-request-control.md) | 本機快取與請求控制 | 已採用（收藏儲存一條由 0009 取代） | expo-sqlite（WAL）持久化白名單查詢；請求併發 2；debounce；座標四捨五入；場地頁一次讀完（補充一） |
 | [0007](./0007-read-scaling-and-photos.md) | 讀取擴充與照片 | 已採用 | P1 直連 Supabase，達門檻改靜態快照；照片 P1 管理員上傳 Supabase，P4 改 R2 |
 | [0008](./0008-analytics.md) | 埋點與北極星指標 | 已核准、已實作，尚未採用（差隱私權政策定稿與 App 隱私標示；政策 2026-12-04 有草稿） | 北極星＝每週有可行動點擊的不重複安裝；自有 private 表＋限流 RPC（`track_events`）、記憶體批次；不送座標與搜尋字；原始 90 天、週彙總 400 天；「我的」可關閉與重設 ID |
 | [0009](./0009-favorites-storage.md) | 收藏儲存 | 已採用 | 收藏不再與快取共用 kv 整包 JSON：獨立 favorites 表一個場地一列；讀寫失敗丟錯、讀完才可寫、只撤回失敗的那次；舊資料搬完才刪；上限 200 筆 |
