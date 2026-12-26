@@ -98,7 +98,9 @@
 --     每一個場地各附一筆來源（可以是新聞報導），換成場地的資料來源。用名稱＋行政區找場地；已經歇業、還是草稿、
 --     刪掉或合併的：不動；已經有人查證過（可信度不是待驗證）：以查證的為準，不動（都只回報數量）；找不到場地、
 --     RPC 擋下（來源、網址不對）：整包不寫。在招商、休市之後、行政區指定之前做（同一包裡先寫的都還找得到、用原本的區
---     找場地）。只會把場地收起來，不發佈任何東西；恢復營業由創辦人在 App「下架」畫面做。
+--     找場地）。不發佈任何東西；標錯了，創辦人也可以在 App「下架」畫面按「恢復營業」。
+--     2026-12-26 起每一項可以多寫 to（ADR-0017 補充四十二）：temporarily_closed＝暫停營業（整座拆掉重建、之後會再開）、
+--     published＝恢復營業（蓋好又開了）；沒寫＝已歇業。走 admin_mark_venue_paused，找場地、來源、不動的規則都相同。
 --   - 管理單位與電話（contacts，2026-12-25 加入，ADR-0017 補充二十九）：場地原本沒寫管理單位、沒有電話的，照公開資料
 --     （市場處的市場頁、各公所的總機名單…）補上。走寫入包專用的 admin_fill_venue_contact（App 的「修改基本資料」會標成
 --     有人確認過、換掉來源；這裡可信度、確認時間、來源都不動）：只補空白的，已經有的一個字都不改。用名稱＋行政區找場地；
@@ -160,6 +162,8 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_put_recruitments(jsonb,jsonb)') is null
     -- 20261224000001（歇業註記）：沒有這支，歇業的場地標不了
     or pg_catalog.to_regprocedure('public.admin_mark_venue_closed(uuid,integer,jsonb)') is null
+    -- 20261226000007（歇業註記的暫停營業、恢復營業）：沒有這支，暫停的場地標不了
+    or pg_catalog.to_regprocedure('public.admin_mark_venue_paused(uuid,integer,boolean,jsonb)') is null
     -- 20261225000001（管理單位與電話）：沒有這支，電話補不進去
     or pg_catalog.to_regprocedure('public.admin_fill_venue_contact(uuid,integer,jsonb)') is null
     -- 20261225000002（結束攤位費方案、招商換新版）：同一支 migration 也讓 admin_put_recruitments 收 replaces
@@ -888,7 +892,8 @@ begin
     end if;
   end if;
   -- 歇業註記（bundle.ts checkClosedVenues 的伺服器版：結構、數量、依據、不重複）。
-  -- 來源的內容（種類、標題、發布單位、網址）由 admin_mark_venue_closed 檢查（vl_apply_closed），錯了整包不寫
+  -- 來源的內容（種類、標題、發布單位、網址）由 admin_mark_venue_closed、admin_mark_venue_paused 檢查（vl_apply_closed），
+  -- 錯了整包不寫
   if b ? 'closed_venues' then
     if pg_catalog.jsonb_typeof(b -> 'closed_venues') is distinct from 'array'
        or pg_catalog.jsonb_array_length(b -> 'closed_venues') not between 1 and 100 then
@@ -896,9 +901,13 @@ begin
     end if;
     for f in select e from pg_catalog.jsonb_array_elements(b -> 'closed_venues') as e loop
       if pg_catalog.jsonb_typeof(f) is distinct from 'object'
-         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k)
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(f) as k where k <> 'to')
             is distinct from array['basis', 'district_code', 'name', 'source'] then
         return '歇業註記的欄位不對';
+      end if;
+      -- 沒寫 to＝已歇業；「permanently_closed」不收：同一件事只有一種寫法
+      if f ? 'to' and not coalesce(f ->> 'to' in ('temporarily_closed', 'published'), false) then
+        return '歇業註記的 to 只能是 temporarily_closed（暫停營業）或 published（恢復營業），已歇業不用寫';
       end if;
       if pg_catalog.jsonb_typeof(f -> 'name') is distinct from 'string'
          or pg_catalog.char_length(f ->> 'name') not between 1 and 100 then
@@ -2369,10 +2378,10 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- 歇業註記（見檔頭）→ {"closed","already","confirmed","draft","deleted","errors":[{"index","kind"}],"log":[…]}
---   closed：標成已歇業；already：本來就是已歇業；confirmed：有人查證過、不動；draft：還是草稿、不動；
---   deleted：刪掉或合併了、不動；index 從 1 開始（第幾個歇業註記）；
---   log：每一項的場地、名稱、行政區、原本的狀態與資料來源、新的資料來源、依據與結果
+-- 歇業註記（見檔頭）→ {"closed","paused","resumed","already","confirmed","draft","deleted","errors":[{"index","kind"}],"log":[…]}
+--   closed：標成已歇業；paused：標成暫停營業；resumed：恢復營業；already：本來就是這個狀態；confirmed：有人查證過、不動；
+--   draft：還是草稿、不動；deleted：刪掉或合併了、不動；index 從 1 開始（第幾個歇業註記）；
+--   log：每一項的場地、名稱、行政區、要改成的狀態、原本的狀態與資料來源、新的資料來源、依據與結果
 --   （只寫進稽核紀錄，不印到公開的 Actions 紀錄）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_closed(b jsonb) returns jsonb
@@ -2386,16 +2395,19 @@ declare
   v_status public.venue_status;
   v_level public.verification_level;
   v_old_source uuid;
+  -- 要改成哪個狀態（沒寫 to＝已歇業；值已經由 vl_check_bundle 檢查過）
+  v_to text;
   v_res jsonb;
   v_result text;
   v_kind text;
   v_state text;
-  v_counts jsonb := '{"closed":0,"already":0,"confirmed":0,"draft":0,"deleted":0}'::jsonb;
+  v_counts jsonb := '{"closed":0,"paused":0,"resumed":0,"already":0,"confirmed":0,"draft":0,"deleted":0}'::jsonb;
   v_errors jsonb := '[]'::jsonb;
   v_log jsonb := '[]'::jsonb;
 begin
   for l in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'closed_venues', '[]'::jsonb)) as e loop
     v_i := v_i + 1;
+    v_to := coalesce(l ->> 'to', 'permanently_closed');
     v_result := null;
     v_kind := null;
     v_vid := null;
@@ -2423,17 +2435,22 @@ begin
       else
         v_kind := '找不到場地';
       end if;
-    elsif v_status = 'permanently_closed' then
-      v_result := 'already';             -- 已經標過了（創辦人在 App 標的，連來源也留著）：不動
+    elsif v_status::text = v_to then
+      v_result := 'already';             -- 已經是這個狀態（創辦人在 App 標的，連來源也留著）：不動
     elsif v_status = 'draft' then
       v_result := 'draft';               -- 還沒公開，沒有人看得到：不動
     elsif v_level <> 'unverified' then
-      v_result := 'confirmed';           -- 有人打電話或到現場確認過還在營業：以查證的為準
+      v_result := 'confirmed';           -- 有人打電話或到現場確認過現在的狀態：以查證的為準
     else
       -- 子交易：RPC 擋下時只記「第幾個」與類別（這一列剛鎖住、狀態與可信度剛看過，會擋的只剩來源）
       begin
-        v_res := public.admin_mark_venue_closed(v_vid, v_version, l -> 'source');
-        v_result := 'closed';
+        if v_to = 'permanently_closed' then
+          v_res := public.admin_mark_venue_closed(v_vid, v_version, l -> 'source');
+          v_result := 'closed';
+        else
+          v_res := public.admin_mark_venue_paused(v_vid, v_version, v_to = 'temporarily_closed', l -> 'source');
+          v_result := case when v_to = 'temporarily_closed' then 'paused' else 'resumed' end;
+        end if;
       exception
         when others then
           get stacked diagnostics v_state = returned_sqlstate;
@@ -2447,7 +2464,7 @@ begin
       v_counts := v_counts || pg_catalog.jsonb_build_object(v_result, (v_counts ->> v_result)::int + 1);
     end if;
     v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
-      'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+      'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code', 'to', v_to,
       'previous_status', v_status, 'previous_source_id', v_old_source,
       'source', l -> 'source', 'source_id', v_res -> 'source_id',
       'basis', l ->> 'basis', 'result', coalesce(v_result, v_kind)));

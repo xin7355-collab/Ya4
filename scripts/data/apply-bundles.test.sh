@@ -542,7 +542,7 @@ FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].recruitments = {"creat
   | .totals.closed = 3')"
 run apply
 check "歇業註記：各段的順序（招商 → 歇業註記 → 行政區指定）、不動的各寫原因" \
-  has "招商新增 3；歇業註記 2（已經是歇業、不動 1）（有人查證過、不動 1）（還是草稿、不動 1）（刪除了、不動 1）；行政區指定 1；"
+  has "招商新增 3；歇業註記 2（已經是這個狀態、不動 1）（有人查證過、不動 1）（還是草稿、不動 1）（刪除了、不動 1）；行政區指定 1；"
 check "歇業註記：總數看得到暫停或歇業的場地數" has "暫停或歇業 3"
 FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261224-closed" | .files = [] | .publish = null | .replace.replaced = 0
   | .closed_venues = {"closed":1,"already":0,"confirmed":0,"draft":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
@@ -552,6 +552,21 @@ check "只有歇業註記：沒有括號說明" lacks "歇業註記 1（"
 check "只有歇業註記：沒有發佈那一段" lacks "歇業註記 1；"
 check "只有歇業註記：不印名稱（公開紀錄）" lacks "甲夜市"
 check "只有歇業註記：不印報導標題、媒體與依據" bash -c "! grep -qE '測試歇業報導|測試日報|news.example.org|測試歇業依據' '$tmp/stdout'"
+# 同一段的暫停營業、恢復營業（to）：三種分開寫、沒有的不寫；不動的共用同一組說明
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261224-closed" | .files = [] | .publish = null | .replace.replaced = 0
+  | .closed_venues = {"closed":3,"paused":2,"resumed":1,"already":1,"confirmed":1,"draft":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$closed_dir"
+check "暫停與恢復營業：和歇業註記分開寫，不動的寫原因" \
+  has "- 20261224-closed：歇業註記 3、暫停營業 2、恢復營業 1（已經是這個狀態、不動 1）（有人查證過、不動 1）"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261224-closed" | .files = [] | .publish = null | .replace.replaced = 0
+  | .closed_venues = {"closed":0,"paused":2,"resumed":0,"already":0,"confirmed":0,"draft":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$closed_dir"
+check "只有暫停營業：不寫「歇業註記 0」「恢復營業 0」" has "- 20261224-closed：暫停營業 2"
+check "只有暫停營業：沒有別的" bash -c "! grep -qE '歇業註記|恢復營業|暫停營業 2[（；、]' '$tmp/stdout'"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261224-closed" | .files = [] | .publish = null | .replace.replaced = 0
+  | .closed_venues = {"closed":0,"paused":0,"resumed":0,"already":2,"confirmed":0,"draft":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$closed_dir"
+check "三種都是 0：寫「歇業註記 0」和不動的原因（看得出這一段有跑）" has "- 20261224-closed：歇業註記 0（已經是這個狀態、不動 2）"
 
 # ---- 管理單位與電話：接在別名補充後面、攤位清單前面（寫入的順序）；只有這一段的寫入包不發佈 ----
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].aliases = {"changed":1,"already":0,"deleted":0,"added":1,"errors":[]}

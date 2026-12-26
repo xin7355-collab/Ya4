@@ -52,6 +52,7 @@ import {
   type BundleStallListVenue,
   type BundleVenueKind,
   type ClosedSourceKind,
+  type ClosedVenueTarget,
   LEGAL_BASIS_RECLASSIFICATIONS,
   LEGAL_BASIS_UNVERIFIED_ONLY,
   SESSION_TYPE_CODES,
@@ -1226,6 +1227,26 @@ describe('歇業註記（closed_venues）：整個場地已經結束營業，標
     expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
   });
 
+  it('暫停營業、恢復營業（to）：欄位順序固定；沒寫 to 的照舊是已歇業、不會多出這個鍵；摘要三種分開寫', () => {
+    const paused = { basis: '依據', to: 'temporarily_closed', source: cl().source, district_code: '10005050', name: '甲公有市場' };
+    const resumed = { basis: '依據', source: cl().source, to: 'published', district_code: '10005050', name: '乙公有市場' };
+    const result = buildBundle(
+      spec({ publish: false, closedVenues: [cl(), paused, resumed, cl({ name: '丙夜市' })] as unknown as BundleClosedVenue[] }),
+      [],
+    );
+    const b = okBundle(result);
+    expect(b.closed_venues!.map((l) => l.to)).toEqual([undefined, 'temporarily_closed', 'published', undefined]);
+    expect(Object.keys(b.closed_venues![1]!)).toEqual(['name', 'district_code', 'to', 'source', 'basis']);
+    expect(Object.keys(b.closed_venues![0]!)).toEqual(['name', 'district_code', 'source', 'basis']);
+    expect(checkBundle(JSON.parse(formatBundle(b)), '20261209-test-bundle')).toEqual([]);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['歇業註記：2 個場地', '暫停營業：1 個場地', '恢復營業：1 個場地']);
+    // 只有暫停的寫入包：不寫「歇業註記：0 個場地」
+    const only = buildBundle(spec({ closedVenues: [paused] as unknown as BundleClosedVenue[] }), []);
+    if (!only.ok) throw new Error('unreachable');
+    expect(only.lines).toEqual(['暫停營業：1 個場地']);
+  });
+
   it('四種來源都可以；同一篇報導可以標好幾個場地；同名但不同區算不同場地；長度剛好在上限可以', () => {
     const url = 'https://www.example.org/n';
     expect(
@@ -1260,6 +1281,13 @@ describe('歇業註記（closed_venues）：整個場地已經結束營業，標
   it.each<[string, unknown, string]>([
     ['多一個欄位', [{ ...cl(), note: 'x' }], '欄位要剛好是 name、district_code、source、basis'],
     ['少了來源（一定要寫憑什麼說它歇業）', [{ name: '甲夜市', district_code: '10013010', basis: 'x' }], '欄位要剛好是'],
+    ['暫停營業也要寫來源', [{ name: '甲夜市', district_code: '10013010', to: 'temporarily_closed', basis: 'x' }], '欄位要剛好是'],
+    ['有 to 又多一個欄位', [{ ...cl({ to: 'published' }), note: 'x' }], '（暫停或恢復營業另加 to）'],
+    ['to 寫已歇業（不用寫）', [cl({ to: 'permanently_closed' })], '.to 只能是 temporarily_closed（暫停營業）或 published（恢復營業）'],
+    ['to 是空的', [cl({ to: null })], '.to 只能是 temporarily_closed'],
+    ['to 不是文字', [cl({ to: ['published'] })], '.to 只能是 temporarily_closed'],
+    ['to 是物件原型的名字', [cl({ to: 'constructor' })], '.to 只能是 temporarily_closed'],
+    ['同一個場地又暫停又恢復', [cl({ to: 'temporarily_closed' }), cl({ to: 'published' })], '重複了（同一個場地只要標一次）'],
     ['不是物件', ['甲夜市'], '欄位要剛好是'],
     ['名稱是空的', [cl({ name: '' })], '.name 要是 1–'],
     ['名稱前後有空白', [cl({ name: ' 甲夜市' })], '前後不能有空白'],
@@ -1298,8 +1326,12 @@ describe('歇業註記（closed_venues）：整個場地已經結束營業，標
     expect(problems.join('\n')).toContain(expected);
   });
 
-  it('來源的種類、長度和伺服器的 admin_mark_venue_closed 相同', () => {
-    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261224000001_admin_mark_venue_closed.sql'), 'utf8');
+  it.each([
+    ['admin_mark_venue_closed', '20261224000001_admin_mark_venue_closed.sql', /set status = '([a-z_]+)'/g, ['permanently_closed']],
+    // 暫停是 true、恢復是 false；沒有第三種
+    ['admin_mark_venue_paused', '20261226000007_admin_mark_venue_paused.sql', /'([a-z_]+)'::public\.venue_status/g, ['temporarily_closed', 'published']],
+  ])('來源的種類、長度和伺服器的 %s 相同', (_fn, migration, statusRe, statuses) => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations', migration), 'utf8');
     // case 裡列的每一種來源（順序也相同）；ClosedSourceKind 多一種或少一種，這裡會對不上
     const kinds: ClosedSourceKind[] = ['gov_open_data', 'official_site', 'organizer_notice', 'news'];
     const block = rpc.slice(rpc.indexOf("v_kind := case p_source ->> 'kind'"), rpc.indexOf('if v_kind is null then'));
@@ -1307,8 +1339,15 @@ describe('歇業註記（closed_venues）：整個場地已經結束營業，標
     for (const kind of kinds) expect(checkClosedVenues([clSource({ kind })])).toEqual([]);
     expect(rpc).toContain(`char_length(v_title) > ${BUNDLE_LIMITS.closedTitle}`);
     expect(rpc).toContain(`char_length(v_publisher) > ${BUNDLE_LIMITS.closedPublisher}`);
-    // 寫入的狀態只有「已歇業」：暫停營業、恢復營業是查證過的判斷，不給寫入包用
-    expect([...rpc.matchAll(/set status = '([a-z_]+)'/g)].map((m) => m[1])).toEqual(['permanently_closed']);
+    // 各自只會寫成自己的那幾種狀態
+    expect([...rpc.matchAll(statusRe)].map((m) => m[1])).toEqual(statuses);
+  });
+
+  it('to 收的狀態就是伺服器另外兩種營業狀態（暫停、恢復營業）', () => {
+    const targets: ClosedVenueTarget[] = ['temporarily_closed', 'published'];
+    for (const to of targets) expect(checkClosedVenues([cl({ to })])).toEqual([]);
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    expect(sql).toContain(`f ->> 'to' in (${targets.map((t) => `'${t}'`).join(', ')})`);
   });
 });
 
@@ -2430,6 +2469,8 @@ describe('checkBundle：寫入包的結構', () => {
     };
     b.closed_venues[0]!.source.url = 'http://news.example.org/closed/1';
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('closed_venues[0].source.url 一定要有');
+    (b.closed_venues[0] as unknown as { to: string }).to = 'permanently_closed';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('closed_venues[0].to 只能是');
     (b as unknown as { closed_venues: unknown }).closed_venues = [];
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('closed_venues 要是 1–');
   });
@@ -2739,6 +2780,10 @@ describe('formatBundle：固定格式', () => {
     );
     expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
     expect(text.endsWith('"}\n  ]\n}\n')).toBe(true);
+    // 暫停或恢復營業：to 寫在行政區後面、來源前面
+    expect(formatBundle(okBundle(buildBundle(spec({ closedVenues: [cl({ to: 'temporarily_closed' })] }), [])))).toContain(
+      '    {"name":"甲夜市","district_code":"10013010","to":"temporarily_closed","source":{"kind":"news",',
+    );
 
     const all = okBundle(buildBundle(spec({ recruitments: [rn()], addresses: [ad()], closedVenues: [cl()] }), []));
     const allText = formatBundle(all);
@@ -2998,16 +3043,17 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
-  it('歇業註記的每一個場地，都是排在前面的寫入包建立的、地址在那個縣市＋行政區、之前沒有標過（寫入順序＝檔名排序）', () => {
-    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一項都要真的標成歇業：找不到場地整包不寫，
-    // 標過第二次會變成「已經是歇業、不動」，看起來像沒做
+  it('歇業註記的每一個場地，都是排在前面的寫入包建立的、地址在那個縣市＋行政區、狀態真的會改（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一項都要真的改到狀態：找不到場地整包不寫，
+    // 改成現在這個狀態（標過歇業的又標一次、沒有暫停過的恢復營業）會變成「已經是這個狀態、不動」，看起來像沒做
     const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
     const district = new Map(
       [...seed.matchAll(/\('(\d{8})', '(\d{5})', '([^']+)'/g)].map((m) => [m[1]!, { county: m[2]!, name: m[3]! }]),
     );
     const countyName = new Map([...seed.matchAll(/^ {2}\('(\d{5})', '([^']+)', '[^']+', '[^']+', '[a-z]+'/gm)].map((m) => [m[1]!, m[2]!]));
     const addresses = new Map<string, string[]>();
-    const closed = new Set<string>();
+    // 行政區＋名稱 → 前面的寫入包改成的狀態；沒改過的是營業中
+    const statuses = new Map<string, string>();
     for (const name of bundleFiles) {
       const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
       for (const l of b.closed_venues ?? []) {
@@ -3015,12 +3061,14 @@ describe('repo 裡的寫入包（supabase/data）', () => {
         const d = district.get(l.district_code);
         expect(d ? 'ok' : `${where}的 district_code 不是鄉鎮市區代碼`).toBe('ok');
         if (!d) continue;
-        const target = normalizeZh(`${countyName.get(d.county)}${d.name}`);
-        const found = (addresses.get(normalizeZh(l.name)) ?? []).some((a) => a.includes(target));
+        const area = normalizeZh(`${countyName.get(d.county)}${d.name}`);
+        const found = (addresses.get(normalizeZh(l.name)) ?? []).some((a) => a.includes(area));
         expect(found ? 'ok' : `${where}不是前面的寫入包建立的、地址在${countyName.get(d.county)}${d.name}的場地`).toBe('ok');
         const key = `${l.district_code}|${normalizeZh(l.name)}`;
-        expect(closed.has(key) ? `${where}前面的寫入包已經標過歇業` : 'ok').toBe('ok');
-        closed.add(key);
+        const target = l.to ?? 'permanently_closed';
+        const now = statuses.get(key) ?? 'published';
+        expect(now === target ? `${where}現在就是「${target}」，這一項不會改到東西` : 'ok').toBe('ok');
+        statuses.set(key, target);
       }
       for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
         for (const r of f.rows) {
@@ -3567,6 +3615,9 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain("return '歇業註記有重複的場地'");
     expect(sql).toContain("to_regprocedure('public.admin_mark_venue_closed(uuid,integer,jsonb)')");
     expect(sql).toContain("public.admin_mark_venue_closed(v_vid, v_version, l -> 'source')");
+    // 暫停營業、恢復營業：另一支寫入包專用的函式；true 是暫停
+    expect(sql).toContain("to_regprocedure('public.admin_mark_venue_paused(uuid,integer,boolean,jsonb)')");
+    expect(sql).toContain("public.admin_mark_venue_paused(v_vid, v_version, v_to = 'temporarily_closed', l -> 'source')");
     // App「下架」的 RPC 會把可信度標成有人確認過、寫上確認時間：寫入包不能用它
     expect(sql).not.toContain('admin_set_venue_operating_status(');
     // 同一包裡先寫的都還找得到；行政區指定改區之前，用原本的區找場地

@@ -16,7 +16,7 @@
 #      合法性未查證的場地（寫明 unknown 或沒寫）照樣發佈、anon 看得到（2026-12-12 起，ADR-0021）。
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
 #   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版、攤位清單的 20261211000002、招商的 20261211000003、
-#      歇業註記的 20261224000001、管理單位與電話的 20261225000001、結束攤位費方案的 20261225000002、
+#      歇業註記的 20261224000001（暫停與恢復營業的 20261226000007）、管理單位與電話的 20261225000001、結束攤位費方案的 20261225000002、
 #      休市的 20261226000005、合法性未查證可以發佈的 20261212000002 還沒套用）、
 #      沒有管理員、寫入包格式不對：
 #      結束碼 1，資料庫沒有改動。
@@ -67,7 +67,11 @@
 #      可信度還是待驗證、沒有確認時間；名稱、位置、分類、營業時段都不動），地圖、搜尋、找攤位、縣市件數不再列，舊連結還
 #      打得開；已經歇業、還是草稿、有人查證過（電話、現場、官方公告）、刪掉的不動；找不到場地（含名稱對、行政區不對）、
 #      來源不對（新聞沒寫媒體、網址不是 https）：整包不寫；每個場地各一筆資料來源；稽核紀錄有原本的狀態、來源與依據；
-#      公開紀錄不印名稱、報導標題、媒體、網址與依據；再跑一次什麼都沒變。repo 的寫入包另外核對：每一項都標好了。
+#      公開紀錄不印名稱、報導標題、媒體、網址與依據；再跑一次什麼都沒變。repo 的寫入包另外核對：每一項都改到狀態、
+#      場地現在就是最後一項寫的樣子。
+#  15b. 歇業註記的 to：暫停營業、恢復營業（走寫入包專用的 admin_mark_venue_paused，規則和歇業相同）：同一包先寫現況說明、
+#      再標暫停；寫入包標過已歇業的能改成暫停；創辦人在 App 改過的兩個方向都不動；蓋好了恢復營業又列得出來、出處換成
+#      說它又開了的那一筆；to 寫別的（含已歇業）：格式不對。
 #  16. 管理單位與電話：空白的欄位補上（走寫入包專用的 admin_fill_venue_contact：可信度、確認時間、來源、狀態都不動，
 #      版本 +1；已經有的字一個都不改），草稿也補；都已經有了、有人查證過、已歇業、已經有不同的管理單位或電話、刪掉的不動；
 #      找不到場地（含名稱對、行政區不對）、手機、看不懂的電話：整包不寫；同一包新建的場地也找得到（電話在匯入之後補）；
@@ -217,9 +221,15 @@ want_closures="$(jq -s --arg today "$(TZ=Asia/Taipei date +%F)" '[.[].closures[]
 want_fee_ends="$(jq -s '[.[].fee_ends[]?] | length' "$data"/*.json)"
 # 地址改正的場地都是前面的寫入包建立的、當時的地址是 from（bundle.test.ts 檢查），全新的資料庫上每一項都會改
 want_addresses="$(jq -s '[.[].addresses[]?] | length' "$data"/*.json)"
-# 歇業註記的場地都是前面的寫入包建立的、之前沒有標過（bundle.test.ts 檢查），全新的資料庫上每一項都會標成已歇業：
-# 公開的少了這些，anon 用連結還讀得到（RLS）
-want_closed="$(jq -s '[.[].closed_venues[]?] | length' "$data"/*.json)"
+# 歇業註記的場地都是前面的寫入包建立的、每一項都真的會改到狀態（bundle.test.ts 檢查），全新的資料庫上每一項都會改。
+# 同一個場地可以先暫停、之後再恢復營業，所以最後的樣子看每個場地的最後一項：最後不是營業中的，公開的就少了，
+# anon 用連結還讀得到（RLS）
+want_status_changes="$(jq -s '[.[].closed_venues[]?] | length' "$data"/*.json)"
+want_status_last="$(jq -s -c '[.[].closed_venues[]? | {key: (.district_code + "|" + .name), to: (.to // "permanently_closed")}]
+  | group_by(.key) | map(last.to)' "$data"/*.json)"
+want_status_venues="$(jq 'length' <<<"$want_status_last")"
+want_closed="$(jq 'map(select(. != "published")) | length' <<<"$want_status_last")"
+want_paused="$(jq 'map(select(. == "temporarily_closed")) | length' <<<"$want_status_last")"
 want_published=$((want_venues - want_estimated + want_located_est - want_closed))
 # 管理單位與電話的場地都是前面的寫入包建立的、有要補的（bundle.test.ts 檢查），全新的資料庫上每一項都會補上；
 # 有 from_phone 的是改正之前寫錯的電話，另外算
@@ -227,7 +237,7 @@ want_contacts="$(jq -s '[.[].contacts[]? | select(has("from_phone") | not)] | le
 want_contact_phones="$(jq -s '[.[].contacts[]? | select((has("from_phone") | not) and .contact_phone != null)] | length' "$data"/*.json)"
 want_corrected="$(jq -s '[.[].contacts[]? | select(has("from_phone"))] | length' "$data"/*.json)"
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正已經發佈的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、簡介更新 $want_descriptions、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、休市 $want_closures 段、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正已經發佈的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、簡介更新 $want_descriptions、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、休市 $want_closures 段、地址改正 $want_addresses、歇業註記 $want_status_changes（最後暫停 $want_paused、暫停或歇業合計 $want_closed）、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
 
 DB=vl_sync_repo
 fresh $DB
@@ -274,9 +284,9 @@ check "寫入：位置確切的與確認了位置的都發佈了" eq "$(val $DB 
 check "寫入：沒有確認位置的估計位置留在草稿、位置要確認" eq \
   "$(val $DB "select count(*) from public.venues where status = 'draft' and needs_review and location_method = 'geocode'")" \
   "$((want_estimated - want_located_est))"
-# 改正座標的場地也改成地圖選點（pin），所以這裡是全部確認過位置的場地；後來標成已歇業的場地也是先發佈過的
+# 改正座標的場地也改成地圖選點（pin），所以這裡是全部確認過位置的場地；後來標成暫停營業、已歇業的場地也是先發佈過的
 check "寫入：確認了位置的場地（地圖選點或估計的位置沒錯）都發佈了、不用再確認" eq \
-  "$(val $DB "select count(*) from public.venues where status in ('published', 'permanently_closed') and not needs_review
+  "$(val $DB "select count(*) from public.venues where status in ('published', 'temporarily_closed', 'permanently_closed') and not needs_review
                 and location_method in ('pin', 'geocode')")" \
   "$want_located_venues"
 check "寫入：位置確認的稽核紀錄有原本的座標與依據" eq \
@@ -286,11 +296,13 @@ check "寫入：位置確認的稽核紀錄有原本的座標與依據" eq \
   "$want_located"
 check "寫入：anon 看得到公開的與已歇業的、看不到草稿（RLS）" eq \
   "$(val $DB "set role anon; select count(*) from public.venues")" "$((want_published + want_closed))"
-# 歇業註記會把場地的資料來源換成說它歇業的那一筆：核對「當初寫入時的出處」要用稽核紀錄裡原本的來源
+# 歇業註記會把場地的資料來源換成說它歇業、暫停或恢復營業的那一筆：核對「當初寫入時的出處」要用稽核紀錄裡
+# 第一次改狀態之前的來源
 FIRST_SOURCE="(select v.id, coalesce((select (x ->> 'previous_source_id')::uuid
                                       from private.audit_log a, jsonb_array_elements(a.diff -> 'closed_venues' -> 'log') as x
-                                      where a.table_name = 'data_sync' and x ->> 'result' = 'closed'
-                                        and (x ->> 'venue_id')::uuid = v.id), v.source_id) as source_id
+                                      where a.table_name = 'data_sync' and x ->> 'result' in ('closed', 'paused', 'resumed')
+                                        and (x ->> 'venue_id')::uuid = v.id
+                                      order by a.id limit 1), v.source_id) as source_id
                from public.venues v)"
 check "寫入：開放資料的場地，出處有授權標示（政府資料開放授權條款）" eq \
   "$(val $DB "select count(*) from $FIRST_SOURCE v join public.data_sources s on s.id = v.source_id
@@ -377,14 +389,22 @@ check "寫入：地址改正每一項都改好了（地址＝to），稽核紀�
               where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
                 and v.address = x ->> 'to' and x ->> 'previous_address' = x ->> 'from' and length(x ->> 'basis') > 0")" \
   "$want_addresses"
-check "寫入：歇業註記每一項都標好了（待驗證、沒有確認時間、出處附 https 網址），稽核紀錄有原本的狀態與依據" eq \
-  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'closed_venues' -> 'log') as x,
+check "寫入：歇業註記每一項都改到狀態（已歇業、暫停營業、恢復營業），稽核紀錄有原本的狀態與依據" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'closed_venues' -> 'log') as x
+              where a.table_name = 'data_sync' and x ->> 'source_id' is not null and length(x ->> 'basis') > 0
+                and x ->> 'previous_status' <> x ->> 'to'
+                and x ->> 'result' = case x ->> 'to' when 'permanently_closed' then 'closed'
+                                                     when 'temporarily_closed' then 'paused' when 'published' then 'resumed' end")" \
+  "$want_status_changes"
+check "寫入：歇業註記的場地現在就是最後一項寫的樣子（待驗證、沒有確認時間、出處是那一筆、附 https 網址）" eq \
+  "$(val $DB "select count(*) from (select distinct on (x ->> 'venue_id') x
+                                    from private.audit_log a, jsonb_array_elements(a.diff -> 'closed_venues' -> 'log') as x
+                                    where a.table_name = 'data_sync' order by x ->> 'venue_id', a.id desc) t,
                      public.venues v join public.data_sources s on s.id = v.source_id
-              where a.table_name = 'data_sync' and x ->> 'result' = 'closed' and v.id = (x ->> 'venue_id')::uuid
-                and v.status = 'permanently_closed' and v.deleted_at is null and v.verification_level = 'unverified' and v.verified_at is null
-                and s.id = (x ->> 'source_id')::uuid and s.url = x -> 'source' ->> 'url' and s.url like 'https://%'
-                and x ->> 'previous_status' = 'published' and length(x ->> 'basis') > 0")" \
-  "$want_closed"
+              where v.id = (x ->> 'venue_id')::uuid and v.status::text = x ->> 'to' and v.deleted_at is null
+                and v.verification_level = 'unverified' and v.verified_at is null
+                and s.id = (x ->> 'source_id')::uuid and s.url = x -> 'source' ->> 'url' and s.url like 'https://%'")" \
+  "$want_status_venues"
 check "寫入：總數有暫停或歇業的場地數" has "暫停或歇業 $want_closed、"
 # 場地現在的值要和寫入包寫的一樣（已經有的管理單位、電話只差寫法時不改，所以用 normalize_zh 比單位、電話整個比）；
 # 之後又被改正的（寫錯了），現在的電話是改正的那一支
@@ -607,6 +627,16 @@ run $DB apply "$data"
 check "歇業註記還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "歇業註記還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "歇業註記還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 暫停與恢復營業的 migration（20261226000007）還沒套用：也算還沒部署
+DB=vl_sync_nopaused
+fresh $DB
+q -d $DB -c "drop function public.admin_mark_venue_paused(uuid, integer, boolean, jsonb)" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "暫停與恢復營業還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "暫停與恢復營業還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "暫停與恢復營業還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 管理單位與電話的 migration（20261225000001）還沒套用：也算還沒部署
 DB=vl_sync_nocontact
@@ -2223,7 +2253,7 @@ cat >"$tmp/cvgood/20991103-test-closed.json" <<JSON
 {"format":1,"id":"20991103-test-closed","label":"測試：歇業註記","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
  "closed_venues":[$(cv_item 測試子歇業夜市 66000010 "$CV_NEWS"),$(cv_item 測試丑歇業夜市 66000010 "$CV_SITE"),$(cv_item 測試寅歇業夜市 66000010 "$CV_NEWS"),$(cv_item 測試卯歇業夜市 66000010 "$CV_NEWS"),$(cv_item 測試辰歇業夜市 66000010 "$CV_NEWS"),$(cv_item 測試巳歇業夜市 66000010 "$CV_NEWS"),$(cv_item 測試午歇業夜市 66000010 "$CV_NEWS")]}
 JSON
-cv_line="- 20991103-test-closed：歇業註記 2（已經是歇業、不動 1）（有人查證過、不動 2）（還是草稿、不動 1）（刪除了、不動 1）"
+cv_line="- 20991103-test-closed：歇業註記 2（已經是這個狀態、不動 1）（有人查證過、不動 2）（還是草稿、不動 1）（刪除了、不動 1）"
 run $DB dry-run "$tmp/cvgood"
 check "歇業註記試跑：結束碼 0" [ "$code" -eq 0 ]
 check "歇業註記試跑：預告標幾個、不動幾個" has "$cv_line"
@@ -2272,6 +2302,135 @@ as_admin_sql $DB "do \$\$ declare v record; begin
   perform public.admin_set_venue_operating_status(v.id, v.version, 'published', 'phone');
 end \$\$;"
 check "歇業註記標錯了：App「恢復營業」改得回來、又列得出來" eq "$(listed $DB)" "3/3/3/3"
+
+# ---- 15b. 歇業註記的 to：暫停營業、恢復營業（走寫入包專用的 admin_mark_venue_paused，ADR-0017 補充四十二） ----
+DB=vl_sync_paused
+fresh $DB
+pv_row() { # pv_row <列號> <名稱> <經度> <緯度> [多的欄位]
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區重建路%s號","lng":%s,"lat":%s%s}}' \
+    "$1" "$2" "$1" "$3" "$4" "${5:-}"
+}
+pv_item() { # pv_item <名稱> <to；- 是不寫（已歇業）> <來源（JSON）>
+  jq -c -n --arg n "$1" --arg to "$2" --argjson s "$3" \
+    '{name: $n, district_code: "66000010"} + (if $to == "-" then {} else {to: $to} end) + {source: $s, basis: "測試重建依據：報導寫動工拆除"}'
+}
+PV_NEWS='{"kind":"news","title":"測試重建報導","publisher":"測試日報","url":"https://news.example.org/rebuild/1"}'
+PV_SITE='{"kind":"official_site","title":"測試重新開幕公告","publisher":null,"url":"https://www.example.gov.tw/reopen"}'
+# 全部在中區：子營業中（有營業時段）→ 暫停；丑之前的寫入包標過已歇業 → 改成暫停；寅創辦人在 App 標暫停 → 寫入包不能恢復；
+# 卯創辦人到現場確認過在營業 → 寫入包不能暫停；辰估計的位置、還是草稿；巳刪掉；午之前的寫入包標過暫停；未不在第一包（對照）
+mkdir -p "$tmp/pvbase" "$tmp/pvbad" "$tmp/pvgood" "$tmp/pvback"
+cat >"$tmp/pvbase/20991301-test-paused-base.json" <<JSON
+{"format":1,"id":"20991301-test-paused-base","label":"測試：暫停前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(pv_row 2 測試子重建市場 120.68000 24.14000),$(pv_row 3 測試丑重建市場 120.68380 24.13940),$(pv_row 4 測試寅重建市場 120.67882 24.14236),$(pv_row 5 測試卯重建市場 120.68100 24.14100),$(pv_row 6 測試辰重建市場 120.68250 24.14050 ',"location_estimated":true,"location_accuracy_m":300'),$(pv_row 7 測試巳重建市場 120.68050 24.14050),$(pv_row 8 測試午重建市場 120.68200 24.14200),$(pv_row 9 測試未重建市場 120.68150 24.14150)]},
+  {"entity_type":"venue_sessions","file_name":"測試資料集.csv","source":$src,
+   "rows":[{"row_no":2,"raw":{"venue_name":"測試子重建市場","district_name":"中區","session_type":"morning_market","recurrence":{"kind":"daily","except_byday":[1]},"opens_at":"06:00","closes_at":"12:00"}}]}]}
+JSON
+cat >"$tmp/pvbase/20991302-test-paused-first.json" <<JSON
+{"format":1,"id":"20991302-test-paused-first","label":"測試：先標過的","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "closed_venues":[$(pv_item 測試丑重建市場 - "$PV_NEWS"),$(pv_item 測試午重建市場 temporarily_closed "$PV_NEWS")]}
+JSON
+run $DB apply "$tmp/pvbase"
+check "暫停前：同一段可以一個歇業、一個暫停" has "- 20991302-test-paused-first：歇業註記 1、暫停營業 1"
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試寅重建市場';
+  perform public.admin_set_venue_operating_status(v.id, v.version, 'temporarily_closed', 'phone');
+  select id, version into v from public.venues where name = '測試卯重建市場';
+  perform public.admin_set_venue_operating_status(v.id, v.version, 'temporarily_closed', 'phone');
+  select id, version into v from public.venues where name = '測試卯重建市場';
+  perform public.admin_set_venue_operating_status(v.id, v.version, 'published', 'onsite');
+  select id, version into v from public.venues where name = '測試巳重建市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+end \$\$;"
+pv_states() { # 每個場地的狀態與可信度
+  val $DB "select string_agg(substr(name, 3, 1) || ':' || status || ':' || verification_level || ':' || (verified_at is not null)::text, ','
+                             order by array_position(array['子','丑','寅','卯','辰','巳','午','未'], substr(name, 3, 1)))
+           from public.venues"
+}
+pv_listed() { # 名字裡有「重建市場」、anon 還查得到的場地數：找攤位／地圖範圍／搜尋／縣市件數
+  val $DB "set role anon;
+    select (select count(*) from public.find_venues(p_lng => 120.681, p_lat => 24.141, p_radius_km => 20,
+                                                    p_include_unknown_legal => true, p_limit => 50))
+      || '/' || (select count(*) from public.venues_in_bbox(120.60, 24.10, 120.75, 24.20))
+      || '/' || (select count(*) from public.search_venues('重建市場'))
+      || '/' || (select coalesce(sum(venue_count), 0) from public.v_county_venue_counts)" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+pv_facts() { # 子除了狀態、資料來源、簡介、版本、更新時間以外的整列，加上它的營業時段
+  val $DB "select md5((to_jsonb(v) - 'status' - 'source_id' - 'description' - 'version' - 'updated_at')::text)
+                  || ':' || (select md5(string_agg(s::text, ',' order by s.id)) from public.venue_sessions s where s.venue_id = v.id)
+           from public.venues v where v.name = '測試子重建市場'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+pv_facts_before="$(pv_facts)"
+check "暫停前：還在營業的 3 個（子、卯、未）找攤位、地圖、搜尋、縣市件數都列得出來" eq "$(pv_listed)" "3/3/3/3"
+
+# 有問題的：第 1 個標得了；第 2 個新聞沒寫媒體；第 3 個找不到 → 整包不寫
+cat >"$tmp/pvbad/20991303-test-paused-bad.json" <<JSON
+{"format":1,"id":"20991303-test-paused-bad","label":"測試：暫停有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "closed_venues":[$(pv_item 測試子重建市場 temporarily_closed "$PV_NEWS"),$(pv_item 測試未重建市場 temporarily_closed "$(jq -c '.publisher = null' <<<"$PV_NEWS")"),$(pv_item 測試不存在市場 published "$PV_SITE")]}
+JSON
+before="$(footprint $DB)/$(closedsum $DB)"
+run $DB apply "$tmp/pvbad"
+check "暫停營業有問題：結束碼 1" [ "$code" -eq 1 ]
+check "暫停營業有問題：標得了的寫幾個、寫不進去幾個" has "- 20991303-test-paused-bad：暫停營業 1（寫不進去 2）"
+check "暫停營業有問題：說得出第幾個與原因類別" has "第 2 個歇業註記（資料來源不對）、第 3 個歇業註記（找不到場地）"
+check "暫停營業有問題：整包沒有寫入（連標得了的第 1 個也退回）" eq "$(footprint $DB)/$(closedsum $DB)" "$before"
+for bad_to in '"permanently_closed"' '"draft"' 'null' 'true'; do
+  jq --argjson to "$bad_to" '.closed_venues = [.closed_venues[0] | .to = $to]' "$tmp/pvbad/20991303-test-paused-bad.json" >"$tmp/pvinvalid.json"
+  mkdir -p "$tmp/pvinvalid" && mv "$tmp/pvinvalid.json" "$tmp/pvinvalid/20991303-test-paused-bad.json"
+  run $DB apply "$tmp/pvinvalid"
+  check "歇業註記的 to 是 $bad_to：格式不對、說原因" has \
+    "寫入包格式不對：歇業註記的 to 只能是 temporarily_closed（暫停營業）或 published（恢復營業），已歇業不用寫"
+done
+check "歇業註記的 to 不對：什麼都沒寫入" eq "$(footprint $DB)/$(closedsum $DB)" "$before"
+
+cat >"$tmp/pvgood/20991304-test-paused.json" <<JSON
+{"format":1,"id":"20991304-test-paused","label":"測試：暫停營業","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "descriptions":[{"name":"測試子重建市場","district_code":"66000010","from":null,"to":"市場 2099 年 1 月拆除重建，預計 2100 年完工。","url":"https://news.example.org/rebuild/1","basis":"測試簡介依據"}],
+ "closed_venues":[$(pv_item 測試子重建市場 temporarily_closed "$PV_NEWS"),$(pv_item 測試丑重建市場 temporarily_closed "$PV_NEWS"),$(pv_item 測試寅重建市場 published "$PV_SITE"),$(pv_item 測試卯重建市場 temporarily_closed "$PV_NEWS"),$(pv_item 測試辰重建市場 temporarily_closed "$PV_NEWS"),$(pv_item 測試巳重建市場 temporarily_closed "$PV_NEWS"),$(pv_item 測試午重建市場 temporarily_closed "$PV_NEWS")]}
+JSON
+pv_line="- 20991304-test-paused：簡介更新 1；暫停營業 2（已經是這個狀態、不動 1）（有人查證過、不動 2）（還是草稿、不動 1）（刪除了、不動 1）"
+run $DB dry-run "$tmp/pvgood"
+check "暫停營業試跑：預告標幾個、不動幾個" has "$pv_line"
+check "暫停營業試跑：資料庫沒有改動" eq "$(footprint $DB)/$(closedsum $DB)" "$before"
+run $DB apply "$tmp/pvgood"
+check "暫停營業：結束碼 0、報告和試跑一樣" bash -c "[ $code -eq 0 ] && grep -qF -- '$pv_line' '$tmp/stdout'"
+check "暫停營業：總數（公開：卯、未；草稿：辰；暫停或歇業：子、丑、寅、午）" has "公開 2、草稿 1（位置要確認 1）、暫停或歇業 4"
+check "暫停營業：每個場地的狀態與可信度（寅、卯有人查證過的都不動；丑從已歇業改成暫停）" eq "$(pv_states)" \
+  "子:temporarily_closed:unverified:false,丑:temporarily_closed:unverified:false,寅:temporarily_closed:staff_verified:true,卯:published:staff_verified:true,辰:draft:unverified:false,巳:published:unverified:false,午:temporarily_closed:unverified:false,未:published:unverified:false"
+check "暫停營業：子的名稱、地址、位置、分類、可信度與營業時段都不動" eq "$(pv_facts)" "$pv_facts_before"
+check "暫停營業：找攤位、地圖、搜尋、縣市件數不再列（剩卯、未）" eq "$(pv_listed)" "2/2/2/2"
+check "暫停營業：anon 用連結打得開，看得到暫停營業、現況說明與依據" eq \
+  "$(val $DB "set role anon; select (d -> 'venue' ->> 'status') || '|' || (d -> 'venue' ->> 'description') || '|' || (d -> 'source' ->> 'title')
+                                    || '|' || (d -> 'source' ->> 'kind')
+              from (select public.get_venue_detail((select id::text from public.venues where name = '測試子重建市場')) as d) t")" \
+  "temporarily_closed|市場 2099 年 1 月拆除重建，預計 2100 年完工。|測試重建報導|news"
+check "暫停營業：稽核紀錄有要改成的狀態、原本的狀態與結果" eq \
+  "$(val $DB "select string_agg((x ->> 'to') || ':' || coalesce(x ->> 'previous_status', '-') || ':' || (x ->> 'result') || ':'
+                                || (x ->> 'source_id' is not null)::text, ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'closed_venues' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991304-test-paused'")" \
+  "temporarily_closed:published:paused:true,temporarily_closed:permanently_closed:paused:true,published:temporarily_closed:confirmed:false,temporarily_closed:published:confirmed:false,temporarily_closed:draft:draft:false,temporarily_closed:-:deleted:false,temporarily_closed:temporarily_closed:already:false"
+check "暫停營業：公開紀錄不印名稱、簡介、報導標題、媒體、網址與依據" \
+  eval '! grep -q "重建市場\|拆除重建\|測試重建報導\|測試重新開幕\|測試日報\|example.org\|example.gov.tw\|測試重建依據" "$tmp/stdout"'
+
+# 蓋好了：子恢復營業；午不蓋了 → 已歇業；未本來就在營業 → 不動
+cat >"$tmp/pvback/20991305-test-resumed.json" <<JSON
+{"format":1,"id":"20991305-test-resumed","label":"測試：恢復營業","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "closed_venues":[$(pv_item 測試子重建市場 published "$PV_SITE"),$(pv_item 測試午重建市場 - "$PV_NEWS"),$(pv_item 測試未重建市場 published "$PV_SITE")]}
+JSON
+run $DB apply "$tmp/pvback"
+check "恢復營業：報告（歇業、恢復營業分開寫）" has "- 20991305-test-resumed：歇業註記 1、恢復營業 1（已經是這個狀態、不動 1）"
+check "恢復營業：子又在營業、還是待驗證；午改成已歇業；未不動" eq \
+  "$(val $DB "select string_agg(substr(name, 3, 1) || ':' || status || ':' || verification_level || ':' || (verified_at is not null)::text, ',' order by name)
+              from public.venues where name in ('測試子重建市場', '測試午重建市場', '測試未重建市場')")" \
+  "午:permanently_closed:unverified:false,子:published:unverified:false,未:published:unverified:false"
+check "恢復營業：找攤位、地圖、搜尋、縣市件數又列得出來（子、卯、未）" eq "$(pv_listed)" "3/3/3/3"
+check "恢復營業：場地的出處換成說它又開了的那一筆" eq \
+  "$(val $DB "select s.kind || ':' || s.title || ':' || s.license from public.venues v join public.data_sources s on s.id = v.source_id
+              where v.name = '測試子重建市場'")" "official_site:測試重新開幕公告:fact_only"
+after="$(footprint $DB)/$(closedsum $DB)"
+run $DB apply "$tmp/pvback"
+check "恢復營業再跑一次：說之前已經寫入過、什麼都沒變" bash -c "grep -q '之前已經寫入過，這次略過' '$tmp/stdout' && [ '$(footprint $DB)/$(closedsum $DB)' = '$after' ]"
 
 # ---- 16. 管理單位與電話（測試用寫入包；走寫入包專用的 admin_fill_venue_contact，ADR-0017 補充二十九） ----
 DB=vl_sync_contact
@@ -2984,9 +3143,9 @@ check "休市新的一包：稽核紀錄裡，沒有寫入的那份公告沒有�
   "1:1:0/1/[],1:2:1/0/[],2:1:0/2/[]/1:true,2:false"
 
 for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_oldrpc2 vl_sync_oldrpc3 \
-  vl_sync_nostall vl_sync_norecruit vl_sync_noclosure vl_sync_noclosed vl_sync_nocontact vl_sync_nocorrect vl_sync_noend vl_sync_nofix \
+  vl_sync_nostall vl_sync_norecruit vl_sync_noclosure vl_sync_noclosed vl_sync_nopaused vl_sync_nocontact vl_sync_nocorrect vl_sync_noend vl_sync_nofix \
   vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias \
-  vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed vl_sync_contact vl_sync_feeend vl_sync_desc vl_sync_closure; do
+  vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed vl_sync_paused vl_sync_contact vl_sync_feeend vl_sync_desc vl_sync_closure; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

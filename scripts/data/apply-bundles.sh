@@ -134,6 +134,7 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #   「位置確認 2（改位置 2、位置沒錯 0）；地址改正 2」（搬家的場地：先改位置與區、再用新的區找場地改地址；
 #    地址改正接在類型調整後面、別名補充前面＝寫入的順序）
 #   「歇業註記 1」（只有歇業註記的寫入包：只把場地收起來、不發佈；接在招商、休市後面、行政區指定前面＝寫入的順序）
+#   「歇業註記 3、暫停營業 3、恢復營業 1」（同一段的三種狀態；沒有的不寫，三種都是 0 時只寫「歇業註記 0」）
 #   「攤位費方案結束 18；攤位費方案新增 20；…；招商新增 1、換新版 12」（空攤表換新版：舊方案在檔案之前結束，所以排在
 #    檔案前面；招商換新版是把舊公告寫的那一筆換成新內容，不是多加一筆）
 #   「補管理單位與電話 47 個場地（有補電話 38）」（只有管理單位與電話的寫入包：不發佈；接在別名補充後面、攤位清單前面＝
@@ -239,8 +240,11 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
             (if $b.closed_venues != null then
-               ($b.closed_venues | "歇業註記 \(.closed)"
-                 + (if .already > 0 then "（已經是歇業、不動 \(.already)）" else "" end)
+               ($b.closed_venues
+                 | ([(if .closed > 0 or ((.paused // 0) + (.resumed // 0)) == 0 then "歇業註記 \(.closed)" else empty end),
+                     (if (.paused // 0) > 0 then "暫停營業 \(.paused)" else empty end),
+                     (if (.resumed // 0) > 0 then "恢復營業 \(.resumed)" else empty end)] | join("、"))
+                 + (if .already > 0 then "（已經是這個狀態、不動 \(.already)）" else "" end)
                  + (if .confirmed > 0 then "（有人查證過、不動 \(.confirmed)）" else "" end)
                  + (if .draft > 0 then "（還是草稿、不動 \(.draft)）" else "" end)
                  + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)

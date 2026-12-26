@@ -28,7 +28,7 @@
  *                      是「哪幾天不開市」，和下面的歇業註記（VL_BUNDLE_CLOSED，整個場地收掉了）不同
  *   VL_BUNDLE_ADDRESSES 選填，地址改正檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleAddress）
  *   VL_BUNDLE_CLOSED   選填，歇業註記檔（JSON 陣列：[{name, district_code, source:{kind,title,publisher,url}, basis}]；
- *                      bundle.ts BundleClosedVenue）
+ *                      暫停營業多寫 to:"temporarily_closed"、恢復營業多寫 to:"published"；bundle.ts BundleClosedVenue）
  *   VL_BUNDLE_CONTACTS 選填，管理單位與電話檔（JSON 陣列：[{name, district_code, manager_org, contact_phone, url, basis}]；
  *                      沒有電話寫 null；要改正之前寫入包寫錯的電話，多寫 from_phone＝寫錯的那一支；bundle.ts BundleContact）
  *   VL_BUNDLE_FEE_ENDS 選填，攤位費方案結束檔（JSON 陣列：[{name, district_code, plan_label, goods_scope, reason}]；

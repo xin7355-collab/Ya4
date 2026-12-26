@@ -100,6 +100,9 @@
  *   每個場地各附一筆來源，換成場地的資料來源；這裡是寫入包唯一收「新聞報導」的地方：新聞在本平台只用來判斷現況
  *   （ADR-0017 補充二），私人經營的夜市收掉通常沒有官方公告。只收寫明「已經結束營業」的，「傳出要收」「可能搬遷」不收。
  *   用名稱＋行政區找場地；已經歇業、還是草稿、有人查證過、刪掉的：不動（只回報數量）；找不到：整包不寫。
+ *   每一項可以多寫 to（2026-12-26 加入，ADR-0017 補充四十二）：整座拆掉重建、沒有中繼市場的標「暫停營業」
+ *   （temporarily_closed），蓋好又開了再用一包「恢復營業」（published）；沒寫＝已歇業。走 admin_mark_venue_paused。
+ *   標暫停時要把「什麼時候回來看」記進 docs/DATA_SOURCES.md「到期要重看」：沒有人回來改，蓋好了場地還是找不到。
  *   規則見 checkClosedVenues 與 apply-bundles.sql 的 vl_apply_closed。
  *
  * 管理單位與電話（contacts，2026-12-25 加入，ADR-0017 補充二十九）：攤販看完場地頁，下一步是打電話問有沒有攤位，可是場地的
@@ -615,21 +618,26 @@ export interface ClosedVenueSource {
   url: string;
 }
 
+/** 歇業註記要改成的狀態：暫停營業（之後會再開）、恢復營業。沒寫＝已歇業 */
+export type ClosedVenueTarget = 'temporarily_closed' | 'published';
+
 /**
- * 歇業註記：把已經結束營業的公開場地標成「已歇業」。伺服器的做法（apply-bundles.sql vl_apply_closed，
- * 在招商之後、行政區指定之前）：
+ * 歇業註記：把已經結束營業的公開場地標成「已歇業」；寫了 to 的是「暫停營業」或「恢復營業」。伺服器的做法
+ * （apply-bundles.sql vl_apply_closed，在招商之後、行政區指定之前）：
  *   - 用名稱＋行政區找場地（同一區沒刪除的場地不會同名）；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
- *   - 公開或暫停營業、還沒有人查證過的：走 admin_mark_venue_closed 標成已歇業，資料來源換成這裡的 source
- *     （可信度、確認時間、名稱、位置、營業時段都不動；標錯了由創辦人在 App「下架」畫面恢復營業）；
- *   - 已經是已歇業、還是草稿、有人查證過（以查證的為準）：不動（只回報數量）。
+ *   - 已經公開過、還沒有人查證過的：走 admin_mark_venue_closed（已歇業）或 admin_mark_venue_paused（暫停、恢復營業），
+ *     資料來源換成這裡的 source（可信度、確認時間、名稱、位置、營業時段都不動；標錯了創辦人也能在 App「下架」畫面恢復營業）；
+ *   - 已經是要改成的狀態、還是草稿、有人查證過（以查證的為準）：不動（只回報數量）。
  */
 export interface BundleClosedVenue {
   /** 場地名稱（和正式資料庫的名稱相同） */
   name: string;
   /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
   district_code: string;
+  /** 暫停營業或恢復營業才寫；已歇業不寫這個鍵（之前的寫入包格式不變） */
+  to?: ClosedVenueTarget;
   source: ClosedVenueSource;
-  /** 依據（例：哪一天結束營業、報導怎麼寫、官方名冊還有沒有列）；寫進稽核紀錄 */
+  /** 依據（例：哪一天結束營業、哪一天動工拆除、報導怎麼寫、官方名冊還有沒有列）；寫進稽核紀錄 */
   basis: string;
 }
 
@@ -1064,7 +1072,10 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     lines.push(`休市：${closures.length} 組、${venues} 個場地、合計 ${periods} 段`);
   }
   if (addresses.length > 0) lines.push(`地址改正：${addresses.length} 個場地`);
-  if (closedVenues.length > 0) lines.push(`歇業註記：${closedVenues.length} 個場地`);
+  for (const [to, what] of [[undefined, '歇業註記'], ...Object.entries(CLOSED_VENUE_TARGETS)] as const) {
+    const n = closedVenues.filter((l) => l.to === to).length;
+    if (n > 0) lines.push(`${what}：${n} 個場地`);
+  }
   if (contacts.length > 0) {
     const fixes = contacts.filter((c) => c.from_phone !== undefined).length;
     lines.push(
@@ -2278,6 +2289,13 @@ export function checkDescriptions(value: unknown): string[] {
 // ---------------------------------------------------------------------------
 
 const CLOSED_VENUE_KEYS = ['name', 'district_code', 'source', 'basis'] as const;
+/** 暫停或恢復營業時多一個 */
+const CLOSED_VENUE_TO_KEY = 'to';
+/** 要改成的狀態：和 ClosedVenueTarget 一一對應（那邊多一種或少一種，這裡就編譯不過） */
+const CLOSED_VENUE_TARGETS: Readonly<Record<ClosedVenueTarget, string>> = {
+  temporarily_closed: '暫停營業',
+  published: '恢復營業',
+};
 /** 歇業來源的種類：和 ClosedSourceKind 一一對應（那邊多一種或少一種，這裡就編譯不過） */
 const CLOSED_SOURCE_KINDS: Readonly<Record<ClosedSourceKind, string>> = {
   gov_open_data: '政府開放資料',
@@ -2291,12 +2309,13 @@ function normalizeClosedVenue(l: BundleClosedVenue): BundleClosedVenue {
   return {
     name: l.name,
     district_code: l.district_code,
+    ...(l.to === undefined ? {} : { to: l.to }),
     source: { kind: l.source.kind, title: l.source.title, publisher: l.source.publisher, url: l.source.url },
     basis: l.basis,
   };
 }
 
-/** 歇業的來源（規則同伺服器 admin_mark_venue_closed，而且要寫成存進去的樣子：前後沒有空白） */
+/** 歇業、暫停或恢復營業的來源（規則同伺服器的兩支函式，而且要寫成存進去的樣子：前後沒有空白） */
 function closedSourceProblems(src: unknown, at: string): string[] {
   if (!isObject(src) || !sameKeys(src, SOURCE_KEYS)) return [`${at}.source 的欄位要剛好是 ${SOURCE_KEYS.join('、')}`];
   const p: string[] = [];
@@ -2326,10 +2345,11 @@ function closedSourceProblems(src: unknown, at: string): string[] {
 }
 
 /**
- * 歇業註記的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 與 admin_mark_venue_closed 會再檢查）。
+ * 歇業註記的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 與寫入包專用的兩支函式會再檢查）。
  * 回傳問題清單，空的＝沒問題。
  *   - 每個場地各附一筆來源（見 closedSourceProblems）：兩個場地可以是同一篇報導；
- *   - 同一個場地（同一區、同名）只能出現一次（標兩次，第二次會變成「已經是歇業、不動」，看起來像沒做）；
+ *   - 同一個場地（同一區、同名）只能出現一次（標兩次，第二次會變成「已經是這個狀態、不動」，看起來像沒做）；
+ *   - to 只能是暫停營業、恢復營業；已歇業不寫（同一件事只有一種寫法）；
  *   - 依據 1–200 字，寫得出哪一天、哪裡寫的（稽核紀錄，之後有人問「為什麼標歇業」查得到）。
  */
 export function checkClosedVenues(value: unknown): string[] {
@@ -2340,9 +2360,14 @@ export function checkClosedVenues(value: unknown): string[] {
   const seen = new Set<string>();
   value.forEach((l: unknown, i) => {
     const at = `closed_venues[${i}]`;
-    if (!isObject(l) || !sameKeys(l, CLOSED_VENUE_KEYS)) {
-      p.push(`${at} 的欄位要剛好是 ${CLOSED_VENUE_KEYS.join('、')}`);
+    const targeted = isObject(l) && hasKey(l, CLOSED_VENUE_TO_KEY);
+    if (!isObject(l) || !sameKeys(l, targeted ? [...CLOSED_VENUE_KEYS, CLOSED_VENUE_TO_KEY] : CLOSED_VENUE_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${CLOSED_VENUE_KEYS.join('、')}（暫停或恢復營業另加 ${CLOSED_VENUE_TO_KEY}）`);
       return;
+    }
+    if (targeted && !hasKey(CLOSED_VENUE_TARGETS, l.to)) {
+      const allowed = Object.entries(CLOSED_VENUE_TARGETS).map(([to, what]) => `${to}（${what}）`);
+      p.push(`${at}.to 只能是 ${allowed.join('或 ')}；已歇業不用寫 to`);
     }
     p.push(...venueRefProblems(l, at, seen, '同一個場地只要標一次'));
     p.push(...closedSourceProblems(l.source, at));

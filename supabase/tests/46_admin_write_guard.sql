@@ -939,9 +939,18 @@ begin
     v6, (select version from public.venues where id = v6)));
   assert v ->> 'contact_phone' = '04-2222-4444' and v ->> 'previous_contact_phone' = '04-2222-3333', '改正寫錯的電話：' || v::text;
 
-  -- 寫入包標「已歇業」（ADR-0017 補充二十六）：公開、還沒有人查證過的場地 → 建來源（新聞）、換狀態與來源
+  -- 寫入包改營業狀態：公開、還沒有人查證過的場地 → 每次建一筆來源、換狀態與來源。
+  -- 暫停營業、恢復營業（ADR-0017 補充四十二）：整座拆掉重建、蓋好又開；已歇業（補充二十六）：不再營業
   v := vltest.a46_step('發佈匯入的場地', format($q$select public.admin_set_venue_status(%L, %s, 'published')$q$,
     v6, (select version from public.venues where id = v6)));
+  v := vltest.a46_step('標暫停營業（寫入包）', format($q$select public.admin_mark_venue_paused(%L, %s, true, %L)$q$,
+    v6, (select version from public.venues where id = v6),
+    '{"kind":"news","title":"稽核測試市集拆除重建","publisher":"稽核測試日報","url":"https://news.example.org/a46-pause"}'));
+  assert v ->> 'previous_status' = 'published' and v ->> 'status' = 'temporarily_closed', '標暫停營業：' || v::text;
+  v := vltest.a46_step('標恢復營業（寫入包）', format($q$select public.admin_mark_venue_paused(%L, %s, false, %L)$q$,
+    v6, (select version from public.venues where id = v6),
+    '{"kind":"official_site","title":"稽核測試市集重新開幕","publisher":null,"url":"https://www.example.org/a46-reopen"}'));
+  assert v ->> 'previous_status' = 'temporarily_closed' and v ->> 'status' = 'published', '標恢復營業：' || v::text;
   v := vltest.a46_step('標已歇業（寫入包）', format($q$select public.admin_mark_venue_closed(%L, %s, %L)$q$,
     v6, (select version from public.venues where id = v6),
     '{"kind":"news","title":"稽核測試市集結束營業","publisher":"稽核測試日報","url":"https://news.example.org/a46"}'));
