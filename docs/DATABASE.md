@@ -681,12 +681,19 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 
 **`v_district_venue_counts`**：區域頁分類磚。`district_code`、`county_code`、`session_type text`、`venue_count integer`。只算 published、未刪除、目前或未來有效時段；只列 > 0 的組合；同一場地有多種時段會分別計入（區內總數改用 `v_district_venue_totals`；migration 010 的註解寫「以 `v_venue_cards` 計數」已過時）。**含 `legal_basis = 'unknown'`**（與 `v_venue_cards` 一致，與 `find_venues` 預設不同）。
 
-**`v_county_venue_counts`**：`county_code`、`venue_count integer`，22 列（每縣市一列，沒有場地也列出 0）。首頁地圖件數用。另有四欄（migration `20261225000007`、`20261226000001`，都是 `integer`）說「其中幾個有那種資料」，給首頁與找攤位講清楚有幾個場地沒算進來（APP_SPEC §4.1、§4.5）：
+**`v_county_venue_counts`**：`county_code`、`venue_count integer`，22 列（每縣市一列，沒有場地也列出 0）。首頁地圖件數用。`venue_count` 後面四欄（migration `20261225000007`、`20261226000001`，都是 `integer`）說「其中幾個有那種資料」，給首頁與找攤位講清楚有幾個場地沒算進來（APP_SPEC §4.1、§4.5）：
 
 - `session_venue_count`：有營業時段（未刪除、還沒結束；還沒開始的也算），和 `v_venue_cards.session_types` 不是空的同一條線。只知道是哪一種市場的（營業日未提供）也算：用時段類型篩選時找得到
 - `fee_venue_count`：場地頁列得出攤位費方案，定義同 `has_fee_plan`
 - `goods_venue_count`：登記了至少一個可擺類別（`venue_goods`）
-- `open_days_venue_count`（最後一欄）：有任一知道營業日的時段（`recurrence` 的 `kind` 不是 `unknown`；農曆、不定期算知道）。用星期篩選時看這一欄，不能用 `session_venue_count`
+- `open_days_venue_count`：有任一知道營業日的時段（`recurrence` 的 `kind` 不是 `unknown`；農曆、不定期算知道）。用星期篩選時看這一欄，不能用 `session_venue_count`
+
+最後一欄 `session_counts jsonb`（migration `20261226000003`）：各時段類型各有幾個場地，例 `{"night_market": 17, "morning_market": 56}`。只列 > 0 的類型，沒有資料的縣市是 `{}`。首頁選時段、縣市摘要卡用。
+
+- 為什麼放在這裡：以前首頁選「夜市」要逐縣市查 `v_district_venue_totals`、`v_district_venue_counts` 再加總，22 個縣市就是 44 個請求；App 一次只送 2 個，點了縣市標記要等約 10 秒才列得出場地（每個請求 0.4 秒時，2026-12-26 量到）。這個視圖首頁本來就讀一次、存在手機上
+- ＝`v_district_venue_counts` 依縣市加總（一個場地只屬於一個鄉鎮市區，不會重複算），和鄉鎮市區頁的分類磚是同一條線
+- 不能相加成總數：同時有早市和黃昏市場的場地兩邊都算
+- 成本：正式資料的副本（1,161 個公開場地）上，整個視圖從約 10 毫秒變約 16 毫秒
 
 **`v_district_venue_totals`**：`district_code`、`county_code`、`venue_count integer`、`other_venue_count integer`，368 列（0 也列出）。縣市頁、區域頁的區內總數（一個場地只算一次）。`other_venue_count`（migration `20261204000004`）是「其他」分類磚的數字：有任一假日市集／廟會／日間市場／其他時段的場地數，一個場地只算一次，時段條件與 `v_district_venue_counts` 相同。「其他」磚不能把 `v_district_venue_counts` 的四種時段相加：同時有假日市集與廟會的場地會被算兩次，磚的數字就和點下去的清單筆數對不起來（`supabase/tests/67_district_tile_counts.sql` 逐區比對四個磚與清單筆數，審核員看到的也一樣）。最後一欄 `session_venue_count`（migration `20261225000007`）＝這一區有營業時段的場地數，定義同上：`venue_count` 減掉它就是分類磚算不到的場地數。
 
@@ -1177,7 +1184,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `64_stall_search_shared.sql` | 「我要賣什麼」查詢的共用案例（[ADR-0020](./adr/0020-stall-item-lists.md)，20 個場地、23 份清單、21 個查詢，JSON 由 `npm run db:gen-stall` 嵌入）：先把示意資料都標成已刪除，再照案例建場地與清單，以 anon 身分逐一查 `search_stall_items`，三組的總數、場地、符合的攤數與項目、沒有資料的件數都要和 App（`src/lib/stallSearch.ts`）用同一份案例算的一樣；參數錯誤的訊息和 App 的檢查一字不差（`PT400`） | 8（迴圈內逐案）／8 |
 | `65_fee_shared.sql` | 與前端共用的攤位費案例（37 個情境，JSON 由 `npm run db:gen-fee` 嵌入，§6.3）：在交易內建成真的場地，以 anon 身分逐一比對每個方案的估算、`reason`、`blocked_by`、`v_stall_fee_plan_summary` 列、`has_commission`，場地的 `venue_daily_fee_range` 與 `find_venues` 列，以及 19 個費用上限各自回傳哪些場地 | 15（迴圈內逐案）／0 |
 | `66_contact_phone.sql` | 場地電話（20261204000003，§6.14）：共用案例 83 組（JSON 由 `npm run db:gen-phone` 嵌入；統一寫法、原因代碼、統一寫法再解析不變、訊息與 App 相同）；`private.require_contact_phone`；三個輔助函式的屬性與權限、trigger 結構；trigger（新增、修改都整理，寫法不同但號碼一樣不加版本號，看不懂 `22023` 且沒寫入，舊的看不懂的值改別的欄位不擋，管理員經 API 直接寫表也整理與擋下）；`admin_create_venue`（選填、null、沒送、看不懂與不是文字 `PT400` 且什麼都沒寫入）；`admin_update_venue`（沒送＝不改、清空、只改電話也算有改、只差寫法算一樣、舊值的相容）；`admin_fix_venue_typo`（回傳有電話、送電話 `PT400`）；匯入（統一寫法、空白、JSON null、看不懂 `22023`）；匯出有電話；anon 從 `v_venue_cards` 讀得到 |
-| `67_district_tile_counts.sql` | 分類磚與件數（20261204000004、20261225000007、20261226000001）：四個磚的數字＝點磚後的清單筆數（每一區、匿名者與審核員）；「其他」不重複計數；有營業時間／攤位費方案／可擺類別的場地數和 `v_venue_cards` 逐區逐縣市數出來的相同（兩種時段只算一次；唯一的時段或方案已經結束、已刪除的不算，還沒開始的算；草稿、暫停營業、已刪除的場地不算）；知道營業日的場地數：只知道類型的不算，每個縣市都等於「任一星期找得到的＋只有農曆或不定期的」；既有欄位不變、`security_invoker`、匿名者讀得到新欄位 | 31／0 |
+| `67_district_tile_counts.sql` | 分類磚與件數（20261204000004、20261225000007、20261226000001、20261226000003）：四個磚的數字＝點磚後的清單筆數（每一區、匿名者與審核員）；「其他」不重複計數；有營業時間／攤位費方案／可擺類別的場地數和 `v_venue_cards` 逐區逐縣市數出來的相同（兩種時段只算一次；唯一的時段或方案已經結束、已刪除的不算，還沒開始的算；草稿、暫停營業、已刪除的場地不算）；知道營業日的場地數：只知道類型的不算，每個縣市都等於「任一星期找得到的＋只有農曆或不定期的」；`session_counts` 每個縣市、每一種時段都等於 `v_venue_cards` 數出來的（同一種時段寫成兩筆只算一次、沒有資料是 `{}`）；既有欄位不變、`security_invoker`、匿名者讀得到新欄位 | 36／0 |
 | `68_stall_lists.sql` | 攤位清單（20261211000002，§3.15）：兩張表開 RLS、有 t99_audit、`created_by` 不公開；`admin_put_stall_lists` 是 DEFINER＋固定 search_path、anon 不能執行，兩支查詢是 INVOKER；寫入權限（anon `42501`，一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入）；參數錯誤 `PT400`／`PT404`（第二筆錯第一筆也不寫）；新增（建來源、授權照開放資料）、內容一樣不寫（不建來源、沒有稽核）、新版整份換掉、不同資料集並存、草稿場地可寫、一律待驗證；anon 只看得到公開場地的清單；`search_stall_items` 的三種結果、正規化、縣市範圍、只算公開還在營業的、最新清單說了算、每組上限、各縣市有清單的場地數 | 69／80 |
 | `69_find_shared.sql` | 與前端共用的找攤位案例（16 個場地、36 個查詢，JSON 由 `npm run db:gen-find` 嵌入）：回傳的場地與順序、距離、營業星期、攤費、招商狀態、`has_fee_plan` 都和 Mock 一樣；名稱排序不受資料庫預設排序規則影響（20261204000006） | 15（迴圈內逐案）／0 |
 | `70_import.sql` | 非 admin 全擋；≤ 200 列；3826 → 4326；錯誤列略過；150 m 同名重複候選；臺灣範圍；resolve 後再套用；時段與攤位費匯入；`PT404`／`PT409` | 52／24 |

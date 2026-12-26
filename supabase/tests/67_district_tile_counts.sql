@@ -1,5 +1,6 @@
 -- =====================================================================
--- 測試 67：鄉鎮市區／縣市頁的分類磚數字（20261204000004、20261225000007、20261226000001；APP_SPEC §4.3 驗收）
+-- 測試 67：鄉鎮市區／縣市頁的分類磚數字、首頁各時段的縣市件數
+--   （20261204000004、20261225000007、20261226000001、20261226000003；APP_SPEC §4.1、§4.3 驗收）
 --   - v_district_venue_totals.other_venue_count：有任一「其他類」時段（不是早市、黃昏市場、夜市）的場地數
 --     · 同一個場地有兩種「其他類」時段（假日市集＋廟會）只算一次——原本 App 把各時段件數相加會算成 2
 --     · 另外有早市的場地，「其他」照樣算一次；只有早市／黃昏市場／夜市、或沒有時段的不算
@@ -13,6 +14,9 @@
 --     · v_county_venue_counts 的 open_days_venue_count（20261226000001）：知道營業日的場地；只知道類型的算有時段、
 --       不算知道營業日，兩種時段都有的算知道
 --     · 不變式（每個縣市、每一區）：和 v_venue_cards 數出來的完全相同——總數減掉它，才會等於篩選時少掉的場地
+--   - v_county_venue_counts.session_counts（20261226000003；首頁選「夜市」、點縣市標記不用再逐縣市查）：
+--     · 一個場地有兩種時段兩邊都算；同一種時段寫成兩筆（週六、週日時間不同）只算一次；只列 > 0 的類型
+--     · 不變式（每個縣市、每一種時段）：和 v_venue_cards 數出來的完全相同；沒有資料的縣市是 {}，不是 null
 --   - 審核員（RLS 看得到已刪除的時段與草稿）看到的數字一樣：條件寫在 view 裡，不靠 RLS
 --     （創辦人用管理員帳號開 App 時，磚的數字不能比一般人多）
 --   - 「其他類」的時段類型清單沒有變（日後 session_type 新增值時這裡會失敗，提醒和 App 的 TILE_SESSION_TYPES 一起歸類）
@@ -43,6 +47,8 @@ select pg_catalog.set_config('vltest.county_before',
                                c.open_days_venue_count)
      from public.v_county_venue_counts c where c.county_code = '66000'),
   true);
+select pg_catalog.set_config('vltest.types_before',
+  (select c.session_counts::text from public.v_county_venue_counts c where c.county_code = '66000'), true);
 
 -- 建好測試場地以後臺中市多了幾個：總數／有營業時段／有攤位費方案／有可擺類別／知道營業日
 create function vltest.county_added() returns text language sql stable as $$
@@ -52,6 +58,18 @@ create function vltest.county_added() returns text language sql stable as $$
     from public.v_county_venue_counts c,
          (select pg_catalog.string_to_array(pg_catalog.current_setting('vltest.county_before'), ',')::int[] as n) b
    where c.county_code = '66000'
+$$;
+
+-- 同上，每一種時段各多了幾個（沒有多的不列）
+create function vltest.types_added() returns text language sql stable as $$
+  select pg_catalog.string_agg(k.type || '+' || k.n, ' ' order by k.type)
+    from (
+      select coalesce(a.key, b.key) as type, coalesce(a.value::int, 0) - coalesce(b.value::int, 0) as n
+        from pg_catalog.jsonb_each_text((select c.session_counts from public.v_county_venue_counts c
+                                          where c.county_code = '66000')) a
+        full join pg_catalog.jsonb_each_text(pg_catalog.current_setting('vltest.types_before')::jsonb) b on b.key = a.key
+    ) k
+   where k.n <> 0
 $$;
 
 -- 在這一區建一個場地（位置＝區的代表點；trigger 依位置判定行政區）
@@ -108,9 +126,10 @@ begin
   perform vltest.tile_session(v, 'daytime_market');
   --    攤位費方案昨天結束 → 不算有攤位費
   perform vltest.tile_fee(v, '舊方案', daterange('2024-01-01', v_today));
-  -- C：只有夜市 → 其他 0；攤位費方案 10 天後才開始 → 算有（場地頁看得到）
+  -- C：只有夜市，週六、週日各寫一筆 → 其他 0、夜市只算一次；攤位費方案 10 天後才開始 → 算有（場地頁看得到）
   v := vltest.tile_venue('【示意】磚 C 夜市');
   perform vltest.tile_session(v, 'night_market');
+  perform vltest.tile_session(v, 'night_market', p_rule => '{"kind":"weekly","byday":[7]}');
   perform vltest.tile_fee(v, '還沒開始的方案', daterange(v_today + 10, null));
   -- D：沒有時段 → 只算在總數；攤位費方案已刪除 → 不算；一個可擺類別
   v := vltest.tile_venue('【示意】磚 D 沒有時段');
@@ -196,7 +215,7 @@ begin
   assert (select venue_count from public.v_district_venue_counts
            where district_code = vltest.tile_district() and session_type = 'evening_market') = 2, '黃昏市場：E M（M 只知道類型）';
   assert (select venue_count from public.v_district_venue_counts
-           where district_code = vltest.tile_district() and session_type = 'night_market') = 3, '夜市：C O P（O P 只知道類型，各只算一次）';
+           where district_code = vltest.tile_district() and session_type = 'night_market') = 3, '夜市：C O P（C 寫成兩筆、O P 只知道類型，都只算一次）';
   -- 點「其他」磚之後的清單：同一個場地只出現一次
   assert (select count(*) from public.v_venue_cards c
            where c.district_code = vltest.tile_district() and c.status = 'published'
@@ -205,6 +224,10 @@ begin
   -- 縣市的數字：總數 A–G K–P＝13；時段同上＝10；攤位費 A C＝2（B 已結束、D 已刪除）；可擺類別 A D＝2；
   -- 知道營業日 A B C E F K N＝7（M O P 只知道類型：O 的週六夜市已結束、P 的已刪除）
   assert vltest.county_added() = '13/10/2/2/7', '臺中市多了（總數/時段/攤位費/可擺類別/營業日）：' || vltest.county_added();
+  -- 各時段：日間 B；黃昏 E M；早市 B N；夜市 C O P（C 寫成兩筆，只算一次）；其他 K；廟會 A F；假日 A N。
+  -- 加起來 13 個，比「知道是哪一類」的 10 個多：A、B、N 各有兩種
+  assert vltest.types_added() = 'daytime_market+1 evening_market+2 morning_market+2 night_market+3 other+1 temple_fair+2 weekend_fair+2',
+    '臺中市各時段多了：' || vltest.types_added();
 end
 $$;
 
@@ -288,6 +311,25 @@ begin
     ) x
    where x.known <> x.no_week + x.found;
   assert v_bad is null, '知道營業日的場地數＝任一星期找得到的＋只有農曆或不定期的：' || v_bad;
+  -- 首頁選時段、縣市摘要卡的件數（session_counts）：每個縣市、每一種時段＝從卡片數出來的；0 的不列
+  select string_agg(format('%s %s：視圖 %s、卡片 %s', x.county_code, x.session_type, x.view_n, x.card_n), '；')
+    into v_bad
+    from (
+      select c.county_code, e.session_type,
+             (c.session_counts ->> e.session_type)::int as view_n,
+             nullif((select count(*) from public.v_venue_cards v
+                      where v.county_code = c.county_code and v.status = 'published'
+                        and e.session_type = any (v.session_types)), 0)::int as card_n
+        from public.v_county_venue_counts c
+       cross join unnest(enum_range(null::public.session_type)::text[]) e(session_type)
+    ) x
+   where x.view_n is distinct from x.card_n;
+  assert v_bad is null, '各縣市各時段的場地數要和卡片一致（0 的不列）：' || v_bad;
+  assert not exists (select 1 from public.v_county_venue_counts c
+                      where c.session_counts is null or (c.session_venue_count = 0) <> (c.session_counts = '{}'::jsonb)),
+    '沒有營業時段資料的縣市是空物件 {}，不是 null；有資料的不會是空的';
+  assert (select count(*) from public.v_county_venue_counts c where c.session_counts = '{}'::jsonb) = 21,
+    '有測到沒有場地的縣市（臺中市以外 21 個）';
   assert exists (
     select 1 from public.v_county_venue_counts c
      where c.county_code = '66000'
@@ -321,6 +363,8 @@ begin
   assert exists (select 1 from public.stall_fee_plans p where p.deleted_at is not null and p.plan_label = '建錯的方案'),
     '前提：審核員看得到已刪除的攤位費方案';
   assert vltest.county_added() = '13/10/2/2/7', '審核員看到的縣市數字也一樣（P 已刪除的週六夜市不算）：' || vltest.county_added();
+  assert vltest.types_added() = 'daytime_market+1 evening_market+2 morning_market+2 night_market+3 other+1 temple_fair+2 weekend_fair+2',
+    '審核員看到的各時段件數也一樣（G 已刪除的假日市集不算）：' || vltest.types_added();
 end
 $$;
 reset role;
@@ -344,7 +388,7 @@ begin
             from pg_attribute a
            where a.attrelid = 'public.v_county_venue_counts'::regclass and a.attnum > 0 and not a.attisdropped)
        = array['county_code', 'venue_count', 'session_venue_count', 'fee_venue_count', 'goods_venue_count',
-               'open_days_venue_count'],
+               'open_days_venue_count', 'session_counts'],
     '縣市計數的欄位順序：既有欄位不變、新欄位在最後';
   assert (select c.reloptions @> array['security_invoker=true']
             from pg_class c where c.oid = 'public.v_district_venue_totals'::regclass),
@@ -358,7 +402,8 @@ begin
      and has_column_privilege('anon', 'public.v_county_venue_counts', 'session_venue_count', 'select')
      and has_column_privilege('anon', 'public.v_county_venue_counts', 'fee_venue_count', 'select')
      and has_column_privilege('anon', 'public.v_county_venue_counts', 'goods_venue_count', 'select')
-     and has_column_privilege('anon', 'public.v_county_venue_counts', 'open_days_venue_count', 'select'), 'anon 可讀有資料的場地數';
+     and has_column_privilege('anon', 'public.v_county_venue_counts', 'open_days_venue_count', 'select')
+     and has_column_privilege('anon', 'public.v_county_venue_counts', 'session_counts', 'select'), 'anon 可讀有資料的場地數';
 end
 $$;
 
