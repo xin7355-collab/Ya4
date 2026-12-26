@@ -138,7 +138,7 @@ export const NANTUN_EVENING = {
 } as const;
 
 /**
- * 暫停營業（APP_SPEC §4.4「狀態處理」）：地圖、清單、搜尋都不列，只能用 id 打開；
+ * 暫停營業（APP_SPEC §4.4「狀態處理」）：地圖、清單、找攤位都不列，照名稱搜得到（標狀態）或用 id 打開；
  * 場地頁最上面橫幅、不標營業中；招商（常態、附報名網址）上面加提醒，報名按鈕保留
  */
 export const WURI_PAUSED = {

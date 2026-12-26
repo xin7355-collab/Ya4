@@ -1,10 +1,12 @@
 /**
- * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：地圖、清單、搜尋都不列，只能用 id 打開（收藏、舊連結）；
+ * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：地圖、清單、找攤位都不列；照名稱搜得到，標狀態、排在營業中的後面
+ * （ADR-0014 補充二十七），也能從收藏或舊連結打開。
  * 打開後最上面要講清楚，不能照營業時段標「營業中」，已歇業的招商不能還有「前往報名頁面」。
  * 照新聞報導標的歇業（ADR-0017 補充二十六）沒有人確認過：橫幅寫憑哪一份報導，不寫確認日期。
  * 示意資料：src/data/demo/venues.ts 的烏日（暫停營業）、清水（已歇業）、梧棲（照新聞報導標的已歇業）。
  */
 import { expect, test } from './fixtures';
+import { findHorizontalOverflow } from './support/layout';
 import { FEE_DISCLAIMER } from './pages/VenuePage';
 import { QINGSHUI_CLOSED, WUQI_CLOSED_BY_NEWS, WURI_PAUSED } from './support/demo';
 
@@ -15,7 +17,7 @@ test.describe('暫停營業／已歇業的場地頁', () => {
 
     const banner = venue.closureBanner('暫停營業');
     await expect(banner).toBeVisible();
-    await expect(banner).toContainText('地圖與搜尋暫時不會列出');
+    await expect(banner).toContainText('地圖與找攤位暫時不會列出');
     await expect(banner).toContainText(WURI_PAUSED.confirmedLine);
     await expect(venue.availabilityBadge('暫停營業')).toBeVisible();
     await expect(venue.openStatusBadges).toHaveCount(0);
@@ -77,23 +79,56 @@ test.describe('暫停營業／已歇業的場地頁', () => {
     await expect(venue.closureBanner('暫停營業')).toBeVisible();
   });
 
-  test('鄉鎮市區清單與搜尋都不列（只有營業中的場地）', async ({ page, district, search }) => {
+  test('鄉鎮市區清單不列（只有營業中的場地）', async ({ page, district }) => {
     await district.goto(WURI_PAUSED.district.code);
     await expect(district.heading(WURI_PAUSED.district.name)).toBeVisible();
     await expect(page.getByText('這一區還沒有收錄場地', { exact: true })).toBeVisible();
     await expect(district.venueCard(WURI_PAUSED.name)).toHaveCount(0);
-
-    await search.goto();
-    await search.searchFor('清水港區');
-    // 等查詢真的回來（出現「找不到「清水港區」」）再斷言，不是在送出前就判定「沒有」
-    await expect(page.getByText('找不到「清水港區」', { exact: true })).toBeVisible();
-    await expect(page.getByRole('button', { name: new RegExp(`^${QINGSHUI_CLOSED.name}`) })).toHaveCount(0);
 
     // 照報導標的已歇業也一樣不列
     await district.goto(WUQI_CLOSED_BY_NEWS.district.code);
     await expect(district.heading(WUQI_CLOSED_BY_NEWS.district.name)).toBeVisible();
     await expect(page.getByText('這一區還沒有收錄場地', { exact: true })).toBeVisible();
     await expect(district.venueCard(WUQI_CLOSED_BY_NEWS.name)).toHaveCount(0);
+  });
+
+  test('照名稱搜得到：標「暫停營業」「已歇業」、念完名稱就念狀態，點進去是寫著橫幅的場地頁', async ({ page, search, venue }) => {
+    // 以前打「清水港區夜市」是「找不到」＋「沒收錄？看投稿說明」：攤販會以為 App 漏收，照舊跑一趟，或再投稿一次
+    await search.goto();
+    await search.searchFor('清水港區夜市');
+    const closed = search.closedVenueResult(QINGSHUI_CLOSED.name, '已歇業');
+    await expect(closed).toHaveAccessibleName(
+      `${QINGSHUI_CLOSED.name}，已歇業，臺中市${QINGSHUI_CLOSED.district.name}，示意資料，非真實場地`,
+    );
+    await expect(closed).toContainText('已歇業');
+    await expect(search.statusBadge('已歇業')).toBeVisible();
+    await expect(search.venueRows).toHaveCount(1);
+    await expect(search.emptyTitle('清水港區夜市')).toHaveCount(0);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+
+    await search.searchFor('烏日河濱');
+    const paused = search.closedVenueResult(WURI_PAUSED.name, '暫停營業');
+    await expect(paused).toBeVisible();
+    await expect(search.statusBadge('暫停營業')).toBeVisible();
+    await paused.tap();
+    await expect(venue.heading(WURI_PAUSED.name)).toBeVisible();
+    await expect(venue.closureBanner('暫停營業')).toBeVisible();
+    await expect(venue.openStatusBadges).toHaveCount(0);
+  });
+
+  test('搜尋時排在全部營業中的後面；「台中夜市」是在找能去的，不列已歇業的', async ({ search }) => {
+    await search.goto();
+    await search.searchFor('示意');
+    await search.showAllButton('場地').tap();
+    const names = await search.venueRows.evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? e.textContent ?? ''));
+    const isClosed = names.map((n) => /，(暫停營業|已歇業)，/.test(n));
+    expect(isClosed.filter(Boolean)).toHaveLength(3);
+    expect(isClosed.slice(0, -3).some(Boolean), `營業中的要全部在前面：${names.join('／')}`).toBe(false);
+
+    await search.searchFor('台中夜市');
+    await expect(search.venueRows.first()).toBeVisible();
+    await expect(search.statusBadge('已歇業')).toHaveCount(0);
+    await expect(search.statusBadge('暫停營業')).toHaveCount(0);
   });
 
   test('營業中的場地沒有橫幅與狀態徽章', async ({ venue }) => {

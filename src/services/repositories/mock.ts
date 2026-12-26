@@ -1,6 +1,7 @@
 /**
  * MockVenueRepository：讀 src/data/demo 的示意資料，行為模擬 Supabase RPC/視圖
- * （清單、計數、搜尋、附近、地圖、找攤位只回營業中、搜尋與 search_venues 同一套比對、附近依距離排序、bbox 上限）。
+ * （清單、計數、附近、地圖、找攤位只回營業中；搜尋與 search_venues 同一套比對，連暫停營業、已歇業的也找得到、
+ *   標狀態、排最後；附近依距離排序、bbox 上限）。
  * 未設定 Supabase 環境變數時使用，Expo Go 直接可測，單元測試也用它。
  *
  * 與 DB 保持一致的規則：
@@ -248,7 +249,7 @@ export class MockVenueRepository implements VenueRepository {
     return this.records.map((r) => buildDemoDetail(r, now));
   }
 
-  /** 只有營業中：清單、計數、搜尋、附近、地圖、找攤位用（與 RPC、視圖的 status = 'published' 相同） */
+  /** 只有營業中：清單、計數、附近、地圖、找攤位用（與 RPC、視圖的 status = 'published' 相同） */
   private all(): VenueDetail[] {
     return this.visible().filter((v) => v.status === 'published');
   }
@@ -333,8 +334,13 @@ export class MockVenueRepository implements VenueRepository {
 
   async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {
     await this.roundTrip(opts?.signal);
-    // 與 search_venues 同一套比對、拆解與排序（共用案例：src/lib/__tests__/fixtures/search_cases.json）
-    return searchVenuesLocal(this.all(), q, getVenueSearchPlaces(), { countyCode: opts?.countyCode, limit: opts?.limit });
+    // 與 search_venues 同一套比對、拆解與排序（共用案例：src/lib/__tests__/fixtures/search_cases.json）；
+    // 暫停營業、已歇業的也交給它：排在營業中的後面、標狀態（ADR-0014 補充二十七）
+    return searchVenuesLocal(this.visible(), q, getVenueSearchPlaces(), {
+      countyCode: opts?.countyCode,
+      limit: opts?.limit,
+      includeClosed: true,
+    });
   }
 
   async nearby(

@@ -1,5 +1,5 @@
 /**
- * 場地營業狀態徽章：暫停營業／已歇業／已下架（場地頁標題列、收藏清單）。
+ * 場地營業狀態徽章：暫停營業／已歇業／已下架（場地頁標題列、收藏清單、搜尋結果）。
  * 文字來自 src/lib/venueStatus.ts（和測試同一份），顏色與圖示來自 VENUE_AVAILABILITY；圖示＋文字並用，不只靠顏色。
  */
 import { Badge } from '@/components/common/Badge';

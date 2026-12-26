@@ -3,7 +3,7 @@
  *
  * RPC（SECURITY INVOKER，anon 可執行）：
  *   find_venues(13 個參數，見 toFindVenuesRpcParams)
- *   search_venues(q, p_county_code, p_limit)（只搜場地）
+ *   search_venues(q, p_county_code, p_limit, p_include_closed)（只搜場地；連暫停營業、已歇業的也搜）
  *   venues_in_bbox(min_lng, min_lat, max_lng, max_lat, p_session_types, p_limit)
  *   venues_nearby(p_lng, p_lat, p_radius_m, p_limit)
  *   get_venue_detail(p_ref)（場地頁一次讀完；p_ref 是 uuid 或 short_id；回 jsonb 物件，找不到回 null）
@@ -216,6 +216,8 @@ export class SupabaseVenueRepository implements VenueRepository {
           q: term,
           p_county_code: opts?.countyCode ?? null,
           p_limit: limit,
+          // 暫停營業、已歇業的也要搜得到（標狀態、排在營業中的後面）：不然像是沒收錄（ADR-0014 補充二十七）
+          p_include_closed: true,
         }),
         s,
       ),

@@ -31,10 +31,12 @@ function uuids(n: number): string[] {
 }
 
 describe('venueClosureNotice：場地頁的暫停營業／已歇業', () => {
-  it('暫停營業：說明地圖與搜尋暫時不列、要先確認恢復了沒；報名按鈕保留但附提醒', () => {
+  it('暫停營業：說明地圖與找攤位暫時不列、要先確認恢復了沒；報名按鈕保留但附提醒', () => {
     const n = venueClosureNotice('temporarily_closed');
     expect(n).toMatchObject({ status: 'temporarily_closed', label: '暫停營業', hideApply: false });
-    expect(n?.body).toContain('地圖與搜尋暫時不會列出');
+    expect(n?.body).toContain('地圖與找攤位暫時不會列出');
+    // 照名稱搜得到（ADR-0014 補充二十七）：不能再說搜尋不列
+    expect(n?.body).not.toContain('搜尋');
     expect(n?.body).toContain('恢復營業');
     expect(n?.recruitmentNote).toContain('報名或付款前');
   });

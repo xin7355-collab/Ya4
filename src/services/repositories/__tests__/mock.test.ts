@@ -14,7 +14,7 @@ import type { FindVenuesFilters, Freshness } from '@/types/domain';
 const NOW = new Date('2026-11-30T04:00:00Z');
 const repo = new MockVenueRepository({ latencyMs: 0, now: () => NOW });
 
-/** 營業中的示意場地：清單、計數、搜尋、找攤位只會有這些（暫停營業、已歇業只能用 id 打開） */
+/** 營業中的示意場地：清單、計數、找攤位只會有這些（暫停營業、已歇業照名稱搜得到，或用 id 打開） */
 const PUBLISHED = DEMO_VENUES.filter((v) => (v.status ?? 'published') === 'published');
 const WURI_PAUSED = DEMO_VENUES.find((v) => v.status === 'temporarily_closed')!;
 const QINGSHUI_CLOSED = DEMO_VENUES.find((v) => v.status === 'permanently_closed')!;
@@ -577,7 +577,7 @@ describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () =>
     expect(v?.source?.url).toMatch(/^https:/);
   });
 
-  it('地圖、清單、計數、搜尋、附近、找攤位、最近攤費都不列（只算營業中）', async () => {
+  it('地圖、清單、計數、附近、找攤位、最近攤費都不列（只算營業中）', async () => {
     const closedIds = new Set([WURI_PAUSED.id, QINGSHUI_CLOSED.id, CLOSED_BY_NEWS.id]);
     const none = (rows: { id: string }[]) => rows.every((r) => !closedIds.has(r.id));
 
@@ -586,14 +586,31 @@ describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () =>
     const districts = await repo.countsByDistrict('66000');
     expect(districts.map((d) => d.districtCode)).not.toContain(WURI_PAUSED.districtCode);
     expect(districts.map((d) => d.districtCode)).not.toContain(QINGSHUI_CLOSED.districtCode);
-    expect(await repo.search('河濱假日市集')).toEqual([]);
-    expect(await repo.search('清水港區')).toEqual([]);
-    expect(await repo.search('梧棲海堤')).toEqual([]);
     expect(none(await repo.nearby(WURI_PAUSED.lng, WURI_PAUSED.lat, 2000))).toBe(true);
     expect(none(await repo.inBBox({ minLng: 119, minLat: 21, maxLng: 123, maxLat: 26 }))).toBe(true);
     expect(none(await repo.findVenues({ includeUnknownLegal: true }, { limit: 50 }))).toBe(true);
     const fees = await repo.recentFeePlans(50);
     expect(fees.every((f) => !closedIds.has(f.venueId))).toBe(true);
+  });
+
+  it('搜尋：照名稱找得到、帶著狀態，排在營業中的後面；只打縣市名＋「夜市」是在找那裡能去的，不列', async () => {
+    const got = async (q: string, limit = 50) => (await repo.search(q, { limit })).map((r) => [r.id, r.status]);
+    expect(await got('河濱假日市集')).toEqual([[WURI_PAUSED.id, 'temporarily_closed']]);
+    expect(await got('清水港區')).toEqual([[QINGSHUI_CLOSED.id, 'permanently_closed']]);
+    expect(await got('梧棲海堤夜市')).toEqual([[CLOSED_BY_NEWS.id, 'permanently_closed']]);
+    // 「台中夜市」是在找臺中能去的夜市：有營業中的、沒有清水那個已歇業的
+    const taichung = await got('台中夜市');
+    expect(taichung.length).toBeGreaterThan(0);
+    expect(taichung.every(([, status]) => status === 'published')).toBe(true);
+    expect(await got('台中清水港區夜市')).toEqual([[QINGSHUI_CLOSED.id, 'permanently_closed']]);
+
+    const all = await got('示意');
+    const firstClosed = all.findIndex(([, status]) => status !== 'published');
+    expect(all).toHaveLength(DEMO_VENUES.length);
+    expect(firstClosed).toBe(PUBLISHED.length);
+    expect(all.slice(firstClosed).map(([id]) => id).sort()).toEqual([WURI_PAUSED.id, QINGSHUI_CLOSED.id, CLOSED_BY_NEWS.id].sort());
+    // 筆數上限先給營業中的
+    expect((await got('示意', 5)).every(([, status]) => status === 'published')).toBe(true);
   });
 
   it('venueStatuses：查得到的帶狀態、查不到的＝讀不到（已下架）、不是 uuid 的不查、大寫轉小寫', async () => {

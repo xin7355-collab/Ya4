@@ -7,6 +7,7 @@ import { normalizeFindFilters, normalizePage } from '@/lib/findVenues';
 import { clampBBoxLimit } from '@/lib/geo';
 import { computeFreshness } from '@/lib/freshness';
 import { normalizeTime } from '@/lib/schedule';
+import { isVenueStatus } from '@/lib/venueStatus';
 import type {
   BBox,
   ClosureReason,
@@ -388,6 +389,7 @@ export function mapNearby(r: Row): NearbyVenue {
  * （src/lib/venueSearch.ts；共用案例 searchShared.test.ts 檢查兩邊一致）。
  * isDemo 只有 true 才算（沒有這欄＝不是示意，不把讀不到當成示意）。
  * aliases 是 migration 20261226000002 加的：資料庫還沒更新時沒有這欄＝空陣列，只是不寫「又稱…」。
+ * status 是 migration 20261226000008 加的：暫停營業、已歇業要在那一列標出來；認不得的值不猜（不標）。
  */
 export function mapVenueSearchRow(r: Row): SearchResult {
   return {
@@ -400,6 +402,7 @@ export function mapVenueSearchRow(r: Row): SearchResult {
     rank: Math.min(4, Math.max(0, (num(r.rank) ?? 5) - 1)),
     isDemo: r.is_demo === true,
     aliases: arr<string>(r.aliases),
+    ...(isVenueStatus(r.status) ? { status: r.status } : {}),
   };
 }
 

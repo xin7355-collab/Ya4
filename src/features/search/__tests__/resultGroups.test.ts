@@ -2,7 +2,14 @@ import { describe, expect, it } from '@jest/globals';
 
 import { SEARCH_VENUE_LIMIT } from '@/lib/searchQuery';
 
-import { COLLAPSED_GROUPS, SEARCH_GROUPS, SEARCH_GROUP_PREVIEW, VENUE_LIMIT_HINT, previewGroup } from '../resultGroups';
+import {
+  COLLAPSED_GROUPS,
+  SEARCH_GROUPS,
+  SEARCH_GROUP_PREVIEW,
+  VENUE_LIMIT_HINT,
+  closedRowLabel,
+  previewGroup,
+} from '../resultGroups';
 
 const rows = (n: number) => Array.from({ length: n }, (_, i) => `r${i + 1}`);
 
@@ -71,5 +78,19 @@ describe('previewGroup（APP_SPEC §4.6：每組先顯示 5 筆＋「顯示全�
   it('組標題與收合初始狀態', () => {
     expect(Object.values(SEARCH_GROUPS).map((g) => g.title)).toEqual(['縣市', '鄉鎮市區', '場地']);
     expect(COLLAPSED_GROUPS).toEqual({ county: false, district: false, venue: false });
+  });
+});
+
+describe('closedRowLabel：暫停營業、已歇業那一列念什麼', () => {
+  it('念完名稱就念狀態，再念在哪裡；示意資料也要說', () => {
+    const row = { title: '中山市場', subtitle: '苗栗縣頭份市', isDemo: false };
+    expect(closedRowLabel(row, 'temporarily_closed')).toBe('中山市場，暫停營業，苗栗縣頭份市');
+    expect(closedRowLabel({ ...row, subtitle: '苗栗縣頭份市・又稱「中山公有市場」' }, 'permanently_closed')).toBe(
+      '中山市場，已歇業，苗栗縣頭份市・又稱「中山公有市場」',
+    );
+    expect(closedRowLabel({ ...row, isDemo: true }, 'permanently_closed')).toBe(
+      '中山市場，已歇業，苗栗縣頭份市，示意資料，非真實場地',
+    );
+    expect(closedRowLabel({ ...row, subtitle: null }, 'temporarily_closed')).toBe('中山市場，暫停營業');
   });
 });

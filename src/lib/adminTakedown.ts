@@ -49,7 +49,7 @@ export interface TakedownOption {
 const OPTION: Readonly<Record<TakedownAction, TakedownOption>> = {
   pause: { value: 'pause', label: '暫停營業', hint: '整修、休市、主辦單位公告暫停，之後會再開。' },
   close: { value: 'close', label: '已歇業', hint: '確定不會再開了；資料保留作歷史參考。' },
-  reopen: { value: 'reopen', label: '恢復營業', hint: '重新開始營業，重新出現在地圖、搜尋與找攤位。' },
+  reopen: { value: 'reopen', label: '恢復營業', hint: '重新開始營業，重新出現在地圖與找攤位。' },
   delete: {
     value: 'delete',
     label: '刪除（建錯了）',
@@ -104,7 +104,8 @@ export type VenueVisibilityKind = 'listed' | 'paused' | 'closed' | 'hidden';
 
 /**
  * 場地管理頁「公開狀態」卡片的說明：誰看得到、從哪裡看得到。
- * 暫停營業、已歇業不是「所有人都看得到」也不是「只有管理員看得到」：地圖與搜尋不列，但收藏與舊連結打得開。
+ * 暫停營業、已歇業不是「所有人都看得到」也不是「只有管理員看得到」：地圖與找攤位不列，但照名稱搜得到（標狀態、
+ * 排在營業中的後面，補充二十七），收藏與舊連結也打得開。
  */
 export function venueVisibility(status: VenueStatus): { kind: VenueVisibilityKind; text: string } {
   switch (status) {
@@ -113,12 +114,12 @@ export function venueVisibility(status: VenueStatus): { kind: VenueVisibilityKin
     case 'temporarily_closed':
       return {
         kind: 'paused',
-        text: '暫停營業中：地圖與搜尋不會列出；從收藏或舊連結打開，會看到「暫停營業」。',
+        text: '暫停營業中：地圖與找攤位不會列出；搜尋名稱、收藏或舊連結找得到，會看到「暫停營業」。',
       };
     case 'permanently_closed':
       return {
         kind: 'closed',
-        text: '已歇業：地圖與搜尋不會列出；從收藏或舊連結打開，會看到「已歇業」，資料保留作歷史參考。',
+        text: '已歇業：地圖與找攤位不會列出；搜尋名稱、收藏或舊連結找得到，會看到「已歇業」，資料保留作歷史參考。',
       };
     case 'draft':
       return { kind: 'hidden', text: '這是草稿，只有管理員看得到。' };
@@ -145,20 +146,20 @@ export function takedownEffects(action: TakedownAction): readonly string[] {
   switch (action) {
     case 'pause':
       return [
-        '地圖、搜尋、找攤位和各區的場地數都不會列出這個場地。',
-        '從收藏或舊連結打開，場地頁最上面寫「暫停營業」，不標「營業中」。',
+        '地圖、找攤位和各區的場地數都不會列出這個場地。',
+        '搜尋名稱、收藏或舊連結還找得到，標「暫停營業」；場地頁不標「營業中」。',
         '營業時段、攤位費、招商都保留；恢復營業後照常顯示。',
       ];
     case 'close':
       return [
-        '地圖、搜尋、找攤位和各區的場地數都不會列出這個場地。',
-        '從收藏或舊連結打開，場地頁最上面寫「已歇業」，招商不顯示「前往報名頁面」。',
+        '地圖、找攤位和各區的場地數都不會列出這個場地。',
+        '搜尋名稱、收藏或舊連結還找得到，標「已歇業」；招商不顯示「前往報名頁面」。',
         '資料保留作歷史參考；之後發現只是暫停，也可以在這裡改。',
       ];
     case 'reopen':
       return [
-        '重新出現在地圖、搜尋、找攤位和各區的場地數。',
-        '場地頁拿掉「暫停營業」「已歇業」的標示。',
+        '重新出現在地圖、找攤位和各區的場地數。',
+        '場地頁和搜尋結果拿掉「暫停營業」「已歇業」的標示。',
         '營業時段、攤位費、招商照舊顯示；有變動請另外更新。',
       ];
     default:
@@ -278,21 +279,21 @@ export function takedownConfirmCopy(submit: TakedownSubmit, venueName: string): 
     case 'temporarily_closed':
       return {
         title: '暫停營業？',
-        message: `「${venueName}」會從地圖、搜尋與找攤位消失，場地頁標示「暫停營業」。之後可以在這裡恢復營業。`,
+        message: `「${venueName}」會從地圖與找攤位消失；搜尋還找得到，標示「暫停營業」。之後可以在這裡恢復營業。`,
         confirmLabel: '暫停營業',
         destructive: true,
       };
     case 'permanently_closed':
       return {
         title: '改成已歇業？',
-        message: `「${venueName}」會從地圖、搜尋與找攤位消失，場地頁標示「已歇業」、招商不能再按報名。資料保留作歷史參考。`,
+        message: `「${venueName}」會從地圖與找攤位消失；搜尋還找得到，標示「已歇業」，招商不能再按報名。資料保留作歷史參考。`,
         confirmLabel: '改成已歇業',
         destructive: true,
       };
     default:
       return {
         title: '恢復營業？',
-        message: `「${venueName}」會重新出現在地圖、搜尋與找攤位。`,
+        message: `「${venueName}」會重新出現在地圖與找攤位。`,
         confirmLabel: '恢復營業',
         destructive: false,
       };

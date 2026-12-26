@@ -115,12 +115,16 @@ describe('takedownEntryLabel（場地管理頁的入口按鈕）', () => {
     expect(takedownEntryLabel('merged')).toBeNull();
   });
 
-  it('公開狀態卡片的說明：暫停與歇業是「地圖不列、收藏打得開」，不是所有人或只有管理員', () => {
+  it('公開狀態卡片的說明：暫停與歇業是「地圖與找攤位不列、搜尋名稱與收藏找得到」，不是所有人或只有管理員', () => {
     expect(venueVisibility('published')).toEqual({ kind: 'listed', text: '所有人都看得到這個場地。' });
     expect(venueVisibility('temporarily_closed').kind).toBe('paused');
-    expect(venueVisibility('temporarily_closed').text).toContain('會看到「暫停營業」');
+    expect(venueVisibility('temporarily_closed').text).toBe(
+      '暫停營業中：地圖與找攤位不會列出；搜尋名稱、收藏或舊連結找得到，會看到「暫停營業」。',
+    );
     expect(venueVisibility('permanently_closed').kind).toBe('closed');
-    expect(venueVisibility('permanently_closed').text).toContain('會看到「已歇業」');
+    expect(venueVisibility('permanently_closed').text).toBe(
+      '已歇業：地圖與找攤位不會列出；搜尋名稱、收藏或舊連結找得到，會看到「已歇業」，資料保留作歷史參考。',
+    );
     expect(venueVisibility('draft')).toEqual({ kind: 'hidden', text: '這是草稿，只有管理員看得到。' });
     // 已合併不能說成「這是草稿」
     expect(venueVisibility('merged').kind).toBe('hidden');
@@ -266,22 +270,24 @@ describe('takedownConfirmCopy（二次確認）', () => {
     request: { venueId: VID, version: 7, status: s, method: 'phone', evidenceUrl: null },
   });
 
-  it('暫停營業、已歇業：紅字按鈕，說明攤販會找不到', () => {
+  it('暫停營業、已歇業：紅字按鈕，說明從哪裡消失、搜尋還找得到', () => {
     expect(takedownConfirmCopy(status('temporarily_closed'), '東區市場')).toEqual({
       title: '暫停營業？',
-      message: '「東區市場」會從地圖、搜尋與找攤位消失，場地頁標示「暫停營業」。之後可以在這裡恢復營業。',
+      message: '「東區市場」會從地圖與找攤位消失；搜尋還找得到，標示「暫停營業」。之後可以在這裡恢復營業。',
       confirmLabel: '暫停營業',
       destructive: true,
     });
     const closed = takedownConfirmCopy(status('permanently_closed'), '東區市場');
     expect(closed).toMatchObject({ title: '改成已歇業？', confirmLabel: '改成已歇業', destructive: true });
-    expect(closed.message).toContain('招商不能再按報名');
+    expect(closed.message).toBe(
+      '「東區市場」會從地圖與找攤位消失；搜尋還找得到，標示「已歇業」，招商不能再按報名。資料保留作歷史參考。',
+    );
   });
 
   it('恢復營業：不是紅字按鈕', () => {
     expect(takedownConfirmCopy(status('published'), '東區市場')).toEqual({
       title: '恢復營業？',
-      message: '「東區市場」會重新出現在地圖、搜尋與找攤位。',
+      message: '「東區市場」會重新出現在地圖與找攤位。',
       confirmLabel: '恢復營業',
       destructive: false,
     });
@@ -313,6 +319,11 @@ describe('takedownSubmitLabel／takedownEffects', () => {
     }
     expect(takedownEffects('pause').join('')).toContain('「暫停營業」');
     expect(takedownEffects('close').join('')).toContain('「前往報名頁面」');
+    // 照名稱還搜得到（ADR-0014 補充二十七）：不能說搜尋也不列
+    for (const action of ['pause', 'close'] as const) {
+      expect(takedownEffects(action)[0]).not.toContain('搜尋');
+      expect(takedownEffects(action)[1]).toContain('搜尋名稱、收藏或舊連結還找得到');
+    }
     expect(takedownEffects('reopen')[0]).toContain('重新出現在地圖');
     expect(takedownEffects('delete').join('')).toContain('「已下架」');
     expect(takedownEffects('delete').join('')).toContain('不能復原');

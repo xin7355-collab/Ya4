@@ -246,6 +246,15 @@ describe('mapVenueSearchRow（search_venues 的列；只回場地）', () => {
     expect(mapVenueSearchRow({ id: 'v', rank: 5 }).rank).toBe(4);
   });
 
+  it('營業狀態照資料庫的；沒有這一欄或認不得的值不猜（不標狀態，也不當成營業中）', () => {
+    for (const status of ['published', 'temporarily_closed', 'permanently_closed'] as const) {
+      expect(mapVenueSearchRow({ id: 'v', status }).status).toBe(status);
+    }
+    for (const bad of [undefined, null, '', 'closed', 1]) {
+      expect(mapVenueSearchRow({ id: 'v', status: bad })).not.toHaveProperty('status');
+    }
+  });
+
   it('缺欄位不出錯：rank 缺漏或超出範圍當成最後一級、座標與副標為 null、名稱空字串、別名空陣列（資料庫還沒更新）', () => {
     expect(mapVenueSearchRow({ id: 'v' })).toEqual({
       kind: 'venue',

@@ -10,7 +10,8 @@
  * （2026-12-25 用正式資料走查時發現；示意資料只有十幾個場地，碰不到上限）。
  */
 import { SEARCH_VENUE_LIMIT } from '@/lib/searchQuery';
-
+import { FAVORITE_AVAILABILITY_LABEL, type ClosedVenueStatus } from '@/lib/venueStatus';
+import type { SearchResult } from '@/types/domain';
 
 /** 每組先顯示幾筆 */
 export const SEARCH_GROUP_PREVIEW = 5;
@@ -56,6 +57,16 @@ export function previewGroup<T>(
     showAllLabel: `顯示${capped ? '前' : '全部'} ${rows.length} ${SEARCH_GROUPS[key].unit}`,
     moreHint,
   };
+}
+
+/**
+ * 暫停營業、已歇業那一列念什麼：念完名稱就念狀態，再念在哪裡（和收藏清單同一種順序，APP_SPEC §4.7）——
+ * 先知道「已歇業」，再決定要不要打開。有這一句時列裡的徽章不會另外念，「示意」要自己帶上。
+ */
+export function closedRowLabel(r: Pick<SearchResult, 'title' | 'subtitle' | 'isDemo'>, status: ClosedVenueStatus): string {
+  return [r.title, FAVORITE_AVAILABILITY_LABEL[status], r.subtitle, r.isDemo ? '示意資料，非真實場地' : null]
+    .filter((x): x is string => Boolean(x))
+    .join('，');
 }
 
 /** 三組都收合（換關鍵字時回到這個狀態） */
