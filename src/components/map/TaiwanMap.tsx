@@ -31,7 +31,7 @@ import { COUNTIES } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { layoutCountyMarkers } from '@/lib/countyMarkerLayout';
 import { taiwanMapA11yLabel } from '@/lib/homeMap';
-import { mapLabelColors } from '@/lib/mapColors';
+import { MAP_LABEL_HALO_RATIO, mapLabelColors } from '@/lib/mapColors';
 import type { CountyMarker as CountyMarkerData } from '@/lib/mapMarkers';
 import { labelsCoveredBy } from '@/lib/mapHitAreas';
 import { padBox } from '@/lib/svgPath';
@@ -144,8 +144,6 @@ export function TaiwanMap({
     if ((counts[c.code] ?? 0) > 0) return colors.mapHasData;
     return colors.mapLand;
   };
-  /** 標籤色依底色切換（暗色 mapHasData 填色上 mapLabel 只有 1.61:1，DESIGN §6.1） */
-  const labelColorOf = (c: CountyGeom) => mapLabelColors(fillOf(c), colors).fill;
   /** 區域篩選時，區域外的縣市變淡（透明度），區域內維持原色並加粗邊框 */
   const isDimmed = (c: CountyGeom) => region !== null && c.region !== region;
 
@@ -252,18 +250,32 @@ export function TaiwanMap({
 
           {/* 名稱（小縣市不顯示）：字本身不接點擊，點擊交給下面同樣大小的透明框 */}
           <G pointerEvents="none">
-            {labelled.map((c) => (
-              <SvgText
-                key={`label-${c.code}`}
-                x={c.labelPoint[0]}
-                y={c.labelPoint[1] + LABEL_SIZE * 0.35}
-                fontSize={LABEL_SIZE}
-                fontWeight="700"
-                textAnchor="middle"
-                fill={labelColorOf(c)}>
-                {c.shortName}
-              </SvgText>
-            ))}
+            {labelled.flatMap((c) => {
+              // 字色依底色切換；先畫對比色描邊（halo）再畫字：名稱超出陸地時仍清楚
+              // （澎湖的島比字小，選「夜市」時白字有一半落在海上，米色底看不見）
+              const label = mapLabelColors(fillOf(c), colors);
+              const common = {
+                x: c.labelPoint[0],
+                y: c.labelPoint[1] + LABEL_SIZE * 0.35,
+                fontSize: LABEL_SIZE,
+                fontWeight: '700' as const,
+                textAnchor: 'middle' as const,
+              };
+              return [
+                <SvgText
+                  key={`halo-${c.code}`}
+                  {...common}
+                  fill={label.halo}
+                  stroke={label.halo}
+                  strokeWidth={LABEL_SIZE * MAP_LABEL_HALO_RATIO}
+                  strokeLinejoin="round">
+                  {c.shortName}
+                </SvgText>,
+                <SvgText key={`label-${c.code}`} {...common} fill={label.fill}>
+                  {c.shortName}
+                </SvgText>,
+              ];
+            })}
           </G>
 
           {/* 小縣市放大點擊區（透明；在縣市色塊之上、名稱之下） */}

@@ -25,7 +25,7 @@ import { FontScaleCap } from '@/constants/fontScale';
 import { MIN_TOUCH, Radius, Spacing, shadowFor } from '@/constants/theme';
 import { getCounty, getCountyMap } from '@/features/map/adminAreas';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { mapLabelColors } from '@/lib/mapColors';
+import { MAP_LABEL_HALO_RATIO, mapLabelColors } from '@/lib/mapColors';
 import { labelBox } from '@/lib/mapHitAreas';
 import {
   TILE_SESSION_TYPES,
@@ -273,7 +273,7 @@ export function CountyMap({
                       {...common}
                       fill={label.halo}
                       stroke={label.halo}
-                      strokeWidth={fontSize * 0.22}
+                      strokeWidth={fontSize * MAP_LABEL_HALO_RATIO}
                       strokeLinejoin="round">
                       {d.name}
                     </SvgText>,

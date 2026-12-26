@@ -9,7 +9,7 @@
  * - 例外：被祖先裁切（overflow-x: hidden/clip，或 <svg> 的視窗；縣市地圖放大後，區界 path 本來就會延伸到 SVG 可視範圍外）
  *   而且該祖先本身完全在視窗內——看得到的部分不可能超出視窗。祖先自己超出視窗時，祖先會被抓出來。
  */
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
 
 export interface OverflowReport {
   viewportWidth: number;
@@ -54,4 +54,30 @@ export async function findHorizontalOverflow(page: Page): Promise<OverflowReport
       offenders: offenders.slice(0, 20),
     };
   });
+}
+
+/**
+ * 等東西停好再量：每 100ms 量一次，連續 3 次每個數字都差不到 0.5px 才算停好，回傳停好時的數字。
+ * 進場動畫一開始 `toBeVisible` 就成立了，這時量到的位置、大小都是半路的值（摘要卡往上滑、縣市標記先放大再縮回）；
+ * 動畫只有 0.25 秒左右，200ms 內幾乎不動就表示已經停了，不用固定等待。
+ * @param read 回 null＝還找不到，繼續等
+ */
+export async function untilStill(read: () => Promise<number[] | null>, message: string): Promise<number[]> {
+  const samples: (number[] | null)[] = [];
+  await expect
+    .poll(
+      async () => {
+        samples.push(await read());
+        const recent = samples.slice(-3);
+        const last = recent[recent.length - 1];
+        if (recent.length < 3 || !last) return false;
+        return last.every((_, i) => {
+          const values = recent.map((s) => s?.[i] ?? Number.NaN);
+          return Math.max(...values) - Math.min(...values) < 0.5;
+        }) && recent.every((s) => s?.length === last.length);
+      },
+      { message, intervals: [100] },
+    )
+    .toBe(true);
+  return samples[samples.length - 1] ?? [];
 }

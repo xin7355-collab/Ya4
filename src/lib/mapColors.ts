@@ -25,6 +25,9 @@ export interface MapLabelTokens {
   mapStroke: string;
 }
 
+/** 光暈的線寬是字級的幾倍（縣市圖的區名、台灣地圖的縣市名稱同一個寬度） */
+export const MAP_LABEL_HALO_RATIO = 0.22;
+
 /** 地圖標籤的文字色與光暈色 */
 export function mapLabelColors(fill: string, t: MapLabelTokens): { fill: string; halo: string } {
   const text = pickLabelColor(fill, [t.mapLabel, t.mapStroke]);

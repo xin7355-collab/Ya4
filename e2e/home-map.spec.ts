@@ -4,6 +4,7 @@
  *   （以前「新北」的中心落在臺北市、「嘉義縣」整個壓在嘉義市上、縣市圖的「大甲區」落在大安區）
  * - 小縣市：嘉義市、新竹市、基隆市、澎湖縣在代表點周圍 20pt 內、離自己代表點較近的地方都點得到
  *   （以前 320pt 寬時基隆市只有 8pt）；金門、馬祖點插圖框
+ * - 名稱看得清楚：每個縣市名稱先畫一圈對比色再畫字（澎湖的島比字小，字有一半落在海上），淺色與深色都測
  * - 縣市 chip：22 個、每個 ≥ 44pt、VoiceOver 名稱、沒資料的顯示「建置中」（有資料的不是「已選取」由 Jest 守）
  * - 出處標示、減少動態效果、離線又沒有快取（件數查不到不說「沒有」，地圖照常可點）
  */
@@ -14,7 +15,9 @@ import type { Locator, Page } from '@playwright/test';
 
 import { MAP_ATTRIBUTION_SHORT } from '../src/constants/attribution';
 import { expect, test } from './fixtures';
+import { contrastRatio, type Rgb } from './support/color';
 import { DAJIA_TEMPLE, DEMO_COUNTY } from './support/demo';
+import { patchCachedCountyCountsOnNextLoad, readQueryCache } from './support/storage';
 
 interface CountyAsset {
   code: string;
@@ -206,7 +209,7 @@ test.describe('首頁地圖：點到哪裡就進哪裡', () => {
     ];
     for (const c of cases) {
       await test.step(`「${c.label}」的${c.at === 'first' ? '第一個' : '最後一個'}字 → /county/${c.code}`, async () => {
-        const text = home.taiwanMap.getByText(c.label, { exact: true });
+        const text = home.taiwanMap.getByText(c.label, { exact: true }).last();
         await text.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'center' }));
         const box = await text.boundingBox();
         if (!box) throw new Error(`地圖上找不到「${c.label}」`);
@@ -311,6 +314,66 @@ test.describe('首頁地圖：點到哪裡就進哪裡', () => {
       });
     }
   });
+});
+
+interface LabelLayer {
+  label: string;
+  fill: Rgb;
+  /** 沒有描邊＝null */
+  stroke: Rgb | null;
+  strokeWidth: number;
+}
+
+/** 全台圖上每個縣市名稱畫了哪幾層字（依畫的順序；先畫的在下面） */
+function labelLayers(page: Page): Promise<LabelLayer[]> {
+  return page.getByTestId('taiwan-map').evaluate((root, labels) => {
+    const rgb = (s: string) => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number) as [number, number, number];
+    return Array.from(root.querySelectorAll('svg text'))
+      .filter((t) => labels.includes(t.textContent ?? ''))
+      .map((t) => {
+        const style = getComputedStyle(t);
+        const stroke = style.stroke === 'none' ? null : rgb(style.stroke);
+        return { label: t.textContent ?? '', fill: rgb(style.fill), stroke, strokeWidth: parseFloat(style.strokeWidth) };
+      });
+  }, Object.keys(COUNTY_BY_SHORT));
+}
+
+test.describe('首頁地圖：縣市名稱看得清楚', () => {
+  for (const scheme of ['light', 'dark'] as const) {
+    test.describe(scheme, () => {
+      test.use({ colorScheme: scheme });
+
+      test('名稱先畫一圈對比色再畫字：澎湖有場地、沒有夜市時，字有一半落在海上也看得到', async ({ page, home }) => {
+        await home.goto();
+        await expect.poll(() => readQueryCache(page)).toContain('"sessionCounts"');
+        // 示意資料只有臺中市：把手機裡存的那一列換成澎湖縣，才是正式資料會出現的樣子（深色的島、白色的字）
+        await patchCachedCountyCountsOnNextLoad(page, {
+          countyCode: '10016',
+          venueCount: 12,
+          sessionVenueCount: 12,
+          sessionCounts: { morning_market: 12 },
+        });
+        await page.reload();
+        // 有標記時名稱寫在標記裡，地圖上不畫；選「夜市」以後沒有標記，才換成地圖上的名稱
+        await expect(home.marker('澎湖縣')).toHaveText('澎湖 12');
+        await home.categoryChip('夜市').tap();
+        await expect(home.mapMarkers).toHaveCount(0);
+
+        const layers = await labelLayers(page);
+        const names = [...new Set(layers.map((l) => l.label))];
+        expect(names).toContain('澎湖');
+        expect(names.length).toBeGreaterThanOrEqual(15);
+        for (const name of names) {
+          const [halo, text, ...rest] = layers.filter((l) => l.label === name);
+          expect(rest, name).toHaveLength(0);
+          expect(halo.strokeWidth, `${name} 的描邊寬度`).toBeGreaterThan(4);
+          expect(halo.stroke, `${name} 的描邊`).toEqual(halo.fill);
+          expect(text?.stroke, `${name} 的字疊在描邊上面`).toBeNull();
+          expect(contrastRatio(halo.fill, text.fill), `${name} 的字和描邊的對比`).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+    });
+  }
 });
 
 test.describe('首頁縣市清單與出處', () => {

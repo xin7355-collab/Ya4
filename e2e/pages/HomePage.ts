@@ -4,6 +4,8 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
+import { untilStill } from '../support/layout';
+
 export class HomePage {
   readonly page: Page;
   readonly title: Locator;
@@ -59,24 +61,32 @@ export class HomePage {
    * 卡片打開有 240ms 的滑入動畫（往上 48pt），toBeVisible 在動畫一開始就成立：
    * 動畫中量到的標題比停好時低 13～18px，拖曳範圍（抓取條＋標題列）只到標題中心往下約 26px，
    * 機器一忙量得更早，起點就落到下面的內容區，拖了沒反應（2026-12-05 CI 偶發失敗，本機用過期座標重現過）。
-   * 連續 3 次（間隔 100ms）量到同一個位置才算停好：動畫只有 240ms，200ms 內幾乎不動就表示已經停了，不用固定等待。
    */
   async cardHeadingRestingBox(): Promise<{ x: number; y: number; width: number; height: number }> {
-    const ys: number[] = [];
-    let box: { x: number; y: number; width: number; height: number } | null = null;
-    await expect
-      .poll(
-        async () => {
-          box = await this.cardHeading().boundingBox();
-          ys.push(box?.y ?? Number.NaN);
-          const recent = ys.slice(-3);
-          return recent.length === 3 && Math.max(...recent) - Math.min(...recent) < 0.5;
-        },
-        { message: '摘要卡一直在動，停不下來', intervals: [100] },
-      )
-      .toBe(true);
-    if (!box) throw new Error('找不到摘要卡標題');
-    return box;
+    const [x, y, width, height] = await untilStill(async () => {
+      const box = await this.cardHeading().boundingBox();
+      return box && [box.x, box.y, box.width, box.height];
+    }, '摘要卡一直在動，停不下來');
+    return { x, y, width, height };
+  }
+
+  /**
+   * 等縣市標記都停好（件數讀不到、沒有標記也算）；要找「沒被標記蓋住的地方」之前先呼叫這個。
+   * 標記等件數回來才畫，先放大再縮回原本大小：還沒畫、或剛畫出來還很小的時候找好的點，按下去時標記已經蓋上來，
+   * 點到的是標記（2026-12-26 整套跑時失敗過一次：開了摘要卡、沒有進縣市頁；本機找好點等 0.3 秒再按，每次都點到標記）。
+   */
+  async waitForRestingMarkers() {
+    await expect(this.modeCaption).not.toHaveText('地圖標記載入中…');
+    await untilStill(
+      () =>
+        this.mapMarkers.evaluateAll((els) =>
+          els.flatMap((el) => {
+            const r = el.getBoundingClientRect();
+            return [r.x, r.y, r.width, r.height];
+          }),
+        ),
+      '縣市標記一直在動，停不下來',
+    );
   }
 
   async goto() {
@@ -86,21 +96,27 @@ export class HomePage {
 
   /**
    * 在地圖上點縣市的形狀（例：「臺中市」）→ 直接進縣市頁。有標記的縣市名稱寫在泡泡裡，點泡泡是開摘要卡，
-   * 所以像真人一樣找一個沒被標記、別的縣市名稱蓋住的地方點：周圍 8px 都還是這個縣市的點。
+   * 所以像真人一樣找一個沒被標記、別的縣市名稱蓋住的地方點：上下左右 8px 都還是這個縣市的點；
+   * 沒有那麼大的空位就用最寬的那一點（320 寬、標記停好以後，臺中市最寬的地方只有 9px），連 5px 都沒有才算點不到。
    */
   async tapCountyShape(name: string) {
+    await this.waitForRestingMarkers();
     const point = await this.page.getByTestId('taiwan-map').evaluate((root, name) => {
       const shape = root.querySelector(`path[aria-label="${name}"]`);
       if (!shape) return null;
       shape.scrollIntoView({ block: 'center', inline: 'center' });
       const r = shape.getBoundingClientRect();
       const onShape = (x: number, y: number) => document.elementFromPoint(x, y) === shape;
-      for (let y = r.top + 8; y < r.bottom - 8; y += 4) {
-        for (let x = r.left + 8; x < r.right - 8; x += 4) {
-          if (onShape(x, y) && onShape(x - 8, y) && onShape(x + 8, y) && onShape(x, y - 8) && onShape(x, y + 8)) return { x, y };
+      let best: { x: number; y: number; room: number } | null = null;
+      for (let y = r.top; y <= r.bottom; y += 2) {
+        for (let x = r.left; x <= r.right; x += 2) {
+          let room = -1; // −1＝這一點本身就不在這個縣市上
+          while (room < 8 && [-room - 1, room + 1].every((d) => onShape(x + d, y) && onShape(x, y + d))) room += 1;
+          if (room > (best?.room ?? 4)) best = { x, y, room };
+          if (room === 8) return best;
         }
       }
-      return null;
+      return best;
     }, name);
     if (!point) throw new Error(`地圖上找不到「${name}」可以點的地方`);
     await this.page.touchscreen.tap(point.x, point.y);
@@ -112,7 +128,8 @@ export class HomePage {
    * 所以像真人一樣點標籤所在的座標，而不是對標籤元素發點擊事件。
    */
   async tapMapLabel(label: string) {
-    const text = this.taiwanMap.getByText(label, { exact: true });
+    // 名稱有光暈與本體兩層（同樣的字），取上面那層
+    const text = this.taiwanMap.getByText(label, { exact: true }).last();
     await text.scrollIntoViewIfNeeded();
     const box = await text.boundingBox();
     if (!box) throw new Error(`地圖上找不到「${label}」標籤`);
