@@ -84,6 +84,7 @@ export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: str
   { dataset: 132134, publisher: '臺北市政府人事處', title: '臺北市政府各機關學校聯絡資訊' },
   { dataset: 123113, publisher: '新北市政府人事處', title: '新北市政府各機關電話、地址資訊' },
   { dataset: 125797, publisher: '新北市政府農業局', title: '新北市漁會通訊資料' },
+  { dataset: 125863, publisher: '新北市政府經濟發展局', title: '新北市公有市場及超市清冊' },
   { dataset: 26113, publisher: '桃園市政府農業局', title: '桃園市漁會通訊資料' },
   { dataset: 67539, publisher: '新竹市政府產業發展處', title: '新竹市公有零售市場名冊' },
   { dataset: 67528, publisher: '新竹市政府民政處', title: '臺閩地區役政單位連絡、傳真電話一覽表' },
