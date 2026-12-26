@@ -54,8 +54,8 @@ if [ "${#files[@]}" -eq 0 ] || [ ! -e "${files[0]}" ]; then
 fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
-  # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、
-  # 歇業註記、管理單位與電話或攤位費方案結束（只有後十二種的寫入包 files 是空陣列）
+  # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、
+  # 地址改正、歇業註記、管理單位與電話或攤位費方案結束（只有後十三種的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
@@ -66,13 +66,14 @@ for f in "${files[@]}"; do
       and ((has("districts") | not) or (.districts | type == "array"))
       and ((has("session_removals") | not) or (.session_removals | type == "array"))
       and ((has("aliases") | not) or (.aliases | type == "array"))
+      and ((has("descriptions") | not) or (.descriptions | type == "array"))
       and ((has("stall_lists") | not) or (.stall_lists | type == "array"))
       and ((has("recruitments") | not) or (.recruitments | type == "array"))
       and ((has("addresses") | not) or (.addresses | type == "array"))
       and ((has("closed_venues") | not) or (.closed_venues | type == "array"))
       and ((has("contacts") | not) or (.contacts | type == "array"))
       and ((has("fee_ends") | not) or (.fee_ends | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.descriptions // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -123,6 +124,8 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #   「分類調整 11」「類型調整 11」（只有分類／類型調整的寫入包：只換分類、不發佈，所以沒有發佈那一段）
 #   「行政區指定 3」（只有行政區指定的寫入包：只換場地歸哪一區、不發佈，所以也沒有發佈那一段）
 #   「營業時段刪除 5；營業時段新增 6；…；別名補充 28 個場地（加了 40 個別名）」（時段刪除在檔案之前做，所以排最前面）
+#   「簡介更新 16」（只有簡介更新的寫入包：只換場地頁名稱下方的說明、不發佈；接在別名補充後面、補管理單位與電話前面＝
+#    寫入的順序。公開紀錄只印數量，不印簡介）
 #   「攤位清單新增 35、換新版 0」（只有攤位清單的寫入包：不發佈；接在別名補充後面、行政區指定前面＝寫入的順序）
 #   「招商新增 3」（只有招商的寫入包：不發佈；接在攤位清單後面、行政區指定前面＝寫入的順序）
 #   「位置確認 2（改位置 2、位置沒錯 0）；地址改正 2」（搬家的場地：先改位置與區、再用新的區找場地改地址；
@@ -195,6 +198,13 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                  + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
+            (if $b.descriptions != null then
+               ($b.descriptions | "簡介更新 \(.changed)"
+                 + (if .already > 0 then "（已經是新的簡介、不動 \(.already)）" else "" end)
+                 + (if .kept > 0 then "（有人寫過別的簡介、不動 \(.kept)）" else "" end)
+                 + (if .deleted > 0 then "（刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
             (if $b.contacts != null then
                ($b.contacts | "補管理單位與電話 \(.filled) 個場地（有補電話 \(.phones)）"
                  + (if .corrected > 0 then "、改正寫錯的電話 \(.corrected)" else "" end)
@@ -260,6 +270,7 @@ if [ "$(j '.ok')" != true ]; then
            (.venue_kinds.errors[]? | "第 \(.index) 個類型調整（\(.kind)）"),
            (.addresses.errors[]? | "第 \(.index) 個地址改正（\(.kind)）"),
            (.aliases.errors[]? | "第 \(.index) 個別名補充（\(.kind)）"),
+           (.descriptions.errors[]? | "第 \(.index) 個簡介更新（\(.kind)）"),
            (.contacts.errors[]? | "第 \(.index) 個管理單位與電話（\(.kind)）"),
            (.stall_lists.errors[]? | if .index == null then "第 \(.group) 組攤位清單（\(.kind)）"
                                      else "第 \(.group) 組攤位清單的第 \(.index) 個場地（\(.kind)）" end),

@@ -35,6 +35,7 @@ import {
   type BundleAlias,
   type BundleClosedVenue,
   type BundleContact,
+  type BundleDescription,
   type BundleDistrict,
   type BundleFeeEnd,
   type BundleInputFile,
@@ -61,6 +62,7 @@ import {
   checkBundle,
   checkClosedVenues,
   checkContacts,
+  checkDescriptions,
   checkDistricts,
   checkFeeEnds,
   checkLegalBases,
@@ -523,7 +525,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束：不產生', () => {
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束：不產生', () => {
     const empty = spec({
       locations: [],
       legalBases: [],
@@ -531,6 +533,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       districts: [],
       sessionRemovals: [],
       aliases: [],
+      descriptions: [],
       stallLists: [],
       recruitments: [],
       addresses: [],
@@ -539,7 +542,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       feeEnds: [],
     });
     expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
     );
   });
 
@@ -793,6 +796,19 @@ function al(over: Partial<Record<keyof BundleAlias, unknown>> = {}): BundleAlias
   } as BundleAlias;
 }
 
+/** 簡介更新的一項（臺南市仁德區：正在重建的公有市場，原本沒有簡介） */
+function ds(over: Partial<Record<keyof BundleDescription, unknown>> = {}): BundleDescription {
+  return {
+    name: '甲市場',
+    district_code: '67000270',
+    from: null,
+    to: '市場正在重建：2026 年 3 月動土，預計 2027 年完成（測試市場處 2026/3/6 公布）。施工期間攤位在哪裡，請先問市場處。',
+    url: 'https://www.example.org/news/1',
+    basis: '市場處 2026-03-06 新聞寫「動土」「在 116 年完成」',
+    ...over,
+  } as BundleDescription;
+}
+
 /** 地址改正的一項（西屯區：名冊地址在北屯區住宅區的那一個市場） */
 function ad(over: Partial<Record<keyof BundleAddress, unknown>> = {}): BundleAddress {
   return {
@@ -1009,6 +1025,101 @@ describe('別名補充（aliases）：官方資料裡的其他叫法加進場地
     expect(rpc).toContain(`char_length(a) > ${BUNDLE_LIMITS.alias}`);
     // 切別名的符號：和 RPC 擋的同一組
     expect(rpc).toContain("a ~ E'[,、;；，\\r\\n\\t]'");
+  });
+});
+
+describe('簡介更新（descriptions）：改建中、快要停用、中繼市場的現況，寫在場地頁名稱下方', () => {
+  it('只有簡介更新的寫入包：沒有檔案也可以，欄位整理成固定順序；摘要寫幾個拿掉簡介', () => {
+    const shuffled = {
+      basis: '新市場啟用公告',
+      url: 'https://www.example.org/news/2',
+      to: null,
+      from: '這裡是改建期間的中繼市場（2026 年 10 月公布）。',
+      district_code: '63000030',
+      name: '乙市場',
+    };
+    const result = buildBundle(spec({ publish: false, descriptions: [ds(), shuffled as unknown as BundleDescription] }), []);
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    expect(b.descriptions![1]).toEqual({
+      name: '乙市場',
+      district_code: '63000030',
+      from: '這裡是改建期間的中繼市場（2026 年 10 月公布）。',
+      to: null,
+      url: 'https://www.example.org/news/2',
+      basis: '新市場啟用公告',
+    });
+    expect(Object.keys(b.descriptions![1]!)).toEqual(['name', 'district_code', 'from', 'to', 'url', 'basis']);
+    if (!result.ok) throw new Error('unreachable');
+    expect(result.lines).toEqual(['簡介更新：2 個場地（其中 1 個拿掉簡介）']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    const one = buildBundle(spec({ publish: false, descriptions: [ds()] }), []);
+    if (!one.ok) throw new Error('unreachable');
+    expect(one.lines).toEqual(['簡介更新：1 個場地']);
+  });
+
+  it('可以：同名不同區、換掉舊的簡介、剛好 300 字、年份的幾種寫法；原本的簡介不管寫什麼都照抄', () => {
+    expect(checkDescriptions([ds(), ds({ district_code: '67000330' })])).toEqual([]);
+    expect(checkDescriptions([ds({ from: '市場正在重建（2026 年 3 月公布）。' })])).toEqual([]);
+    const full = `2026 年${'字'.repeat(BUNDLE_LIMITS.description - 6)}`;
+    expect(Array.from(full)).toHaveLength(BUNDLE_LIMITS.description);
+    expect(checkDescriptions([ds({ to: full })])).toEqual([]);
+    expect(checkDescriptions([ds({ to: '預計2027年完工' })])).toEqual([]);
+    expect(checkDescriptions([ds({ to: '新市場正在施工（市場處 2026/12/7 公布）' })])).toEqual([]);
+    // from 是資料庫現在的樣子（可能是創辦人在 App 寫的）：沒有年份、有電話也照抄，才比得到
+    expect(checkDescriptions([ds({ from: '有問題請打 06-279-6881' })])).toEqual([]);
+  });
+
+  it.each<[string, unknown, string]>([
+    ['多一個欄位', [{ ...ds(), note: 'x' }], '欄位要剛好是'],
+    [
+      '少了 from（一定要寫現在的簡介：資料庫還是這個才改）',
+      [{ name: '甲市場', district_code: '67000270', to: '2026 年改建', url: 'https://www.example.org/1', basis: 'y' }],
+      '欄位要剛好是',
+    ],
+    ['用 description 當欄位名稱', [{ name: '甲市場', district_code: '67000270', description: 'x', url: 'y', basis: 'z' }], '欄位要剛好是'],
+    ['不是物件', ['甲市場'], '欄位要剛好是'],
+    ['名稱前後有空白', [ds({ name: '甲市場 ' })], '前後不能有空白'],
+    ['行政區代碼不是 8 碼', [ds({ district_code: '67000' })], 'district_code 要是 8 碼'],
+    ['同一個場地兩項（臺／台算同一個）', [ds({ name: '臺南市場' }), ds({ name: '台南市場' })], '重複了'],
+    ['to 是空字串（拿掉簡介要寫 null）', [ds({ from: '2026 年改建', to: '' })], '.to 要是 1–'],
+    ['from 是空字串（沒有簡介要寫 null）', [ds({ from: '' })], '.from 要是 1–'],
+    ['to 後面有空白', [ds({ to: '2026 年改建。 ' })], '.to 要是 1–'],
+    ['to 前面有全形空白', [ds({ to: '　2026 年改建。' })], '.to 要是 1–'],
+    ['to 中間有換行', [ds({ to: '2026 年改建。\n請先問市場處。' })], '.to 要是 1–'],
+    ['to 太長', [ds({ to: `2026 年${'字'.repeat(BUNDLE_LIMITS.description)}` })], '.to 要是 1–'],
+    ['to 不是文字', [ds({ to: 2026 })], '.to 要是 1–'],
+    ['from 和 to 一樣', [ds({ from: '2026 年改建。', to: '2026 年改建。' })], 'from 和 to 一樣'],
+    ['from 和 to 都是 null', [ds({ to: null })], 'from 和 to 一樣'],
+    ['to 有市話', [ds({ to: '2026 年改建，請打 06-279-6881 問市場處。' })], '不能寫電話號碼或電子信箱'],
+    ['to 有全形的市話', [ds({ to: '2026 年改建，請打（０６）２７９６８８１。' })], '不能寫電話號碼或電子信箱'],
+    ['to 有手機', [ds({ to: '2026 年改建，請洽 0912-345-678。' })], '不能寫電話號碼或電子信箱'],
+    ['to 有信箱', [ds({ to: '2026 年改建，來信 market@example.org。' })], '不能寫電話號碼或電子信箱'],
+    ['to 有網址', [ds({ to: '2026 年改建，見 https://www.example.org/1。' })], '不能寫網址'],
+    ['to 有沒寫 https 的網址', [ds({ to: '2026 年改建，見 WWW.example.org。' })], '不能寫網址'],
+    ['to 沒寫是哪一年的消息', [ds({ to: '市場正在改建，預計年底完工。' })], '要寫出是哪一年的消息'],
+    ['to 寫民國年（場地頁一律西元）', [ds({ to: '市場正在改建，預計 116 年完工。' })], '要寫出是哪一年的消息'],
+    ['沒有出處網址', [ds({ url: '' })], '.url 一定要有'],
+    ['出處是 null', [ds({ url: null })], '.url 一定要有'],
+    ['出處不是 https', [ds({ url: 'http://www.example.org/1' })], '.url 一定要有'],
+    ['出處前後有空白', [ds({ url: ' https://www.example.org/1' })], '.url 一定要有'],
+    ['沒有依據', [ds({ basis: ' ' })], 'basis 要寫簡介的依據'],
+    ['依據太長', [ds({ basis: '字'.repeat(BUNDLE_LIMITS.basis + 1) })], 'basis 要寫簡介的依據'],
+    ['不是陣列', ds(), `descriptions 要是 1–${BUNDLE_LIMITS.descriptions} 個簡介更新`],
+    [
+      `超過 ${BUNDLE_LIMITS.descriptions} 個場地`,
+      Array.from({ length: BUNDLE_LIMITS.descriptions + 1 }, (_, i) => ds({ name: `場地${i}` })),
+      `descriptions 要是 1–${BUNDLE_LIMITS.descriptions} 個簡介更新`,
+    ],
+  ])('%s：不產生', (_name, descriptions, expected) => {
+    const problems = problemsOf(buildBundle(spec({ descriptions: descriptions as BundleDescription[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('簡介的上限不超過 App「別名與簡介」的上限（1000 字）', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261204000007_admin_venue_about.sql'), 'utf8');
+    expect(rpc).toContain('char_length(v_description) > 1000');
+    expect(BUNDLE_LIMITS.description).toBeLessThanOrEqual(1000);
   });
 });
 
@@ -2048,6 +2159,21 @@ describe('checkBundle：寫入包的結構', () => {
     expect(checkBundle(a, '20261209-test-bundle').join('\n')).toContain('files 要是');
   });
 
+  it('只有簡介更新的寫入包：files 可以是空的；沒有 descriptions 時不行', () => {
+    const b = okBundle(buildBundle(spec({ descriptions: [ds()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.descriptions;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('簡介更新的內容在 checkBundle 也會檢查（repo 裡手改的寫入包擋得住）', () => {
+    const b = okBundle(buildBundle(spec({ descriptions: [ds()] }), [])) as unknown as { descriptions: Record<string, unknown>[] };
+    b.descriptions[0]!.to = '2026 年改建，請打 06-279-6881。';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('descriptions[0].to 不能寫電話號碼或電子信箱');
+    (b as unknown as { descriptions: unknown }).descriptions = [];
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('descriptions 要是 1–');
+  });
+
   it('只有攤位清單的寫入包：files 可以是空的；沒有 stall_lists 時不行', () => {
     const b = okBundle(buildBundle(spec({ stallLists: [sl()] }), [])) as unknown as Record<string, unknown>;
     expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
@@ -2270,6 +2396,25 @@ describe('formatBundle：固定格式', () => {
     const plain = formatBundle(okBundle(buildBundle(spec({ districts: [dc()] }), [])));
     expect(plain).not.toContain('session_removals');
     expect(plain).not.toContain('aliases');
+  });
+
+  it('簡介更新：接在別名補充後面、攤位清單前面；一個場地一行；只有簡介更新時寫成 "files": []；沒有就不出現', () => {
+    const only = okBundle(buildBundle(spec({ descriptions: [ds({ to: '2026 年改建。' }), ds({ name: '乙市場' })] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain(
+      '  "files": [],\n  "descriptions": [\n    {"name":"甲市場","district_code":"67000270","from":null,"to":"2026 年改建。","url":"https://www.example.org/news/1","basis":',
+    );
+    expect(text.split('\n').filter((l) => l.startsWith('    {"name"'))).toHaveLength(2);
+    expect(text.endsWith('"}\n  ]\n}\n')).toBe(true);
+
+    const all = okBundle(buildBundle(spec({ aliases: [al()], descriptions: [ds()], stallLists: [sl()] }), []));
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    expect(allText.indexOf('"aliases"')).toBeLessThan(allText.indexOf('"descriptions"'));
+    expect(allText.indexOf('"descriptions"')).toBeLessThan(allText.indexOf('"stall_lists"'));
+    expect(allText).toContain('\n  ],\n  "descriptions": [\n');
+    expect(formatBundle(okBundle(buildBundle(spec({ aliases: [al()] }), [])))).not.toContain('descriptions');
   });
 
   it('攤位清單：接在別名補充後面（最後一段）；一組一個物件、一個場地一行；只有攤位清單時寫成 "files": []；沒有就不出現', () => {
@@ -2742,7 +2887,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或
     // 管理單位與電話的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.descriptions // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)',
     );
   });
 
@@ -2885,6 +3030,35 @@ describe('repo 裡的寫入包（supabase/data）', () => {
           v.aliases.add(normalizeZh(a));
         }
         expect(v.aliases.size <= 20 ? 'ok' : `${where}加完有 ${v.aliases.size} 個別名（上限 20）`).toBe('ok');
+      }
+    }
+  });
+
+  it('簡介更新的每一個場地，都是排在前面（或同一包的檔案）建立的、地址在那個縣市＋行政區、當時的簡介是 from（寫入順序＝檔名排序）', () => {
+    // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一項都要真的換掉：簡介不是 from 會被當成有人寫過別的而不動，
+    // 看起來像沒做。匯入的 CSV 沒有簡介欄位，所以第一次一定是 null
+    const area = readAreaNames();
+    const venues = new Map<string, { address: string; description: string | null }[]>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const f of b.files.filter((x) => x.entity_type === 'venues')) {
+        for (const r of f.rows) {
+          const key = normalizeZh(String(r.raw.name));
+          venues.set(key, [...(venues.get(key) ?? []), { address: String(r.raw.address ?? ''), description: null }]);
+        }
+      }
+      for (const l of b.addresses ?? []) {
+        const v = (venues.get(normalizeZh(l.name)) ?? []).find((x) => normalizeZh(x.address) === normalizeZh(l.from));
+        if (v) v.address = l.to;
+      }
+      for (const l of b.descriptions ?? []) {
+        const where = `${name}：「${l.name}」`;
+        const target = area.get(l.district_code) ?? '（不存在的代碼）';
+        const v = inArea(venues.get(normalizeZh(l.name)), target);
+        expect(v ? 'ok' : `${where}不是前面的寫入包建立的、地址在${target}的場地`).toBe('ok');
+        if (!v) continue;
+        expect(v.description === l.from ? 'ok' : `${where}現在的簡介不是 from`).toBe('ok');
+        v.description = l.to;
       }
     }
   });
@@ -3054,6 +3228,27 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain("to_regprocedure('public.admin_update_venue_about(uuid,integer,text[],text)')");
     expect(sql).toContain('perform public.admin_update_venue_about(v_vid, v_version, v_new, v_desc)');
     expect(sh).toContain('((has("aliases") | not) or (.aliases | type == "array"))');
+  });
+
+  it('伺服器端腳本用同一組簡介更新規則（欄位、數量、長度、走 App「別名與簡介」的 RPC、在別名之後與管理單位之前）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const keys = Object.keys(ds()).sort();
+    expect(keys).toEqual(['basis', 'district_code', 'from', 'name', 'to', 'url']);
+    expect(sql).toContain(`array[${keys.map((k) => `'${k}'`).join(', ')}]`);
+    expect(sql).toContain(`jsonb_array_length(b -> 'descriptions') not between 1 and ${BUNDLE_LIMITS.descriptions}`);
+    expect(sql).toContain(`char_length(x.v #>> '{}') > ${BUNDLE_LIMITS.description}`);
+    expect(sql).toContain("return '簡介更新有重複的場地'");
+    // 別名照原本的送（RPC 是整份換掉）：送空的會把別名洗掉，搜尋就找不到了
+    expect(sql).toContain("perform public.admin_update_venue_about(v_vid, v_version, v_aliases, l ->> 'to')");
+    const body = sql.slice(sql.indexOf('create function pg_temp.vl_apply_bundle('));
+    const order = ['vl_apply_aliases', 'vl_apply_descriptions', 'vl_apply_contacts', 'vl_apply_districts'].map((f) =>
+      body.indexOf(`pg_temp.${f}(`),
+    );
+    expect(order[0]).toBeGreaterThan(0);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(sh).toContain('((has("descriptions") | not) or (.descriptions | type == "array"))');
+    expect(sh).toContain('((.descriptions // []) | length)');
   });
 
   it('伺服器端腳本用同一組地址改正規則（欄位、數量、地址長度、走 App「只改錯字」的 RPC、在位置確認之後）', () => {

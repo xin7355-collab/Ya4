@@ -81,6 +81,11 @@
 #      （含品項範圍不同）、同名的不只一個、創辦人確認過、自己建的、刪掉的：整包不寫；稽核紀錄有每一項的結果、有效到
 #      哪一天與原因；anon 現行的方案只有新的；公開紀錄不印名稱、方案與原因；再跑一次什麼都沒變。
 #      repo 的寫入包另外核對：每一項都結束了。
+#  18. 簡介更新：簡介還是 from（沒有＝null）的場地換成 to（走 App「別名與簡介」的 admin_update_venue_about：別名照原本的送、
+#      來源、可信度、確認時間、狀態都不動，版本 +1）；to 是 null＝拿掉簡介；已經是新的簡介、有人寫過別的、刪掉的不動；
+#      找不到場地（含名稱對、行政區不對）：整包不寫；同一包新建的場地也找得到、同一包剛加的別名不會被洗掉；anon 看得到新的
+#      簡介；稽核紀錄有原本的簡介、出處網址與依據；公開紀錄不印名稱、簡介、網址與依據；再跑一次什麼都沒變。
+#      repo 的寫入包另外核對：每一項都換好了。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -182,6 +187,8 @@ want_removed="$(jq -s '[.[].session_removals[]?] | length' "$data"/*.json)"
 # 別名補充要加的別名之前都沒有（bundle.test.ts 檢查），全新的資料庫上每一項都會加上
 want_alias_venues="$(jq -s '[.[].aliases[]?] | length' "$data"/*.json)"
 want_alias_added="$(jq -s '[.[].aliases[]?.add | length] | add // 0' "$data"/*.json)"
+# 簡介更新的場地都是前面的寫入包建立的、當時的簡介是 from（bundle.test.ts 檢查），全新的資料庫上每一項都會換
+want_descriptions="$(jq -s '[.[].descriptions[]?] | length' "$data"/*.json)"
 # 攤位清單的場地都是前面的寫入包建立的（bundle.test.ts 檢查），全新的資料庫上每一份都會寫入；後面的包又寫同一份資料集
 # （網址）、同一個場地＝新版（換掉，不會多一份），所以用（網址、行政區、名稱）不重複的數量
 want_stall_lists="$(jq -s '[.[].stall_lists[]? | .source.url as $u | .venues[] | [$u, .district_code, .name]] | unique | length' "$data"/*.json)"
@@ -209,7 +216,7 @@ want_contacts="$(jq -s '[.[].contacts[]? | select(has("from_phone") | not)] | le
 want_contact_phones="$(jq -s '[.[].contacts[]? | select((has("from_phone") | not) and .contact_phone != null)] | length' "$data"/*.json)"
 want_corrected="$(jq -s '[.[].contacts[]? | select(has("from_phone"))] | length' "$data"/*.json)"
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正已經發佈的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正已經發佈的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、簡介更新 $want_descriptions、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
 
 DB=vl_sync_repo
 fresh $DB
@@ -327,6 +334,17 @@ check "寫入：別名補充每一項都加上了，稽核紀錄有加了哪些�
               where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
                 and v.aliases @> array(select jsonb_array_elements_text(x -> 'added')) and length(x ->> 'basis') > 0")" \
   "$want_alias_venues/$want_alias_added"
+# 之後的包又換過的，現在的簡介是最後一次寫的
+check "寫入：簡介更新每一項都換好了，稽核紀錄有原本的簡介、出處網址與依據" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'descriptions' -> 'log') as x, public.venues v
+              where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
+                and x ->> 'previous_description' is not distinct from x ->> 'from'
+                and (v.description is not distinct from x ->> 'to'
+                     or exists (select 1 from private.audit_log a2, jsonb_array_elements(a2.diff -> 'descriptions' -> 'log') as y
+                                where a2.table_name = 'data_sync' and a2.id > a.id and y ->> 'result' = 'changed'
+                                  and y ->> 'venue_id' = x ->> 'venue_id'))
+                and x ->> 'url' like 'https://%' and length(x ->> 'basis') > 0")" \
+  "$want_descriptions"
 check "寫入：攤位清單每一份都寫進去了（待驗證、出處的網址就是資料集網址）" eq \
   "$(val $DB "select count(*) from public.venue_stall_lists l join public.data_sources s on s.id = l.source_id
               where l.verification_level = 'unverified' and l.verified_at is null and s.url = l.dataset_url")" \
@@ -2605,10 +2623,158 @@ JSON
 run $DB apply "$tmp/fenext"
 check "之前的寫入包刪掉的再結束一次：不動、不算創辦人刪的" has "- 20991305-test-fee-end-again：攤位費方案結束 0（已經結束、不動 1）"
 
+# ---- 18. 簡介更新（測試用寫入包；走 App「別名與簡介」的 admin_update_venue_about） ----
+DB=vl_sync_desc
+fresh $DB
+ds_row() { # ds_row <列號> <名稱> <經度> <緯度> <別名 JSON 陣列>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區簡介路%s號","aliases":%s,"lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$5" "$3" "$4"
+}
+ds_item() { # ds_item <名稱> <from 的 JSON> <to 的 JSON> [行政區代碼]
+  printf '{"name":"%s","district_code":"%s","from":%s,"to":%s,"url":"https://news.example.org/works/1","basis":"測試簡介依據：市場處 2026-03-06 新聞"}' \
+    "$1" "${4:-66000010}" "$2" "$3"
+}
+DS_NEW='"測試簡介：2026 年 3 月動土，預計 2027 年完成。"'
+DS_OLD='"測試舊簡介：2025 年開始改建。"'
+# 子：沒有簡介、有別名；丑：創辦人寫過別的；寅：已經是新的簡介（App 存的，前後多打的空白會去掉）；卯：刪掉；
+# 辰：有舊簡介要拿掉；巳：有舊簡介要換成新的
+mkdir -p "$tmp/descbase" "$tmp/descbad" "$tmp/descgood" "$tmp/descnext"
+cat >"$tmp/descbase/20991401-test-desc-base.json" <<JSON
+{"format":1,"id":"20991401-test-desc-base","label":"測試：簡介更新前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(ds_row 2 測試子簡介市場 120.68000 24.14000 '["子市場"]'),$(ds_row 3 測試丑簡介市場 120.68380 24.13940 '[]'),$(ds_row 4 測試寅簡介市場 120.67882 24.14236 '[]'),$(ds_row 5 測試卯簡介市場 120.68100 24.14100 '[]'),$(ds_row 6 測試辰簡介市場 120.68200 24.14200 '["辰市場"]'),$(ds_row 7 測試巳簡介市場 120.68250 24.14050 '[]')]}]}
+JSON
+run $DB apply "$tmp/descbase"
+check "簡介更新前：6 個場地都寫入、發佈、都沒有簡介" eq \
+  "$(val $DB "select count(*) || '/' || count(description) from public.venues where status = 'published'")" "6/0"
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試丑簡介市場';
+  perform public.admin_update_venue_about(v.id, v.version, '{}', '創辦人寫的簡介：週三公休');
+  select id, version into v from public.venues where name = '測試寅簡介市場';
+  perform public.admin_update_venue_about(v.id, v.version, '{}', '　測試簡介：2026 年 3 月動土，預計 2027 年完成。 ');
+  select id, version into v from public.venues where name = '測試卯簡介市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+  select id, version, aliases into v from public.venues where name = '測試辰簡介市場';
+  perform public.admin_update_venue_about(v.id, v.version, v.aliases, '測試舊簡介：2025 年開始改建。');
+  select id, version into v from public.venues where name = '測試巳簡介市場';
+  perform public.admin_update_venue_about(v.id, v.version, '{}', '測試舊簡介：2025 年開始改建。');
+end \$\$;"
+desc_facts() { # 子除了別名、簡介、版本以外的事實（簡介更新之後要和之前一樣）
+  val "$1" "select source_id || ':' || verification_level || ':' || coalesce(verified_at::text, '-') || ':' || status || ':'
+                   || legal_basis || ':' || venue_kind || ':' || district_code || ':' || address || ':' || location::text
+            from public.venues where name = '測試子簡介市場'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+desc_facts_before="$(desc_facts $DB)"
+ver_before="$(val $DB "select version from public.venues where name = '測試子簡介市場'")"
+
+# 第 1 個換得了；第 2 個找不到；第 3 個名稱對、行政區不對 → 整包不寫（第 1 個也退回）
+cat >"$tmp/descbad/20991402-test-desc-bad.json" <<JSON
+{"format":1,"id":"20991402-test-desc-bad","label":"測試：簡介更新有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "descriptions":[$(ds_item 測試子簡介市場 null "$DS_NEW"),$(ds_item 測試不存在市場 null "$DS_NEW"),$(ds_item 測試巳簡介市場 "$DS_OLD" "$DS_NEW" 66000020)]}
+JSON
+before="$(footprint $DB)/$(aliassum $DB)"
+run $DB apply "$tmp/descbad"
+check "簡介更新有問題：結束碼 1" [ "$code" -eq 1 ]
+check "簡介更新有問題：說得出第幾個與原因類別" has "第 2 個簡介更新（找不到場地）、第 3 個簡介更新（找不到場地）"
+check "簡介更新有問題：每包一行標出數量" has "- 20991402-test-desc-bad：簡介更新 1（寫不進去 2）"
+check "簡介更新有問題：整包沒有寫入（連換得了的第 1 個也退回）" eq "$(footprint $DB)/$(aliassum $DB)" "$before"
+
+# 格式不對（伺服器的 vl_check_bundle；bundle.ts 也擋，這裡確認繞過它的寫入包也寫不進去）
+ds_invalid() { # ds_invalid <jq 改法> <期望的原因>
+  mkdir -p "$tmp/descinvalid"
+  jq ".descriptions = [.descriptions[0]] | $1" "$tmp/descbad/20991402-test-desc-bad.json" >"$tmp/descinvalid/20991402-test-desc-bad.json"
+  run $DB apply "$tmp/descinvalid"
+  [ "$code" -eq 1 ] && has "寫入包格式不對：$2"
+}
+check "簡介更新超過 100 個：格式不對、說原因" ds_invalid \
+  '.descriptions = [.descriptions[0] as $v | range(0; 101) | . as $n | $v | .name = "測試第\($n)個"]' "簡介更新要 1–100 個"
+# 另外寫一段別名補充：整包都沒有資料的話，腳本連資料庫之前就擋下了
+check "簡介更新是空的：格式不對、說原因" ds_invalid \
+  '.descriptions = [] | .aliases = [{name: "測試子簡介市場", district_code: "66000010", add: ["子觀光市場"], basis: "測試"}]' "簡介更新要 1–100 個"
+check "簡介更新多一個欄位：格式不對、說原因" ds_invalid '.descriptions[0].note = "x"' "簡介更新的欄位不對"
+check "簡介更新少了 from：格式不對、說原因" ds_invalid 'del(.descriptions[0].from)' "簡介更新的欄位不對"
+check "簡介更新的場地名稱太長：格式不對、說原因" ds_invalid '.descriptions[0].name = ("字" * 101)' "簡介更新的場地名稱要 1–100 字"
+check "簡介更新的行政區代碼不對：格式不對、說原因" ds_invalid '.descriptions[0].district_code = "66000"' "簡介更新的行政區代碼要是 8 碼"
+ds_text="簡介更新原本與新的簡介要 1–300 字、前後沒有空白、不能換行；沒有就寫 null"
+check "簡介是空字串：格式不對、說原因" ds_invalid '.descriptions[0].to = ""' "$ds_text"
+check "原本的簡介是空字串：格式不對、說原因" ds_invalid '.descriptions[0].from = ""' "$ds_text"
+check "簡介後面有全形空白：格式不對、說原因" ds_invalid '.descriptions[0].to = "2026 年改建。　"' "$ds_text"
+check "簡介有換行：格式不對、說原因" ds_invalid '.descriptions[0].to = "2026 年改建。\n請先問市場處。"' "$ds_text"
+check "簡介 301 字：格式不對、說原因" ds_invalid '.descriptions[0].to = ("字" * 301)' "$ds_text"
+check "簡介不是文字：格式不對、說原因" ds_invalid '.descriptions[0].to = 2026' "$ds_text"
+check "簡介原本與新的一樣：格式不對、說原因" ds_invalid '.descriptions[0].from = .descriptions[0].to' "簡介更新原本與新的簡介一樣，沒有要改的"
+check "簡介原本與新的都是 null：格式不對、說原因" ds_invalid '.descriptions[0].to = null' "簡介更新原本與新的簡介一樣，沒有要改的"
+ds_contact="簡介更新的簡介不能寫電話、信箱或網址（出處的網址寫在 url）"
+check "簡介有市話：格式不對、說原因" ds_invalid '.descriptions[0].to = "2026 年改建，請打 (06)279-6881。"' "$ds_contact"
+check "簡介有全形的手機：格式不對、說原因" ds_invalid '.descriptions[0].to = "2026 年改建，請洽０９１２－３４５－６７８。"' "$ds_contact"
+check "簡介有信箱：格式不對、說原因" ds_invalid '.descriptions[0].to = "2026 年改建，來信 market@example.org 詢問"' "$ds_contact"
+check "簡介有網址：格式不對、說原因" ds_invalid '.descriptions[0].to = "2026 年改建，見 https://news.example.org/1"' "$ds_contact"
+check "簡介有沒寫 https 的網址：格式不對、說原因" ds_invalid '.descriptions[0].to = "2026 年改建，見 WWW.example.org"' "$ds_contact"
+check "簡介更新的出處不是 https：格式不對、說原因" ds_invalid '.descriptions[0].url = "http://news.example.org/1"' "簡介更新的出處要有 https:// 開頭的網址"
+check "簡介更新沒有出處：格式不對、說原因" ds_invalid '.descriptions[0].url = null' "簡介更新的出處要有 https:// 開頭的網址"
+check "簡介更新的依據是空白：格式不對、說原因" ds_invalid '.descriptions[0].basis = " "' "簡介更新的依據要 1–200 字"
+check "同一個場地的簡介改兩次（名稱只差空白也算）：格式不對、說原因" \
+  ds_invalid '.descriptions += [.descriptions[0] | .name = "測試子 簡介市場"]' "簡介更新有重複的場地"
+check "簡介更新格式不對：什麼都沒寫入" eq "$(footprint $DB)/$(aliassum $DB)" "$before"
+
+# 同一包：新建午、替子加一個別名、更新簡介（子新增、午新增、辰拿掉、巳換新；丑、寅、卯不動）
+cat >"$tmp/descgood/20991403-test-desc.json" <<JSON
+{"format":1,"id":"20991403-test-desc","label":"測試：簡介更新","made_on":"2099-01-01","publish":false,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,"rows":[$(ds_row 8 測試午簡介市場 120.68300 24.14150 '[]')]}],
+ "aliases":[$(al_item 測試子簡介市場 '["子觀光市場"]')],
+ "descriptions":[$(ds_item 測試子簡介市場 null "$DS_NEW"),$(ds_item 測試丑簡介市場 null "$DS_NEW"),$(ds_item 測試寅簡介市場 null "$DS_NEW"),$(ds_item 測試卯簡介市場 null "$DS_NEW"),$(ds_item 測試辰簡介市場 "$DS_OLD" null),$(ds_item 測試巳簡介市場 "$DS_OLD" "$DS_NEW"),$(ds_item 測試午簡介市場 null "$DS_NEW")]}
+JSON
+desc_line="- 20991403-test-desc：場地新增 1；別名補充 1 個場地（加了 1 個別名）；簡介更新 4（已經是新的簡介、不動 1）（有人寫過別的簡介、不動 1）（刪除了、不動 1）"
+run $DB dry-run "$tmp/descgood"
+check "簡介更新試跑：結束碼 0" [ "$code" -eq 0 ]
+check "簡介更新試跑：預告換幾個、不動幾個" has "$desc_line"
+check "簡介更新試跑：資料庫沒有改動" eq "$(footprint $DB)/$(aliassum $DB)" "$before"
+run $DB apply "$tmp/descgood"
+check "簡介更新：結束碼 0" [ "$code" -eq 0 ]
+check "簡介更新：報告（不發佈，沒有發佈那一段）" has "$desc_line"
+check "簡介更新：每個場地現在的簡介（丑是創辦人寫的；辰拿掉了）" eq \
+  "$(val $DB "select string_agg(name || '=' || coalesce(description, '（沒有）'), ',' order by name collate \"C\")
+              from public.venues where deleted_at is null")" \
+  "測試丑簡介市場=創辦人寫的簡介：週三公休,測試午簡介市場=測試簡介：2026 年 3 月動土，預計 2027 年完成。,測試子簡介市場=測試簡介：2026 年 3 月動土，預計 2027 年完成。,測試寅簡介市場=測試簡介：2026 年 3 月動土，預計 2027 年完成。,測試巳簡介市場=測試簡介：2026 年 3 月動土，預計 2027 年完成。,測試辰簡介市場=（沒有）"
+check "簡介更新：別名都還在（子原本的、同一包剛加的；辰拿掉簡介時也留著）" eq \
+  "$(val $DB "select string_agg(name || '=' || array_to_string(aliases, '|'), ',' order by name collate \"C\")
+              from public.venues where name in ('測試子簡介市場', '測試辰簡介市場')")" \
+  "測試子簡介市場=子市場|子觀光市場,測試辰簡介市場=辰市場"
+check "簡介更新：子的其他事實都不動（來源、可信度、確認時間、狀態、分類、地址、位置），版本 +2（別名、簡介各一次）" eq \
+  "$(desc_facts $DB)/$(val $DB "select version - $ver_before from public.venues where name = '測試子簡介市場'")" "$desc_facts_before/2"
+check "簡介更新：anon 看得到新的簡介" eq \
+  "$(val $DB "set role anon; select description from public.venues where name = '測試子簡介市場'")" "測試簡介：2026 年 3 月動土，預計 2027 年完成。"
+check "簡介更新：稽核紀錄有每一項的結果、原本的簡介" eq \
+  "$(val $DB "select string_agg((x ->> 'result') || ':' || coalesce(x ->> 'previous_description', '-'), ',' order by n)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'descriptions' -> 'log') with ordinality as t(x, n)
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991403-test-desc'")" \
+  "changed:-,kept:創辦人寫的簡介：週三公休,already:測試簡介：2026 年 3 月動土，預計 2027 年完成。,deleted:-,changed:測試舊簡介：2025 年開始改建。,changed:測試舊簡介：2025 年開始改建。,changed:-"
+check "簡介更新：稽核紀錄有出處網址、依據、寫入包寫的 from 與 to" eq \
+  "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'descriptions' -> 'log') as x
+              where a.diff ->> 'bundle' = '20991403-test-desc' and x ->> 'url' = 'https://news.example.org/works/1'
+                and x ->> 'basis' = '測試簡介依據：市場處 2026-03-06 新聞' and x ? 'from' and x ? 'to'")" 7
+check "簡介更新：公開紀錄不印名稱、簡介、網址與依據" \
+  eval '! grep -q "簡介市場\|年 3 月動土\|舊簡介\|news.example.org\|測試簡介依據" "$tmp/stdout"'
+after="$(footprint $DB)/$(aliassum $DB)"
+run $DB apply "$tmp/descgood"
+check "簡介更新再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "簡介更新再跑一次：什麼都沒變" eq "$(footprint $DB)/$(aliassum $DB)" "$after"
+
+# 完工了：把上一包寫的簡介拿掉（from＝上一包的 to）；別名留著
+cat >"$tmp/descnext/20991404-test-desc-clear.json" <<JSON
+{"format":1,"id":"20991404-test-desc-clear","label":"測試：完工後拿掉簡介","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "descriptions":[$(ds_item 測試子簡介市場 "$DS_NEW" null)]}
+JSON
+run $DB apply "$tmp/descnext"
+check "拿掉簡介：報告只寫數字" has "- 20991404-test-desc-clear：簡介更新 1"
+check "拿掉簡介：子沒有簡介了、別名還在" eq \
+  "$(val $DB "select coalesce(description, '（沒有）') || '/' || array_to_string(aliases, '|') from public.venues where name = '測試子簡介市場'")" \
+  "（沒有）/子市場|子觀光市場"
+
 for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_oldrpc2 vl_sync_nostall \
   vl_sync_norecruit vl_sync_noclosed vl_sync_nocontact vl_sync_noend vl_sync_nofix vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from \
   vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed \
-  vl_sync_contact vl_sync_feeend; do
+  vl_sync_contact vl_sync_feeend vl_sync_desc; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

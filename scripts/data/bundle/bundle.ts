@@ -54,6 +54,13 @@
  *   admin_update_venue_about（不算重新確認）：只加新的別名，原本的別名、簡介都不動；已經都有了就不動。
  *   別名一定要出自官方資料（依據寫在 basis）。規則見 checkAliases 與 apply-bundles.sql 的 vl_apply_aliases。
  *
+ * 簡介更新（descriptions，2026-12-26 加入，ADR-0017 補充四十）：市場正在改建、快要停用、現在的位置只是改建期間的中繼市場，
+ *   攤販要先知道，不然跑一趟才發現沒開、或租了攤位沒多久就要搬。這些事沒有自己的欄位，寫在場地頁名稱下方的簡介：一兩句
+ *   現況、哪一天、哪個機關說的、要先問誰。伺服器走 App「別名與簡介」同一支 admin_update_venue_about（不算重新確認；別名照
+ *   原本的送）：簡介還是 from（null＝沒有）才換成 to（null＝拿掉：完工、搬回去以後清掉）；已經是 to、創辦人寫過別的、刪掉的：
+ *   不動（只回報數量）；找不到：整包不寫。場地頁不列簡介的出處，所以每一項都要附網址，寫進稽核紀錄。
+ *   規則見 checkDescriptions 與 apply-bundles.sql 的 vl_apply_descriptions。
+ *
  * 攤位清單（stall_lists，2026-12-11 加入，ADR-0020）：政府開放資料裡「場地的每一攤賣什麼」（逐攤營業項目）或
  *   「各分類幾攤」（分類攤數），寫進場地頁的「攤位營業項目」，也給「我要賣什麼」查詢用。一組＝一份資料集（同一個來源、
  *   種類、資料日期），裡面每個場地一份清單。伺服器走 admin_put_stall_lists：同一個場地、同一份資料集（網址）已經有清單時，
@@ -177,6 +184,10 @@ export const BUNDLE_LIMITS = {
   aliasAdds: 10,
   /** 一個別名最多幾個字（與 admin_update_venue_about 相同） */
   alias: 100,
+  /** 一包最多更新幾個場地的簡介 */
+  descriptions: 100,
+  /** 簡介最多幾個字：在場地頁名稱下方、營業時段上面，太長會把營業時段擠出第一頁（App 自己寫的上限是 1000） */
+  description: 300,
   /** 一包最多幾組攤位清單（一組＝一份資料集） */
   stallLists: 20,
   /** 一組最多幾個場地（與 admin_put_stall_lists 一次的上限相同） */
@@ -421,6 +432,28 @@ export interface BundleAlias {
   basis: string;
 }
 
+/**
+ * 簡介更新：場地頁名稱下方的說明（現況：改建中、快要停用、中繼市場）。伺服器的做法（apply-bundles.sql
+ * vl_apply_descriptions，在別名補充之後、管理單位與電話之前）：
+ *   - 用名稱＋行政區找場地；找不到：整包不寫；刪掉或合併了：不動（只回報數量）；
+ *   - 簡介還是 from：走 admin_update_venue_about 換成 to（別名照原本的送；來源、可信度、確認時間、狀態都不動）；
+ *     已經是 to：不動；是別的內容（創辦人寫過）：以資料庫的為準，不動（只回報數量）。
+ */
+export interface BundleDescription {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
+  district_code: string;
+  /** 現在的簡介（資料庫還是這個才改）；沒有簡介寫 null */
+  from: string | null;
+  /** 新的簡介（1–300 字、一段、不能有電話、信箱、網址；要寫是哪一年的消息）；拿掉簡介寫 null */
+  to: string | null;
+  /** 公布這件事的網頁網址；寫進稽核紀錄（場地頁不列簡介的出處） */
+  url: string;
+  /** 依據（例：市場處哪一天的公告、原文怎麼寫）；寫進稽核紀錄 */
+  basis: string;
+}
+
 /** 攤位清單的種類（資料庫 stall_list_kind）：items＝逐攤營業項目（每一攤賣什麼）；categories＝分類攤數（蔬菜幾攤） */
 export const STALL_LIST_KINDS = ['items', 'categories'] as const;
 export type StallListKind = (typeof STALL_LIST_KINDS)[number];
@@ -624,6 +657,8 @@ export interface WriteBundle {
   session_removals?: BundleSessionRemoval[];
   /** 別名補充（沒有就不寫這個鍵：舊的寫入包格式不變） */
   aliases?: BundleAlias[];
+  /** 簡介更新（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  descriptions?: BundleDescription[];
   /** 攤位清單（沒有就不寫這個鍵：舊的寫入包格式不變） */
   stall_lists?: BundleStallList[];
   /** 招商（沒有就不寫這個鍵：舊的寫入包格式不變） */
@@ -670,6 +705,8 @@ export interface BundleSpec {
   sessionRemovals?: readonly BundleSessionRemoval[];
   /** 別名補充（BundleAlias）；空的或沒填＝沒有 */
   aliases?: readonly BundleAlias[];
+  /** 簡介更新（BundleDescription）；空的或沒填＝沒有 */
+  descriptions?: readonly BundleDescription[];
   /** 攤位清單（BundleStallList）；空的或沒填＝沒有 */
   stallLists?: readonly BundleStallList[];
   /** 招商（BundleRecruitmentNotice）；空的或沒填＝沒有 */
@@ -790,6 +827,15 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   const aliasProblems = hasAliases ? checkAliases(rawAliases) : [];
   problems.push(...aliasProblems);
   const aliases = hasAliases && aliasProblems.length === 0 ? (rawAliases as BundleAlias[]).map(normalizeAlias) : [];
+  // 簡介更新檔也是人寫的 JSON：同樣先檢查原本的內容
+  const rawDescriptions: unknown = spec.descriptions ?? [];
+  const hasDescriptions = !(Array.isArray(rawDescriptions) && rawDescriptions.length === 0);
+  const descriptionProblems = hasDescriptions ? checkDescriptions(rawDescriptions) : [];
+  problems.push(...descriptionProblems);
+  const descriptions =
+    hasDescriptions && descriptionProblems.length === 0
+      ? (rawDescriptions as BundleDescription[]).map(normalizeDescription)
+      : [];
   // 攤位清單檔是轉檔程式寫的 JSON：同樣先檢查原本的內容（資料日期不能晚於產生日期）
   const rawStall: unknown = spec.stallLists ?? [];
   const hasStall = !(Array.isArray(rawStall) && rawStall.length === 0);
@@ -842,6 +888,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     !hasDistricts &&
     !hasRemovals &&
     !hasAliases &&
+    !hasDescriptions &&
     !hasStall &&
     !hasRecruit &&
     !hasAddresses &&
@@ -850,7 +897,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     !hasFeeEnds
   ) {
     problems.push(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
     );
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
@@ -932,6 +979,10 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
   if (districts.length > 0) lines.push(`行政區指定：${districts.length} 個場地`);
   if (sessionRemovals.length > 0) lines.push(`營業時段刪除：${sessionRemovals.length} 個時段`);
   if (aliases.length > 0) lines.push(`別名補充：${aliases.length} 個場地`);
+  if (descriptions.length > 0) {
+    const cleared = descriptions.filter((l) => l.to === null).length;
+    lines.push(`簡介更新：${descriptions.length} 個場地${cleared > 0 ? `（其中 ${cleared} 個拿掉簡介）` : ''}`);
+  }
   if (stallLists.length > 0) {
     const venues = stallLists.reduce((n, g) => n + g.venues.length, 0);
     lines.push(`攤位清單：${stallLists.length} 份資料集、${venues} 個場地`);
@@ -966,6 +1017,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(districts.length > 0 ? { districts } : {}),
       ...(sessionRemovals.length > 0 ? { session_removals: sessionRemovals } : {}),
       ...(aliases.length > 0 ? { aliases } : {}),
+      ...(descriptions.length > 0 ? { descriptions } : {}),
       ...(stallLists.length > 0 ? { stall_lists: stallLists } : {}),
       ...(recruitments.length > 0 ? { recruitments } : {}),
       ...(addresses.length > 0 ? { addresses } : {}),
@@ -1543,7 +1595,7 @@ function groupSourceProblems(src: unknown, at: string): string[] {
 }
 
 /**
- * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商、歇業註記、管理單位與電話）：格式對不對、同一組裡有沒有重複。
+ * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商、簡介更新、歇業註記、管理單位與電話）：格式對不對、同一組裡有沒有重複。
  * seen 記同一組已經出現的場地（同一區、名稱正規化後相同＝同一個場地）；dupHint 說明為什麼不能重複。
  */
 function venueRefProblems(v: Record<string, unknown>, vat: string, seen: Set<string>, dupHint: string): string[] {
@@ -1976,6 +2028,65 @@ export function checkAddresses(value: unknown): string[] {
 }
 
 // ---------------------------------------------------------------------------
+// 簡介更新
+// ---------------------------------------------------------------------------
+
+const DESCRIPTION_KEYS = ['name', 'district_code', 'from', 'to', 'url', 'basis'] as const;
+/** 網址（場地頁的簡介是純文字，網址不會變成連結；出處寫在 url） */
+const URL_IN_TEXT_RE = /https?:\/\/|www\./i;
+/** 西元年：「2026 年」「2026年」「2026/3/6」 */
+const YEAR_RE = /20\d{2}(?: ?年|\/)/;
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定） */
+function normalizeDescription(l: BundleDescription): BundleDescription {
+  return { name: l.name, district_code: l.district_code, from: l.from, to: l.to, url: l.url, basis: l.basis };
+}
+
+/**
+ * 簡介更新的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 apply-bundles.sql 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。
+ *   - from、to 各是 null（沒有簡介）或 1–300 字的一段文字（前後不能有空白、不能換行）；兩個不能一樣；
+ *   - to 要寫出是哪一年的消息：這段話會一直顯示在場地頁，只寫「預計年底完工」過了一年就看不出是舊消息；
+ *   - to 不能有電話、信箱（公告常附承辦人的聯絡方式；管理單位的電話有自己的欄位）、不能有網址（不會變成連結）；
+ *   - url 一定要有：場地頁不列簡介的出處，之後有人問「這是哪裡說的」要從稽核紀錄查得到；
+ *   - 同一個場地（同一區、同名）只能出現一次（改兩次，第二次會變成「有人寫過別的簡介、不動」，看起來像沒做）。
+ */
+export function checkDescriptions(value: unknown): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.descriptions) {
+    return [`descriptions 要是 1–${BUNDLE_LIMITS.descriptions} 個簡介更新`];
+  }
+  const p: string[] = [];
+  const seen = new Set<string>();
+  value.forEach((l: unknown, i) => {
+    const at = `descriptions[${i}]`;
+    if (!isObject(l) || !sameKeys(l, DESCRIPTION_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${DESCRIPTION_KEYS.join('、')}`);
+      return;
+    }
+    p.push(...venueRefProblems(l, at, seen, '同一個場地的簡介只能改一次'));
+    const { from, to } = l;
+    for (const [key, v] of [['from', from], ['to', to]] as const) {
+      if (v !== null && !isTidyText(v, BUNDLE_LIMITS.description)) {
+        p.push(`${at}.${key} 要是 1–${BUNDLE_LIMITS.description} 個字的一段文字（前後不能有空白、不能換行）；沒有簡介寫 null`);
+      }
+    }
+    if (from === to) p.push(`${at} 的 from 和 to 一樣，沒有要改的`);
+    if (typeof to === 'string') {
+      if (hasContactDetail(to)) p.push(`${at}.to 不能寫電話號碼或電子信箱`);
+      if (URL_IN_TEXT_RE.test(toHalfWidth(to))) p.push(`${at}.to 不能寫網址（場地頁不會變成連結；出處寫在 url）`);
+      if (!YEAR_RE.test(to)) p.push(`${at}.to 要寫出是哪一年的消息（例：2026 年 11 月、2026/3/6）：不然以後看不出是舊消息`);
+    }
+    if (!(typeof l.url === 'string' && l.url.trim() === l.url && isSafeHttpsUrl(l.url))) {
+      p.push(`${at}.url 一定要有，要是 https:// 開頭的網址（前後不能有空白、不能有帳號密碼）`);
+    }
+    if (typeof l.basis !== 'string' || !l.basis.trim() || charCount(l.basis) > BUNDLE_LIMITS.basis) {
+      p.push(`${at}.basis 要寫簡介的依據（1–${BUNDLE_LIMITS.basis} 個字）`);
+    }
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
 // 歇業註記
 // ---------------------------------------------------------------------------
 
@@ -2235,6 +2346,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasDistricts = Object.prototype.hasOwnProperty.call(value, 'districts');
   const hasRemovals = Object.prototype.hasOwnProperty.call(value, 'session_removals');
   const hasAliases = Object.prototype.hasOwnProperty.call(value, 'aliases');
+  const hasDescriptions = Object.prototype.hasOwnProperty.call(value, 'descriptions');
   const hasStall = Object.prototype.hasOwnProperty.call(value, 'stall_lists');
   const hasRecruit = Object.prototype.hasOwnProperty.call(value, 'recruitments');
   const hasAddresses = Object.prototype.hasOwnProperty.call(value, 'addresses');
@@ -2249,6 +2361,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
     ...(hasDistricts ? ['districts'] : []),
     ...(hasRemovals ? ['session_removals'] : []),
     ...(hasAliases ? ['aliases'] : []),
+    ...(hasDescriptions ? ['descriptions'] : []),
     ...(hasStall ? ['stall_lists'] : []),
     ...(hasRecruit ? ['recruitments'] : []),
     ...(hasAddresses ? ['addresses'] : []),
@@ -2258,7 +2371,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses、有歇業註記時另加 closed_venues、有管理單位與電話時另加 contacts、有攤位費方案結束時另加 fee_ends）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有簡介更新時另加 descriptions、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses、有歇業註記時另加 closed_venues、有管理單位與電話時另加 contacts、有攤位費方案結束時另加 fee_ends）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
@@ -2267,6 +2380,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (hasDistricts) p.push(...checkDistricts(value.districts));
   if (hasRemovals) p.push(...checkSessionRemovals(value.session_removals));
   if (hasAliases) p.push(...checkAliases(value.aliases));
+  if (hasDescriptions) p.push(...checkDescriptions(value.descriptions));
   // 攤位清單的資料日期、招商中的報名結束日都和寫入包自己的產生日期比（不是今天：repo 裡的寫入包過了多久都一樣通過）
   const madeOn = typeof value.made_on === 'string' && isDateOnly(value.made_on) ? value.made_on : undefined;
   if (hasStall) p.push(...checkStallLists(value.stall_lists, madeOn));
@@ -2303,6 +2417,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       !hasDistricts &&
       !hasRemovals &&
       !hasAliases &&
+      !hasDescriptions &&
       !hasStall &&
       !hasRecruit &&
       !hasAddresses &&
@@ -2311,7 +2426,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       !hasFeeEnds)
   ) {
     p.push(
-      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束的寫入包可以是空的）`,
+      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束的寫入包可以是空的）`,
     );
     return p;
   }
@@ -2382,8 +2497,8 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記、管理單位與電話、
-  // 攤位費方案結束依序接在 files 後面（一個場地或方案一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
+  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、
+  // 管理單位與電話、攤位費方案結束依序接在 files 後面（一個場地或方案一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
     blocks.push(['  "locations": [', b.locations.map((l) => `    ${j(normalizeLocation(l))}`).join(',\n'), '  ]']);
@@ -2406,6 +2521,13 @@ export function formatBundle(b: WriteBundle): string {
   }
   if (b.aliases) {
     blocks.push(['  "aliases": [', b.aliases.map((l) => `    ${j(normalizeAlias(l))}`).join(',\n'), '  ]']);
+  }
+  if (b.descriptions) {
+    blocks.push([
+      '  "descriptions": [',
+      b.descriptions.map((l) => `    ${j(normalizeDescription(l))}`).join(',\n'),
+      '  ]',
+    ]);
   }
   // 攤位清單：一組（一份資料集）一個物件，裡面一個場地一行（營業項目全部在那一行：改了哪個場地的清單一眼看得出來）
   if (b.stall_lists) {

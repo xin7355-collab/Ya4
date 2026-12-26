@@ -93,7 +93,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 # ---- jq 先擋格式不對的寫入包（不連資料庫） ----
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
-  kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array stall-not-array \
+  kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array descriptions-not-array stall-not-array \
   recruit-not-array addresses-not-array closed-not-array contacts-not-array fee-ends-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
@@ -118,15 +118,16 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
       ;;
     removals-not-array) printf '{"format":1,"id":"20261209-x","files":[],"session_removals":{"name":"a"}}' >"$bad_dir/20261209-x.json" ;;
     aliases-not-array) printf '{"format":1,"id":"20261209-x","files":[],"aliases":"甲夜市"}' >"$bad_dir/20261209-x.json" ;;
+    descriptions-not-array) printf '{"format":1,"id":"20261209-x","files":[],"descriptions":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     stall-not-array) printf '{"format":1,"id":"20261209-x","files":[],"stall_lists":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     recruit-not-array) printf '{"format":1,"id":"20261209-x","files":[],"recruitments":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     addresses-not-array) printf '{"format":1,"id":"20261209-x","files":[],"addresses":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     closed-not-array) printf '{"format":1,"id":"20261209-x","files":[],"closed_venues":{"name":"甲夜市"}}' >"$bad_dir/20261209-x.json" ;;
     contacts-not-array) printf '{"format":1,"id":"20261209-x","files":[],"contacts":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     fee-ends-not-array) printf '{"format":1,"id":"20261209-x","files":[],"fee_ends":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
-    # 十三段都是空的：什麼都沒有，不送
+    # 十四段都是空的：什麼都沒有，不送
     empty-all)
-      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[],"contacts":[],"fee_ends":[]}' \
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"descriptions":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[],"contacts":[],"fee_ends":[]}' \
         >"$bad_dir/20261209-x.json"
       ;;
   esac
@@ -196,6 +197,17 @@ run dry-run "$alias_dir"
 check "只有別名補充：通過格式檢查、有連資料庫" psql_called
 check "只有別名補充：結束碼 0" [ "$code" -eq 0 ]
 check "只有別名補充：別名補充有送出" [ "$(jq -r '.[0].aliases | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有簡介更新的寫入包（files 是空的）：可以送
+desc_dir="$tmp/desc"
+mkdir -p "$desc_dir"
+printf '{"format":1,"id":"20261226-desc","label":"測試","made_on":"2026-12-26","publish":false,"replace_drafts":[],"files":[],"descriptions":[{"name":"甲市場","district_code":"67000270","from":null,"to":"測試簡介：2026 年改建","url":"https://news.example.org/works","basis":"測試簡介依據"}]}\n' \
+  >"$desc_dir/20261226-desc.json"
+run dry-run "$desc_dir"
+check "只有簡介更新：通過格式檢查、有連資料庫" psql_called
+check "只有簡介更新：結束碼 0" [ "$code" -eq 0 ]
+check "只有簡介更新：有送出（原本沒有簡介的 null 也在）" \
+  [ "$(jq -c '.[0].descriptions | map([.from, .to])' "$tmp/received.json" 2>/dev/null)" = '[[null,"測試簡介：2026 年改建"]]' ]
 
 # 只有地址改正的寫入包（files 是空的）：可以送
 addr_dir="$tmp/addr"
@@ -469,6 +481,22 @@ check "只有地址改正：沒有括號說明、沒有發佈那一段" lacks "�
 check "只有地址改正：不印名稱（公開紀錄）" lacks "甲市場"
 check "只有地址改正：不印地址與依據" bash -c "! grep -qE '乙路2號|甲街1號|測試地址依據' '$tmp/stdout'"
 
+# ---- 簡介更新：接在別名補充後面、管理單位與電話前面（寫入的順序）；只有簡介更新的寫入包不發佈 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].aliases = {"changed":1,"already":0,"deleted":0,"added":1,"errors":[]}
+  | .bundles[1].descriptions = {"changed":16,"already":1,"kept":1,"deleted":1,"errors":[]}
+  | .bundles[1].contacts = {"filled":2,"already":0,"kept":0,"deleted":0,"phones":1,"errors":[]}')"
+run apply
+check "簡介更新：各段的順序（別名補充 → 簡介更新 → 管理單位與電話）、不動的各寫原因" \
+  has "別名補充 1 個場地（加了 1 個別名）；簡介更新 16（已經是新的簡介、不動 1）（有人寫過別的簡介、不動 1）（刪除了、不動 1）；補管理單位與電話 2 個場地（有補電話 1）；"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261226-desc" | .files = [] | .publish = null | .replace.replaced = 0
+  | .descriptions = {"changed":1,"already":0,"kept":0,"deleted":0,"errors":[]}]' <<<"$ok_result")"
+run apply "$desc_dir"
+check "只有簡介更新：只寫數字、不發佈" has "- 20261226-desc：簡介更新 1"
+check "只有簡介更新：沒有括號說明" lacks "簡介更新 1（"
+check "只有簡介更新：沒有發佈那一段" lacks "簡介更新 1；"
+check "只有簡介更新：不印名稱、簡介、網址與依據（公開紀錄）" \
+  bash -c "! grep -qE '甲市場|測試簡介|news.example.org' '$tmp/stdout'"
+
 # ---- 歇業註記：接在招商後面、行政區指定前面（寫入的順序）；只有歇業註記的寫入包不發佈 ----
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].recruitments = {"created":3,"unchanged":0,"deleted":0,"errors":[]}
   | .bundles[1].closed_venues = {"closed":2,"already":1,"confirmed":1,"draft":1,"deleted":1,"errors":[]}
@@ -646,6 +674,19 @@ check "地址改正寫不進去：第幾個與原因類別（照寫入順序：�
   has "第 2 個類型調整（找不到場地）、第 2 個地址改正（找不到場地）、第 3 個地址改正（其他）、第 1 個別名補充（找不到場地）"
 check "地址改正寫不進去：每包一行標出數量" has "類型調整 1（寫不進去 1）；地址改正 1（寫不進去 2）；別名補充 1 個場地（加了 1 個別名）（寫不進去 1）"
 check "地址改正寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261226-desc","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "aliases":{"changed":0,"already":0,"deleted":0,"added":0,"errors":[{"index":1,"kind":"找不到場地"}]},
+   "descriptions":{"changed":2,"already":0,"kept":0,"deleted":0,"errors":[{"index":2,"kind":"找不到場地"},{"index":4,"kind":"其他"}]},
+   "contacts":{"filled":0,"already":0,"kept":0,"deleted":0,"phones":0,"errors":[{"index":3,"kind":"找不到場地"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$desc_dir"
+check "簡介更新寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "簡介更新寫不進去：第幾個與原因類別（照寫入順序：別名→簡介更新→管理單位與電話）" \
+  has "第 1 個別名補充（找不到場地）、第 2 個簡介更新（找不到場地）、第 4 個簡介更新（其他）、第 3 個管理單位與電話（找不到場地）"
+check "簡介更新寫不進去：每包一行標出數量" has "簡介更新 2（寫不進去 2）；補管理單位與電話 0 個場地"
+check "簡介更新寫不進去：不說已寫入" lacks "已寫入。"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
   {"id":"20261211-stall","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
