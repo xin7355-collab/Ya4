@@ -134,8 +134,8 @@ declare
 begin
   select to_jsonb(q) into v from (
     select id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name,
-           address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, recruitment_status, verification_level,
-           verified_at, freshness, aliases, description, manager_org, website_url, social_url, contact_phone, version, needs_review
+           address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, fee_goods_limited, recruitment_status,
+           verification_level, verified_at, freshness, aliases, description, manager_org, website_url, social_url, contact_phone, version, needs_review
     from public.v_venue_cards where id = p_id) as q;
   if v is null then
     return null;
@@ -240,8 +240,8 @@ begin
     select * from (values
       ('最外層', r, 'closures,fee_plans,goods,recruitments,sessions,source,venue'),
       ('venue', r -> 'venue',
-       'address,aliases,contact_phone,county_code,county_name,description,district_code,district_name,freshness,has_fee_plan,id,'
-       'is_demo,lat,legal_basis,lng,manager_org,name,needs_review,recruitment_status,rent_max,rent_min,rent_unit,session_types,'
+       'address,aliases,contact_phone,county_code,county_name,description,district_code,district_name,fee_goods_limited,freshness,'
+       'has_fee_plan,id,is_demo,lat,legal_basis,lng,manager_org,name,needs_review,recruitment_status,rent_max,rent_min,rent_unit,session_types,'
        'short_id,social_url,status,venue_kind,verification_level,verified_at,version,website_url'),
       ('source', r -> 'source', 'attribution_text,id,kind,license,publisher,retrieved_at,title,url'),
       ('sessions', r -> 'sessions' -> 0,

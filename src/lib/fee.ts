@@ -486,6 +486,8 @@ export interface CardFeeInput {
   hasCommission?: boolean;
   /** 場地頁列不列得出攤位費方案（has_fee_plan）；null／undefined＝不知道 */
   hasFeePlan?: boolean | null;
+  /** 目前有效的方案全部限定品項（fee_goods_limited）；null／undefined＝不知道 */
+  feeGoodsLimited?: boolean | null;
 }
 
 export interface CardFeeLine {
@@ -499,6 +501,8 @@ export interface CardFeeLine {
 export interface CardFeeDisplay {
   /** 估算在前、原始租金在後；兩者文字格式不同，絕不會被看成同一個數字 */
   lines: CardFeeLine[];
+  /** 金額只適用某些品項時「只適用部分品項」；沒有金額就不寫（沒有東西可以限定） */
+  goodsNote: string | null;
   /** 租金單位無法換算每營業日（按檔等）而且沒有估算時「無法換算每營業日」，避免攤販自己把每檔租金當日租比較 */
   estimateNote: string | null;
   /** 有抽成時「另有抽成」（估算不含抽成，可能偏低） */
@@ -519,6 +523,8 @@ function spokenRange(min: number | null | undefined, max: number | null | undefi
  * - 原始租金（v_venue_cards）→「月租 NT$6,000–9,000」「按檔 NT$9,000／檔」（formatRawRent；沒有單位就叫「租金」）
  * - 租金按檔等無法換算、又沒有估算 →「無法換算每營業日」
  * - 有抽成 →「另有抽成」
+ * - 有金額，而且目前有效的方案全部限定品項 →「只適用部分品項」：彰化市、馬公的市場只查得到豬肉攤的租金，臺北的空攤每一攤
+ *   限定業種。只寫金額，賣別的東西的攤販會以為自己也是這個價錢；是哪些品項，點進場地頁看方案
  * - 兩者都沒有：有方案但沒有一個數字可以寫（只有抽成、只有管理費）→「攤位費見詳情」；
  *   一個方案都沒有 →「尚無攤位費資料」（正式資料九成以上的場地是這種：寫「見詳情」等於請攤販白跑一趟）；
  *   不知道有沒有（舊快取）→ 照舊「攤位費見詳情」
@@ -544,6 +550,7 @@ export function cardFeeDisplay(v: CardFeeInput): CardFeeDisplay {
   }
   return {
     lines,
+    goodsNote: lines.length > 0 && v.feeGoodsLimited === true ? '只適用部分品項' : null,
     estimateNote:
       !hasEstimate && hasRent && v.rentUnit != null && !TIME_BASED_UNITS.has(v.rentUnit) ? '無法換算每營業日' : null,
     commissionNote: v.hasCommission ? '另有抽成' : null,
@@ -660,4 +667,16 @@ export function publicFeePlans<
   // sort 是穩定排序：同一天開始的保持原本順序
   upcoming.sort((a, b) => compareDate(a.from, b.from));
   return [...current, ...upcoming.map((u) => u.item)];
+}
+
+/**
+ * 目前有效的方案全部限定品項（沒有一個「不限品項」）：卡片上的金額不是每個攤販都適用。
+ * 與 v_venue_cards、find_venues 的 fee_goods_limited 同一條線：還沒開始、已經結束的不看，沒有現行方案＝false。
+ */
+export function isFeeGoodsLimited(
+  plans: readonly Pick<StallFeePlan, 'goodsScope' | 'validFrom' | 'validUntil'>[],
+  today: string,
+): boolean {
+  const current = publicFeePlans(plans, today).filter((p) => !p.upcoming);
+  return current.length > 0 && current.every((p) => p.plan.goodsScope !== 'any');
 }

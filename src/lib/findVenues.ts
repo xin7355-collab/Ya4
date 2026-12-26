@@ -21,7 +21,7 @@
  * - limit 預設 20、上限 50
  */
 import { GOODS_BY_CODE } from '@/constants/goodsCategories';
-import { planHasCommission, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
+import { isFeeGoodsLimited, planHasCommission, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
 import { isRecruiting, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
@@ -129,7 +129,7 @@ export interface FindVenueSource {
   lng: number;
   lat: number;
   sessions: readonly Pick<VenueSession, 'sessionType' | 'recurrence' | 'validFrom' | 'validUntil'>[];
-  feePlans: readonly Pick<StallFeePlan, 'components' | 'validFrom' | 'validUntil'>[];
+  feePlans: readonly Pick<StallFeePlan, 'components' | 'goodsScope' | 'validFrom' | 'validUntil'>[];
   goods: readonly Pick<GoodsCategory, 'code' | 'parentCode'>[];
   /** deadlineAt／applyUntil 用來算實際狀態（與 DB 相同） */
   recruitments: readonly RecruitmentTiming[];
@@ -258,6 +258,8 @@ export function findVenues(
       hasCommission: fee.hasCommission,
       // 與 SQL 的 has_fee_plan 同一條線：場地頁列得出來的方案（目前有效＋未來生效）
       hasFeePlan: publicFeePlans(v.feePlans, today).length > 0,
+      // 與 SQL 的 fee_goods_limited 同一條線：目前有效的方案全部限定品項
+      feeGoodsLimited: isFeeGoodsLimited(v.feePlans, today),
       recruitmentStatus,
       verificationLevel: v.verificationLevel,
       verifiedAt: v.verifiedAt,

@@ -330,6 +330,11 @@ export interface VenueCard {
    * null／undefined＝不知道（還沒更新的資料庫、這版之前存在手機裡的快取）：卡片照舊寫「攤位費見詳情」。
    */
   hasFeePlan?: boolean | null;
+  /**
+   * 目前有效的方案全部限定品項（例如只查得到豬肉攤的租金）：卡片在金額旁邊寫「只適用部分品項」。
+   * null／undefined＝不知道（同上）：不寫這一句。
+   */
+  feeGoodsLimited?: boolean | null;
   recruitmentStatus: RecruitmentStatus | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
@@ -519,6 +524,8 @@ export interface FoundVenue {
   hasCommission: boolean;
   /** 場地頁列不列得出攤位費方案（同 VenueCard.hasFeePlan）；null／undefined＝不知道 */
   hasFeePlan?: boolean | null;
+  /** 目前有效的方案全部限定品項（同 VenueCard.feeGoodsLimited）；null／undefined＝不知道 */
+  feeGoodsLimited?: boolean | null;
   recruitmentStatus: RecruitmentStatus | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;

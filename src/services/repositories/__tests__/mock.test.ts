@@ -7,7 +7,7 @@ import { MockVenueRepository } from '@/services/repositories/mock';
 import { RepositoryError } from '@/services/repositories/types';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { taipeiToday } from '@/lib/datetime';
-import { publicFeePlans, summarizeFeePlan } from '@/lib/fee';
+import { isFeeGoodsLimited, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { districtTileCounts, matchesTile } from '@/lib/mapMarkers';
 import type { FindVenuesFilters, Freshness } from '@/types/domain';
 
@@ -228,6 +228,22 @@ describe('MockVenueRepository', () => {
       expect(found?.hasFeePlan).toBe(want);
     }
     expect([...seen].sort()).toEqual([false, true]);
+  });
+
+  it('feeGoodsLimited：清單卡片、詳情、找攤位三處一致；全部限定、沒有限定、一限一不限三種都有示意', async () => {
+    const today = taipeiToday(NOW);
+    const seen = new Set<string>();
+    for (const v of PUBLISHED) {
+      const want = isFeeGoodsLimited(v.feePlans, today);
+      const scopes = new Set(v.feePlans.map((p) => p.goodsScope === 'any'));
+      seen.add(scopes.size === 2 ? '一限一不限' : scopes.has(false) ? '全部限定' : scopes.has(true) ? '不限' : '沒有方案');
+      expect((await repo.getVenue(v.id))?.feeGoodsLimited).toBe(want);
+      const card = (await repo.listByDistrict(v.districtCode)).find((c) => c.id === v.id);
+      expect(card?.feeGoodsLimited).toBe(want);
+      const found = (await repo.findVenues({ districtCode: v.districtCode, includeUnknownLegal: true }, {})).find((f) => f.id === v.id);
+      expect(found?.feeGoodsLimited).toBe(want);
+    }
+    expect([...seen].sort()).toEqual(['一限一不限', '不限', '全部限定', '沒有方案'].sort());
   });
 
   it('getVenue：uuid 或 short_id；找不到回 null', async () => {

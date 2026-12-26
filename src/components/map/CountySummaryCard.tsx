@@ -45,8 +45,9 @@ interface CountySummaryCardProps {
 function VenueRow({ venue, onPress }: { venue: FoundVenue; onPress: () => void }) {
   const { colors } = useAppTheme();
   const fee = cardFeeDisplay(venue);
-  const feeText = fee.lines[0]?.text ?? fee.fallback ?? '';
-  const feeSpoken = fee.lines[0]?.spoken ?? fee.fallback ?? '';
+  // 只寫一個金額；限定品項時一起寫，不然看起來像每種攤販都是這個價錢
+  const feeText = [fee.lines[0]?.text ?? fee.fallback, fee.goodsNote].filter(Boolean).join('・');
+  const feeSpoken = [fee.lines[0]?.spoken ?? fee.fallback, fee.goodsNote].filter(Boolean).join('，');
   const sessions = venue.sessionTypes.slice(0, MAX_SESSION_BADGES);
   const more = venue.sessionTypes.length - sessions.length;
   const a11y = [

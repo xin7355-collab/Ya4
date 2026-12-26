@@ -21,7 +21,7 @@ import { DEMO_SOURCE, DEMO_VENUES, type DemoVenueRecord } from '@/data/demo/venu
 import { getCounty, getDistrict } from '@/features/map/adminAreas';
 import { getVenueSearchPlaces } from '@/features/search/venueSearchPlaces';
 import { taipeiToday } from '@/lib/datetime';
-import { planHasCommission, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
+import { isFeeGoodsLimited, planHasCommission, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
@@ -139,6 +139,8 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     ...rentRange(v.feePlans, today),
     // 與 v_venue_cards.has_fee_plan 相同：場地頁列得出來的方案（目前有效＋未來生效）
     hasFeePlan: publicFeePlans(v.feePlans, today).length > 0,
+    // 與 v_venue_cards.fee_goods_limited 相同：目前有效的方案全部限定品項
+    feeGoodsLimited: isFeeGoodsLimited(v.feePlans, today),
     // 實際狀態（與 v_venue_cards.recruitment_status 相同）
     recruitmentStatus: venueRecruitmentStatus(v.recruitments, now),
     verificationLevel: v.verificationLevel,
@@ -185,6 +187,7 @@ export function toCard(d: VenueDetail): VenueCard {
     rentMax: d.rentMax,
     rentUnit: d.rentUnit,
     hasFeePlan: d.hasFeePlan,
+    feeGoodsLimited: d.feeGoodsLimited,
     recruitmentStatus: d.recruitmentStatus,
     verificationLevel: d.verificationLevel,
     verifiedAt: d.verifiedAt,

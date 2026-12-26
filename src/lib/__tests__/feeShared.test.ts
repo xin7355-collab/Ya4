@@ -70,6 +70,7 @@ function toSource(c: FixtureCase, index: number): FindVenueSource {
       validUntil: s.valid_until ?? null,
     })),
     feePlans: c.plans.map((p, j) => ({
+      goodsScope: 'any',
       components: p.components.map((x, k) => mapFeeComponent({ id: `c${index}-${j}-${k}`, ...x })),
       validFrom: p.valid_from ?? null,
       validUntil: p.valid_until ?? null,

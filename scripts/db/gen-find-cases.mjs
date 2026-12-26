@@ -46,6 +46,7 @@ const UNITS = new Set([
   'per_operating_day', 'per_calendar_day', 'per_week', 'per_month', 'per_quarter',
   'per_year', 'per_event', 'per_kwh', 'per_lamp', 'one_time',
 ]);
+const GOODS_SCOPES = new Set(['any', 'food', 'non_food', 'drink', 'other']);
 // find_venues 的參數與型別
 const PARAMS = {
   p_lng: 'number', p_lat: 'number', p_radius_km: 'number', p_weekday: 'weekday',
@@ -118,8 +119,8 @@ function checkComponent(x, where) {
 function checkExpected(e, where) {
   if (!isObj(e)) fail(`${where} 缺少 expected`);
   const keys = Object.keys(e).sort().join(',');
-  if (keys !== 'daily_fee_max,daily_fee_min,has_fee_plan,recruitment_status,session_types,weekdays') {
-    fail(`${where} 必須剛好有 session_types、weekdays、recruitment_status、daily_fee_min、daily_fee_max、has_fee_plan`);
+  if (keys !== 'daily_fee_max,daily_fee_min,fee_goods_limited,has_fee_plan,recruitment_status,session_types,weekdays') {
+    fail(`${where} 必須剛好有 session_types、weekdays、recruitment_status、daily_fee_min、daily_fee_max、has_fee_plan、fee_goods_limited`);
   }
   if (!Array.isArray(e.session_types) || !e.session_types.every((t) => SESSION_TYPES.includes(t))) fail(`${where}.session_types 不正確`);
   const order = e.session_types.map((t) => SESSION_TYPES.indexOf(t));
@@ -134,6 +135,8 @@ function checkExpected(e, where) {
   }
   if (typeof e.has_fee_plan !== 'boolean') fail(`${where}.has_fee_plan 必須是布林`);
   if (fee[0] !== null && !e.has_fee_plan) fail(`${where}：算得出攤位費，has_fee_plan 不可能是 false`);
+  if (typeof e.fee_goods_limited !== 'boolean') fail(`${where}.fee_goods_limited 必須是布林`);
+  if (e.fee_goods_limited && !e.has_fee_plan) fail(`${where}：沒有攤位費方案，fee_goods_limited 不可能是 true`);
 }
 
 function checkParam(name, value, where) {
@@ -205,6 +208,8 @@ doc.venues.forEach((v, i) => {
   if (!Array.isArray(v.plans)) fail(`${where} 的 plans 必須是陣列`);
   v.plans.forEach((p, j) => {
     checkRange(p, 'valid_from', 'valid_until', `${where}.plans[${j}]`);
+    // 沒寫＝不限品項（DB 的預設值）；寫錯字的話 SQL 會在建資料時才失敗，看不出是案例寫錯
+    if (p.goods_scope !== undefined && !GOODS_SCOPES.has(p.goods_scope)) fail(`${where}.plans[${j}] 的 goods_scope 不在 DB enum 內：${p.goods_scope}`);
     if (!Array.isArray(p.components) || p.components.length === 0) fail(`${where}.plans[${j}] 至少要有一個 components`);
     p.components.forEach((x, k) => checkComponent(x, `${where}.plans[${j}].components[${k}]`));
   });

@@ -6,6 +6,7 @@ import { mapFeeComponent, mapRecurrence, toFindVenuesRpcParams } from '@/service
 import type {
   FindVenuesFilters,
   FindVenuesPage,
+  GoodsScope,
   IsoWeekday,
   LegalBasis,
   RecruitmentStatus,
@@ -22,7 +23,8 @@ import type {
  * 1. 案例的參數就是 App 會送出的參數：把案例參數還原成畫面的篩選條件，toFindVenuesRpcParams 要得到同一組（含預設值）
  *    → SQL 那邊測到的，就是正式版會收到的請求
  * 2. 示意資料模式（findVenues）依序回傳的場地＝expected；距離與 approx_m 相差 ≤ 1%（DB 橢球距離、這裡 haversine）
- * 3. 每個已發佈場地的彙整欄位（時段類型、營業星期、招商狀態、每營業日攤位費、有沒有攤位費方案）＝expected
+ * 3. 每個已發佈場地的彙整欄位（時段類型、營業星期、招商狀態、每營業日攤位費、有沒有攤位費方案、是不是只適用部分品項）
+ *    ＝expected
  * 4. 案例本身還留著這次要防的情況（排序規則會對調的名稱、同名同點、子類找上層、半徑上限…），以免日後改案例時刪掉
  */
 // 讀測試資料檔：與 feeShared.test.ts 相同，不載入 @types/node，只宣告用到的最小介面
@@ -44,7 +46,8 @@ interface FixtureVenue {
   legal_basis: LegalBasis;
   status: VenueStatus;
   sessions: { session_type: SessionType; recurrence: unknown; valid_from?: string; valid_until?: string }[];
-  plans: { valid_from?: string; valid_until?: string; components: Record<string, unknown>[] }[];
+  /** goods_scope 沒寫＝不限品項（DB 的預設值） */
+  plans: { goods_scope?: GoodsScope; valid_from?: string; valid_until?: string; components: Record<string, unknown>[] }[];
   goods: string[];
   recruitments: { status: RecruitmentStatus; apply_from?: string; apply_until?: string; deadline_at?: string }[];
   expected?: {
@@ -54,6 +57,7 @@ interface FixtureVenue {
     daily_fee_min: number | null;
     daily_fee_max: number | null;
     has_fee_plan: boolean;
+    fee_goods_limited: boolean;
   };
 }
 interface FixtureParams {
@@ -125,6 +129,7 @@ function toSource(v: FixtureVenue): FindVenueSource {
       validUntil: s.valid_until ?? null,
     })),
     feePlans: v.plans.map((p, j) => ({
+      goodsScope: p.goods_scope ?? 'any',
       components: p.components.map((x, k) => mapFeeComponent({ id: `${v.key}-${j}-${k}`, ...x })),
       validFrom: p.valid_from ?? null,
       validUntil: p.valid_until ?? null,
@@ -212,6 +217,7 @@ describe('與 DB 共用的找攤位案例（find_cases.json）：每個已發佈
       daily_fee_min: row?.dailyFeeMin,
       daily_fee_max: row?.dailyFeeMax,
       has_fee_plan: row?.hasFeePlan,
+      fee_goods_limited: row?.feeGoodsLimited,
     }).toEqual(v.expected);
   });
 });
@@ -265,6 +271,25 @@ describe('共用案例本身', () => {
     expect(published.some((v) => v.legal_basis === 'unknown')).toBe(true);
     expect(shared.venues.some((v) => v.sessions.some((s) => s.valid_until !== undefined))).toBe(true);
     expect(shared.venues.some((v) => v.sessions.some((s) => s.valid_from !== undefined))).toBe(true);
+  });
+
+  it('留著品項範圍會算錯的幾種：還沒開始或已結束的方案把答案反過來、一限一不限、沒有現行方案', () => {
+    const isCurrent = (p: FixtureVenue['plans'][number]) => p.valid_from !== '2099-01-01' && p.valid_until !== '2019-01-01';
+    const limited = (plans: FixtureVenue['plans']) => plans.length > 0 && plans.every((p) => (p.goods_scope ?? 'any') !== 'any');
+    const mixed = published.filter((v) => v.plans.length > 1);
+    // 把所有方案都算進去就會答錯的：兩個方向都要有
+    const flipped = mixed.filter((v) => limited(v.plans) !== limited(v.plans.filter(isCurrent)));
+    expect(flipped.some((v) => v.expected?.fee_goods_limited === true)).toBe(true);
+    // 只要「有一個限定」就當成限定會答錯的
+    expect(
+      mixed.some((v) => v.expected?.fee_goods_limited === false && v.plans.filter(isCurrent).some((p) => (p.goods_scope ?? 'any') !== 'any')),
+    ).toBe(true);
+    // 目前不限、之後才限定
+    expect(
+      mixed.some((v) => v.expected?.fee_goods_limited === false && v.plans.some((p) => !isCurrent(p) && p.goods_scope === 'food')),
+    ).toBe(true);
+    // 只剩已結束的限定方案 → 沒有現行方案，不能說「只適用部分品項」
+    expect(published.some((v) => limited(v.plans) && !v.plans.some(isCurrent) && v.expected?.fee_goods_limited === false)).toBe(true);
   });
 
   it('分頁的頁與頁接得起來：每頁 6 筆的三頁合起來＝不分頁的結果', () => {

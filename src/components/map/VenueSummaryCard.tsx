@@ -132,6 +132,11 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
             {line.text}
           </AppText>
         ))}
+        {fee.goodsNote ? (
+          <AppText variant="caption" color="textSecondary">
+            {fee.goodsNote}
+          </AppText>
+        ) : null}
         {fee.estimateNote ? (
           <AppText variant="caption" color="textSecondary">
             {fee.estimateNote}

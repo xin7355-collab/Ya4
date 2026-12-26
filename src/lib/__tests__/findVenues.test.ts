@@ -52,9 +52,9 @@ function fee(
 
 function plan(
   components: StallFeeComponent[],
-  extra: Partial<Pick<StallFeePlan, 'validFrom' | 'validUntil'>> = {},
+  extra: Partial<Pick<StallFeePlan, 'goodsScope' | 'validFrom' | 'validUntil'>> = {},
 ): FindVenueSource['feePlans'][number] {
-  return { components, validFrom: '2026-01-01', validUntil: null, ...extra };
+  return { components, goodsScope: 'any', validFrom: '2026-01-01', validUntil: null, ...extra };
 }
 
 function venue(over: Partial<FindVenueSource> = {}): FindVenueSource {
@@ -360,6 +360,15 @@ describe('攤位費上限（每營業日估算的最低值）', () => {
     expect(flag('2026-01-01', '2026-12-01')).toBe(true);
     expect(flag('2027-01-01', null)).toBe(true);
     expect(flag(null, null)).toBe(true);
+  });
+
+  it('feeGoodsLimited＝目前有效的方案全部限定品項（與 DB 的 fee_goods_limited 相同）；不影響估算出來的金額', () => {
+    const rent = [fee('rent', 500, 500, 'per_operating_day')];
+    const row = (...plans: FindVenueSource['feePlans']) => findVenues([venue({ feePlans: plans })], {}, {}, NOW)[0];
+    expect(row(plan(rent, { goodsScope: 'food' }))).toMatchObject({ feeGoodsLimited: true, dailyFeeMin: 500, dailyFeeMax: 500 });
+    expect(row(plan(rent)).feeGoodsLimited).toBe(false);
+    expect(row(plan(rent, { goodsScope: 'food' }), plan(rent)).feeGoodsLimited).toBe(false);
+    expect(row().feeGoodsLimited).toBe(false);
   });
 
   it('venueDailyFee 只用目前有效的時段推算營業日', () => {

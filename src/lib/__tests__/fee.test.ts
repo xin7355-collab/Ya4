@@ -11,6 +11,7 @@ import {
   formatRentShort,
   formatThousands,
   formatTwdRange,
+  isFeeGoodsLimited,
   perOperatingDay,
   planHasCommission,
   planNote,
@@ -23,7 +24,7 @@ import {
   utilityState,
 } from '@/lib/fee';
 import { WEEKS_PER_MONTH } from '@/lib/schedule';
-import type { FeeUnit, Recurrence, StallFeeComponent } from '@/types/domain';
+import type { FeeUnit, GoodsScope, Recurrence, StallFeeComponent } from '@/types/domain';
 
 let n = 0;
 function comp(p: Partial<StallFeeComponent> & Pick<StallFeeComponent, 'component' | 'unit'>): StallFeeComponent {
@@ -212,6 +213,7 @@ describe('cardFeeDisplay（卡片：原始租金與每營業日估算絕不混�
   it('沒有任何方案 →「尚無攤位費資料」，不叫攤販點進去看；有方案但沒有數字可寫 → 照舊「見詳情」', () => {
     expect(cardFeeDisplay({ hasFeePlan: false })).toEqual({
       lines: [],
+      goodsNote: null,
       estimateNote: null,
       commissionNote: null,
       fallback: '尚無攤位費資料',
@@ -231,6 +233,54 @@ describe('cardFeeDisplay（卡片：原始租金與每營業日估算絕不混�
       expect(cardFeeDisplay({ dailyFeeMin: 600, dailyFeeMax: 600, hasFeePlan }).fallback).toBeNull();
       expect(cardFeeDisplay({ rentMin: 600, rentMax: 600, rentUnit: 'per_month', hasFeePlan }).fallback).toBeNull();
     }
+  });
+
+  // 正式資料 108 個有現行攤位費的公開場地裡 25 個只查得到某種攤位的價錢（2026-12-26）：彰化市的市場只有豬肉攤，
+  // 卡片只寫「月租 NT$2,000–6,000」，賣別的東西的攤販會以為自己也是這個價錢
+  it('方案全部限定品項 → 金額旁邊寫「只適用部分品項」；兩種金額都一樣', () => {
+    const rent = cardFeeDisplay({ rentMin: 2000, rentMax: 6000, rentUnit: 'per_month', feeGoodsLimited: true });
+    expect(rent.goodsNote).toBe('只適用部分品項');
+    // 只多這一句，金額照舊
+    expect(rent.lines.map((l) => l.text)).toEqual(['月租 NT$2,000–6,000']);
+    expect(cardFeeDisplay({ dailyFeeMin: 400, dailyFeeMax: 600, feeGoodsLimited: true }).goodsNote).toBe('只適用部分品項');
+  });
+
+  it('有不限品項的方案、或不知道（舊快取、還沒更新的資料庫）→ 不寫；沒有金額可寫時也不寫', () => {
+    for (const feeGoodsLimited of [false, null, undefined]) {
+      expect(cardFeeDisplay({ rentMin: 600, rentMax: 600, rentUnit: 'per_month', feeGoodsLimited }).goodsNote).toBeNull();
+    }
+    // 「攤位費見詳情」後面接「只適用部分品項」會讀不懂：點進去每個方案都寫了品項
+    expect(cardFeeDisplay({ hasFeePlan: true, feeGoodsLimited: true })).toMatchObject({ fallback: '攤位費見詳情', goodsNote: null });
+  });
+});
+
+describe('isFeeGoodsLimited（與 DB 的 fee_goods_limited 同一條線）', () => {
+  const TODAY = '2026-12-03';
+  const p = (goodsScope: GoodsScope, validFrom: string | null = null, validUntil: string | null = null) => ({
+    goodsScope,
+    validFrom,
+    validUntil,
+  });
+
+  it('目前有效的方案沒有一個「不限品項」→ true；限的品項不一樣也算', () => {
+    expect(isFeeGoodsLimited([p('food')], TODAY)).toBe(true);
+    expect(isFeeGoodsLimited([p('food'), p('non_food'), p('drink'), p('other')], TODAY)).toBe(true);
+    expect(isFeeGoodsLimited([p('any')], TODAY)).toBe(false);
+    expect(isFeeGoodsLimited([p('food'), p('any')], TODAY)).toBe(false);
+  });
+
+  it('還沒開始、已經結束的不看；結束日不含（今天結束＝已結束）、今天開始的算', () => {
+    expect(isFeeGoodsLimited([p('food'), p('any', '2027-01-01')], TODAY)).toBe(true);
+    expect(isFeeGoodsLimited([p('any'), p('food', '2027-01-01')], TODAY)).toBe(false);
+    expect(isFeeGoodsLimited([p('food'), p('any', null, TODAY)], TODAY)).toBe(true);
+    expect(isFeeGoodsLimited([p('food'), p('any', null, '2026-12-04')], TODAY)).toBe(false);
+    expect(isFeeGoodsLimited([p('food'), p('any', TODAY)], TODAY)).toBe(false);
+  });
+
+  it('沒有現行方案 → false（不是「只適用部分品項」，是沒有資料）', () => {
+    expect(isFeeGoodsLimited([], TODAY)).toBe(false);
+    expect(isFeeGoodsLimited([p('food', '2027-01-01')], TODAY)).toBe(false);
+    expect(isFeeGoodsLimited([p('food', '2025-01-01', '2026-01-01')], TODAY)).toBe(false);
   });
 });
 

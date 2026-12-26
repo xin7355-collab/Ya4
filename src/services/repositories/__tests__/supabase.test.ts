@@ -148,6 +148,7 @@ describe('mapFoundVenue', () => {
       freshness: 'fresh',
       is_demo: true,
       has_fee_plan: true,
+      fee_goods_limited: true,
     });
     expect(v).toMatchObject({
       shortId: 'tc-n01',
@@ -157,6 +158,7 @@ describe('mapFoundVenue', () => {
       weekdays: [1, 2, 3, 4, 5, 6, 7],
       dailyFeeMin: 933,
       hasFeePlan: true,
+      feeGoodsLimited: true,
       recruitmentStatus: 'full',
       isDemo: true,
     });
@@ -169,6 +171,16 @@ describe('mapFoundVenue', () => {
       expect(map({ ...row, has_fee_plan: false }).hasFeePlan).toBe(false);
       expect(map(row).hasFeePlan).toBeNull();
       expect(map({ ...row, has_fee_plan: null }).hasFeePlan).toBeNull();
+    }
+  });
+
+  it('fee_goods_limited 三種：true、false 照原樣；沒有這一欄（資料庫還沒更新）→ null，卡片不寫「只適用部分品項」', () => {
+    for (const map of [mapFoundVenue, mapVenueCard]) {
+      const row = { id: 'u4', name: 'x' };
+      expect(map({ ...row, fee_goods_limited: true }).feeGoodsLimited).toBe(true);
+      expect(map({ ...row, fee_goods_limited: false }).feeGoodsLimited).toBe(false);
+      expect(map(row).feeGoodsLimited).toBeNull();
+      expect(map({ ...row, fee_goods_limited: null }).feeGoodsLimited).toBeNull();
     }
   });
 
