@@ -268,7 +268,7 @@ export class MockVenueRepository implements VenueRepository {
 
   /**
    * 模擬 v_county_venue_counts：各縣市 published 場地數（只列 > 0），以及其中知道是哪一種市場（有還沒結束的時段）、
-   * 有攤位費方案（同 v_venue_cards.has_fee_plan）、登記了可擺類別、知道哪幾天營業的各有幾個
+   * 有攤位費方案（同 v_venue_cards.has_fee_plan）、登記了可擺類別、知道哪幾天營業的各有幾個、各時段類型各有幾個
    */
   async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {
     await this.roundTrip(opts?.signal);
@@ -282,7 +282,10 @@ export class MockVenueRepository implements VenueRepository {
         feeVenueCount: 0,
         goodsVenueCount: 0,
         openDaysVenueCount: 0,
+        sessionCounts: {},
       };
+      const sessionCounts = { ...row.sessionCounts };
+      for (const t of v.sessionTypes) sessionCounts[t] = (sessionCounts[t] ?? 0) + 1;
       counts.set(v.countyCode, {
         countyCode: v.countyCode,
         venueCount: row.venueCount + 1,
@@ -290,6 +293,7 @@ export class MockVenueRepository implements VenueRepository {
         feeVenueCount: (row.feeVenueCount ?? 0) + (v.hasFeePlan ? 1 : 0),
         goodsVenueCount: (row.goodsVenueCount ?? 0) + (v.goods.length > 0 ? 1 : 0),
         openDaysVenueCount: (row.openDaysVenueCount ?? 0) + (knowsOpenDays(v.sessions, today) ? 1 : 0),
+        sessionCounts,
       });
     }
     return Array.from(counts.values());

@@ -488,6 +488,7 @@ describe('SupabaseVenueRepository', () => {
       ok([
         { county_code: '66000', venue_count: 1234 },
         { county_code: '63000', venue_count: '7' },
+        { county_code: '64000', venue_count: 195, session_counts: { night_market: 57, morning_market: 60 } },
         { county_code: '10002', venue_count: 0 },
       ]),
     );
@@ -495,12 +496,14 @@ describe('SupabaseVenueRepository', () => {
     const rows = await repo.countsByCounty();
     const unknown = { sessionVenueCount: null, openDaysVenueCount: null, feeVenueCount: null, goodsVenueCount: null };
     expect(rows).toEqual([
-      { countyCode: '66000', venueCount: 1234, ...unknown },
-      { countyCode: '63000', venueCount: 7, ...unknown },
+      { countyCode: '66000', venueCount: 1234, ...unknown, sessionCounts: null },
+      { countyCode: '63000', venueCount: 7, ...unknown, sessionCounts: null },
+      { countyCode: '64000', venueCount: 195, ...unknown, sessionCounts: { night_market: 57, morning_market: 60 } },
     ]);
+    // 首頁選時段、點縣市標記只靠這一個請求（以前逐縣市再查 44 個；全國開放後才看得出來）
     expect(f.calls.map((c) => c.name)).toEqual(['v_county_venue_counts']);
     expect(f.calls[0].chain.find(([m]) => m === 'select')?.[1][0]).toBe(
-      'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count, open_days_venue_count',
+      'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count, open_days_venue_count, session_counts',
     );
     expect(f.calls.some((c) => c.name === 'v_venue_cards')).toBe(false);
   });
@@ -753,8 +756,19 @@ describe('計數視圖 mappers', () => {
         openDaysVenueCount: null,
         feeVenueCount: null,
         goodsVenueCount: null,
+        sessionCounts: null,
       },
     ]);
+  });
+
+  it('mapCountyCounts：各時段的場地數——沒有這一欄或不是物件＝不知道（null），{}＝確定都沒有；0、負數、看不懂的數字與 App 不認得的類型略過', () => {
+    const counts = (session_counts: unknown) =>
+      mapCountyCounts([{ county_code: '66000', venue_count: 10, session_counts }])[0].sessionCounts;
+    expect(counts({ night_market: 3, morning_market: '6' })).toEqual({ night_market: 3, morning_market: 6 });
+    expect(counts({})).toEqual({});
+    // 舊版資料庫、舊快取沒有這一欄：當成 0 的話首頁會說「目前沒有縣市有「夜市」的資料」
+    for (const v of [undefined, null, 'x', 5, [], [1]]) expect(counts(v)).toBeNull();
+    expect(counts({ night_market: 0, weekend_fair: -1, temple_fair: 'x', other: null, midnight_market: 4 })).toEqual({});
   });
 
   it('mapCountyCounts：有資料的場地數——沒有這一欄或 null＝不知道（null），0 就是 0；夾在 0 到總數之間', () => {

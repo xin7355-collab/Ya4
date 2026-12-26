@@ -1,5 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
+import type { CountyVenueCount } from '@/types/domain';
+
 import { countyChipView, homeMapCaption, sessionCountsKnown, taiwanMapA11yLabel } from '../homeMap';
 
 describe('homeMapCaption', () => {
@@ -12,8 +14,10 @@ describe('homeMapCaption', () => {
     );
   });
 
-  it('時段件數第一次載入中', () => {
-    expect(homeMapCaption({ ...base, sessionLabel: '夜市', waiting: true, markerCount: 0 })).toBe('地圖標記載入中…');
+  it('件數還在讀：說載入中，不說「未取得」（那是讀不到才說的）；選不選時段都一樣', () => {
+    const loading = { ...base, waiting: true, countsKnown: false, markerCount: 0 };
+    expect(homeMapCaption(loading)).toBe('地圖標記載入中…');
+    expect(homeMapCaption({ ...loading, sessionLabel: '夜市' })).toBe('地圖標記載入中…');
   });
 
   it('有標記：照實說（即使有些縣市件數查不到）', () => {
@@ -37,21 +41,29 @@ describe('homeMapCaption', () => {
 });
 
 describe('sessionCountsKnown', () => {
-  it('縣市總數沒載入：不知道', () => {
-    expect(sessionCountsKnown(false, false, [], {})).toBe(false);
-    expect(sessionCountsKnown(false, true, [], {})).toBe(false);
+  const row = (countyCode: string, sessionCounts?: CountyVenueCount['sessionCounts']): CountyVenueCount => ({
+    countyCode,
+    venueCount: 3,
+    ...(sessionCounts === undefined ? {} : { sessionCounts }),
   });
 
-  it('沒有篩選時段：只看總數', () => {
-    expect(sessionCountsKnown(true, false, ['66000'], {})).toBe(true);
+  it('件數還沒取得：不知道', () => {
+    expect(sessionCountsKnown(undefined)).toBe(false);
   });
 
-  it('篩選時段：每個有場地的縣市都要有各區件數', () => {
-    expect(sessionCountsKnown(true, true, ['66000', '63000'], { '66000': [], '63000': [{}] })).toBe(true);
-    expect(sessionCountsKnown(true, true, ['66000', '63000'], { '66000': [] })).toBe(false);
-    expect(sessionCountsKnown(true, true, ['66000'], { '66000': undefined })).toBe(false);
-    // 沒有任何縣市有場地：總數已知就是已知（真的沒有）
-    expect(sessionCountsKnown(true, true, [], {})).toBe(true);
+  it('每個縣市都有各時段件數才算知道；{}＝確定一個都沒有，也算知道', () => {
+    expect(sessionCountsKnown([row('66000', { night_market: 2 }), row('63000', { morning_market: 1 })])).toBe(true);
+    expect(sessionCountsKnown([row('66000', { night_market: 2 }), row('63000', {})])).toBe(true);
+  });
+
+  it('缺一個就不知道：沒有這一欄（舊版 App 存的快取）、伺服器回 null', () => {
+    expect(sessionCountsKnown([row('66000', { night_market: 2 }), row('63000')])).toBe(false);
+    expect(sessionCountsKnown([row('66000', { night_market: 2 }), row('63000', null)])).toBe(false);
+    expect(sessionCountsKnown([row('66000')])).toBe(false);
+  });
+
+  it('沒有任何縣市有場地：已知（真的沒有）', () => {
+    expect(sessionCountsKnown([])).toBe(true);
   });
 });
 

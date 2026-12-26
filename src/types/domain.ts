@@ -415,6 +415,11 @@ export interface CountyVenueCount {
   goodsVenueCount?: number | null;
   /** 其中知道哪幾天營業的（migration 20261226000001）。只知道是哪一種市場的不算：用星期篩選時看這一欄 */
   openDaysVenueCount?: number | null;
+  /**
+   * 各時段類型各有幾個場地（migration 20261226000003）；沒列的類型＝0。同一個場地有兩種時段會各算一次，不能相加成總數。
+   * 沒有這一欄或 null＝不知道（手機裡的舊快取），不能當成 0。
+   */
+  sessionCounts?: Partial<Record<SessionType, number>> | null;
 }
 
 /**

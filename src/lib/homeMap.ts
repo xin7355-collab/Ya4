@@ -1,18 +1,20 @@
 /**
  * 首頁地圖模式切換列下方的說明文字（HomeHeader 的 modeCaption；VoiceOver 會在內容改變時唸出）。
  *
- * 件數查不到時（離線又沒有快取、時段件數查詢失敗）不能說「目前沒有收錄…的縣市」：
+ * 件數查不到時（離線又沒有快取、手機裡的舊快取沒有各時段的件數）不能說「目前沒有收錄…的縣市」：
  * 那是把「不知道」說成「沒有」（ADR-0016「先看資料，再看錯誤」同一條原則）。這時說「場地數未取得」，
- * 地圖照常可點（APP_SPEC §4.1 空狀態）。
+ * 地圖照常可點（APP_SPEC §4.1 空狀態）。還在讀的時候說「載入中」：網路慢時這段有一兩秒，
+ * 說「未取得」會讓人以為壞了（2026-12-26 前，沒選時段的第一次打開就是這樣）。
  * 選了時段、一個縣市都沒有時說「沒有「夜市」的資料」，不說沒有收錄：夜市可能收錄了，只是還不知道是哪一類。
  */
 import type { CountyDataStatus } from '@/lib/counts';
+import type { CountyVenueCount } from '@/types/domain';
 
 export interface HomeMapCaptionInput {
   mode: 'map' | 'list';
   /** 篩選中的營業時段名稱（例：夜市）；null＝全部時段 */
   sessionLabel: string | null;
-  /** 時段件數還在第一次載入 */
+  /** 件數還在讀（第一次打開、舊快取正在重抓）；讀失敗了不算 */
   waiting: boolean;
   /** 件數是否已知（見 sessionCountsKnown） */
   countsKnown: boolean;
@@ -31,19 +33,12 @@ export function homeMapCaption({ mode, sessionLabel, waiting, countsKnown, marke
 }
 
 /**
- * 件數是否已知：
- * - 縣市總數（county-counts）要有資料
- * - 篩選時段時，每個總數 > 0 的縣市都要有各區件數；缺一個就不知道那個縣市有沒有這個時段
+ * 各時段的件數是否已知：每個有場地的縣市都要有（sessionCounts，migration 20261226000003）；
+ * 缺一個就不知道那個縣市有沒有這個時段。沒有任何縣市有場地＝已知（真的沒有）。
+ * 不知道的情況：件數還沒取得、手機裡是舊版 App 存的快取（沒有這一欄）。
  */
-export function sessionCountsKnown(
-  totalsLoaded: boolean,
-  sessionFiltered: boolean,
-  countiesWithData: readonly string[],
-  rowsByCounty: Readonly<Record<string, unknown>>,
-): boolean {
-  if (!totalsLoaded) return false;
-  if (!sessionFiltered) return true;
-  return countiesWithData.every((code) => rowsByCounty[code] !== undefined);
+export function sessionCountsKnown(rows: readonly CountyVenueCount[] | undefined): boolean {
+  return rows !== undefined && rows.every((r) => r.sessionCounts != null);
 }
 
 /**

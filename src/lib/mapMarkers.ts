@@ -3,15 +3,15 @@
  *
  * 設計（DESIGN §地圖頁「地點標記」「選取地點後呈現底部資訊卡」；ADR-0001 SVG 架構不變）：
  * - 全台圖：每個「有符合條件場地」的縣市一個標記，件數沿用 counts.ts 的規則（< 10 不顯示數字）。
- *   件數來源是 DB 彙總 view（v_county_venue_counts、v_district_venue_counts），前端只把各區的列加總成縣市，
- *   不撈場地明細自己數（.claude/rules/database.md 第 10 條）。
+ *   件數（含各時段）來自 DB 彙總 view v_county_venue_counts，不撈場地明細、也不把各區的列加總起來
+ *   （.claude/rules/database.md 第 10 條）。
  * - 縣市圖：每個場地一個標記，但觸控目標要 ≥ 44pt；市中心的場地在整張縣市圖上常只差幾個像素，
  *   所以距離 < 44pt 的標記先合成「群聚」標記（顯示件數），點群聚就放大地圖到那一帶，放大到上限仍分不開
  *   （同一棟建物裡的兩個市集）才在底部資訊卡列出清單。這樣每個可點的東西都 ≥ 44pt、不會互相蓋住。
  */
 import { displayCount } from '@/lib/counts';
 import type { DistrictTileType } from '@/constants/kinds';
-import type { DistrictVenueCount, SessionType } from '@/types/domain';
+import type { CountyVenueCount, DistrictVenueCount, SessionType } from '@/types/domain';
 import type { SvgPoint } from '@/types/map';
 import type { SvgBox } from '@/lib/svgPath';
 
@@ -83,39 +83,20 @@ export function countyVenueTotal(
 
 // ---------------------------------------------------------------- 全台縣市標記
 
-/** 某縣市各區的時段件數加總成縣市（一個場地只屬於一個區，所以各區相加不會重複計算） */
-export function sumSessionCounts(rows: readonly DistrictVenueCount[]): Partial<Record<SessionType, number>> {
-  const out: Partial<Record<SessionType, number>> = {};
-  for (const row of rows) {
-    for (const [t, n] of Object.entries(row.bySession) as [SessionType, number | undefined][]) {
-      if (typeof n === 'number' && Number.isFinite(n) && n > 0) out[t] = (out[t] ?? 0) + n;
-    }
-  }
-  return out;
-}
-
 /**
- * 標記要用的各縣市件數：
- * - 不分時段（sessionType = null）：v_county_venue_counts 的件數
- * - 指定時段：該縣市各區 bySession 加總；該縣市的區件數還沒回來（undefined）就先不列（不顯示錯的 0）
- * 回傳只含件數 ≥ 1 的縣市。
+ * 標記要用的各縣市件數（首頁讀的那一份 v_county_venue_counts，不用再逐縣市查）：
+ * - 不分時段（sessionType = null）：場地總數
+ * - 指定時段：那一種時段的場地數；各時段件數不知道的縣市（手機裡的舊快取）先不列，不顯示錯的 0
+ * 回傳只含件數 ≥ 1 的縣市；件數還沒取得＝空的。
  */
 export function countyCountsForSession(
-  totals: Readonly<Record<string, number>>,
-  districtRows: Readonly<Record<string, readonly DistrictVenueCount[] | undefined>>,
+  rows: readonly CountyVenueCount[] | undefined,
   sessionType: SessionType | null,
 ): Record<string, number> {
   const out: Record<string, number> = {};
-  for (const [code, total] of Object.entries(totals)) {
-    if (!(total > 0)) continue;
-    if (!sessionType) {
-      out[code] = total;
-      continue;
-    }
-    const rows = districtRows[code];
-    if (!rows) continue;
-    const n = sumSessionCounts(rows)[sessionType] ?? 0;
-    if (n > 0) out[code] = n;
+  for (const row of rows ?? []) {
+    const n = sessionType ? row.sessionCounts?.[sessionType] : row.venueCount;
+    if (positive(n)) out[row.countyCode] = n;
   }
   return out;
 }

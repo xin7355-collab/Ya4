@@ -1,7 +1,7 @@
 /**
  * DB（snake_case）→ 領域型別（camelCase）轉換。欄位名稱即 DB 契約，變更時兩邊同步。
  */
-import { tileOfSession, VENUE_KINDS } from '@/constants/kinds';
+import { SESSION_TYPE_ORDER, tileOfSession, VENUE_KINDS } from '@/constants/kinds';
 import { parseClosureRange } from '@/lib/closures';
 import { normalizeFindFilters, normalizePage } from '@/lib/findVenues';
 import { clampBBoxLimit } from '@/lib/geo';
@@ -87,7 +87,7 @@ export const FEE_SUMMARY_COLUMNS =
 /** v_county_venue_counts：各縣市 published 場地數（DB 端彙總，不把場地列拉到前端） */
 export const COUNTY_COUNTS_VIEW = 'v_county_venue_counts';
 export const COUNTY_COUNT_COLUMNS =
-  'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count, open_days_venue_count';
+  'county_code, venue_count, session_venue_count, fee_venue_count, goods_venue_count, open_days_venue_count, session_counts';
 
 /**
  * v_district_venue_totals：各鄉鎮市區 published 場地總數（一個場地只算一次）＋「其他」分類磚的不重複場地數
@@ -404,6 +404,20 @@ function coveredCount(v: unknown, total: number): number | null {
   return n === null ? null : Math.min(Math.max(n, 0), total);
 }
 
+/**
+ * session_counts（{時段類型: 場地數}）；沒有這一欄＝不知道，回 null（理由同 coveredCount）。
+ * App 還不認得的類型（伺服器先加了新的）與不是正數的略過。
+ */
+function mapSessionCounts(v: unknown): Partial<Record<SessionType, number>> | null {
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return null;
+  const out: Partial<Record<SessionType, number>> = {};
+  for (const t of SESSION_TYPE_ORDER) {
+    const n = num((v as Row)[t]);
+    if (n !== null && n > 0) out[t] = n;
+  }
+  return out;
+}
+
 /** v_county_venue_counts 的列 → CountyVenueCount；0 筆或代碼缺漏的列略過（與「沒有場地的縣市不回傳」一致） */
 export function mapCountyCounts(rows: readonly Row[]): CountyVenueCount[] {
   const out: CountyVenueCount[] = [];
@@ -418,6 +432,7 @@ export function mapCountyCounts(rows: readonly Row[]): CountyVenueCount[] {
       feeVenueCount: coveredCount(r.fee_venue_count, venueCount),
       goodsVenueCount: coveredCount(r.goods_venue_count, venueCount),
       openDaysVenueCount: coveredCount(r.open_days_venue_count, venueCount),
+      sessionCounts: mapSessionCounts(r.session_counts),
     });
   }
   return out;

@@ -384,7 +384,7 @@ flowchart LR
 | 場地座標（管理員新增場地） | 場地的公開位置，存小數 6 位（約 10 公分）；「用目前位置」只在按下按鈕時取一次、不另外記錄（[ADR-0014](./adr/0014-admin-create-venue-and-dashboard.md)） | `src/lib/coordsInput.ts`（`roundVenueCoord`）、`src/services/location`（`getPreciseLocation`） |
 | 匯入／投稿／照片 | 一次一批（≤ 200 列）／一筆／一張，依序送出 | 管理模式（待開發） |
 | SQLite 寫入 | 3 次退避（100→200→400ms），仍失敗就放棄、App 照常運作 | `src/lib/retry.ts`、`src/services/storage/kvCore.ts` |
-| 持久化 | 只存白名單 query（`venue`、`district-venues`、`county-counts`、`find-venues` 且 `meta.persist`），保留 7 天 | `queryClient.ts` |
+| 持久化 | 只存白名單 query（`venue`、`district-venues`、`county-counts`、`find-venues`、`venue-stall-lists` 且 `meta.persist`），保留 7 天 | `queryClient.ts` |
 
 ### 5.4 資料存取
 
@@ -392,7 +392,8 @@ flowchart LR
 - [ ] 空間查詢只走 RPC（`find_venues`、`venues_in_bbox`、`venues_nearby`、`search_venues`／`search_places`）；禁止撈全表在前端過濾。
 - [ ] 權限只用 `rpc('my_roles')` 決定**要不要顯示** UI；真正的擋在 RLS／RPC。
 - [ ] 錯誤看 `code`，一律經 `src/lib/apiError.ts`（`classifyApiError`、`userErrorMessage`）：`PT429` 顯示「操作太頻繁，請稍後再試」、不自動重送；`PT404` 顯示找不到；`PT409` 提示重新載入；畫面用 `<ErrorState error={…} />` 自動帶白話訊息（[DATABASE.md](./DATABASE.md) §5.7–5.8）。
-- [ ] 計數讀 DB 視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`），不要把場地列拉回前端數（PostgREST `max_rows` 會截斷）。
+- [ ] 計數讀 DB 視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`），不要把場地列拉回前端數（PostgREST `max_rows` 會截斷）。各縣市各時段的件數在 `v_county_venue_counts.session_counts`，不要逐縣市查各區件數再加總。
+- [ ] 一個動作送幾個請求要數過，縣市、場地變多時不能跟著變多（App 一次只送 2 個，其他的都在排隊）。示意資料只有臺中市，看不出來：e2e 用 `e2e/support/requestLog.ts` 數（例：`map-markers.spec.ts`；[ADR-0019 補充三](./adr/0019-nationwide-open.md)）。
 - [ ] 事實表是**欄位層級授權**：`select('*')` 與不帶欄位的 `.insert().select()`／`upsert` 會回 401／403；新增要讀的欄位前先確認 012 有授權（[DATABASE.md §7.1](./DATABASE.md#71-欄位層級授權012)）。
 - [ ] 使用者內容一律純文字渲染；網址只接受 `https://`。
 

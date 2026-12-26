@@ -13,10 +13,11 @@ import { useMemo, useState } from 'react';
 import { bboxPinsView, nextLastGoodPins } from '@/lib/bboxPins';
 import { FIND_PAGE_SIZE, normalizeFindFilters, type NormalizedFindFilters } from '@/lib/findVenues';
 import { BBOX_MAX_LIMIT, quantizeBBox, roundLngLat } from '@/lib/geo';
+import { sessionCountsKnown } from '@/lib/homeMap';
 import { SEARCH_VENUE_LIMIT, clampSearchQuery } from '@/lib/searchQuery';
-import { persistedQueryOptions } from '@/services/query/queryClient';
+import { STALE_TIME_MS, persistedQueryOptions } from '@/services/query/queryClient';
 import { getVenueRepository } from '@/services/repositories';
-import type { BBox, DistrictVenueCount, FindVenuesFilters, FoundVenue, SessionType, VenuePin } from '@/types/domain';
+import type { BBox, CountyVenueCount, DistrictVenueCount, FindVenuesFilters, FoundVenue, SessionType, VenuePin } from '@/types/domain';
 
 export const venueKeys = {
   countyCounts: () => ['county-counts'] as const,
@@ -36,13 +37,27 @@ export const venueKeys = {
   statuses: (ids: readonly string[]) => ['venue-statuses', ids.join(',')] as const,
 };
 
-/** 各縣市場地數 → { [countyCode]: count } */
-export function useCountyCounts() {
-  const query = useQuery({
+/**
+ * 各縣市件數多久算過期：照全域的 5 分鐘；手機裡那一份沒有各時段的件數（舊版 App 存的）→ 馬上重抓。
+ * 不然 App 剛更新、快取還不到 5 分鐘的那一次，首頁選「夜市」會一直說「場地數未取得」、畫不出標記。
+ */
+function countyCountsStaleTime(rows: readonly CountyVenueCount[] | undefined): number {
+  return rows === undefined || sessionCountsKnown(rows) ? STALE_TIME_MS : 0;
+}
+
+/** useCountyCounts 的查詢設定（抽出來給 Jest 直接測：什麼時候重抓） */
+export function countyCountsQueryOptions() {
+  return queryOptions({
     queryKey: venueKeys.countyCounts(),
     queryFn: ({ signal }) => getVenueRepository().countsByCounty({ signal }),
+    staleTime: (q) => countyCountsStaleTime(q.state.data),
     ...persistedQueryOptions,
   });
+}
+
+/** 各縣市件數（總數、各時段、有幾個知道哪一類／有攤位費…）；counts＝{ [countyCode]: 總數 } */
+export function useCountyCounts() {
+  const query = useQuery(countyCountsQueryOptions());
   const counts = useMemo(() => {
     const m: Record<string, number> = {};
     for (const r of query.data ?? []) m[r.countyCode] = r.venueCount;

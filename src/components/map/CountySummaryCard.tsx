@@ -1,7 +1,7 @@
 /**
  * 首頁：點縣市標記後的底部摘要卡。
  * - 標題：縣市名；副標：目前的時段篩選（摘要卡只會從縣市標記打開，標記只畫在有場地的縣市）
- * - 各時段件數（規則同縣市頁的分類磚；各區件數還沒回來時不顯示），下面說有幾個場地還不知道是哪一類
+ * - 各時段件數（首頁已經讀好的縣市件數，點開就有；不知道時不顯示），下面說有幾個場地還不知道是哪一類
  * - 前 3 個場地（名稱、區、時段徽章、攤位費標示用 cardFeeDisplay，與清單卡片同一套文字）
  * - 底部「看{縣市}」→ 縣市頁（帶著時段篩選）
  * 攤位費出現的地方都附固定免責聲明（CLAUDE.md §8）。
@@ -28,8 +28,8 @@ interface CountySummaryCardProps {
   countyName: string;
   /** 目前的時段篩選（null＝全部） */
   sessionType: SessionType | null;
-  /** 各時段件數（還沒回來為 undefined） */
-  sessionCounts?: Partial<Record<SessionType, number>>;
+  /** 各時段件數；不知道（手機裡的舊快取）為 null 或 undefined */
+  sessionCounts?: Partial<Record<SessionType, number>> | null;
   /** 「另有 N 個場地還不知道是哪一類」（src/lib/coverage.ts）；null＝不寫 */
   coverageNote: string | null;
   venues: readonly FoundVenue[] | undefined;

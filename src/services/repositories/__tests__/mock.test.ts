@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { DISTRICT_TILE_TYPES } from '@/constants/kinds';
+import { DISTRICT_TILE_TYPES, SESSION_TYPE_ORDER } from '@/constants/kinds';
 import { DEMO_VENUES } from '@/data/demo/venues';
 import { classifyApiError } from '@/lib/apiError';
 import { MockVenueRepository } from '@/services/repositories/mock';
@@ -98,7 +98,7 @@ describe('示意資料完整性', () => {
 });
 
 describe('MockVenueRepository', () => {
-  it('countsByCounty：只有臺中市有資料；其中知道哪一類、哪幾天、有攤位費、可擺類別的各有幾個（沙鹿都沒有、太平只知道是早市）', async () => {
+  it('countsByCounty：只有臺中市有資料；其中知道哪一類、哪幾天、有攤位費、可擺類別的各有幾個（沙鹿都沒有、太平只知道是早市）、各時段各有幾個', async () => {
     const rows = await repo.countsByCounty();
     const n = PUBLISHED.length;
     expect(rows).toEqual([
@@ -109,8 +109,27 @@ describe('MockVenueRepository', () => {
         openDaysVenueCount: n - 2,
         feeVenueCount: n - 1,
         goodsVenueCount: n - 1,
+        // 一個場地可以有兩種時段（東區公有市場：早市＋黃昏市場），加起來比場地數多
+        sessionCounts: {
+          morning_market: 3,
+          evening_market: 2,
+          night_market: 3,
+          weekend_fair: 3,
+          temple_fair: 1,
+          daytime_market: 2,
+        },
       },
     ]);
+  });
+
+  it('countsByCounty 的各時段件數＝各區相加＝選那個時段列得出來的場地數（首頁標記、摘要卡和點進去的清單對得上）', async () => {
+    const [county] = await repo.countsByCounty();
+    const districts = await repo.countsByDistrict('66000');
+    for (const t of SESSION_TYPE_ORDER) {
+      const listed = await repo.findVenues({ countyCode: '66000', sessionTypes: [t], includeUnknownLegal: true }, { limit: 50 });
+      const added = districts.reduce((n, d) => n + (d.bySession[t] ?? 0), 0);
+      expect({ type: t, county: county.sessionCounts?.[t] ?? 0, added }).toEqual({ type: t, county: listed.length, added: listed.length });
+    }
   });
 
   it('有資料的場地數：已結束的時段、已結束的方案不算，還沒開始的算（和 v_county_venue_counts、v_district_venue_totals 同一條線）', async () => {
@@ -130,7 +149,15 @@ describe('MockVenueRepository', () => {
     ];
     const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues });
     expect(await r.countsByCounty()).toEqual([
-      { countyCode: '66000', venueCount: 3, sessionVenueCount: 2, openDaysVenueCount: 2, feeVenueCount: 2, goodsVenueCount: 0 },
+      {
+        countyCode: '66000',
+        venueCount: 3,
+        sessionVenueCount: 2,
+        openDaysVenueCount: 2,
+        feeVenueCount: 2,
+        goodsVenueCount: 0,
+        sessionCounts: { [base.sessions[0].sessionType]: 2 },
+      },
     ]);
     expect(await r.countsByDistrict('66000')).toMatchObject([{ total: 3, sessionVenueCount: 2 }]);
   });

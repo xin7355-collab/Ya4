@@ -35,14 +35,14 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { COUNTIES, countiesInRegion, getCounty } from '@/features/map/adminAreas';
 import { HomeHeader } from '@/features/map/HomeHeader';
 import { HomeVenueList } from '@/features/map/HomeVenueList';
-import { useCountySessionRows, useCountyTopVenues } from '@/features/map/useMapData';
+import { useCountyTopVenues } from '@/features/map/useMapData';
 import { NEARBY_RADIUS_M, useNearby } from '@/features/map/useNearby';
 import { useCountyCounts } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { countyAccessibilityLabel, countyDataStatus, displayCount } from '@/lib/counts';
-import { cardCoverageNote, countyCoverage, districtCoverage, homeCoverageNote } from '@/lib/coverage';
+import { cardCoverageNote, countyCoverage, homeCoverageNote } from '@/lib/coverage';
 import { countyChipView, homeMapCaption, sessionCountsKnown } from '@/lib/homeMap';
-import { buildCountyMarkers, countyCountsForSession, sumSessionCounts } from '@/lib/mapMarkers';
+import { buildCountyMarkers, countyCountsForSession } from '@/lib/mapMarkers';
 import { projectToMap } from '@/lib/mapProjection';
 import { noteVenueSource } from '@/services/analytics';
 import type { FindViewMode } from '@/store/find';
@@ -63,18 +63,13 @@ export default function HomeScreen() {
   const [selection, setSelection] = useState<Selection>(null);
   const [cardHeight, setCardHeight] = useState(0);
   const countyCounts = useCountyCounts();
-  const { counts } = countyCounts;
+  const { counts, data: countyRows } = countyCounts;
   // 件數還沒取得（第一次載入、離線又沒有快取）時不說哪些縣市「建置中」（ADR-0016）
-  const countsKnown = countyCounts.data !== undefined;
+  const countsKnown = countyRows !== undefined;
   const nearby = useNearby();
 
-  // 分時段件數：篩選時段或打開縣市卡時才查（各區件數 view；與縣市頁共用快取）
-  const codesWithData = useMemo(() => Object.keys(counts).filter((c) => counts[c] > 0).sort(), [counts]);
-  const sessionRows = useCountySessionRows(codesWithData, category !== null || selection?.kind === 'county');
-  const markerCounts = useMemo(
-    () => countyCountsForSession(counts, sessionRows.rowsByCounty, category),
-    [counts, sessionRows.rowsByCounty, category],
-  );
+  // 選時段、打開縣市卡都用同一份縣市件數，不再送請求（以前逐縣市查：選一次 44 個、點一次標記 45 個）
+  const markerCounts = useMemo(() => countyCountsForSession(countyRows, category), [countyRows, category]);
   const markers = useMemo(
     () =>
       buildCountyMarkers(
@@ -112,19 +107,21 @@ export default function HomeScreen() {
   };
 
   const sessionLabel = category ? SESSION_TYPES[category].label : null;
+  // 先看資料，再看錯誤（ADR-0016）：手上有件數就算已知；沒有件數時不能說「沒有收錄」
+  const markersKnown = category ? sessionCountsKnown(countyRows) : countsKnown;
   const modeCaption = homeMapCaption({
     mode,
     sessionLabel,
-    waiting: category !== null && sessionRows.isPending,
-    // 先看資料，再看錯誤（ADR-0016）：手上有件數就算已知；沒有件數時不能說「沒有收錄」
-    countsKnown: sessionCountsKnown(countyCounts.data !== undefined, category !== null, codesWithData, sessionRows.rowsByCounty),
+    // 還在讀就說載入中：第一次打開（還沒有件數）、手機裡的舊快取正在重抓。讀不到了才說「場地數未取得」
+    waiting: !markersKnown && (countyCounts.isPending || countyCounts.isFetching),
+    countsKnown: markersKnown,
     markerCount: markers.length,
   });
   // 還不知道是哪一類市場的場地不屬於任何一個時段：選了時段就要說有幾個沒算進來。
   // 地圖只畫選到的區域；清單不看區域，所以算全台
   const coverageCounties =
     mode === 'map' && region !== null ? COUNTIES.filter((c) => c.region === region).map((c) => c.code) : undefined;
-  const coverageNote = category ? homeCoverageNote(countyCoverage(countyCounts.data, coverageCounties), mode) : null;
+  const coverageNote = category ? homeCoverageNote(countyCoverage(countyRows, coverageCounties), mode) : null;
   const header = (
     <HomeHeader
       mode={mode}
@@ -139,14 +136,13 @@ export default function HomeScreen() {
     ? { background: SESSION_TYPES[category].solid, foreground: '#FFFFFF' }
     : { background: colors.primary, foreground: colors.onPrimary };
 
-  const selectedRows = selectedCounty ? sessionRows.rowsByCounty[selectedCounty.code] : undefined;
   const card =
     selection?.kind === 'county' && selectedCounty ? (
       <CountySummaryCard
         countyName={selectedCounty.name}
         sessionType={category}
-        sessionCounts={selectedRows ? sumSessionCounts(selectedRows) : undefined}
-        coverageNote={cardCoverageNote(districtCoverage(selectedRows))}
+        sessionCounts={countyRows?.find((r) => r.countyCode === selectedCounty.code)?.sessionCounts}
+        coverageNote={cardCoverageNote(countyCoverage(countyRows, [selectedCounty.code]))}
         venues={top.data}
         venuesLoading={top.isPending}
         // 先看資料，再看錯誤（ADR-0016）：手上有清單時重新整理失敗不另外說，交給網路橫幅

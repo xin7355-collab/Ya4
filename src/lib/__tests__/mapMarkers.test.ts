@@ -14,14 +14,13 @@ import {
   groupVenuesByArea,
   matchesTile,
   sessionTypesOfTile,
-  sumSessionCounts,
   svgToScreen,
   venueMarkerAccessibilityLabel,
   zoomBoxFor,
   type AreaVenue,
   type ScreenPoint,
 } from '@/lib/mapMarkers';
-import type { DistrictVenueCount } from '@/types/domain';
+import type { CountyVenueCount, DistrictVenueCount } from '@/types/domain';
 
 const TAICHUNG = '66000';
 
@@ -107,41 +106,36 @@ describe('分類磚的數字（APP_SPEC §4.3：磚數字＝點磚後的清單�
 });
 
 describe('縣市件數（全台標記）', () => {
-  const rows: DistrictVenueCount[] = [
-    {
-      districtCode: '66000020',
-      total: 2,
-      bySession: { morning_market: 1, evening_market: 1, weekend_fair: 1 },
-      otherVenueCount: 1,
-    },
-    { districtCode: '66000050', total: 1, bySession: { night_market: 1 }, otherVenueCount: 0 },
-    { districtCode: '66000110', total: 1, bySession: { temple_fair: 1, night_market: 0 }, otherVenueCount: 1 },
+  const rows: CountyVenueCount[] = [
+    { countyCode: '66000', venueCount: 13, sessionCounts: { morning_market: 6, night_market: 1 } },
+    { countyCode: '63000', venueCount: 4, sessionCounts: { morning_market: 2 } },
+    { countyCode: '10002', venueCount: 0, sessionCounts: {} },
   ];
 
-  it('sumSessionCounts：各區相加；0 與非數字略過', () => {
-    expect(sumSessionCounts(rows)).toEqual({
-      morning_market: 1,
-      evening_market: 1,
-      weekend_fair: 1,
-      night_market: 1,
-      temple_fair: 1,
-    });
-    expect(sumSessionCounts([])).toEqual({});
-    expect(
-      sumSessionCounts([
-        { districtCode: 'x', total: 1, bySession: { night_market: Number.NaN, other: -1 }, otherVenueCount: 0 },
-      ]),
-    ).toEqual({});
+  it('不分時段：場地總數（還不知道是哪一類的也算），只列 ≥ 1', () => {
+    expect(countyCountsForSession(rows, null)).toEqual({ '66000': 13, '63000': 4 });
   });
 
-  it('不分時段：直接用縣市件數，只列 ≥ 1', () => {
-    expect(countyCountsForSession({ '66000': 13, '63000': 0 }, {}, null)).toEqual({ '66000': 13 });
+  it('指定時段：那一種時段的場地數；沒列的類型＝0、不列（不畫「0」的標記）', () => {
+    expect(countyCountsForSession(rows, 'morning_market')).toEqual({ '66000': 6, '63000': 2 });
+    expect(countyCountsForSession(rows, 'night_market')).toEqual({ '66000': 1 });
+    expect(countyCountsForSession(rows, 'temple_fair')).toEqual({});
   });
 
-  it('指定時段：各區加總；區件數還沒回來的縣市先不列（不顯示錯的 0）；0 件不列', () => {
-    expect(countyCountsForSession({ '66000': 13, '63000': 4 }, { '66000': rows }, 'night_market')).toEqual({ '66000': 1 });
-    expect(countyCountsForSession({ '66000': 13 }, { '66000': rows }, 'other')).toEqual({});
-    expect(countyCountsForSession({ '66000': 13 }, { '66000': undefined }, 'night_market')).toEqual({});
+  it('各時段件數不知道的縣市（舊版 App 存的快取沒有這一欄、null）：選了時段先不列，全部時段照常列', () => {
+    const old: CountyVenueCount[] = [rows[0], { countyCode: '64000', venueCount: 9 }, { countyCode: '65000', venueCount: 8, sessionCounts: null }];
+    expect(countyCountsForSession(old, 'night_market')).toEqual({ '66000': 1 });
+    expect(countyCountsForSession(old, null)).toEqual({ '66000': 13, '64000': 9, '65000': 8 });
+  });
+
+  it('件數還沒取得＝沒有標記；不是正數的略過', () => {
+    expect(countyCountsForSession(undefined, null)).toEqual({});
+    expect(countyCountsForSession(undefined, 'night_market')).toEqual({});
+    const odd: CountyVenueCount[] = [
+      { countyCode: '66000', venueCount: Number.NaN, sessionCounts: { night_market: Number.NaN, other: -1, daytime_market: 0 } },
+    ];
+    expect(countyCountsForSession(odd, null)).toEqual({});
+    for (const t of ['night_market', 'other', 'daytime_market'] as const) expect(countyCountsForSession(odd, t)).toEqual({});
   });
 
   it('countyMarkerAccessibilityLabel：< 10 不唸數字（counts.ts 規則），有時段篩選時插入時段名稱；不分縣市', () => {

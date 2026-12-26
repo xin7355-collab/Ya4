@@ -5,8 +5,11 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
+import { startAppOfflineOnNextLoad } from './support/appLifecycle';
 import { DAJIA_TEMPLE, EAST_DISTRICT, EAST_MARKET, DEMO_COUNTY } from './support/demo';
 import { findHorizontalOverflow } from './support/layout';
+import { installRequestLog, loggedCalls } from './support/requestLog';
+import { patchCachedCountyCountsOnNextLoad, readQueryCache } from './support/storage';
 
 /** 地圖標記名稱（aria-label）清單 */
 async function markerNames(page: Page): Promise<string[]> {
@@ -153,6 +156,80 @@ test.describe('首頁：縣市標記與摘要卡', () => {
     await home.mapModeTab.tap();
     await expect(home.taiwanMap).toBeVisible();
     await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，夜市`]);
+  });
+
+  // 以前每個有資料的縣市各查一次：全國開放後選一次時段 44 個請求、點一次標記 45 個，摘要卡要等前面的都回來才有場地。
+  // 示意資料只有一個縣市，畫面上看不出來，所以數請求
+  test('選時段不送請求；點縣市標記只送 1 個（前 3 個場地）', async ({ page, home }) => {
+    await installRequestLog(page);
+    await home.goto();
+    await expect(home.mapMarkers).toHaveCount(1);
+    expect((await loggedCalls(page)).map((c) => c.method)).toEqual(['countsByCounty']);
+
+    for (const label of ['早市', '黃昏市場', '夜市']) {
+      await home.categoryChip(label).tap();
+      await expect(home.modeCaption).toHaveText(`地圖標記：有收錄「${label}」的縣市，點標記看摘要`);
+      await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，${label}`]);
+    }
+    await home.categoryChip('全部時段').tap();
+    await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，13 個場地`]);
+    expect(await loggedCalls(page)).toHaveLength(1);
+
+    await home.marker(DEMO_COUNTY.name).tap();
+    // 各時段件數打開就有，不用等
+    await expect(home.bottomCard.getByLabel(/^夜市 3 個場地/)).toBeVisible();
+    await expect(home.bottomCard.getByRole('button', { name: /^【示意】/ })).toHaveCount(3);
+    expect((await loggedCalls(page)).map((c) => c.method)).toEqual(['countsByCounty', 'findVenues']);
+  });
+
+  test('第一次打開、件數還在讀：寫「載入中」，不寫「場地數未取得」（那是讀不到才說的）；件數回來就換掉', async ({ page, home }) => {
+    await installRequestLog(page, { delayMs: { countsByCounty: 1500 } });
+    await home.goto();
+    await expect(home.modeCaption).toHaveText('地圖標記載入中…');
+    await expect(home.mapMarkers).toHaveCount(0);
+    await expect(home.modeCaption).toHaveText('地圖標記：有收錄場地的縣市，點標記看摘要');
+    await expect(home.mapMarkers).toHaveCount(1);
+  });
+
+  test('手機裡是舊版 App 存的件數（沒有各時段）→ 有網路就馬上重抓、選「夜市」照常；離線時說「場地數未取得」，不說沒有', async ({
+    page,
+    home,
+  }) => {
+    await installRequestLog(page);
+    await home.goto();
+    await expect(home.mapMarkers).toHaveCount(1);
+    await expect.poll(() => readQueryCache(page)).toContain('"sessionCounts"');
+
+    await test.step('對照組：新版存的件數，馬上重開不重抓', async () => {
+      await page.reload();
+      await expect(home.mapMarkers).toHaveCount(1);
+      await home.categoryChip('夜市').tap();
+      await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，夜市`]);
+      expect(await loggedCalls(page, 'countsByCounty')).toHaveLength(0);
+    });
+
+    await patchCachedCountyCountsOnNextLoad(page, { sessionCounts: undefined });
+    await test.step('有網路：不等 5 分鐘就重抓，選「夜市」有標記', async () => {
+      await page.reload();
+      await home.categoryChip('夜市').tap();
+      await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，夜市`]);
+      expect(await loggedCalls(page, 'countsByCounty')).toHaveLength(1);
+    });
+
+    await startAppOfflineOnNextLoad(page);
+    await test.step('離線：全部時段照舊有標記；選「夜市」不知道，不說「沒有」；摘要卡不寫各時段件數', async () => {
+      await page.reload();
+      await expect(home.marker(DEMO_COUNTY.name)).toHaveText(`${DEMO_COUNTY.mapLabel} 13`);
+      await home.categoryChip('夜市').tap();
+      await expect(home.modeCaption).toHaveText('地圖標記：場地數未取得，地圖仍可點選縣市');
+      await expect(home.mapMarkers).toHaveCount(0);
+      await expect(page.getByText(/目前沒有/)).toHaveCount(0);
+
+      await home.categoryChip('全部時段').tap();
+      await home.marker(DEMO_COUNTY.name).tap();
+      await expect(home.bottomCard).toBeVisible();
+      await expect(home.bottomCard.getByLabel(/個場地/)).toHaveCount(0);
+    });
   });
 
   test.describe('附近', () => {
