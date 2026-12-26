@@ -101,6 +101,13 @@ jobs:
         if: steps.gate.outputs.ready == 'true' && env.MODE == 'update' && env.DATA == '正式資料'
         run: bash scripts/app/public-env.sh >> "$GITHUB_ENV"
 
+      # 推上去就直接到 iPhone：新版 App 要用的函式、欄位，正式資料庫一定要先有，不然那一頁整頁打不開。
+      # 用 App 自己的讀取程式各讀一次（唯讀、用公開金鑰），讀不到就停在這裡，iPhone 上還是上一版
+      - name: 推送前檢查（正式資料庫讀得到 App 要的資料）
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'update' && env.DATA == '正式資料'
+        timeout-minutes: 5
+        run: npm run -s app:check-api
+
       - name: 建立 EAS 專案（第一次）
         if: steps.gate.outputs.ready == 'true' && env.MODE == 'init'
         run: |

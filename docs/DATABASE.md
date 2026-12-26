@@ -564,8 +564,9 @@ public.get_venue_detail(p_ref text) returns jsonb   -- p_ref：uuid 或 short_id
 - 場地頁原本要送 7 個請求（先讀場地、再讀其他 6 個），改成 1 個。每一段的鍵名和內容，與直接查 `v_venue_cards`、`venue_sessions`、`venue_closures`、`stall_fee_plans`（含 `components`）、`recruitments`、`goods_categories`（`goods`）、`data_sources`（`source`）一樣，只給 App 有讀的欄位；沒有資料的段落是空陣列。
 - `SECURITY INVOKER`：看得到哪些場地與欄位照 RLS 與欄位層級權限（草稿只有審核員、管理員看得到；暫停營業、已歇業照樣回傳；已刪除的時段、攤位費、招商不列）。
 - 順序：時段依開始時間、沒有的在最後；休市由新到舊最多 20 筆；攤位費依確認時間新到舊、沒確認過的在最後；費用項目依種類；招商依建立先後；可擺類別依排序。時段與攤位費同值再依建立先後。
+- 休市只給 20 筆：休市會一直累積（每年春節一筆；「取消這段休市」只能刪還沒結束的），畫面只列今天起 60 天內的，20 筆涵蓋好幾年。限制：沒有開始日的休市排在最舊，一個場地超過 20 筆時可能讀不到（App 的「新增休市」一定有第一天，只有直接寫進資料庫的可能沒有）。場地管理頁的休市清單也用這一份。
 - `p_ref` 不是這兩種寫法、超過 64 字、不存在 → `null`，不丟錯（畫面寫「找不到這個場地」）。
-- **要多讀一個欄位**：先寫 migration 重建這支函式（欄位要先對 anon 開放）、補測試 43 的欄位清單並部署，再推讀它的 App。
+- **要多讀一個欄位**：先寫 migration 重建這支函式（欄位要先對 anon 開放）、補測試 43 的欄位清單並部署，再推讀它的 App。Jest `venueDetailContract.test.ts` 會拿測試 43 的欄位清單和 App 實際讀的欄位比對，只改一邊會失敗。
 
 #### `get_venue_stall_lists`、`search_stall_items`（20261211000002，[ADR-0020](./adr/0020-stall-item-lists.md)）
 

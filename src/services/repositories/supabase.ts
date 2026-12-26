@@ -6,15 +6,14 @@
  *   search_venues(q, p_county_code, p_limit)（只搜場地）
  *   venues_in_bbox(min_lng, min_lat, max_lng, max_lat, p_session_types, p_limit)
  *   venues_nearby(p_lng, p_lat, p_radius_m, p_limit)
+ *   get_venue_detail(p_ref)（場地頁一次讀完；p_ref 是 uuid 或 short_id；回 jsonb 物件，找不到回 null）
  *   get_venue_stall_lists(p_venue_id)（場地頁攤位營業項目；回 jsonb 陣列）
  *   search_stall_items(p_query, p_county_code[, p_limit])（我要賣什麼；回 jsonb 物件，參數不合格回 PT400）
  * 視圖（security_invoker）：v_venue_cards、v_county_venue_counts、v_district_venue_totals、
  *   v_district_venue_counts、v_stall_fee_plan_summary
  *   （v_venue_cards 也供收藏清單依 id 批次查狀態：每批 50 個、一批一批送，見 venueStatuses）
  *   （計數一律由 DB 彙總：前端不把場地列拉回來自己數，也不受 PostgREST max_rows 截斷）
- * 資料表（RLS：匿名者只看得到非草稿、未刪除）：venue_sessions、stall_fee_plans、
- *   stall_fee_components、recruitments、venue_goods、goods_categories、data_sources
- * 管理員/審核員的 RLS 看得到已刪除列，因此查詢一律再加 deleted_at is null；
+ * 不直接查資料表：場地頁的時段、攤位費、招商等由 get_venue_detail 一起給（已刪除的由函式濾掉）。
  * 清單與計數只取 status = 'published'（與 RPC 相同）。
  *
  * 請求控制（ADR-0006）：
@@ -39,14 +38,12 @@ import type {
   FindVenuesFilters,
   FindVenuesPage,
   FoundVenue,
-  GoodsCategory,
   NearbyVenue,
   SearchResult,
   SessionType,
   StallFeePlanSummary,
   StallSearchResult,
   VenueCard,
-  VenueClosure,
   VenueDetail,
   VenuePin,
   VenueStallList,
@@ -55,42 +52,30 @@ import type {
 } from '@/types/domain';
 
 import {
-  CLOSURE_COLUMNS,
   COUNTY_COUNTS_VIEW,
   COUNTY_COUNT_COLUMNS,
   DISTRICT_SESSION_COUNTS_VIEW,
   DISTRICT_SESSION_COUNT_COLUMNS,
   DISTRICT_TOTALS_VIEW,
   DISTRICT_TOTAL_COLUMNS,
-  DATA_SOURCE_COLUMNS,
-  FEE_PLAN_COLUMNS,
   FEE_SUMMARY_COLUMNS,
   FIND_VENUES_RPC,
-  RECRUITMENT_COLUMNS,
   SEARCH_STALL_ITEMS_RPC,
-  SESSION_COLUMNS,
   VENUE_CARD_COLUMNS,
-  VENUE_DETAIL_COLUMNS,
-  VENUE_GOODS_COLUMNS,
+  VENUE_DETAIL_RPC,
   VENUE_STALL_LISTS_RPC,
   VENUE_STATUS_COLUMNS,
   buildDistrictCounts,
-  mapClosure,
   mapCountyCounts,
-  mapDataSource,
-  mapFeePlan,
   mapFeeSummary,
   mapFoundVenue,
-  mapGoods,
   mapNearby,
   mapPin,
-  mapRecruitment,
   mapVenueSearchRow,
-  mapSession,
   mapStallSearchResult,
   mapVenueCard,
+  mapVenueDetail,
   mapVenueStallLists,
-  mapVersion,
   toBBoxRpcParams,
   toFindVenuesRpcParams,
   toSearchStallItemsRpcParams,
@@ -124,15 +109,6 @@ function abortable<Q extends { abortSignal(signal: AbortSignal): unknown }>(q: Q
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * 場地頁一次讀幾筆休市（依期間由新到舊；期間先比開始日，所以未來與正在休市的排在前面）：
- * 一年頂多幾筆（春節、颱風、整修），20 筆涵蓋好幾年；畫面只列今天起 60 天內的。
- * 限制：沒有開始日的休市排在最舊，一個場地超過 20 筆時可能讀不到（App 的「新增休市」一定有第一天，只有直接寫進資料庫的
- * 舊資料可能沒有開始日）。場地管理頁的休市清單也用這一份：還沒結束的休市都在最新的幾筆裡（新增時不能和恢復日期未定的
- * 那一段重疊，所以它之後不會再有新的一段把它擠出去）。
- */
-const CLOSURE_FETCH_LIMIT = 20;
 
 /**
  * PostgREST 回應：有 error 就丟出（讓 TanStack Query 重試/顯示錯誤）。
@@ -219,101 +195,12 @@ export class SupabaseVenueRepository implements VenueRepository {
   }
 
   async getVenue(id: string, opts?: RequestOptions): Promise<VenueDetail | null> {
-    // 詳細頁不篩 status：已收藏的場地即使暫停/結束營業，也要能打開看到狀態
-    const row = await this.run<Row | null>('讀取場地', opts?.signal, (s) =>
-      abortable(
-        this.sb
-          .from('v_venue_cards')
-          .select(VENUE_DETAIL_COLUMNS)
-          .eq(UUID_RE.test(id) ? 'id' : 'short_id', id),
-        s,
-      ).maybeSingle(),
+    // 一次讀完（ADR-0006 補充一）：以前分開查 7 次、先等場地回來才能送其他的，訊號差時要好幾趟才看得到內容。
+    // id 是 uuid 或 short_id（分享連結），由伺服器認。詳細頁不篩 status：已收藏的場地即使暫停/結束營業，也要能打開看到狀態
+    const data = await this.run<unknown>('讀取場地', opts?.signal, (s) =>
+      abortable(this.sb.rpc(VENUE_DETAIL_RPC, { p_ref: id }), s),
     );
-    if (!row) return null;
-    const card = mapVenueCard(row);
-    const venueId = card.id;
-    const signal = opts?.signal;
-    // 場地本身的來源：視圖只有 source_id，發布單位與擷取日期要讀 data_sources（APP_SPEC §4.4 資料來源區）
-    const sourceId = typeof row.source_id === 'string' && row.source_id ? row.source_id : null;
-
-    // 各查詢各自排隊（併發上限 2）；營業時段、休市、攤位費、招商的來源嵌在各自的查詢裡
-    const [sessionRows, closureRows, planRows, recruitRows, goodsRows, sourceRow] = await Promise.all([
-      this.run<Row[]>('讀取營業時段', signal, (s) =>
-        abortable(
-          this.sb
-            .from('venue_sessions')
-            .select(SESSION_COLUMNS)
-            .eq('venue_id', venueId)
-            .is('deleted_at', null)
-            .order('opens_at', { ascending: true, nullsFirst: false }),
-          s,
-        ),
-      ),
-      this.run<Row[]>('讀取休市日期', signal, (s) =>
-        abortable(
-          this.sb
-            .from('venue_closures')
-            .select(CLOSURE_COLUMNS)
-            .eq('venue_id', venueId)
-            // 休市會一直累積（每年春節一筆；「取消這段休市」只能刪還沒結束的），畫面只列今天起 60 天內的：
-            // 依期間由新到舊只讀最近幾筆，舊紀錄不用每次讀
-            .order('during', { ascending: false })
-            .limit(CLOSURE_FETCH_LIMIT),
-          s,
-        ),
-      ),
-      this.run<Row[]>('讀取攤位費', signal, (s) =>
-        abortable(
-          this.sb
-            .from('stall_fee_plans')
-            .select(FEE_PLAN_COLUMNS)
-            .eq('venue_id', venueId)
-            .is('deleted_at', null)
-            .order('verified_at', { ascending: false, nullsFirst: false }),
-          s,
-        ),
-      ),
-      this.run<Row[]>('讀取招商資訊', signal, (s) =>
-        abortable(
-          this.sb.from('recruitments').select(RECRUITMENT_COLUMNS).eq('venue_id', venueId).is('deleted_at', null),
-          s,
-        ),
-      ),
-      this.run<Row[]>('讀取商品分類', signal, (s) =>
-        abortable(this.sb.from('venue_goods').select(VENUE_GOODS_COLUMNS).eq('venue_id', venueId), s),
-      ),
-      sourceId
-        ? this.run<Row | null>('讀取資料來源', signal, (s) =>
-            abortable(this.sb.from('data_sources').select(DATA_SOURCE_COLUMNS).eq('id', sourceId), s).maybeSingle(),
-          )
-        : Promise.resolve(null),
-    ]);
-
-    const goods = goodsRows
-      .map(mapGoods)
-      .filter((g): g is GoodsCategory => g !== null)
-      .sort((a, b) => a.sortOrder - b.sortOrder);
-
-    return {
-      ...card,
-      aliases: Array.isArray(row.aliases) ? (row.aliases as string[]) : [],
-      description: (row.description as string | null) ?? null,
-      managerOrg: (row.manager_org as string | null) ?? null,
-      websiteUrl: (row.website_url as string | null) ?? null,
-      socialUrl: (row.social_url as string | null) ?? null,
-      contactPhone: (row.contact_phone as string | null) ?? null,
-      // v_venue_cards 不含 location_method；P1 介面用不到，固定視為人工定位
-      locationMethod: 'pin',
-      source: mapDataSource(sourceRow),
-      sessions: sessionRows.map(mapSession),
-      closures: closureRows.map(mapClosure).filter((c): c is VenueClosure => c !== null),
-      feePlans: planRows.map(mapFeePlan),
-      recruitments: recruitRows.map(mapRecruitment),
-      goods,
-      version: mapVersion(row.version),
-      // 管理頁的「位置要確認」提醒用；只有 true 才算（沒有這欄＝不提醒，不把讀不到當成要處理）
-      needsReview: row.needs_review === true,
-    };
+    return mapVenueDetail(data);
   }
 
   async search(q: string, opts?: SearchOptions): Promise<SearchResult[]> {

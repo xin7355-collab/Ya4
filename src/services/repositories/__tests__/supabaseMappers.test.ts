@@ -1,24 +1,17 @@
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-
 import { describe, expect, it } from '@jest/globals';
 
 import { formatComponentAmount } from '@/lib/fee';
 import {
-  CLOSURE_COLUMNS,
-  DATA_SOURCE_COLUMNS,
-  FEE_PLAN_COLUMNS,
-  RECRUITMENT_COLUMNS,
-  SESSION_COLUMNS,
   VENUE_CARD_COLUMNS,
-  VENUE_DETAIL_COLUMNS,
   mapClosure,
   mapFeeComponent,
   mapFeePlan,
+  mapGoods,
   mapRecruitment,
   mapRecurrence,
   mapSession,
   mapVenueCard,
+  mapVenueDetail,
   mapVenueSearchRow,
   mapVersion,
   parseDateRange,
@@ -64,19 +57,7 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
     expect(s).toMatchObject({ opensAt: '17:30', closesAt: '00:30', closesNextDay: true, validFrom: '2026-01-01', validUntil: null });
   });
 
-  it('營業時段、招商連同來源一起讀（場地頁資料來源區，APP_SPEC §4.4）：來源的每個欄位都要', () => {
-    const fields = DATA_SOURCE_COLUMNS.split(/[\s,]+/).filter(Boolean);
-    expect(fields).toEqual(['id', 'kind', 'title', 'publisher', 'url', 'license', 'attribution_text', 'retrieved_at']);
-    for (const cols of [SESSION_COLUMNS, RECRUITMENT_COLUMNS, FEE_PLAN_COLUMNS, CLOSURE_COLUMNS]) {
-      expect(cols).toContain(`source:data_sources(${DATA_SOURCE_COLUMNS})`);
-    }
-    // 場地本身只讀 source_id，完整來源另外向 data_sources 讀（視圖的 source_title 等扁平欄位沒有發布單位與擷取日期）
-    const detail = VENUE_DETAIL_COLUMNS.split(/[\s,]+/);
-    expect(detail).toContain('source_id');
-    expect(detail.filter((c) => c.startsWith('source_') && c !== 'source_id')).toEqual([]);
-  });
-
-  it('嵌入的來源轉成 DataSourceRef；沒有記錄來源（PostgREST 給 null）是 null', () => {
+  it('每一段帶的來源轉成 DataSourceRef；沒有記錄來源（資料庫給 null）是 null', () => {
     const embedded = {
       id: 'src1',
       kind: 'phone_call',
@@ -146,12 +127,6 @@ describe('supabaseMappers（DB snake_case → 領域 camelCase）', () => {
     });
   });
 
-  it('攤位費查詢欄位有三個新欄位（與 supabase/tests/42_column_privacy.sql 同步）', () => {
-    for (const col of ['power_available', 'water_available', 'restrictions']) {
-      expect(FEE_PLAN_COLUMNS.split(/[\s,()]+/)).toContain(col);
-    }
-  });
-
   it('v_venue_cards：缺 freshness 時前端計算', () => {
     const c = mapVenueCard({
       id: 'v',
@@ -183,10 +158,6 @@ describe('mapRecruitment：version 是管理員「更新這筆」的樂觀鎖', 
     verified_at: '2026-12-03T02:00:00+00:00',
   };
 
-  it('查詢欄位有 version（與 supabase/tests/42_column_privacy.sql 的 App 欄位清單同步）', () => {
-    expect(RECRUITMENT_COLUMNS.split(/[\s,()]+/)).toContain('version');
-  });
-
   it('version 轉成數字（PostgREST 可能回字串）', () => {
     expect(mapRecruitment({ ...row, version: 3 }).version).toBe(3);
     expect(mapRecruitment({ ...row, version: '7' }).version).toBe(7);
@@ -206,25 +177,10 @@ describe('mapRecruitment：version 是管理員「更新這筆」的樂觀鎖', 
 });
 
 describe('版本號：時段、攤位費、場地也要帶（管理員「仍正確」的樂觀鎖）', () => {
-  const cols = (s: string) => s.split(/[\s,()]+/);
-
-  it('查詢欄位有 version（與 supabase/tests/42_column_privacy.sql 的 App 欄位清單同步）', () => {
-    expect(cols(SESSION_COLUMNS)).toContain('version');
-    expect(cols(VENUE_DETAIL_COLUMNS)).toContain('version');
-    // 攤位費的 version 是方案本身的（不是巢狀的來源或費用項目）
-    expect(cols(FEE_PLAN_COLUMNS.split('source:')[0])).toContain('version');
-    // 卡片清單用不到版本號：不多拉欄位
-    expect(cols(VENUE_CARD_COLUMNS)).not.toContain('version');
-  });
-
-  it('詳細頁帶 needs_review（管理頁的「位置要確認」）；卡片清單不帶', () => {
-    expect(cols(VENUE_DETAIL_COLUMNS)).toContain('needs_review');
-    expect(cols(VENUE_CARD_COLUMNS)).not.toContain('needs_review');
-  });
-
-  it('詳細頁帶 contact_phone（場地頁的「打電話」；與 42_column_privacy.sql 的 App 欄位清單同步）；卡片清單不帶', () => {
-    expect(cols(VENUE_DETAIL_COLUMNS)).toContain('contact_phone');
-    expect(cols(VENUE_CARD_COLUMNS)).not.toContain('contact_phone');
+  it('清單卡片不多拉場地頁才用的欄位：版本號、位置要確認、電話、簡介（場地頁由 get_venue_detail 給，見 venueDetailContract.test.ts）', () => {
+    const card = VENUE_CARD_COLUMNS.split(', ');
+    for (const col of ['version', 'needs_review', 'contact_phone', 'description']) expect(card).not.toContain(col);
+    expect(card).toEqual(expect.arrayContaining(['id', 'short_id', 'name', 'status', 'freshness']));
   });
 
   it('mapSession、mapFeePlan 轉成數字；沒有就當 1', () => {
@@ -369,21 +325,155 @@ describe('mapClosure（venue_closures 的列 → 例外休市）', () => {
       expect(mapClosure({ id: 'c', during, reason: 'typhoon' })).toBeNull();
     }
   });
+});
 
-  it('只選公開的欄位（venue_closures 的欄位層級 grant）：不選 created_by，也不用 *', () => {
-    const grants = readdirSync(join(__dirname, '../../../../supabase/migrations'))
-      .filter((f) => f.endsWith('.sql'))
-      .map((f) => readFileSync(join(__dirname, '../../../../supabase/migrations', f), 'utf8'))
-      .join('\n');
-    const granted = /grant select \(([^)]*)\)\s*on public\.venue_closures to anon, authenticated/.exec(grants)?.[1];
-    expect(granted).toBeDefined();
-    const grantedCols = (granted ?? '').split(/[\s,]+/).filter(Boolean);
-    const selected = CLOSURE_COLUMNS.split('source:')[0].split(/[\s,]+/).filter(Boolean);
-    // 嵌入 data_sources 靠 source_id 這個外鍵：它也要開放
-    expect(grantedCols).toContain('source_id');
-    expect(selected).toEqual(['id', 'during', 'reason', 'note']);
-    for (const col of selected) expect(grantedCols).toContain(col);
-    expect(CLOSURE_COLUMNS).not.toContain('created_by');
-    expect(CLOSURE_COLUMNS).not.toContain('*');
+describe('mapVenueDetail：get_venue_detail 的回應 → 場地頁資料（ADR-0006 補充一）', () => {
+  const src = {
+    id: 'd1',
+    kind: 'gov_open_data',
+    title: '公有零售市場一覽表',
+    publisher: '市場處',
+    url: 'https://example.com/open',
+    license: 'ogdl_tw_v1',
+    attribution_text: '資料來源：市場處',
+    retrieved_at: '2026-11-02T00:00:00+00:00',
+  };
+  const venue = {
+    id: 'v1',
+    short_id: 'abcd2345',
+    name: '測試市場',
+    venue_kind: 'public_market',
+    legal_basis: 'public_market',
+    status: 'published',
+    county_code: '66000',
+    district_code: '66000010',
+    lng: 120.68,
+    lat: 24.14,
+    session_types: ['morning_market'],
+    verification_level: 'unverified',
+    aliases: ['別名甲', '別名乙'],
+    description: '2026 年起在原址旁營業',
+    manager_org: '市場處',
+    website_url: 'https://example.com',
+    social_url: null,
+    contact_phone: '04-2222-0043',
+    version: 6,
+    needs_review: true,
+  };
+  const empty = { venue, source: null, sessions: [], closures: [], fee_plans: [], recruitments: [], goods: [] };
+
+  it('找不到、看不到：伺服器給 null → null（畫面寫「找不到這個場地」）', () => {
+    for (const v of [null, undefined, {}, { venue: null }]) expect(mapVenueDetail(v)).toBeNull();
+  });
+
+  it('場地本身的欄位與卡片欄位合在一起', () => {
+    expect(mapVenueDetail({ ...empty, source: src })).toMatchObject({
+      ...mapVenueCard(venue),
+      aliases: ['別名甲', '別名乙'],
+      description: '2026 年起在原址旁營業',
+      managerOrg: '市場處',
+      websiteUrl: 'https://example.com',
+      socialUrl: null,
+      contactPhone: '04-2222-0043',
+      version: 6,
+      needsReview: true,
+      source: { id: 'd1', publisher: '市場處', attributionText: '資料來源：市場處', retrievedAt: '2026-11-02T00:00:00+00:00' },
+    });
+  });
+
+  it('沒有資料的段落是空陣列、沒有記錄來源是 null（不是 undefined：這次有讀，只是沒有）', () => {
+    const d = mapVenueDetail(empty);
+    expect(d).toMatchObject({ source: null, sessions: [], closures: [], feePlans: [], recruitments: [], goods: [] });
+  });
+
+  it('needs_review 只有 true 才算「位置要確認」', () => {
+    for (const v of [false, null, undefined, 'true', 1]) {
+      expect(mapVenueDetail({ ...empty, venue: { ...venue, needs_review: v } })?.needsReview).toBe(false);
+    }
+  });
+
+  const full = {
+    venue,
+    source: src,
+    sessions: [
+      { id: 's2', session_type: 'morning_market', recurrence: { kind: 'daily' }, opens_at: '06:00:00', source: src },
+      { id: 's1', session_type: 'night_market', recurrence: { kind: 'unknown' }, opens_at: null, source: null },
+    ],
+    closures: [
+      { id: 'c1', during: '[2027-02-05,2027-02-10)', reason: 'typhoon' },
+      { id: 'c2', during: 'empty', reason: 'typhoon' },
+    ],
+    fee_plans: [
+      { id: 'p2', venue_id: 'v1', plan_label: '乙', components: [{ id: 'f1', component: 'rent', amount_min: 500, unit: 'per_month' }] },
+      { id: 'p1', venue_id: 'v1', plan_label: '甲', components: [] },
+    ],
+    recruitments: [
+      { id: 'r2', venue_id: 'v1', status: 'open' },
+      { id: 'r1', venue_id: 'v1', status: 'always_open' },
+    ],
+    goods: [
+      { code: 'food', parent_code: null, name: '小吃', icon: 'utensils', sort_order: 10 },
+      { code: 'food_fried', parent_code: 'food', name: '炸物', icon: null, sort_order: 11 },
+    ],
+  };
+
+  it('時段、攤位費、招商、可擺類別照伺服器給的順序；讀不懂期間的休市整筆不用', () => {
+    const d = mapVenueDetail(full);
+    expect(d?.sessions.map((s) => s.id)).toEqual(['s2', 's1']);
+    expect(d?.sessions[0].source?.title).toBe('公有零售市場一覽表');
+    expect(d?.sessions[1].source).toBeNull();
+    expect(d?.closures?.map((c) => c.id)).toEqual(['c1']);
+    expect(d?.feePlans.map((p) => p.planLabel)).toEqual(['乙', '甲']);
+    expect(d?.feePlans[0].components[0]).toMatchObject({ component: 'rent', amountMin: 500, amountMax: 500 });
+    expect(d?.recruitments.map((r) => r.status)).toEqual(['open', 'always_open']);
+    expect(d?.goods).toEqual([
+      { code: 'food', parentCode: null, name: '小吃', icon: 'utensils', sortOrder: 10 },
+      { code: 'food_fried', parentCode: 'food', name: '炸物', icon: null, sortOrder: 11 },
+    ]);
+  });
+
+  it('資料庫先更新、手機上還是舊版 App：多出來的段落與欄位不影響原本的內容', () => {
+    const more = (rows: Record<string, unknown>[]) => rows.map((r) => ({ ...r, added_later: '新欄位' }));
+    const newer = {
+      ...full,
+      photos: [{ id: 'ph1' }],
+      venue: { ...venue, added_later: '新欄位' },
+      source: { ...src, added_later: '新欄位' },
+      sessions: more(full.sessions),
+      closures: more(full.closures),
+      fee_plans: more(full.fee_plans),
+      recruitments: more(full.recruitments),
+      goods: more(full.goods),
+    };
+    expect(mapVenueDetail(newer)).toEqual(mapVenueDetail(full));
+  });
+
+  it('回應少了某一段：那一段當作沒有，其他段照常（整頁不能因此打不開）', () => {
+    const all = mapVenueDetail(full);
+    const sections = [
+      ['sessions', 'sessions'],
+      ['closures', 'closures'],
+      ['fee_plans', 'feePlans'],
+      ['recruitments', 'recruitments'],
+      ['goods', 'goods'],
+    ] as const;
+    for (const [key, field] of sections) {
+      expect(all?.[field]).not.toEqual([]);
+      expect(mapVenueDetail({ ...full, [key]: undefined })).toEqual({ ...all, [field]: [] });
+      expect(mapVenueDetail({ ...full, [key]: null })).toEqual({ ...all, [field]: [] });
+    }
+    expect(mapVenueDetail({ ...full, source: undefined })).toEqual({ ...all, source: null });
+  });
+
+  it('場地沒有填的欄位是 null 或空陣列，不是空字串或 undefined（畫面才知道要寫「尚無資料」）', () => {
+    const bare = mapVenueDetail({ ...empty, venue: { id: 'v1', name: '測試市場' } });
+    expect(bare).toMatchObject({ aliases: [], description: null, managerOrg: null, contactPhone: null });
+    expect(bare).toMatchObject({ websiteUrl: null, socialUrl: null, needsReview: false });
+    // 沒有版本號時送 1（伺服器會用版本號擋下過期的修改，不能送 undefined）
+    expect(bare?.version).toBe(1);
+  });
+
+  it('mapGoods：沒有名稱時用代碼，不留空白', () => {
+    expect(mapGoods({ code: 'other' })).toEqual({ code: 'other', parentCode: null, name: 'other', icon: null, sortOrder: 0 });
   });
 });

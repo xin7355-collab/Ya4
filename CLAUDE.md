@@ -57,6 +57,7 @@ npm run data:taichung     # 臺中開放資料→匯入草稿（輸出到專案�
 npm run data:national     # 各縣市開放資料＋門牌→轉檔輸出（環境變數見 build-national.gen.ts；docs/DATA_SOURCES.md「全國」）
 npm run data:stalls       # 攤位營業項目／分類攤數開放資料→攤位清單（環境變數見 build-stalls.gen.ts；ADR-0020）
 npm run data:bundle       # 轉檔輸出→寫入包 supabase/data/<代碼>.json（環境變數見 make-bundle.gen.ts；ADR-0017）
+npm run app:check-api     # 用 App 的讀取程式對正式資料庫各讀一次（App Preview 推送前自動跑，讀不到就不推送；ADR-0013）
 npm run web:export        # 驗證 web 打包（react-native-maps 不得被打包進 web）
 ```
 **完成任何工作前**：`npm run typecheck`、`npm test` 必須通過；動到 `supabase/` 時 `npm run db:test` 必須通過。失敗先修，不要帶著錯誤往下做。

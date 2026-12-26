@@ -123,7 +123,9 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- App 實際使用的欄位清單（src/services/repositories/supabaseMappers.ts）：anon 與 authenticated 都必須成功
+-- App 用到的欄位清單：anon 與 authenticated 都必須成功
+--   場地頁 2026-12-26 起由 get_venue_detail 一次讀完（測試 43），權限還是不能收回：函式是 SECURITY INVOKER，照樣要有
+--   這些欄位的權限；手機上還沒更新的 App 也還是直接查這些表。
 --   嵌入資源（source:data_sources(...)、components:stall_fee_components(...)、category:goods_categories(...)）
 --   以 PostgREST 產生的 lateral 子查詢形式模擬；每個查詢都要至少讀到 1 列。
 -- ---------------------------------------------------------------------
@@ -196,7 +198,7 @@ begin
       ('goods_categories', $s$select code, parent_code, name, icon, sort_order from public.goods_categories$s$),
       ('data_sources 公開欄位',
        $s$select id, kind, title, publisher, url, license, attribution_text, retrieved_at from public.data_sources$s$),
-      -- 場地頁「近期休市」（supabase.ts getVenue：CLOSURE_COLUMNS、依 venue_id、期間由新到舊最多 20 筆）
+      -- 場地頁「近期休市」（依 venue_id、期間由新到舊最多 20 筆）
       ('venue_closures + data_sources',
        $s$select c.id, c.during, c.reason, c.note, c.venue_id, c.source_id, src.j as source
             from public.venue_closures c

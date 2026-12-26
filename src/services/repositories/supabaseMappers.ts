@@ -39,6 +39,7 @@ import type {
   StallSearchVenue,
   VenueCard,
   VenueClosure,
+  VenueDetail,
   VenueKind,
   VenuePin,
   VenueSession,
@@ -54,32 +55,14 @@ export const VENUE_CARD_COLUMNS =
   'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, recruitment_status, verification_level, verified_at, freshness';
 
 /**
- * v_venue_cards：詳細頁額外欄位（視圖同時供詳細頁使用，不必再查 venues 表）。
- * 場地本身的來源只讀 source_id：視圖沒有發布單位與擷取日期，完整的來源另外向 data_sources 讀（getVenue）。
+ * 場地頁一次讀完：場地＋來源、營業時段、休市、攤位費、招商、可擺類別（ADR-0006 補充一；DATABASE.md §5.2）。
+ * 每一段給哪些欄位由資料庫函式決定，和下面 mapVenueDetail 讀的一樣多（venueDetailContract.test.ts 逐段比對）。
+ * 要多讀一個欄位：先寫 migration 重建函式並部署，再改這裡，不然手機上那一塊會一直是空的。
  */
-export const VENUE_DETAIL_COLUMNS = `${VENUE_CARD_COLUMNS}, aliases, description, manager_org, website_url, social_url, contact_phone, source_id, version, needs_review`;
+export const VENUE_DETAIL_RPC = 'get_venue_detail';
 
 /** v_venue_cards：收藏清單批次查狀態（只要 id 與 status） */
 export const VENUE_STATUS_COLUMNS = 'id, status';
-
-export const DATA_SOURCE_COLUMNS =
-  'id, kind, title, publisher, url, license, attribution_text, retrieved_at';
-
-/** 營業時段：連同來源一起讀（場地頁「資料來源」區列出每一段資料的來源，APP_SPEC §4.4） */
-export const SESSION_COLUMNS = `id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level, verified_at, version, source:data_sources(${DATA_SOURCE_COLUMNS})`;
-/** venue_closures：例外休市（不含 created_by：沒有開放讀取） */
-export const CLOSURE_COLUMNS = `id, during, reason, note, source:data_sources(${DATA_SOURCE_COLUMNS})`;
-
-export const FEE_COMPONENT_COLUMNS =
-  'id, component, amount_min, amount_max, pct_min, pct_max, unit, refundable, note';
-
-export const FEE_PLAN_COLUMNS = `id, venue_id, plan_label, location_tier, goods_scope, stall_width_m, stall_depth_m, size_note, valid_during, observed_at, verified_at, verification_level, note, power_available, water_available, restrictions, version, source:data_sources(${DATA_SOURCE_COLUMNS}), components:stall_fee_components(${FEE_COMPONENT_COLUMNS})`;
-
-/** 招商：連同來源一起讀（同上） */
-export const RECRUITMENT_COLUMNS = `id, venue_id, status, apply_window, deadline_at, result_announce_at, apply_method, apply_url, selection, quota, goods_restrictions, food_safety_req, required_documents, contact_note, verification_level, verified_at, version, source:data_sources(${DATA_SOURCE_COLUMNS})`;
-
-export const VENUE_GOODS_COLUMNS =
-  'category_code, category:goods_categories(code, parent_code, name, icon, sort_order)';
 
 export const FEE_SUMMARY_COLUMNS =
   'plan_id, venue_id, venue_name, is_demo, county_name, district_name, plan_label, rent_min, rent_max, rent_unit, has_deposit, has_commission, daily_estimate_min, daily_estimate_max, verified_at, verification_level, is_current';
@@ -245,7 +228,7 @@ export function mapSession(r: Row): VenueSession {
     note: str(r.note),
     verificationLevel: (r.verification_level as VenueSession['verificationLevel']) ?? 'unverified',
     verifiedAt: str(r.verified_at),
-    // 嵌入的 data_sources；source_id 是空的時候 PostgREST 給 null
+    // 沒有記錄來源時資料庫給 null
     source: mapDataSource(r.source),
     version: mapVersion(r.version),
   };
@@ -266,7 +249,7 @@ export function mapClosure(r: Row): VenueClosure | null {
     until: period.until,
     reason: CLOSURE_REASON_VALUES.includes(r.reason as ClosureReason) ? (r.reason as ClosureReason) : 'other',
     note: str(r.note),
-    // 嵌入的 data_sources；source_id 是空的時候 PostgREST 給 null
+    // 沒有記錄來源時資料庫給 null
     source: mapDataSource(r.source),
   };
 }
@@ -342,15 +325,42 @@ export function mapRecruitment(r: Row): Recruitment {
   };
 }
 
-export function mapGoods(r: Row): GoodsCategory | null {
-  const c = r.category as Row | null | undefined;
-  if (!c) return null;
+export function mapGoods(r: Row): GoodsCategory {
   return {
-    code: String(c.code),
-    parentCode: str(c.parent_code),
-    name: str(c.name) ?? String(c.code),
-    icon: str(c.icon),
-    sortOrder: num(c.sort_order) ?? 0,
+    code: String(r.code),
+    parentCode: str(r.parent_code),
+    name: str(r.name) ?? String(r.code),
+    icon: str(r.icon),
+    sortOrder: num(r.sort_order) ?? 0,
+  };
+}
+
+/** get_venue_detail 的回應 → 場地頁資料。找不到（或這個身分看不到）時伺服器回 null */
+export function mapVenueDetail(v: unknown): VenueDetail | null {
+  const d = v as Row | null | undefined;
+  const venue = d?.venue as Row | null | undefined;
+  if (!d || !venue) return null;
+  return {
+    ...mapVenueCard(venue),
+    aliases: arr<string>(venue.aliases),
+    description: str(venue.description),
+    managerOrg: str(venue.manager_org),
+    websiteUrl: str(venue.website_url),
+    socialUrl: str(venue.social_url),
+    contactPhone: str(venue.contact_phone),
+    // 函式不給 location_method；P1 介面用不到，固定視為人工定位
+    locationMethod: 'pin',
+    source: mapDataSource(d.source),
+    sessions: arr<Row>(d.sessions).map(mapSession),
+    closures: arr<Row>(d.closures)
+      .map(mapClosure)
+      .filter((c): c is VenueClosure => c !== null),
+    feePlans: arr<Row>(d.fee_plans).map(mapFeePlan),
+    recruitments: arr<Row>(d.recruitments).map(mapRecruitment),
+    goods: arr<Row>(d.goods).map(mapGoods),
+    version: mapVersion(venue.version),
+    // 管理頁的「位置要確認」提醒用；只有 true 才算（沒有這欄＝不提醒，不把讀不到當成要處理）
+    needsReview: bool(venue.needs_review),
   };
 }
 

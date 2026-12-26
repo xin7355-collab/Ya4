@@ -95,6 +95,7 @@
     "data:national": "jest -c scripts/data/national/jest.config.js --ci",
     "data:stalls": "jest -c scripts/data/stalls/jest.config.js --ci",
     "web:export": "expo export --platform web",
+    "app:check-api": "jest -c scripts/app/live-api/jest.config.js --ci",
     "check": "npm run typecheck && npm run test -- --ci",
     "quality:floors": "node scripts/quality/floor-guard.mjs --tsc",
     "quality:guardrails": "python3 -I .claude/skills/app-guardrails-audit/scripts/guardrails_audit.py audit .",

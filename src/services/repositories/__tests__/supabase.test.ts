@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
+import { isRetryableError } from '@/lib/apiError';
 import { RequestQueue } from '@/lib/requestQueue';
 import { SupabaseVenueRepository, unwrap } from '@/services/repositories/supabase';
 import {
@@ -63,6 +64,12 @@ interface Call {
 }
 
 const ok = (data: unknown) => Promise.resolve({ data, error: null, status: 200 });
+
+/** 讓已經排好的 promise 都跑完（請求真的送出去） */
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/** 場地頁測試用的場地 id */
+const VID = '7b1c4a10-0001-4000-8000-000000000001';
 
 describe('toFindVenuesRpcParams', () => {
   it('送出全部 13 個參數；座標小數 ≤ 3 位；limit 上限 50', () => {
@@ -239,71 +246,73 @@ describe('SupabaseVenueRepository', () => {
     expect(f.calls[0].params).toEqual({ p_lng: 120.698, p_lat: 24.138, p_radius_m: 5001, p_limit: 50 });
   });
 
-  it('所有網路呼叫都經過佇列：getVenue 的 6 個查詢同時最多 2 個', async () => {
-    const f = fakeClient(
-      (call) =>
-        new Promise((resolve) =>
-          setTimeout(
-            () =>
-              resolve({
-                data:
-                  call.name === 'v_venue_cards'
-                    ? { id: '7b1c4a10-0001-4000-8000-000000000001', name: 'x', legal_basis: 'public_market' }
-                    : [],
-                error: null,
-                status: 200,
-              }),
-            5,
-          ),
-        ),
-    );
+  it('所有網路呼叫都經過佇列：場地頁、清單、件數一起要，同時最多 2 個', async () => {
+    const f = fakeClient(() => new Promise((resolve) => setTimeout(() => resolve({ data: [], error: null, status: 200 }), 5)));
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
-    const detail = await repo.getVenue('7b1c4a10-0001-4000-8000-000000000001');
-    expect(detail?.legalBasis).toBe('public_market');
+    await Promise.all([
+      repo.getVenue(VID),
+      repo.getVenueStallLists(VID),
+      repo.listByDistrict('66000010'),
+      repo.countsByCounty(),
+      repo.countsByDistrict('66000'),
+    ]);
     expect(f.calls.map((c) => c.name)).toEqual([
+      'get_venue_detail',
+      'get_venue_stall_lists',
       'v_venue_cards',
-      'venue_sessions',
-      'venue_closures',
-      'stall_fee_plans',
-      'recruitments',
-      'venue_goods',
+      'v_county_venue_counts',
+      'v_district_venue_totals',
+      'v_district_venue_counts',
     ]);
     expect(f.maxInFlight()).toBe(2);
-    // 招商欄位含精確截止時刻
-    const recruitSelect = f.calls[4].chain.find(([m]) => m === 'select')?.[1][0] as string;
-    expect(recruitSelect).toContain('deadline_at');
-    expect(recruitSelect).toContain('result_announce_at');
   });
 
-  it('getVenue：場地、時段、攤位費、招商都帶版本號（管理員「仍正確」送回伺服器比對）', async () => {
-    const VID = '7b1c4a10-0001-4000-8000-000000000001';
-    const f = fakeClient((call) => {
-      switch (call.name) {
-        case 'v_venue_cards':
-          return ok({ id: VID, name: 'x', legal_basis: 'public_market', version: 6 });
-        case 'venue_sessions':
-          return ok([{ id: 's1', session_type: 'night_market', recurrence: { kind: 'daily' }, version: 3 }]);
-        case 'stall_fee_plans':
-          return ok([{ id: 'p1', venue_id: VID, plan_label: '一般攤位', components: [], version: 2 }]);
-        case 'recruitments':
-          return ok([{ id: 'r1', venue_id: VID, status: 'open', version: 5 }]);
-        default:
-          return ok([]);
-      }
-    });
+  it('getVenue：一次讀完，只送一個 get_venue_detail（以前要送 7 個、同時最多 2 個，訊號差時要好幾趟才看得到內容）', async () => {
+    const f = fakeClient(() =>
+      ok({
+        venue: { id: VID, short_id: 'abcd2345', name: '測試市場', legal_basis: 'public_market', version: 6, needs_review: false },
+        source: null,
+        sessions: [{ id: 's1', session_type: 'night_market', recurrence: { kind: 'daily' }, version: 3 }],
+        closures: [],
+        fee_plans: [{ id: 'p1', venue_id: VID, plan_label: '一般攤位', components: [], version: 2 }],
+        recruitments: [{ id: 'r1', venue_id: VID, status: 'open', deadline_at: '2026-12-30T09:00:00+00:00', version: 5 }],
+        goods: [],
+      }),
+    );
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
-    const detail = await repo.getVenue(VID);
+    // 呼叫端給了取消訊號（離開畫面時取消）：要帶到請求上
+    const detail = await repo.getVenue(VID, { signal: new AbortController().signal });
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0]).toMatchObject({ kind: 'rpc', name: 'get_venue_detail', params: { p_ref: VID } });
+    expect(f.calls[0].signal).toBeDefined();
+    expect(detail?.legalBasis).toBe('public_market');
+    // 場地、時段、攤位費、招商都帶版本號：管理員按「仍正確」時送回伺服器比對
     expect(detail?.version).toBe(6);
     expect(detail?.sessions[0].version).toBe(3);
     expect(detail?.feePlans[0].version).toBe(2);
     expect(detail?.recruitments[0].version).toBe(5);
-    const venueSelect = f.calls[0].chain.find(([m]) => m === 'select')?.[1][0] as string;
-    expect(venueSelect.split(/[\s,]+/)).toContain('version');
+    // 招商含精確截止時刻
+    expect(detail?.recruitments[0].deadlineAt).toBe('2026-12-30T09:00:00+00:00');
   });
 
-  it('getVenue：場地本身的來源另外向 data_sources 讀（視圖沒有發布單位、擷取日期）；時段與招商的來源嵌在各自的查詢', async () => {
-    const VID = '7b1c4a10-0001-4000-8000-000000000001';
-    const SRC = '00000000-0000-4000-8000-0000000000aa';
+  it('getVenue：分享連結的代碼（short_id）照原樣送，由伺服器認；伺服器說沒有（null）就是找不到，不是錯誤', async () => {
+    const f = fakeClient(() => ok(null));
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    for (const ref of ['abcd2345', 'nope', '東門市場']) expect(await repo.getVenue(ref)).toBeNull();
+    expect(f.calls.map((c) => c.params)).toEqual([{ p_ref: 'abcd2345' }, { p_ref: 'nope' }, { p_ref: '東門市場' }]);
+  });
+
+  it('getVenue：場地自己的來源和每一段的來源都有（場地頁「資料來源」區逐筆列出，APP_SPEC §4.4）', async () => {
+    const open = {
+      id: '00000000-0000-4000-8000-0000000000aa',
+      kind: 'gov_open_data',
+      title: '公有零售市場一覽表',
+      publisher: '市場處',
+      url: 'https://example.com/open',
+      license: 'ogdl_tw_v1',
+      attribution_text: '資料來源：市場處',
+      retrieved_at: '2026-11-02T00:00:00+00:00',
+    };
     const notice = {
       id: 'src-notice',
       kind: 'organizer_notice',
@@ -314,57 +323,21 @@ describe('SupabaseVenueRepository', () => {
       attribution_text: null,
       retrieved_at: '2026-11-18T01:30:00+00:00',
     };
-    const f = fakeClient(
-      (call) =>
-        new Promise((resolve) =>
-          setTimeout(() => {
-            const data = (() => {
-              switch (call.name) {
-                case 'v_venue_cards':
-                  return { id: VID, name: 'x', legal_basis: 'public_market', source_id: SRC };
-                case 'data_sources':
-                  return {
-                    id: SRC,
-                    kind: 'gov_open_data',
-                    title: '公有零售市場一覽表',
-                    publisher: '市場處',
-                    url: 'https://example.com/open',
-                    license: 'ogdl_tw_v1',
-                    attribution_text: '資料來源：市場處',
-                    retrieved_at: '2026-11-02T00:00:00+00:00',
-                  };
-                case 'venue_sessions':
-                  return [{ id: 's1', session_type: 'night_market', recurrence: { kind: 'daily' }, source: notice }];
-                case 'recruitments':
-                  return [{ id: 'r1', venue_id: VID, status: 'open', source: null }];
-                default:
-                  return [];
-              }
-            })();
-            resolve({ data, error: null, status: 200 });
-          }, 5),
-        ),
+    const f = fakeClient(() =>
+      ok({
+        venue: { id: VID, name: 'x', legal_basis: 'public_market' },
+        source: open,
+        sessions: [{ id: 's1', session_type: 'night_market', recurrence: { kind: 'daily' }, source: notice }],
+        closures: [],
+        fee_plans: [{ id: 'p1', venue_id: VID, plan_label: '一般攤位', components: [], source: open }],
+        recruitments: [{ id: 'r1', venue_id: VID, status: 'open', source: null }],
+        goods: [],
+      }),
     );
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
-    // 呼叫端給了取消訊號（離開畫面時取消）：來源的查詢也要帶上
-    const detail = await repo.getVenue(VID, { signal: new AbortController().signal });
-    expect(f.calls.map((c) => c.name)).toEqual([
-      'v_venue_cards',
-      'venue_sessions',
-      'venue_closures',
-      'stall_fee_plans',
-      'recruitments',
-      'venue_goods',
-      'data_sources',
-    ]);
-    // 多了一個查詢也一樣經過佇列：同時最多 2 個
-    expect(f.maxInFlight()).toBe(2);
-    const sourceCall = f.calls[6];
-    expect(sourceCall.chain).toContainEqual(['eq', ['id', SRC]]);
-    expect(sourceCall.chain).toContainEqual(['maybeSingle', []]);
-    expect(sourceCall.signal).toBeDefined();
+    const detail = await repo.getVenue(VID);
     expect(detail?.source).toEqual({
-      id: SRC,
+      id: open.id,
       kind: 'gov_open_data',
       title: '公有零售市場一覽表',
       publisher: '市場處',
@@ -374,17 +347,12 @@ describe('SupabaseVenueRepository', () => {
       retrievedAt: '2026-11-02T00:00:00+00:00',
     });
     expect(detail?.sessions[0].source).toMatchObject({ id: 'src-notice', publisher: '主辦單位', retrievedAt: notice.retrieved_at });
+    expect(detail?.feePlans[0].source?.title).toBe('公有零售市場一覽表');
     // 沒有記錄來源：null（不是 undefined：這次有讀，只是沒有）
     expect(detail?.recruitments[0].source).toBeNull();
-    // 營業時段、休市、招商（[1]、[2]、[4]）的來源嵌在各自的查詢
-    for (const i of [1, 2, 4]) {
-      const select = f.calls[i].chain.find(([m]) => m === 'select')?.[1][0] as string;
-      expect(select).toContain('source:data_sources(');
-    }
   });
 
-  it('getVenue：休市只讀這個場地的、依期間由新到舊最多 20 筆、帶取消訊號；讀不懂的期間整筆不用、認不得的原因當「其他」', async () => {
-    const VID = '7b1c4a10-0001-4000-8000-000000000001';
+  it('getVenue：休市讀不懂的期間整筆不用、認不得的原因當「其他」', async () => {
     const notice = {
       id: 'src-closure',
       kind: 'organizer_notice',
@@ -395,37 +363,26 @@ describe('SupabaseVenueRepository', () => {
       attribution_text: null,
       retrieved_at: '2026-11-25T01:00:00+00:00',
     };
-    const f = fakeClient((call) => {
-      switch (call.name) {
-        case 'v_venue_cards':
-          return ok({ id: VID, name: 'x', legal_basis: 'public_market' });
-        case 'venue_closures':
-          return ok([
-            { id: 'c1', during: '[2027-02-05,2027-02-10)', reason: 'lunar_new_year', note: '除夕到初四', source: notice },
-            // 讀不懂的期間：整筆不用（當成「一直休市」的話，場地頁每天都說今天休市）
-            { id: 'c2', during: 'empty', reason: 'typhoon', note: null, source: null },
-            { id: 'c3', during: '[2027-02-10,2027-02-05)', reason: 'typhoon', note: null, source: null },
-            // 資料庫多了新的原因、App 還沒更新：當「其他」，不丟掉
-            { id: 'c4', during: '[2027-01-20,2027-01-21)', reason: 'earthquake', note: '  ', source: null },
-          ]);
-        default:
-          return ok([]);
-      }
-    });
+    const f = fakeClient(() =>
+      ok({
+        venue: { id: VID, name: 'x', legal_basis: 'public_market' },
+        source: null,
+        sessions: [],
+        closures: [
+          { id: 'c1', during: '[2027-02-05,2027-02-10)', reason: 'lunar_new_year', note: '除夕到初四', source: notice },
+          // 讀不懂的期間：整筆不用（當成「一直休市」的話，場地頁每天都說今天休市）
+          { id: 'c2', during: 'empty', reason: 'typhoon', note: null, source: null },
+          { id: 'c3', during: '[2027-02-10,2027-02-05)', reason: 'typhoon', note: null, source: null },
+          // 資料庫多了新的原因、App 還沒更新：當「其他」，不丟掉
+          { id: 'c4', during: '[2027-01-20,2027-01-21)', reason: 'earthquake', note: '  ', source: null },
+        ],
+        fee_plans: [],
+        recruitments: [],
+        goods: [],
+      }),
+    );
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
-    const detail = await repo.getVenue(VID, { signal: new AbortController().signal });
-    const call = f.calls.find((c) => c.name === 'venue_closures');
-    expect(call).toBeDefined();
-    const select = call?.chain.find(([m]) => m === 'select')?.[1][0] as string;
-    // 明列欄位（不是 *）：只用有開放的欄位（grants：id, venue_id, during, reason, note, source_id, created_at）
-    expect(select.split(/[\s,()]+/)).toEqual(expect.arrayContaining(['id', 'during', 'reason', 'note']));
-    expect(select).not.toContain('*');
-    expect(select).not.toContain('created_by');
-    expect(select).toContain('source:data_sources(');
-    expect(call?.chain).toContainEqual(['eq', ['venue_id', VID]]);
-    expect(call?.chain).toContainEqual(['order', ['during', { ascending: false }]]);
-    expect(call?.chain).toContainEqual(['limit', [20]]);
-    expect(call?.signal).toBeDefined();
+    const detail = await repo.getVenue(VID);
     expect(detail?.closures).toEqual([
       {
         id: 'c1',
@@ -446,17 +403,97 @@ describe('SupabaseVenueRepository', () => {
       },
       { id: 'c4', from: '2027-01-20', until: '2027-01-21', reason: 'other', note: '  ', source: null },
     ]);
+    expect(detail?.source).toBeNull();
   });
 
-  it('getVenue：場地沒有記錄來源就不查 data_sources，來源是 null', async () => {
-    const VID = '7b1c4a10-0001-4000-8000-000000000001';
-    const f = fakeClient((call) =>
-      ok(call.name === 'v_venue_cards' ? { id: VID, name: 'x', legal_basis: 'public_market', source_id: null } : []),
+  it('getVenue：伺服器回錯誤就丟出（畫面顯示可以重試），不能當成「找不到這個場地」', async () => {
+    const f = fakeClient(() => Promise.resolve({ data: null, error: { message: 'upstream timeout' }, status: 503 }));
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    await expect(repo.getVenue(VID)).rejects.toThrow('讀取場地失敗：upstream timeout');
+    await expect(repo.getVenue(VID)).rejects.toBeInstanceOf(RepositoryError);
+  });
+
+  it('getVenue：還在排隊就離開畫面 → 這個請求不送出，排在後面的照常送', async () => {
+    const finish: (() => void)[] = [];
+    const f = fakeClient(() => new Promise((resolve) => finish.push(() => resolve({ data: null, error: null, status: 200 }))));
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(1));
+    const ctrl = new AbortController();
+    const first = repo.getVenue('first');
+    const left = repo.getVenue('left', { signal: ctrl.signal });
+    const next = repo.getVenue('next');
+    ctrl.abort();
+    await expect(left).rejects.toMatchObject({ name: 'AbortError' });
+    finish[0]();
+    expect(await first).toBeNull();
+    await tick();
+    finish[1]();
+    expect(await next).toBeNull();
+    expect(f.calls.map((c) => c.params?.p_ref)).toEqual(['first', 'next']);
+  });
+
+  it('getVenue：送出以後才離開畫面 → 請求收到取消，丟 AbortError（不重試、不當成連線失敗）', async () => {
+    const f = fakeClient(
+      (call) =>
+        new Promise((resolve) =>
+          call.signal?.addEventListener('abort', () =>
+            resolve({ data: null, error: { message: 'AbortError: signal is aborted without reason', code: '' }, status: 0 }),
+          ),
+        ),
     );
     const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
-    const detail = await repo.getVenue(VID);
-    expect(f.calls.map((c) => c.name)).not.toContain('data_sources');
-    expect(detail?.source).toBeNull();
+    const ctrl = new AbortController();
+    const reading = repo.getVenue(VID, { signal: ctrl.signal });
+    await tick();
+    expect(f.calls).toHaveLength(1);
+    expect(f.calls[0].signal?.aborted).toBe(false);
+    ctrl.abort();
+    const error = await reading.catch((e: unknown) => e);
+    expect(error).toMatchObject({ name: 'AbortError' });
+    expect(error).not.toBeInstanceOf(RepositoryError);
+  });
+
+  it('getVenue：連不上、逾時、伺服器錯誤都帶 HTTP 狀態，重試規則才分得出要不要再試', async () => {
+    for (const [status, message] of [[0, 'TypeError: Failed to fetch'], [500, 'boom'], [503, 'upstream timeout']] as const) {
+      const f = fakeClient(() => Promise.resolve({ data: null, error: { message, code: '' }, status }));
+      const error = await new SupabaseVenueRepository(f.client, new RequestQueue(2)).getVenue(VID).catch((e: unknown) => e);
+      expect({ status, error }).toMatchObject({ status, error: { status } });
+      expect(isRetryableError(error)).toBe(true);
+    }
+  });
+
+  it('公開資料一律走視圖（v_ 開頭）與函式，不直接查資料表：要哪些欄位、濾掉已刪除的，都由資料庫統一決定', async () => {
+    const f = fakeClient((call) => ok(call.name === 'search_stall_items' || call.name === 'get_venue_detail' ? null : []));
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const reads: Record<string, () => Promise<unknown>> = {
+      listByDistrict: () => repo.listByDistrict('66000010'),
+      countsByCounty: () => repo.countsByCounty(),
+      countsByDistrict: () => repo.countsByDistrict('66000'),
+      getVenue: () => repo.getVenue(VID),
+      search: () => repo.search('東門'),
+      nearby: () => repo.nearby(120.68, 24.14, 3000),
+      inBBox: () => repo.inBBox({ minLng: 120.6, minLat: 24.1, maxLng: 120.7, maxLat: 24.2 }),
+      recentFeePlans: () => repo.recentFeePlans(5),
+      findVenues: () => repo.findVenues({}),
+      venueStatuses: () => repo.venueStatuses([VID]),
+      getVenueStallLists: () => repo.getVenueStallLists(VID),
+      searchStallItems: () => repo.searchStallItems('香腸'),
+    };
+    // 新增讀取方法時要列進上面這張表，不然這裡會失敗
+    const methods = Object.getOwnPropertyNames(SupabaseVenueRepository.prototype).filter((m) => m !== 'constructor' && m !== 'run');
+    expect(Object.keys(reads).sort()).toEqual(methods.sort());
+    for (const [method, read] of Object.entries(reads)) {
+      const before = f.calls.length;
+      await read();
+      const sent = f.calls.slice(before);
+      expect({ method, sent: sent.length > 0 }).toEqual({ method, sent: true });
+      for (const call of sent) {
+        if (call.kind === 'rpc') continue;
+        expect({ method, name: call.name }).toEqual({ method, name: expect.stringMatching(/^v_/) });
+        const columns = String(call.chain.find(([m]) => m === 'select')?.[1][0]);
+        // 明列欄位：select('*') 遇到沒開放的欄位會整個失敗
+        expect({ method, columns }).toEqual({ method, columns: expect.stringMatching(/^[a-z_]+(, [a-z_]+)*$/) });
+      }
+    }
   });
 
   it('地圖 bbox 同時只允許 1 個：新的請求取消舊的', async () => {

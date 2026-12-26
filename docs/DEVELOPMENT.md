@@ -147,6 +147,7 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 
 - `runtimeVersion` 用 `appVersion` 規則（`app.json`）：runtime＝`version`。改了 `version` 時，入口頁 `public/open/index.html` 的 `runtime-version` 要一起改（Jest `openAppPage.test.ts` 對照 `app.json` 會擋）；舊 runtime 的版本收不到新更新。
 - 只推 iOS；正式資料版推 `preview` 頻道、示意資料版推 `preview-demo` 頻道（頻道和分支同名，`eas update --channel`）；`--environment preview`（SDK 55 起必填）；`eas-cli` 版本固定在 workflow 裡，升級時先手動跑一次。
+- **推送前檢查（2026-12-26）**：推送前先用 App 自己的讀取程式對正式資料庫各讀一次（`npm run app:check-api`，[`scripts/app/live-api/`](../scripts/app/live-api/checkLiveApi.ts)），有一項讀不到就不推送、亮紅燈，iPhone 上還是上一版。紅燈寫「App 和正式資料庫對不上」：多半是 migration 還沒部署；寫「連不上正式資料庫」：專案被暫停或故障，恢復後重新執行（[ADR-0013 補充](./adr/0013-app-delivery-expo-go.md)）。
 - 網頁預覽仍是示意資料；正式資料只在 Expo Go 版本（登入同一個 Expo 帳號的人才打得開）。
 - **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」→ Run；跑完從入口頁按「打開示意資料版」（或用摘要裡的固定連結）。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，正式版的固定連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」；要驗哪些、照什麼順序見 [IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md)。
 - **2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號後，用 Safari 打開推送的連結即可（當時用的是只開那一版的 `exp://u.expo.dev/update/<更新 ID>`）。**2026-12-11 起改用固定連結**：只開那一版的連結被 Expo Go「最近開過」記住，創辦人一直看到舊版。執行摘要仍附「只看這一版」的連結，只在除錯時用。以後打不開時的退路：TestFlight（§2.3，要 Apple 年費），或另寫 ADR 評估網頁管理介面。
@@ -388,12 +389,13 @@ flowchart LR
 
 ### 5.4 資料存取
 
-- [ ] **查詢必須明列欄位，禁止 `select('*')`**：欄位寫成常數（例：`supabase.ts` 的 `VENUE_CARD_COLUMNS`），與 mapper 同步修改。
+- [ ] **查詢必須明列欄位，禁止 `select('*')`**：欄位寫成常數（例：`supabaseMappers.ts` 的 `VENUE_CARD_COLUMNS`），與 mapper 同步修改。公開資料只走視圖（`v_` 開頭）與函式，不直接查資料表（Jest `supabase.test.ts` 會擋）。
 - [ ] 空間查詢只走 RPC（`find_venues`、`venues_in_bbox`、`venues_nearby`、`search_venues`／`search_places`）；禁止撈全表在前端過濾。
 - [ ] 權限只用 `rpc('my_roles')` 決定**要不要顯示** UI；真正的擋在 RLS／RPC。
 - [ ] 錯誤看 `code`，一律經 `src/lib/apiError.ts`（`classifyApiError`、`userErrorMessage`）：`PT429` 顯示「操作太頻繁，請稍後再試」、不自動重送；`PT404` 顯示找不到；`PT409` 提示重新載入；畫面用 `<ErrorState error={…} />` 自動帶白話訊息（[DATABASE.md](./DATABASE.md) §5.7–5.8）。
 - [ ] 計數讀 DB 視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`），不要把場地列拉回前端數（PostgREST `max_rows` 會截斷）。各縣市各時段的件數在 `v_county_venue_counts.session_counts`，不要逐縣市查各區件數再加總。
 - [ ] 一個動作送幾個請求要數過，縣市、場地變多時不能跟著變多（App 一次只送 2 個，其他的都在排隊）。示意資料只有臺中市，看不出來：e2e 用 `e2e/support/requestLog.ts` 數（例：`map-markers.spec.ts`；[ADR-0019 補充三](./adr/0019-nationwide-open.md)）。
+- [ ] 一頁要的資料分散在好幾張表時，用一支函式一次讀完（例：場地頁的 `get_venue_detail`，[ADR-0006 補充一](./adr/0006-offline-cache-and-request-control.md)）：App 一次只送 2 個請求，每多一輪，訊號差的地方就多等一趟。這種頁面要多讀一個欄位時，先改函式並部署，再推 App。
 - [ ] 事實表是**欄位層級授權**：`select('*')` 與不帶欄位的 `.insert().select()`／`upsert` 會回 401／403；新增要讀的欄位前先確認 012 有授權（[DATABASE.md §7.1](./DATABASE.md#71-欄位層級授權012)）。
 - [ ] 使用者內容一律純文字渲染；網址只接受 `https://`。
 
@@ -459,7 +461,7 @@ flowchart LR
 - [ ] 在 `supabase/tests/` 加測試（成功＋拒絕案例）→ `npm run db:test` 全綠
 - [ ] 更新 [DATABASE.md](./DATABASE.md)、[supabase/README.md](../supabase/README.md) 目錄樹、前端 mapper／欄位常數
 - [ ] 正式環境：`db push --dry-run` → `db push` → Security Advisor 三項為 0
-- [ ] **先部署資料庫、再推 App**：預設分支每次 push 都會自動推到 iPhone 的 Expo Go（§2.4）。App 讀新欄位或呼叫新 RPC 的程式，要等 migration 套用到正式資料庫之後才 push，否則舊資料庫沒有那個欄位，場地頁會整個讀不到（PostgREST 回 400）。順序：push migration（App 不動）→ dry-run → 創辦人同意 → apply → 健康檢查 → 再 push App（2026-12-03 攤位費三欄起照做）
+- [ ] **先部署資料庫、再推 App**：預設分支每次 push 都會自動推到 iPhone 的 Expo Go（§2.4）。App 讀新欄位或呼叫新 RPC 的程式，要等 migration 套用到正式資料庫之後才 push，否則舊資料庫沒有那個欄位，場地頁會整個讀不到（PostgREST 回 400）。順序：push migration（App 不動）→ dry-run → 創辦人同意 → apply → 健康檢查 → 再 push App（2026-12-03 攤位費三欄起照做）。2026-12-26 起推送前會自動試一次，順序錯了會亮紅燈、不推送（§2.4）；要登入的管理功能不在檢查範圍，還是要照順序
 
 ### 6.4 本機 PostGIS 測試
 

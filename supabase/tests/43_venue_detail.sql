@@ -221,7 +221,8 @@ begin
   perform set_config('vltest.vd_anon', vltest.vd_check_all('anon')::text, true);
 
   r := public.get_venue_detail('43434343-0000-4000-8000-000000000001');
-  -- 每一段的欄位剛好是這些（App 的轉換程式讀這些名字）
+  -- 每一段的欄位剛好是這些。Jest 的 venueDetailContract.test.ts 會讀這張表，和 App 的轉換程式（supabaseMappers.ts 的
+  -- mapVenueDetail）實際讀的欄位比對，多給、少給都會失敗：改函式的欄位時，這張表和 App 要一起改
   for c in
     select * from (values
       ('最外層', r, 'closures,fee_plans,goods,recruitments,sessions,source,venue'),
