@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "id": "20261229-taipei-weekend-markets",
+  "label": "建國假日藝文特區、建國假日玉市：誰可以擺、能賣什麼、向誰申請",
+  "made_on": "2026-12-26",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [],
+  "descriptions": [
+    {"name":"建國假日藝文特區","district_code":"63000030","from":null,"to":"只有設籍臺北市 6 個月以上、持有身心障礙證明的成年人可以申請設攤。賣的東西要和藝文有關，不能賣吃的，也不能用明火；要自己顧攤，不能出租或頂讓（《臺北市建國假日藝文特區輔導管理辦法》，2023 年修正）。","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL025290","basis":"《臺北市建國假日藝文特區輔導管理辦法》（112-12-07 修正）第 5 條申請資格、第 6 條商品限制、第 9 條親自展售"},
+    {"name":"建國假日玉市","district_code":"63000030","from":null,"to":"只能賣玉石類。設攤和入會要問社團法人中華玉器藝術文化交流協會、社團法人台北市玉石文物協進會。攤位有空缺時，只能由原攤位經營人的配偶、直系親屬、兄弟姐妹或合夥人遞補（臺北市市場處 2026 年 4 月的說明）。公有市場攤商、有證攤販和列管臨時集中場的攤販不能進場擺攤。","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=455B30DCB880A54D","basis":"市場處常見問答「如何申請建國玉市攤位？」（115-04-24 更新）；《臺北市建國假日玉市市集輔導管理辦法》第 8 條第 3 款（禁止入場展售的攤販）、第 9 款與第 9 條（只能賣玉類器物及其附屬品）"}
+  ],
+  "recruitments": [
+    {
+      "source": {"kind":"official_site","title":"臺北市市場處常見問答「如何申請建國假日藝文特區攤位？」","publisher":"臺北市市場處","url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=03DE866F27CA384D"},
+      "venues": [
+        {"name":"建國假日藝文特區","district_code":"63000030","recruitment":{"status":"not_announced","apply_start":null,"apply_end":null,"deadline_taipei":null,"result_announce_taipei":null,"apply_method":"other","apply_url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=03DE866F27CA384D","selection":"review","quota":null,"goods_restrictions":"商品要和藝文相關，不能賣飲食類，也不能使用明火","food_safety_req":null,"required_documents":["申請書","身心障礙證明影本","國民身分證影本","商品展售項目說明","其他市場處指定的文件"],"contact_note":"有沒有空攤要看市場處的公告，查得到的上一次是 2024 年 3 月 A16 號空攤申請遞補。申請資格：設籍臺北市 6 個月以上、持有身心障礙證明的成年人，沒有使用市場處提供的攤位，也不是領有攤販營業許可證或登記有案的攤販。向臺北市市場處提出，也可以在「台北服務通」網路申辦；市場處 1 個月內審查完，必要時延長 1 個月。許可證有效 3 年，不收證照費；要自己展售，不能出租、分租或頂讓。場地使用費照停車場的收費費率算，由全體展售者平均分攤。"}}
+      ]
+    }
+  ],
+  "contacts": [
+    {"name":"建國假日藝文特區","district_code":"63000030","manager_org":"臺北市市場處","contact_phone":"02-2550-5220","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL025290","basis":"《臺北市建國假日藝文特區輔導管理辦法》第 2 條：主管機關為臺北市市場處；電話是市場處總機（常見問答「如何申請建國假日藝文特區攤位？」，115-08-28 更新）"},
+    {"name":"建國假日玉市","district_code":"63000030","manager_org":"社團法人中華玉器藝術文化交流協會、社團法人台北市玉石文物協進會","contact_phone":null,"url":"https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=455B30DCB880A54D","basis":"市場處常見問答「如何申請建國玉市攤位？」（115-04-24 更新）：設攤入會事宜請洽這兩個協會。兩個協會各有一支電話，這個欄位只能放一支，先不寫"}
+  ]
+}

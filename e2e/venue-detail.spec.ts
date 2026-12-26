@@ -9,6 +9,8 @@
  * - 非 https:// 的網址不當成連結 → 本檔（把手機裡的快取改成 http:// 等網址再打開）
  * - 「地點與聯絡」寫出管理或主辦單位（沒有電話也寫），標頭只寫縣市・區 → 本檔
  * - 正式資料常見、示意資料沒有的樣子（項目備註很長、沒有確認日期、沒有常見攤販種類）→ 本檔
+ * - 公有市場沒有在招攤時寫攤位怎麼申請 → 本檔；各縣市寫什麼 → jest stallApplication.test.ts（lib 與 constants 各一份）；
+ *   按鈕不算 outbound_click → analytics.spec.ts
  * - 沒有電話時列出可以先問的機關（示意資料不列）→ 本檔；挑哪一個機關 → jest askFirst.test.ts、localOffices.test.ts；
  *   點了不算 outbound_click → analytics.spec.ts
  * - 飛航模式下打開看過的場地 → 本檔（重新開 App）；App 開著時斷網 → offline.spec.ts
@@ -29,7 +31,10 @@ import {
   EAST_MARKET,
   FENGYUAN_DISTRICT,
   NANTUN_EVENING,
+  QINGSHUI_CLOSED,
+  TAICHUNG_STALL_GUIDE,
   TAIPING_MORNING,
+  WURI_PAUSED,
   XITUN_FAIR,
 } from './support/demo';
 import { findHorizontalOverflow } from './support/layout';
@@ -241,6 +246,8 @@ test.describe('招商截止：場地頁與清單卡片同一個狀態', () => {
     await expect(page.getByText(XITUN_FAIR.deadlineBefore, { exact: true })).toBeVisible();
     await expect(venue.recruitmentStatus('已截止')).toHaveCount(0);
     await expect(venue.autoClosedNote).toHaveCount(0);
+    await expect(venue.applyButton).toBeVisible();
+    await expect(venue.recruitmentInfoButton).toHaveCount(0);
   });
 
   test('截止後：卡片與場地頁都是「已截止」，場地頁加說明，不再出現「招商中」', async ({ page, district, venue }) => {
@@ -255,6 +262,9 @@ test.describe('招商截止：場地頁與清單卡片同一個狀態', () => {
     await expect(venue.autoClosedNote).toBeVisible();
     await expect(page.getByText(XITUN_FAIR.deadlineAfter, { exact: true })).toBeVisible();
     await expect(venue.recruitmentStatus('招商中')).toHaveCount(0);
+    // 按鈕還在（看得到當初的公告），但不能再寫「前往報名頁面」：點進去沒有地方報名
+    await expect(venue.recruitmentInfoButton).toBeVisible();
+    await expect(venue.applyButton).toHaveCount(0);
   });
 
   test('清單開著、App 放到背景跨過截止時刻：回到前景後卡片也換成「已截止」，和場地頁一樣', async ({
@@ -279,6 +289,56 @@ test.describe('招商截止：場地頁與清單卡片同一個狀態', () => {
     await card.tap();
     await expect(venue.recruitmentStatus('已截止')).toBeVisible();
     await expect(venue.autoClosedNote).toBeVisible();
+  });
+});
+
+test.describe('公有市場的攤位怎麼申請', () => {
+  test('沒有在招攤的公有市場：先寫空攤公告與申請資格，按一下才列步驟、再按收起來；排在免責上面', async ({ page, venue }) => {
+    const { agency, announce, who, how, link } = TAICHUNG_STALL_GUIDE;
+    await venue.goto(TAIPING_MORNING.id);
+    await expect(venue.stallGuideHeading).toBeVisible();
+    await expect(page.getByText(who, { exact: true })).toBeVisible();
+    await expect(page.getByText(announce, { exact: true })).toBeVisible();
+    await expect(page.getByText(how, { exact: true })).toHaveCount(0);
+    await expectAbove(page.getByText('尚無招商資訊。', { exact: true }), venue.stallGuideHeading);
+
+    await expect(venue.stallGuideToggle).toHaveAttribute('aria-expanded', 'false');
+    await venue.stallGuideToggle.tap();
+    await expect(venue.stallGuideToggle).toHaveAttribute('aria-expanded', 'true');
+    await expect(page.getByText(how, { exact: true })).toBeVisible();
+    // 展開的內容在按鈕上面，寫依據與哪一天查的那一行在最後、免責之前
+    const basis = page.getByText(new RegExp(`^依據：${agency}的網站、零售市場管理條例（\\d{4}/\\d{2}/\\d{2} 查）。`));
+    await expectAbove(page.getByText(how, { exact: true }), venue.stallGuideToggle);
+    await expectAbove(venue.stallGuideToggle, page.getByRole('button', { name: link.label, exact: true }));
+    await expectAbove(page.getByRole('button', { name: link.label, exact: true }), basis);
+    await expectAbove(basis, venue.disclaimers.nth(1));
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+
+    await venue.stallGuideToggle.tap();
+    await expect(venue.stallGuideToggle).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.getByText(how, { exact: true })).toHaveCount(0);
+  });
+
+  test('正在招攤的公有市場不列（那一筆自己寫了怎麼報名）；過了截止時間就列', async ({ page, venue }) => {
+    // 東區公有零售市場的招商 2026-12-31 12:00 截止
+    await page.clock.setFixedTime(new Date('2026-12-31T11:59:00+08:00'));
+    await venue.goto(EAST_MARKET.id);
+    await expect(venue.recruitmentStatus('招商中')).toBeVisible();
+    await expect(venue.stallGuideHeading).toHaveCount(0);
+
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+08:00'));
+    await page.reload();
+    await expect(venue.recruitmentStatus('已截止')).toBeVisible();
+    await expect(venue.stallGuideHeading).toBeVisible();
+  });
+
+  test('不是公有市場、合法性未查證、暫停營業、已歇業的都不列：那些地方不是照這套規定申請', async ({ venue }) => {
+    for (const v of [XITUN_FAIR, NANTUN_EVENING, WURI_PAUSED, QINGSHUI_CLOSED]) {
+      await venue.goto(v.id);
+      await expect(venue.heading(v.name)).toBeVisible();
+      await expect(venue.sectionHeading('招商')).toBeVisible();
+      await expect(venue.stallGuideHeading, v.name).toHaveCount(0);
+    }
   });
 });
 

@@ -155,7 +155,7 @@ export function RecruitmentFormView(p: Props) {
             autoCapitalize="none"
             autoCorrect={false}
             maxLength={NEW_VENUE_LIMITS.url + 20}
-            hint="報名表單或招商公告的網址；攤販在場地頁按「前往報名頁面」會開這個。"
+            hint="報名表單或招商公告的網址；攤販在場地頁按「前往報名頁面」（現在不能報名時是「看招商說明」）會開這個。"
             error={err('applyUrl')}
           />
           <ChoiceChips

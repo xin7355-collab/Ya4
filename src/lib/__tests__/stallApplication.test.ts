@@ -1,0 +1,193 @@
+import { describe, expect, it } from '@jest/globals';
+
+import { CITY_STALL_GUIDES, RETAIL_MARKET_ACT } from '@/constants/stallApplication';
+import type { Recruitment, RecruitmentStatus } from '@/types/domain';
+
+import { stallGuide, type StallGuideVenue } from '../stallApplication';
+
+const NOW = new Date('2026-12-26T21:00:00+08:00');
+
+/** 雲林縣虎尾鎮、管理單位是公所、沒有招商資料的公開公有市場 */
+const HUWEI: StallGuideVenue = {
+  venueKind: 'public_market',
+  legalBasis: 'public_market',
+  status: 'published',
+  countyCode: '10009',
+  countyName: '雲林縣',
+  districtCode: '10009030',
+  districtName: '虎尾鎮',
+  managerOrg: '雲林縣虎尾鎮公所',
+  recruitments: [],
+};
+const TAIPEI = {
+  countyCode: '63000',
+  countyName: '臺北市',
+  districtCode: '63000050',
+  districtName: '中正區',
+  managerOrg: '臺北市市場處',
+};
+
+function recruitment(status: RecruitmentStatus, p: Partial<Recruitment> = {}): Recruitment {
+  return {
+    id: 'r1',
+    venueId: 'v1',
+    status,
+    applyFrom: null,
+    applyUntil: null,
+    applyMethod: null,
+    applyUrl: null,
+    selection: null,
+    quota: null,
+    goodsRestrictions: null,
+    foodSafetyReq: null,
+    requiredDocuments: [],
+    contactNote: null,
+    deadlineAt: null,
+    resultAnnounceAt: null,
+    verificationLevel: 'unverified',
+    verifiedAt: null,
+    version: 1,
+    ...p,
+  };
+}
+
+/** 某一行的內容（先看的、展開的都找） */
+function line(guide: ReturnType<typeof stallGuide>, label: string): string | undefined {
+  return [...(guide?.lines ?? []), ...(guide?.steps ?? [])].find((l) => l.label === label)?.text;
+}
+
+describe('stallGuide：什麼時候列', () => {
+  it('沒有招商資料的公有市場：列', () => {
+    expect(stallGuide(HUWEI, NOW)).not.toBeNull();
+  });
+
+  it('不是公有市場就不列：民有市場、攤販集中區、夜市的攤位不是向主管機關申請', () => {
+    expect(stallGuide({ ...HUWEI, venueKind: 'private_market', legalBasis: 'private_market' }, NOW)).toBeNull();
+    expect(stallGuide({ ...HUWEI, venueKind: 'fair_ground', legalBasis: 'vendor_zone' }, NOW)).toBeNull();
+    expect(stallGuide({ ...HUWEI, venueKind: 'night_market', legalBasis: 'licensed_night_market' }, NOW)).toBeNull();
+  });
+
+  it('類型與合法性要兩個都是公有市場：建國假日花市是市集，還沒查證的市場也不能說它是公有的', () => {
+    expect(stallGuide({ ...HUWEI, venueKind: 'fair_ground' }, NOW)).toBeNull();
+    expect(stallGuide({ ...HUWEI, legalBasis: 'unknown' }, NOW)).toBeNull();
+  });
+
+  it('暫停營業、已歇業不列（現在不收攤商）', () => {
+    expect(stallGuide({ ...HUWEI, status: 'temporarily_closed' }, NOW)).toBeNull();
+    expect(stallGuide({ ...HUWEI, status: 'permanently_closed' }, NOW)).toBeNull();
+  });
+
+  it('正在招攤（招商中、常態招商）不列：那一筆自己就寫了怎麼報名', () => {
+    expect(stallGuide({ ...HUWEI, recruitments: [recruitment('open')] }, NOW)).toBeNull();
+    expect(stallGuide({ ...HUWEI, recruitments: [recruitment('always_open')] }, NOW)).toBeNull();
+    // 好幾筆裡只要有一筆還在招
+    expect(stallGuide({ ...HUWEI, recruitments: [recruitment('closed'), recruitment('open')] }, NOW)).toBeNull();
+  });
+
+  it('招商結束、額滿、尚未公告：列（告訴攤販下一次怎麼申請）', () => {
+    for (const s of ['closed', 'full', 'not_announced'] as const) {
+      expect(stallGuide({ ...HUWEI, recruitments: [recruitment(s)] }, NOW)).not.toBeNull();
+    }
+  });
+
+  it('資料庫還寫招商中、但截止時間到了：算截止，當下那一刻就列', () => {
+    const recruitments = [recruitment('open', { deadlineAt: '2026-12-28T12:00:00+08:00' })];
+    expect(stallGuide({ ...HUWEI, recruitments }, new Date('2026-12-28T11:59:59+08:00'))).toBeNull();
+    expect(stallGuide({ ...HUWEI, recruitments }, new Date('2026-12-28T12:00:00+08:00'))).not.toBeNull();
+  });
+});
+
+describe('stallGuide：縣市自己沒有寫的，用零售市場管理條例', () => {
+  it('先列空攤公告與申請資格，問的是管這座市場的公所，不是縣政府', () => {
+    expect(stallGuide(HUWEI, NOW)?.lines).toEqual([
+      { label: '空攤公告', text: '哪裡有空攤、什麼時候受理，要問雲林縣虎尾鎮公所。' },
+      { label: '申請資格', text: '已成年、設籍雲林縣；一戶一攤為原則。' },
+    ]);
+  });
+
+  it('申請步驟：向公所填申請書、優先順序、拿到以後的規定；沒有「要準備」「優惠」就不列空的', () => {
+    const guide = stallGuide(HUWEI, NOW);
+    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '怎麼決定', '拿到以後']);
+    expect(line(guide, '怎麼申請')).toBe('向雲林縣虎尾鎮公所填申請書。');
+    expect(line(guide, '怎麼決定')).toContain('有攤販營業許可的人優先');
+    expect(line(guide, '拿到以後')).toContain('1 個月內加入市場的自治組織');
+    expect(line(guide, '拿到以後')).toContain('不能轉租或分租');
+    expect(line(guide, '拿到以後')).toContain('一次最長 4 年');
+  });
+
+  it('按鈕看條例；依據寫條例與查的日期，不說是哪個機關的網站', () => {
+    const guide = stallGuide(HUWEI, NOW);
+    expect(guide?.links).toEqual([{ label: '看零售市場管理條例', url: RETAIL_MARKET_ACT.url }]);
+    expect(guide?.note).toBe(
+      '依據：零售市場管理條例（2026/12/26 查）。規定和日期會變，以公告為準。整座出租或委託民間經營的市場，攤位要問經營的廠商。',
+    );
+  });
+
+  it('沒有管理單位：縣問場地所在的公所、三個市問市政府管市場的單位；公所沒把握的也不寫錯機關', () => {
+    expect(line(stallGuide({ ...HUWEI, managerOrg: null }, NOW), '怎麼申請')).toBe('向雲林縣虎尾鎮公所填申請書。');
+    const hsinchu = { countyCode: '10018', countyName: '新竹市', districtCode: '10018020', districtName: '北區' };
+    expect(line(stallGuide({ ...HUWEI, ...hsinchu, managerOrg: null }, NOW), '空攤公告')).toBe(
+      '哪裡有空攤、什麼時候受理，要問新竹市政府產業發展處。',
+    );
+    // 金門縣烈嶼鄉：沒有把握的機關不猜
+    const lieyu = { countyCode: '09020', countyName: '金門縣', districtCode: '09020050', districtName: '烈嶼鄉' };
+    expect(line(stallGuide({ ...HUWEI, ...lieyu, managerOrg: null }, NOW), '怎麼申請')).toBe(
+      '向管理這座市場的機關填申請書。',
+    );
+  });
+});
+
+describe('stallGuide：縣市自己有寫的用縣市的', () => {
+  it('市府寫的每一句都會出現在畫面上（漏接一個欄位不會出錯，只會少一行、沒有人發現）', () => {
+    for (const [countyCode, g] of Object.entries(CITY_STALL_GUIDES)) {
+      const guide = stallGuide({ ...HUWEI, countyCode }, NOW);
+      const shown = [...(guide?.lines ?? []), ...(guide?.steps ?? [])].map((l) => l.text);
+      const written = [g.announce, g.who, g.how, g.bring, g.pick, g.discount, ...(g.ways ?? []).map((w) => w.text)];
+      expect({ countyCode, missing: written.filter((t) => t !== undefined && !shown.includes(t)) }).toEqual({
+        countyCode,
+        missing: [],
+      });
+    }
+  });
+
+  it('臺北：空攤明細表、三種申請方式、要帶的東西，按鈕連到市場處', () => {
+    const guide = stallGuide({ ...HUWEI, ...TAIPEI }, NOW);
+    expect(line(guide, '空攤公告')).toContain('「公有市(商)場空攤明細表」');
+    // 一種一行：一般人最用得到的兩種放前面，限身分的長期配租放最後；不再另寫一行申請資格
+    expect(guide?.lines.map((l) => l.label)).toEqual(['空攤公告', '短期使用', '公開標租', '長期配租']);
+    // 短期使用的期限：明細表寫 6 個月，法規 2026 年 5 月起最長 12 個月，兩個都要講
+    expect(line(guide, '短期使用')).toContain('明細表寫 6 個月（2026 年 5 月起規定最長可以到 12 個月），期滿不能續約');
+    expect(line(guide, '短期使用')).toContain('同一攤先申請的優先');
+    expect(line(guide, '公開標租')).toContain('成年的中華民國國民都能投標');
+    expect(line(guide, '長期配租')).toContain('限設籍臺北市滿 6 個月');
+    // 怎麼決定已經寫在各自那一行，不再套條例的優先順序
+    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '要準備', '拿到以後']);
+    expect(guide?.links.map((l) => l.label)).toEqual(['看空攤明細表', '看公開標租公告']);
+    expect(guide?.note).toContain('依據：臺北市市場處的網站、零售市場管理條例（2026/12/26 查）。');
+  });
+
+  it('新北：每月 1–10 日、優惠寫明一般申請的人優先；沒寫資格就用條例的', () => {
+    const newTaipei = { countyCode: '65000', countyName: '新北市', districtCode: '65000010', districtName: '板橋區' };
+    const guide = stallGuide({ ...HUWEI, ...newTaipei, managerOrg: '新北市政府市場處' }, NOW);
+    expect(line(guide, '空攤公告')).toContain('每月 1–10 日');
+    expect(line(guide, '申請資格')).toBe('已成年、設籍新北市；一戶一攤為原則。');
+    expect(line(guide, '優惠')).toContain('第 1 年每月使用費 1 元');
+    expect(line(guide, '優惠')).toContain('一般申請的人優先');
+  });
+
+  it('高雄、桃園沒寫去哪裡申請：用條例的說法，問的是管這座市場的單位', () => {
+    const kaohsiung = { countyCode: '64000', countyName: '高雄市', districtCode: '64000040', districtName: '左營區' };
+    const guide = stallGuide({ ...HUWEI, ...kaohsiung, managerOrg: '高雄市政府經濟發展局市場管理處' }, NOW);
+    expect(line(guide, '空攤公告')).toContain('每 2 個月公告一次、受理 2 週');
+    expect(line(guide, '怎麼申請')).toBe('向高雄市政府經濟發展局市場管理處填申請書。');
+    expect(guide?.links).toBe(CITY_STALL_GUIDES['64000']!.links);
+  });
+
+  it('同一個縣市每座市場都一樣：不同行政區看到的說明相同', () => {
+    const tainan = { countyCode: '67000', countyName: '臺南市', managerOrg: '臺南市市場處' };
+    const a = stallGuide({ ...HUWEI, ...tainan, districtCode: '67000310', districtName: '永康區' }, NOW);
+    const b = stallGuide({ ...HUWEI, ...tainan, districtCode: '67000370', districtName: '中西區' }, NOW);
+    expect(a).toEqual(b);
+    expect(line(a, '申請資格')).toBe('已成年、設籍臺南市；一戶限一攤，要有保證人。');
+  });
+});

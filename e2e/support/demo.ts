@@ -3,6 +3,8 @@
  * E2E 一律在 Mock 模式打包（沒有 Supabase 設定），所以這些資料是固定的；
  * 示意資料改版時只要改這一個檔案。
  */
+import { CITY_STALL_GUIDES } from '../../src/constants/stallApplication';
+
 /** 示意資料唯一有場地的縣市（13 個場地；ADR-0019 起 App 不分試點，看件數決定有沒有資料） */
 export const DEMO_COUNTY = {
   code: '66000',
@@ -102,6 +104,22 @@ export const TAIPING_MORNING = {
   district: { code: '66000270', name: '太平區' },
   scheduleText: '營業日、營業時間還沒有資料',
   sessionNote: '【示意】市場清單只寫「早市」，沒有寫哪幾天、幾點，請先向管理單位確認。',
+} as const;
+
+/**
+ * 示意場地都在臺中市：公有市場沒有在招攤時（太平早市、沙鹿黃昏市場、霧峰公有市場），場地頁列臺中市的申請說明。
+ * 內容是真的規定，直接讀程式裡那一份：規定每半年重查一次，改了不用再改這裡。
+ */
+const TAICHUNG = CITY_STALL_GUIDES['66000'];
+export const TAICHUNG_STALL_GUIDE = {
+  agency: TAICHUNG.agency,
+  /** 一打開就看得到的「空攤公告」 */
+  announce: TAICHUNG.announce,
+  /** 一打開就看得到的「申請資格」（臺中市沒有自己寫，用零售市場管理條例的） */
+  who: '已成年、設籍臺中市；一戶一攤為原則。',
+  /** 按「看申請步驟」才看得到的「怎麼申請」 */
+  how: TAICHUNG.how ?? '',
+  link: TAICHUNG.links[0],
 } as const;
 
 /**

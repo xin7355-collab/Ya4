@@ -42,6 +42,7 @@ test.describe('暫停營業／已歇業的場地頁', () => {
     await expect(page.getByText('場地已歇業，下面的招商只是歷史紀錄，請不要報名或付款。')).toBeVisible();
     await expect(page.getByText('常態招商', { exact: true })).toBeVisible();
     await expect(venue.applyButton).toHaveCount(0);
+    await expect(venue.recruitmentInfoButton).toHaveCount(0);
   });
 
   test('照新聞報導標的已歇業（還沒有人確認）：橫幅寫憑哪一份報導、不寫確認日期；資料來源列出那則報導與連結', async ({

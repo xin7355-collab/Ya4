@@ -15,7 +15,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { startAppOfflineOnNextLoad } from './support/appLifecycle';
-import { EAST_MARKET, XITUN_FAIR } from './support/demo';
+import { EAST_MARKET, TAICHUNG_STALL_GUIDE, TAIPING_MORNING, XITUN_FAIR } from './support/demo';
 import { readQueryCache, treatCacheAsRealDataOnNextLoad } from './support/storage';
 import { escapeRegExp } from './support/text';
 
@@ -335,6 +335,31 @@ test.describe('匿名使用統計', () => {
     const clicks = payloads.flatMap((p) => p.p_events).filter((e) => e.event === 'outbound_click');
     expect(clicks.map((e) => e.props.target_type)).toEqual(['navigate_google']);
     expect(JSON.stringify(payloads)).not.toContain(dialed[0].slice('tel:'.length));
+  });
+
+  test('公有市場的申請說明：按鈕開市府的說明，但不算 outbound_click——那是整個縣市的公告頁，不是這座市場的報名頁', async ({
+    page,
+    venue,
+  }) => {
+    await page.clock.install();
+    await installHook(page);
+    await page.goto(`/venue/${TAIPING_MORNING.id}`);
+    await expect(venue.stallGuideHeading).toBeVisible();
+    await expect.poll(() => accepted(page)).toBeGreaterThan(0);
+    const before = await accepted(page);
+
+    await page.getByRole('button', { name: TAICHUNG_STALL_GUIDE.link.label, exact: true }).tap();
+    await expect.poll(async () => (await openedLinks(page)).map((o) => o.url)).toEqual([TAICHUNG_STALL_GUIDE.link.url]);
+    // 對照：接著點地圖，只多這一筆
+    await page.getByRole('button', { name: 'Google 地圖', exact: true }).tap();
+    await expect.poll(() => accepted(page)).toBe(before + 1);
+
+    await forceFlush(page);
+    await expect.poll(async () => (await snapshot(page))?.queued).toBe(0);
+    const payloads = await sentPayloads(page);
+    const clicks = payloads.flatMap((p) => p.p_events).filter((e) => e.event === 'outbound_click');
+    expect(clicks.map((e) => e.props.target_type)).toEqual(['navigate_google']);
+    expect(JSON.stringify(payloads)).not.toContain('taichung.gov.tw');
   });
 
   test('底部行動列：導航（網頁開 Google 地圖）、報名、電話都在開啟「之前」記下 outbound_click；送出的內容沒有網址、座標與電話', async ({

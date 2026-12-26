@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  applyPageLabel,
   effectiveRecruitmentStatus,
   isApplyWindowEnded,
   isAutoClosed,
@@ -29,6 +30,27 @@ describe('isRecruiting（find_venues p_recruiting_only）', () => {
     expect(isRecruiting('closed')).toBe(false);
     expect(isRecruiting('not_announced')).toBe(false);
     expect(isRecruiting(null)).toBe(false);
+  });
+});
+
+describe('applyPageLabel（招商最下面那顆按鈕的字）', () => {
+  it('現在能報名才寫「前往報名頁面」；尚未公告、已額滿、已截止寫「看招商說明」', () => {
+    const label: Record<RecruitmentStatus, string> = {
+      open: '前往報名頁面',
+      always_open: '前往報名頁面',
+      not_announced: '看招商說明',
+      full: '看招商說明',
+      closed: '看招商說明',
+    };
+    for (const [status, text] of Object.entries(label)) {
+      expect([status, applyPageLabel(status as RecruitmentStatus)]).toEqual([status, text]);
+    }
+  });
+
+  it('要用實際狀態算：資料庫寫招商中、但截止時刻已到，就不能再寫「前往報名頁面」', () => {
+    const r = open({ deadlineAt: '2026-12-10T17:00:00+08:00' });
+    expect(applyPageLabel(effectiveRecruitmentStatus(r, tw('2026-12-10T16:59:59')))).toBe('前往報名頁面');
+    expect(applyPageLabel(effectiveRecruitmentStatus(r, tw('2026-12-10T17:00:00')))).toBe('看招商說明');
   });
 });
 

@@ -47,6 +47,14 @@ export function isRecruiting(status: RecruitmentStatus | null | undefined): bool
   return status === 'open' || status === 'always_open';
 }
 
+/**
+ * 招商最下面那顆按鈕的字（打開 apply_url）：現在能報名才寫「前往報名頁面」。
+ * 尚未公告、已額滿、已截止時，同一個網址是公告或說明頁，照樣寫「前往報名頁面」會讓人點進去找不到地方報名。
+ */
+export function applyPageLabel(status: RecruitmentStatus): '前往報名頁面' | '看招商說明' {
+  return isRecruiting(status) ? '前往報名頁面' : '看招商說明';
+}
+
 /** 截止時刻是否已到（含當下那一刻，與 SQL `deadline_at <= now()` 相同） */
 export function isDeadlineReached(deadlineAt: string | null | undefined, now: Date): boolean {
   if (!deadlineAt) return false;

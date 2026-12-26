@@ -51,6 +51,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { formatTaipeiDate } from '@/lib/datetime';
 import { isSessionValidOn, toTaipeiClock, venueOpenStatus } from '@/lib/schedule';
+import { stallGuide } from '@/lib/stallApplication';
 import { shownAliases } from '@/lib/venueAliases';
 import { venueSourceEntries } from '@/lib/venueSources';
 import { venueClosureNotice } from '@/lib/venueStatus';
@@ -190,7 +191,13 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="招商" />
-        <RecruitmentSection recruitments={venue.recruitments} venueId={venue.id} now={now} closure={statusNotice} />
+        <RecruitmentSection
+          recruitments={venue.recruitments}
+          venueId={venue.id}
+          now={now}
+          closure={statusNotice}
+          guide={stallGuide(venue, now)}
+        />
       </Card>
 
       {/* 有資料才出現（營業時段、攤位費、招商沒有資料也留著）：這項目前還沒有來源，每一頁都是一張「尚未提供」的空卡片 */}

@@ -22,8 +22,14 @@ export class VenuePage {
   readonly openStatusBadges: Locator;
   /** 營業時段卡片最下面「近期休市」的標題（今天起 60 天內沒有休市就整塊不出現） */
   readonly closureHeading: Locator;
-  /** 招商的「前往報名頁面」 */
+  /** 招商的「前往報名頁面」（現在能報名的才是這個字） */
   readonly applyButton: Locator;
+  /** 招商的「看招商說明」：同一個位置的按鈕，尚未公告、已額滿、已截止時寫這個字 */
+  readonly recruitmentInfoButton: Locator;
+  /** 公有市場沒有在招攤時，招商最下面「公有市場的攤位怎麼申請」的標題 */
+  readonly stallGuideHeading: Locator;
+  /** 上面那一塊的展開列（收合時「看申請步驟」、展開時「收起申請步驟」） */
+  readonly stallGuideToggle: Locator;
   /** 「管理或主辦單位：…」（「地點與聯絡」卡片，在電話上面；沒有這筆資料的場地不寫） */
   readonly managerLine: Locator;
   /** 標頭的「又稱：…」（別名；名稱已經看得出來的不列，全部都看得出來時沒有這一行） */
@@ -80,6 +86,9 @@ export class VenuePage {
     this.openStatusBadges = page.getByText(/^(營業中|非營業時間|今天休市)$/);
     this.closureHeading = page.getByRole('heading', { name: '近期休市', exact: true });
     this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
+    this.recruitmentInfoButton = page.getByRole('button', { name: '看招商說明', exact: true });
+    this.stallGuideHeading = page.getByText('公有市場的攤位怎麼申請', { exact: true });
+    this.stallGuideToggle = page.getByRole('button', { name: /^(看|收起)申請步驟$/ });
     this.managerLine = page.getByText(/^管理或主辦單位：/);
     this.aliasLine = page.getByText(/^又稱：/);
     this.callButton = page.getByRole('button', { name: /^打電話 / });

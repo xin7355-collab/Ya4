@@ -519,6 +519,15 @@
   - **沒有電話的場地**（2026-12-25，`AskFirstContact`）：「地點與聯絡」卡片在打電話的位置改列可以先問的機關——一句說明（`body`）、outline 按鈕（圖示 Phone，第一行「打給」＋機關全名、第二行號碼，號碼不接在名稱後面，免得從「04-」折斷）、出處與查詢日期（`caption`、`text.secondary`），間距 8pt。這一支不進行動列。
   - 按鈕（`Button`）的圖示包一層 View：字要換行時圖示維持 20pt（網頁版的 svg 會被長文字擠小，2026-12-25 截圖發現）；上下留白 8pt，一行字的高度不變（48pt），兩行時字不貼著框線。
 
+### 5.13 公有市場的攤位怎麼申請（詳情頁「招商」）
+
+2026-12-26，`src/components/venue/StallApplicationGuide.tsx`（內容規則見 APP_SPEC §4.4）：
+
+- 位置：招商卡片裡，各筆招商（或「尚無招商資訊。」）後面、免責之前；上緣 hairline `border`、留白 12pt，標題 `bodyStrong`。
+- 每一行＝左欄名（`caption`、`text.secondary`、寬 64pt、四個字以內）＋右內容（`body`），和招商的「報名期間」「應備文件」同一個元件（`LabeledLine`）。申請方式有好幾種時一種一行，不擠成一段。
+- 「看申請步驟」用 `ListRow` 的展開列（箭頭朝下／朝上、念「已收合／已展開」），展開的內容排在這一列上面。
+- 按鈕 outline、圖示 ExternalLink，最多兩個；最後一行依據用 `caption`、`text.secondary`。
+
 ---
 
 ## 6. 地圖視覺
