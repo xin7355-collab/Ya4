@@ -13,6 +13,8 @@
  *     App 不會匯入的欄位（資料會默默不見），都當成問題。
  *   - 資料來源一定要說得出來：核對過的政府開放資料集（檔名）或明確指定的來源；說不出來就不產生。
  *   - 來源只收政府開放資料、官方網站、主辦單位公告，而且一定要附網址（directWriteSourceProblem，ADR-0017 補充二）。
+ *     攤位費、營業時段另外收新聞報導（2026-12-26 加入，ADR-0017 補充四十三）：很多公有市場的租金公所網站沒寫，只有報導引用
+ *     公所的說法。要寫是哪一家媒體，每一列的備註要寫哪一天的報導；場地清單照舊不收（場地要有政府、管理或主辦單位的資料）。
  *
  * 位置確認（locations，2026-12-09 加入）：門牌對不到、用「估計的位置」寫入的場地，之後對照官方底圖找到確切位置時，
  *   用同一個寫入包把位置改好（伺服器走 App「改位置」／「位置沒錯」同一組 RPC，再發佈）。不用另一套管道，
@@ -97,8 +99,8 @@
  * 歇業註記（closed_venues，2026-12-24 加入，ADR-0017 補充二十六）：整個場地已經結束營業，App 卻還照舊清單公開著的
  *   （例：經濟部 2018 年夜市清單裡的屏東市瑞光夜市），標成「已歇業」：地圖、搜尋、找攤位不再列，收藏與舊連結還打得開。
  *   伺服器走寫入包專用的 admin_mark_venue_closed（App 的「下架」是有人確認過的；Claude 寫入的一律「待驗證」）。
- *   每個場地各附一筆來源，換成場地的資料來源；這裡是寫入包唯一收「新聞報導」的地方：新聞在本平台只用來判斷現況
- *   （ADR-0017 補充二），私人經營的夜市收掉通常沒有官方公告。只收寫明「已經結束營業」的，「傳出要收」「可能搬遷」不收。
+ *   每個場地各附一筆來源，換成場地的資料來源；這裡也收「新聞報導」（判斷現況，ADR-0017 補充二）：
+ *   私人經營的夜市收掉通常沒有官方公告。只收寫明「已經結束營業」的，「傳出要收」「可能搬遷」不收。
  *   用名稱＋行政區找場地；已經歇業、還是草稿、有人查證過、刪掉的：不動（只回報數量）；找不到：整包不寫。
  *   每一項可以多寫 to（2026-12-26 加入，ADR-0017 補充四十二）：整座拆掉重建、沒有中繼市場的標「暫停營業」
  *   （temporarily_closed），蓋好又開了再用一包「恢復營業」（published）；沒寫＝已歇業。走 admin_mark_venue_paused。
@@ -128,6 +130,7 @@ import {
   type ImportEntityType,
   type ImportSource,
   type ImportSourceForm,
+  type ImportSourceKind,
   initialImportSourceForm,
   knownImportSource,
   validateImportSource,
@@ -260,6 +263,53 @@ function directWriteSourceProblem(source: ImportSource): string | null {
   return null;
 }
 
+/** 檔案的來源收的種類：直接寫入收的三種，再加新聞報導（只有攤位費、營業時段；App 的「CSV 匯入」沒有這個選項） */
+export type BundleFileSourceKind = Exclude<ImportSourceKind, 'other'> | 'news';
+
+/** 檔案的來源（admin_start_import 的 p_source） */
+export interface BundleFileSource {
+  kind: BundleFileSourceKind;
+  title: string;
+  publisher: string | null;
+  url: string | null;
+}
+
+/** 還沒檢查的檔案來源（sources.json 裡寫的）：App 匯入表單的欄位，種類多一個新聞報導 */
+export interface BundleFileSourceForm extends Omit<ImportSourceForm, 'kind'> {
+  kind: ImportSourceForm['kind'] | 'news';
+}
+
+/** 新聞報導可以當出處的檔案；場地清單不行（伺服器 admin_start_import 也會擋） */
+const NEWS_FILE_TYPES: readonly ImportEntityType[] = ['venue_sessions', 'stall_fee_plans'];
+
+/**
+ * 一個檔案的來源對不對：App 自己的檢查（validateImportSource）＋直接寫入的規則。
+ * 新聞報導另外要寫是哪一家媒體；名稱、發布單位、網址的規則都一樣，所以借用主辦單位公告那一項來檢查。
+ */
+function checkFileSource(
+  form: BundleFileSourceForm,
+  type: ImportEntityType,
+): { ok: true; source: BundleFileSource } | { ok: false; message: string } {
+  const isNews = form.kind === 'news';
+  if (isNews && !NEWS_FILE_TYPES.includes(type)) {
+    return { ok: false, message: '新聞報導只能當攤位費、營業時段的出處；場地要有政府、管理或主辦單位的資料' };
+  }
+  const v = validateImportSource({ ...form, kind: form.kind === 'news' ? 'organizer_notice' : form.kind });
+  if (!v.ok) return { ok: false, message: Object.values(v.errors).join(' ') };
+  const strict = directWriteSourceProblem(v.source);
+  if (strict) return { ok: false, message: strict };
+  if (isNews && !v.source.publisher) return { ok: false, message: '新聞報導要寫是哪一家媒體（發布單位）' };
+  const kind = isNews ? 'news' : (v.source.kind as BundleFileSourceKind);
+  return { ok: true, source: { ...v.source, kind } };
+}
+
+/** 新聞報導的每一列，備註都要寫哪一天的報導：場地頁的攤位費旁邊就看得出是多久以前的說法 */
+function newsNoteProblem(raw: Record<string, unknown>): string | null {
+  return typeof raw.note === 'string' && YEAR_RE.test(raw.note)
+    ? null
+    : '來源是新聞報導，備註要寫哪一天的報導（西元年，例「中央社 2025/10/30 報導」）';
+}
+
 export interface BundleRow {
   row_no: number;
   raw: Record<string, unknown>;
@@ -273,7 +323,7 @@ export interface BundleFile {
   /** 匯入紀錄上的檔名（前面會加 BUNDLE_FILE_PREFIX） */
   file_name: string;
   /** 這個檔案的資料來源（admin_start_import 的 p_source；場地頁公開的出處） */
-  source: ImportSource;
+  source: BundleFileSource;
   rows: BundleRow[];
 }
 
@@ -604,7 +654,7 @@ export interface BundleAddress {
   basis: string;
 }
 
-/** 歇業註記收的來源種類：直接寫入收的三種，再加新聞報導（只有這裡收；見檔頭） */
+/** 歇業註記收的來源種類：直接寫入收的三種，再加新聞報導（見檔頭） */
 export type ClosedSourceKind = 'gov_open_data' | 'official_site' | 'organizer_notice' | 'news';
 
 /** 憑什麼說它歇業：場地頁「資料來源」會列出來，讓人能自己點開查證 */
@@ -754,7 +804,7 @@ export interface BundleSpec {
   publish: boolean;
   replaceDrafts: readonly string[];
   /** 不是核對過的政府開放資料集的檔案，要在這裡指定來源（鍵：「資料夾/檔名」或檔名） */
-  sources?: Readonly<Record<string, ImportSourceForm>>;
+  sources?: Readonly<Record<string, BundleFileSourceForm>>;
   /** 位置確認（BundleLocation）；空的或沒填＝沒有 */
   locations?: readonly BundleLocation[];
   /** 分類調整（BundleLegalBasis）；空的或沒填＝沒有 */
@@ -829,7 +879,7 @@ function planExtraProblems(p: PreparedImport): string[] {
   return out;
 }
 
-function sourceFor(spec: BundleSpec, folder: string, fileName: string): ImportSourceForm | null {
+function sourceFor(spec: BundleSpec, folder: string, fileName: string): BundleFileSourceForm | null {
   const given = spec.sources?.[`${folder}/${fileName}`] ?? spec.sources?.[fileName];
   if (given) return given;
   return knownImportSource(fileName) ? initialImportSourceForm(fileName) : null;
@@ -1011,15 +1061,16 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       fail('不是核對過的政府開放資料集（src/constants/openDataSources.ts），請用 sources 指定這個檔案的資料來源');
       continue;
     }
-    const source = validateImportSource(form);
+    const source = checkFileSource(form, p.type);
     if (!source.ok) {
-      fail(`資料來源不對：${Object.values(source.errors).join(' ')}`);
+      fail(`資料來源不對：${source.message}`);
       continue;
     }
-    const strict = directWriteSourceProblem(source.source);
-    if (strict) {
-      fail(`資料來源不對：${strict}`);
-      continue;
+    if (source.source.kind === 'news') {
+      for (const r of rows) {
+        const msg = newsNoteProblem({ ...r.raw });
+        if (msg) fail(`第 ${r.row_no} 列：${msg}`);
+      }
     }
     if (issues.length > 0 || rows.length === 0) continue;
 
@@ -2661,14 +2712,16 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
     if (!isObject(src) || !sameKeys(src, ['kind', 'title', 'publisher', 'url'])) {
       p.push(`${at}.source 的欄位要剛好是 kind、title、publisher、url`);
     } else {
-      const v = validateImportSource({
-        kind: src.kind as ImportSourceForm['kind'],
-        title: typeof src.title === 'string' ? src.title : '',
-        publisher: typeof src.publisher === 'string' ? src.publisher : '',
-        url: typeof src.url === 'string' ? src.url : '',
-      });
-      const problem = v.ok ? directWriteSourceProblem(v.source) : Object.values(v.errors).join(' ');
-      if (problem) p.push(`${at}.source 不對：${problem}`);
+      const v = checkFileSource(
+        {
+          kind: src.kind as BundleFileSourceForm['kind'],
+          title: typeof src.title === 'string' ? src.title : '',
+          publisher: typeof src.publisher === 'string' ? src.publisher : '',
+          url: typeof src.url === 'string' ? src.url : '',
+        },
+        f.entity_type as ImportEntityType,
+      );
+      if (!v.ok) p.push(`${at}.source 不對：${v.message}`);
     }
     const rows = f.rows;
     if (!Array.isArray(rows) || rows.length === 0 || rows.length > BUNDLE_LIMITS.rows) {
@@ -2685,6 +2738,10 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       if (typeof n !== 'number' || !Number.isInteger(n) || n < 1 || seen.has(n)) {
         p.push(`${at}.rows[${j}].row_no 要是不重複的正整數`);
       } else seen.add(n);
+      if (isObject(src) && src.kind === 'news') {
+        const msg = newsNoteProblem(r.raw);
+        if (msg) p.push(`${at}.rows[${j}]：${msg}`);
+      }
       if (f.entity_type === 'venues' && typeof r.raw.name === 'string') venueNames.add(r.raw.name);
     });
   });

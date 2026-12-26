@@ -1,0 +1,57 @@
+{
+  "format": 1,
+  "id": "20261228-news-rents",
+  "label": "新聞報導寫到的公有市場攤位租金（花蓮市 5、彰化市 4、和美、馬公 2）與東門、金山、黃石、竹風漁市的說明",
+  "made_on": "2026-12-26",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "中央社2025年10月30日報導的花蓮市公有市場使用費.csv",
+      "source": {"kind":"news","title":"花蓮市公有市場豬肉攤租金減5成 一般攤位減3成","publisher":"中央社","url":"https://www.cna.com.tw/news/aloc/202510300136.aspx"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"公有零售中山市場","district_name":"花蓮縣花蓮市","plan_label":"攤位使用費（約數）","components":[{"component":"rent","amount_min":2000,"amount_max":4000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"約數：原文寫「每月約新台幣2000多元至4000多元不等」，最高可能超過 4,000 元"}],"note":"中央社 2025/10/30 報導花蓮市公所市場管理所的統計：花蓮市五大公有市場共 648 攤，使用費看攤位大小和位置，豬肉攤比較大，每月約 3,000 多元。這是五座市場合起來的範圍，沒有分哪一座。2025 年 11、12 月曾經減免。現在的金額、有沒有空攤，請先問花蓮市公所。"}},
+        {"row_no":3,"raw":{"venue_name":"公有零售中華市場","district_name":"花蓮縣花蓮市","plan_label":"攤位使用費（約數）","components":[{"component":"rent","amount_min":2000,"amount_max":4000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"約數：原文寫「每月約新台幣2000多元至4000多元不等」，最高可能超過 4,000 元"}],"note":"中央社 2025/10/30 報導花蓮市公所市場管理所的統計：花蓮市五大公有市場共 648 攤，使用費看攤位大小和位置，豬肉攤比較大，每月約 3,000 多元。這是五座市場合起來的範圍，沒有分哪一座。2025 年 11、12 月曾經減免。現在的金額、有沒有空攤，請先問花蓮市公所。"}},
+        {"row_no":4,"raw":{"venue_name":"公有零售大同市場","district_name":"花蓮縣花蓮市","plan_label":"攤位使用費（約數）","components":[{"component":"rent","amount_min":2000,"amount_max":4000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"約數：原文寫「每月約新台幣2000多元至4000多元不等」，最高可能超過 4,000 元"}],"note":"中央社 2025/10/30 報導花蓮市公所市場管理所的統計：花蓮市五大公有市場共 648 攤，使用費看攤位大小和位置，豬肉攤比較大，每月約 3,000 多元。這是五座市場合起來的範圍，沒有分哪一座。2025 年 11、12 月曾經減免。現在的金額、有沒有空攤，請先問花蓮市公所。"}},
+        {"row_no":5,"raw":{"venue_name":"公有零售復興市場","district_name":"花蓮縣花蓮市","plan_label":"攤位使用費（約數）","components":[{"component":"rent","amount_min":2000,"amount_max":4000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"約數：原文寫「每月約新台幣2000多元至4000多元不等」，最高可能超過 4,000 元"}],"note":"中央社 2025/10/30 報導花蓮市公所市場管理所的統計：花蓮市五大公有市場共 648 攤，使用費看攤位大小和位置，豬肉攤比較大，每月約 3,000 多元。這是五座市場合起來的範圍，沒有分哪一座。2025 年 11、12 月曾經減免。現在的金額、有沒有空攤，請先問花蓮市公所。"}},
+        {"row_no":6,"raw":{"venue_name":"公有零售重慶市場","district_name":"花蓮縣花蓮市","plan_label":"攤位使用費（約數）","components":[{"component":"rent","amount_min":2000,"amount_max":4000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"約數：原文寫「每月約新台幣2000多元至4000多元不等」，最高可能超過 4,000 元"}],"note":"中央社 2025/10/30 報導花蓮市公所市場管理所的統計：花蓮市五大公有市場共 648 攤，使用費看攤位大小和位置，豬肉攤比較大，每月約 3,000 多元。這是五座市場合起來的範圍，沒有分哪一座。2025 年 11、12 月曾經減免。現在的金額、有沒有空攤，請先問花蓮市公所。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "中央社2025年10月29日報導的彰化市公有零售市場豬肉攤租金.csv",
+      "source": {"kind":"news","title":"減禁宰禁運衝擊 彰化市公有市場豬肉攤11月免租金","publisher":"中央社","url":"https://www.cna.com.tw/news/aloc/202510290339.aspx"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"民權公有零售市場","district_name":"彰化縣彰化市","plan_label":"豬肉攤","components":[{"component":"rent","amount_min":2000,"amount_max":6000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":null}],"goods_scope":"food","note":"中央社 2025/10/29 報導：彰化市公所管理的民權、南門、華陽、民生 4 處公有零售市場約有 40 攤豬肉攤，每月租金 2,000 至 6,000 元不等。這是 4 處合起來的範圍，沒有分哪一處；其他種類的攤位，報導沒寫金額。現在的金額、有沒有空攤，請先問彰化市公所。"}},
+        {"row_no":3,"raw":{"venue_name":"南門公有零售市場","district_name":"彰化縣彰化市","plan_label":"豬肉攤","components":[{"component":"rent","amount_min":2000,"amount_max":6000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":null}],"goods_scope":"food","note":"中央社 2025/10/29 報導：彰化市公所管理的民權、南門、華陽、民生 4 處公有零售市場約有 40 攤豬肉攤，每月租金 2,000 至 6,000 元不等。這是 4 處合起來的範圍，沒有分哪一處；其他種類的攤位，報導沒寫金額。現在的金額、有沒有空攤，請先問彰化市公所。"}},
+        {"row_no":4,"raw":{"venue_name":"華陽公有零售市場","district_name":"彰化縣彰化市","plan_label":"豬肉攤","components":[{"component":"rent","amount_min":2000,"amount_max":6000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":null}],"goods_scope":"food","note":"中央社 2025/10/29 報導：彰化市公所管理的民權、南門、華陽、民生 4 處公有零售市場約有 40 攤豬肉攤，每月租金 2,000 至 6,000 元不等。這是 4 處合起來的範圍，沒有分哪一處；其他種類的攤位，報導沒寫金額。現在的金額、有沒有空攤，請先問彰化市公所。"}},
+        {"row_no":5,"raw":{"venue_name":"民生公有零售市場","district_name":"彰化縣彰化市","plan_label":"豬肉攤","components":[{"component":"rent","amount_min":2000,"amount_max":6000,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":null}],"goods_scope":"food","note":"中央社 2025/10/29 報導：彰化市公所管理的民權、南門、華陽、民生 4 處公有零售市場約有 40 攤豬肉攤，每月租金 2,000 至 6,000 元不等。這是 4 處合起來的範圍，沒有分哪一處；其他種類的攤位，報導沒寫金額。現在的金額、有沒有空攤，請先問彰化市公所。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "中央社2025年10月29日報導的和美鎮公有零售市場租金.csv",
+      "source": {"kind":"news","title":"減非洲豬瘟衝擊 彰化和美公有市場豬肉攤11月免租金","publisher":"中央社","url":"https://www.cna.com.tw/news/aloc/202510290259.aspx"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"和美鎮公有零售市場","district_name":"彰化縣和美鎮","plan_label":"攤位租金","components":[{"component":"rent","amount_min":1800,"amount_max":2100,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"報導沒寫「每月」，是從「減免 1 個月租金」看出來的"}],"note":"中央社 2025/10/29 報導：和美鎮公有零售市場有 100 多個攤位，租金 1,800 至 2,100 元不等，其中豬肉攤 37 攤。現在的金額、有沒有空攤，請先問和美鎮公所。"}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "中央社2025年10月30日報導的馬公市公有市場豬肉攤租金.csv",
+      "source": {"kind":"news","title":"澎湖馬公市2公有市場豬肉攤位租金減免1個月","publisher":"中央社","url":"https://www.cna.com.tw/news/ahel/202510300021.aspx"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"北辰公有零售市場","district_name":"澎湖縣馬公市","plan_label":"豬肉攤（約數）","components":[{"component":"rent","amount_min":1800,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"約數：原文寫「每個月的攤位租金約新台幣1800元」"}],"goods_scope":"food","note":"中央社 2025/10/30 報導馬公市公所市場管理所的統計：北辰、文澳 2 個公有市場，賣豬肉和豬肉加工製品的有 40 攤，每個月的攤位租金約 1,800 元。其他種類的攤位，報導沒寫金額。現在的金額、有沒有空攤，請先問馬公市公所。"}},
+        {"row_no":3,"raw":{"venue_name":"文澳市場","district_name":"澎湖縣馬公市","plan_label":"豬肉攤（約數）","components":[{"component":"rent","amount_min":1800,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_month","refundable":false,"note":"約數：原文寫「每個月的攤位租金約新台幣1800元」"}],"goods_scope":"food","note":"中央社 2025/10/30 報導馬公市公所市場管理所的統計：北辰、文澳 2 個公有市場，賣豬肉和豬肉加工製品的有 40 攤，每個月的攤位租金約 1,800 元。其他種類的攤位，報導沒寫金額。現在的金額、有沒有空攤，請先問馬公市公所。"}}
+      ]
+    }
+  ],
+  "descriptions": [
+    {"name":"東門市場外攤販集中場","district_code":"63000050","from":"旁邊的東門市場要拆掉改建，預定 2027 年 2 月 1 日動工拆除（臺北市政府 2026/9/1 公告）。公告沒寫外面的攤位會不會受影響，想在這裡擺攤請先問市場處。","to":"旁邊的東門市場要拆掉改建，預定 2027 年 2 月 1 日動工拆除（臺北市政府 2026/9/1 公告）。市府產業發展局說，改建期間外面的攤位留在原址營業，不會搬到中繼市場（中央社 2026/2/16 報導）。想在這裡擺攤請先問市場處。","url":"https://www.cna.com.tw/news/aloc/202602160018.aspx","basis":"中央社 2026-02-16：產業發展局說市場改建期間外攤仍在原址營業、不會移至中繼市場；市場處統計東西側外攤 187 攤"},
+    {"name":"東門中繼市場","district_code":"63000030","from":"這裡是東門市場改建期間的中繼市場，2026 年 10 月 9 日開幕，45 家攤商進駐。原本的東門市場 2026 年 8 月 1 日起停用，預定 2027 年 2 月 1 日動工拆除（臺北市市場處、臺北市政府公告）。還沒查到新市場什麼時候完工。","to":"這裡是東門市場改建期間的中繼市場，2026 年 10 月 9 日開幕，45 家攤商進駐。原本的東門市場 2026 年 8 月 1 日起停用，預定 2027 年 2 月 1 日動工拆除（臺北市市場處、臺北市政府公告）。新大樓預計 2030 年完工（中央社 2026/2/16 報導；那時說 2026 年 7 月就拆，後來延到 2027 年 2 月，完工可能也會晚）。","url":"https://www.cna.com.tw/news/aloc/202602160018.aspx","basis":"中央社 2026-02-16：東門市場原建物預計今年7月拆除改建，將於2030年完工；拆除日期照臺北市政府 2026-09-01 公告"},
+    {"name":"金山中繼公有市場","district_code":"65000270","from":"這裡是金山第一公有零售市場改建期間的中繼市場，2026 年 3 月 8 日開幕（新北市政府市場處公布）。還沒查到新市場什麼時候完工，想長期擺攤請先問市場處。","to":"這裡是金山第一公有零售市場改建期間的中繼市場，2026 年 3 月 8 日開幕（新北市政府市場處公布）。新市場預計 2028 年底完工，市府希望那時讓攤商搬回去（經濟日報 2026/3/8 報導）。想長期擺攤請先問市場處。","url":"https://money.udn.com/money/story/122328/9366896","basis":"經濟日報 2026-03-08：全新公有零售市場預計2028年底完工；希望2028年底能讓攤商遷回舊址營業"},
+    {"name":"黃石市場","district_code":"65000010","from":null,"to":"攤位租金照坪數算，所以沒有列在下面的攤位費：新攤商每坪 8,000 元，舊攤商優惠價每坪 1,694 元，另外有管理費；市場處說在討論調降，攤位還在招商（經濟日報 2026/2/1 報導，沒寫是不是每月）。現在的金額、有沒有空攤，請先問市場處。","url":"https://money.udn.com/money/story/7307/9301843","basis":"經濟日報 2026-02-01：黃石市場攤位租金依坪數計算，舊攤商每坪1694元、新攤商每坪8000元，另有管理費；近期在討論調降使用費；管理單位持續招商中"},
+    {"name":"新竹漁港漁產品直銷中心","district_code":"10018020","from":null,"to":"攤商陳情說，不到 3 坪的攤位月租 3 萬元、水費每度 25 元；新竹市政府說，收費由新竹區漁會辦理，費率經漁會理事會審議（中央社 2026/5/7 報導）。想在這裡擺攤請先問新竹區漁會。","url":"https://www.cna.com.tw/news/ahel/202605070293.aspx","basis":"中央社 2026-05-07：攤商陳情不到3坪攤位月租金3萬元、水費每度25元；市府說收費由新竹區漁會辦理、費率經漁會理事會審議"}
+  ]
+}

@@ -493,7 +493,13 @@ describe('方案備註（給攤販看的公開說明）', () => {
 
 describe('publicFeePlans（公開場地頁：只顯示目前有效與未來生效的方案）', () => {
   const TODAY = '2026-12-03';
-  const p = (id: string, validFrom: string | null, validUntil: string | null) => ({ id, validFrom, validUntil });
+  const p = (id: string, validFrom: string | null, validUntil: string | null) => ({
+    id,
+    validFrom,
+    validUntil,
+    verifiedAt: '2026-11-20T10:00:00+08:00' as string | null,
+    observedAt: null as string | null,
+  });
 
   it('已結束的不顯示（結束日不含：到今天為止＝已結束）；現行在前、未來依開始日由近到遠', () => {
     const rows = publicFeePlans(
@@ -531,5 +537,28 @@ describe('publicFeePlans（公開場地頁：只顯示目前有效與未來生�
 
   it('全部都已結束 → 空清單（畫面顯示「尚無攤位費資料」）', () => {
     expect(publicFeePlans([p('x', '2025-01-01', '2026-01-01')], TODAY)).toEqual([]);
+  });
+
+  it('沒有人確認過、也沒寫哪天看到的（匯入、寫入包）：開始日只是登錄那天，不寫成「起適用」', () => {
+    const recorded = (id: string, from: string | null, until: string | null) => ({ ...p(id, from, until), verifiedAt: null });
+    const rows = publicFeePlans(
+      [
+        recorded('import', '2026-12-01', null),
+        // 之後有人改價：匯入的那個方案有了結束日。開始日還是登錄那天，照樣不寫
+        recorded('replaced', '2026-12-01', '2027-01-01'),
+        recorded('noDates', null, null),
+        // 有人寫了哪一天在現場看到這個價錢：不只是登錄
+        { ...recorded('observed', '2026-12-01', null), observedAt: '2026-11-18' },
+        p('confirmed', '2026-12-01', null),
+      ],
+      TODAY,
+    );
+    expect(rows.map((r) => [r.plan.id, r.upcoming, r.periodText])).toEqual([
+      ['import', false, '2026/12/01 登錄'],
+      ['replaced', false, '至 2026/12/31'],
+      ['noDates', false, null],
+      ['observed', false, '2026/12/01 起適用'],
+      ['confirmed', false, '2026/12/01 起適用'],
+    ]);
   });
 });

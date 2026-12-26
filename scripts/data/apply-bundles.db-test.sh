@@ -17,7 +17,7 @@
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
 #   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版、攤位清單的 20261211000002、招商的 20261211000003、
 #      歇業註記的 20261224000001（暫停與恢復營業的 20261226000007）、管理單位與電話的 20261225000001、結束攤位費方案的 20261225000002、
-#      休市的 20261226000005、合法性未查證可以發佈的 20261212000002 還沒套用）、
+#      休市的 20261226000005、新聞報導當攤位費與時段來源的 20261226000009、合法性未查證可以發佈的 20261212000002 還沒套用）、
 #      沒有管理員、寫入包格式不對：
 #      結束碼 1，資料庫沒有改動。
 #   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
@@ -97,6 +97,9 @@
 #      anon 看得到公開場地的（草稿的看不到）、場地頁由近到遠；稽核紀錄有每個場地的結果與來源；公開紀錄不印名稱、說明與
 #      公告名稱；再跑一次什麼都沒變；創辦人取消那一段重疊的休市之後，新的一包寫得進去。
 #      repo 的寫入包另外核對：每一段都寫進去了（已經過了的不寫，所以照今天算）。
+#  20. 新聞報導當營業時段、攤位費的來源（ADR-0017 補充四十三）：寫得進去、待驗證、只引用事實，anon 在場地頁看得到是哪一家媒體的
+#      哪一篇；場地的來源還是原本的；場地檔用新聞報導、沒寫媒體、網址不是 https：整包不寫；公開紀錄不印媒體、標題與網址；
+#      再跑一次什麼都沒變。repo 的寫入包另外核對：每一列都寫進去了、有媒體與網址。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -264,6 +267,12 @@ check "寫入：現行的攤位費方案一律待驗證、從寫入那天起適�
               where p.deleted_at is null and p.verification_level = 'unverified' and p.verified_at is null
                 and lower(p.valid_during) = public.taipei_today() and upper_inf(p.valid_during) and s.url like 'https://%'")" \
   "$((want_fees - want_fee_ends))"
+want_news="$(jq -s '[.[].files[] | select(.source.kind == "news") | .rows | length] | add // 0' "$data"/*.json)"
+check "寫入：新聞報導當來源的營業時段與攤位費（含結束的）每一列都寫進去了：有媒體與 https 網址、只引用事實" eq \
+  "$(val $DB "select count(*) from (select source_id from public.stall_fee_plans union all select source_id from public.venue_sessions) as x
+              join public.data_sources s on s.id = x.source_id
+              where s.kind = 'news' and s.publisher is not null and s.url like 'https://%' and s.license = 'fact_only'
+                and not s.may_redistribute and s.attribution_text is null")" "$want_news"
 check "寫入：攤位費方案結束每一項都結束了，稽核紀錄有原因" eq \
   "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'fee_ends' -> 'log') as x, public.stall_fee_plans p
               where a.table_name = 'data_sync' and x ->> 'result' in ('ended', 'removed') and p.id = (x ->> 'plan_id')::uuid
@@ -667,6 +676,20 @@ run $DB apply "$data"
 check "結束攤位費方案還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "結束攤位費方案還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "結束攤位費方案還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 新聞報導當營業時段、攤位費來源的 migration（20261226000009）還沒套用：也算還沒部署，不是整包退回
+DB=vl_sync_nonews
+fresh $DB
+awk '/^create or replace function public\.admin_start_import\(/ { on = 1 } on { print } on && /^\$\$;$/ { exit }' \
+  "$ROOT/supabase/migrations/20261203000014_admin_import_app.sql" >"$tmp/old_start_import.sql"
+q -d $DB -f "$tmp/old_start_import.sql" >/dev/null
+check "新聞來源還沒部署：換回的是舊版的開始匯入" eq \
+  "$(val $DB "select strpos(pg_get_functiondef('public.admin_start_import(text,text,jsonb)'::regprocedure), '新聞報導')")" 0
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "新聞來源還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "新聞來源還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "新聞來源還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 地址改正走的「只改錯字」（20261203000011）不在：也算還沒部署（正式資料庫早就有，這裡確認檢查有接上）
 DB=vl_sync_nofix
@@ -3142,10 +3165,65 @@ check "休市新的一包：稽核紀錄裡，沒有寫入的那份公告沒有�
               where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991504-test-closure-new'")" \
   "1:1:0/1/[],1:2:1/0/[],2:1:0/2/[]/1:true,2:false"
 
+# ---- 20. 新聞報導當營業時段、攤位費的來源（測試用寫入包；ADR-0017 補充四十三） ----
+DB=vl_sync_news
+fresh $DB
+nw_src='{"kind":"news","title":"測試租金報導","publisher":"測試通訊社","url":"https://news.example.org/rent/1"}'
+mkdir -p "$tmp/nwgood" "$tmp/nwbad"
+cat >"$tmp/nwgood/20991601-test-news.json" <<JSON
+{"format":1,"id":"20991601-test-news","label":"測試：新聞報導當來源","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(fe_venue 2 測試子報導市場 120.68000 24.14000),$(fe_venue 3 測試丑報導市場 120.68380 24.13940)]},
+  {"entity_type":"stall_fee_plans","file_name":"測試攤位費.csv","source":$nw_src,"rows":[$(fe_plan 2 測試子報導市場 豬肉攤 food 1800)]},
+  {"entity_type":"venue_sessions","file_name":"測試營業時段.csv","source":$nw_src,
+   "rows":[$(ss_row 2 測試丑報導市場 night_market '{"kind":"daily"}' 17:00 23:00)]}]}
+JSON
+before="$(footprint $DB)"
+nw_bad() { # nw_bad <jq 改法>：改過的寫入包整包不寫、資料庫沒有改動
+  jq "$1" "$tmp/nwgood/20991601-test-news.json" >"$tmp/nwbad/20991601-test-news.json"
+  run $DB apply "$tmp/nwbad"
+  [ "$code" -eq 1 ] && has "全部退回" && eq "$(footprint $DB)" "$before"
+}
+check "新聞來源：場地檔不能用新聞報導，整包不寫" nw_bad '.files[0].source = .files[1].source'
+check "新聞來源：攤位費沒寫是哪一家媒體，整包不寫" nw_bad '.files[1].source.publisher = null'
+check "新聞來源：營業時段沒附網址，整包不寫" nw_bad '.files[2].source.url = null'
+check "新聞來源：網址不是 https，整包不寫" nw_bad '.files[1].source.url = "http://news.example.org/rent/1"'
+check "新聞來源：社群貼文還是不收，整包不寫" nw_bad '.files[1].source.kind = "official_social"'
+nw_line="- 20991601-test-news：場地新增 2、營業時段新增 1、攤位費方案新增 1；發佈 2"
+run $DB dry-run "$tmp/nwgood"
+check "新聞來源試跑：預告新增幾筆" has "$nw_line"
+check "新聞來源試跑：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+run $DB apply "$tmp/nwgood"
+check "新聞來源：結束碼 0" [ "$code" -eq 0 ]
+check "新聞來源：報告" has "$nw_line"
+check "新聞來源：攤位費、營業時段都是待驗證、沒有確認時間" eq \
+  "$(val $DB "select string_agg(x.verification_level || ':' || (x.verified_at is null)::text, ',')
+              from (select verification_level, verified_at from public.stall_fee_plans
+                    union all select verification_level, verified_at from public.venue_sessions) as x")" "unverified:true,unverified:true"
+check "新聞來源：一個檔案建一筆資料來源，只引用事實、不能原樣轉載" eq \
+  "$(val $DB "select string_agg(kind || ':' || title || ':' || publisher || ':' || url || ':' || license || ':' || may_redistribute || ':' || coalesce(attribution_text, '-'), ',')
+              from public.data_sources where kind = 'news'")" \
+  "news:測試租金報導:測試通訊社:https://news.example.org/rent/1:fact_only:false:-,news:測試租金報導:測試通訊社:https://news.example.org/rent/1:fact_only:false:-"
+nw_detail() { # nw_detail <場地名稱> <fee_plans|sessions>：anon 在場地頁看到的那一筆的來源
+  val $DB "set role anon; select string_agg((x -> 'source' ->> 'kind') || ':' || (x -> 'source' ->> 'publisher') || ':' || (x -> 'source' ->> 'title') || ':' || (x -> 'source' ->> 'url'), ',')
+           from jsonb_array_elements(public.get_venue_detail((select short_id from public.v_venue_cards where name = '$1')) -> '$2') as x"
+}
+check "新聞來源：anon 在場地頁看得到攤位費是哪一家媒體的哪一篇" eq "$(nw_detail 測試子報導市場 fee_plans)" \
+  "news:測試通訊社:測試租金報導:https://news.example.org/rent/1"
+check "新聞來源：anon 在場地頁看得到營業時段是哪一家媒體的哪一篇" eq "$(nw_detail 測試丑報導市場 sessions)" \
+  "news:測試通訊社:測試租金報導:https://news.example.org/rent/1"
+check "新聞來源：場地本身的來源還是政府開放資料" eq \
+  "$(val $DB "select string_agg(s.kind::text, ',') from public.venues v join public.data_sources s on s.id = v.source_id")" "gov_open_data,gov_open_data"
+check "新聞來源：公開紀錄不印名稱、媒體、標題與網址" eval '! grep -q "報導市場\|測試通訊社\|測試租金報導\|news.example.org" "$tmp/stdout"'
+after="$(footprint $DB)"
+run $DB apply "$tmp/nwgood"
+check "新聞來源再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "新聞來源再跑一次：什麼都沒變" eq "$(footprint $DB)" "$after"
+
 for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_oldrpc2 vl_sync_oldrpc3 \
-  vl_sync_nostall vl_sync_norecruit vl_sync_noclosure vl_sync_noclosed vl_sync_nopaused vl_sync_nocontact vl_sync_nocorrect vl_sync_noend vl_sync_nofix \
+  vl_sync_nostall vl_sync_norecruit vl_sync_noclosure vl_sync_noclosed vl_sync_nopaused vl_sync_nocontact vl_sync_nocorrect vl_sync_noend vl_sync_nonews vl_sync_nofix \
   vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias \
-  vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed vl_sync_paused vl_sync_contact vl_sync_feeend vl_sync_desc vl_sync_closure; do
+  vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed vl_sync_paused vl_sync_contact vl_sync_feeend vl_sync_desc vl_sync_closure vl_sync_news; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

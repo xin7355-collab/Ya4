@@ -616,7 +616,7 @@ export interface PublicFeePlan<T> {
   plan: T;
   /** 未來才生效（改價預告） */
   upcoming: boolean;
-  /** 「自 2027/01/01 起調整」「2026/06/01 至 2026/12/31」「2026/06/01 起適用」；沒有期間是 null */
+  /** 「自 2027/01/01 起調整」「2026/06/01 至 2026/12/31」「2026/06/01 起適用」「2026/12/26 登錄」；沒有期間是 null */
   periodText: string | null;
 }
 
@@ -629,9 +629,14 @@ const compareDate = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 
  * - 順序：目前有效的在前（保持原本順序：repository 依確認時間新到舊），未來生效的在後、依開始日由近到遠。
  * - 期間：未來生效「自 2027/01/01 起調整」；目前有效、有結束日「2026/06/01 至 2026/12/31」（改價預告前的最後一段，
  *   結束日不含，顯示到前一天）；目前有效、沒有結束日「2026/06/01 起適用」；都沒有就不寫。
+ * - 沒有人確認過、也沒寫哪天看到的方案，開始日只是寫進 App 的那一天（匯入一律從當天起有效，不收適用起日），寫「2026/12/26 登錄」：
+ *   寫成「2026/12/26 起適用」，攤販會以為那天起調過價，其實是更早的公告或報導寫的（哪一天的寫在備註或來源名稱）。有結束日時同樣不寫開始日。
  * - 「今天」用台灣日期（呼叫端傳入，見 src/lib/schedule.ts 的 toTaipeiClock）。
  */
-export function publicFeePlans<T extends Pick<StallFeePlan, 'validFrom' | 'validUntil'>>(
+export function publicFeePlans<
+  // 只要挑現行方案、不顯示期間的呼叫端（篩選、件數、資料來源）可以不給確認與觀察日期
+  T extends Pick<StallFeePlan, 'validFrom' | 'validUntil'> & Partial<Pick<StallFeePlan, 'verifiedAt' | 'observedAt'>>,
+>(
   plans: readonly T[],
   today: string,
 ): PublicFeePlan<T>[] {
@@ -642,11 +647,12 @@ export function publicFeePlans<T extends Pick<StallFeePlan, 'validFrom' | 'valid
     if (p.validFrom !== null && p.validFrom > today) {
       upcoming.push({ from: p.validFrom, item: { plan: p, upcoming: true, periodText: `自 ${formatDate(p.validFrom)} 起調整` } });
     } else {
+      const onlyRecorded = p.verifiedAt === null && p.observedAt === null;
       const periodText =
         p.validUntil !== null
-          ? formatDateRange(p.validFrom, p.validUntil)
+          ? formatDateRange(onlyRecorded ? null : p.validFrom, p.validUntil)
           : p.validFrom !== null
-            ? `${formatDate(p.validFrom)} 起適用`
+            ? `${formatDate(p.validFrom)} ${onlyRecorded ? '登錄' : '起適用'}`
             : null;
       current.push({ plan: p, upcoming: false, periodText });
     }

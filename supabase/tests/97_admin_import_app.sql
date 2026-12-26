@@ -5,6 +5,8 @@
 --     - 權限：anon → 42501；一般帳號、審核員、沒完成兩步驟驗證的管理員 → PT403，什麼都沒寫入
 --     - 參數錯誤 → PT400，什麼都沒寫入：資料類型、檔名（長度、控制字元）、來源（不是物件、多的鍵、不是文字、
 --       類型、名稱、發布單位、政府開放資料缺發布機關或網址、官方網站缺網址、網址規則）
+--     - 新聞報導（20261226000009）：場地清單不能用（場地要有政府、管理或主辦單位的資料）；營業時段、攤位費可以，
+--       但要寫是哪一家媒體、附網址 → 否則 PT400；成功時 fact_only、沒有出處文字、不能再散布
 --     - 成功：政府開放資料＝ogdl_tw_v1＋出處文字＋可再散布；其他＝fact_only、沒有出處文字；
 --       去頭尾空白（含全形）、空的發布單位與檔名存 null；批次 uploaded、owns_source、上傳者
 --   admin_list_import_batches：新到舊、筆數上限（取最新的）、即時列數（新增／略過／有問題／還沒處理，
@@ -240,6 +242,28 @@ begin
     'PT400', '政府開放資料與官方網站要附上網址', '官方網站缺網址');
   perform vltest.expect_imp_error(vltest.start_sql('venues', 'a.csv', '{"kind":"other","title":"x","url":"http://example.com"}'),
     'PT400', '網址要以 https:// 開頭%', 'http 網址');
+  -- 新聞報導：場地清單不收（資料再完整都不行）；營業時段、攤位費要寫媒體、附網址
+  perform vltest.expect_imp_error(vltest.start_sql('venues', 'a.csv',
+      '{"kind":"news","title":"市場租金報導","publisher":"測試日報","url":"https://news.example.org/rent/1"}'),
+    'PT400', '新聞報導只能當營業時段、攤位費的來源%', '場地清單不能用新聞報導');
+  perform vltest.expect_imp_error(vltest.start_sql('stall_fee_plans', 'a.csv',
+      '{"kind":"news","title":"市場租金報導","url":"https://news.example.org/rent/1"}'),
+    'PT400', '新聞報導要填是哪一家媒體%', '攤位費：新聞沒寫媒體');
+  perform vltest.expect_imp_error(vltest.start_sql('venue_sessions', 'a.csv',
+      jsonb_build_object('kind', 'news', 'title', '市場租金報導', 'publisher', E' 　', 'url', 'https://news.example.org/rent/1')),
+    'PT400', '新聞報導要填是哪一家媒體%', '營業時段：媒體只有空白（含全形）');
+  perform vltest.expect_imp_error(vltest.start_sql('stall_fee_plans', 'a.csv',
+      '{"kind":"news","title":"市場租金報導","publisher":"測試日報"}'),
+    'PT400', '新聞報導要附上那一篇的網址', '攤位費：新聞沒附網址');
+  perform vltest.expect_imp_error(vltest.start_sql('venue_sessions', 'a.csv',
+      '{"kind":"news","title":"市場租金報導","publisher":"測試日報","url":" "}'),
+    'PT400', '新聞報導要附上那一篇的網址', '營業時段：新聞的網址只有空白');
+  perform vltest.expect_imp_error(vltest.start_sql('stall_fee_plans', 'a.csv',
+      '{"kind":"news","title":"市場租金報導","publisher":"測試日報","url":"http://news.example.org/rent/1"}'),
+    'PT400', '網址要以 https:// 開頭%', '攤位費：新聞的網址是 http');
+  perform vltest.expect_imp_error(vltest.start_sql('stall_fee_plans', 'a.csv',
+      '{"kind":"official_social","title":"市場粉絲專頁","publisher":"測試市場","url":"https://social.example.org/1"}'),
+    'PT400', '資料來源只能是%', '攤位費：社群貼文還是不收');
   perform vltest.expect_imp_error(vltest.start_sql('venues', 'a.csv', '{"kind":"other","title":"x","url":"https://a b.com"}'),
     'PT400', '網址要以 https:// 開頭%', '網址有空白');
   perform vltest.expect_imp_error(vltest.start_sql('venues', 'a.csv', '{"kind":"other","title":"x","url":"https://u:p@example.com"}'),
@@ -258,6 +282,7 @@ declare
   v_res jsonb;
   v_src jsonb;
   v_b jsonb;
+  v_type text;
   v_before jsonb := vltest.imp_state();
 begin
   -- 政府開放資料：授權、出處文字、可再散布；去頭尾空白（含全形）
@@ -305,6 +330,19 @@ begin
   assert vltest.source_row((v_res ->> 'source_id')::uuid) ->> 'kind' = 'official_site'
      and vltest.batch_of((v_res ->> 'batch_id')::uuid) ->> 'entity_type' = 'stall_fee_plans', '官方網站、攤位費批次';
   perform set_config('vltest.imp_fee', v_res ->> 'batch_id', true);
+  -- 新聞報導：攤位費、營業時段都可以；只引用事實（fact_only）、沒有出處文字、不能再散布；放棄時來源一起刪
+  foreach v_type in array array['stall_fee_plans', 'venue_sessions'] loop
+    v_res := public.admin_start_import(v_type, 'news.csv',
+      jsonb_build_object('kind', 'news', 'title', ' 市場租金報導　', 'publisher', E'　測試日報 ', 'url', ' https://news.example.org/rent/1 '));
+    v_src := vltest.source_row((v_res ->> 'source_id')::uuid);
+    assert v_src ->> 'kind' = 'news' and v_src ->> 'title' = '市場租金報導' and v_src ->> 'publisher' = '測試日報'
+       and v_src ->> 'url' = 'https://news.example.org/rent/1', v_type || ' 的新聞來源：' || v_src::text;
+    assert v_src ->> 'license' = 'fact_only' and not (v_src ->> 'may_redistribute')::boolean
+       and v_src ->> 'attribution_text' is null, v_type || ' 的新聞授權：' || v_src::text;
+    assert vltest.batch_of((v_res ->> 'batch_id')::uuid) ->> 'entity_type' = v_type, v_type || ' 的批次';
+    perform public.admin_cancel_import_batch((v_res ->> 'batch_id')::uuid);
+    assert vltest.source_row((v_res ->> 'source_id')::uuid) is null, v_type || '：放棄後新聞來源也刪掉';
+  end loop;
   -- 名稱剛好 200 字、發布單位 100 字、網址 2048 字
   v_res := public.admin_start_import('venues', repeat('檔', 200),
     jsonb_build_object('kind', 'other', 'title', repeat('名', 200), 'publisher', repeat('單', 100),

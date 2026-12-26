@@ -15,10 +15,11 @@ import { CONTACT_SOURCE_DATASETS, CONTACT_SOURCE_LISTED_ABOVE } from '@/constant
 import { CLOSURE_REASONS, LEGAL_BASIS, SESSION_TYPE_ORDER, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
 import { CITY_MARKET_OFFICES, COUNTY_SWITCHBOARDS, TOWN_OFFICE_PHONES } from '@/constants/localOffices';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
-import { validateImportSource } from '@/lib/adminImport';
+import { IMPORT_SOURCE_KINDS, validateImportSource } from '@/lib/adminImport';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { toCsvText } from '@/lib/csvParse';
 import { FEE_PLAN_LIMITS, GOODS_SCOPE_ORDER } from '@/lib/feeInput';
+import { FEE_IMPORT_COLUMNS } from '@/lib/importFeeCsv';
 import { SESSION_IMPORT_COLUMNS } from '@/lib/importSessionCsv';
 import { prepareImport, preparedRows } from '@/lib/importKinds';
 import { VENUE_IMPORT_COLUMNS } from '@/lib/importVenueCsv';
@@ -282,6 +283,70 @@ describe('buildBundle：產生寫入包', () => {
     // 官方網站＋網址可以（第四包：農民學院的市集導覽、市府新聞）
     const site = { kind: 'official_site' as const, title: '丙市集官方網站', publisher: '丙市集管理委員會', url: 'https://example.org/site' };
     expect(okBundle(buildBundle(spec({ sources: { '主辦單位公告.csv': site } }), [file])).files[0]!.source).toEqual(site);
+  });
+
+  it('新聞報導：攤位費、營業時段可以當出處（要寫媒體、附網址、備註寫哪一天的報導），場地清單不行（ADR-0017 補充四十三）', () => {
+    const news = {
+      kind: 'news' as const,
+      title: '公有市場豬肉攤11月免租金',
+      publisher: '測試日報',
+      url: 'https://news.example.org/rent/1',
+    };
+    const NOTE = '測試日報 2025/10/29 報導引用公所的說法';
+    const feeFile = (note: string) =>
+      csvFile('1 攤位費', '租金報導.csv', [
+        FEE_IMPORT_COLUMNS.map((c) => c.label),
+        ['', '甲市場', '彰化縣彰化市', '豬肉攤', '食品攤', '攤位租金', '2000', '6000', '元／每月', '', '', '', '', '', '', '', '', note],
+      ]);
+    const sessFile = (note: string) =>
+      csvFile('2 營業時段', '時段報導.csv', [
+        SESSION_HEADER,
+        ['', '甲夜市', '彰化縣彰化市', SESSION_TYPES.night_market.label, '每週二、五', '17:00', '23:00', note],
+      ]);
+    const withNews = (over: Partial<Record<'title' | 'publisher' | 'url', string>> = {}) =>
+      spec({ sources: { '租金報導.csv': { ...news, ...over }, '時段報導.csv': { ...news, ...over } } });
+
+    const b = okBundle(buildBundle(withNews(), [feeFile(NOTE), sessFile(NOTE)]));
+    expect(b.files.map((f) => [f.entity_type, f.source])).toEqual([
+      ['stall_fee_plans', news],
+      ['venue_sessions', news],
+    ]);
+    expect(checkBundle(JSON.parse(formatBundle(b)), b.id)).toEqual([]);
+
+    // 每一種少掉的都擋，而且說得出要補什麼
+    const bad: [string, BundleSpec, BundleInputFile[], string][] = [
+      ['沒寫媒體', withNews({ publisher: ' ' }), [feeFile(NOTE)], '新聞報導要寫是哪一家媒體'],
+      ['沒附網址', withNews({ url: '' }), [feeFile(NOTE)], '直接寫入的資料來源一定要附網址'],
+      ['網址是 http', withNews({ url: 'http://news.example.org/1' }), [feeFile(NOTE)], '網址要以 https:// 開頭'],
+      ['沒寫標題', withNews({ title: '' }), [feeFile(NOTE)], '請填資料名稱'],
+      ['攤位費備註沒寫哪一天', withNews(), [feeFile('公所說的')], '第 2 列：來源是新聞報導，備註要寫哪一天的報導'],
+      ['攤位費沒有備註', withNews(), [feeFile('')], '備註要寫哪一天的報導'],
+      ['時段備註只寫民國年', withNews(), [sessFile('115 年 3 月的報導')], '備註要寫哪一天的報導'],
+    ];
+    for (const [label, s, files, msg] of bad) {
+      expect([label, problemsOf(buildBundle(s, files)).join('\n')]).toEqual([label, expect.stringContaining(msg)]);
+    }
+
+    // 場地清單：媒體、網址都寫了也不行
+    const venues = venueFile([venueLine({ name: '甲夜市' })], '夜市報導.csv');
+    expect(problemsOf(buildBundle(spec({ sources: { '夜市報導.csv': news } }), [venues])).join('\n')).toContain(
+      '新聞報導只能當攤位費、營業時段的出處',
+    );
+
+    // repo 裡手改過的寫入包也擋：場地檔的來源改成新聞、備註拿掉日期、媒體拿掉
+    const edit = (change: (x: WriteBundle) => void): string => {
+      const copy = JSON.parse(formatBundle(b)) as WriteBundle;
+      change(copy);
+      return checkBundle(copy, copy.id).join('\n');
+    };
+    expect(edit((x) => (x.files[0]!.entity_type = 'venues'))).toContain('files[0].source 不對：新聞報導只能當攤位費、營業時段的出處');
+    expect(edit((x) => (x.files[1]!.rows[0]!.raw.note = '沒有日期'))).toContain('files[1].rows[0]：來源是新聞報導，備註要寫哪一天');
+    expect(edit((x) => (x.files[0]!.source.publisher = null))).toContain('files[0].source 不對：新聞報導要寫是哪一家媒體');
+    expect(edit((x) => (x.files[0]!.source.url = null))).toContain('files[0].source 不對：直接寫入的資料來源一定要附網址');
+  });
+
+  it('App 的「CSV 匯入」沒有新聞報導這個選項（只有直接寫入用得到）', () => {
+    expect(IMPORT_SOURCE_KINDS.map((k) => k.value)).toEqual(['gov_open_data', 'organizer_notice', 'official_site', 'other']);
   });
 
   it('任何一列在 App 會被擋下：整包不產生，說得出檔案與列號', () => {
@@ -1271,11 +1336,12 @@ describe('歇業註記（closed_venues）：整個場地已經結束營業，標
     ).toEqual([]);
   });
 
-  it('新聞報導只有歇業註記收：招商、攤位清單照樣不收（新聞只用來判斷現況，不當事實的出處）', () => {
+  it('新聞報導：歇業註記收（判斷現況）；招商、攤位清單、休市照樣不收（要照公告寫）', () => {
     const news = cl().source;
     expect(checkClosedVenues([cl({ source: news })])).toEqual([]);
     expect(checkRecruitments([rn({ source: news })]).join('\n')).toContain('source 不對');
     expect(checkStallLists([sl({ source: news })]).join('\n')).toContain('source 不對');
+    expect(checkClosures([closureNotice({ source: news })]).join('\n')).toContain('source 不對');
   });
 
   it.each<[string, unknown, string]>([

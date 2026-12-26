@@ -15,6 +15,8 @@
 --   攤位費：與 admin_add_fee_plan 同一套（名稱去空白含全形、品項、尺寸、有電有水、項目 1–12、金額整數、金額或百分比）；
 --     重複（名稱去空白後相同＋同品項的現行或未來方案、同一個檔案前面的列）→ 錯誤列＋場地；過期的不算、品項不同不算；
 --     寫入：從今天起、待驗證、沒有確認時間、沒有觀察日期、批次來源、位置等級 standard、項目照送出的內容；取表單同一把場地鎖
+--   新聞報導當來源（20261226000009）：攤位費、營業時段匯入後是待驗證、沒有確認時間；場地頁（get_venue_detail，匿名）
+--     看得到方案與時段的來源是「news」、哪一家媒體、哪一篇
 --   只能新增（action = update → 錯誤列；skip 照常）；Dashboard 建的時段批次沒有來源 → 錯誤列
 --   暫時性的錯誤（取鎖逾時 55P03、deadlock 40P01）：整次呼叫失敗、這次處理的列全部回到還沒處理、批次狀態不變；
 --     排除後重送照常
@@ -462,6 +464,64 @@ begin
   assert vltest.holds_advisory_lock('admin_add_fee_plan:99000000-0000-4000-8000-000000000003'), '用名稱找到的場地也取鎖';
 end
 $$;
+
+-- ---------------------------------------------------------------------
+-- 新聞報導當來源：從匯入一路到場地頁
+-- ---------------------------------------------------------------------
+do $$
+declare
+  v_xitun constant uuid := '99000000-0000-4000-8000-000000000003';
+  v_start jsonb;
+  v_res jsonb;
+  v_p jsonb;
+begin
+  v_start := public.admin_start_import('stall_fee_plans', '新聞寫的攤位費.csv',
+    '{"kind":"news","title":"公有市場豬肉攤免租金一個月","publisher":"測試日報","url":"https://news.example.org/rent/1"}');
+  perform public.admin_import_rows((v_start ->> 'batch_id')::uuid, pg_catalog.jsonb_build_array(vltest.r99(1,
+    '{"venue_name":"匯入同名市場","district_name":"西屯區","plan_label":"豬肉攤","goods_scope":"food",
+      "note":"2025 年 10 月 29 日的報導：每月租金 2000 至 6000 元不等。",
+      "components":[{"component":"rent","amount_min":2000,"amount_max":6000,"unit":"per_month"}]}')));
+  v_res := public.admin_apply_import_batch((v_start ->> 'batch_id')::uuid);
+  assert (v_res ->> 'applied')::int = 1 and v_res ->> 'batch_status' = 'applied', '新聞的攤位費寫得進去：' || v_res::text;
+  v_p := vltest.plan99(v_xitun, '豬肉攤', 'food');
+  assert v_p ->> 'verification_level' = 'unverified' and v_p -> 'verified_at' = 'null'::jsonb,
+    '有報導不等於有人確認過：待驗證、沒有確認時間';
+  assert v_p ->> 'source_id' = v_start ->> 'source_id', '來源是那一篇報導';
+
+  v_start := public.admin_start_import('venue_sessions', '新聞寫的營業時段.csv',
+    '{"kind":"news","title":"新夜市每週二五營業","publisher":"測試日報","url":"https://news.example.org/hours/1"}');
+  perform public.admin_import_rows((v_start ->> 'batch_id')::uuid, pg_catalog.jsonb_build_array(vltest.r99(1,
+    '{"venue_name":"匯入同名市場","district_name":"西屯區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5]},
+      "opens_at":"17:00","closes_at":"23:00","note":"2026 年 3 月 6 日的報導"}')));
+  v_res := public.admin_apply_import_batch((v_start ->> 'batch_id')::uuid);
+  assert (v_res ->> 'applied')::int = 1, '新聞的營業時段寫得進去：' || v_res::text;
+  assert vltest.sess('2026 年 3 月 6 日的報導') ->> 'verification_level' is not distinct from 'unverified', '時段也是待驗證';
+end
+$$;
+reset role;
+
+-- 攤販（匿名）打開場地頁：看得到是哪一家媒體的哪一篇
+select vltest.set_claims(null, 'aal1', 'anon');
+set local role anon;
+do $$
+declare
+  v_d constant jsonb := public.get_venue_detail('99000000-0000-4000-8000-000000000003');
+  v_fee jsonb;
+  v_sess jsonb;
+begin
+  select f into v_fee from pg_catalog.jsonb_array_elements(v_d -> 'fee_plans') as f where f ->> 'plan_label' = '豬肉攤';
+  assert v_fee #>> '{source,kind}' = 'news' and v_fee #>> '{source,publisher}' = '測試日報'
+     and v_fee #>> '{source,title}' = '公有市場豬肉攤免租金一個月' and v_fee #>> '{source,url}' = 'https://news.example.org/rent/1',
+    '場地頁的攤位費來源：' || coalesce(v_fee::text, '（沒有）');
+  assert v_fee ->> 'verification_level' = 'unverified', '場地頁：攤位費待驗證';
+  select s into v_sess from pg_catalog.jsonb_array_elements(v_d -> 'sessions') as s where s ->> 'note' = '2026 年 3 月 6 日的報導';
+  assert v_sess #>> '{source,kind}' = 'news' and v_sess #>> '{source,title}' = '新夜市每週二五營業',
+    '場地頁的營業時段來源：' || coalesce(v_sess::text, '（沒有）');
+end
+$$;
+reset role;
+select vltest.set_claims(vltest.admin_id(), 'aal2');
+set local role authenticated;
 
 -- ---------------------------------------------------------------------
 -- Dashboard 建的時段批次沒有來源 → 錯誤列（每筆易變事實都要有來源）

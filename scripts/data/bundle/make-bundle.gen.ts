@@ -38,7 +38,8 @@
  *   VL_BUNDLE_LABEL    說明（稽核紀錄、Actions 紀錄看得到；不要寫個人資料）
  *   VL_BUNDLE_FOLDERS  選填，只收這幾個編號的資料夾（例 1,2）；沒填＝全部
  *   VL_BUNDLE_REPLACE  選填，要換掉的舊草稿名稱（用「、」或逗號分開；bundle.ts replace_drafts）
- *   VL_BUNDLE_SOURCES  選填，資料來源設定檔（JSON：{"資料夾/檔名" 或 "檔名": {kind,title,publisher,url}}）
+ *   VL_BUNDLE_SOURCES  選填，資料來源設定檔（JSON：{"資料夾/檔名" 或 "檔名": {kind,title,publisher,url}}）；攤位費、營業時段的
+ *                      kind 可以寫 news（新聞報導：publisher 寫媒體名稱，每一列的備註寫哪一天的報導）
  *   VL_BUNDLE_NO_PUBLISH=1  選填，寫入後不發佈（全部留在草稿）
  *   VL_BUNDLE_TODAY    選填，台灣日期 YYYY-MM-DD（預設今天）
  *   VL_BUNDLE_OUT      選填，輸出資料夾（預設 supabase/data）
@@ -48,7 +49,6 @@ import { expect, test } from '@jest/globals';
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
-import { type ImportSourceForm } from '@/lib/adminImport';
 import { CSV_MAX_BYTES } from '@/lib/csvFile';
 import { taipeiToday } from '@/lib/datetime';
 
@@ -61,6 +61,7 @@ import {
   type BundleDescription,
   type BundleDistrict,
   type BundleFeeEnd,
+  type BundleFileSourceForm,
   type BundleInputFile,
   type BundleLegalBasis,
   type BundleLocation,
@@ -198,7 +199,7 @@ test('產生寫入包', () => {
   const replace = (process.env.VL_BUNDLE_REPLACE ?? '').split(/[、,]/).map((s) => s.trim()).filter(Boolean);
   const sourcesPath = process.env.VL_BUNDLE_SOURCES?.trim();
   const sources = sourcesPath
-    ? (JSON.parse(readFileSync(resolve(sourcesPath), 'utf8')) as Record<string, ImportSourceForm>)
+    ? (JSON.parse(readFileSync(resolve(sourcesPath), 'utf8')) as Record<string, BundleFileSourceForm>)
     : undefined;
   const madeOn = process.env.VL_BUNDLE_TODAY?.trim() || taipeiToday(new Date());
   const outDir = resolve(process.env.VL_BUNDLE_OUT?.trim() || join(ROOT, 'supabase/data'));

@@ -16,6 +16,8 @@
 --   - 疑似重複／已經有一樣的時段或方案：不新增、不算錯（資料已經在了）。一個檔案一筆都沒新增，
 --     就把它的匯入紀錄與資料來源一起退回（不在「最近的匯入」留下空的紀錄）。
 --   - 其他任何一列失敗（找不到場地、欄位不對…）：整包不寫，回報列號與原因類別，讓 Claude 修寫入包。
+--   - 檔案的資料來源：場地只收政府開放資料、官方網站、管理或主辦單位公告；營業時段、攤位費另外收新聞報導
+--     （2026-12-26 加入，ADR-0017 補充四十三：要寫是哪一家媒體、附那一篇的網址）。由 admin_start_import 判斷，不對就整包不寫。
 --   - 換掉舊草稿（replace_drafts）：只刪「同名、在這包同名場地附近、從 CSV 匯入後沒改過、資料來源不是政府開放資料、
 --     沒有任何營業時段等資料」的草稿（admin_delete_venue，軟刪除、寫原因），其他一律不動、只回報。
 --   - 位置確認（locations，2026-12-09 加入）：把「位置是估計的」場地改成對照官方底圖找到的確切位置，走 App「改位置」的
@@ -131,6 +133,10 @@ set local statement_timeout = '10min';
 -- to_regtype／to_regprocedure 在型別或函式不存在時回傳 null、不會出錯
 select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_start_import(text,text,jsonb)') is null
+    -- 20261226000009（營業時段、攤位費可以用新聞報導當來源）：舊版會擋下 news，整包退回卻看不出是 migration
+    -- 還沒套用。新版才有「新聞報導只能當…」這句錯誤訊息
+    or coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(
+         pg_catalog.to_regprocedure('public.admin_start_import(text,text,jsonb)')), '新聞報導只能當'), 0) = 0
     or pg_catalog.to_regprocedure('public.admin_import_rows(uuid,jsonb)') is null
     or pg_catalog.to_regprocedure('public.admin_apply_import_batch(uuid,integer)') is null
     or pg_catalog.to_regprocedure('public.admin_publish_venues(jsonb)') is null
