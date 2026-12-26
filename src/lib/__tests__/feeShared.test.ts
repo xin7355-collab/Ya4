@@ -61,6 +61,7 @@ function toSource(c: FixtureCase, index: number): FindVenueSource {
     districtName: '和平區',
     countyCode: '66000',
     countyName: '臺中市',
+    countySort: 9,
     lng: 121.2,
     lat: 24.2,
     sessions: c.sessions.map((s) => ({

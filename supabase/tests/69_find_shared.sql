@@ -10,7 +10,8 @@
 --   作法：交易裡先把既有場地（示意資料）都標成已刪除，再照案例建場地、時段、攤位費、可擺類別與招商，
 --   讓 find_venues 看到的場地和 jest 交給 findVenues 的完全相同。之後以 anon 身分比對：
 --     1. 每個查詢：依序回傳的場地＝案例的 expected；有座標時距離與 approx_m 相差 ≤ 1%（DB 橢球距離、前端 haversine）
---     2. 每個已發佈場地：session_types、weekdays、recruitment_status、daily_fee_min／max、has_fee_plan＝案例的 expected
+--     2. 每個已發佈場地：session_types、weekdays、recruitment_status、recruitment_last_day、daily_fee_min／max、has_fee_plan、
+--        fee_goods_limited＝案例的 expected
 --   結束時 rollback，資料庫不留任何東西。
 -- =====================================================================
 \o /dev/null
@@ -41,7 +42,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 500, "unit": "per_operating_day" }] }],
       "goods": ["food_fried"],
       "recruitments": [{ "status": "open", "deadline_at": "2099-12-31T09:00:00Z" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": 500, "daily_fee_max": 500, "has_fee_plan": true, "fee_goods_limited": false }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "recruitment_last_day": "2099-12-31", "daily_fee_min": 500, "daily_fee_max": 500, "has_fee_plan": true, "fee_goods_limited": false }
     },
     {
       "key": "丑",
@@ -58,7 +59,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 300, "unit": "per_operating_day" }] }],
       "goods": ["food"],
       "recruitments": [{ "status": "open", "deadline_at": "2020-01-01T09:00:00Z" }],
-      "expected": { "session_types": ["morning_market"], "weekdays": [2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 300, "daily_fee_max": 300, "has_fee_plan": true, "fee_goods_limited": false }
+      "expected": { "session_types": ["morning_market"], "weekdays": [2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "recruitment_last_day": null, "daily_fee_min": 300, "daily_fee_max": 300, "has_fee_plan": true, "fee_goods_limited": false }
     },
     {
       "key": "B",
@@ -75,7 +76,7 @@ select $cases$
       "plans": [{ "goods_scope": "non_food", "components": [{ "component": "rent", "amount_min": 800, "amount_max": 1200, "unit": "per_operating_day" }] }],
       "goods": ["crafts_creative"],
       "recruitments": [{ "status": "always_open" }],
-      "expected": { "session_types": ["weekend_fair"], "weekdays": [6, 7], "recruitment_status": "always_open", "daily_fee_min": 800, "daily_fee_max": 1200, "has_fee_plan": true, "fee_goods_limited": true }
+      "expected": { "session_types": ["weekend_fair"], "weekdays": [6, 7], "recruitment_status": "always_open", "recruitment_last_day": null, "daily_fee_min": 800, "daily_fee_max": 1200, "has_fee_plan": true, "fee_goods_limited": true }
     },
     {
       "key": "a",
@@ -95,7 +96,7 @@ select $cases$
       ],
       "goods": ["agri_produce"],
       "recruitments": [],
-      "expected": { "session_types": ["temple_fair"], "weekdays": [], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": true }
+      "expected": { "session_types": ["temple_fair"], "weekdays": [], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": true }
     },
     {
       "key": "寅",
@@ -112,7 +113,7 @@ select $cases$
       "plans": [],
       "goods": ["food_grill"],
       "recruitments": [{ "status": "full" }, { "status": "not_announced" }],
-      "expected": { "session_types": ["other"], "weekdays": [], "recruitment_status": "not_announced", "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false, "fee_goods_limited": false }
+      "expected": { "session_types": ["other"], "weekdays": [], "recruitment_status": "not_announced", "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false, "fee_goods_limited": false }
     },
     {
       "key": "卯",
@@ -129,7 +130,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 200, "unit": "per_operating_day" }] }],
       "goods": ["food_snack"],
       "recruitments": [{ "status": "open", "apply_from": "2019-12-01", "apply_until": "2020-01-01" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "closed", "daily_fee_min": 200, "daily_fee_max": 200, "has_fee_plan": true, "fee_goods_limited": false }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "closed", "recruitment_last_day": null, "daily_fee_min": 200, "daily_fee_max": 200, "has_fee_plan": true, "fee_goods_limited": false }
     },
     {
       "key": "辰",
@@ -184,7 +185,7 @@ select $cases$
       ],
       "goods": ["drink_tea"],
       "recruitments": [{ "status": "full" }],
-      "expected": { "session_types": ["morning_market"], "weekdays": [3], "recruitment_status": "full", "daily_fee_min": 400, "daily_fee_max": 400, "has_fee_plan": true, "fee_goods_limited": false }
+      "expected": { "session_types": ["morning_market"], "weekdays": [3], "recruitment_status": "full", "recruitment_last_day": null, "daily_fee_min": 400, "daily_fee_max": 400, "has_fee_plan": true, "fee_goods_limited": false }
     },
     {
       "key": "未",
@@ -201,7 +202,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 6000, "unit": "per_month" }] }],
       "goods": ["apparel_clothing"],
       "recruitments": [{ "status": "open", "apply_from": "2099-01-01" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": false }
+      "expected": { "session_types": ["night_market"], "weekdays": [6], "recruitment_status": "open", "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": false }
     },
     {
       "key": "申",
@@ -224,13 +225,13 @@ select $cases$
       ],
       "goods": ["agri_flowers"],
       "recruitments": [{ "status": "closed" }],
-      "expected": { "session_types": ["morning_market", "night_market"], "weekdays": [1, 2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "daily_fee_min": 250, "daily_fee_max": 250, "has_fee_plan": true, "fee_goods_limited": true }
+      "expected": { "session_types": ["morning_market", "night_market"], "weekdays": [1, 2, 3, 4, 5, 6, 7], "recruitment_status": "closed", "recruitment_last_day": null, "daily_fee_min": 250, "daily_fee_max": 250, "has_fee_plan": true, "fee_goods_limited": true }
     },
     {
       "key": "酉",
       "id": "0f1d0000-0000-4000-a000-000000000012",
       "name": "找攤位案例酉",
-      "note": "約 22.2 公里；別的縣市（63000010）；週五六夜市；小吃點心；招商中；攤位費現在不限品項，2099 才有限食品的",
+      "note": "約 22.2 公里；別的縣市（63000010）；週五六夜市；小吃點心；招商中（台灣 2099/7/1 00:00 截止 → 最後一天 6/30）；攤位費現在不限品項，2099 才有限食品的",
       "district_code": "63000010",
       "lng": 121.2,
       "lat": 24.4,
@@ -243,15 +244,15 @@ select $cases$
         { "goods_scope": "food", "valid_from": "2099-01-01", "components": [{ "component": "rent", "amount_min": 900, "unit": "per_operating_day" }] }
       ],
       "goods": ["food_snack"],
-      "recruitments": [{ "status": "open", "deadline_at": "2099-12-31T09:00:00Z" }],
-      "expected": { "session_types": ["night_market"], "weekdays": [5, 6], "recruitment_status": "open", "daily_fee_min": 450, "daily_fee_max": 450, "has_fee_plan": true, "fee_goods_limited": false }
+      "recruitments": [{ "status": "open", "deadline_at": "2099-06-30T16:00:00Z" }],
+      "expected": { "session_types": ["night_market"], "weekdays": [5, 6], "recruitment_status": "open", "recruitment_last_day": "2099-06-30", "daily_fee_min": 450, "daily_fee_max": 450, "has_fee_plan": true, "fee_goods_limited": false }
     },
     {
       "key": "戌",
       "id": "0f1d0000-0000-4000-a000-000000000013",
       "name": "找攤位案例戌",
-      "note": "約 422 公里（半徑上限 300 公里以外）；週六假日市集；遊戲娛樂；攤位費不限品項的 2019 年就結束了，現在只剩限食品的",
-      "district_code": "66000290",
+      "note": "約 422 公里（半徑上限 300 公里以外）；週六假日市集；遊戲娛樂；三筆招商中（沒寫截止、7/1 以前、年底）→ 最早截止的是 6/30，和「酉」同一天；攤位費不限品項的 2019 年就結束了，現在只剩限食品的",
+      "district_code": "09007010",
       "lng": 118.2,
       "lat": 21.6,
       "approx_m": 421660,
@@ -263,8 +264,12 @@ select $cases$
         { "goods_scope": "food", "components": [{ "component": "rent", "amount_min": 100, "unit": "per_operating_day" }] }
       ],
       "goods": ["games"],
-      "recruitments": [],
-      "expected": { "session_types": ["weekend_fair"], "weekdays": [6], "recruitment_status": null, "daily_fee_min": 100, "daily_fee_max": 100, "has_fee_plan": true, "fee_goods_limited": true }
+      "recruitments": [
+        { "status": "open" },
+        { "status": "open", "apply_from": "2019-12-01", "apply_until": "2099-07-01", "deadline_at": "2099-09-01T09:00:00Z" },
+        { "status": "open", "deadline_at": "2099-12-31T09:00:00Z" }
+      ],
+      "expected": { "session_types": ["weekend_fair"], "weekdays": [6], "recruitment_status": "open", "recruitment_last_day": "2099-06-30", "daily_fee_min": 100, "daily_fee_max": 100, "has_fee_plan": true, "fee_goods_limited": true }
     },
     {
       "key": "同名甲",
@@ -281,7 +286,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 150, "unit": "per_operating_day" }] }],
       "goods": ["daily_goods"],
       "recruitments": [],
-      "expected": { "session_types": ["evening_market"], "weekdays": [2, 4], "recruitment_status": null, "daily_fee_min": 150, "daily_fee_max": 150, "has_fee_plan": true, "fee_goods_limited": false }
+      "expected": { "session_types": ["evening_market"], "weekdays": [2, 4], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": 150, "daily_fee_max": 150, "has_fee_plan": true, "fee_goods_limited": false }
     },
     {
       "key": "同名乙",
@@ -298,7 +303,7 @@ select $cases$
       "plans": [{ "goods_scope": "food", "valid_from": "2018-01-01", "valid_until": "2019-01-01", "components": [{ "component": "rent", "amount_min": 120, "unit": "per_operating_day" }] }],
       "goods": ["services"],
       "recruitments": [],
-      "expected": { "session_types": ["daytime_market"], "weekdays": [1], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false, "fee_goods_limited": false }
+      "expected": { "session_types": ["daytime_market"], "weekdays": [1], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false, "fee_goods_limited": false }
     },
     {
       "key": "亥",
@@ -315,7 +320,7 @@ select $cases$
       "plans": [{ "components": [{ "component": "rent", "amount_min": 3000, "unit": "per_month" }] }],
       "goods": [],
       "recruitments": [],
-      "expected": { "session_types": ["night_market"], "weekdays": [], "recruitment_status": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": false }
+      "expected": { "session_types": ["night_market"], "weekdays": [], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": false }
     }
   ],
   "queries": [
@@ -470,14 +475,24 @@ select $cases$
       "expected": []
     },
     {
-      "name": "只看招商中：招商中與隨時可報名（含報名期間還沒開始）；過截止、報名期間結束、額滿、尚未公告都不算",
+      "name": "只看招商中：招商中與隨時可報名（含報名期間還沒開始）；過截止、報名期間結束、額滿、尚未公告都不算；快截止的在前（同一天照名稱），沒有截止日的在後",
       "params": { "p_recruiting_only": true, "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["子", "B", "未", "酉"]
+      "expected": ["戌", "酉", "子", "B", "未"]
+    },
+    {
+      "name": "只看招商中，每頁 2 筆的第 2 頁：順序和不分頁一樣",
+      "params": { "p_recruiting_only": true, "p_include_unknown_legal": true, "p_limit": 2, "p_offset": 2 },
+      "expected": ["子", "B"]
+    },
+    {
+      "name": "只看招商中＋定位：照距離，不看截止日",
+      "params": { "p_lng": 121.2, "p_lat": 24.2, "p_recruiting_only": true, "p_include_unknown_legal": true, "p_limit": 50 },
+      "expected": ["子", "B", "未", "酉", "戌"]
     },
     {
       "name": "縣市：臺中市（66000）不列別的縣市",
       "params": { "p_county_code": "66000", "p_limit": 50 },
-      "expected": ["子", "B", "a", "丑", "午", "同名乙", "同名甲", "寅", "戌", "未", "申"]
+      "expected": ["子", "B", "a", "丑", "午", "同名乙", "同名甲", "寅", "未", "申"]
     },
     {
       "name": "縣市：臺北市（63000；每頁筆數用 App 的預設值）",
@@ -498,6 +513,31 @@ select $cases$
       "name": "組合：同上再加只看招商中",
       "params": { "p_lng": 121.2, "p_lat": 24.2, "p_radius_km": 15, "p_weekday": 6, "p_goods": ["food"], "p_recruiting_only": true, "p_limit": 50 },
       "expected": ["子"]
+    },
+    {
+      "name": "照縣市、鄉鎮市區排：縣市照地圖的順序（臺北、臺中、連江），不是代碼的大小；同一區照名稱",
+      "params": { "p_by_area": true, "p_include_unknown_legal": true, "p_limit": 50 },
+      "expected": ["酉", "同名乙", "申", "子", "B", "a", "丑", "亥", "午", "卯", "同名甲", "寅", "未", "戌"]
+    },
+    {
+      "name": "照縣市、鄉鎮市區排，每頁 6 筆的第 2 頁：接著上一頁的那一區往下列",
+      "params": { "p_by_area": true, "p_include_unknown_legal": true, "p_limit": 6, "p_offset": 6 },
+      "expected": ["丑", "亥", "午", "卯", "同名甲", "寅"]
+    },
+    {
+      "name": "照縣市、鄉鎮市區排＋定位：先照縣市、區，同一區才照距離",
+      "params": { "p_lng": 121.2, "p_lat": 24.2, "p_by_area": true, "p_include_unknown_legal": true, "p_limit": 50 },
+      "expected": ["酉", "申", "同名乙", "子", "丑", "B", "a", "寅", "卯", "午", "亥", "未", "同名甲", "戌"]
+    },
+    {
+      "name": "照縣市、鄉鎮市區排＋只看招商中：先照縣市、區，同一區才是快截止的在前",
+      "params": { "p_by_area": true, "p_recruiting_only": true, "p_include_unknown_legal": true, "p_limit": 50 },
+      "expected": ["酉", "子", "B", "未", "戌"]
+    },
+    {
+      "name": "照縣市、鄉鎮市區排＋縣市：只列那個縣市，照區排",
+      "params": { "p_by_area": true, "p_county_code": "66000", "p_limit": 50 },
+      "expected": ["同名乙", "申", "子", "B", "a", "丑", "午", "同名甲", "寅", "未"]
     }
   ]
 }
@@ -607,7 +647,8 @@ begin
                p_district_code => q.params ->> 'p_district_code',
                p_include_unknown_legal => coalesce((q.params ->> 'p_include_unknown_legal')::boolean, false),
                p_limit => coalesce((q.params ->> 'p_limit')::integer, 20),
-               p_offset => coalesce((q.params ->> 'p_offset')::integer, 0)
+               p_offset => coalesce((q.params ->> 'p_offset')::integer, 0),
+               p_by_area => coalesce((q.params ->> 'p_by_area')::boolean, false)
              ) with ordinality as f
         left join find_case_venues cv on cv.venue_id = f.id
     )
@@ -639,8 +680,8 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
--- 2. 每個已發佈場地的彙整欄位（卡片顯示用）：時段類型、營業星期、招商狀態、每營業日攤位費、有沒有攤位費方案、
---    是不是只適用部分品項。未發佈（草稿、暫停營業）的場地不會出現；已發佈的每一個都要出現
+-- 2. 每個已發佈場地的彙整欄位（卡片顯示用）：時段類型、營業星期、招商狀態、招商中的最後一天、每營業日攤位費、
+--    有沒有攤位費方案、是不是只適用部分品項。未發佈（草稿、暫停營業）的場地不會出現；已發佈的每一個都要出現
 -- ---------------------------------------------------------------------
 do $$
 declare
@@ -650,7 +691,7 @@ begin
   for r in
     select cv.key, cv.doc -> 'expected' as exp, f.id as f_id,
            f.session_types, f.weekdays, f.recruitment_status, f.daily_fee_min, f.daily_fee_max, f.is_demo, f.has_fee_plan,
-           f.fee_goods_limited
+           f.fee_goods_limited, f.recruitment_last_day
       from find_case_venues cv
       full join public.find_venues(p_include_unknown_legal => true, p_limit => 50) f on f.id = cv.venue_id
      order by cv.key
@@ -668,6 +709,9 @@ begin
     assert r.recruitment_status is not distinct from (r.exp ->> 'recruitment_status'),
       format('「%s」的 recruitment_status 應為 %s，實際 %s', r.key,
              coalesce(r.exp ->> 'recruitment_status', 'null'), coalesce(r.recruitment_status, 'null'));
+    assert r.recruitment_last_day is not distinct from (r.exp ->> 'recruitment_last_day')::date,
+      format('「%s」的 recruitment_last_day 應為 %s，實際 %s', r.key,
+             coalesce(r.exp ->> 'recruitment_last_day', 'null'), coalesce(r.recruitment_last_day::text, 'null'));
     assert (r.daily_fee_min, r.daily_fee_max) is not distinct from
            ((r.exp ->> 'daily_fee_min')::integer, (r.exp ->> 'daily_fee_max')::integer),
       format('「%s」的每營業日攤位費應為 %s–%s，實際 %s–%s', r.key,

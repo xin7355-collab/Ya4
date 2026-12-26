@@ -344,6 +344,8 @@ export function mapVenueDetail(v: unknown): VenueDetail | null {
   if (!d || !venue) return null;
   return {
     ...mapVenueCard(venue),
+    // 清單卡片（VENUE_CARD_COLUMNS）等資料庫有這一欄才加；場地頁的函式少給一欄不會出錯，先讀
+    recruitmentLastDay: str(venue.recruitment_last_day),
     aliases: arr<string>(venue.aliases),
     description: str(venue.description),
     managerOrg: str(venue.manager_org),
@@ -554,6 +556,8 @@ export function toFindVenuesRpcParams(filters: FindVenuesFilters, page?: FindVen
     p_include_unknown_legal: f.includeUnknownLegal,
     p_limit: limit,
     p_offset: offset,
+    // 要照縣市排才送：其他查詢送的參數和以前一樣，資料庫還沒更新時也叫得到
+    ...(f.byArea ? { p_by_area: true } : {}),
   };
 }
 
@@ -583,6 +587,7 @@ export function mapFoundVenue(r: Row): FoundVenue {
     hasFeePlan: optBool(r.has_fee_plan),
     feeGoodsLimited: optBool(r.fee_goods_limited),
     recruitmentStatus: (str(r.recruitment_status) as FoundVenue['recruitmentStatus']) ?? null,
+    recruitmentLastDay: str(r.recruitment_last_day),
     verificationLevel: (r.verification_level as FoundVenue['verificationLevel']) ?? 'unverified',
     verifiedAt,
     freshness: mapFreshness(r.freshness, verifiedAt),

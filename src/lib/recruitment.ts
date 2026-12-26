@@ -16,8 +16,8 @@
  * - deadlineAt 是 timestamptz（ISO 字串含時區）；萬一拿到只有日期的字串，視為「當天（台灣）整天有效」，
  *   同樣不交給 Date 解析。
  */
-import { isDateOnly, taipeiToday } from '@/lib/datetime';
-import type { ApplyMethod, Recruitment, RecruitmentStatus, SelectionMethod } from '@/types/domain';
+import { addDays, diffDays, formatNearDate, formatSpokenDate, isDateOnly, taipeiToday, toTaipei } from '@/lib/datetime';
+import type { ApplyMethod, Recruitment, RecruitmentStatus, SelectionMethod, VenueCard } from '@/types/domain';
 
 /** 報名方式（公開場地頁、管理表單共用同一套字） */
 export const APPLY_METHOD_LABEL: Readonly<Record<ApplyMethod, string>> = {
@@ -109,4 +109,70 @@ export function venueRecruitmentStatus(
     if (best == null || STATUS_PRIORITY[s] < STATUS_PRIORITY[best]) best = s;
   }
   return best;
+}
+
+/** 日期字串取早的（'YYYY-MM-DD' 比大小就是日期先後）；都沒有是 null */
+function earliest(days: readonly (string | null)[]): string | null {
+  return days.reduce((a, b) => (a == null || (b != null && b < a) ? b : a), null);
+}
+
+/** 截止時刻 → 還能報名的最後一天（台灣日期）。那一刻（含）起不能報名，所以剛好 00:00 截止時是前一天 */
+function lastDayOfDeadline(deadlineAt: string | null | undefined): string | null {
+  if (!deadlineAt) return null;
+  if (isDateOnly(deadlineAt)) return deadlineAt;
+  const t = Date.parse(deadlineAt);
+  return Number.isNaN(t) ? null : (toTaipei(new Date(t - 1))?.date ?? null);
+}
+
+/**
+ * 一筆招商還能報名的最後一天（台灣日期）；不是招商中、沒有截止是 null。與 DB `public.recruitment_last_day` 相同：
+ * 截止時刻與報名期間（上界不含 → 前一天）都有時取早的。
+ */
+export function recruitmentLastDay(r: RecruitmentTiming, now: Date): string | null {
+  if (effectiveRecruitmentStatus(r, now) !== 'open') return null;
+  return earliest([lastDayOfDeadline(r.deadlineAt), isDateOnly(r.applyUntil) ? addDays(r.applyUntil, -1) : null]);
+}
+
+/** 場地層級：好幾筆招商中時取最早截止的，免得錯過（v_venue_cards.recruitment_last_day） */
+export function venueRecruitmentLastDay(recruitments: readonly RecruitmentTiming[], now: Date): string | null {
+  return earliest(recruitments.map((r) => recruitmentLastDay(r, now)));
+}
+
+/** 卡片上的招商：狀態徽章，和寫在徽章旁邊的截止日 */
+export interface CardRecruitment {
+  /** null＝手機裡存的清單已經過了最後一天，現在是什麼狀態要重新讀才知道：不掛徽章，只寫哪天截止了 */
+  status: RecruitmentStatus | null;
+  /** 「12/28（一）截止」「明天截止」「今天截止」「12/28（一）已截止」；沒有截止日、不是招商中是 null */
+  deadline: string | null;
+  /** 給 VoiceOver 念的截止日：「2026 年 12 月 28 日截止」 */
+  spokenDeadline: string | null;
+}
+
+/**
+ * 清單卡片與地圖摘要卡的招商。只有日期、沒有時刻：幾點截止點進場地頁看（那裡每一筆都有）。
+ *
+ * 手機裡存的清單最多用 7 天（離線時看到的就是那一份）。存的時候還在招商、現在過了最後一天 → 拿掉「招商中」，
+ * 寫「12/28（一）已截止」，不能讓人以為還來得及。也不改掛「已截止」徽章：同一個場地可能另外有一筆常態招商
+ * （2026-12 的水源、興隆、蘭州市場就是），那筆截止後場地的狀態是「常態招商」，重新讀到資料就會換過來。
+ * 不知道截止日（這版之前存的、資料庫還沒更新）→ 只有狀態。
+ */
+export function cardRecruitment(
+  v: Pick<VenueCard, 'recruitmentStatus' | 'recruitmentLastDay'>,
+  now: Date,
+): CardRecruitment | null {
+  const status = v.recruitmentStatus;
+  if (!status) return null;
+  const last = v.recruitmentLastDay;
+  if (status !== 'open' || !isDateOnly(last)) return { status, deadline: null, spokenDeadline: null };
+  const today = taipeiToday(now);
+  const days = diffDays(today, last);
+  if (days < 0) {
+    return { status: null, deadline: `${formatNearDate(last, today)}已截止`, spokenDeadline: `${formatSpokenDate(last)}已截止` };
+  }
+  const near = days === 0 ? '今天截止' : days === 1 ? '明天截止' : null;
+  return {
+    status,
+    deadline: near ?? `${formatNearDate(last, today)}截止`,
+    spokenDeadline: near ?? `${formatSpokenDate(last)}截止`,
+  };
 }

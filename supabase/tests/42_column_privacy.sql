@@ -144,7 +144,7 @@ begin
                  district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, recruitment_status,
                  verification_level, verified_at, freshness, aliases, description, manager_org, website_url, social_url,
                  contact_phone, source_id, source_title, source_kind, source_url, source_license, source_attribution,
-                 version, needs_review, has_fee_plan, fee_goods_limited
+                 version, needs_review, has_fee_plan, fee_goods_limited, recruitment_last_day
             from public.v_venue_cards where status = 'published'$s$),
       ('v_venue_cards county_code / district_code',
        $s$select county_code, district_code from public.v_venue_cards where status = 'published' and county_code = '66000'$s$),

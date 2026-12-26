@@ -8,6 +8,7 @@ import {
   findCoverageNotes,
   findNotes,
   findScopeLabel,
+  findSortLabel,
   isFilterActive,
   toFindFilters,
   type FindUiFilters,
@@ -149,6 +150,17 @@ describe('findScopeLabel（狀態文字開頭的範圍）', () => {
   });
   it('代碼查不到名稱（不該發生）時不顯示代碼', () => {
     expect(findScopeLabel({ countyCode: '99999', radiusKm: null }, null)).toBe('指定縣市');
+  });
+});
+
+describe('findSortLabel（狀態文字的排序說明；順序由 find_venues 決定）', () => {
+  const near = { lng: 120.68, lat: 24.14 };
+  it('有座標照距離；沒有座標時，只看招商中是快截止的在前，其他照名稱', () => {
+    expect(findSortLabel({ near: null, recruitingOnly: false })).toBe('依名稱排序');
+    expect(findSortLabel({ near: null, recruitingOnly: true })).toBe('快截止的排前面');
+    expect(findSortLabel({ near, recruitingOnly: false })).toBe('依距離排序');
+    // 有定位又只看招商中：資料庫照距離排，不能寫成「快截止的排前面」
+    expect(findSortLabel({ near, recruitingOnly: true })).toBe('依距離排序');
   });
 });
 

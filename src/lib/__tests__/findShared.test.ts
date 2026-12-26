@@ -1,6 +1,7 @@
 import { describe, expect, it, jest } from '@jest/globals';
 
 import { GOODS_BY_CODE } from '@/constants/goodsCategories';
+import { COUNTIES, getCounty } from '@/features/map/adminAreas';
 import { findVenues, type FindVenueSource } from '@/lib/findVenues';
 import { mapFeeComponent, mapRecurrence, toFindVenuesRpcParams } from '@/services/repositories/supabaseMappers';
 import type {
@@ -33,6 +34,7 @@ const { readFileSync } = jest.requireActual<{ readFileSync(path: string, encodin
 const join = (...parts: string[]) => parts.join('/');
 const FIXTURE_PATH = join(__dirname, 'fixtures', 'find_cases.json');
 const SQL_TEST_PATH = join(__dirname, '..', '..', '..', 'supabase', 'tests', '69_find_shared.sql');
+const ADMIN_AREAS_SEED_PATH = join(__dirname, '..', '..', '..', 'supabase', 'seed', '01_admin_areas.sql');
 const fixtureText = readFileSync(FIXTURE_PATH, 'utf8').replace(/\r\n/g, '\n').trim();
 
 interface FixtureVenue {
@@ -54,6 +56,8 @@ interface FixtureVenue {
     session_types: SessionType[];
     weekdays: IsoWeekday[];
     recruitment_status: RecruitmentStatus | null;
+    /** 招商中的最後一天（台灣日期） */
+    recruitment_last_day: string | null;
     daily_fee_min: number | null;
     daily_fee_max: number | null;
     has_fee_plan: boolean;
@@ -74,6 +78,7 @@ interface FixtureParams {
   p_include_unknown_legal?: boolean;
   p_limit?: number;
   p_offset?: number;
+  p_by_area?: boolean;
 }
 interface FixtureQuery {
   name: string;
@@ -86,7 +91,10 @@ const shared = JSON.parse(fixtureText) as {
   queries: FixtureQuery[];
 };
 
-/** App 沒設定時送出的值（toFindVenuesRpcParams）；SQL 測試沒寫的參數也用這組（第 1 段的 coalesce） */
+/**
+ * App 沒設定時送出的值（toFindVenuesRpcParams）；SQL 測試沒寫的參數也用這組（第 1 段的 coalesce）。
+ * p_by_area 不在這裡：要照縣市排才送（資料庫還沒更新時，其他查詢照樣叫得到）
+ */
 const DEFAULT_PARAMS = {
   p_lng: null,
   p_lat: null,
@@ -120,6 +128,8 @@ function toSource(v: FixtureVenue): FindVenueSource {
     // 內政部代碼：鄉鎮市區 8 碼的前 5 碼就是縣市（DB 由 districts.county_code 取得）
     countyCode: v.district_code.slice(0, 5),
     countyName: v.district_code.slice(0, 5),
+    // DB 用 counties.sort_order；兩份都由 npm run map:build 產生
+    countySort: getCounty(v.district_code.slice(0, 5))?.sort ?? 0,
     lng: v.lng,
     lat: v.lat,
     sessions: v.sessions.map((s) => ({
@@ -165,6 +175,7 @@ function toFilters(p: FixtureParams): { filters: FindVenuesFilters; page: FindVe
       countyCode: p.p_county_code ?? null,
       districtCode: p.p_district_code ?? null,
       includeUnknownLegal: p.p_include_unknown_legal ?? false,
+      byArea: p.p_by_area,
     },
     page: { limit: p.p_limit, offset: p.p_offset },
   };
@@ -214,6 +225,7 @@ describe('與 DB 共用的找攤位案例（find_cases.json）：每個已發佈
       session_types: row?.sessionTypes,
       weekdays: row?.weekdays,
       recruitment_status: row?.recruitmentStatus,
+      recruitment_last_day: row?.recruitmentLastDay,
       daily_fee_min: row?.dailyFeeMin,
       daily_fee_max: row?.dailyFeeMax,
       has_fee_plan: row?.hasFeePlan,
@@ -261,9 +273,9 @@ describe('共用案例本身', () => {
     expect(capped?.expected.filter((k) => beyond.includes(k))).toEqual([]);
   });
 
-  it('13 個參數都有用到；每一種營業規則、未發佈狀態、未查證、已結束與未開始的時段都有', () => {
+  it('14 個參數都有用到；每一種營業規則、未發佈狀態、未查證、已結束與未開始的時段都有', () => {
     const used = new Set(shared.queries.flatMap((q) => Object.keys(q.params)));
-    expect([...used].sort()).toEqual(Object.keys(DEFAULT_PARAMS).sort());
+    expect([...used].sort()).toEqual([...Object.keys(DEFAULT_PARAMS), 'p_by_area'].sort());
     const kinds = new Set(shared.venues.flatMap((v) => v.sessions.map((s) => (s.recurrence as { kind: string }).kind)));
     expect([...kinds].sort()).toEqual(['daily', 'irregular', 'lunar_monthly', 'unknown', 'weekly']);
     expect(shared.venues.some((v) => v.status === 'draft')).toBe(true);
@@ -292,6 +304,27 @@ describe('共用案例本身', () => {
     expect(published.some((v) => limited(v.plans) && !v.plans.some(isCurrent) && v.expected?.fee_goods_limited === false)).toBe(true);
   });
 
+  it('留著截止日排序會排錯的幾種：和名稱順序相反、同一天要看名稱、沒有截止日的在最後、有定位時照距離', () => {
+    const recruiting = shared.queries.filter((q) => q.params.p_recruiting_only && !q.params.p_offset);
+    const byDay = recruiting.find((q) => q.params.p_lng === undefined);
+    const byDistance = recruiting.find((q) => q.params.p_lng !== undefined && q.params.p_radius_km === undefined);
+    const lastDay = (k: string) => venueByKey.get(k)?.expected?.recruitment_last_day ?? null;
+    const days = byDay?.expected.map(lastDay) ?? [];
+    // 三種都有：同一天的兩筆、比較晚的、沒有截止日的
+    expect(days).toEqual(['2099-06-30', '2099-06-30', '2099-12-31', null, null]);
+    const nameOf = (k: string) => venueByKey.get(k)?.name ?? '';
+    const byName = [...(byDay?.expected ?? [])].sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1));
+    expect(byDay?.expected).not.toEqual(byName);
+    // 同樣幾個場地，有定位時順序不同，而且不是照截止日
+    expect([...(byDistance?.expected ?? [])].sort()).toEqual([...(byDay?.expected ?? [])].sort());
+    expect(byDistance?.expected).not.toEqual(byDay?.expected);
+    // 一個場地好幾筆招商中、最早截止的不是第一筆（取第一筆或最後一筆都會答錯）；截止時刻剛好台灣 00:00
+    const several = published.find((v) => v.recruitments.filter((r) => r.status === 'open').length > 2);
+    expect(several?.recruitments[0].deadline_at ?? several?.recruitments[0].apply_until).toBeUndefined();
+    expect(several?.expected?.recruitment_last_day).toBe('2099-06-30');
+    expect(published.some((v) => v.recruitments.some((r) => r.deadline_at?.endsWith('T16:00:00Z')))).toBe(true);
+  });
+
   it('分頁的頁與頁接得起來：每頁 6 筆的三頁合起來＝不分頁的結果', () => {
     const full = shared.queries.find((q) => q.name.startsWith('不篩選'))?.expected ?? [];
     const pages = shared.queries
@@ -300,6 +333,29 @@ describe('共用案例本身', () => {
       .flatMap((q) => q.expected);
     expect(full.length).toBeGreaterThan(6);
     expect(pages).toEqual(full);
+  });
+
+  it('留著照縣市排會排錯的幾種：縣市代碼的大小與地圖的順序相反、同一個縣市有兩區、分頁切在一區的中間', () => {
+    const byArea = shared.queries.filter((q) => q.params.p_by_area);
+    const full = byArea.find((q) => Object.keys(q.params).length === 3 && q.params.p_limit === 50)?.expected ?? [];
+    const district = (k: string) => venueByKey.get(k)?.district_code ?? '';
+    const counties = [...new Set(full.map((k) => district(k).slice(0, 5)))];
+    expect(counties).toEqual(['63000', '66000', '09007']);
+    expect([...counties].sort()).not.toEqual(counties);
+    expect(new Set(full.filter((k) => district(k).startsWith('66000')).map(district)).size).toBe(2);
+    const second = byArea.find((q) => q.params.p_offset === 6);
+    expect(second?.expected).toEqual(full.slice(6, 12));
+    expect(district(full[5])).toBe(district(full[6]));
+    // 同樣的場地，不照縣市排時順序不同
+    const byName = shared.queries.find((q) => q.name.startsWith('不篩選'))?.expected ?? [];
+    expect(full.filter((k) => byName.includes(k))).not.toEqual(byName);
+  });
+
+  it('縣市順序：DB 的 sort_order 和地圖資產的 sort 相同（清單由 DB 照縣市排，縣市標題由 App 排）', () => {
+    const seed = readFileSync(ADMIN_AREAS_SEED_PATH, 'utf8');
+    const rows = [...seed.matchAll(/^ {2}\('(\d{5})', (?:'[^']*', ){3}'[a-z]+', (\d+), /gm)];
+    expect(rows).toHaveLength(22);
+    expect(Object.fromEntries(rows.map((m) => [m[1], Number(m[2])]))).toEqual(Object.fromEntries(COUNTIES.map((c) => [c.code, c.sort])));
   });
 
   it('SQL 測試嵌入的內容與 JSON 原文一致（沒忘記執行 npm run db:gen-find）', () => {
@@ -317,11 +373,13 @@ describe('共用案例本身', () => {
       p_offset: Number(def('p_offset')),
       p_recruiting_only: def('p_recruiting_only'),
       p_include_unknown_legal: def('p_include_unknown_legal'),
+      p_by_area: def('p_by_area'),
     }).toEqual({
       p_limit: DEFAULT_PARAMS.p_limit,
       p_offset: DEFAULT_PARAMS.p_offset,
       p_recruiting_only: String(DEFAULT_PARAMS.p_recruiting_only),
       p_include_unknown_legal: String(DEFAULT_PARAMS.p_include_unknown_legal),
+      p_by_area: 'false',
     });
   });
 });

@@ -15,7 +15,9 @@
  * - 可擺類別：場地的分類代碼命中所選代碼、場地分類的上層命中（選大類含其子類），或場地標的正是所選子類的上層
  *   （選「炸物」也列出只標「小吃美食」的場地）；上層查 src/constants/goodsCategories.ts（＝seed 的 goods_categories）
  * - 只看招商中：實際狀態（src/lib/recruitment.ts，open 但已過截止時刻／報名期間 → closed）為 open 或 always_open
- * - 有座標時依距離（haversine）排序、可設半徑（上限 300 公里）；否則依名稱（字碼順序）；最後以 id 穩定排序
+ * - 有座標時依距離（haversine）排序、可設半徑（上限 300 公里）；只看招商中時快截止的在前（沒有截止日的在後）；
+ *   其他依名稱（字碼順序）；最後以 id 穩定排序
+ * - 照縣市排（byArea，首頁的清單）：先照縣市（counties.sort_order）、鄉鎮市區代碼，同一區裡才照上面的順序
  *   （DB 用 PostGIS 橢球距離，與 haversine 最多差約 0.4%：只有剛好落在半徑邊界、或兩個場地距離幾乎相同時，
  *    兩邊的結果才可能不同；共用案例 fixtures/find_cases.json 刻意避開這兩種情況）
  * - limit 預設 20、上限 50
@@ -24,7 +26,7 @@ import { GOODS_BY_CODE } from '@/constants/goodsCategories';
 import { isFeeGoodsLimited, planHasCommission, publicFeePlans, summarizeFeePlan } from '@/lib/fee';
 import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
-import { isRecruiting, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
+import { isRecruiting, venueRecruitmentLastDay, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
 import { isSessionValidOn, operatesOnWeekday, toTaipeiClock, weekdaysOf } from '@/lib/schedule';
 import type {
   FindVenuesFilters,
@@ -71,6 +73,7 @@ export interface NormalizedFindFilters {
   countyCode: string | null;
   districtCode: string | null;
   includeUnknownLegal: boolean;
+  byArea: boolean;
 }
 
 const isFiniteNumber = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
@@ -98,6 +101,7 @@ export function normalizeFindFilters(f: FindVenuesFilters = {}): NormalizedFindF
     countyCode: f.countyCode || null,
     districtCode: f.districtCode || null,
     includeUnknownLegal: f.includeUnknownLegal === true,
+    byArea: f.byArea === true,
   };
 }
 
@@ -113,7 +117,7 @@ export function todayWeekday(now: Date): IsoWeekday {
   return toTaipeiClock(now).weekday;
 }
 
-/** findVenues 需要的場地資料（VenueDetail 即滿足） */
+/** findVenues 需要的場地資料（VenueDetail 加上縣市順序） */
 export interface FindVenueSource {
   id: string;
   shortId: string | null;
@@ -126,6 +130,8 @@ export interface FindVenueSource {
   districtName: string;
   countyCode: string;
   countyName: string;
+  /** 縣市在地圖上的順序（DB counties.sort_order）；照縣市排時才用到 */
+  countySort: number;
   lng: number;
   lat: number;
   sessions: readonly Pick<VenueSession, 'sessionType' | 'recurrence' | 'validFrom' | 'validUntil'>[];
@@ -177,6 +183,12 @@ function compareCodePoint(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
+/** 快截止的在前；沒有截止日的（常態招商、沒寫截止）在後 */
+function compareClosing(a: string | null | undefined, b: string | null | undefined): number {
+  if (!a || !b) return a ? -1 : b ? 1 : 0;
+  return compareCodePoint(a, b);
+}
+
 export function findVenues(
   source: readonly FindVenueSource[],
   filters: FindVenuesFilters | NormalizedFindFilters,
@@ -192,6 +204,7 @@ export function findVenues(
     (f.goods ?? []).map((code) => GOODS_BY_CODE.get(code)?.parentCode).filter((p): p is string => p != null),
   );
   const rows: FoundVenue[] = [];
+  const countySort = new Map(source.map((v) => [v.countyCode, v.countySort]));
 
   for (const v of source) {
     if (v.status !== 'published') continue;
@@ -261,6 +274,7 @@ export function findVenues(
       // 與 SQL 的 fee_goods_limited 同一條線：目前有效的方案全部限定品項
       feeGoodsLimited: isFeeGoodsLimited(v.feePlans, today),
       recruitmentStatus,
+      recruitmentLastDay: venueRecruitmentLastDay(v.recruitments, now),
       verificationLevel: v.verificationLevel,
       verifiedAt: v.verifiedAt,
       freshness: v.freshness,
@@ -269,8 +283,17 @@ export function findVenues(
   }
 
   rows.sort((a, b) => {
+    if (f.byArea) {
+      const d =
+        (countySort.get(a.countyCode) ?? 0) - (countySort.get(b.countyCode) ?? 0) ||
+        compareCodePoint(a.districtCode, b.districtCode);
+      if (d !== 0) return d;
+    }
     if (f.near) {
       const d = (a.distanceM ?? 0) - (b.distanceM ?? 0);
+      if (d !== 0) return d;
+    } else if (f.recruitingOnly) {
+      const d = compareClosing(a.recruitmentLastDay, b.recruitmentLastDay);
       if (d !== 0) return d;
     }
     return compareCodePoint(a.name, b.name) || compareCodePoint(a.id, b.id);

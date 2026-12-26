@@ -10,6 +10,7 @@ import {
   mapFoundVenue,
   mapPin,
   mapVenueCard,
+  mapVenueDetail,
   mapVenueKind,
   toBBoxRpcParams,
   toFindVenuesRpcParams,
@@ -120,6 +121,11 @@ describe('toFindVenuesRpcParams', () => {
       p_offset: 0,
     });
   });
+
+  it('要照縣市排才送 p_by_area：資料庫還沒更新時，其他查詢照樣叫得到', () => {
+    expect(toFindVenuesRpcParams({ byArea: true })).toEqual({ ...toFindVenuesRpcParams({}), p_by_area: true });
+    expect(toFindVenuesRpcParams({ byArea: false })).not.toHaveProperty('p_by_area');
+  });
 });
 
 describe('mapFoundVenue', () => {
@@ -182,6 +188,16 @@ describe('mapFoundVenue', () => {
       expect(map(row).feeGoodsLimited).toBeNull();
       expect(map({ ...row, fee_goods_limited: null }).feeGoodsLimited).toBeNull();
     }
+  });
+
+  it('recruitment_last_day：日期照原樣（卡片寫「12/28（一）截止」）；沒有這一欄（資料庫還沒更新）、null → null', () => {
+    const row = { id: 'u5', name: 'x', recruitment_status: 'open' };
+    expect(mapFoundVenue({ ...row, recruitment_last_day: '2026-12-28' }).recruitmentLastDay).toBe('2026-12-28');
+    expect(mapFoundVenue({ ...row, recruitment_last_day: null }).recruitmentLastDay).toBeNull();
+    expect(mapFoundVenue(row).recruitmentLastDay).toBeNull();
+    const detail = (venue: object) => mapVenueDetail({ venue: { ...row, ...venue }, source: null });
+    expect(detail({ recruitment_last_day: '2026-12-28' })?.recruitmentLastDay).toBe('2026-12-28');
+    expect(detail({})?.recruitmentLastDay).toBeNull();
   });
 
   it('缺 legal_basis 或未知值 → unknown；沒有座標時 distanceM 為 null', () => {

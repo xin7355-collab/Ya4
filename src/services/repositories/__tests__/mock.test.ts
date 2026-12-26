@@ -498,6 +498,24 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
     expect(p1).toHaveLength(5);
     expect(p2[0].id).not.toBe(p1[4].id);
   });
+
+  it('照縣市、鄉鎮市區排：縣市照地圖的順序，不是代碼的大小', async () => {
+    const at = (id: string, name: string, districtCode: string) => ({
+      ...PUBLISHED[0],
+      id,
+      shortId: id,
+      name,
+      districtCode,
+      countyCode: districtCode.slice(0, 5),
+    });
+    const r = new MockVenueRepository({
+      latencyMs: 0,
+      now: () => NOW,
+      venues: [at('a1', '甲', '09007010'), at('a2', '乙', '66000020'), at('a3', '丙', '66000010'), at('a4', '丁', '63000010')],
+    });
+    const rows = await r.findVenues({ byArea: true, includeUnknownLegal: true });
+    expect(rows.map((v) => v.name)).toEqual(['丁', '丙', '乙', '甲']);
+  });
 });
 
 describe('Mock 與 DB 視圖語意一致', () => {
@@ -566,6 +584,25 @@ describe('Mock 與 DB 視圖語意一致', () => {
     expect(foundAfter.recruitmentStatus).toBe('closed');
     const recruiting = await after.findVenues({ recruitingOnly: true, includeUnknownLegal: true });
     expect(recruiting.some((v) => v.id === xitun.id)).toBe(false);
+  });
+
+  it('招商中的最後一天：場地頁、鄉鎮市區卡片、找攤位都一樣；只看招商中時快截止的在前，沒有截止日的在後', async () => {
+    const mock = new MockVenueRepository({ latencyMs: 0, now: () => new Date('2026-12-04T04:00:00Z') });
+    const rows = await mock.findVenues({ recruitingOnly: true, includeUnknownLegal: true });
+    // 西屯 12/10 17:00；東區公有 12/31 12:00；其他是沒寫截止、常態招商（照名稱）
+    expect(rows.slice(0, 2).map((r) => [r.name, r.recruitmentLastDay])).toEqual([
+      ['【示意】西屯假日創意市集', '2026-12-10'],
+      ['【示意】東區公有零售市場', '2026-12-31'],
+    ]);
+    const rest = rows.slice(2);
+    expect(rest.length).toBeGreaterThan(1);
+    expect(rest.every((r) => r.recruitmentLastDay === null)).toBe(true);
+    expect(rest.map((r) => r.name)).toEqual(rest.map((r) => r.name).sort());
+    for (const r of rows) {
+      const card = (await mock.listByDistrict(r.districtCode)).find((c) => c.id === r.id);
+      const detail = await mock.getVenue(r.id);
+      expect([r.name, card?.recruitmentLastDay, detail?.recruitmentLastDay]).toEqual([r.name, r.recruitmentLastDay, r.recruitmentLastDay]);
+    }
   });
 });
 

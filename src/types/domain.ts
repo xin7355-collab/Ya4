@@ -336,6 +336,11 @@ export interface VenueCard {
    */
   feeGoodsLimited?: boolean | null;
   recruitmentStatus: RecruitmentStatus | null;
+  /**
+   * 招商中還能報名的最後一天（台灣日期；好幾筆時取最早截止的）：卡片寫「12/28（一）截止」。
+   * null＝沒寫截止、常態招商、不是招商中；undefined＝不知道（同上）：都只寫狀態。
+   */
+  recruitmentLastDay?: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
   freshness: Freshness;
@@ -492,6 +497,8 @@ export interface FindVenuesFilters {
   districtCode?: string | null;
   /** 包含合法性未查證的場地（沒給＝false，和 find_venues 的預設值一樣；「找攤位」平常送 true） */
   includeUnknownLegal?: boolean;
+  /** 先照縣市（地圖的順序）、鄉鎮市區排，同一區裡再照原本的順序（首頁的清單） */
+  byArea?: boolean;
 }
 
 export interface FindVenuesPage {
@@ -527,6 +534,8 @@ export interface FoundVenue {
   /** 目前有效的方案全部限定品項（同 VenueCard.feeGoodsLimited）；null／undefined＝不知道 */
   feeGoodsLimited?: boolean | null;
   recruitmentStatus: RecruitmentStatus | null;
+  /** 招商中還能報名的最後一天（同 VenueCard.recruitmentLastDay） */
+  recruitmentLastDay?: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
   freshness: Freshness;

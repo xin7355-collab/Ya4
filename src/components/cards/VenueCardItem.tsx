@@ -9,7 +9,8 @@
  *    - 租金按檔等無法換算、又沒有估算 →「按檔 NT$9,000／檔」加「無法換算每營業日」
  *    - 都沒有 → 有方案「攤位費見詳情」、沒有方案「尚無攤位費資料」；有抽成加「另有抽成」
  *    - 有金額，但方案全部限定品項 → 金額後面加「只適用部分品項」
- * 5. 徽章列：示意 → 招商狀態 → 合法性 → 可信度（附確認日期「11/02 確認」；卡片上只顯示、不能點）
+ * 5. 徽章列：示意 → 招商狀態（招商中的在旁邊寫「12/28（一）截止」，src/lib/recruitment.ts cardRecruitment）→ 合法性
+ *    → 可信度（附確認日期「11/02 確認」；卡片上只顯示、不能點）
  *
  * 同時支援 find_venues 結果（FoundVenue，有每營業日估算）與 v_venue_cards（VenueCard，只有租金）。
  * 招商狀態是 DB 算好的實際狀態（open 但已過截止 → closed），與詳情頁同一條規則。
@@ -19,6 +20,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Badge, DemoBadge } from '@/components/common/Badge';
+import { CardRecruitmentBadge } from '@/components/venue/CardRecruitmentBadge';
 import { CredibilityBadge } from '@/components/venue/CredibilityBadge';
 import { LegalBadge } from '@/components/venue/LegalBadge';
 import { LEGAL_BASIS, RECRUITMENT_STATUS, SESSION_TYPES } from '@/constants/kinds';
@@ -28,6 +30,7 @@ import { useClock } from '@/hooks/useClock';
 import { credibilityView } from '@/lib/credibilityInfo';
 import { cardFeeDisplay } from '@/lib/fee';
 import { formatDistance } from '@/lib/geo';
+import { cardRecruitment } from '@/lib/recruitment';
 import { formatWeekdays } from '@/lib/schedule';
 import type { FeeUnit, FoundVenue, IsoWeekday } from '@/types/domain';
 
@@ -52,6 +55,7 @@ export type CardVenue = Pick<
   hasCommission?: boolean;
   hasFeePlan?: boolean | null;
   feeGoodsLimited?: boolean | null;
+  recruitmentLastDay?: string | null;
   rentMin?: number | null;
   rentMax?: number | null;
   rentUnit?: FeeUnit | null;
@@ -61,10 +65,10 @@ const MAX_SESSION_BADGES = 3;
 
 export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: () => void }) {
   const { colors, isDark } = useAppTheme();
-  // 可信度只看日期（時效、今年或去年）：換日才重畫（清單裡每張卡都在用，不要每分鐘重畫）
+  // 可信度與招商截止只看日期（時效、今年或去年、今天截止）：換日才重畫（清單裡每張卡都在用，不要每分鐘重畫）
   const today = useClock('day');
   const fee = cardFeeDisplay(venue);
-  const rec = venue.recruitmentStatus ? RECRUITMENT_STATUS[venue.recruitmentStatus] : null;
+  const recruitment = cardRecruitment(venue, today);
   const legal = LEGAL_BASIS[venue.legalBasis];
   // 整張卡片是一個按鈕，VoiceOver 只念卡片的名稱：可信度要連日期一起念（APP_SPEC §5.4），不能只念「官方確認」
   const cred = credibilityView(venue.verificationLevel, venue.verifiedAt, 'venue_core', today);
@@ -86,7 +90,8 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
     fee.estimateNote,
     fee.fallback,
     fee.commissionNote,
-    rec?.label ?? null,
+    recruitment?.status ? RECRUITMENT_STATUS[recruitment.status].label : null,
+    recruitment?.spokenDeadline ?? null,
     legal.label,
     cred.accessibilityLabel,
   ]
@@ -160,7 +165,7 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
 
       <View style={styles.badges}>
         {venue.isDemo ? <DemoBadge /> : null}
-        {rec ? <Badge label={rec.label} icon={rec.icon} color={rec.solid} /> : null}
+        <CardRecruitmentBadge recruitment={recruitment} />
         <LegalBadge basis={venue.legalBasis} />
       </View>
       <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" now={today} />

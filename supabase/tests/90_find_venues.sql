@@ -40,12 +40,13 @@ begin
     into v_out, v_in
   from pg_proc p,
        unnest(p.proallargtypes, p.proargmodes::text[], p.proargnames) with ordinality as a(typ, mode, name, ord)
-  where p.oid = 'public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer)'::regprocedure;
+  where p.oid = 'public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer,boolean)'::regprocedure;
 
   assert v_in = array[
     'p_lng double precision', 'p_lat double precision', 'p_radius_km numeric', 'p_weekday smallint',
     'p_session_types text[]', 'p_max_daily_fee integer', 'p_goods text[]', 'p_recruiting_only boolean',
-    'p_county_code text', 'p_district_code text', 'p_include_unknown_legal boolean', 'p_limit integer', 'p_offset integer'],
+    'p_county_code text', 'p_district_code text', 'p_include_unknown_legal boolean', 'p_limit integer', 'p_offset integer',
+    'p_by_area boolean'],
     '輸入參數：' || v_in::text;
   assert v_out = array[
     'id uuid', 'short_id text', 'name text', 'venue_kind venue_kind', 'legal_basis legal_basis',
@@ -54,9 +55,9 @@ begin
     'session_types text[]', 'weekdays smallint[]', 'daily_fee_min integer', 'daily_fee_max integer',
     'has_commission boolean', 'recruitment_status text', 'verification_level verification_level',
     'verified_at timestamp with time zone', 'freshness text', 'is_demo boolean', 'has_fee_plan boolean',
-    'fee_goods_limited boolean'],
+    'fee_goods_limited boolean', 'recruitment_last_day date'],
     '回傳欄位：' || v_out::text;
-  assert (select pronargdefaults from pg_proc where proname = 'find_venues') = 13, '13 個參數都有預設值';
+  assert (select pronargdefaults from pg_proc where proname = 'find_venues') = 14, '14 個參數都有預設值（舊版 App 不送 p_by_area 也叫得到）';
   assert (select not prosecdef from pg_proc where proname = 'find_venues'), 'find_venues 為 SECURITY INVOKER';
 end
 $$;
@@ -78,23 +79,23 @@ begin
   assert (select legal_basis from public.find_venues(p_include_unknown_legal => true) where short_id = 'tcdemo06') = 'unknown', 'legal_basis 輸出';
 
   -- 沒座標 → 依名稱排序、distance_m 為 null
-  assert (select array_agg(name order by ord) from public.find_venues() with ordinality as f(id, short_id, name, a, b, c, d, e, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, ord))
+  assert (select array_agg(name order by ord) from public.find_venues() with ordinality as f(id, short_id, name, a, b, c, d, e, g, h, i, j, k, l, m, n, o, p, q, r, s, t, u, v, w, ord))
        = (select array_agg(name order by name, id) from public.find_venues()), '無座標時依名稱排序';
   assert (select bool_and(distance_m is null) from public.find_venues()), '無座標時 distance_m 為 null';
 
   -- 與 v_venue_cards 一致（名稱、行政區、座標、合法依據、時效、招商實際狀態、時段類型、有沒有攤位費方案、
-  -- 是不是只適用部分品項）
+  -- 是不是只適用部分品項、招商中的最後一天）
   assert not exists (
     select 1
     from public.find_venues(p_include_unknown_legal => true) f
     join public.v_venue_cards c on c.id = f.id
     where (f.name, f.venue_kind, f.legal_basis, f.district_code, f.district_name, f.county_code, f.county_name,
            f.lng, f.lat, f.session_types, f.recruitment_status, f.verification_level, f.verified_at, f.freshness, f.is_demo,
-           f.has_fee_plan, f.fee_goods_limited)
+           f.has_fee_plan, f.fee_goods_limited, f.recruitment_last_day)
           is distinct from
           (c.name, c.venue_kind, c.legal_basis, c.district_code, c.district_name, c.county_code, c.county_name,
            c.lng, c.lat, c.session_types, c.recruitment_status, c.verification_level, c.verified_at, c.freshness, c.is_demo,
-           c.has_fee_plan, c.fee_goods_limited)
+           c.has_fee_plan, c.fee_goods_limited, c.recruitment_last_day)
   ), 'find_venues 欄位與 v_venue_cards 一致';
 
   -- 每營業日費用與 v_stall_fee_plan_summary 現行方案一致
@@ -215,7 +216,7 @@ begin
   assert (select bool_and(d >= prev) from (
             select distance_m d, lag(distance_m, 1, 0::double precision) over (order by ord) prev
             from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)
-                 with ordinality as f(id, short_id, name, a, b, c, dd, e, g, h, i, distance_m, j, k, l, m, n, o, p, q, s, t, u, v, ord)) x),
+                 with ordinality as f(id, short_id, name, a, b, c, dd, e, g, h, i, distance_m, j, k, l, m, n, o, p, q, s, t, u, v, w, ord)) x),
     '有座標時依距離遞增';
   assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)) = 8, '只給座標不限距離';
   assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 0.5)) = 1, '500 公尺內只有東區';
@@ -436,6 +437,171 @@ begin
   assert (select recruitment_status from public.v_venue_cards where short_id = 'tcdemo03') = 'open', 'v_venue_cards 同一規則';
   assert (select array_agg(short_id order by short_id) from public.find_venues(p_recruiting_only => true))
        = array['tcdemo02','tcdemo03','tcdemo05','tcdemo09'], '招商中（更新後）';
+end
+$$;
+reset role;
+
+-- ---------------------------------------------------------------------
+-- recruitment_last_day（20261226000011）：招商中的最後一天 → 卡片寫「12/28（一）截止」。
+-- find_venues、v_venue_cards、get_venue_detail 同一條線；只看招商中、沒有座標時快截止的排前面
+-- ---------------------------------------------------------------------
+savepoint last_day;
+create temporary table last_day_cases (label text, rows jsonb, want integer, status text) on commit drop;
+-- 每一筆招商：[狀態, 報名期間從今天起第幾天開始, 第幾天結束（不含；null＝沒有）, 截止日（從今天起第幾天，台灣）, 截止時刻, 是不是已刪除]
+-- want＝最後一天是今天起第幾天（null＝沒有）；status＝卡片上的招商狀態
+insert into last_day_cases values
+  ('只寫截止時刻：後天 17:00', '[["open", null, null, 2, "17:00", false]]', 2, 'open'),
+  ('截止時刻是後天 00:00：明天是最後一天', '[["open", null, null, 2, "00:00", false]]', 1, 'open'),
+  ('明天 00:00 截止：今天是最後一天', '[["open", null, null, 1, "00:00", false]]', 0, 'open'),
+  ('台灣明天 07:59（UTC 還是今天）', '[["open", null, null, 1, "07:59", false]]', 1, 'open'),
+  ('只寫報名期間：上界是後天（不含）', '[["open", -5, 2, null, null, false]]', 1, 'open'),
+  ('報名期間的最後一天是今天', '[["open", -5, 1, null, null, false]]', 0, 'open'),
+  ('報名期間還沒開始', '[["open", 3, 9, null, null, false]]', 8, 'open'),
+  ('報名期間沒寫哪天結束', '[["open", -5, null, null, null, false]]', null, 'open'),
+  ('兩個都寫，截止時刻比較早', '[["open", -5, 10, 3, "17:00", false]]', 3, 'open'),
+  ('兩個都寫，報名期間先結束', '[["open", -5, 3, 5, "17:00", false]]', 2, 'open'),
+  ('招商中、沒寫截止', '[["open", null, null, null, null, false]]', null, 'open'),
+  ('常態招商', '[["always_open", null, null, null, null, false]]', null, 'always_open'),
+  ('常態招商，資料裡留著截止時刻', '[["always_open", null, null, 4, "17:00", false]]', null, 'always_open'),
+  ('尚未公告，寫了報名期間', '[["not_announced", 3, 9, null, null, false]]', null, 'not_announced'),
+  ('已額滿，截止時刻還沒到', '[["full", null, null, 4, "17:00", false]]', null, 'full'),
+  ('標成已截止，截止時刻還沒到', '[["closed", null, null, 4, "17:00", false]]', null, 'closed'),
+  ('寫招商中，昨天就截止了', '[["open", null, null, -1, "17:00", false]]', null, 'closed'),
+  ('兩筆招商中：取早的', '[["open", null, null, 9, "17:00", false], ["open", -5, 5, null, null, false]]', 4, 'open'),
+  ('兩筆招商中，一筆沒寫截止', '[["open", null, null, null, null, false], ["open", null, null, 6, "17:00", false]]', 6, 'open'),
+  ('一筆已經過期、一筆還在收', '[["open", null, null, -1, "17:00", false], ["open", null, null, 6, "17:00", false]]', 6, 'open'),
+  ('招商中＋常態招商', '[["always_open", null, null, null, null, false], ["open", null, null, 6, "17:00", false]]', 6, 'open'),
+  ('比較早的那筆已刪除', '[["open", null, null, 2, "17:00", true], ["open", null, null, 6, "17:00", false]]', 6, 'open'),
+  ('只有已刪除的', '[["open", null, null, 2, "17:00", true]]', null, null),
+  ('沒有招商', '[]', null, null);
+
+-- 把一個場地的招商換成案例的樣子（截止時刻寫的是台灣時間）
+create function vltest.put_recruitments(p_venue uuid, p_rows jsonb)
+returns void
+language sql
+as $$
+  delete from public.recruitments r where r.venue_id = p_venue;
+  insert into public.recruitments (venue_id, status, apply_window, deadline_at, source_id, deleted_at, deleted_reason)
+  select p_venue, (x.e ->> 0)::public.recruitment_status,
+         case when x.e ->> 1 is not null or x.e ->> 2 is not null
+              then daterange(public.taipei_today() + (x.e ->> 1)::integer, public.taipei_today() + (x.e ->> 2)::integer) end,
+         ((public.taipei_today() + (x.e ->> 3)::integer) + (x.e ->> 4)::time) at time zone 'Asia/Taipei',
+         (select d.id from public.data_sources d order by d.id limit 1),
+         case when (x.e ->> 5)::boolean then now() end, case when (x.e ->> 5)::boolean then '測試' end
+    from jsonb_array_elements(p_rows) with ordinality as x(e, ord);
+$$;
+
+create function vltest.last_day_flags(p_short_id text)
+returns table (found_day date, card_day date, detail_day date, found_status text, card_status text)
+language sql
+as $$
+  select f.recruitment_last_day, c.recruitment_last_day,
+         (public.get_venue_detail(p_short_id) -> 'venue' ->> 'recruitment_last_day')::date,
+         f.recruitment_status, c.recruitment_status
+    from public.find_venues() f
+    join public.v_venue_cards c on c.id = f.id
+   where f.short_id = p_short_id;
+$$;
+grant execute on function vltest.last_day_flags(text) to anon;
+
+do $$
+declare
+  c record;
+  r record;
+  v_want date;
+  v_n integer := 0;
+begin
+  for c in select * from last_day_cases loop
+    perform vltest.put_recruitments('de000001-0000-4000-a000-000000000004', c.rows);
+    v_want := public.taipei_today() + c.want;
+    set local role anon;
+    select * into r from vltest.last_day_flags('tcdemo04');
+    reset role;
+    assert (r.found_day, r.card_day, r.detail_day) is not distinct from (v_want, v_want, v_want),
+      format('%s：最後一天應為 %s，find_venues %s、v_venue_cards %s、get_venue_detail %s', c.label, coalesce(v_want::text, 'null'),
+             coalesce(r.found_day::text, 'null'), coalesce(r.card_day::text, 'null'), coalesce(r.detail_day::text, 'null'));
+    assert (r.found_status, r.card_status) is not distinct from (c.status, c.status),
+      format('%s：招商狀態應為 %s，實際 %s、%s', c.label, coalesce(c.status, 'null'), coalesce(r.found_status, 'null'), coalesce(r.card_status, 'null'));
+    -- 不靠 RLS 再看一次（讀得到已刪除招商的人看到的也要一樣）
+    select * into r from vltest.last_day_flags('tcdemo04');
+    assert (r.found_day, r.card_day, r.detail_day) is not distinct from (v_want, v_want, v_want),
+      format('%s（不經 RLS）：應為 %s，find_venues %s、v_venue_cards %s、get_venue_detail %s', c.label, coalesce(v_want::text, 'null'),
+             coalesce(r.found_day::text, 'null'), coalesce(r.card_day::text, 'null'), coalesce(r.detail_day::text, 'null'));
+    v_n := v_n + 1;
+  end loop;
+  assert v_n = 24, '截止日案例只跑了 ' || v_n || ' 個';
+end
+$$;
+
+-- 排序：先建立幾個「招商中」；名稱順序和截止順序刻意不同
+do $$
+begin
+  delete from public.recruitments;
+  perform vltest.put_recruitments('de000001-0000-4000-a000-000000000001', '[["always_open", null, null, null, null, false]]');
+  -- 明天截止的那筆已經刪除：照 7 天後的那筆排
+  perform vltest.put_recruitments('de000001-0000-4000-a000-000000000002',
+                                  '[["open", null, null, 1, "17:00", true], ["open", null, null, 7, "17:00", false]]');
+  perform vltest.put_recruitments('de000001-0000-4000-a000-000000000003', '[["open", null, null, null, null, false]]');
+  perform vltest.put_recruitments('de000001-0000-4000-a000-000000000004', '[["open", null, null, 2, "12:00", false]]');
+  -- 和南屯同一天截止：再照名稱
+  perform vltest.put_recruitments('de000001-0000-4000-a000-000000000005', '[["open", -5, 3, null, null, false]]');
+  perform vltest.put_recruitments('de000001-0000-4000-a000-000000000007', '[["full", null, null, 1, "17:00", false]]');
+end
+$$;
+set local role anon;
+do $$
+declare
+  v_got text[];
+  v_paged text[];
+begin
+  select array_agg(f.short_id order by f.ordinality) into v_got
+    from public.find_venues(p_recruiting_only => true) with ordinality f;
+  -- 同一天（05、04）與都沒有截止日（01、03）的，各自照名稱的字碼順序
+  assert v_got = (select array_agg(v.short_id order by x.grp, v.name collate "C")
+                    from (values ('tcdemo05', 1), ('tcdemo04', 1), ('tcdemo02', 2), ('tcdemo01', 3), ('tcdemo03', 3)) as x(sid, grp)
+                    join public.venues v on v.short_id = x.sid),
+    '只看招商中：快截止的在前，沒有截止日的在後：' || v_got::text;
+  assert v_got[3] = 'tcdemo02', '第三個是 7 天後截止的：' || v_got::text;
+  -- 一頁兩筆，接起來和不分頁一樣
+  select array_agg(p.short_id order by p.pg, p.ordinality) into v_paged
+    from (select 1 as pg, f.short_id, f.ordinality from public.find_venues(p_recruiting_only => true, p_limit => 2) with ordinality f
+          union all select 2, f.short_id, f.ordinality from public.find_venues(p_recruiting_only => true, p_limit => 2, p_offset => 2) with ordinality f
+          union all select 3, f.short_id, f.ordinality from public.find_venues(p_recruiting_only => true, p_limit => 2, p_offset => 4) with ordinality f) p;
+  assert v_paged = v_got, '分頁接起來的順序不一樣：' || v_paged::text;
+  -- 有座標：照距離，不看截止日
+  assert (select bool_and(x.d >= x.prev) and count(*) = 5
+            from (select f.distance_m as d, lag(f.distance_m, 1, 0::double precision) over (order by f.ordinality) as prev
+                    from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_recruiting_only => true) with ordinality f) x),
+    '有座標時照距離排';
+  -- 沒打開「只看招商中」：照名稱，不看截止日
+  assert (select array_agg(f.name order by f.ordinality) from public.find_venues() with ordinality f)
+       = (select array_agg(f.name order by f.name collate "C", f.id) from public.find_venues() f), '平常照名稱排';
+end
+$$;
+reset role;
+-- 讀得到已刪除招商的人（不經 RLS）看到的順序也一樣
+do $$
+begin
+  assert (select array_agg(f.short_id order by f.ordinality) from public.find_venues(p_recruiting_only => true) with ordinality f)[3] = 'tcdemo02',
+    '不經 RLS：已刪除的招商不影響順序';
+end
+$$;
+rollback to savepoint last_day;
+
+-- ---------------------------------------------------------------------
+-- p_by_area（20261226000011）：先照縣市、鄉鎮市區，同一區照名稱；縣市順序、分頁、和其他條件一起用見 69_find_shared.sql
+-- ---------------------------------------------------------------------
+set local role anon;
+do $$
+declare
+  v_name text[] := (select array_agg(f.short_id order by f.ordinality) from public.find_venues() with ordinality f);
+  v_area text[] := (select array_agg(f.short_id order by f.ordinality) from public.find_venues(p_by_area => true) with ordinality f);
+begin
+  assert v_area = (select array_agg(f.short_id order by f.district_code, f.name collate "C", f.id) from public.find_venues() f),
+    '照鄉鎮市區排：' || v_area::text;
+  assert v_area <> v_name, '示意資料照區排和照名稱排一樣，這個測試看不出差別';
+  assert (select array_agg(f.short_id order by f.ordinality) from public.find_venues(p_by_area => false) with ordinality f) = v_name, '送 false 照名稱';
+  assert (select array_agg(f.short_id order by f.ordinality) from public.find_venues(p_by_area => null) with ordinality f) = v_name, '送 null 照名稱';
 end
 $$;
 

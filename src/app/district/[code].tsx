@@ -22,6 +22,7 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { VenueMap } from '@/components/map/VenueMap';
 import { SESSION_TYPES, tileOfSession, type DistrictTileType } from '@/constants/kinds';
+import { KEEP_SCROLL_OFFSET } from '@/constants/list';
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { getDistrict } from '@/features/map/adminAreas';
 import { useDistrictCounts, useDistrictVenues, useVenuesInBBox } from '@/features/venues/hooks';
@@ -197,6 +198,8 @@ export default function DistrictScreen() {
       <Stack.Screen options={{ title: `${district.countyName}${district.name}` }} />
       <FlashList
         data={mode === 'list' && !waitForCounts ? list : []}
+        // 換分類時停在原地：分類磚在清單的表頭，跟著捲走就按不到了
+        maintainVisibleContentPosition={KEEP_SCROLL_OFFSET}
         keyExtractor={(v) => v.id}
         renderItem={({ item }) => (
           <View style={styles.item}>

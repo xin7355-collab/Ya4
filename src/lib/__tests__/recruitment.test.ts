@@ -2,11 +2,14 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   applyPageLabel,
+  cardRecruitment,
   effectiveRecruitmentStatus,
   isApplyWindowEnded,
   isAutoClosed,
   isDeadlineReached,
   isRecruiting,
+  recruitmentLastDay,
+  venueRecruitmentLastDay,
   venueRecruitmentStatus,
   type RecruitmentTiming,
 } from '@/lib/recruitment';
@@ -148,5 +151,113 @@ describe('venueRecruitmentStatus（v_venue_cards.recruitment_status：先算實�
     expect(venueRecruitmentStatus([expired, { status: 'full' }], now)).toBe('full');
     expect(venueRecruitmentStatus([expired, { status: 'always_open' }], now)).toBe('always_open');
     expect(isRecruiting(venueRecruitmentStatus([expired], now))).toBe(false);
+  });
+});
+
+describe('recruitmentLastDay（還能報名的最後一天；與 DB recruitment_last_day 相同，各種期間的比對在 SQL 測試 90）', () => {
+  const now = tw('2026-12-26T12:00:00');
+  const day = (p: Partial<RecruitmentTiming>, at = now) => recruitmentLastDay(open(p), at);
+
+  it('截止時刻：當天白天截止＝當天；剛好 00:00 截止＝前一天（那一刻起就不能報名）', () => {
+    expect(day({ deadlineAt: '2026-12-28T17:00:00+08:00' })).toBe('2026-12-28');
+    expect(day({ deadlineAt: '2026-12-28T00:00:00+08:00' })).toBe('2026-12-27');
+    expect(day({ deadlineAt: '2026-12-28T00:00:01+08:00' })).toBe('2026-12-28');
+  });
+
+  it('用台灣日期算：UTC 還是前一天、台灣已經是當天', () => {
+    // 台灣 12/28 07:59＝UTC 12/27 23:59
+    expect(day({ deadlineAt: '2026-12-27T23:59:00Z' })).toBe('2026-12-28');
+    // 台灣 12/29 00:30＝UTC 12/28 16:30
+    expect(day({ deadlineAt: '2026-12-28T16:30:00Z' })).toBe('2026-12-29');
+  });
+
+  it('報名期間的上界不含：到 12/29 → 最後一天 12/28；跨月、跨年也對', () => {
+    expect(day({ applyUntil: '2026-12-29' })).toBe('2026-12-28');
+    expect(day({ applyUntil: '2027-01-01' })).toBe('2026-12-31');
+    expect(day({ applyUntil: '2027-03-01' })).toBe('2027-02-28');
+  });
+
+  it('兩個都有取早的，不管哪一個比較早', () => {
+    expect(day({ deadlineAt: '2026-12-28T12:00:00+08:00', applyUntil: '2027-01-10' })).toBe('2026-12-28');
+    expect(day({ deadlineAt: '2027-01-10T12:00:00+08:00', applyUntil: '2026-12-29' })).toBe('2026-12-28');
+  });
+
+  it('沒有截止、讀不懂的截止時刻 → null；只有日期的截止（不該出現）當天都算', () => {
+    expect(day({})).toBeNull();
+    expect(day({ deadlineAt: 'not-a-date' })).toBeNull();
+    expect(day({ applyUntil: '2026/12/29' })).toBeNull();
+    expect(day({ deadlineAt: '2026-12-28' })).toBe('2026-12-28');
+  });
+
+  it('已經過了、不是招商中 → null', () => {
+    expect(day({ deadlineAt: '2026-12-26T11:59:59+08:00' })).toBeNull();
+    expect(day({ applyUntil: '2026-12-26' })).toBeNull();
+    for (const status of ['always_open', 'not_announced', 'full', 'closed'] as RecruitmentStatus[]) {
+      expect(day({ status, deadlineAt: '2026-12-28T17:00:00+08:00' })).toBeNull();
+    }
+  });
+
+  it('場地有好幾筆：取最早截止的；過期的、沒寫截止的、常態招商不影響', () => {
+    const last = (...rs: RecruitmentTiming[]) => venueRecruitmentLastDay(rs, now);
+    const d28 = open({ deadlineAt: '2026-12-28T17:00:00+08:00' });
+    const d31 = open({ applyUntil: '2027-01-01' });
+    const expired = open({ deadlineAt: '2026-12-25T17:00:00+08:00' });
+    expect(last(d31, d28)).toBe('2026-12-28');
+    expect(last(d28, d31)).toBe('2026-12-28');
+    expect(last(expired, d31)).toBe('2026-12-31');
+    expect(last(open(), d31, open())).toBe('2026-12-31');
+    expect(last({ status: 'always_open' }, d28)).toBe('2026-12-28');
+    expect(last(open())).toBeNull();
+    expect(last()).toBeNull();
+  });
+});
+
+describe('cardRecruitment（清單卡片、地圖摘要卡的招商）', () => {
+  const now = tw('2026-12-26T12:00:00');
+  const card = (recruitmentStatus: RecruitmentStatus | null, recruitmentLastDay?: string | null, at = now) =>
+    cardRecruitment({ recruitmentStatus, recruitmentLastDay }, at);
+
+  it('招商中寫哪天截止：同一年寫月日、跨年寫西元年；VoiceOver 念年月日', () => {
+    expect(card('open', '2026-12-28')).toEqual({
+      status: 'open',
+      deadline: '12/28（一）截止',
+      spokenDeadline: '2026 年 12 月 28 日截止',
+    });
+    expect(card('open', '2027-07-27')).toEqual({
+      status: 'open',
+      deadline: '2027/07/27（二）截止',
+      spokenDeadline: '2027 年 7 月 27 日截止',
+    });
+  });
+
+  it('今天、明天直接講；以台灣日期判斷，不是 UTC 日期', () => {
+    expect(card('open', '2026-12-26')?.deadline).toBe('今天截止');
+    expect(card('open', '2026-12-26')?.spokenDeadline).toBe('今天截止');
+    expect(card('open', '2026-12-27')?.deadline).toBe('明天截止');
+    // 台灣 12/28 00:30（UTC 還是 12/27）：12/28 截止的是「今天」
+    expect(card('open', '2026-12-28', new Date('2026-12-27T16:30:00Z'))?.deadline).toBe('今天截止');
+  });
+
+  it('手機裡存的清單過了最後一天：拿掉「招商中」，只寫哪天截止了，不掛「已截止」徽章（可能另外有常態招商）', () => {
+    expect(card('open', '2026-12-28', tw('2026-12-28T23:59:59'))).toMatchObject({ status: 'open', deadline: '今天截止' });
+    expect(card('open', '2026-12-28', tw('2026-12-29T00:00:00'))).toEqual({
+      status: null,
+      deadline: '12/28（一）已截止',
+      spokenDeadline: '2026 年 12 月 28 日已截止',
+    });
+    expect(card('open', '2026-12-28', tw('2027-01-02T08:00:00'))?.deadline).toBe('2026/12/28（一）已截止');
+  });
+
+  it('不知道截止日（舊快取、資料庫還沒更新）、沒寫截止 → 只有狀態', () => {
+    expect(card('open')).toEqual({ status: 'open', deadline: null, spokenDeadline: null });
+    expect(card('open', null)).toEqual({ status: 'open', deadline: null, spokenDeadline: null });
+    expect(card('open', '2026/12/28')).toEqual({ status: 'open', deadline: null, spokenDeadline: null });
+  });
+
+  it('不是招商中只寫狀態，就算給了日期也不寫；沒有招商資料 → null', () => {
+    for (const status of ['always_open', 'not_announced', 'full', 'closed'] as RecruitmentStatus[]) {
+      expect(card(status, '2026-12-28')).toEqual({ status, deadline: null, spokenDeadline: null });
+    }
+    expect(card(null, '2026-12-28')).toBeNull();
   });
 });

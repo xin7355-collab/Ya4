@@ -7,6 +7,7 @@
  * - 清單／地圖共用同一份結果，切換不重新查詢
  * - 篩選狀態在 Zustand（不持久化）：切換分頁保留，重開 App 重設
  * - 縣市條件（預設全台，ADR-0019）；縣市頁的「在○○找攤位」會帶入
+ * - 換了條件清單就回到最上面（「只看招商中」最前面的是快截止的）
  * - 合法性未查證的場地也列出，卡片上有灰色徽章；只想看查到依據的打開「只看合法性已查證」（ADR-0021 補充八）
  * - 設了星期、時段、攤位費上限、可擺類別：清單上方說這個範圍有幾個場地沒有那種資料、不會出現（src/lib/coverage.ts）。
  *   「可擺類別」要有場地登記了才列出來：正式資料一筆都沒有，選哪一類都是 0 筆
@@ -16,9 +17,9 @@
  * - 示意資料模式：最上面放示意資料橫幅（同 Screen）。清單的示意說明只在正式資料裡混到示意場地時才出現（示意模式由橫幅說過一次）
  * - 標題右邊「我要賣什麼」（ADR-0020）：查各場地的攤位清冊上有沒有人賣某樣東西。放標題列而不是清單頂端：地圖模式也看得到
  */
-import { FlashList } from '@shopify/flash-list';
+import { FlashList, type FlashListRef } from '@shopify/flash-list';
 import { useRouter } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -33,15 +34,17 @@ import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FindFilterBar } from '@/components/find/FindFilterBar';
 import { VenueMap } from '@/components/map/VenueMap';
 import { DEMO_NOTICE } from '@/constants/attribution';
+import { KEEP_SCROLL_OFFSET } from '@/constants/list';
 import { TAIWAN_CENTER } from '@/constants/regions';
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
-import { findCoverageNotes, findNotes, findScopeLabel, toFindFilters } from '@/features/find/filters';
+import { findCoverageNotes, findNotes, findScopeLabel, findSortLabel, toFindFilters } from '@/features/find/filters';
 import { useFindLocation } from '@/features/find/useFindLocation';
 import { COUNTIES, getCounty } from '@/features/map/adminAreas';
 import { useCountyCounts, useFindVenues } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { useIsOnline } from '@/hooks/useIsOnline';
+import { useScrollTopOnChange } from '@/hooks/useScrollTopOnChange';
 import { countyDataStatus, countyStatusText } from '@/lib/counts';
 import { countyCoverage } from '@/lib/coverage';
 import { OFFLINE_EMPTY_TITLE, isOfflineError } from '@/lib/networkBanner';
@@ -68,10 +71,11 @@ export default function FindScreen() {
   const query = useMemo(() => toFindFilters(filters, { coords: location.coords, now }), [filters, location.coords, now]);
   const result = useFindVenues(query);
   const venues = result.venues;
+  const listRef = useRef<FlashListRef<FoundVenue>>(null);
+  useScrollTopOnChange(listRef, JSON.stringify(result.filters));
   // 上一組條件的暫時資料（keepPreviousData）不算這一組的結果
   useTrackFindFilterApplied(filters, result.isPlaceholderData ? undefined : result.data?.pages[0]);
   const online = useIsOnline();
-  const byDistance = result.filters.near !== null;
   const scopeCounty = getCounty(result.filters.countyCode);
   const scope = findScopeLabel(result.filters, scopeCounty?.name ?? null);
   // 「縣市」選單：每個縣市後面小字說有沒有資料（首頁同一個快取；件數還沒取得就不說）
@@ -99,7 +103,7 @@ export default function FindScreen() {
   // 先看資料，再看錯誤：手上有（上一次讀到的）結果就照常說幾筆，重新整理失敗由網路橫幅說明
   const hasResult = result.data !== undefined;
   const statusText = hasResult
-    ? `${scope}・依${byDistance ? '距離' : '名稱'}排序・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`
+    ? `${scope}・${findSortLabel(result.filters)}・已顯示 ${venues.length} 筆${result.hasNextPage ? '（還有更多）' : ''}`
     : result.isError
       ? isOfflineError(result.error, online)
         ? OFFLINE_EMPTY_TITLE
@@ -200,7 +204,9 @@ export default function FindScreen() {
       <View style={styles.flex}>
         {viewMode === 'list' ? (
           <FlashList<FoundVenue>
+            ref={listRef}
             data={venues}
+            maintainVisibleContentPosition={KEEP_SCROLL_OFFSET}
             keyExtractor={(v) => v.id}
             renderItem={({ item }) => (
               <View style={styles.item}>

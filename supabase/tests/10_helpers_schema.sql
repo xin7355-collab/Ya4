@@ -156,7 +156,7 @@ begin
   -- 必要的 RPC 簽章
   assert to_regprocedure('public.healthcheck()') is not null, 'healthcheck';
   assert to_regprocedure('public.my_roles()') is not null, 'my_roles';
-  assert to_regprocedure('public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer)') is not null, 'find_venues';
+  assert to_regprocedure('public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer,boolean)') is not null, 'find_venues';
   assert to_regprocedure('public.admin_create_import_batch(text,uuid,text)') is not null, 'admin_create_import_batch';
   assert to_regprocedure('public.admin_import_rows(uuid,jsonb)') is not null, 'admin_import_rows';
   assert to_regprocedure('public.admin_get_import_batch(uuid,integer)') is not null, 'admin_get_import_batch';
@@ -192,7 +192,7 @@ begin
   assert not has_function_privilege('anon', 'public.my_roles()', 'execute'), 'anon my_roles';
   assert has_function_privilege('authenticated', 'public.approve_submission(uuid,jsonb)', 'execute'), 'authenticated 可呼叫 approve_submission';
   assert has_function_privilege('anon', 'public.search_places(text,text,integer)', 'execute'), 'anon 可執行 search_places';
-  assert has_function_privilege('anon', 'public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer)', 'execute'), 'anon 可執行 find_venues';
+  assert has_function_privilege('anon', 'public.find_venues(double precision,double precision,numeric,smallint,text[],integer,text[],boolean,text,text,boolean,integer,integer,boolean)', 'execute'), 'anon 可執行 find_venues';
   assert has_function_privilege('anon', 'public.healthcheck()', 'execute'), 'anon 可執行 healthcheck';
 
   -- 表權限：anon 只能讀（事實表為欄位層級授權，內部欄位不開放；細節見 tests/42_column_privacy.sql）

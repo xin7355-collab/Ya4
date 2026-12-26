@@ -52,7 +52,7 @@ const PARAMS = {
   p_lng: 'number', p_lat: 'number', p_radius_km: 'number', p_weekday: 'weekday',
   p_session_types: 'session_types', p_max_daily_fee: 'int', p_goods: 'codes', p_recruiting_only: 'boolean',
   p_county_code: 'county', p_district_code: 'district', p_include_unknown_legal: 'boolean',
-  p_limit: 'limit', p_offset: 'offset',
+  p_limit: 'limit', p_offset: 'offset', p_by_area: 'boolean',
 };
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -119,8 +119,10 @@ function checkComponent(x, where) {
 function checkExpected(e, where) {
   if (!isObj(e)) fail(`${where} 缺少 expected`);
   const keys = Object.keys(e).sort().join(',');
-  if (keys !== 'daily_fee_max,daily_fee_min,fee_goods_limited,has_fee_plan,recruitment_status,session_types,weekdays') {
-    fail(`${where} 必須剛好有 session_types、weekdays、recruitment_status、daily_fee_min、daily_fee_max、has_fee_plan、fee_goods_limited`);
+  if (keys !== 'daily_fee_max,daily_fee_min,fee_goods_limited,has_fee_plan,recruitment_last_day,recruitment_status,session_types,weekdays') {
+    fail(
+      `${where} 必須剛好有 session_types、weekdays、recruitment_status、recruitment_last_day、daily_fee_min、daily_fee_max、has_fee_plan、fee_goods_limited`,
+    );
   }
   if (!Array.isArray(e.session_types) || !e.session_types.every((t) => SESSION_TYPES.includes(t))) fail(`${where}.session_types 不正確`);
   const order = e.session_types.map((t) => SESSION_TYPES.indexOf(t));
@@ -129,6 +131,10 @@ function checkExpected(e, where) {
     fail(`${where}.weekdays 必須是由小到大、不重複的 1–7`);
   }
   if (e.recruitment_status !== null && !RECRUITMENT.has(e.recruitment_status)) fail(`${where}.recruitment_status 不正確`);
+  if (e.recruitment_last_day !== null) {
+    checkDay(e.recruitment_last_day, `${where}.recruitment_last_day`);
+    if (e.recruitment_status !== 'open') fail(`${where}：不是招商中，recruitment_last_day 不可能有日期`);
+  }
   const fee = [e.daily_fee_min, e.daily_fee_max];
   if (!fee.every((v) => v === null || isInt(v)) || (fee[0] === null) !== (fee[1] === null) || (fee[0] !== null && fee[0] > fee[1])) {
     fail(`${where} 的 daily_fee_min／max 必須同時為 null 或 min ≤ max 的整數`);

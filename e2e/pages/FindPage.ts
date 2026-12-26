@@ -131,9 +131,17 @@ export class FindPage {
     return this.page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}，`) });
   }
 
-  /** 目前渲染出來的卡片的無障礙名稱，依畫面順序 */
+  /**
+   * 目前渲染出來的卡片的無障礙名稱，依畫面由上到下。
+   * 要照位置排：FlashList 會重複利用格子、用絕對定位擺，換條件以後 HTML 裡的先後不是畫面上的先後。
+   */
   async venueCardLabels(): Promise<string[]> {
-    return this.venueCards().evaluateAll((els) => els.map((e) => e.getAttribute('aria-label') ?? ''));
+    return this.venueCards().evaluateAll((els) =>
+      els
+        .map((e) => ({ label: e.getAttribute('aria-label') ?? '', top: e.getBoundingClientRect().top }))
+        .sort((a, b) => a.top - b.top)
+        .map((c) => c.label),
+    );
   }
 
   /**

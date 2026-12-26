@@ -70,6 +70,7 @@ function venue(over: Partial<FindVenueSource> = {}): FindVenueSource {
     districtName: '東區',
     countyCode: '66000',
     countyName: '臺中市',
+    countySort: 9,
     lng: 120.7,
     lat: 24.14,
     sessions: [ses('morning_market', daily())],
@@ -428,6 +429,31 @@ describe('只看招商中', () => {
     expect(names(findVenues(all, { recruitingOnly: true }, {}, NOW)).sort()).toEqual(['always', 'mixed', 'open']);
   });
 
+  it('快截止的在前，同一天再照名稱；沒寫截止、常態招商的在後', () => {
+    const until = (day: string) => ({ status: 'open' as const, deadlineAt: `${day}T17:00:00+08:00` });
+    const list = [
+      venue({ name: '1 常態', recruitments: [rec('always_open')] }),
+      venue({ name: '2 年底', recruitments: [until('2026-12-31')] }),
+      venue({ name: '3 沒寫截止', recruitments: [rec('open')] }),
+      venue({ name: '5 月中', recruitments: [rec('always_open'), until('2026-12-31'), until('2026-12-15')] }),
+      venue({ name: '4 月中', recruitments: [until('2026-12-15')] }),
+      venue({ name: '0 已截止', recruitments: [until('2026-11-01')] }),
+    ];
+    const rows = findVenues(list, { recruitingOnly: true }, {}, NOW);
+    expect(rows.map((r) => [r.name, r.recruitmentLastDay])).toEqual([
+      ['4 月中', '2026-12-15'],
+      ['5 月中', '2026-12-15'],
+      ['2 年底', '2026-12-31'],
+      ['1 常態', null],
+      ['3 沒寫截止', null],
+    ]);
+    // 分頁照同一個順序切
+    expect(names(findVenues(list, { recruitingOnly: true }, { limit: 2, offset: 2 }, NOW))).toEqual(['2 年底', '1 常態']);
+    // 沒開「只看招商中」照名稱；有座標照距離（這裡都在同一點，再照名稱）
+    expect(names(findVenues(list, {}, {}, NOW))[0]).toBe('0 已截止');
+    expect(names(findVenues(list, { recruitingOnly: true, near: { lng: 120.68, lat: 24.14 } }, {}, NOW))[0]).toBe('1 常態');
+  });
+
   it('recruitmentStatus 依 v_venue_cards 的優先順序', () => {
     const rows = findVenues(all, {}, {}, NOW);
     expect(rows.find((r) => r.name === 'mixed')?.recruitmentStatus).toBe('open');
@@ -484,7 +510,36 @@ describe('normalizeFindFilters（query key 用）', () => {
       countyCode: null,
       districtCode: null,
       includeUnknownLegal: false,
+      byArea: false,
     });
+  });
+
+  it('照縣市排是另一份清單（query key 不同，不會拿照名稱排的來用）', () => {
+    expect(normalizeFindFilters({ byArea: true })).toEqual({ ...normalizeFindFilters({}), byArea: true });
+  });
+});
+
+describe('照縣市、鄉鎮市區排（byArea，首頁的清單）', () => {
+  const at = (name: string, countySort: number, districtCode: string, over: Partial<FindVenueSource> = {}) =>
+    venue({ name, countySort, districtCode, countyCode: districtCode.slice(0, 5), ...over });
+  // 連江縣代碼最小、排最後；故意不照順序給
+  const source = [
+    at('甲', 22, '09007010'),
+    at('丁', 9, '66000020'),
+    at('乙', 9, '66000020'),
+    at('丙', 9, '66000010'),
+    at('戊', 1, '63000120'),
+  ];
+
+  it('縣市照地圖的順序、鄉鎮市區照代碼、同一區照名稱；沒要求時照名稱', () => {
+    expect(names(findVenues(source, { byArea: true }, {}, NOW))).toEqual(['戊', '丙', '丁', '乙', '甲']);
+    expect(names(findVenues(source, {}, {}, NOW))).toEqual(['丁', '丙', '乙', '戊', '甲']);
+  });
+
+  it('分頁接得起來；縣市條件照樣有用', () => {
+    const page = (offset: number) => names(findVenues(source, { byArea: true }, { limit: 2, offset }, NOW));
+    expect([...page(0), ...page(2), ...page(4)]).toEqual(['戊', '丙', '丁', '乙', '甲']);
+    expect(names(findVenues(source, { byArea: true, countyCode: '66000' }, {}, NOW))).toEqual(['丙', '丁', '乙']);
   });
 });
 

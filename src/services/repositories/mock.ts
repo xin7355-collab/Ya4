@@ -26,7 +26,7 @@ import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
 import { matchesTile } from '@/lib/mapMarkers';
-import { venueRecruitmentStatus } from '@/lib/recruitment';
+import { venueRecruitmentLastDay, venueRecruitmentStatus } from '@/lib/recruitment';
 import { compareCodePoints, compareStallItems, searchStallItemsLocal, StallSearchInputError } from '@/lib/stallSearch';
 import { searchVenuesLocal } from '@/lib/venueSearch';
 import { normalizeVenueIds } from '@/lib/venueStatus';
@@ -143,6 +143,8 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
     feeGoodsLimited: isFeeGoodsLimited(v.feePlans, today),
     // 實際狀態（與 v_venue_cards.recruitment_status 相同）
     recruitmentStatus: venueRecruitmentStatus(v.recruitments, now),
+    // 與 v_venue_cards.recruitment_last_day 相同：招商中的最後一天
+    recruitmentLastDay: venueRecruitmentLastDay(v.recruitments, now),
     verificationLevel: v.verificationLevel,
     verifiedAt: v.verifiedAt,
     freshness: computeFreshness(v.verifiedAt, 'venue_core', now),
@@ -189,6 +191,7 @@ export function toCard(d: VenueDetail): VenueCard {
     hasFeePlan: d.hasFeePlan,
     feeGoodsLimited: d.feeGoodsLimited,
     recruitmentStatus: d.recruitmentStatus,
+    recruitmentLastDay: d.recruitmentLastDay,
     verificationLevel: d.verificationLevel,
     verifiedAt: d.verifiedAt,
     freshness: d.freshness,
@@ -418,7 +421,8 @@ export class MockVenueRepository implements VenueRepository {
     opts?: RequestOptions,
   ): Promise<FoundVenue[]> {
     await this.roundTrip(opts?.signal);
-    return findVenues(this.all(), filters, page, this.now());
+    const sources = this.all().map((v) => ({ ...v, countySort: getCounty(v.countyCode)?.sort ?? 0 }));
+    return findVenues(sources, filters, page, this.now());
   }
 
   /**

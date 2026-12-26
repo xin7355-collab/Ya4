@@ -4,7 +4,7 @@
  * - 營業時段（含星期與時間）：時段明細在場地詳情（useVenue，'venue' 快取會持久化，之後開詳情頁直接有資料）；
  *   還沒回來先顯示時段徽章，失敗時說明並可重試
  * - 攤位費標示（cardFeeDisplay：find_venues 的每營業日估算＋詳情的原始租金；與清單卡片同一套文字）
- * - 招商狀態（實際狀態）、合法性徽章、可信度（附確認時間）
+ * - 招商狀態（實際狀態；招商中的在旁邊寫哪天截止）、合法性徽章、可信度（附確認時間）
  * - 固定免責聲明（CLAUDE.md §8）；底部「查看詳情」→ 場地頁
  */
 import { StyleSheet, View } from 'react-native';
@@ -13,10 +13,11 @@ import { AppText } from '@/components/common/AppText';
 import { Badge, DemoBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { SkeletonBlock } from '@/components/common/Skeleton';
+import { CardRecruitmentBadge } from '@/components/venue/CardRecruitmentBadge';
 import { CredibilityBadge } from '@/components/venue/CredibilityBadge';
 import { LegalBadge } from '@/components/venue/LegalBadge';
 import { DISCLAIMER_FEE_RECRUITMENT } from '@/constants/attribution';
-import { RECRUITMENT_STATUS, SESSION_TYPES } from '@/constants/kinds';
+import { SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
@@ -25,6 +26,7 @@ import { useIsOnline } from '@/hooks/useIsOnline';
 import { taipeiToday } from '@/lib/datetime';
 import { cardFeeDisplay } from '@/lib/fee';
 import { isOfflineError } from '@/lib/networkBanner';
+import { cardRecruitment } from '@/lib/recruitment';
 import { formatSessionWhen, publicSessions } from '@/lib/schedule';
 import type { FoundVenue } from '@/types/domain';
 
@@ -112,7 +114,7 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
   // find_venues 只有每營業日估算；詳情回來後補上原始租金（按檔計價等無法換算時，才看得到「按檔 NT$1,500／檔」）
   const d = detail.data;
   const fee = cardFeeDisplay(d ? { ...venue, rentMin: d.rentMin, rentMax: d.rentMax, rentUnit: d.rentUnit } : venue);
-  const rec = venue.recruitmentStatus ? RECRUITMENT_STATUS[venue.recruitmentStatus] : null;
+  const recruitment = cardRecruitment(venue, useClock('day'));
 
   return (
     <MapBottomCard
@@ -155,7 +157,7 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
       </View>
 
       <View style={styles.badges}>
-        {rec ? <Badge label={rec.label} icon={rec.icon} color={rec.solid} /> : null}
+        <CardRecruitmentBadge recruitment={recruitment} />
         <LegalBadge basis={venue.legalBasis} />
       </View>
       <CredibilityBadge level={venue.verificationLevel} verifiedAt={venue.verifiedAt} factType="venue_core" />

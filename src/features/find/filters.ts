@@ -153,3 +153,9 @@ export function findScopeLabel(q: Pick<FindVenuesFilters, 'radiusKm' | 'countyCo
   const parts = [q.countyCode ? (countyName ?? '指定縣市') : null, q.radiusKm ? `${q.radiusKm} 公里內` : null].filter(Boolean);
   return parts.length > 0 ? parts.join('・') : '全台';
 }
+
+/** 狀態文字的排序說明。順序由 find_venues 決定（示意資料是 src/lib/findVenues.ts），這裡只說出來，改了要一起改 */
+export function findSortLabel(q: Pick<FindVenuesFilters, 'near' | 'recruitingOnly'>): string {
+  if (q.near) return '依距離排序';
+  return q.recruitingOnly ? '快截止的排前面' : '依名稱排序';
+}
