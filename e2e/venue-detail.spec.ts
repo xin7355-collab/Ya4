@@ -9,8 +9,8 @@
  * - 非 https:// 的網址不當成連結 → 本檔（把手機裡的快取改成 http:// 等網址再打開）
  * - 「地點與聯絡」寫出管理或主辦單位（沒有電話也寫），標頭只寫縣市・區 → 本檔
  * - 正式資料常見、示意資料沒有的樣子（項目備註很長、沒有確認日期、沒有常見攤販種類）→ 本檔
- * - 公有市場沒有在招攤時寫攤位怎麼申請 → 本檔；各縣市寫什麼 → jest stallApplication.test.ts（lib 與 constants 各一份）；
- *   按鈕不算 outbound_click → analytics.spec.ts
+ * - 公有市場沒有在招攤時寫攤位怎麼申請 → 本檔；各縣市寫什麼、攤販集中區與合法夜市的說明（示意場地都在臺中市，
+ *   臺中市沒有）→ jest stallApplication.test.ts（lib 與 constants 各一份）；按鈕不算 outbound_click → analytics.spec.ts
  * - 沒有電話時列出可以先問的機關（示意資料不列）→ 本檔；挑哪一個機關 → jest askFirst.test.ts、localOffices.test.ts；
  *   點了不算 outbound_click → analytics.spec.ts
  * - 飛航模式下打開看過的場地 → 本檔（重新開 App）；App 開著時斷網 → offline.spec.ts
@@ -31,6 +31,7 @@ import {
   EAST_MARKET,
   FENGYUAN_DISTRICT,
   NANTUN_EVENING,
+  NORTH_NIGHT,
   QINGSHUI_CLOSED,
   TAICHUNG_STALL_GUIDE,
   TAIPING_MORNING,
@@ -296,7 +297,7 @@ test.describe('公有市場的攤位怎麼申請', () => {
   test('沒有在招攤的公有市場：先寫空攤公告與申請資格，按一下才列步驟、再按收起來；排在免責上面', async ({ page, venue }) => {
     const { agency, announce, who, how, link } = TAICHUNG_STALL_GUIDE;
     await venue.goto(TAIPING_MORNING.id);
-    await expect(venue.stallGuideHeading).toBeVisible();
+    await expect(venue.stallGuideHeading).toHaveText('公有市場的攤位怎麼申請');
     await expect(page.getByText(who, { exact: true })).toBeVisible();
     await expect(page.getByText(announce, { exact: true })).toBeVisible();
     await expect(page.getByText(how, { exact: true })).toHaveCount(0);
@@ -332,8 +333,8 @@ test.describe('公有市場的攤位怎麼申請', () => {
     await expect(venue.stallGuideHeading).toBeVisible();
   });
 
-  test('不是公有市場、合法性未查證、暫停營業、已歇業的都不列：那些地方不是照這套規定申請', async ({ venue }) => {
-    for (const v of [XITUN_FAIR, NANTUN_EVENING, WURI_PAUSED, QINGSHUI_CLOSED]) {
+  test('活動場地、合法性未查證、暫停營業、已歇業，還有沒查到攤販規定的臺中市夜市都不列', async ({ venue }) => {
+    for (const v of [XITUN_FAIR, NANTUN_EVENING, WURI_PAUSED, QINGSHUI_CLOSED, NORTH_NIGHT]) {
       await venue.goto(v.id);
       await expect(venue.heading(v.name)).toBeVisible();
       await expect(venue.sectionHeading('招商')).toBeVisible();

@@ -1,5 +1,6 @@
 /**
- * 各縣市「公有市場的攤位怎麼申請」的資料規則（src/constants/stallApplication.ts）。
+ * 各縣市「攤位怎麼申請」的資料規則：公有市場（src/constants/stallApplication.ts）、
+ * 攤販集中區與合法夜市（src/constants/zoneStallGuides.ts）。
  * 這些字直接給攤販看，沒有人審核：網址寫錯、放了承辦人電話、出處沒留下來，都要在這裡擋。
  */
 import { describe, expect, it, jest } from '@jest/globals';
@@ -11,7 +12,15 @@ import {
   RETAIL_MARKET_ACT,
   STALL_GUIDE_CHECKED_ON,
   type CityStallGuide,
+  type StallGuideLink,
 } from '@/constants/stallApplication';
+import {
+  KAOHSIUNG_OFF_ROAD_GUIDE,
+  ZONE_GUIDE_CHECKED_ON,
+  ZONE_STALL_GUIDES,
+  ZONES_WITH_OWN_RULES,
+  type ZoneStallGuide,
+} from '@/constants/zoneStallGuides';
 
 // 讀文件。刻意不載入 @types/node（理由見 src/components/common/__tests__/icons.test.ts），只宣告用到的最小介面；
 // __dirname 由 jest 的 CommonJS 包裝提供。
@@ -26,6 +35,27 @@ function texts(g: CityStallGuide): string[] {
   return [g.announce, g.who, g.how, g.bring, g.pick, g.discount, ...(g.ways ?? []).map((w) => w.text)].filter(
     (t): t is string => t !== undefined,
   );
+}
+
+/** 攤販直接看的字：句號結尾、不換行、沒有電話信箱網址；年份寫西元 */
+function expectPlainText(t: string): void {
+  expect(t).toMatch(/。$/);
+  expect(t).not.toMatch(/\s{2}|[\n\r\t]/);
+  expect(t).not.toMatch(/\d{2,4}-\d{3,4}|\d{7,}|@|https?:/);
+  // 民國年攤販還要自己換算；「1 年內」「第 1 年」這種長度與順序不算
+  expect(t).not.toMatch(/(^|[^\d])1[01]\d ?年/);
+}
+
+/** 按鈕：一到兩個、都是「看…」、https 的政府網站，同一份說明裡不重複 */
+function expectLinks(links: readonly StallGuideLink[]): void {
+  expect(links.length).toBeGreaterThanOrEqual(1);
+  expect(links.length).toBeLessThanOrEqual(2);
+  expect(new Set(links.map((l) => l.url)).size).toBe(links.length);
+  expect(new Set(links.map((l) => l.label)).size).toBe(links.length);
+  for (const l of links) {
+    expect(l.label).toMatch(/^看/);
+    expect(l.url).toMatch(/^https:\/\/[\w.-]+\.gov\.(tw|taipei)\//);
+  }
 }
 
 describe('各縣市公有市場的攤位怎麼申請', () => {
@@ -50,15 +80,7 @@ describe('各縣市公有市場的攤位怎麼申請', () => {
   });
 
   it('文字：每段以句號結尾、不換行、沒有電話或信箱、年份寫西元', () => {
-    for (const [, g] of ENTRIES) {
-      for (const t of texts(g)) {
-        expect(t).toMatch(/。$/);
-        expect(t).not.toMatch(/\s{2}|[\n\r\t]/);
-        expect(t).not.toMatch(/\d{2,4}-\d{3,4}|\d{7,}|@|https?:/);
-        // 民國年攤販還要自己換算；「1 年內」「第 1 年」這種長度與順序不算
-        expect(t).not.toMatch(/(^|[^\d])1[01]\d ?年/);
-      }
-    }
+    for (const [, g] of ENTRIES) for (const t of texts(g)) expectPlainText(t);
   });
 
   it('申請方式分好幾種的（臺北）不再另寫一行申請資格與怎麼決定，欄名四個字以內', () => {
@@ -73,16 +95,7 @@ describe('各縣市公有市場的攤位怎麼申請', () => {
   });
 
   it('按鈕：一到兩個、都是「看…」、https 的政府網站，同一個縣市不重複', () => {
-    for (const [, g] of ENTRIES) {
-      expect(g.links.length).toBeGreaterThanOrEqual(1);
-      expect(g.links.length).toBeLessThanOrEqual(2);
-      expect(new Set(g.links.map((l) => l.url)).size).toBe(g.links.length);
-      expect(new Set(g.links.map((l) => l.label)).size).toBe(g.links.length);
-      for (const l of g.links) {
-        expect(l.label).toMatch(/^看/);
-        expect(l.url).toMatch(/^https:\/\/[\w.-]+\.gov\.(tw|taipei)\//);
-      }
-    }
+    for (const [, g] of ENTRIES) expectLinks(g.links);
     expect(RETAIL_MARKET_ACT.url).toMatch(/^https:\/\/laws\.gov\.taipei\//);
   });
 
@@ -95,5 +108,62 @@ describe('各縣市公有市場的攤位怎麼申請', () => {
   it('查的日期是真的日期，文件也寫同一天', () => {
     expect(STALL_GUIDE_CHECKED_ON).toMatch(/^20\d{2}-\d{2}-\d{2}$/);
     expect(DATA_SOURCES).toContain(`公有市場的攤位怎麼申請（${STALL_GUIDE_CHECKED_ON}）`);
+  });
+});
+
+describe('各縣市攤販集中區與合法夜市的攤位怎麼申請', () => {
+  const ZONES: [string, ZoneStallGuide][] = [
+    ...Object.entries(ZONE_STALL_GUIDES),
+    ['64000', KAOHSIUNG_OFF_ROAD_GUIDE],
+  ];
+  /** 一份說明畫面上會出現的每一行（管理單位查得到、查不到兩種都看） */
+  const allLines = (g: ZoneStallGuide) => [...g.lines(null), ...g.lines('某某夜市管理委員會'), ...g.steps];
+
+  it('六個縣市（臺中市的法規網站打不開，還沒有）；依據的法規是那個縣市的', () => {
+    expect(Object.keys(ZONE_STALL_GUIDES).sort()).toEqual(['10017', '63000', '64000', '65000', '67000', '68000']);
+    for (const [code, g] of ZONES) {
+      const county = taiwanMap.counties.find((c) => c.code === code);
+      expect(g.basis.startsWith(county!.name)).toBe(true);
+    }
+  });
+
+  it('文字和公有市場的說明同一套規則；欄名四個字以內、同一份說明裡不重複', () => {
+    for (const [, g] of ZONES) {
+      for (const l of allLines(g)) {
+        expectPlainText(l.text);
+        expect(l.label.length).toBeLessThanOrEqual(4);
+        // 查不到管理單位的不能印出「null」
+        expect(l.text).not.toMatch(/null|undefined/);
+      }
+      const labels = [...g.lines(null), ...g.steps].map((l) => l.label);
+      expect(new Set(labels).size).toBe(labels.length);
+    }
+  });
+
+  it('每個縣市都要回答兩件事：誰可以擺、要問誰，而且一打開就看得到', () => {
+    for (const [, g] of ZONES) {
+      const labels = g.lines(null).map((l) => l.label);
+      expect(labels).toEqual(expect.arrayContaining(['誰可以擺', '要問誰']));
+      expect(labels.length).toBeLessThanOrEqual(3);
+    }
+  });
+
+  it('按鈕與公有市場同一套規則', () => {
+    for (const [, g] of ZONES) expectLinks(g.links);
+  });
+
+  it('每一個出處與按鈕的網址都寫在 docs/DATA_SOURCES.md，文件也寫同一天查的', () => {
+    const urls = ZONES.flatMap(([, g]) => [...g.sources, ...g.links.map((l) => l.url)]);
+    expect(urls.filter((u) => !DATA_SOURCES.includes(u))).toEqual([]);
+    for (const [, g] of ZONES) expect(g.sources.length).toBeGreaterThan(0);
+    expect(ZONE_GUIDE_CHECKED_ON).toMatch(/^20\d{2}-\d{2}-\d{2}$/);
+    expect(DATA_SOURCES).toContain(`攤販集中區與夜市的攤位怎麼申請（${ZONE_GUIDE_CHECKED_ON}）`);
+  });
+
+  it('有自己一套管理辦法的場地：名稱和寫入正式資料庫的一字不差（差一個字就會套到整個臺北市的說明）', () => {
+    const bundle = JSON.parse(
+      readFileSync(`${__dirname}/../../../supabase/data/20261229-taipei-weekend-markets.json`, 'utf8'),
+    ) as { descriptions: { name: string }[] };
+    expect(bundle.descriptions.map((d) => d.name).sort()).toEqual([...ZONES_WITH_OWN_RULES].sort());
   });
 });

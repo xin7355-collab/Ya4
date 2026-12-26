@@ -1,0 +1,41 @@
+{
+  "format": 1,
+  "id": "20261230-stall-managers-dongdamen",
+  "label": "花蓮東大門夜市什麼時候招商、6 處攤販集中區與夜市的管理單位、建國假日花市的營業時間",
+  "made_on": "2026-12-26",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市常見問答 建國花市營業時間.csv",
+      "source": {"kind":"gov_open_data","title":"臺北市市政網站整合平台之常見問答","publisher":"臺北市政府資訊局","url":"https://data.gov.tw/dataset/129074"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"建國假日花市","district_name":"臺北市大安區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"09:00","closes_at":"18:30","note":"營業時間照市府產業發展局 2023 年 12 月的常見問答；實際時間請向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"建國假日花市","district_name":"臺北市大安區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"09:00","closes_at":"18:00","note":"營業時間照市府產業發展局 2023 年 12 月的常見問答；實際時間請向管理單位確認。擺攤的人上午 9 時以前進場、下午 8 時以前出場，連續假日的週一或週五、除夕前二日也開市（《臺北市建國花市管理要點》）。"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"建國假日花市","district_code":"63000030","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"20:00","reason":"20:00 是管理要點規定展售者最晚出場的時間，不是營業時間；同一包照市府常見問答改寫成週六 18:30、週日 18:00"}
+  ],
+  "descriptions": [
+    {"name":"建國假日花市","district_code":"63000030","from":null,"to":"擺攤的以農民或自有苗圃的直接生產者為主；有餘額時，才公開受理園藝資材商申請、抽籤決定，最多一成。不能把攤位讓給別人，也不能委託沒登記的人來擺（《臺北市建國花市管理要點》，2007 年修正）。現在有沒有空位、怎麼申請，要問臺北市政府產業發展局。","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL002852","basis":"《臺北市建國花市管理要點》（96-10-29修正）第5點展售者資格與抽籤、第15點不得委託未經登記之他人參加展售或將權利讓與他人；第3點主管機關為產業發展局"}
+  ],
+  "recruitments": [
+    {
+      "source": {"kind":"official_site","title":"115年度【花蓮東大門國際觀光夜市】熱情招商中","publisher":"花蓮縣政府觀光處","url":"https://td.hl.gov.tw/Detail_sp/35cf98f3b0d445c4b318f4e9dea12036"},
+      "venues": [
+        {"name":"花蓮東大門夜市","district_code":"10015010","recruitment":{"status":"not_announced","apply_start":null,"apply_end":null,"deadline_taipei":null,"result_announce_taipei":null,"apply_method":"other","apply_url":"https://td.hl.gov.tw/Detail_sp/35cf98f3b0d445c4b318f4e9dea12036","selection":"review","quota":null,"goods_restrictions":"異國美食、文創與藝文、創新創意料理（115 年度的主題）；錄取後不能改賣別的","food_safety_req":"要辦稅籍登記、食品業者登錄；飲食類攤位要加裝油煙設施","required_documents":["遴選申請書","身分證明文件黏貼表","攤位營運計劃書","申請須知及同意書（要簽名、蓋章）"],"contact_note":"116 年度到 2026 年 12 月 26 日還沒公告。前兩次都是 12 月公告、隔年 1 月截止：114 年度收到 2025 年 1 月 6 日（約 15 攤），115 年度收到 2026 年 1 月 26 日（約 17 攤）。新公告會貼在縣府觀光處網站的「最新消息」。115 年度的規定：滿 18 歲、設籍花蓮縣滿 6 個月（或有居留證、定居證，住在花蓮縣），每人一攤，不能指定位置；掛號郵寄或親送花蓮縣政府觀光處商業管理科。先看書面資料，前 40 名再做口頭簡報。錄取後要加入夜市的自治組織，契約原則上一年一簽。電話見公告。"}}
+      ]
+    }
+  ],
+  "contacts": [
+    {"name":"花蓮東大門夜市","district_code":"10015010","manager_org":"花蓮縣政府觀光處","contact_phone":"03-822-7171","url":"https://td.hl.gov.tw/Detail_sp/35cf98f3b0d445c4b318f4e9dea12036","basis":"115年度攤位招商公告：主辦單位花蓮縣政府觀光處商業管理科、申請文件送觀光處、電話縣府總機；《花蓮縣東大門攤販集中區管理辦法》（109-03-20修正）第9條：縣府得置管理人員"},
+    {"name":"中船攤販集中場","district_code":"10017010","manager_org":"基隆市政府產業發展處市場及商業發展科","contact_phone":"02-2427-1203","url":"https://www.klcg.gov.tw/tw/economy/2646-325641.html","basis":"產業發展處「12月空攤一覽表」（115年12月14日填製）列「中船攤販集中場」的市府管理員、租金、承租數與空攤數；電話照產業發展處聯絡資訊頁（economy/2945.html）的市場及商業發展科，和同一個單位管的明德攤販集中場一樣"},
+    {"name":"安和攤販集中場","district_code":"10017060","manager_org":"基隆市政府產業發展處市場及商業發展科","contact_phone":"02-2427-1203","url":"https://www.klcg.gov.tw/tw/economy/2646-325641.html","basis":"產業發展處「12月空攤一覽表」（115年12月14日填製）列「安和攤販集中場」的市府管理員、租金、承租數與空攤數；電話照產業發展處聯絡資訊頁（economy/2945.html）的市場及商業發展科，和同一個單位管的明德攤販集中場一樣"},
+    {"name":"共和路設攤區段","district_code":"10020010","manager_org":"共和攤販協會","contact_phone":null,"url":"https://economic.chiayi.gov.tw/cp.aspx?n=1056","basis":"市府建設處「各公告設攤路段」共和路設攤區段：「目前由共和攤販協會協助管理工作」"},
+    {"name":"永和街設攤區段","district_code":"10020020","manager_org":"永和街設攤區段自治會","contact_phone":null,"url":"https://economic.chiayi.gov.tw/cp.aspx?n=1056","basis":"市府建設處「各公告設攤路段」：「於96年正式成立永和街設攤區段自治會，落實自主管理工作」"},
+    {"name":"文化路夜市","district_code":"10020010","manager_org":"文化路暨蘭井街設攤路段自治會","contact_phone":null,"url":"https://economic.chiayi.gov.tw/cp.aspx?n=1056","basis":"市府建設處「各公告設攤路段」：「文化路暨蘭井街設攤路段自治會於96年正式成立，以落實自主管理工作」"}
+  ]
+}

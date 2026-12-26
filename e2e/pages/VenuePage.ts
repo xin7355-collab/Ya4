@@ -26,7 +26,7 @@ export class VenuePage {
   readonly applyButton: Locator;
   /** 招商的「看招商說明」：同一個位置的按鈕，尚未公告、已額滿、已截止時寫這個字 */
   readonly recruitmentInfoButton: Locator;
-  /** 公有市場沒有在招攤時，招商最下面「公有市場的攤位怎麼申請」的標題 */
+  /** 沒有在招攤時，招商最下面「…的攤位怎麼申請」的標題（公有市場、攤販集中區、夜市三種，畫面只會有一個） */
   readonly stallGuideHeading: Locator;
   /** 上面那一塊的展開列（收合時「看申請步驟」、展開時「收起申請步驟」） */
   readonly stallGuideToggle: Locator;
@@ -87,7 +87,7 @@ export class VenuePage {
     this.closureHeading = page.getByRole('heading', { name: '近期休市', exact: true });
     this.applyButton = page.getByRole('button', { name: '前往報名頁面' });
     this.recruitmentInfoButton = page.getByRole('button', { name: '看招商說明', exact: true });
-    this.stallGuideHeading = page.getByText('公有市場的攤位怎麼申請', { exact: true });
+    this.stallGuideHeading = page.getByText(/^(公有市場|攤販集中區|夜市)的攤位怎麼申請$/);
     this.stallGuideToggle = page.getByRole('button', { name: /^(看|收起)申請步驟$/ });
     this.managerLine = page.getByText(/^管理或主辦單位：/);
     this.aliasLine = page.getByText(/^又稱：/);

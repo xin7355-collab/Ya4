@@ -1,4 +1,4 @@
-/** 一行「欄名＋內容」：招商（RecruitmentItem）與公有市場的申請說明（StallApplicationGuide）共用。沒有內容就不畫 */
+/** 一行「欄名＋內容」：招商（RecruitmentItem）與攤位怎麼申請（StallApplicationGuide）共用。沒有內容就不畫 */
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';

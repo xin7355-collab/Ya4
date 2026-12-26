@@ -1,8 +1,9 @@
 /**
- * 公有市場的攤位怎麼申請（場地頁「招商」最下面；APP_SPEC §4.4、ADR-0014 補充二十八）。
- * 純函式，jest：__tests__/stallApplication.test.ts。各縣市的規定與出處在 src/constants/stallApplication.ts。
+ * 這裡的攤位怎麼申請（場地頁「招商」最下面；APP_SPEC §4.4、ADR-0014 補充二十八、二十九）。
+ * 純函式，jest：__tests__/stallApplication.test.ts。規定與出處：公有市場在 src/constants/stallApplication.ts，
+ * 攤販集中區與合法夜市在 src/constants/zoneStallGuides.ts。
  *
- * 只給查不到正在招攤的公有市場：有「招商中」「常態招商」的，那一筆自己就寫了資格、文件和截止時間，
+ * 只給查不到正在招攤的場地：有「招商中」「常態招商」的，那一筆自己就寫了資格、文件和截止時間，
  * 再列一次整個縣市的規定，兩邊說得不完全一樣時會不知道要聽哪一個。
  */
 import {
@@ -12,6 +13,12 @@ import {
   type StallGuideLine,
   type StallGuideLink,
 } from '@/constants/stallApplication';
+import {
+  KAOHSIUNG_OFF_ROAD_GUIDE,
+  ZONE_GUIDE_CHECKED_ON,
+  ZONE_STALL_GUIDES,
+  ZONES_WITH_OWN_RULES,
+} from '@/constants/zoneStallGuides';
 import type { VenueDetail } from '@/types/domain';
 
 import { localOfficeFor } from './askFirst';
@@ -21,6 +28,8 @@ import { closedStatusOf } from './venueStatus';
 
 export type StallGuideVenue = Pick<
   VenueDetail,
+  | 'name'
+  | 'address'
   | 'venueKind'
   | 'legalBasis'
   | 'status'
@@ -33,10 +42,11 @@ export type StallGuideVenue = Pick<
 >;
 
 export interface StallGuide {
-  /** 一定要先看到的：空攤什麼時候公告、誰可以申請 */
-  lines: StallGuideLine[];
-  /** 展開才看得到的：怎麼申請、要準備什麼、怎麼決定、拿到攤位以後 */
-  steps: StallGuideLine[];
+  title: string;
+  /** 一定要先看到的：空攤什麼時候公告、誰可以申請、要問誰 */
+  lines: readonly StallGuideLine[];
+  /** 展開才看得到的：怎麼申請、要準備什麼、怎麼決定、拿到攤位以後。規定很短的縣市沒有（空的） */
+  steps: readonly StallGuideLine[];
   links: readonly StallGuideLink[];
   /** 依據哪些規定、哪一天查的 */
   note: string;
@@ -44,16 +54,27 @@ export interface StallGuide {
 
 /**
  * 不列的情況：
- * - 不是公有市場：民有市場、攤販集中區、夜市的攤位不是向主管機關申請，套這份規定會害人白跑。
- *   類型與合法性都要是公有市場——建國假日花市的合法性標公有市場，但它是市集，不照零售市場管理條例配攤。
  * - 暫停營業、已歇業：現在不收攤商。
  * - 正在招攤（實際狀態，過了截止時間就算截止）。
+ * - 民有市場、私人場地、活動、合法性未查證：攤位由經營的人決定，沒有哪一套規定可以套，套錯會害人白跑。
  */
 export function stallGuide(venue: StallGuideVenue, now: Date): StallGuide | null {
-  if (venue.venueKind !== 'public_market' || venue.legalBasis !== 'public_market') return null;
   if (closedStatusOf(venue.status)) return null;
   if (venue.recruitments.some((r) => isRecruiting(effectiveRecruitmentStatus(r, now)))) return null;
+  switch (venue.legalBasis) {
+    case 'public_market':
+      // 類型也要是公有市場：建國假日花市的合法性標公有市場，但它是市集，不照零售市場管理條例配攤
+      return venue.venueKind === 'public_market' ? publicMarketGuide(venue) : null;
+    case 'vendor_zone':
+      return zoneGuide(venue, '攤販集中區的攤位怎麼申請');
+    case 'licensed_night_market':
+      return zoneGuide(venue, '夜市的攤位怎麼申請');
+    default:
+      return null;
+  }
+}
 
+function publicMarketGuide(venue: StallGuideVenue): StallGuide {
   const city = CITY_STALL_GUIDES[venue.countyCode];
   // 縣的公有市場歸鄉鎮市公所管（條例第 4 條），所以不能一律寫「縣政府」
   const office = venue.managerOrg ?? localOfficeFor(venue)?.name ?? '管理這座市場的機關';
@@ -76,6 +97,7 @@ export function stallGuide(venue: StallGuideVenue, now: Date): StallGuide | null
   });
 
   return {
+    title: '公有市場的攤位怎麼申請',
     lines: [
       { label: '空攤公告', text: city?.announce ?? `哪裡有空攤、什麼時候受理，要問${office}。` },
       ...(city?.ways ?? [
@@ -88,5 +110,23 @@ export function stallGuide(venue: StallGuideVenue, now: Date): StallGuide | null
       `依據：${city ? `${city.agency}的網站、` : ''}${RETAIL_MARKET_ACT.name}` +
       `（${formatTaipeiDate(STALL_GUIDE_CHECKED_ON)} 查）。規定和日期會變，以公告為準。` +
       '整座出租或委託民間經營的市場，攤位要問經營的廠商。',
+  };
+}
+
+/** 高雄市政府名冊的地址會註明「(道路外)」 */
+const OFF_ROAD_RE = /[(（]道路外[)）]/;
+
+/** 縣市沒有寫攤販規定的、自己有一套管理辦法的，都不列 */
+function zoneGuide(venue: StallGuideVenue, title: string): StallGuide | null {
+  if (ZONES_WITH_OWN_RULES.includes(venue.name)) return null;
+  const offRoad = venue.countyCode === '64000' && OFF_ROAD_RE.test(venue.address ?? '');
+  const guide = offRoad ? KAOHSIUNG_OFF_ROAD_GUIDE : ZONE_STALL_GUIDES[venue.countyCode];
+  if (!guide) return null;
+  return {
+    title,
+    lines: guide.lines(venue.managerOrg),
+    steps: guide.steps,
+    links: guide.links,
+    note: `依據：${guide.basis}（${formatTaipeiDate(ZONE_GUIDE_CHECKED_ON)} 查）。規定會變，以主管機關的公告為準。`,
   };
 }
