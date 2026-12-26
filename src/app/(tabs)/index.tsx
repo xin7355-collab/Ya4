@@ -4,7 +4,7 @@
  * - 縣市標記：只標「有符合時段的場地」的縣市；泡泡寫縣市名＋件數，件數 < 10 只寫名稱（counts.ts）。點標記 → 底部摘要卡；
  *   點縣市色塊 → 直接進縣市頁（原本的行為不變）
  * - 「附近」：定位結果放在同一張底部卡（不再列在地圖下方），目前位置畫在地圖上（只在本機）
- * - 清單模式：同一組條件的場地，依縣市／鄉鎮市區分組（HomeVenueList，FlashList）
+ * - 清單模式：同一組條件的場地，照縣市、鄉鎮市區往下列，可以只看一個縣市（HomeVenueList，FlashList）
  * - 區域 chip 移到縣市清單上方（仍會淡化地圖上區域外的縣市），讓 320pt 寬時地圖不被篩選列往下擠
  * - 從標記或摘要卡打開場地頁，統計來源記為 'map'（ADR-0008 既有的值）
  * - 地圖下方是出處標示（CLAUDE.md §8）；件數查不到時說明文字說「未取得」，不說「沒有」（src/lib/homeMap.ts）
@@ -47,7 +47,7 @@ import { projectToMap } from '@/lib/mapProjection';
 import { noteVenueSource } from '@/services/analytics';
 import type { FindViewMode } from '@/store/find';
 import { useUiStore } from '@/store/ui';
-import type { FindVenuesFilters, SessionType } from '@/types/domain';
+import type { SessionType } from '@/types/domain';
 
 type Selection = { kind: 'county'; code: string } | { kind: 'nearby' } | null;
 
@@ -82,10 +82,6 @@ export default function HomeScreen() {
   const selectedCounty = selection?.kind === 'county' ? getCounty(selection.code) : null;
   const top = useCountyTopVenues(selectedCounty?.code ?? null, category ? [category] : null);
   const userPoint = nearby.coords ? projectToMap(taiwanMap, nearby.coords.lng, nearby.coords.lat) : null;
-  const listFilters: FindVenuesFilters = useMemo(
-    () => ({ sessionTypes: category ? [category] : null, includeUnknownLegal: true }),
-    [category],
-  );
 
   const closeCard = useCallback(() => {
     setSelection(null);
@@ -106,22 +102,32 @@ export default function HomeScreen() {
     void nearby.locate();
   };
 
+  if (mode === 'list') {
+    // 清單模式整頁由 HomeVenueList 畫（網路橫幅要用清單的查詢）
+    return (
+      <HomeVenueList
+        category={category}
+        onCategoryChange={setCategory}
+        countyRows={countyRows}
+        onModeChange={changeMode}
+        onOpenVenue={openVenue}
+      />
+    );
+  }
+
   const sessionLabel = category ? SESSION_TYPES[category].label : null;
   // 先看資料，再看錯誤（ADR-0016）：手上有件數就算已知；沒有件數時不能說「沒有收錄」
   const markersKnown = category ? sessionCountsKnown(countyRows) : countsKnown;
   const modeCaption = homeMapCaption({
-    mode,
     sessionLabel,
     // 還在讀就說載入中：第一次打開（還沒有件數）、手機裡的舊快取正在重抓。讀不到了才說「場地數未取得」
     waiting: !markersKnown && (countyCounts.isPending || countyCounts.isFetching),
     countsKnown: markersKnown,
     markerCount: markers.length,
   });
-  // 還不知道是哪一類市場的場地不屬於任何一個時段：選了時段就要說有幾個沒算進來。
-  // 地圖只畫選到的區域；清單不看區域，所以算全台
-  const coverageCounties =
-    mode === 'map' && region !== null ? COUNTIES.filter((c) => c.region === region).map((c) => c.code) : undefined;
-  const coverageNote = category ? homeCoverageNote(countyCoverage(countyRows, coverageCounties), mode) : null;
+  // 還不知道是哪一類市場的場地不屬於任何一個時段：選了時段就要說有幾個沒算進來（地圖只畫選到的區域，只算那幾個縣市）
+  const coverageCounties = region !== null ? COUNTIES.filter((c) => c.region === region).map((c) => c.code) : undefined;
+  const coverageNote = category ? homeCoverageNote(countyCoverage(countyRows, coverageCounties), 'map') : null;
   const header = (
     <HomeHeader
       mode={mode}
@@ -170,19 +176,6 @@ export default function HomeScreen() {
         onHeightChange={setCardHeight}
       />
     ) : null;
-
-  if (mode === 'list') {
-    // 清單模式整頁由 HomeVenueList 畫（網路橫幅要用清單的查詢）
-    return (
-      <HomeVenueList
-        filters={listFilters}
-        category={category}
-        header={header}
-        onOpenVenue={openVenue}
-        onShowMap={() => changeMode('map')}
-      />
-    );
-  }
 
   const regionsToList = region ? REGIONS.filter((r) => r.key === region) : REGIONS;
 

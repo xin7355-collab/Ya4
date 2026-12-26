@@ -192,9 +192,11 @@ describe('mapFoundVenue', () => {
 
   it('recruitment_last_day：日期照原樣（卡片寫「12/28（一）截止」）；沒有這一欄（資料庫還沒更新）、null → null', () => {
     const row = { id: 'u5', name: 'x', recruitment_status: 'open' };
-    expect(mapFoundVenue({ ...row, recruitment_last_day: '2026-12-28' }).recruitmentLastDay).toBe('2026-12-28');
-    expect(mapFoundVenue({ ...row, recruitment_last_day: null }).recruitmentLastDay).toBeNull();
-    expect(mapFoundVenue(row).recruitmentLastDay).toBeNull();
+    for (const map of [mapFoundVenue, mapVenueCard]) {
+      expect(map({ ...row, recruitment_last_day: '2026-12-28' }).recruitmentLastDay).toBe('2026-12-28');
+      expect(map({ ...row, recruitment_last_day: null }).recruitmentLastDay).toBeNull();
+      expect(map(row).recruitmentLastDay).toBeNull();
+    }
     const detail = (venue: object) => mapVenueDetail({ venue: { ...row, ...venue }, source: null });
     expect(detail({ recruitment_last_day: '2026-12-28' })?.recruitmentLastDay).toBe('2026-12-28');
     expect(detail({})?.recruitmentLastDay).toBeNull();

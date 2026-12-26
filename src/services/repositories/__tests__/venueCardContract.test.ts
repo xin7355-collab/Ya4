@@ -58,8 +58,8 @@ describe('場地卡片：資料庫給的欄位＝App 讀的欄位', () => {
     expect([...found].sort()).toEqual(keysRead(mapFoundVenue));
   });
 
-  it('卡片會寫出來的三件事兩邊都有：有沒有攤位費方案、限不限品項、招商狀態', () => {
-    for (const col of ['has_fee_plan', 'fee_goods_limited', 'recruitment_status']) {
+  it('卡片會寫出來的四件事兩邊都有：有沒有攤位費方案、限不限品項、招商狀態、招商哪天截止', () => {
+    for (const col of ['has_fee_plan', 'fee_goods_limited', 'recruitment_status', 'recruitment_last_day']) {
       expect({ col, district: selected.includes(col), find: found.includes(col) }).toEqual({ col, district: true, find: true });
     }
   });

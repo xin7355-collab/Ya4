@@ -1,5 +1,5 @@
 /**
- * 首頁地圖模式切換列下方的說明文字（HomeHeader 的 modeCaption；VoiceOver 會在內容改變時唸出）。
+ * 首頁切換列旁邊的說明文字（HomeHeader 的 modeCaption；VoiceOver 會在內容改變時唸出）。
  *
  * 件數查不到時（離線又沒有快取、手機裡的舊快取沒有各時段的件數）不能說「目前沒有收錄…的縣市」：
  * 那是把「不知道」說成「沒有」（ADR-0016「先看資料，再看錯誤」同一條原則）。這時說「場地數未取得」，
@@ -8,10 +8,10 @@
  * 選了時段、一個縣市都沒有時說「沒有「夜市」的資料」，不說沒有收錄：夜市可能收錄了，只是還不知道是哪一類。
  */
 import type { CountyDataStatus } from '@/lib/counts';
-import type { CountyVenueCount } from '@/types/domain';
+import { countyCountsForSession } from '@/lib/mapMarkers';
+import type { CountyVenueCount, SessionType } from '@/types/domain';
 
 export interface HomeMapCaptionInput {
-  mode: 'map' | 'list';
   /** 篩選中的營業時段名稱（例：夜市）；null＝全部時段 */
   sessionLabel: string | null;
   /** 件數還在讀（第一次打開、舊快取正在重抓）；讀失敗了不算 */
@@ -22,14 +22,24 @@ export interface HomeMapCaptionInput {
   markerCount: number;
 }
 
-export function homeMapCaption({ mode, sessionLabel, waiting, countsKnown, markerCount }: HomeMapCaptionInput): string {
+/** 地圖模式 */
+export function homeMapCaption({ sessionLabel, waiting, countsKnown, markerCount }: HomeMapCaptionInput): string {
   const what = sessionLabel ? `「${sessionLabel}」` : '場地';
-  if (mode === 'list') return `清單：${sessionLabel ? `「${sessionLabel}」` : '全部時段'}的場地，依縣市、鄉鎮市區分組`;
   if (waiting) return '地圖標記載入中…';
   // 有標記就照實說：就算有些縣市的件數查不到，畫出來的標記本身是對的
   if (markerCount > 0) return `地圖標記：有收錄${what}的縣市，點標記看摘要`;
   if (!countsKnown) return '地圖標記：場地數未取得，地圖仍可點選縣市';
   return sessionLabel ? `目前沒有縣市有${what}的資料` : `目前沒有收錄${what}的縣市`;
+}
+
+/**
+ * 清單模式：列的是哪些場地、怎麼分組。
+ * @param sessionLabel 篩選中的營業時段名稱；null＝全部時段
+ * @param countyName 只看哪個縣市；null＝全台
+ */
+export function homeListCaption(sessionLabel: string | null, countyName: string | null): string {
+  const what = `${countyName ?? ''}${sessionLabel ? `「${sessionLabel}」` : '全部時段'}的場地`;
+  return `清單：${what}，依${countyName ? '' : '縣市、'}鄉鎮市區分組`;
 }
 
 /**
@@ -39,6 +49,18 @@ export function homeMapCaption({ mode, sessionLabel, waiting, countsKnown, marke
  */
 export function sessionCountsKnown(rows: readonly CountyVenueCount[] | undefined): boolean {
   return rows !== undefined && rows.every((r) => r.sessionCounts != null);
+}
+
+/**
+ * 清單模式寫在縣市標題與「縣市」選單的件數；不知道時回 undefined，呼叫端就不寫。
+ * 不能直接用 countyCountsForSession：件數還沒取得、或舊快取沒有各時段的件數時它回空的，每個縣市都會變成「沒有「夜市」的資料」。
+ */
+export function knownCountyCounts(
+  rows: readonly CountyVenueCount[] | undefined,
+  sessionType: SessionType | null,
+): Record<string, number> | undefined {
+  const known = sessionType ? sessionCountsKnown(rows) : rows !== undefined;
+  return known ? countyCountsForSession(rows, sessionType) : undefined;
 }
 
 /**

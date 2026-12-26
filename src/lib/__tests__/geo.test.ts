@@ -94,6 +94,13 @@ describe('件數顯示（< 10 不顯示）', () => {
     expect(countyStatusText('empty', null)).toBe('資料建置中');
     expect(countyStatusText('unknown', 80)).toBeNull();
   });
+
+  it('countyStatusText：件數只算某個時段時，0 個不說「建置中」', () => {
+    expect(countyStatusText('data', 32, '夜市')).toBe('32 個場地');
+    expect(countyStatusText('data', 1, '夜市')).toBe('已有資料');
+    expect(countyStatusText('empty', null, '夜市')).toBe('沒有「夜市」的資料');
+    expect(countyStatusText('unknown', null, '夜市')).toBeNull();
+  });
 });
 
 describe('regionForPoints：框住一組點的地圖範圍', () => {

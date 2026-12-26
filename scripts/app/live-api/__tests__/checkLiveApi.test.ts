@@ -7,11 +7,14 @@ import { MockVenueRepository } from '@/services/repositories/mock';
 import { SupabaseVenueRepository } from '@/services/repositories/supabase';
 import { RepositoryError, type VenueRepository } from '@/services/repositories/types';
 
-import { READ_LABELS, type ReadMethod, checkLiveApi, failureAdvice } from '../checkLiveApi';
+import { READ_LABELS, type ReadMethod, VARIANT_LABELS, checkLiveApi, failureAdvice } from '../checkLiveApi';
 
 const ROOT = resolve(__dirname, '../../../..');
 const NOW = new Date('2026-12-26T04:00:00Z');
 const METHODS = Object.keys(READ_LABELS) as ReadMethod[];
+/** 每一次檢查叫的方法：每種讀取各一次，首頁清單再用照縣市排的參數叫一次找攤位 */
+const CALLS = [...METHODS, 'findVenues'].sort();
+const ITEMS = METHODS.length + Object.keys(VARIANT_LABELS).length;
 type Read = (...args: never[]) => Promise<unknown>;
 
 /** 示意資料的 repository，記下每一次呼叫；broken 裡的方法改用指定的行為 */
@@ -50,10 +53,14 @@ describe('checkLiveApi', () => {
 
     const t = setup();
     const report = await t.run();
-    expect(t.calls.map((c) => c.method).sort()).toEqual([...METHODS].sort());
+    expect(t.calls.map((c) => c.method).sort()).toEqual(CALLS);
     expect(report).toEqual({
       ok: true,
-      lines: t.calls.map((c) => `✓ ${READ_LABELS[c.method]}（${c.method}）`),
+      lines: t.calls.map((c) =>
+        c.method === 'findVenues' && (c.args[0] as { byArea?: boolean }).byArea
+          ? '✓ 首頁清單（findVenuesByArea）'
+          : `✓ ${READ_LABELS[c.method]}（${c.method}）`,
+      ),
       failed: [],
       unreachable: false,
     });
@@ -86,7 +93,7 @@ describe('checkLiveApi', () => {
     expect(report.ok).toBe(false);
     expect(report.failed).toEqual(['getVenue']);
     expect(report.lines).toContain(`✗ 場地頁（getVenue）：${reason}`);
-    expect(report.lines.filter((l) => l.startsWith('✓'))).toHaveLength(METHODS.length - 1);
+    expect(report.lines.filter((l) => l.startsWith('✓'))).toHaveLength(ITEMS - 1);
     expect(t.waits).toEqual([]);
     const advice = failureAdvice(report);
     expect(advice.title).toBe('App 和正式資料庫對不上，這一版沒有推到 iPhone');
@@ -143,8 +150,34 @@ describe('checkLiveApi', () => {
     const report = await t.run();
     expect(report.failed).toEqual(['countsByCounty']);
     expect(report.lines[0]).toBe('✗ 首頁各縣市件數（countsByCounty）：讀得到，但一個公開的場地都沒有');
-    expect(t.calls.map((c) => c.method).sort()).toEqual([...METHODS].sort());
+    expect(t.calls.map((c) => c.method).sort()).toEqual(CALLS);
     expect(t.argsOf('getVenue')).toEqual(['00000000-0000-4000-8000-000000000000']);
+  });
+
+  it('首頁清單照縣市排的參數還沒部署：找攤位讀得到也照樣擋下，說得出是首頁清單', async () => {
+    const t = setup();
+    const { findVenues } = t.mock;
+    t.mock.findVenues = (filters, page) => {
+      if (filters?.byArea) throw new RepositoryError('找攤位失敗：Could not find the function', 404, 'PGRST202');
+      return findVenues.call(t.mock, filters, page);
+    };
+    const report = await t.run();
+    expect(report.failed).toEqual(['findVenuesByArea']);
+    expect(report.lines).toContain('✓ 找攤位（findVenues）');
+    expect(report.lines).toContain('✗ 首頁清單（findVenuesByArea）：HTTP 404、PGRST202');
+    expect(failureAdvice(report).body).toContain('讀不到：首頁清單。');
+  });
+
+  it('參數送得到、結果卻沒有照縣市排：擋下（第一筆要在最前面那個有場地的縣市）', async () => {
+    const rows = [
+      { countyCode: '66000', venueCount: 13 },
+      { countyCode: '63000', venueCount: 2 },
+      { countyCode: '10017', venueCount: 0 },
+    ];
+    const first = (countyCode: string) =>
+      setup({ countsByCounty: () => rows, findVenues: () => [{ countyCode }] }).run();
+    expect((await first('66000')).lines).toContain('✗ 首頁清單（findVenuesByArea）：讀得到，但沒有照縣市排');
+    expect((await first('63000')).ok).toBe(true);
   });
 });
 

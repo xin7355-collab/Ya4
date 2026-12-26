@@ -296,13 +296,13 @@ describe('groupVenuesByArea（清單模式）', () => {
   });
   const order = (code: string) => (code === '63000' ? 1 : code === TAICHUNG ? 9 : 99);
 
-  it('縣市（依地圖順序）→ 區（依代碼）→ 場地（依名稱），標題列只出現一次', () => {
+  it('縣市（依地圖順序）→ 區（依代碼）→ 同一區照拿到的順序（不另外照名稱排），標題列只出現一次', () => {
     const rows = groupVenuesByArea(
       [
-        v('3', '乙夜市', TAICHUNG, '66000020', '東區'),
+        v('4', '甲市場', TAICHUNG, '66000020', '東區'),
         v('1', '甲早市', TAICHUNG, '66000010', '中區'),
         v('2', '丙市集', '63000', '63000010', '松山區'),
-        v('4', '甲市場', TAICHUNG, '66000020', '東區'),
+        v('3', '乙夜市', TAICHUNG, '66000020', '東區'),
       ],
       order,
     );
@@ -314,10 +314,23 @@ describe('groupVenuesByArea（清單模式）', () => {
       'district:中區',
       '甲早市',
       'district:東區',
-      '乙夜市',
       '甲市場',
+      '乙夜市',
     ]);
     expect(new Set(rows.map((r) => r.key)).size).toBe(rows.length);
+  });
+
+  it('縣市照地圖順序，不是照行政區代碼（屏東 10013 的代碼比臺北 63000 小，要排在後面）', () => {
+    const byMap = (code: string) => ({ '63000': 1, [TAICHUNG]: 9, '10013': 17 })[code] ?? 99;
+    const rows = groupVenuesByArea(
+      [
+        { ...v('1', '屏東夜市', '10013', '10013010', '屏東市'), countyName: '屏東縣' },
+        v('2', '甲早市', TAICHUNG, '66000010', '中區'),
+        v('3', '丙市集', '63000', '63000010', '松山區'),
+      ],
+      byMap,
+    );
+    expect(rows.flatMap((r) => (r.type === 'county' ? [r.title] : []))).toEqual(['臺北市', '臺中市', '屏東縣']);
   });
 
   it('翻頁重疊的重複 id 只留一筆；空清單回傳空陣列', () => {

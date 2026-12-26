@@ -10,6 +10,7 @@ import {
   venueDailyFee,
   type FindVenueSource,
 } from '@/lib/findVenues';
+import { groupVenuesByArea } from '@/lib/mapMarkers';
 import type { Recurrence, StallFeeComponent, StallFeePlan, VenueSession } from '@/types/domain';
 
 /** 2026-11-30（週一）中午 12:00 台灣時間 */
@@ -540,6 +541,28 @@ describe('照縣市、鄉鎮市區排（byArea，首頁的清單）', () => {
     const page = (offset: number) => names(findVenues(source, { byArea: true }, { limit: 2, offset }, NOW));
     expect([...page(0), ...page(2), ...page(4)]).toEqual(['戊', '丙', '丁', '乙', '甲']);
     expect(names(findVenues(source, { byArea: true, countyCode: '66000' }, {}, NOW))).toEqual(['丙', '丁', '乙']);
+  });
+
+  it('首頁清單往下捲：新的一頁只會接在後面，已經看過的（連同縣市、區的標題）一列都不會變', () => {
+    // 名稱和縣市交錯：照名稱拿的話，每一頁都散在四個縣市
+    const sorts = new Map([['63000', 1], ['65000', 2], ['66000', 9], ['67000', 15]]);
+    const many = Array.from({ length: 60 }, (_, i) => {
+      const [countyCode, countySort] = [...sorts][i % 4];
+      return at(`場地${String(i).padStart(2, '0')}`, countySort, `${countyCode}0${(i % 3) + 1}0`);
+    });
+    const rowsAfter = (pages: number, byArea: boolean) =>
+      groupVenuesByArea(
+        Array.from({ length: pages }, (_, p) => findVenues(many, { byArea }, { limit: 20, offset: p * 20 }, NOW)).flat(),
+        (code) => sorts.get(code) ?? 99,
+      ).map((r) => r.key);
+
+    for (const pages of [1, 2]) {
+      const seen = rowsAfter(pages, true);
+      expect(rowsAfter(pages + 1, true).slice(0, seen.length)).toEqual(seen);
+    }
+    // 對照：照名稱拿，下一頁會插到已經看過的中間（2026-12-27 前就是這樣）
+    const seenByName = rowsAfter(1, false);
+    expect(rowsAfter(2, false).slice(0, seenByName.length)).not.toEqual(seenByName);
   });
 });
 

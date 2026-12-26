@@ -3,6 +3,7 @@
  * 清單模式時這一段是 FlashList 的表頭，所以抽成元件，兩種模式長得一樣、切換不跳動。
  */
 import { useRouter } from 'expo-router';
+import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
@@ -25,6 +26,8 @@ interface HomeHeaderProps {
   modeCaption: string;
   /** 選了時段時，切換列下面一行：有幾個場地還不知道是哪一類、沒算進來；null＝不寫 */
   coverageNote: string | null;
+  /** 清單模式的縣市篩選：放在切換列左側，說明改寫在下面整行（不另外多一列，第一張卡片才不會被推出畫面） */
+  areaFilter?: ReactElement;
 }
 
 export function HomeHeader({
@@ -34,9 +37,19 @@ export function HomeHeader({
   onCategoryChange,
   modeCaption,
   coverageNote,
+  areaFilter,
 }: HomeHeaderProps) {
   const router = useRouter();
   const { colors } = useAppTheme();
+  const caption = (
+    <AppText
+      variant="caption"
+      color="textSecondary"
+      style={areaFilter ? undefined : styles.flex}
+      accessibilityLiveRegion="polite">
+      {modeCaption}
+    </AppText>
+  );
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
@@ -83,11 +96,10 @@ export function HomeHeader({
 
       <View style={styles.modeBox}>
         <View style={styles.modeRow}>
-          <AppText variant="caption" color="textSecondary" style={styles.flex} accessibilityLiveRegion="polite">
-            {modeCaption}
-          </AppText>
+          {areaFilter ? <View style={styles.flex}>{areaFilter}</View> : caption}
           <ViewToggle mode={mode} onChange={onModeChange} />
         </View>
+        {areaFilter ? caption : null}
         {/* 放在切換列下面整行寬：和說明擠在切換鈕左邊會折成四、五行 */}
         {coverageNote ? (
           <AppText variant="caption" color="textSecondary" tabular>

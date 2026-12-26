@@ -37,15 +37,15 @@ import { DEMO_NOTICE } from '@/constants/attribution';
 import { KEEP_SCROLL_OFFSET } from '@/constants/list';
 import { TAIWAN_CENTER } from '@/constants/regions';
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { countyOptions } from '@/features/find/countyOptions';
 import { findCoverageNotes, findNotes, findScopeLabel, findSortLabel, toFindFilters } from '@/features/find/filters';
 import { useFindLocation } from '@/features/find/useFindLocation';
-import { COUNTIES, getCounty } from '@/features/map/adminAreas';
+import { getCounty } from '@/features/map/adminAreas';
 import { useCountyCounts, useFindVenues } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { useScrollTopOnChange } from '@/hooks/useScrollTopOnChange';
-import { countyDataStatus, countyStatusText } from '@/lib/counts';
 import { countyCoverage } from '@/lib/coverage';
 import { OFFLINE_EMPTY_TITLE, isOfflineError } from '@/lib/networkBanner';
 import { noteVenueSource } from '@/services/analytics';
@@ -80,17 +80,8 @@ export default function FindScreen() {
   const scope = findScopeLabel(result.filters, scopeCounty?.name ?? null);
   // 「縣市」選單：每個縣市後面小字說有沒有資料（首頁同一個快取；件數還沒取得就不說）
   const countyCounts = useCountyCounts();
-  const countyOptions = useMemo(
-    () =>
-      COUNTIES.map((c) => ({
-        value: c.code,
-        label: c.name,
-        hint:
-          countyStatusText(
-            countyDataStatus(countyCounts.data !== undefined ? countyCounts.counts : undefined, c.code),
-            countyCounts.counts[c.code],
-          ) ?? undefined,
-      })),
+  const countyChoices = useMemo(
+    () => countyOptions(countyCounts.data !== undefined ? countyCounts.counts : undefined),
     [countyCounts.data, countyCounts.counts],
   );
   const { countyCode, radiusKm } = result.filters;
@@ -248,7 +239,7 @@ export default function FindScreen() {
         notes={viewMode === 'map' ? coverageNotes : []}
         showGoods={showGoods}
         now={now}
-        countyOptions={countyOptions}
+        countyOptions={countyChoices}
       />
     </SafeAreaView>
   );

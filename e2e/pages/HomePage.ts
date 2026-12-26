@@ -41,6 +41,24 @@ export class HomePage {
     return this.page.getByRole('button', { name: label, exact: true });
   }
 
+  /** 清單模式的縣市篩選 chip（名稱「縣市，不限」「縣市，臺中市，已選取」） */
+  get countyChip(): Locator {
+    return this.page.getByRole('button', { name: /^縣市，/ });
+  }
+
+  /** 「縣市」選單的選項（名稱「臺中市，13 個場地」「臺北市，資料建置中」，比對開頭） */
+  countyRadio(countyName: string): Locator {
+    return this.page.getByRole('radio', { name: new RegExp(`^${countyName}(，|$)`) });
+  }
+
+  /** 清單模式：選一個縣市（選單自動關閉） */
+  async chooseCounty(countyName: string) {
+    await this.countyChip.tap();
+    await this.countyRadio(countyName).tap();
+    await expect(this.countyRadio(countyName)).toBeHidden();
+    await expect(this.countyChip).toHaveAccessibleName(`縣市，${countyName}，已選取`);
+  }
+
   /** 縣市標記（名稱開頭，例：「臺中市，13 個場地」） */
   marker(countyName: string): Locator {
     return this.page.getByTestId('taiwan-map').getByRole('button', { name: new RegExp(`^${countyName}，`) });

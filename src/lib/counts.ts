@@ -27,12 +27,18 @@ export function displayCount(n: number | null | undefined): number | null {
 }
 
 /**
- * 縣市狀態的短說明（找攤位「縣市」選單每一列的小字、VoiceOver 標籤的後半段）：
+ * 縣市狀態的短說明（找攤位、首頁清單「縣市」選單每一列的小字、VoiceOver 標籤的後半段）：
  * 「13 個場地」「已有資料」（不足 10）「資料建置中」；件數還沒取得時回 null（不說）
+ * @param sessionLabel 件數只算這個營業時段時傳它的名稱：0 個寫「沒有「夜市」的資料」。
+ *   那個縣市有場地，只是沒有這一類（或還不知道是哪一類），說「資料建置中」就錯了
  */
-export function countyStatusText(status: CountyDataStatus, count: number | null | undefined): string | null {
+export function countyStatusText(
+  status: CountyDataStatus,
+  count: number | null | undefined,
+  sessionLabel: string | null = null,
+): string | null {
   if (status === 'unknown') return null;
-  if (status === 'empty') return '資料建置中';
+  if (status === 'empty') return sessionLabel ? `沒有「${sessionLabel}」的資料` : '資料建置中';
   const shown = displayCount(count);
   return shown == null ? '已有資料' : `${shown} 個場地`;
 }

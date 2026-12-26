@@ -289,8 +289,9 @@ export type AreaListRow<V extends AreaVenue> =
   | { type: 'venue'; key: string; venue: V };
 
 /**
- * 依「縣市 → 鄉鎮市區 → 場地名」分組成扁平列（FlashList 的 getItemType 用 type 區分）。
- * 縣市依 countyOrder（地圖資產的 sort），鄉鎮市區依代碼，場地依名稱（zh-Hant）；重複 id 只留第一筆（翻頁重疊時）。
+ * 依「縣市 → 鄉鎮市區」分組成扁平列（FlashList 的 getItemType 用 type 區分）；重複 id 只留第一筆（翻頁重疊時）。
+ * 縣市依 countyOrder（地圖資產的 sort），鄉鎮市區依代碼，和伺服器照縣市排的順序相同（FindVenuesFilters.byArea）；
+ * 同一區裡照拿到的順序，不另外照名稱排：兩邊的名稱排法不同，下一頁的場地會插到已經看過的中間。
  */
 export function groupVenuesByArea<V extends AreaVenue>(
   venues: readonly V[],
@@ -302,9 +303,7 @@ export function groupVenuesByArea<V extends AreaVenue>(
     (a, b) =>
       countyOrder(a.countyCode) - countyOrder(b.countyCode) ||
       a.countyCode.localeCompare(b.countyCode) ||
-      a.districtCode.localeCompare(b.districtCode) ||
-      a.name.localeCompare(b.name, 'zh-Hant') ||
-      a.id.localeCompare(b.id),
+      a.districtCode.localeCompare(b.districtCode),
   );
   const rows: AreaListRow<V>[] = [];
   let county: string | null = null;

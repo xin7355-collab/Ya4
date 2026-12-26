@@ -2,17 +2,17 @@ import { describe, expect, it } from '@jest/globals';
 
 import type { CountyVenueCount } from '@/types/domain';
 
-import { countyChipView, homeMapCaption, sessionCountsKnown, taiwanMapA11yLabel } from '../homeMap';
+import {
+  countyChipView,
+  homeListCaption,
+  homeMapCaption,
+  knownCountyCounts,
+  sessionCountsKnown,
+  taiwanMapA11yLabel,
+} from '../homeMap';
 
 describe('homeMapCaption', () => {
-  const base = { mode: 'map' as const, sessionLabel: null, waiting: false, countsKnown: true, markerCount: 1 };
-
-  it('清單模式：說明清單的範圍', () => {
-    expect(homeMapCaption({ ...base, mode: 'list' })).toBe('清單：全部時段的場地，依縣市、鄉鎮市區分組');
-    expect(homeMapCaption({ ...base, mode: 'list', sessionLabel: '夜市', countsKnown: false })).toBe(
-      '清單：「夜市」的場地，依縣市、鄉鎮市區分組',
-    );
-  });
+  const base = { sessionLabel: null, waiting: false, countsKnown: true, markerCount: 1 };
 
   it('件數還在讀：說載入中，不說「未取得」（那是讀不到才說的）；選不選時段都一樣', () => {
     const loading = { ...base, waiting: true, countsKnown: false, markerCount: 0 };
@@ -40,6 +40,18 @@ describe('homeMapCaption', () => {
   });
 });
 
+describe('homeListCaption（清單模式：說明清單的範圍）', () => {
+  it('全台：依縣市、鄉鎮市區分組', () => {
+    expect(homeListCaption(null, null)).toBe('清單：全部時段的場地，依縣市、鄉鎮市區分組');
+    expect(homeListCaption('夜市', null)).toBe('清單：「夜市」的場地，依縣市、鄉鎮市區分組');
+  });
+
+  it('只看一個縣市：說出是哪個縣市，只剩鄉鎮市區分組', () => {
+    expect(homeListCaption(null, '臺北市')).toBe('清單：臺北市全部時段的場地，依鄉鎮市區分組');
+    expect(homeListCaption('夜市', '臺北市')).toBe('清單：臺北市「夜市」的場地，依鄉鎮市區分組');
+  });
+});
+
 describe('sessionCountsKnown', () => {
   const row = (countyCode: string, sessionCounts?: CountyVenueCount['sessionCounts']): CountyVenueCount => ({
     countyCode,
@@ -64,6 +76,27 @@ describe('sessionCountsKnown', () => {
 
   it('沒有任何縣市有場地：已知（真的沒有）', () => {
     expect(sessionCountsKnown([])).toBe(true);
+  });
+});
+
+describe('knownCountyCounts（清單模式的縣市標題、縣市選單）', () => {
+  const rows: CountyVenueCount[] = [
+    { countyCode: '63000', venueCount: 118, sessionCounts: { night_market: 18 } },
+    { countyCode: '09007', venueCount: 2, sessionCounts: {} },
+  ];
+  // 舊版 App 存在手機裡的件數：沒有各時段
+  const old: CountyVenueCount[] = [{ countyCode: '63000', venueCount: 118 }];
+
+  it('沒選時段是總數，選了時段是那一種的場地數（0 的縣市不列）', () => {
+    expect(knownCountyCounts(rows, null)).toEqual({ '63000': 118, '09007': 2 });
+    expect(knownCountyCounts(rows, 'night_market')).toEqual({ '63000': 18 });
+  });
+
+  it('不知道就回 undefined，不能回空的（空的會變成每個縣市都「沒有」）', () => {
+    expect(knownCountyCounts(undefined, null)).toBeUndefined();
+    expect(knownCountyCounts(undefined, 'night_market')).toBeUndefined();
+    expect(knownCountyCounts(old, 'night_market')).toBeUndefined();
+    expect(knownCountyCounts(old, null)).toEqual({ '63000': 118 });
   });
 });
 

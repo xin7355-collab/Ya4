@@ -11,6 +11,7 @@
  * 也不印錯誤訊息原文（連線錯誤的原文有專案網址）。
  */
 import { DEFAULT_FIND_FILTERS, toFindFilters } from '@/features/find/filters';
+import { COUNTIES } from '@/features/map/adminAreas';
 import { MAX_QUERY_RETRIES, classifyApiError, isRetryableError, retryDelayMs } from '@/lib/apiError';
 import type { VenueRepository } from '@/services/repositories/types';
 
@@ -32,6 +33,15 @@ export const READ_LABELS: Readonly<Record<ReadMethod, string>> = {
   searchStallItems: '我要賣什麼',
 };
 
+/** 同一種讀取、只有某一頁才送的參數：那個參數的 migration 忘了部署，只有那一頁打不開，要另外試 */
+export const VARIANT_LABELS = {
+  findVenuesByArea: '首頁清單',
+} as const;
+
+export type ReadItem = ReadMethod | keyof typeof VARIANT_LABELS;
+
+const LABELS: Readonly<Record<ReadItem, string>> = { ...READ_LABELS, ...VARIANT_LABELS };
+
 /** 前面讀不到、拿不到真的場地時，後面幾項改用這組參數試：至少看得出函式在不在 */
 const FALLBACK = {
   county: '66000',
@@ -43,7 +53,7 @@ export interface LiveApiReport {
   ok: boolean;
   /** 一項一行：✓ 讀得到、✗ 讀不到（附 HTTP 狀態與錯誤代碼） */
   lines: string[];
-  failed: ReadMethod[];
+  failed: ReadItem[];
   /** 讀不到的原因是連不上或伺服器暫時錯誤（專案被暫停、故障），不是 App 和資料庫對不上 */
   unreachable: boolean;
 }
@@ -70,11 +80,11 @@ export async function checkLiveApi(
 
   /** 讀一項；wrong 回傳字串＝讀得到、但內容不對。重試規則和 App 一樣：連不上與 5xx 才重試，4xx 重試也不會好 */
   const read = async <T>(
-    method: ReadMethod,
+    item: ReadItem,
     call: () => Promise<T>,
     wrong: (value: T) => string | null = () => null,
   ): Promise<T | null> => {
-    const label = `${READ_LABELS[method]}（${method}）`;
+    const label = `${LABELS[item]}（${item}）`;
     for (let retry = 0; ; retry += 1) {
       let reason: string;
       let temporary = false;
@@ -95,7 +105,7 @@ export async function checkLiveApi(
         continue;
       }
       report.lines.push(`✗ ${label}：${reason}`);
-      report.failed.push(method);
+      report.failed.push(item);
       report.ok = false;
       report.unreachable ||= temporary;
       return null;
@@ -134,6 +144,14 @@ export async function checkLiveApi(
     ),
   );
   await read('findVenues', () => repo.findVenues(toFindFilters(DEFAULT_FIND_FILTERS, { coords: null, now }), { limit: 1 }));
+  // 首頁清單照縣市往下列：參數送得到還不夠，沒有真的照縣市排的話，縣市底下只列得出一兩個場地
+  const withVenues = new Set(counties?.filter((r) => r.venueCount > 0).map((r) => r.countyCode));
+  const firstCounty = COUNTIES.find((c) => withVenues.has(c.code))?.code;
+  await read(
+    'findVenuesByArea',
+    () => repo.findVenues({ includeUnknownLegal: true, byArea: true }, { limit: 1 }),
+    ([first]) => (firstCounty && first?.countyCode !== firstCounty ? '讀得到，但沒有照縣市排' : null),
+  );
   await read('recentFeePlans', () => repo.recentFeePlans(1));
   await read('searchStallItems', () => repo.searchStallItems('地瓜球', { limit: 1 }));
   return report;
@@ -141,7 +159,7 @@ export async function checkLiveApi(
 
 /** 讀不到時，Actions 的紅色錯誤要寫的標題與下一步 */
 export function failureAdvice(report: LiveApiReport): { title: string; body: string } {
-  const which = report.failed.map((m) => READ_LABELS[m]).join('、');
+  const which = report.failed.map((item) => LABELS[item]).join('、');
   return report.unreachable
     ? {
         title: '連不上正式資料庫，這一版沒有推到 iPhone',
