@@ -7,6 +7,7 @@
  */
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
 
+import { isUuid } from '@/lib/analyticsInstallId';
 import type { StallQuery } from '@/lib/stallSearch';
 import { persistedQueryOptions } from '@/services/query/queryClient';
 import { getVenueRepository } from '@/services/repositories';
@@ -32,12 +33,15 @@ export const stallKeys = {
   search: (norm: string, countyCode: string | null) => ['stall-search', norm, countyCode ?? ''] as const,
 };
 
-/** 場地頁「攤位營業項目」：venueId 沒有（場地還在讀）時不查 */
-export function useVenueStallLists(venueId: string | undefined) {
+/**
+ * 場地頁「攤位營業項目」。id 可以直接給網址上的代碼：是 uuid 就查（和場地資料同時送，不必等場地回來）；
+ * 分享連結的 short_id 不查（伺服器只收 uuid），場地資料回來、換成 uuid 後才查。
+ */
+export function useVenueStallLists(id: string | undefined) {
   return useQuery({
-    queryKey: stallKeys.venueLists(venueId ?? ''),
-    queryFn: ({ signal }) => getVenueRepository().getVenueStallLists(venueId as string, { signal }),
-    enabled: Boolean(venueId),
+    queryKey: stallKeys.venueLists(id ?? ''),
+    queryFn: ({ signal }) => getVenueRepository().getVenueStallLists(id as string, { signal }),
+    enabled: isUuid(id),
     ...persistedQueryOptions,
   });
 }

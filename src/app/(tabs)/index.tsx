@@ -223,7 +223,11 @@ export default function HomeScreen() {
           </View>
         </View>
         <MapAttribution />
-        <MapLegend markerColor={tone.background} countsKnown={countsKnown} />
+        <MapLegend
+          markerColor={tone.background}
+          countsKnown={countsKnown}
+          loading={countyCounts.isPending && countyCounts.failureCount === 0}
+        />
 
         <View style={styles.section}>
           <SectionHeader title="縣市清單" subtitle="依區域分組；小縣市也可以直接點這裡" />

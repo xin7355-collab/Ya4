@@ -9,6 +9,7 @@ import {
   countyCountsForSession,
   countyMarkerAccessibilityLabel,
   countyTileCounts,
+  countyVenueTotal,
   districtTileCounts,
   groupVenuesByArea,
   matchesTile,
@@ -92,6 +93,16 @@ describe('分類磚的數字（APP_SPEC §4.3：磚數字＝點磚後的清單�
     };
     expect(countyTileCounts([row, other])).toEqual({ morning_market: 2, evening_market: 1, night_market: 1, other: 3 });
     expect(countyTileCounts([])).toEqual({});
+  });
+
+  it('countyVenueTotal：全部時段用場地總數（還不知道是哪一類的也算）、選了分類用那一類；件數還沒取得＝undefined，不是 0', () => {
+    const untyped: DistrictVenueCount = { districtCode: '66000030', total: 5, bySession: {}, otherVenueCount: 0 };
+    expect(countyVenueTotal([row, untyped], null)).toBe(row.total + 5);
+    expect(countyVenueTotal([row, untyped], 'other')).toBe(countyTileCounts([row, untyped]).other);
+    expect(countyVenueTotal([untyped], 'night_market')).toBe(0);
+    expect(countyVenueTotal([], null)).toBe(0);
+    expect(countyVenueTotal(undefined, null)).toBeUndefined();
+    expect(countyVenueTotal(undefined, 'other')).toBeUndefined();
   });
 });
 

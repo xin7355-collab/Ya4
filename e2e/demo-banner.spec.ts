@@ -60,6 +60,9 @@ test.describe('示意資料橫幅', () => {
     // 5 個分頁都切換得過去（ROADMAP「App 外殼收尾」驗收），切回地圖時橫幅照樣在
     await tab(page, '地圖').tap();
     await expectBannerAbove(demoBanner.root, home.title);
+    // 切回第一個分頁，網頁版是呼叫瀏覽器的「上一頁」（非同步）：網址變回首頁才算做完。沒等就整頁打開別的網址，
+    // 還沒做完的「上一頁」會把頁面帶回首頁（CI 偶爾第一次失敗、重跑才過；本機抓準時機重現過）
+    await expect(page).toHaveURL('/');
 
     // 從分享連結直接打開的堆疊頁：橫幅在導覽列下面、內容上面
     await district.goto(EAST_DISTRICT.code);

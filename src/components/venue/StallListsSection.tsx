@@ -22,7 +22,7 @@ import { SectionHeader } from '@/components/common/SectionHeader';
 import { Disclaimer } from '@/components/venue/Disclaimer';
 import { DISCLAIMER_STALL_ITEMS } from '@/constants/attribution';
 import { Spacing } from '@/constants/theme';
-import { useVenueStallLists } from '@/features/stalls/hooks';
+import type { useVenueStallLists } from '@/features/stalls/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { userErrorMessage } from '@/lib/apiError';
@@ -42,10 +42,16 @@ import type { VenueStallList } from '@/types/domain';
 
 const TITLE = '攤位營業項目';
 
-export function StallListsSection({ venueId, countyCode, today }: { venueId: string; countyCode: string; today: string }) {
+interface StallListsSectionProps {
+  /** 查詢由場地頁送：頁面要知道回來了沒，才知道下面的區塊可不可以先畫（venue/[id].tsx） */
+  query: ReturnType<typeof useVenueStallLists>;
+  countyCode: string;
+  today: string;
+}
+
+export function StallListsSection({ query, countyCode, today }: StallListsSectionProps) {
   const router = useRouter();
   const online = useIsOnline();
-  const query = useVenueStallLists(venueId);
   const lists = query.data;
 
   if (lists === undefined) {

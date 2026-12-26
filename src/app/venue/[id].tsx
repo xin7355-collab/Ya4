@@ -6,10 +6,11 @@
  * 底部行動列（VenueActionBar）：導航｜電話｜報名／官網／社群｜收藏，捲到哪裡都按得到；收藏只在行動列。
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
  * 導航／打電話／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
- * 官網、社群專頁的網址只會是 https://（資料表 CHECK；管理員從 App 改的還要通過 private.is_safe_https_url），
- * 畫面上再用 isHttpsLink 擋一次（APP_SPEC §4.4 驗收：非 https:// 的網址不顯示為連結）。
- * 「地點與聯絡」寫出管理或主辦單位（2026-12-25 從標頭移過來：標頭只寫縣市・區，單位名稱沒有標示會被當成地名），
- * 「打電話」只撥這個單位的電話（ContactPhoneButton；看不懂的舊值不顯示）；沒有電話就列可以先問的機關（AskFirstContact）。
+ * 「地點與聯絡」整張卡片在 VenueContactCard（管理單位、電話、可以先問的機關、官網、社群專頁）。
+ *
+ * 出現以後不往下跳（APP_SPEC §3.4）：攤位清單是另一個請求，和場地資料同時送；第一次還沒回來前，它下面的「地點與聯絡」
+ * 「資料來源」先放骨架。以前是場地資料一到就全部畫出來，清單晚一步插進來，把「打電話」、地圖按鈕往下推
+ * 900 多像素（正式資料 147 個場地），正要點的人會點到清單上（2026-12-26 重現過：點擊落在「大腸包小腸」）。
  *
  * 暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）：最上面橫幅＋標題列徽章、不標營業中／非營業時間、
  * 招商最上面提醒，已歇業不顯示「前往報名頁面」（src/lib/venueStatus.ts）。
@@ -17,13 +18,8 @@
  * （src/lib/closures.ts、schedule.ts 的 venueOpenStatus）。
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import {
-  Globe,
-  MapPin,
-  Users,
-} from '@/components/common/icons';
 import { useMemo } from 'react';
-import { Linking, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Badge, DemoBadge } from '@/components/common/Badge';
@@ -33,10 +29,7 @@ import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton, SkeletonBlock } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
-import { AskFirstContact } from '@/components/venue/AskFirstContact';
 import { CredibilityBadge } from '@/components/venue/CredibilityBadge';
-import { ContactPhoneButton } from '@/components/venue/ContactPhoneButton';
-import { ExternalMapLinks } from '@/components/venue/ExternalMapLinks';
 import { FeeModule } from '@/components/venue/FeeModule';
 import { GoodsChips } from '@/components/venue/GoodsChips';
 import { LegalBadgeButton } from '@/components/venue/LegalBadgeButton';
@@ -47,30 +40,32 @@ import { StallListsSection } from '@/components/venue/StallListsSection';
 import { VenueActionBar } from '@/components/venue/VenueActionBar';
 import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
 import { VenueClosureBanner } from '@/components/venue/VenueClosureBanner';
-import { VenueMiniMap } from '@/components/venue/VenueMiniMap';
+import { VenueContactCard } from '@/components/venue/VenueContactCard';
 import { VenueSources } from '@/components/venue/VenueSources';
 import { DEMO_NOTICE, DISCLAIMER_SHORT } from '@/constants/attribution';
 import { OPEN_STATUS, VENUE_KINDS } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
+import { useVenueStallLists } from '@/features/stalls/hooks';
 import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { formatTaipeiDate } from '@/lib/datetime';
 import { isSessionValidOn, toTaipeiClock, venueOpenStatus } from '@/lib/schedule';
-import { isHttpsLink } from '@/lib/venueActions';
 import { shownAliases } from '@/lib/venueAliases';
 import { venueSourceEntries } from '@/lib/venueSources';
 import { venueClosureNotice } from '@/lib/venueStatus';
-import { peekVenueSource, trackOutboundClick } from '@/services/analytics';
+import { peekVenueSource } from '@/services/analytics';
 import { useTrackVenueViewed } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
 
 export default function VenueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const router = useRouter();
-  const { colors, isDark } = useAppTheme();
+  const { colors } = useAppTheme();
   const venueQuery = useVenue(id);
   const { data: venue, isPending, isError, error, refetch } = venueQuery;
+  // App 裡點進來的 id 就是 uuid：不等場地資料回來就先查；分享連結的 short_id 要等場地回來才知道 uuid
+  const stallLists = useVenueStallLists(venue?.id ?? id);
   // 網路橫幅（ADR-0016）：離線時說這份資料是幾點讀到的，有網路但重新整理失敗時說「資料暫時無法更新」
   const networkQueries = [venueQuery];
   const viewSource = useMemo(() => peekVenueSource(id), [id]);
@@ -127,8 +122,8 @@ export default function VenueScreen() {
   const openStatus = statusNotice ? null : venueOpenStatus(venue.sessions, now, closures);
 
   const aliases = shownAliases(venue.name, venue.aliases, `${venue.countyName}${venue.districtName}`);
-  const websiteUrl = isHttpsLink(venue.websiteUrl) ? venue.websiteUrl : null;
-  const socialUrl = isHttpsLink(venue.socialUrl) ? venue.socialUrl : null;
+  // 還不知道有沒有攤位清單：下面先放骨架，不先畫出來再被清單往下推。失敗過一次（正在重試）就不等了，先給聯絡方式
+  const waitForStallLists = stallLists.isPending && stallLists.failureCount === 0;
 
   return (
     <Screen footer={<VenueActionBar venue={venue} now={now} />} networkQueries={networkQueries}>
@@ -206,70 +201,28 @@ export default function VenueScreen() {
         </Card>
       ) : null}
 
-      {/* 用場地 uuid（路由參數可能是 short_id）；沒有清單時整塊不顯示 */}
-      <StallListsSection venueId={venue.id} countyCode={venue.countyCode} today={today} />
-
-      <Card>
-        <SectionHeader title="地點與聯絡" />
-        {/* 手機版小地圖（點了開地圖 App）；網頁版不畫，只有地址與下面的地圖按鈕（APP_SPEC §4.4 位置） */}
-        <VenueMiniMap venueId={venue.id} name={venue.name} lat={venue.lat} lng={venue.lng} />
-        <View style={styles.addressRow}>
-          <MapPin size={18} color={isDark ? colors.text : colors.secondary} />
-          <AppText variant="body" style={styles.flex} selectable>
-            {venue.address ?? `${venue.countyName}${venue.districtName}`}
-          </AppText>
-        </View>
-        {venue.isDemo ? (
-          <AppText variant="caption" color="textSecondary">
-            示意資料的座標為該區中心附近的虛構位置。
-          </AppText>
-        ) : null}
-        <ExternalMapLinks lat={venue.lat} lng={venue.lng} label={venue.name} venueId={venue.id} surface="venue_detail" />
-        {/* 沒有電話也寫：公有市場多半找公所，至少知道要問誰。緊接在電話上面，看得出撥過去是哪個單位 */}
-        {venue.managerOrg ? (
-          <AppText variant="body" selectable>
-            管理或主辦單位：{venue.managerOrg}
-          </AppText>
-        ) : null}
-        <ContactPhoneButton venueId={venue.id} phone={venue.contactPhone} />
-        <AskFirstContact venue={venue} />
-        {websiteUrl ? (
-          <Button
-            label="官方網站"
-            icon={Globe}
-            variant="outline"
-            onPress={() => {
-              trackOutboundClick(venue.id, 'website', 'venue_detail');
-              Linking.openURL(websiteUrl).catch(() => undefined);
-            }}
-          />
-        ) : null}
-        {socialUrl ? (
-          <Button
-            label="社群專頁"
-            icon={Users}
-            variant="outline"
-            onPress={() => {
-              trackOutboundClick(venue.id, 'social', 'venue_detail');
-              Linking.openURL(socialUrl).catch(() => undefined);
-            }}
-          />
-        ) : null}
-      </Card>
-
-      <Card>
-        <SectionHeader title="資料來源" />
-        <VenueSources entries={sources} />
-        <AppText variant="caption" color="textSecondary" tabular>
-          {/* 開放資料寫進來的還沒有人確認過：和上面徽章旁的「尚未確認」同一句，不是一個「—」 */}
-          場地基本資料確認日期：{venue.verifiedAt ? formatTaipeiDate(venue.verifiedAt) : '尚未確認'}
-        </AppText>
-        <AppText variant="caption" color="textSecondary">
-          {DISCLAIMER_SHORT}
-        </AppText>
-        <Button label="資料來源與授權說明" variant="outline" onPress={() => router.push('/about')} />
-        <ReportErrorButton venueId={venue.id} />
-      </Card>
+      {waitForStallLists ? (
+        <ListSkeleton rows={2} />
+      ) : (
+        <>
+          {/* 沒有清單時整塊不顯示 */}
+          <StallListsSection query={stallLists} countyCode={venue.countyCode} today={today} />
+          <VenueContactCard venue={venue} />
+          <Card>
+            <SectionHeader title="資料來源" />
+            <VenueSources entries={sources} />
+            <AppText variant="caption" color="textSecondary" tabular>
+              {/* 開放資料寫進來的還沒有人確認過：和上面徽章旁的「尚未確認」同一句，不是一個「—」 */}
+              場地基本資料確認日期：{venue.verifiedAt ? formatTaipeiDate(venue.verifiedAt) : '尚未確認'}
+            </AppText>
+            <AppText variant="caption" color="textSecondary">
+              {DISCLAIMER_SHORT}
+            </AppText>
+            <Button label="資料來源與授權說明" variant="outline" onPress={() => router.push('/about')} />
+            <ReportErrorButton venueId={venue.id} />
+          </Card>
+        </>
+      )}
     </Screen>
   );
 }
@@ -278,6 +231,4 @@ const styles = StyleSheet.create({
   loading: { gap: Spacing.md, paddingTop: Spacing.lg },
   hero: { gap: Spacing.xs, paddingTop: Spacing.sm },
   badges: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.xs },
-  flex: { flex: 1 },
-  addressRow: { flexDirection: 'row', gap: Spacing.sm, alignItems: 'flex-start' },
 });

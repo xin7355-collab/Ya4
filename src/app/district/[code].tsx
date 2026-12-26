@@ -58,6 +58,9 @@ export default function DistrictScreen() {
   const districtRow = district ? counts.byDistrict[district.code] : undefined;
   const coverage = counts.data !== undefined ? districtCoverage(districtRow ? [districtRow] : []) : null;
   const tilesNote = tilesCoverageNote(coverage);
+  // 從搜尋、分享連結進來時沒有縣市頁的件數快取：第一次還沒回來前，分類磚以下先放骨架。以前先畫「場地數未取得」，
+  // 件數回來多出一行說明，「清單／地圖模式」就往下移（APP_SPEC §3.4）。失敗過一次（正在重試）就不等了，場地照樣列
+  const waitForCounts = counts.isPending && counts.failureCount === 0;
   const untyped = untypedCount(coverage) ?? 0;
 
   const list: VenueCard[] = useMemo(() => {
@@ -94,16 +97,8 @@ export default function DistrictScreen() {
     router.push({ pathname: '/venue/[id]', params: { id } });
   };
 
-  const header = (
-    <View style={styles.headerBox}>
-      <View style={styles.titleBox}>
-        <AppText variant="title" accessibilityRole="header">
-          {district.name}
-        </AppText>
-        <AppText variant="caption" color="textSecondary">
-          {district.countyName}
-        </AppText>
-      </View>
+  const controls = (
+    <>
       {/* 先看資料，再看錯誤（ADR-0016）：重新整理失敗時 status 是 error 但件數還在，磚照常顯示數字，
           不要突然變成「場地數未取得」；真的沒有件數（第一次載入就失敗）才說未取得 */}
       <SessionTypeTiles
@@ -157,6 +152,20 @@ export default function DistrictScreen() {
           onRetryUpdate={bboxPins.retry}
         />
       ) : null}
+    </>
+  );
+
+  const header = (
+    <View style={styles.headerBox}>
+      <View style={styles.titleBox}>
+        <AppText variant="title" accessibilityRole="header">
+          {district.name}
+        </AppText>
+        <AppText variant="caption" color="textSecondary">
+          {district.countyName}
+        </AppText>
+      </View>
+      {waitForCounts ? <ListSkeleton rows={2} /> : controls}
     </View>
   );
 
@@ -187,7 +196,7 @@ export default function DistrictScreen() {
     <Screen scroll={false} networkQueries={[counts, venues]}>
       <Stack.Screen options={{ title: `${district.countyName}${district.name}` }} />
       <FlashList
-        data={mode === 'list' ? list : []}
+        data={mode === 'list' && !waitForCounts ? list : []}
         keyExtractor={(v) => v.id}
         renderItem={({ item }) => (
           <View style={styles.item}>
@@ -195,7 +204,7 @@ export default function DistrictScreen() {
           </View>
         )}
         ListHeaderComponent={header}
-        ListEmptyComponent={mode === 'list' ? empty : null}
+        ListEmptyComponent={mode === 'list' && !waitForCounts ? empty : null}
         contentContainerStyle={styles.content}
       />
     </Screen>

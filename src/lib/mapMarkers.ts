@@ -69,6 +69,18 @@ export function countyTileCounts(rows: readonly DistrictVenueCount[]): Partial<R
   return out;
 }
 
+/**
+ * 這個縣市有幾個場地（選了分類時只算那一類）；各區件數還沒取得＝undefined。
+ * 縣市頁用它在標記載完之前就知道地圖畫不畫得完（上限 MAX_MAP_MARKERS），說明一次就位、不等載完才多一段。
+ */
+export function countyVenueTotal(
+  rows: readonly DistrictVenueCount[] | undefined,
+  tile: DistrictTileType | null,
+): number | undefined {
+  if (rows === undefined) return undefined;
+  return tile ? (countyTileCounts(rows)[tile] ?? 0) : rows.reduce((n, r) => n + r.total, 0);
+}
+
 // ---------------------------------------------------------------- 全台縣市標記
 
 /** 某縣市各區的時段件數加總成縣市（一個場地只屬於一個區，所以各區相加不會重複計算） */

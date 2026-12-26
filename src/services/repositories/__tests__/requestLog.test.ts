@@ -86,6 +86,28 @@ describe('withRequestLog', () => {
     expect(hook.calls.map((c) => c.method)).toEqual(['fail', 'reject']);
   });
 
+  it('delayMs：指定的方法晚一點才開始，結果與錯誤不變；馬上記一筆；其他方法不受影響', async () => {
+    jest.useFakeTimers();
+    try {
+      const hook: RequestLogHook = { calls: [], delayMs: { add: 500, fail: 500 } };
+      const repo = withRequestLog(new Fake(), hook);
+      const done: string[] = [];
+      const add = repo.add(1).then((n) => done.push(`add ${n}`));
+      // 同步丟錯的方法，延後以後變成 Promise 失敗（資料層的方法本來就都是非同步）
+      const fail = Promise.resolve(repo.fail()).catch((e: unknown) => done.push(`fail ${String(e)}`));
+      const reject = repo.reject().catch(() => done.push('reject'));
+      expect(hook.calls.map((c) => c.method)).toEqual(['add', 'fail', 'reject']);
+      await reject;
+      await jest.advanceTimersByTimeAsync(499);
+      expect(done).toEqual(['reject']);
+      await jest.advanceTimersByTimeAsync(1);
+      await Promise.all([add, fail]);
+      expect(done).toEqual(['reject', 'add 42', 'fail Error: 壞了']);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('包示意資料 repository：結果與沒包時一樣，只記外部呼叫（內部的 roundTrip 不算）', async () => {
     const hook: RequestLogHook = { calls: [] };
     const plain = new MockVenueRepository({ latencyMs: 0 });

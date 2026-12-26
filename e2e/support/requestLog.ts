@@ -15,11 +15,17 @@ export interface LoggedCall {
   args: unknown[];
 }
 
-/** 每次載入頁面前放好空的紀錄（App 第一次用到資料層時讀取；重新載入頁面會從空的開始） */
-export async function installRequestLog(page: Page) {
-  await page.addInitScript((key) => {
-    (window as unknown as Record<string, unknown>)[key] = { calls: [] };
-  }, REQUEST_LOG_KEY);
+/**
+ * 每次載入頁面前放好空的紀錄（App 第一次用到資料層時讀取；重新載入頁面會從空的開始）。
+ * delayMs：讓某些方法晚一點才回來（例：`{ getVenueStallLists: 800 }`），模擬正式環境裡比較慢的那個請求。
+ */
+export async function installRequestLog(page: Page, opts: { delayMs?: Record<string, number> } = {}) {
+  await page.addInitScript(
+    ([key, delayMs]) => {
+      (window as unknown as Record<string, unknown>)[key] = { calls: [], delayMs };
+    },
+    [REQUEST_LOG_KEY, opts.delayMs ?? {}] as const,
+  );
 }
 
 /** 目前為止的資料層呼叫（可只看某個方法）。沒裝紀錄就丟錯，免得「0 次」其實是沒在記 */

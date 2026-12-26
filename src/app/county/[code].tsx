@@ -38,7 +38,7 @@ import { MAX_MAP_MARKERS, useMapVenues } from '@/features/map/useMapData';
 import { useCountyCounts, useDistrictCounts } from '@/features/venues/hooks';
 import { countyPageState } from '@/lib/countyPage';
 import { districtCoverage, tilesCoverageNote } from '@/lib/coverage';
-import { countyTileCounts, districtTileCounts, sessionTypesOfTile } from '@/lib/mapMarkers';
+import { countyTileCounts, countyVenueTotal, districtTileCounts, sessionTypesOfTile } from '@/lib/mapMarkers';
 import { noteVenueSource } from '@/services/analytics';
 import { useFindStore } from '@/store/find';
 import type { SessionType } from '@/types/domain';
@@ -156,6 +156,8 @@ export default function CountyScreen() {
   // status 會變成 error 但資料還在，用 isSuccess 判斷會讓件數突然消失、清單全部展開。
   // 真的沒有件數（第一次載入就失敗）時清單照樣可點，但不顯示件數、不收合，不把每一區都說成沒有資料
   const countsKnown = counts.data !== undefined;
+  // 件數知道就用件數判斷地圖畫不畫得完；還不知道才等標記載完
+  const venueTotal = countyVenueTotal(counts.data, tile);
   const tilesNote = tilesCoverageNote(districtCoverage(counts.data));
 
   const venueById = new Map(mapVenues.venues.map((v) => [v.id, v]));
@@ -203,7 +205,7 @@ export default function CountyScreen() {
           isError={mapVenues.isError && mapVenues.data === undefined}
           error={mapVenues.error}
           loadingMore={mapVenues.loadingMore}
-          truncated={mapVenues.truncated}
+          truncated={venueTotal === undefined ? mapVenues.truncated : venueTotal > MAX_MAP_MARKERS}
           maxMarkers={MAX_MAP_MARKERS}
           onRetry={() => void mapVenues.refetch()}
         />
@@ -213,46 +215,49 @@ export default function CountyScreen() {
           <ErrorState error={counts.error} onRetry={() => counts.refetch()} />
         ) : null}
 
-        {hasData ? (
-          <View style={styles.section}>
-            <SectionHeader title="依營業時段" subtitle="點選分類，下方清單只顯示有該時段的區" />
-            <SessionTypeTiles counts={countyTiles} selected={tile} onSelect={selectTile} />
-            {tilesNote ? (
-              <AppText variant="caption" color="textSecondary" tabular>
-                {tilesNote}
-              </AppText>
+        {/* 件數第一次還沒回來前只放骨架：先畫出標題和按鈕的話，分類磚和清單一回來就把它們往下推一整頁 */}
+        {counts.isPending ? (
+          <ListSkeleton rows={4} />
+        ) : (
+          <>
+            {hasData ? (
+              <View style={styles.section}>
+                <SectionHeader title="依營業時段" subtitle="點選分類，下方清單只顯示有該時段的區" />
+                <SessionTypeTiles counts={countyTiles} selected={tile} onSelect={selectTile} />
+                {tilesNote ? (
+                  <AppText variant="caption" color="textSecondary" tabular>
+                    {tilesNote}
+                  </AppText>
+                ) : null}
+              </View>
             ) : null}
-          </View>
-        ) : null}
 
-        <View style={styles.section}>
-          <SectionHeader
-            title="鄉鎮市區"
-            subtitle={tile ? `顯示有「${SESSION_TYPES[tile].label}」的場地數` : '數字為已收錄的場地數'}
-          />
-          {counts.isPending ? (
-            <ListSkeleton rows={3} />
-          ) : (
-            <CountyDistrictList
-              districts={asset.districts}
-              counts={countsKnown ? totalByDistrict : null}
-              tileLabel={tile ? SESSION_TYPES[tile].label : null}
-              onOpenDistrict={openDistrict}
+            <View style={styles.section}>
+              <SectionHeader
+                title="鄉鎮市區"
+                subtitle={tile ? `顯示有「${SESSION_TYPES[tile].label}」的場地數` : '數字為已收錄的場地數'}
+              />
+              <CountyDistrictList
+                districts={asset.districts}
+                counts={countsKnown ? totalByDistrict : null}
+                tileLabel={tile ? SESSION_TYPES[tile].label : null}
+                onOpenDistrict={openDistrict}
+              />
+            </View>
+
+            {/* APP_SPEC §4.2「在臺中市找攤位」：找攤位的縣市條件設成這個縣市（其他已設的條件保留），再切到找攤位 */}
+            <Button
+              label={`在${county.name}找攤位`}
+              icon={ListFilter}
+              variant="outline"
+              onPress={() => {
+                setFindFilter('countyCode', county.code);
+                router.push('/explore');
+              }}
+              accessibilityHint={`開啟找攤位，只看${county.name}，可再依星期、距離、攤位費篩選`}
             />
-          )}
-        </View>
-
-        {/* APP_SPEC §4.2「在臺中市找攤位」：找攤位的縣市條件設成這個縣市（其他已設的條件保留），再切到找攤位 */}
-        <Button
-          label={`在${county.name}找攤位`}
-          icon={ListFilter}
-          variant="outline"
-          onPress={() => {
-            setFindFilter('countyCode', county.code);
-            router.push('/explore');
-          }}
-          accessibilityHint={`開啟找攤位，只看${county.name}，可再依星期、距離、攤位費篩選`}
-        />
+          </>
+        )}
       </Screen>
       {selectedVenue ? (
         <VenueSummaryCard
