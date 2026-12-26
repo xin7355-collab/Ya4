@@ -19,7 +19,7 @@ import type { Page } from '@playwright/test';
 import { DISCLAIMER_SHORT } from '../src/constants/attribution';
 import { expect, test } from './fixtures';
 import { DALI_NIGHT, DEMO_SOURCES, NANTUN_EVENING, XITUN_FAIR } from './support/demo';
-import { findHorizontalOverflow } from './support/layout';
+import { findHorizontalOverflow, stillBox } from './support/layout';
 
 const NOW = new Date('2026-12-04T12:00:00+08:00');
 
@@ -176,8 +176,9 @@ test.describe('可信度徽章（APP_SPEC §5.4、DESIGN §5.6）', () => {
     expect(overflow.offenders).toEqual([]);
     expect(overflow.documentScrollWidth).toBeLessThanOrEqual(overflow.viewportWidth);
     const viewport = page.viewportSize()!;
-    const headingBox = await venue.credibilitySheet.getByRole('heading').boundingBox();
     const done = venue.credibilitySheet.getByRole('button', { name: '知道了', exact: true });
+    await stillBox(done, '說明一直在動，停不下來');
+    const headingBox = await venue.credibilitySheet.getByRole('heading').boundingBox();
     const doneBox = await done.boundingBox();
     expect(headingBox, '說明的標題沒有畫出來').not.toBeNull();
     expect(doneBox, '「知道了」沒有畫出來').not.toBeNull();

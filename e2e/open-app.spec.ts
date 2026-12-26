@@ -3,10 +3,11 @@
  * expo export 把 public/ 原樣複製到打包輸出，所以測試伺服器的 /open/ 就是 GitHub Pages 上的 /Ya4/open/。
  * 創辦人用 iPhone 的 Safari 打開、加到主畫面，以後每次從這裡進 App：
  * - 320／390 寬都不用左右捲；「打開最新版」在第一個畫面就看得到、不用往下滑。
- * - 兩個按鈕至少 44pt 高、44pt 寬（HIG 點擊目標），連結是固定連結（頻道，不是單一更新）。
+ * - 三個按鈕至少 44pt 高、44pt 寬（HIG 點擊目標），連結是固定連結（頻道，不是單一更新）。
+ * - 「Expo Go 更新後按這個」緊接在主按鈕後面：打不開、回到這一頁時不用找（ADR-0013 補充：Expo Go 換版）。
  * - 除了頁面本身不發任何請求：沒有 JavaScript、字型、圖片、統計。
  * - 淺色與深色（跟系統設定）都套對底色，所有文字對比度達 WCAG AA。
- * 連結的專案 ID、runtime、頻道和 app.json／推送腳本一致由 jest `src/constants/__tests__/openAppPage.test.ts` 檢查；
+ * 連結的專案 ID、runtime、SDK、頻道和 app.json／package.json／推送腳本一致由 jest `src/constants/__tests__/openAppPage.test.ts` 檢查；
  * 這裡不點按鈕（exp:// 要 iPhone 上的 Expo Go 才打得開）。
  */
 import type { Page } from '@playwright/test';
@@ -17,8 +18,9 @@ import { findHorizontalOverflow } from './support/layout';
 
 const PROJECT = '19fc2993-a31c-4888-b96f-d936b9fb1092';
 const BUTTONS = [
-  { name: '打開最新版', channel: 'preview' },
-  { name: '打開示意資料版', channel: 'preview-demo' },
+  { name: '打開最新版', runtime: '1.0.0', channel: 'preview' },
+  { name: 'Expo Go 更新後按這個', runtime: '1.1.0', channel: 'preview' },
+  { name: '打開示意資料版', runtime: '1.0.0', channel: 'preview-demo' },
 ] as const;
 
 /** 打開入口頁，記下頁面發出的每一個請求（favicon 是瀏覽器自己要的，不算頁面載入的資源） */
@@ -38,17 +40,17 @@ test.describe('在 iPhone 打開 App 的入口頁（ADR-0013 補充：固定連�
     const requests = await openEntry(page);
     await expect(page).toHaveTitle('打開攤販人生');
     await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex, nofollow');
-    for (const name of ['第一次使用', '看到的還是舊畫面？', '示意資料版（驗收畫面用）']) {
-      await expect(page.getByRole('heading', { level: 2, name, exact: true })).toBeVisible();
-    }
+    // 順序：主按鈕 → 打不開時改按的那一顆 → 其他說明
+    await expect(page.getByRole('heading', { level: 2 })).toHaveText(['Expo Go 更新後打不開？', '第一次使用', '看到的還是舊畫面？', '示意資料版（驗收畫面用）']);
+    await expect(page.getByRole('link')).toHaveText(BUTTONS.map((b) => b.name));
 
     const viewport = page.viewportSize();
     expect(viewport).not.toBeNull();
-    for (const { name, channel } of BUTTONS) {
+    for (const { name, runtime, channel } of BUTTONS) {
       const link = page.getByRole('link', { name, exact: true });
       await expect(link).toHaveAttribute(
         'href',
-        `exp://u.expo.dev/${PROJECT}?runtime-version=1.0.0&channel-name=${channel}`,
+        `exp://u.expo.dev/${PROJECT}?runtime-version=${runtime}&channel-name=${channel}`,
       );
       const box = await link.boundingBox();
       expect(box, `${name} 沒有畫出來`).not.toBeNull();

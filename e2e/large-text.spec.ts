@@ -25,7 +25,7 @@ import {
   LARGEST_STANDARD_SCALE,
   visibleScrollRatio,
 } from './support/fontScale';
-import { findHorizontalOverflow } from './support/layout';
+import { findHorizontalOverflow, stillBox } from './support/layout';
 import { MAIN_ROUTES } from './support/routes';
 
 const SCALES = [
@@ -36,12 +36,14 @@ const SCALES = [
 /** 內容區至少要看得到畫面的四分之一：再少就放不下一張場地卡片的名稱與攤位費 */
 const MIN_CONTENT_RATIO = 0.25;
 
-/** 整顆按鈕都在畫面裡（沒有被擠到下面、也沒有被切掉） */
+/** 整顆按鈕都在畫面裡（沒有被擠到外面、也沒有被切掉）；說明、選單、資訊卡是滑上來的，停好才量 */
 async function expectInsideScreen(page: Page, button: Locator, what: string) {
-  const box = (await button.boundingBox())!;
-  expect(box, `${what}沒有畫出來`).not.toBeNull();
+  const box = await stillBox(button, `${what}沒有畫出來，或一直在動`);
+  const { width, height } = page.viewportSize()!;
   expect(box.y, `${what}超出畫面上緣`).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height, `${what}超出畫面下緣`).toBeLessThanOrEqual(page.viewportSize()!.height);
+  expect(box.y + box.height, `${what}超出畫面下緣`).toBeLessThanOrEqual(height);
+  expect(box.x, `${what}超出畫面左緣`).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width, `${what}超出畫面右緣`).toBeLessThanOrEqual(width);
 }
 
 /** 字放大後讀得到、讀得對：不跑出所在的區塊與按鈕，日期與金額不從中間換行，也不擠成一條 */

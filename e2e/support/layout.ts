@@ -13,6 +13,12 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
+/**
+ * 標題（給 CSS 選擇器與 `el.matches` 用；測試裡要找特定的標題照樣用 getByRole('heading')）。
+ * react-native-web 0.22（SDK 59）起標題只有 <h1>～<h6> 這個標籤，不再另外寫 role="heading"；0.21（SDK 58）兩個都有。
+ */
+export const HEADING_SELECTOR = ':is([role="heading"],h1,h2,h3,h4,h5,h6)';
+
 export interface OverflowReport {
   viewportWidth: number;
   documentScrollWidth: number;
@@ -82,6 +88,19 @@ export async function untilStill(read: () => Promise<number[] | null>, message: 
     )
     .toBe(true);
   return samples[samples.length - 1] ?? [];
+}
+
+/**
+ * 等一個東西停好，回傳它停好時的位置與大小。
+ * 從底下滑上來的說明、選單，量之前先呼叫這個：react-native-web 0.22（SDK 59）起，一開始滑就有 role="dialog"
+ * （0.21 要滑完才有），`toBeVisible` 之後馬上量會量到還在畫面外的位置。
+ */
+export async function stillBox(locator: Locator, message: string): Promise<{ x: number; y: number; width: number; height: number }> {
+  const [x, y, width, height] = await untilStill(async () => {
+    const box = await locator.boundingBox();
+    return box && [box.x, box.y, box.width, box.height];
+  }, message);
+  return { x, y, width, height };
 }
 
 /**

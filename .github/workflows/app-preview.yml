@@ -8,11 +8,12 @@
 #   update（預設）：CI 在預設分支的 push 全部通過後自動推送；也可以手動執行
 #   init：第一次使用時建立 EAS 專案並印出專案 ID（由 Claude 寫進 app.json 之後 update 才能用）
 #
-# 資料（只有手動執行能選）：
-#   正式資料（預設，自動推送一律是這個）：連雲端資料庫、可以登入管理員，推到 EAS 的 preview 頻道
+# 資料（自動推送兩版都推；手動執行只推選的那一版）：
+#   正式資料：連雲端資料庫、可以登入管理員，推到 EAS 的 preview 頻道
 #   示意資料：不帶 Supabase 公開值，App 用內建的示意場地（每頁上方有「目前顯示示意資料」），推到 preview-demo 頻道。
-#     用途是 iPhone 實機驗收：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 都沒東西可驗（ADR-0013 補充）。
+#     用途是 iPhone 實機驗收：場地頁、收藏、大字體、VoiceOver 用固定的假資料，驗收清單才寫得出「應該看到什麼」（ADR-0013 補充）。
 #     本機的收藏與快取和正式版分開存（src/services/storage/kvCore.ts kvDatabaseName），不會混進正式版。
+#     2026-12-27 以前只有手動才推：停在 12/11 的版本兩個多星期，驗收清單後來加的項目在 iPhone 上都看不到。
 #
 # 需要的 GitHub Secrets：
 #   EXPO_TOKEN                     Expo 帳號的 Access token（expo.dev → Account settings → Access tokens）
@@ -30,7 +31,7 @@ on:
         options: [update, init]
         default: update
       data:
-        description: '正式資料＝連雲端資料庫（平常用這個）；示意資料＝iPhone 實機驗收畫面用的假資料版，另一個 Expo Go 連結'
+        description: '正式資料＝連雲端資料庫；示意資料＝iPhone 實機驗收畫面用的假資料版。平常不用手動推，CI 通過後兩版都會自動推'
         type: choice
         options: [正式資料, 示意資料]
         default: 正式資料
@@ -48,6 +49,11 @@ concurrency:
 
 jobs:
   preview:
+    # 兩版各推各的：一版失敗（例如正式資料庫連不上）不影響另一版
+    strategy:
+      fail-fast: false
+      matrix:
+        data: ${{ fromJSON(github.event_name == 'workflow_dispatch' && format('["{0}"]', inputs.data) || '["正式資料","示意資料"]') }}
     # 自動觸發只接受「預設分支的 push、而且 CI 全部通過」：不推送沒過測試的版本，也不讓 fork 的 PR 觸發帶 secret 的工作
     if: >-
       github.event_name == 'workflow_dispatch' ||
@@ -58,7 +64,7 @@ jobs:
     timeout-minutes: 25
     env:
       MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || 'update' }}
-      DATA: ${{ github.event_name == 'workflow_dispatch' && inputs.data || '正式資料' }}
+      DATA: ${{ matrix.data }}
       EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       SUPABASE_PUBLIC_KEY: ${{ secrets.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
@@ -131,3 +137,10 @@ jobs:
         env:
           EAS_BRANCH: ${{ env.DATA == '示意資料' && 'preview-demo' || 'preview' }}
         run: bash scripts/app/eas-update.sh
+
+      # 上一步只驗剛推的那一版。入口頁還有別的按鈕（Expo Go 換版後改按的、示意資料版），也確認現在按得開。
+      # 只在正式資料那一份工作看一次：示意資料那一份通常先跑完，那時正式版還沒推好，會多一則假警告
+      - name: 入口頁的每一顆按鈕都打得開
+        if: steps.gate.outputs.ready == 'true' && env.MODE == 'update' && env.DATA == '正式資料'
+        timeout-minutes: 5
+        run: bash scripts/app/check-entry-links.sh

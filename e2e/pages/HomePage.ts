@@ -4,7 +4,7 @@
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
-import { untilStill } from '../support/layout';
+import { stillBox, untilStill } from '../support/layout';
 
 export class HomePage {
   readonly page: Page;
@@ -81,11 +81,7 @@ export class HomePage {
    * 機器一忙量得更早，起點就落到下面的內容區，拖了沒反應（2026-12-05 CI 偶發失敗，本機用過期座標重現過）。
    */
   async cardHeadingRestingBox(): Promise<{ x: number; y: number; width: number; height: number }> {
-    const [x, y, width, height] = await untilStill(async () => {
-      const box = await this.cardHeading().boundingBox();
-      return box && [box.x, box.y, box.width, box.height];
-    }, '摘要卡一直在動，停不下來');
-    return { x, y, width, height };
+    return stillBox(this.cardHeading(), '摘要卡一直在動，停不下來');
   }
 
   /**

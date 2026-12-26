@@ -17,6 +17,7 @@
 import type { Page } from '@playwright/test';
 
 import { FontScaleCap } from '../../src/constants/fontScale';
+import { HEADING_SELECTOR } from './layout';
 
 /** iOS 最大的一般字級（UIContentSizeCategory.extraExtraExtraLarge）的倍率 */
 export const LARGEST_STANDARD_SCALE = 1.353;
@@ -38,7 +39,7 @@ export async function installFontScale(page: Page, scale: number): Promise<void>
 
 export async function emulateFontScale(page: Page, scale: number): Promise<void> {
   await page.evaluate(
-    ({ scale, cap }) => {
+    ({ scale, cap, heading }) => {
       // 程式有寫 flexShrink: 1 或 flex: 1 的 class（react-native-web 一個樣式一個 class）
       const shrinkable = new Set<string>();
       for (const sheet of Array.from(document.styleSheets)) {
@@ -62,7 +63,7 @@ export async function emulateFontScale(page: Page, scale: number): Promise<void>
             el.closest('[role="tab"]') && cap.tabLabel,
             el.closest('[data-testid="taiwan-map"],[data-testid="cluster-marker"]') && cap.mapMarker,
             el.closest('[data-testid="county-map"],[data-testid="map-nearby"]') && cap.mapControl,
-            el.closest('[data-testid="map-bottom-card"] [role="heading"]') && cap.mapCardTitle,
+            el.closest(`[data-testid="map-bottom-card"] ${heading}`) && cap.mapCardTitle,
             cs.fontVariantNumeric.includes('tabular-nums') && /\d/.test(el.textContent ?? '') && cap.number,
           ].filter((c) => typeof c === 'number');
           return {
@@ -84,7 +85,7 @@ export async function emulateFontScale(page: Page, scale: number): Promise<void>
         if (!shrinks) el.style.flexShrink = '0';
       }
     },
-    { scale, cap: FontScaleCap },
+    { scale, cap: FontScaleCap, heading: HEADING_SELECTOR },
   );
   // 等版面重排完（兩個畫格）
   await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
@@ -94,11 +95,11 @@ export async function emulateFontScale(page: Page, scale: number): Promise<void>
  * 被截成「…」的字（看得到的）：
  * - 單行（numberOfLines={1} → white-space: nowrap＋text-overflow: ellipsis）：字的寬度 > 可用寬度
  * - 多行（numberOfLines={n} → -webkit-line-clamp）：拿掉行數限制後會變高
- * 不算：React Navigation 網頁版的頁首標題（role=heading 的單行字）——iOS 上是系統導覽列，由系統處理；
+ * 不算：React Navigation 網頁版的頁首標題（標題的單行字）——iOS 上是系統導覽列，由系統處理；
  * App 自己的字依 DESIGN §3.1 不設單行限制（chip、分頁標籤除外），jest fontScaling.test.ts 會擋。
  */
 export async function findTruncatedText(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return page.evaluate((heading) => {
     const out: string[] = [];
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
       const r = el.getBoundingClientRect();
@@ -107,7 +108,7 @@ export async function findTruncatedText(page: Page): Promise<string[]> {
       const cs = getComputedStyle(el);
       let cut = false;
       if (cs.whiteSpace === 'nowrap' && cs.textOverflow === 'ellipsis') {
-        if (el.getAttribute('role') === 'heading') continue;
+        if (el.matches(heading)) continue;
         cut = el.scrollWidth > el.clientWidth + 1;
       } else if (cs.webkitLineClamp && cs.webkitLineClamp !== 'none') {
         const before = el.getBoundingClientRect().height;
@@ -121,7 +122,7 @@ export async function findTruncatedText(page: Page): Promise<string[]> {
       if (cut) out.push(`「${(el.textContent ?? '').trim().slice(0, 30)}」（寬 ${Math.round(r.width)}）`);
     }
     return Array.from(new Set(out));
-  });
+  }, HEADING_SELECTOR);
 }
 
 /**
@@ -131,7 +132,7 @@ export async function findTruncatedText(page: Page): Promise<string[]> {
  * 不算：可以左右捲動的列、地圖上的標記（位置與大小由 countyMarkerLayout.test.ts 檢查）、頁首標題（iOS 是系統導覽列）。
  */
 export async function findSpilledText(page: Page): Promise<string[]> {
-  return page.evaluate(() => {
+  return page.evaluate((heading) => {
     const ownText = (el: Element) => Array.from(el.childNodes).some((n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== '');
     const sideScroller = (el: Element) => {
       for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
@@ -143,7 +144,7 @@ export async function findSpilledText(page: Page): Promise<string[]> {
     for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *')).filter(ownText)) {
       if (!el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
       const cs = getComputedStyle(el);
-      if (cs.display === 'inline' || (cs.whiteSpace === 'nowrap' && el.getAttribute('role') === 'heading')) continue;
+      if (cs.display === 'inline' || (cs.whiteSpace === 'nowrap' && el.matches(heading))) continue;
       if (el.closest('[data-testid="taiwan-map"],[data-testid="county-map"]') || sideScroller(el)) continue;
       const parent = el.parentElement!;
       const pcs = getComputedStyle(parent);
@@ -157,7 +158,7 @@ export async function findSpilledText(page: Page): Promise<string[]> {
       if (over > 1.5) out.push(`「${(el.textContent ?? '').trim().slice(0, 20)}」（超出 ${Math.round(over)}）`);
     }
     return Array.from(new Set(out));
-  });
+  }, HEADING_SELECTOR);
 }
 
 /**

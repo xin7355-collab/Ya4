@@ -461,6 +461,8 @@ const NOT_APP_TEXT: Readonly<Record<string, { what: string; file?: string }>> = 
   '需實機驗收': { what: 'HIG_AUDIT 的段落標題', file: 'docs/audits/HIG_AUDIT.md' },
   打開最新版: { what: 'iPhone 入口頁的按鈕（ADR-0013 補充：固定連結）', file: 'public/open/index.html' },
   打開示意資料版: { what: 'iPhone 入口頁的按鈕（ADR-0013 補充：固定連結）', file: 'public/open/index.html' },
+  'Expo Go 更新後按這個': { what: 'iPhone 入口頁的按鈕（ADR-0013 補充：Expo Go 換版）', file: 'public/open/index.html' },
+  'Expo Go 換版了，請升級 App': { what: '入口頁請創辦人跟 Claude 說的話', file: 'public/open/index.html' },
   '永不': { what: 'iOS 設定的位置權限選項' },
   '使用 App 期間': { what: 'iOS 設定的位置權限選項' },
   '更大的輔助使用字級': { what: 'iOS 設定（輔助使用 → 顯示與文字大小）' },

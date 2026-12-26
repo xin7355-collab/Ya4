@@ -67,6 +67,7 @@
      （影響 EAS Update 判斷能不能 OTA），風險大於這個 moderate 漏洞，不採用。minimatch 10.x 目前最新就是 10.2.6，沒有修正版可升。
 - **重新檢查日**：**2027-01-15**，或 Expo 發佈 58.x 修補版／SDK 59 時（以先到者為準）。屆時執行
   `npm audit --omit=dev` 與 `npm view @expo/fingerprint dependencies`，確認是否已改用 minimatch ≥ 11.0.1。
+  2026-12-27 在專案外試升 SDK 59.0.7（beta）時先看過一次：還是同樣 3 筆 moderate（minimatch ← `@expo/fingerprint` ← `expo`），high、critical 都是 0，升級不會解決。正式升級時再看一次。
 - **何時要提早處理**：出現 high／critical（CI 會擋）、或公告顯示可由 App 執行期觸發。
 
 ## 2. 授權（App Store 上架角度）

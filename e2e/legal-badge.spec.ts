@@ -17,7 +17,7 @@ import type { Page } from '@playwright/test';
 import { LEGAL_BASIS_AUTHORITY_NOTE, LEGAL_UNKNOWN_NOTICE } from '../src/constants/attribution';
 import { expect, test } from './fixtures';
 import { DAJIA_TEMPLE, DALI_NIGHT, EAST_DISTRICT, EAST_MARKET, FENGYUAN_DISTRICT, NORTH_NIGHT, XITUN_FAIR } from './support/demo';
-import { findHorizontalOverflow } from './support/layout';
+import { findHorizontalOverflow, stillBox } from './support/layout';
 
 interface LegalCase {
   venue: { id: string; name: string };
@@ -171,6 +171,7 @@ test.describe('合法性徽章點開說明（APP_SPEC §4.4）', () => {
     expect(overflow.offenders).toEqual([]);
     expect(overflow.documentScrollWidth).toBeLessThanOrEqual(overflow.viewportWidth);
     const viewport = page.viewportSize()!;
+    await stillBox(done, '說明一直在動，停不下來');
     const sheetBox = await venue.legalSheet.getByRole('heading').boundingBox();
     const doneBox = await done.boundingBox();
     expect(sheetBox, '說明的標題沒有畫出來').not.toBeNull();

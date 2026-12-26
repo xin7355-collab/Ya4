@@ -5,9 +5,12 @@
     Expo Go「最近開過」一直回到舊版——2026-12-11 創辦人的截圖還是早就拿掉的「臺中市（試點）」。
     這裡的按鈕是固定連結：每次打開都向 Expo 要這個頻道的最新版。加到主畫面後，點圖示 → 按按鈕。
   - 連結格式：exp://u.expo.dev/<專案 ID>?runtime-version=<runtime>&channel-name=<頻道>。
-    專案 ID、runtime（app.json 的 version，appVersion 規則）、兩個頻道由 Jest src/constants/__tests__/openAppPage.test.ts
-    對照 app.json 與 scripts/app/eas-update.sh；推送腳本每次推送後確認這條連結打開的就是剛推的版本。
-    改 app.json 的 version（例如上 TestFlight）時這頁要一起改，測試會擋。
+    專案 ID、runtime、兩個頻道由 Jest src/constants/__tests__/openAppPage.test.ts 對照 app.json 與 scripts/app/eas-update.sh；
+    推送後由 scripts/app/eas-update.sh 與 check-entry-links.sh 確認每一顆按鈕都打得開。
+  - 為什麼「打開最新版」有兩顆（ADR-0013 補充：Expo Go 換版）：App Store 的 Expo Go 只打得開和自己同一個 SDK 的 App，
+    大約每三個月換一次 SDK，iPhone 會自動更新它。換的那一天沒有準備，創辦人就打不開 App。
+    所以每一個 SDK 用自己的 runtime（data-sdk 寫是給哪一版 Expo Go 的），新的那一版先推好，換了就按另一顆。
+    升級 SDK 時 app.json 的 version 要一起換（runtime＝version）：忘了換，新 SDK 的版本會蓋掉現在這一顆，馬上打不開；測試會擋。
   - 發佈：expo export 把 public/ 原樣複製到網頁打包輸出，pages.yml 發佈到 https://xin7355-collab.github.io/Ya4/open/。
   - 色票同 public/privacy/index.html（src/constants/theme.ts；淺色／深色跟系統設定）。
 -->
@@ -125,8 +128,15 @@
     <main>
       <h1>打開攤販人生</h1>
       <p>按下面的按鈕，iPhone 會問要不要用 Expo Go 打開，選「打開」。這個按鈕永遠打開最新版。</p>
-      <a class="button primary" href="exp://u.expo.dev/19fc2993-a31c-4888-b96f-d936b9fb1092?runtime-version=1.0.0&amp;channel-name=preview">打開最新版</a>
+      <a class="button primary" data-sdk="58" href="exp://u.expo.dev/19fc2993-a31c-4888-b96f-d936b9fb1092?runtime-version=1.0.0&amp;channel-name=preview">打開最新版</a>
       <p class="muted">連線雲端資料庫的正式版，可以登入管理員。</p>
+
+      <section aria-labelledby="expo-go-updated">
+        <h2 id="expo-go-updated">Expo Go 更新後打不開？</h2>
+        <p>Expo Go 大約每三個月換一次大版本，下一次預計是 2027 年 1 月初，iPhone 會自動更新它。更新後按上面的按鈕，會出現一句英文：<span lang="en">Project is incompatible with this version of Expo Go</span>。看到這句，改按這個：</p>
+        <a class="button secondary" data-sdk="59" href="exp://u.expo.dev/19fc2993-a31c-4888-b96f-d936b9fb1092?runtime-version=1.1.0&amp;channel-name=preview">Expo Go 更新後按這個</a>
+        <p class="muted">還沒更新時，按這個會打不開，按上面那個就好。兩個都打不開，請跟 Claude 說「Expo Go 換版了，請升級 App」。</p>
+      </section>
 
       <section aria-labelledby="first-time">
         <h2 id="first-time">第一次使用</h2>
@@ -149,7 +159,7 @@
       <section aria-labelledby="demo">
         <h2 id="demo">示意資料版（驗收畫面用）</h2>
         <p>場地都是假的，每一頁上方有「目前顯示示意資料」，不能登入管理員。Claude 請你驗收畫面時才用。</p>
-        <a class="button secondary" href="exp://u.expo.dev/19fc2993-a31c-4888-b96f-d936b9fb1092?runtime-version=1.0.0&amp;channel-name=preview-demo">打開示意資料版</a>
+        <a class="button secondary" data-sdk="58" href="exp://u.expo.dev/19fc2993-a31c-4888-b96f-d936b9fb1092?runtime-version=1.0.0&amp;channel-name=preview-demo">打開示意資料版</a>
       </section>
     </main>
   </body>

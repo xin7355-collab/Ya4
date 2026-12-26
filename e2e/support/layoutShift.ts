@@ -12,6 +12,8 @@
  */
 import type { Page } from '@playwright/test';
 
+import { HEADING_SELECTOR } from './layout';
+
 const SHIFT_LOG_KEY = '__VENDORLIFE_SHIFTS_E2E__';
 /** 首頁、縣市頁的地圖（標記畫在裡面） */
 const MAPS = '[data-testid="taiwan-map"], [data-testid="county-map"]';
@@ -20,7 +22,7 @@ const TOLERANCE_PX = 4;
 
 export async function installShiftLog(page: Page) {
   await page.addInitScript(
-    ([key, tolerance, maps]) => {
+    ([key, tolerance, maps, heading]) => {
       const log: string[] = [];
       (window as unknown as Record<string, unknown>)[key] = log;
       const seen = new Map<Element, { y: number; label: string }>();
@@ -33,7 +35,7 @@ export async function installShiftLog(page: Page) {
       };
       const tick = () => {
         const targets = document.querySelectorAll(
-          '[role=heading],[role=button],[role=link],[role=tab],[role=listitem],input,textarea',
+          `${heading},[role=button],[role=link],[role=tab],[role=listitem],input,textarea`,
         );
         for (const el of Array.from(targets)) {
           const r = el.getBoundingClientRect();
@@ -49,7 +51,7 @@ export async function installShiftLog(page: Page) {
       };
       requestAnimationFrame(tick);
     },
-    [SHIFT_LOG_KEY, TOLERANCE_PX, MAPS] as const,
+    [SHIFT_LOG_KEY, TOLERANCE_PX, MAPS, HEADING_SELECTOR] as const,
   );
 }
 

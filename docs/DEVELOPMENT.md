@@ -114,7 +114,7 @@ flowchart LR
 
 - [ ] 電腦：`npm ci` → `npm start`（iPhone 與電腦同一個 Wi-Fi；不同網路可試 `npx expo start --tunnel`，需額外套件，待確認）
 - [ ] iPhone：App Store 安裝「Expo Go」→ 相機掃終端機的 QR code
-- **Expo Go 只支援最新 SDK**：App Store 上的 Expo Go 只跑一個 SDK 版本，iOS 也無法裝舊版。Expo 發布 SDK 59 後，本專案（SDK 58）在 iPhone 上就打不開 → 照 [§9.6](#96-expo-sdk-升級步驟) 升級。
+- **Expo Go 只支援最新 SDK**：App Store 上的 Expo Go 只跑一個 SDK 版本，iOS 也無法裝舊版。Expo Go 換成 SDK 59 以後（預計 2027 年 1 月初），本專案（SDK 58）在 iPhone 上就打不開 → 換版以前先照 [§9.6](#96-expo-sdk-升級步驟) 把下一版推好，換了就按入口頁的第二顆按鈕。
 - P1 規則：只用 Expo Go 內建的原生模組；要加需要 development build 的套件，先寫 ADR 並徵求同意（[CLAUDE.md](../CLAUDE.md) §2）。
 
 ### 2.3 TestFlight（給攤販實機試用）
@@ -145,11 +145,12 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 
 **之後**：預設分支 push 且 CI 全部通過 → 自動推送到頻道 `preview`。iPhone 一律從**入口頁** https://xin7355-collab.github.io/Ya4/open/ 進去（Safari 打開 → 按「打開最新版」；建議加到主畫面），或用執行摘要裡的固定連結 `exp://u.expo.dev/<專案 ID>?runtime-version=<runtime>&channel-name=preview`。固定連結每次都打開這個頻道的最新版；推送後腳本會向 Expo 確認它打開的就是剛推的版本，不是就紅燈（[ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：固定連結」）。
 
-- `runtimeVersion` 用 `appVersion` 規則（`app.json`）：runtime＝`version`。改了 `version` 時，入口頁 `public/open/index.html` 的 `runtime-version` 要一起改（Jest `openAppPage.test.ts` 對照 `app.json` 會擋）；舊 runtime 的版本收不到新更新。
-- 只推 iOS；正式資料版推 `preview` 頻道、示意資料版推 `preview-demo` 頻道（頻道和分支同名，`eas update --channel`）；`--environment preview`（SDK 55 起必填）；`eas-cli` 版本固定在 workflow 裡，升級時先手動跑一次。
+- `runtimeVersion` 用 `appVersion` 規則（`app.json`）：runtime＝`version`。**一個 Expo SDK 用一個 runtime**（SDK 58＝`1.0.0`、SDK 59＝`1.1.0`），Expo Go 換版時新舊兩版才能並存（[§9.6](#96-expo-sdk-升級步驟)）。改了 `version` 時，入口頁 `public/open/index.html` 的按鈕（`data-sdk` 與 `runtime-version`）要一起改（Jest `openAppPage.test.ts` 對照 `app.json` 與 `package.json` 會擋）；舊 runtime 的版本收不到新更新。
+- 推送後會逐一確認入口頁每顆按鈕打不打得開、是不是給那一版 Expo Go 的（[`check-entry-links.sh`](../scripts/app/check-entry-links.sh)）：第一顆不行就紅燈，其他的警告。
+- 只推 iOS；正式資料版推 `preview` 頻道、示意資料版推 `preview-demo` 頻道（頻道和分支同名，`eas update --channel`），自動推送時兩版都推；`--environment preview`（SDK 55 起必填）；`eas-cli` 版本固定在 workflow 裡，升級時先手動跑一次。
 - **推送前檢查（2026-12-26）**：推送前先用 App 自己的讀取程式對正式資料庫各讀一次（`npm run app:check-api`，[`scripts/app/live-api/`](../scripts/app/live-api/checkLiveApi.ts)），有一項讀不到就不推送、亮紅燈，iPhone 上還是上一版。紅燈寫「App 和正式資料庫對不上」：多半是 migration 還沒部署；寫「連不上正式資料庫」：專案被暫停或故障，恢復後重新執行（[ADR-0013 補充](./adr/0013-app-delivery-expo-go.md)）。
 - 網頁預覽仍是示意資料；正式資料只在 Expo Go 版本（登入同一個 Expo 帳號的人才打得開）。
-- **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」→ Run；跑完從入口頁按「打開示意資料版」（或用摘要裡的固定連結）。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，正式版的固定連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」；要驗哪些、照什麼順序見 [IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md)。
+- **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。2026-12-27 起每次自動推送都會更新，直接從入口頁按「打開示意資料版」（要手動重推：GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」）。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，正式版的固定連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」；要驗哪些、照什麼順序見 [IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md)。
 - **2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號後，用 Safari 打開推送的連結即可（當時用的是只開那一版的 `exp://u.expo.dev/update/<更新 ID>`）。**2026-12-11 起改用固定連結**：只開那一版的連結被 Expo Go「最近開過」記住，創辦人一直看到舊版。執行摘要仍附「只看這一版」的連結，只在除錯時用。以後打不開時的退路：TestFlight（§2.3，要 Apple 年費），或另寫 ADR 評估網頁管理介面。
 
 ---
@@ -779,22 +780,31 @@ async function ping(env) {
 
 ### 9.6 Expo SDK 升級步驟
 
-**時機**：Expo 每次發布新 SDK 後 **2 週內**（App Store 版 Expo Go 更新後，舊 SDK 專案在 iPhone 上打不開）。
+**為什麼分兩段**：App Store 的 Expo Go 換 SDK 的那一天，iPhone 自動更新後舊 SDK 的 App 就打不開。所以換版以前先把新 SDK 版推到新的 runtime（第一段），換版後才正式升級（第二段）。決策見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：Expo Go 換版時兩版都打得開」。
 
-1. 開分支（例：`chore/expo-sdk-59`）；用 Context7 讀新版 changelog 與升級指南，列出 breaking changes（特別是 `expo-router`、`react-native-maps`、Reanimated／worklets、`expo-sqlite`）。
-2. 升級（指令以官方升級指南為準，待確認）：
-   ```bash
-   npx expo install expo@^59.0.0      # 換成新 SDK 主版本
-   npx expo install --fix             # 其他套件對齊新 SDK（離線環境加 EXPO_OFFLINE=1）
-   npx expo-doctor                    # 檢查相依版本（待確認）
-   ```
-3. 修型別與 deprecated API（以 `node_modules/*/build/*.d.ts` 為準）。
-4. `npm run typecheck`、`npm test`、`npm run web:export`（＋`grep -rl react-native-maps dist/` 無輸出）。
-5. [§7.5](#75-playwright-截圖驗收) 截圖，與升級前對照。
-6. iPhone Expo Go 實測主要流程：地圖 → 縣市 → 鄉鎮 → 場地詳情 → 導航；找攤位；搜尋；收藏（重開 App 仍在）。
-7. 有 TestFlight 版時重新 EAS Build（SDK 改變＝runtime 改變，EAS Update 推不過去）；Expo Go 版本照常由 `app-preview.yml` 推送，iPhone 的 Expo Go 也要更新到新 SDK 版（§2.4）。
-8. 更新 [CLAUDE.md](../CLAUDE.md) §2 的版本字樣、本文件 [§1](#1-技術棧與版本)、[README.md](../README.md) 技術表。
-9. 全程不建立、不修改 `ios/`、`android/`。
+**什麼時候做**：開工時看一次 `npm view expo dist-tags`。`next` 的主版本比專案新 → 做第一段；`latest` 也換了 → 做第二段（App Store 的 Expo Go 差不多同一時間換版）。歷來大約每三個月一版。
+
+**第一段：Expo Go 換版以前，先把新 SDK 版推好**
+
+1. 在專案外的副本試（`git archive HEAD`），先不動 repo。用 Context7 讀新版的 changelog，列出 breaking changes（特別是 `expo-router`、`react-native-maps`、Reanimated／worklets、`expo-sqlite`）。
+2. 換版本（2026-12-27 試 SDK 59 時實際用的步驟）：
+   - `package.json`：`expo` 換成新版；其他套件照新版 `expo` 套件裡的 `bundledNativeModules.json`（`npm pack expo@<版本>` 解開就有，`npx expo install --fix` 讀的也是這份）。`jest-expo`、`eslint-config-expo` 用新 SDK 的主版本。
+   - `package-lock.json`：把 Expo、React Native、Jest 系列（含巢狀在別的套件底下的）拿掉，再 `npm install --ignore-scripts`。直接裝會裝不起來，或新舊混在一起、Jest 整個起不來。
+   - 最後把這兩個檔複製到空資料夾跑一次 `npm ci --ignore-scripts`（CI 的第一步）。2026-12-27 那次鎖定檔少了兩個巢狀的套件，`npm install`、Jest、lint、打包都過，只有 `npm ci` 會說。
+3. `npm run typecheck`、`npm test`、`npm run lint`、`npx expo export --platform ios`、`npm run e2e:build`＋整套 e2e；主要頁面的截圖和升級前逐像素比對（[§7.5](#75-playwright-截圖驗收)）。有東西要改時，改成新舊兩版都能過的寫法，先放進 repo。
+4. 入口頁第二顆按鈕的 `data-sdk`、`runtime-version` 填新的那一版（runtime 沒用過的號碼，例如 `1.1.0` → `1.2.0`）。
+5. **只有** `package.json`、`package-lock.json`、`app.json`（`version` 換成第二顆的 runtime）做成一個 commit 推上去 → CI 全過 → App Preview 推到新的 runtime → 看紀錄「入口頁的每一顆按鈕都打得開」：第二顆是新的 SDK，第一顆維持舊的。
+6. `git revert` 第 5 步的 commit 再推一次，平常的更新繼續走現在的 SDK。
+
+**第二段：Expo Go 換版後，正式升級**
+
+1. `git revert` 上面第 6 步的那個 revert（等於把升級放回來），`expo` 換成正式版、其他套件對齊，再跑一次第一段第 3 步的檢查。
+2. 入口頁：第一顆換成新的 SDK 與 runtime，第二顆改成給還沒更新 Expo Go 的手機（舊的 runtime），示意資料版也換成新的；說明文字一起改。
+3. iPhone 實測主要流程：地圖 → 縣市 → 鄉鎮 → 場地詳情 → 導航；找攤位；搜尋；收藏（重開 App 仍在）。
+4. 更新 [CLAUDE.md](../CLAUDE.md) §2 的版本字樣、本文件 [§1](#1-技術棧與版本)、[README.md](../README.md) 技術表、[DEPENDENCIES.md](./audits/DEPENDENCIES.md)。
+5. 有 TestFlight 版時要重新 EAS Build（SDK 改變＝runtime 改變，EAS Update 推不過去）。
+
+全程不建立、不修改 `ios/`、`android/`。
 
 ---
 
@@ -852,7 +862,7 @@ async function ping(env) {
 
 ### Expo Go 顯示專案與 Expo Go 版本不相容
 - **原因**：App Store 的 Expo Go 已更新到新 SDK，本專案還是舊 SDK（iOS 不能裝舊版 Expo Go）。
-- **處理**：照 [§9.6](#96-expo-sdk-升級步驟) 升級；升級完成前先用 Web 預覽（[§2.1](#21-web-預覽cloudflare-pages推薦先用)）驗收。
+- **處理**：入口頁改按「Expo Go 更新後按這個」。那一顆也打不開，就照 [§9.6](#96-expo-sdk-升級步驟) 升級；升級完成前先用 Web 預覽（[§2.1](#21-web-預覽cloudflare-pages推薦先用)）驗收。
 
 ### `react-native-maps` 被打包進 web（web 匯出失敗或網頁白畫面）
 - **原因**：某個非 `*.native.tsx` 的檔案 import 了 `react-native-maps`，或直接 import `VenueMap.native`。

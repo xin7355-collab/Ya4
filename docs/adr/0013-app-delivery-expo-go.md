@@ -49,7 +49,7 @@
 
 - **原本最大的不確定**：Expo 官方文件對「iOS Expo Go 能否打開 EAS Update」的說法不一致，只能靠實機確認（當時估計七成可行）。**2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號，用 Safari 打開指定版本的連結 `exp://u.expo.dev/update/<更新 ID>`（`runtimeVersion` 為 `appVersion` 規則）。以後打不開時的退路不變：先上 TestFlight（費用要創辦人同意），或另寫 ADR 評估網頁管理介面。
 - ~~連結指向**某一次推送**：Expo Go 首頁「最近打開」重開的是那一版，看新版本要用新的連結（每次推送的執行摘要都有）。~~ 這個風險在 2026-12-11 真的發生（創辦人一直看到舊版），已改成固定連結，見「補充：固定連結」。
-- Expo Go 只支援最新 SDK（DEVELOPMENT.md §2.2）：Expo 發布 SDK 59 後，SDK 58 的更新在新版 Expo Go 打不開，要照 §9.6 升級。
+- Expo Go 只支援最新 SDK（DEVELOPMENT.md §2.2）：Expo 發布 SDK 59 後，SDK 58 的更新在新版 Expo Go 打不開。2026-12-27 起在換版以前先把下一版推好，見「補充：Expo Go 換版時兩版都打得開」。
 - EAS Update 免費額度（每月更新的使用者數、頻寬）以 Expo 官網為準，待確認。P1 只有創辦人一個人在用，遠低於任何上限。
 - 每次預設分支通過 CI 都會推送一次。推送的 JS 打包放在 Expo 的 CDN，打包裡有 Supabase 網址與公開金鑰（設計上公開，安全靠 RLS）。
 - `EXPO_TOKEN` 能代表 Expo 帳號推送更新：只放 GitHub Secrets，只交給固定版本的 `eas-cli`（`eas-cli@27.11.0`），不印出。
@@ -70,6 +70,7 @@
 - **做法**：`App Preview (Expo Go)` 手動執行時多一個「資料」選項。選「示意資料」就不帶 Supabase 公開值（App 自動用內建的示意場地：每一頁上方有「目前顯示示意資料」、「我的 → 資料模式」寫示意資料、沒有「管理員登入」），推到 EAS 的 `preview-demo` 分支、版本說明開頭加【示意資料】，得到另一個 Expo Go 連結。CI 通過後的自動推送永遠是正式資料。
 - **兩個版本不混在一起**：同一個 Expo Go 專案在手機上共用儲存空間，所以本機資料庫依資料模式分兩個檔（正式版維持原本的 `vendorlife-kv.db`，示意資料版 `vendorlife-kv-demo.db`；`src/services/storage/kvCore.ts` 的 `kvDatabaseName`，Jest 檢查正式版檔名沒變——改名等於把收藏丟掉）。示意場地的收藏不會跑進正式版（正式資料查不到會全部標「已下架」），示意資料的快取也不會在正式版離線時被當成真的場地。示意資料版沒有資料庫可送，不送使用統計。
 - **閘門**：[`eas-update.sh`](../../scripts/app/eas-update.sh) 推 `preview-demo` 時只要帶了 Supabase 網址或公開金鑰就停止推送；離線自我測試 [`eas-update.test.sh`](../../scripts/app/eas-update.test.sh)（25 項，CI 每次跑；刻意改壞 8 種全部抓到；在暫存的 git 倉庫裡用固定的 commit 標題跑，結果不會跟著當下的 commit 標題變——第一版直接在 repo 跑，commit 標題含「示意資料版」時正式版的檢查誤判失敗，2026-12-04 修正）。正式版與示意資料版分開排隊：推示意資料版不會把正在推送的正式版取消掉。
+- **修訂（2026-12-27）：自動推送兩版都推。** 示意資料版以前只有手動才推，停在 2026-12-11；驗收清單 A 段後來加的 11 項，在 iPhone 上看到的都是舊畫面。「記得手動推」這種事靠不住。現在 CI 通過後正式資料、示意資料各推一次（同一個工作流程、兩個並行的工作，一版失敗不影響另一版）；手動執行仍然只推選的那一版。
 - **限制**：EAS 網站上若設了 `EXPO_PUBLIC_SUPABASE_*` 環境變數，`--environment preview` 會把它們帶進示意資料版的打包，腳本看不到。本專案的公開值只放 GitHub Secrets，EAS 網站上不要設；打開示意資料版時先看每一頁上方有沒有「目前顯示示意資料」。
 - 驗收（iPhone 那一項的步驟見 [IPHONE_ACCEPTANCE.md](../IPHONE_ACCEPTANCE.md) A0、B1）：
   - [x] GitHub 上跑一次「示意資料」推送：紀錄裡沒有金鑰，摘要寫「資料：示意資料」「推送分支：preview-demo」。（2026-12-04 執行 47397175064 成功：紀錄裡 `sb_secret_`、`sb_publishable_`、JWT、`supabase.co` 都是 0 筆；紀錄印出「（示意資料）」與 `EAS_BRANCH: preview-demo`。摘要的這兩行由同一組變數寫出、格式由 `eas-update.test.sh` 檢查；摘要本身 API 讀不到，在 Actions 頁面看得到。）
@@ -124,6 +125,40 @@
   - [x] 本機用正式資料的副本實跑：有新函式的 12 項全過；還沒部署新函式的擋下，指出「首頁各縣市件數、場地頁」；連不上的試 4 次就停。
   - [x] App Preview 實跑（2026-12-26，51898340615）：對正式資料庫 12 項都讀得到，約 5 秒，之後才推送。
 - **修訂（2026-12-27）**：現在試 13 項。首頁清單和找攤位是同一種讀取（`findVenues`），但首頁多送一個參數 `p_by_area`；只試找攤位，正式資料庫還沒有這個參數時檢查會通過、首頁清單卻整個打不開。所以多試一次，另外看第一筆是不是在最前面那個有場地的縣市：參數送得到、沒有照縣市排，也擋下。以後同一種讀取多一個新參數，要照樣補一項。
+
+## 補充：Expo Go 換版時兩版都打得開（2026-12-27）
+
+- **問題**：App Store 的 Expo Go 一次只支援一個 SDK，iPhone 會自動更新它。2026-12-27 查到 Expo 公告：App Store 與 Google Play 的 Expo Go 會在 2027 年 1 月初換成 SDK 59，在那之前維持 SDK 58（expo.dev 不在查資料環境允許連線的網站裡，只看到搜尋摘要；npm 上 `expo` 的 `next` 已經是 59）。換版那天，SDK 58 的 App 在創辦人的 iPhone 上就打不開，而這是他進 App、進管理模式唯一的路。
+- **為什麼以前的做法不夠**：上面「代價與風險」和 [DEVELOPMENT §9.6](../DEVELOPMENT.md#96-expo-sdk-升級步驟) 早就寫了要升級，但寫的是「發布後 2 週內」，等於先打不開、才來處理；也沒有東西會提醒。
+- **決策**：
+  1. **一個 SDK 用一個 runtime**：SDK 58＝`1.0.0`，SDK 59＝`1.1.0`（`app.json` 的 `version`，`appVersion` 規則）。EAS 只給同一個 runtime 的更新，所以同一個頻道裡兩版可以並存，互不蓋掉。
+  2. **入口頁放兩顆**：「打開最新版」給現在的 Expo Go；「Expo Go 更新後按這個」給下一版。旁邊寫出會看到的英文錯誤訊息，照著按就好。兩顆都打不開時，寫了要跟 Claude 說什麼。
+  3. **在換版以前先推好**：專案暫時升到新 SDK、換 `version`，CI 全過就會推到新的 runtime；再換回現在的 SDK，平常的更新照舊。Expo Go 換版後才正式升級。步驟在 DEVELOPMENT §9.6。
+  4. **推送後逐一確認入口頁的按鈕**（[`check-entry-links.sh`](../../scripts/app/check-entry-links.sh)）：照 Expo Go 的方式向 u.expo.dev 要每一顆按鈕的更新，看打不打得開、SDK 對不對。第一顆不行就紅燈，其他的警告。只在推正式資料版的那一份工作看一次。原本只驗「剛推的那一版」，別顆按鈕壞了要等創辦人按到才知道。
+  5. **擋住最危險的錯誤**：升級 SDK 卻忘了換 `version`，新 SDK 的版本會蓋掉「打開最新版」，還沒更新的 Expo Go 馬上打不開。按鈕上標了是給哪一個 SDK 的（`data-sdk`），Jest 對照 `package.json` 的 SDK 與 `app.json` 的 `version`，對不起來就不會過。
+  6. **提醒**：CLAUDE.md §2 寫了開工時看一次 `npm view expo dist-tags`；這一次另外排了 2027 年 1 月初回來檢查。
+- **試升級的結果**（SDK 59.0.7，beta）：App 的程式一行都不用改。型別檢查、Jest、lint、iOS 與網頁打包都過；12 個頁面、2 種寬度的網頁截圖和 SDK 58 逐像素相同。e2e 第一次有 17 條沒過，都是測試的量法：新版的底部說明一開始滑上來就標成對話框，馬上量會量到半路；標題只剩 `<h1>` 標籤、不再另外寫 `role="heading"`。改成兩版都量得準。另外比對兩版 React Native 的 iOS 原始碼：頁面捲到底的留白從「自己的留白＋Home 指示條」改成兩者取大的，最後一行字一樣不會被擋住。
+- **放棄的方案**：
+
+| 方案 | 為什麼不用 |
+|---|---|
+| 等 Expo Go 換版再升級 | 中間一定有一段打不開，長短看 Claude 什麼時候被叫來處理 |
+| 每次推送都推兩個 SDK 的版本 | repo 要多放一份套件清單與鎖定檔、CI 時間加倍；一季只用得到一兩個星期 |
+| 一條連結自動挑版本（runtime 改用 `exposdk:<版本>`，連結不寫 runtime） | iOS 的 Expo Go 會送什麼 runtime 查不到，也沒有實機可以先試；猜錯就是兩版都打不開 |
+| 請創辦人關掉 App 自動更新 | 只是拖延：換新手機、重裝 Expo Go 時拿到的就是新版；舊版 Expo Go 也不會再有修正 |
+| 改上 TestFlight | 不再受 Expo Go 換版影響，仍是第一退路；要 Apple 年費（US$99），由創辦人決定 |
+
+- **代價與限制**：
+  - 第二顆停在推的那一天，之後的修改要到正式升級才會有。資料照樣是最新的（從正式資料庫讀）。
+  - 現在推的是 SDK 59 的 beta。正式版的 Expo Go 裡的原生模組可能差一點，所以正式升級時一定要用正式版的套件再推一次。
+  - 換版到正式升級之間，「打開示意資料版」會打不開（那一顆還是舊的 runtime）。
+  - SDK 59 的 Expo Go 上架以前，iPhone 上沒有辦法先試（要 Apple 開發者帳號）。
+- **驗收**：
+  - [x] Jest `openAppPage.test.ts` 12 項：一個 SDK 一個 runtime、專案現在的 SDK 有按鈕而且 runtime＝`version`、兩顆按鈕的頻道與順序、引用的英文是 Expo 官方說明裡的錯誤訊息。
+  - [x] `check-entry-links.sh` 離線測試 37 項（假的 curl、sleep）；故意改壞 14 種都擋得下來。
+  - [x] e2e `open-app.spec.ts`：三顆按鈕的連結、大小、順序；第二顆緊接在主按鈕後面。
+  - [ ] App Preview 實跑：第二顆按鈕是 SDK 59、第一顆維持 SDK 58。
+  - [ ] 創辦人 iPhone：Expo Go 更新後按第二顆打得開（[IPHONE_ACCEPTANCE](../IPHONE_ACCEPTANCE.md) B3-16）。
 
 ## 何時重新檢討
 
