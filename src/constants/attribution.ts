@@ -98,6 +98,7 @@ export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: str
   { dataset: 84958, publisher: '臺中市政府經濟發展局', title: '臺中市公有市場委託經營清冊' },
   { dataset: 85708, publisher: '彰化縣政府民政處', title: '彰化縣各鄉鎮市公所通訊資料' },
   { dataset: 110050, publisher: '南投縣政府', title: '國民年金服務據點' },
+  { dataset: 38381, publisher: '南投縣政府', title: '南投縣文化設施' },
   { dataset: 114356, publisher: '雲林縣政府', title: '鄉鎮市區公所' },
   { dataset: 137452, publisher: '嘉義縣衛生局', title: '嘉義縣依法設置哺集乳室清冊' },
   { dataset: 90375, publisher: '嘉義縣社會局', title: '嘉義縣避難收容處所' },

@@ -1,0 +1,29 @@
+{
+  "format": 1,
+  "id": "20261226-wude-market",
+  "label": "南投市武德市集：南投縣政府文化局主辦，2024～2026 年每年公布場次的假日市集",
+  "made_on": "2026-12-26",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "南投縣武德市集.csv",
+      "source": {"kind":"official_site","title":"南投旅遊網：南投武德市集 6/7 盛大開幕！九大主題週串聯歷史建築、點亮文化新生活（114 年 6 月 3 日）","publisher":"南投縣政府（南投旅遊網）","url":"https://travel.nantou.gov.tw/news-press/%E5%8D%97%E6%8A%95%E6%AD%A6%E5%BE%B7%E5%B8%82%E9%9B%860607%E9%96%8B%E5%B9%95/"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"武德市集","venue_kind":"fair_ground","address":"南投縣南投市彰南路二段65號（南投縣文化園區武德殿）","manager_org":"南投縣政府文化局","aliases":["南投武德製造","吾的市集","武德殿假日市集"],"lng":120.683968,"lat":23.909383}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "南投縣武德市集.csv",
+      "source": {"kind":"official_site","title":"南投旅遊網：南投武德殿假日市集登場 在歷史建築中看表演、嚐美食（115 年 5 月 15 日，轉載自由時報）","publisher":"南投縣政府（南投旅遊網）","url":"https://travel.nantou.gov.tw/news-press/%E5%8D%97%E6%8A%95%E6%AD%A6%E5%BE%B7%E6%AE%BF%E5%81%87%E6%97%A5%E5%B8%82%E9%9B%86%E7%99%BB%E5%A0%B4/"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"武德市集","district_name":"南投縣南投市","session_type":"weekend_fair","recurrence":{"kind":"irregular","note":"部分週末，日期要先問"},"note":"南投縣政府文化局辦的系列市集，2024～2026 年都有：2024 年 6/22～12/22 共 14 場（當時叫「吾的市集」）；2025 年 6/7～9/28 共 18 場，15:00–20:00；2026 年 5/16～6/28 五個週末，第二階段預計 9～11 月。2027 年的場次還沒看到，想擺攤先問文化局。"}}
+      ]
+    }
+  ],
+  "contacts": [
+    {"name":"武德市集","district_code":"10008010","manager_org":"南投縣政府文化局","contact_phone":"049-220-2430","url":"https://data.gov.tw/dataset/38381","basis":"「南投縣文化設施」把南投縣文化園區（南投市仁和里彰南路二段65號）的管理單位寫成南投縣政府文化局；2025 年縣府新聞稿寫市集由文化局主辦、在這個園區"}
+  ]
+}
