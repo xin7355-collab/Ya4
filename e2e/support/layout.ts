@@ -9,7 +9,7 @@
  * - 例外：被祖先裁切（overflow-x: hidden/clip，或 <svg> 的視窗；縣市地圖放大後，區界 path 本來就會延伸到 SVG 可視範圍外）
  *   而且該祖先本身完全在視窗內——看得到的部分不可能超出視窗。祖先自己超出視窗時，祖先會被抓出來。
  */
-import { expect, type Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export interface OverflowReport {
   viewportWidth: number;
@@ -80,4 +80,32 @@ export async function untilStill(read: () => Promise<number[] | null>, message: 
     )
     .toBe(true);
   return samples[samples.length - 1] ?? [];
+}
+
+/**
+ * 元素裡的某一段字畫成幾行（1＝沒有被拆開）。同一段字分在好幾個元素裡也算得出來：看的是畫面上的位置，不看標籤怎麼切。
+ * 用在「這幾個字要在同一行」：例「春節休市」不能變成「春節休」「市」兩行。
+ */
+export async function visualLineCount(container: Locator, text: string): Promise<number> {
+  return container.evaluate((root, wanted) => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const nodes: { node: Text; start: number }[] = [];
+    let all = '';
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      nodes.push({ node: n as Text, start: all.length });
+      all += n.nodeValue ?? '';
+    }
+    const at = all.indexOf(wanted);
+    if (at < 0) return 0;
+    const tops = new Set<number>();
+    for (let i = at; i < at + wanted.length; i++) {
+      const { node, start } = nodes.filter((x) => x.start <= i).at(-1)!;
+      const range = document.createRange();
+      range.setStart(node, i - start);
+      range.setEnd(node, i - start + 1);
+      const rect = range.getBoundingClientRect();
+      if (rect.width > 0) tops.add(Math.round(rect.top));
+    }
+    return tops.size;
+  }, text);
 }

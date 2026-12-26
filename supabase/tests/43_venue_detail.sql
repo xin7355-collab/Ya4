@@ -1,12 +1,13 @@
 -- =====================================================================
--- 測試 43：場地頁一次讀完 get_venue_detail（20261226000004，ADR-0006 補充一）
+-- 測試 43：場地頁一次讀完 get_venue_detail（20261226000004，ADR-0006 補充一；休市的範圍 20261226000006，補充二）
 --   - 結構：SECURITY INVOKER、STABLE、固定 search_path；anon 與登入者可以執行，沒有授權給 public
 --   - 每一段的欄位剛好是 App 要的那些（多一個、少一個都不行；內部欄位不會混進來）
 --   - 內容和「各自查一次」一樣：每一個場地 × 匿名者、一般帳號、審核員、管理員，逐段比對（對照組照 App 原本送的
 --     PostgREST 查詢寫：明列欄位、來源與費用項目用子查詢接）
 --   - 看得到誰：草稿只有審核員與管理員看得到，已刪除的誰都看不到；暫停營業、已歇業照樣打得開；
 --     已刪除的時段、攤位費、招商不列
---   - 排序：時段依開始時間（沒有的在最後）；休市由新到舊最多 20 筆；攤位費依確認時間新到舊（沒確認過的在最後）、
+--   - 休市：只給還沒結束的（正在休的、今天是最後一天的、恢復日期未定的都算），由近到遠最多 60 段，超過時去掉最遠的
+--   - 排序：時段依開始時間（沒有的在最後）；攤位費依確認時間新到舊（沒確認過的在最後）、
 --     同值依建立先後；費用項目依種類；招商依建立先後；可擺類別依排序
 --   - p_ref：short_id 與 uuid（大小寫都可以）結果相同；空白、太長、不像代碼、不存在 → null，不丟錯
 --   - 沒有來源 → source 是 null
@@ -67,12 +68,22 @@ values
   ('43434343-0000-4000-8000-000000000101', '43434343-0000-4000-8000-000000000001', 'evening_market', '{"kind":"daily"}',
    '05:00', '09:00', false, '43 已刪除', null, '2026-12-01 00:00+00', now(), '43 建錯');
 
--- 休市 22 筆（每月一天）：只給最近 20 筆
+-- 休市 67 段：已經結束的 2 段（不給）；沒有開始日正在休的、今天是最後一天的、恢復日期未定的各 1 段；2 天後起每 6 天休一天的
+-- 62 段。還沒結束的有 65 段，只給最近的 60 段
 insert into public.venue_closures (venue_id, during, reason, note, source_id, created_by)
-select '43434343-0000-4000-8000-000000000001',
-       daterange((date '2027-01-10' + make_interval(months => n))::date, (date '2027-01-11' + make_interval(months => n))::date),
-       'other', format('43 休市 %s', n), case when n % 2 = 0 then '43434343-0000-4000-8000-0000000000d2'::uuid end, vltest.admin_id()
-from generate_series(0, 21) as n;
+select '43434343-0000-4000-8000-000000000001', x.during, 'other', x.note, x.source_id::uuid, vltest.admin_id()
+from (
+  values
+    (daterange(public.taipei_today() - 400, public.taipei_today() - 395), '43 去年休的', null),
+    (daterange(public.taipei_today() - 3, public.taipei_today()), '43 昨天是最後一天', null),
+    (daterange(public.taipei_today() + 1, null), '43 恢復日期未定', '43434343-0000-4000-8000-0000000000d1'),
+    (daterange(public.taipei_today() - 2, public.taipei_today() + 1), '43 今天是最後一天', null),
+    (daterange(null, public.taipei_today() + 1), '43 沒有開始日', '43434343-0000-4000-8000-0000000000d2')
+  union all
+  select daterange(public.taipei_today() + 2 + n * 6, public.taipei_today() + 3 + n * 6), format('43 休市 %s', n),
+         case when n % 2 = 0 then '43434343-0000-4000-8000-0000000000d2' end
+  from generate_series(0, 61) as n
+) as x(during, note, source_id);
 
 -- 攤位費：確認過的在前（新到舊），沒確認過的依建立先後；一筆已刪除
 insert into public.stall_fee_plans (id, venue_id, plan_label, goods_scope, valid_during, verified_at, verification_level, source_id,
@@ -139,7 +150,9 @@ begin
   r := r || jsonb_build_object('closures', (
     select coalesce(jsonb_agg(to_jsonb(q)), '[]'::jsonb) from (
       select id, during, reason, note, vltest.vd_source(source_id) as source
-      from public.venue_closures where venue_id = p_id order by during desc, id limit 20) as q));
+      from public.venue_closures
+      where venue_id = p_id and (upper(during) is null or upper(during) > public.taipei_today())
+      order by during, id limit 60) as q));
   r := r || jsonb_build_object('fee_plans', (
     select coalesce(jsonb_agg(to_jsonb(q)), '[]'::jsonb) from (
       select p.id, p.venue_id, p.plan_label, p.location_tier, p.goods_scope, p.stall_width_m, p.stall_depth_m, p.size_note,
@@ -257,8 +270,13 @@ begin
   -- 排序與筆數
   assert (select jsonb_agg(x -> 'session_type') from jsonb_array_elements(r -> 'sessions') x)
        = '["morning_market", "night_market", "temple_fair", "other"]'::jsonb, '時段：依開始時間、沒有的在最後、同值依建立先後、已刪除的不列';
-  assert jsonb_array_length(r -> 'closures') = 20, '休市最多 20 筆：' || jsonb_array_length(r -> 'closures');
-  assert r -> 'closures' -> 0 ->> 'note' = '43 休市 21' and r -> 'closures' -> 19 ->> 'note' = '43 休市 2', '休市由新到舊';
+  assert (select jsonb_agg(t.x -> 'note' order by t.n) from jsonb_array_elements(r -> 'closures') with ordinality as t(x, n) where t.n <= 4)
+       = '["43 沒有開始日", "43 今天是最後一天", "43 恢復日期未定", "43 休市 0"]'::jsonb,
+    '休市由近到遠，正在休的在最前面：' || (r -> 'closures' -> 0)::text;
+  assert not exists (select 1 from jsonb_array_elements(r -> 'closures') x where x ->> 'note' in ('43 去年休的', '43 昨天是最後一天')),
+    '已經結束的休市不給';
+  assert jsonb_array_length(r -> 'closures') = 60, '休市最多 60 段：' || jsonb_array_length(r -> 'closures');
+  assert r -> 'closures' -> 59 ->> 'note' = '43 休市 56', '超過 60 段時去掉最遠的：' || (r -> 'closures' -> 59)::text;
   assert (select jsonb_agg(x -> 'plan_label') from jsonb_array_elements(r -> 'fee_plans') x)
        = '["43 新確認", "43 舊確認", "43 沒確認・先建立", "43 沒確認・後建立"]'::jsonb, '攤位費：' || (r -> 'fee_plans')::text;
   assert (select jsonb_agg(x -> 'component') from jsonb_array_elements(r -> 'fee_plans' -> 0 -> 'components') x)

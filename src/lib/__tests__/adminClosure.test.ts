@@ -21,7 +21,9 @@ import {
   deletedClosureNotice,
   emptyClosureForm,
   findOverlappingClosure,
+  managedClosureList,
   managedClosureRows,
+  MANAGED_CLOSURES_COLLAPSED,
   parseAddedClosure,
   parseDeletedClosure,
   parseLastDayInput,
@@ -303,7 +305,7 @@ describe('和還沒結束的休市重疊', () => {
     const errors = errorsOf(form({ firstDay: '2027/2/9', lastDay: '2027/2/12' }), [LUNAR]);
     expect(errors).toEqual({
       overlap:
-        '和已經登錄的休市重疊：2027/02/05（五）–2027/02/09（二） 春節休市。要改日期，請先回場地管理頁取消那一段再新增。',
+        '和已經登錄的休市重疊：2027/02/05（五）–02/09（二） 春節休市。要改日期，請先回場地管理頁取消那一段再新增。',
     });
     expect(countClosureErrors(errors)).toBe(1);
   });
@@ -365,8 +367,10 @@ describe('closurePreview：場地頁會怎麼寫', () => {
       closurePreview(form({ firstDay: '116/2/5', lastDay: '2/9', reason: 'lunar_new_year', note: ' 除夕到初四休市 ' }), TODAY),
     ).toEqual({
       id: 'preview',
-      text: '2027/02/05（五）–2027/02/09（二） 春節休市',
+      text: '2027/02/05（五）–02/09（二） 春節休市',
+      parts: ['2027/02/05（五）–', '02/09（二） ', '春節休市'],
       note: '除夕到初四休市',
+      spoken: '春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日',
       accessibilityLabel: '春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日，除夕到初四休市',
     });
   });
@@ -437,7 +441,7 @@ describe('managedClosureRows：場地管理頁列出所有還沒結束的休市'
     const rows = managedClosureRows(list, TODAY);
     expect(rows.map((r) => [r.id, r.line.text, r.current, r.listedFromText])).toEqual([
       ['current', '12/1（二）–12/6（日） 颱風休市', true, null],
-      ['lunar', '2027/02/05（五）–2027/02/09（二） 春節休市', false, '場地頁從 2026/12/08 起才會列出這段休市（只列今天起 60 天內的休市）。'],
+      ['lunar', '2027/02/05（五）–02/09（二） 春節休市', false, '場地頁從 2026/12/08 起才會列出這段休市（只列今天起 60 天內的休市）。'],
       ['far', '2027/03/01（一）起 整修休市，恢復日期未定', false, '場地頁從 2027/01/01 起才會列出這段休市（只列今天起 60 天內的休市）。'],
     ]);
   });
@@ -459,10 +463,62 @@ describe('managedClosureRows：場地管理頁列出所有還沒結束的休市'
   });
 });
 
+describe('managedClosureList：段數多的先列幾段，每一段的說明都一樣時只寫一次', () => {
+  const NOTE = '市場處公布的 2027 年休市日；部分市場略有不同，請先問市場自治會。';
+  /** 每隔 10 天休一天（2027-01-05 起），說明都一樣 */
+  const days = (n: number, note: string | null = NOTE) =>
+    Array.from({ length: n }, (_, i) => {
+      const from = addDays('2027-01-05', i * 10);
+      return closure(`d${i + 1}`, from, addDays(from, 1), { note });
+    });
+
+  it('31 段：先列最近 5 段＋「顯示全部 31 段」；展開後全部列出、可以再收起來', () => {
+    expect(MANAGED_CLOSURES_COLLAPSED).toBe(5);
+    const closed = managedClosureList(days(31).reverse(), TODAY, false);
+    expect(closed.rows.map((r) => r.id)).toEqual(['d1', 'd2', 'd3', 'd4', 'd5']);
+    expect([closed.total, closed.toggleLabel]).toEqual([31, '顯示全部 31 段']);
+    const open = managedClosureList(days(31), TODAY, true);
+    expect(open.rows).toHaveLength(31);
+    expect([open.total, open.toggleLabel]).toEqual([31, '只顯示前 5 段']);
+  });
+
+  it('5 段以內全部列出、不用收合；6 段才收合；已經結束的不算', () => {
+    const ended = closure('ended', '2026-11-01', '2026-12-04');
+    expect(managedClosureList([ended, ...days(5)], TODAY, false)).toMatchObject({ total: 5, toggleLabel: null });
+    expect(managedClosureList(days(5), TODAY, false).rows).toHaveLength(5);
+    // 剛好剩 5 段時展開過也不留「只顯示前 5 段」（取消了幾段以後）
+    expect(managedClosureList(days(5), TODAY, true).toggleLabel).toBeNull();
+    expect(managedClosureList(days(6), TODAY, false)).toMatchObject({ total: 6, toggleLabel: '顯示全部 6 段' });
+    expect(managedClosureList(days(6), TODAY, false).rows).toHaveLength(5);
+  });
+
+  it('說明都一樣：只在最後寫一次，取消按鈕只念日期與原因', () => {
+    const list = managedClosureList(days(31), TODAY, false);
+    expect(list.sharedNote).toBe(NOTE);
+    expect(list.rows[0]!.cancelLabel).toBe('取消這段休市：休市，2027 年 1 月 5 日');
+  });
+
+  it('說明是不是都一樣看全部的段數：收起來的有一段不同，就每段自己寫（展開時說明不會跳位置）', () => {
+    const mixed = [...days(6), closure('late', '2027-06-01', '2027-06-02', { note: '清潔消毒' })];
+    for (const expanded of [false, true]) {
+      const list = managedClosureList(mixed, TODAY, expanded);
+      expect(list.sharedNote).toBeNull();
+      expect(list.rows[0]!.line.note).toBe(NOTE);
+      expect(list.rows[0]!.cancelLabel).toBe(`取消這段休市：休市，2027 年 1 月 5 日，${NOTE}`);
+    }
+  });
+
+  it('沒有休市、還沒讀到', () => {
+    const empty = { rows: [], total: 0, sharedNote: null, toggleLabel: null };
+    expect(managedClosureList([], TODAY, false)).toEqual(empty);
+    expect(managedClosureList(undefined, TODAY, true)).toEqual(empty);
+  });
+});
+
 describe('cancelClosureConfirmCopy：取消的確認對話框', () => {
   const row = (current: boolean): ManagedClosureRow => ({
     id: CLOSURE_ID,
-    line: { id: CLOSURE_ID, text: '12/1（二）–12/6（日） 颱風休市', note: null, accessibilityLabel: '' },
+    line: { id: CLOSURE_ID, text: '12/1（二）–12/6（日） 颱風休市', parts: [], note: null, spoken: '', accessibilityLabel: '' },
     current,
     listedFromText: null,
     cancelLabel: '',
@@ -577,8 +633,10 @@ describe('結果文字：用伺服器存下來的內容', () => {
       venueId: VENUE_ID,
       line: {
         id: CLOSURE_ID,
-        text: '2027/02/05（五）–2027/02/09（二） 春節休市',
+        text: '2027/02/05（五）–02/09（二） 春節休市',
+        parts: ['2027/02/05（五）–', '02/09（二） ', '春節休市'],
         note: '除夕到初四休市',
+        spoken: '春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日',
         accessibilityLabel: '春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日，除夕到初四休市',
       },
       lines: ['場地頁從 2026/12/08 起才會列出這段休市（只列今天起 60 天內的休市）。'],
@@ -600,7 +658,7 @@ describe('結果文字：用伺服器存下來的內容', () => {
 
   it('取消成功：寫出取消的是哪一段（沒有開始日的舊資料也寫得出來）', () => {
     expect(deletedClosureNotice(parseDeletedClosure(DELETED_RAW), TODAY)).toBe(
-      '已取消「2027/02/05（五）–2027/02/09（二） 春節休市」：場地頁不會再顯示這段休市。',
+      '已取消「2027/02/05（五）–02/09（二） 春節休市」：場地頁不會再顯示這段休市。',
     );
     expect(
       deletedClosureNotice(

@@ -17,6 +17,7 @@
  * - 確認方式：電話／現場／官方公告（附 https 網址），伺服器建成這段休市的資料來源（場地頁「資料來源」區）。
  * - 休市建好就不能改：要改日期＝取消再新增（沒有修改的 RPC，同一個 id 永遠是同一段內容，取消不帶版本號）。
  * - 場地管理頁列出所有還沒結束的休市，含 60 天以後才會在場地頁出現的（寫出哪天起列出），每段可以取消。
+ *   寫入包登的整年休市日一個場地有三十幾段：先列前幾段、其餘按「顯示全部」（managedClosureList）。
  */
 import { CLOSURE_REASONS } from '@/constants/kinds';
 import { charCount, evidenceUrlError, type ConfirmMethod } from '@/lib/adminVenue';
@@ -25,6 +26,7 @@ import {
   closureLine,
   compareClosurePeriods,
   isClosureInWindow,
+  sharedClosureNote,
   type ClosureLine,
 } from '@/lib/closures';
 import { YEAR_MAX, dateParseHint, parseDateInput, type DateParse } from '@/lib/dateInput';
@@ -344,9 +346,50 @@ export function managedClosureRows(closures: readonly VenueClosure[] | undefined
         line,
         current: isCurrent(c, today),
         listedFromText: listedFrom ? listedFromText(listedFrom) : null,
-        cancelLabel: `取消這段休市：${line.accessibilityLabel}`,
+        cancelLabel: cancelLabelOf(line.accessibilityLabel),
       };
     });
+}
+
+/** 以畫面上的字開頭：語音控制說「點 取消這段休市」才點得到（WCAG 2.5.3） */
+function cancelLabelOf(spoken: string): string {
+  return `取消這段休市：${spoken}`;
+}
+
+/** 場地管理頁先列幾段休市（和搜尋結果每組先列的筆數相同），其餘按「顯示全部」 */
+export const MANAGED_CLOSURES_COLLAPSED = 5;
+
+export interface ManagedClosureList {
+  /** 現在要畫的：收合時只有最近的幾段 */
+  rows: ManagedClosureRow[];
+  /** 還沒結束的總共幾段（含收起來的） */
+  total: number;
+  /** 每一段的說明都一樣（兩段以上）時只在最後寫一次；不一樣是 null，各段自己寫 */
+  sharedNote: string | null;
+  /** 「顯示全部 31 段」「只顯示前 5 段」；段數不多、不用收合是 null */
+  toggleLabel: string | null;
+}
+
+/**
+ * 休市卡片要畫的內容。每段都有一顆「取消這段休市」，三十幾段全部攤開要捲四、五個螢幕才看得到下面的攤位費與招商。
+ * 說明是不是都一樣看全部的段數，不是只看畫出來的：不然按「顯示全部」時，那句說明會從最後面跳回每一段。
+ */
+export function managedClosureList(
+  closures: readonly VenueClosure[] | undefined,
+  today: string,
+  expanded: boolean,
+): ManagedClosureList {
+  const listed = managedClosureRows(closures, today);
+  const sharedNote = sharedClosureNote(listed.map((r) => r.line));
+  // 取消按鈕也不跟著念那句說明：念出日期與原因就知道是哪一段（同一個場地的休市不會重疊）
+  const all = sharedNote === null ? listed : listed.map((r) => ({ ...r, cancelLabel: cancelLabelOf(r.line.spoken) }));
+  const canCollapse = all.length > MANAGED_CLOSURES_COLLAPSED;
+  return {
+    rows: canCollapse && !expanded ? all.slice(0, MANAGED_CLOSURES_COLLAPSED) : all,
+    total: all.length,
+    sharedNote,
+    toggleLabel: !canCollapse ? null : expanded ? `只顯示前 ${MANAGED_CLOSURES_COLLAPSED} 段` : `顯示全部 ${all.length} 段`,
+  };
 }
 
 /** 「取消這段休市」的確認對話框（紅字按鈕；關掉的按鈕叫「返回」，不和「取消休市」混在一起） */

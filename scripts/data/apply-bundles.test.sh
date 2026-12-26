@@ -94,7 +94,7 @@ check "沒有寫入包：沒有連資料庫" bash -c "! [ -e '$tmp/psql-called' 
 bad_dir="$tmp/bad"
 for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-not-array empty-locations legal-not-array empty-legal \
   kinds-not-array empty-kinds districts-not-array empty-districts removals-not-array aliases-not-array descriptions-not-array stall-not-array \
-  recruit-not-array addresses-not-array closed-not-array contacts-not-array fee-ends-not-array empty-all; do
+  recruit-not-array closures-not-array addresses-not-array closed-not-array contacts-not-array fee-ends-not-array empty-all; do
   rm -rf "$bad_dir" && mkdir -p "$bad_dir"
   case "$case_name" in
     broken-json) printf '{"format":1,' >"$bad_dir/20261209-x.json" ;;
@@ -121,13 +121,14 @@ for case_name in broken-json wrong-format id-mismatch no-files bad-id locations-
     descriptions-not-array) printf '{"format":1,"id":"20261209-x","files":[],"descriptions":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     stall-not-array) printf '{"format":1,"id":"20261209-x","files":[],"stall_lists":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     recruit-not-array) printf '{"format":1,"id":"20261209-x","files":[],"recruitments":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
+    closures-not-array) printf '{"format":1,"id":"20261209-x","files":[],"closures":{"venues":[]}}' >"$bad_dir/20261209-x.json" ;;
     addresses-not-array) printf '{"format":1,"id":"20261209-x","files":[],"addresses":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     closed-not-array) printf '{"format":1,"id":"20261209-x","files":[],"closed_venues":{"name":"甲夜市"}}' >"$bad_dir/20261209-x.json" ;;
     contacts-not-array) printf '{"format":1,"id":"20261209-x","files":[],"contacts":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
     fee-ends-not-array) printf '{"format":1,"id":"20261209-x","files":[],"fee_ends":{"name":"甲市場"}}' >"$bad_dir/20261209-x.json" ;;
-    # 十四段都是空的：什麼都沒有，不送
+    # 十五段都是空的：什麼都沒有，不送
     empty-all)
-      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"descriptions":[],"stall_lists":[],"recruitments":[],"addresses":[],"closed_venues":[],"contacts":[],"fee_ends":[]}' \
+      printf '{"format":1,"id":"20261209-x","files":[],"locations":[],"legal_bases":[],"venue_kinds":[],"districts":[],"session_removals":[],"aliases":[],"descriptions":[],"stall_lists":[],"recruitments":[],"closures":[],"addresses":[],"closed_venues":[],"contacts":[],"fee_ends":[]}' \
         >"$bad_dir/20261209-x.json"
       ;;
   esac
@@ -268,6 +269,16 @@ run dry-run "$recruit_dir"
 check "只有招商：通過格式檢查、有連資料庫" psql_called
 check "只有招商：結束碼 0" [ "$code" -eq 0 ]
 check "只有招商：招商有送出" [ "$(jq -r '.[0].recruitments[0].venues | length' "$tmp/received.json" 2>/dev/null)" = 1 ]
+
+# 只有休市的寫入包（files 是空的）：可以送
+closures_dir="$tmp/closures"
+mkdir -p "$closures_dir"
+printf '{"format":1,"id":"20261227-closures","label":"測試","made_on":"2026-12-27","publish":false,"replace_drafts":[],"files":[],"closures":[{"source":{"kind":"official_site","title":"測試市場休市日","publisher":"測試市場處","url":"https://example.org/close"},"periods":[{"first_day":"2027-01-07","last_day":"2027-01-07","reason":"other","note":"測試休市說明"}],"venues":[{"name":"甲市場","district_code":"63000030"}]}]}' \
+  >"$closures_dir/20261227-closures.json"
+run dry-run "$closures_dir"
+check "只有休市：通過格式檢查、有連資料庫" psql_called
+check "只有休市：結束碼 0" [ "$code" -eq 0 ]
+check "只有休市：休市有送出" [ "$(jq -r '.[0].closures[0] | "\(.periods | length)/\(.venues | length)"' "$tmp/received.json" 2>/dev/null)" = 1/1 ]
 
 # ---- psql 失敗 ----
 FAKE_EXIT=2 FAKE_ERR='psql: error: connection to server at "aws-1-ap-northeast-1.pooler.supabase.com" (1.2.3.4), port 5432 failed: FATAL:  password authentication failed for user "postgres.abcdefghijklmnopqrst"'
@@ -497,7 +508,34 @@ check "只有簡介更新：沒有發佈那一段" lacks "簡介更新 1；"
 check "只有簡介更新：不印名稱、簡介、網址與依據（公開紀錄）" \
   bash -c "! grep -qE '甲市場|測試簡介|news.example.org' '$tmp/stdout'"
 
-# ---- 歇業註記：接在招商後面、行政區指定前面（寫入的順序）；只有歇業註記的寫入包不發佈 ----
+# ---- 休市：接在招商後面、歇業註記前面（寫入的順序）；只有休市的寫入包不發佈 ----
+FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].recruitments = {"created":3,"unchanged":0,"deleted":0,"errors":[]}
+  | .bundles[1].closures = {"created":930,"venues":30,"unchanged":2,"overlapping":3,"past":4,"deleted":1,"errors":[],
+      "overlaps":[{"group":1,"index":3,"periods":[4,5]},{"group":2,"index":1,"periods":[1]}]}
+  | .bundles[1].closed_venues = {"closed":2,"already":0,"confirmed":0,"draft":0,"deleted":0,"errors":[]}
+  | .totals.closures = 932')"
+run apply
+check "休市：各段的順序（招商 → 休市 → 歇業註記）、沒寫的各寫原因" \
+  has "招商新增 3；休市新增 930 段（30 個場地）（已經有了、不動 2）（和現有的休市重疊、不寫 3）（已經過了、不寫 4）（場地刪除了、不動 1）；歇業註記 2；"
+check "休市：總數有幾段" has "招商 0 筆、休市 932 段"
+check "休市：和現有的重疊、沒有寫的，用黃色提醒寫出是哪一包、第幾組第幾個場地的第幾段" \
+  has "::warning title=有 3 段休市沒有寫::"
+check "休市：提醒寫出位置與怎麼辦" \
+  has "20261210-second 第 1 組第 3 個場地的第 4、5 段；20261210-second 第 2 組第 1 個場地的第 1 段。要改成公告寫的日期，請先到 App 的場地管理頁取消那一段休市。"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261227-closures" | .files = [] | .publish = null | .replace.replaced = 0
+  | .closures = {"created":31,"venues":1,"unchanged":0,"overlapping":0,"past":0,"deleted":0,"overlaps":[],"errors":[]}]' <<<"$ok_result")"
+run apply "$closures_dir"
+check "只有休市：一行說清楚新增幾段、幾個場地" has "- 20261227-closures：休市新增 31 段（1 個場地）"
+check "只有休市：沒有其他說明、不發佈（沒有發佈那一段）" bash -c "! grep -qE '31 段（1 個場地）[（；]' '$tmp/stdout'"
+check "只有休市：沒有重疊就沒有黃色提醒" lacks "段休市沒有寫"
+check "只有休市：沒有休市總數時寫 0（舊的資料庫回傳）" has "招商 0 筆、休市 0 段"
+check "只有休市：不印場地名稱、說明、公告名稱（公開紀錄）" bash -c "! grep -qE '甲市場|測試休市說明|測試市場休市日|example.org' '$tmp/stdout'"
+FAKE_OUT="$(jq -c '.bundles = [.bundles[1] | .id = "20261227-closures" | .files = [] | .publish = null | .replace.replaced = 0
+  | .closures = {"created":0,"venues":0,"unchanged":31,"overlapping":0,"past":0,"deleted":0,"overlaps":[],"errors":[]}]' <<<"$ok_result")"
+run apply "$closures_dir"
+check "休市都已經有了：不寫「0 個場地」" has "- 20261227-closures：休市新增 0 段（已經有了、不動 31）"
+
+# ---- 歇業註記：接在招商、休市後面、行政區指定前面（寫入的順序）；只有歇業註記的寫入包不發佈 ----
 FAKE_OUT="$(printf '%s' "$ok_result" | jq -c '.bundles[1].recruitments = {"created":3,"unchanged":0,"deleted":0,"errors":[]}
   | .bundles[1].closed_venues = {"closed":2,"already":1,"confirmed":1,"draft":1,"deleted":1,"errors":[]}
   | .bundles[1].districts = {"changed":1,"already":0,"kept":0,"deleted":0,"errors":[]}
@@ -713,6 +751,22 @@ check "招商寫不進去：第幾份公告第幾個場地與原因類別（整�
   has "第 1 份招商公告的第 2 個場地（找不到場地）、第 2 份招商公告（資料來源不對）、第 3 份招商公告的第 1 個場地（招商中沒有結束日）"
 check "招商寫不進去：每包一行標出數量" has "招商新增 0（寫不進去 3）"
 check "招商寫不進去：不說已寫入" lacks "已寫入。"
+
+FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
+  {"id":"20261227-closures","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],
+   "recruitments":{"created":0,"unchanged":0,"deleted":0,"errors":[{"group":1,"index":2,"kind":"找不到場地"}]},
+   "closures":{"created":31,"venues":1,"unchanged":0,"overlapping":1,"past":0,"deleted":0,
+               "overlaps":[{"group":1,"index":1,"periods":[2]}],
+               "errors":[{"group":1,"index":4,"period":null,"kind":"找不到場地"},{"group":2,"index":null,"period":3,"kind":"兩段日期重疊"},
+                         {"group":3,"index":null,"period":null,"kind":"資料來源不對"}]},
+   "closed_venues":{"closed":0,"already":0,"confirmed":0,"draft":0,"deleted":0,"errors":[{"index":1,"kind":"找不到場地"}]}}]}'
+FAKE_OUT="$(printf '%s' "$FAKE_OUT" | jq -c .)"
+run apply "$closures_dir"
+check "休市寫不進去：結束碼 1" [ "$code" -eq 1 ]
+check "休市寫不進去：第幾組第幾個場地或第幾段與原因類別（整組的問題都不寫；照寫入順序：招商→休市→歇業註記）" \
+  has "第 1 份招商公告的第 2 個場地（找不到場地）、第 1 組休市的第 4 個場地（找不到場地）、第 2 組休市的第 3 段（兩段日期重疊）、第 3 組休市（資料來源不對）、第 1 個歇業註記（找不到場地）"
+check "休市寫不進去：每包一行標出數量" has "休市新增 31 段（1 個場地）（和現有的休市重疊、不寫 1）（寫不進去 3）；歇業註記 0（寫不進去 1）"
+check "休市寫不進去：不說已寫入、也不叫人去取消休市（這次什麼都沒寫）" bash -c "! grep -qE '已寫入。|段休市沒有寫' '$tmp/stdout'"
 
 FAKE_OUT='{"ok":false,"apply":true,"reason":"bundle_failed","bundles":[
   {"id":"20261224-closed","ok":false,"reason":"row_errors","replace":{"replaced":0,"kept":{},"not_found":0},"files":[],

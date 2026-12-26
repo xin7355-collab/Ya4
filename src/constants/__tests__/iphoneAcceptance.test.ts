@@ -23,7 +23,7 @@ import { DISTANCE_OPTIONS_KM, dayLabel } from '@/features/find/filters';
 import { NEARBY_RADIUS_M } from '@/features/map/useNearby';
 import { withAliasHints } from '@/features/search/aliasHint';
 import { bulkPublishConfirmCopy, summarizeBulkPublish, type PublishPick } from '@/lib/adminBulkPublish';
-import { closureDateHints, emptyClosureForm } from '@/lib/adminClosure';
+import { closureDateHints, emptyClosureForm, MANAGED_CLOSURES_COLLAPSED } from '@/lib/adminClosure';
 import { deleteFactSubmitLabel, deletedFactDone, type DeleteTarget } from '@/lib/adminDeleteFact';
 import { EXPORT_HEADERS, EXPORT_KINDS, exportProgressText } from '@/lib/adminExport';
 import { importOutcomeSummary, type ImportOutcome } from '@/lib/adminImport';
@@ -295,10 +295,13 @@ type Computed =
 const COMPUTED: Readonly<Record<string, Computed>> = {
   // A5-8、A13-5：霧峰的休市（場地頁「近期休市」）
   '2027/01/20（三） 休市': { fn: () => closureLines(WUFENG.closures ?? [], TODAY).map((l) => l.text) },
-  '2027/02/05（五）–2027/02/09（二） 春節休市': {
+  '2027/02/05（五）–02/09（二） 春節休市': {
     fn: () => closureLines(WUFENG.closures ?? [], '2026-12-08').map((l) => l.text),
   },
   '2027 年 1 月 20 日': { fn: () => closureLines(WUFENG.closures ?? [], TODAY).map((l) => l.accessibilityLabel) },
+  '31 段還沒結束': { template: '{} 段還沒結束', value: '31' },
+  '顯示全部 31 段': { template: '顯示全部 {} 段', value: '31' },
+  '只顯示前 5 段': { template: '只顯示前 {} 段', value: String(MANAGED_CLOSURES_COLLAPSED) },
   // A5-10：按日估算的寫法（大甲不該出現）
   '約 NT$…／營業日': { fn: () => formatDailyEstimate({ min: 600, max: 600 }) },
   // A5-11：全部方案的備註一樣時只寫一次（FeeModule 的標籤；FeePlanNote 接上「：」與備註）

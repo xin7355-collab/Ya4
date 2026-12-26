@@ -222,6 +222,7 @@ function VenueManageContent() {
           busyId: removeClosure.isPending ? (removeClosure.variables ?? null) : null,
           notice: closureNotice,
           error: closureError?.message || null,
+          failedId: closureError ? (removeClosure.variables ?? null) : null,
           errorAction: closureError?.signOut ? <ReLoginButton /> : null,
           onCancel: (row) => cancelClosure(row, v.name),
         }}

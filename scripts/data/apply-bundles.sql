@@ -77,6 +77,13 @@
 --     用名稱＋行政區找場地；刪掉、合併的：不動（只回報數量）；找不到、RPC 擋下（狀態、日期、名額、網址、文字、來源
 --     不對）：整包不寫，只印原因類別與第幾組第幾個場地。在攤位清單之後、行政區指定之前做（同一包新建的場地也找得到、
 --     用原本的區找場地）。不發佈任何東西。
+--   - 休市（closures，2026-12-26 加入，ADR-0017 補充四十一）：市場處公布的整年休市日、春節營業時間公告，寫進場地頁的
+--     「近期休市」。走寫入包專用的 admin_put_closures（App 的「新增休市」一次只登一個場地的一段）；一組＝同一份公告裡
+--     日期完全相同的幾個場地，資料來源一組建一筆，真的有寫入才建。場地已經有同一段：不寫；和場地還沒結束的休市重疊、
+--     日期又不一樣（先登錄的可能是創辦人打電話問到的）：不寫、報告寫是第幾組第幾個場地的第幾段；寫入時已經過了的：不寫
+--     （都只回報數量）。用名稱＋行政區找場地；刪掉、合併的：不動（只回報數量）；找不到、RPC 擋下（日期、原因、說明、來源
+--     不對）：整包不寫，只印原因類別與第幾組、第幾個場地或第幾段。在招商之後、歇業註記與行政區指定之前做（同一包新建的
+--     場地也找得到、用原本的區找場地）。不發佈任何東西。
 --   - 地址改正（addresses，2026-12-13 加入，ADR-0017 補充二十三）：搬家的場地（例：芎林鄉公有零售市場搬進重劃區的
 --     新大樓）、名冊寫的地址根本不是場地所在（例：水湳市場的名冊地址在北屯區的住宅區，市場在西屯區），把地址改成
 --     官方資料寫的。走 App「修改基本資料」的「只改錯字（不算重新確認）」同一支 admin_fix_venue_typo（名稱、管理單位
@@ -90,7 +97,7 @@
 --     admin_mark_venue_closed（App 的「下架」會標成有人確認過；Claude 寫入的一律待驗證、沒有確認時間）；
 --     每一個場地各附一筆來源（可以是新聞報導），換成場地的資料來源。用名稱＋行政區找場地；已經歇業、還是草稿、
 --     刪掉或合併的：不動；已經有人查證過（可信度不是待驗證）：以查證的為準，不動（都只回報數量）；找不到場地、
---     RPC 擋下（來源、網址不對）：整包不寫。在招商之後、行政區指定之前做（同一包裡先寫的都還找得到、用原本的區
+--     RPC 擋下（來源、網址不對）：整包不寫。在招商、休市之後、行政區指定之前做（同一包裡先寫的都還找得到、用原本的區
 --     找場地）。只會把場地收起來，不發佈任何東西；恢復營業由創辦人在 App「下架」畫面做。
 --   - 管理單位與電話（contacts，2026-12-25 加入，ADR-0017 補充二十九）：場地原本沒寫管理單位、沒有電話的，照公開資料
 --     （市場處的市場頁、各公所的總機名單…）補上。走寫入包專用的 admin_fill_venue_contact（App 的「修改基本資料」會標成
@@ -159,6 +166,8 @@ select pg_catalog.to_regtype('extensions.geography') is null
     or pg_catalog.to_regprocedure('public.admin_end_fee_plan(uuid,integer)') is null
     -- 20261225000004（改正寫錯的電話）：沒有這支，寫錯的電話改不回來
     or pg_catalog.to_regprocedure('public.admin_correct_venue_phone(uuid,integer,text,text)') is null
+    -- 20261226000005（休市）：沒有這支，休市寫不進去
+    or pg_catalog.to_regprocedure('public.admin_put_closures(jsonb,uuid[],jsonb)') is null
     -- 20261212000002（合法性未查證可以發佈，ADR-0021）：舊版的 admin_set_venue_status 會擋下未查證的場地，
     -- 寫入包照樣標成寫過、那些場地卻永遠留在草稿（同一包不會再寫一次）。新版函式本體有「ADR-0021」這行註解
     or coalesce(pg_catalog.strpos(pg_catalog.pg_get_functiondef(
@@ -299,13 +308,13 @@ begin
   if pg_catalog.jsonb_typeof(b) is distinct from 'object' then return '不是 JSON 物件'; end if;
   -- locations（位置確認）、legal_bases（分類調整）、venue_kinds（類型調整）、districts（行政區指定）、
   -- session_removals（營業時段刪除）、aliases（別名補充）、descriptions（簡介更新）、stall_lists（攤位清單）、
-  -- recruitments（招商）、addresses（地址改正）、closed_venues（歇業註記）、contacts（管理單位與電話）、
+  -- recruitments（招商）、closures（休市）、addresses（地址改正）、closed_venues（歇業註記）、contacts（管理單位與電話）、
   -- fee_ends（攤位費方案結束）可有可無；排序用 C 定序，不受資料庫語系影響
   if (select pg_catalog.array_agg(k order by k collate "C")
         from pg_catalog.jsonb_object_keys(
                b - 'locations' - 'legal_bases' - 'venue_kinds' - 'districts' - 'session_removals' - 'aliases'
-                 - 'descriptions' - 'stall_lists' - 'recruitments' - 'addresses' - 'closed_venues' - 'contacts'
-                 - 'fee_ends') as k)
+                 - 'descriptions' - 'stall_lists' - 'recruitments' - 'closures' - 'addresses' - 'closed_venues'
+                 - 'contacts' - 'fee_ends') as k)
      is distinct from array['files', 'format', 'id', 'label', 'made_on', 'publish', 'replace_drafts'] then
     return '最上層的欄位不對';
   end if;
@@ -327,12 +336,12 @@ begin
   end if;
   if pg_catalog.jsonb_typeof(b -> 'files') is distinct from 'array' then return '沒有 files'; end if;
   n := pg_catalog.jsonb_array_length(b -> 'files');
-  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、
+  -- 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、休市、地址改正、
   -- 歇業註記、管理單位與電話或攤位費方案結束的寫入包可以沒有檔案
   if n > 100 or (n = 0 and not b ?| array['locations', 'legal_bases', 'venue_kinds', 'districts',
                                           'session_removals', 'aliases', 'descriptions', 'stall_lists',
-                                          'recruitments', 'addresses', 'closed_venues', 'contacts',
-                                          'fee_ends']) then
+                                          'recruitments', 'closures', 'addresses', 'closed_venues',
+                                          'contacts', 'fee_ends']) then
     return '檔案要 1–100 個';
   end if;
   for f in select e from pg_catalog.jsonb_array_elements(b -> 'files') as e loop
@@ -774,6 +783,63 @@ begin
        <> pg_catalog.jsonb_array_length(b -> 'recruitments') then
       return '招商有兩組是同一份公告（網址相同）';
     end if;
+  end if;
+  -- 休市（bundle.ts checkClosures 的伺服器版：結構、數量、同一組不重複場地）。日期、原因、公開說明與來源由
+  -- admin_put_closures 檢查（vl_apply_closures），錯了整包不寫。網址相同的兩組可以：同一份公告各市場休的日子不一樣
+  if b ? 'closures' then
+    if pg_catalog.jsonb_typeof(b -> 'closures') is distinct from 'array'
+       or pg_catalog.jsonb_array_length(b -> 'closures') not between 1 and 20 then
+      return '休市要 1–20 組';
+    end if;
+    for g in select e from pg_catalog.jsonb_array_elements(b -> 'closures') as e loop
+      if pg_catalog.jsonb_typeof(g) is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(g) as k)
+            is distinct from array['periods', 'source', 'venues'] then
+        return '休市的欄位不對';
+      end if;
+      if pg_catalog.jsonb_typeof(g -> 'source') is distinct from 'object'
+         or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(g -> 'source') as k)
+            is distinct from array['kind', 'publisher', 'title', 'url']
+         or pg_catalog.jsonb_typeof(g -> 'source' -> 'url') is distinct from 'string' then
+        return '休市的資料來源欄位不對（一定要有網址）';
+      end if;
+      if pg_catalog.jsonb_typeof(g -> 'periods') is distinct from 'array'
+         or pg_catalog.jsonb_array_length(g -> 'periods') not between 1 and 60 then
+        return '休市每組要 1–60 段';
+      end if;
+      for l in select e from pg_catalog.jsonb_array_elements(g -> 'periods') as e loop
+        if pg_catalog.jsonb_typeof(l) is distinct from 'object'
+           or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(l) as k)
+              is distinct from array['first_day', 'last_day', 'note', 'reason'] then
+          return '休市的日期欄位不對';
+        end if;
+      end loop;
+      if pg_catalog.jsonb_typeof(g -> 'venues') is distinct from 'array'
+         or pg_catalog.jsonb_array_length(g -> 'venues') not between 1 and 200 then
+        return '休市每組要 1–200 個場地';
+      end if;
+      for l in select e from pg_catalog.jsonb_array_elements(g -> 'venues') as e loop
+        if pg_catalog.jsonb_typeof(l) is distinct from 'object'
+           or (select pg_catalog.array_agg(k order by k collate "C") from pg_catalog.jsonb_object_keys(l) as k)
+              is distinct from array['district_code', 'name'] then
+          return '休市的場地欄位不對';
+        end if;
+        if pg_catalog.jsonb_typeof(l -> 'name') is distinct from 'string'
+           or pg_catalog.char_length(l ->> 'name') not between 1 and 100 then
+          return '休市的場地名稱要 1–100 字';
+        end if;
+        if pg_catalog.jsonb_typeof(l -> 'district_code') is distinct from 'string'
+           or (l ->> 'district_code') !~ '^[0-9]{8}$' then
+          return '休市的行政區代碼要是 8 碼';
+        end if;
+      end loop;
+      -- 同一組裡同一個場地兩次：admin_put_closures 會整批擋下，這裡先說清楚
+      if (select pg_catalog.count(distinct (e ->> 'district_code') || '|' || public.normalize_zh(e ->> 'name'))
+            from pg_catalog.jsonb_array_elements(g -> 'venues') as e)
+         <> pg_catalog.jsonb_array_length(g -> 'venues') then
+        return '休市同一組有重複的場地';
+      end if;
+    end loop;
   end if;
   -- 地址改正（bundle.ts checkAddresses 的伺服器版；地址還是不是 from 由 vl_apply_addresses 判斷）
   if b ? 'addresses' then
@@ -2163,6 +2229,146 @@ end
 $$;
 
 -- ---------------------------------------------------------------------
+-- 休市（見檔頭）→ {"created","venues","unchanged","overlapping","past","deleted",
+--                  "overlaps":[{"group","index","periods":[第幾段,…]}],"errors":[{"group","index","period","kind"}],"log":[…]}
+--   created：新增幾段（場地 × 段）；venues：其中有幾個場地；unchanged：場地已經有同一段；overlapping：和場地現有的休市
+--   重疊、日期不一樣，不寫；past：寫入時已經過了，不寫（這四個都是場地 × 段）；deleted：刪掉或合併了、不動的場地數；
+--   overlaps：重疊的是第幾組第幾個場地的第幾段（位置印到公開紀錄，要人看過；名稱不印）；
+--   errors：index＝那一組的第幾個場地，period＝第幾段；兩個都是 null 的是整組的問題（資料來源）；
+--   kind：原因類別（RPC 的錯誤訊息可能含寫入包的原文，只把類別印到公開紀錄）；
+--   log：每一組的來源、來源代碼，與每個場地的名稱、行政區、結果
+--   （只寫進稽核紀錄，不印到公開的 Actions 紀錄；每一段休市本身由 venue_closures 的稽核 trigger 記下）
+-- ---------------------------------------------------------------------
+create function pg_temp.vl_apply_closures(b jsonb) returns jsonb
+language plpgsql as $$
+declare
+  g jsonb;
+  l jsonb;
+  v_gi int := 0;
+  v_vi int;
+  v_k int;
+  v_vid uuid;
+  v_result text;
+  -- 這一組找到的場地：v_ids 交給 admin_put_closures，v_map[第幾個]＝那一組的第幾個場地
+  v_ids uuid[];
+  v_map int[];
+  v_vlog jsonb;
+  v_res jsonb;
+  v_item jsonb;
+  v_msg text;
+  v_state text;
+  v_pos int;
+  v_period int;
+  v_kind text;
+  v_created int := 0;
+  v_unchanged int := 0;
+  v_overlapping int := 0;
+  v_past int := 0;
+  v_deleted int := 0;
+  v_overlaps jsonb := '[]'::jsonb;
+  v_errors jsonb := '[]'::jsonb;
+  v_log jsonb := '[]'::jsonb;
+  -- 真的有新增的場地（同一個場地可以在好幾組，只算一個）
+  v_written uuid[] := '{}';
+begin
+  for g in select e from pg_catalog.jsonb_array_elements(coalesce(b -> 'closures', '[]'::jsonb)) as e loop
+    v_gi := v_gi + 1;
+    v_vi := 0;
+    v_ids := '{}';
+    v_map := '{}';
+    v_vlog := '[]'::jsonb;
+    v_res := null;
+    for l in select e from pg_catalog.jsonb_array_elements(g -> 'venues') as e loop
+      v_vi := v_vi + 1;
+      v_vid := null;
+      v_result := null;
+      -- 同一區、同名（臺／台互通）：venues_district_name_uidx 保證沒刪除、沒合併的最多一個
+      select ve.id into v_vid
+      from public.venues ve
+      where ve.deleted_at is null and ve.status <> 'merged'
+        and ve.district_code = (l ->> 'district_code')
+        and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name');
+      if v_vid is not null then
+        v_ids := v_ids || v_vid;
+        v_map := v_map || v_vi;
+      elsif exists (
+        select 1 from public.venues ve
+        where (ve.deleted_at is not null or ve.status = 'merged')
+          and ve.district_code = (l ->> 'district_code')
+          and public.normalize_zh(ve.name) = public.normalize_zh(l ->> 'name')) then
+        v_result := 'deleted';           -- 創辦人刪掉或合併了：不動
+        v_deleted := v_deleted + 1;
+      else
+        v_result := '找不到場地';
+        v_errors := v_errors || pg_catalog.jsonb_build_array(
+          pg_catalog.jsonb_build_object('group', v_gi, 'index', v_vi, 'period', null, 'kind', v_result));
+      end if;
+      -- 找到的場地，結果晚點再填（要等 RPC 回來）；v_vlog 的第 v_vi - 1 項＝這個場地
+      v_vlog := v_vlog || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+        'index', v_vi, 'venue_id', v_vid, 'name', l ->> 'name', 'district_code', l ->> 'district_code',
+        'result', v_result));
+    end loop;
+
+    if pg_catalog.cardinality(v_ids) > 0 then
+      -- 子交易：RPC 擋下時只記類別與第幾段（整包本來就會不寫）
+      begin
+        v_res := public.admin_put_closures(g -> 'source', v_ids, g -> 'periods');
+      exception
+        when others then
+          get stacked diagnostics v_msg = message_text, v_state = returned_sqlstate;
+          -- 訊息開頭「第 n 段休市」的 n 就是寫入包的第幾段；「第 n 個場地找不到」的 n 是交給 RPC 的第幾個場地（只含找到的），
+          -- 換回那一組的第幾個；都沒有的是整組的問題（資料來源）。後面的字可能是寫入包的原文，所以只比開頭
+          v_period := pg_catalog.substring(v_msg, '^第 ([0-9]+) 段休市')::int;
+          v_pos := pg_catalog.substring(v_msg, '^第 ([0-9]+) 個場地')::int;
+          v_kind := case
+            when v_state = 'PT404' then '找不到場地'
+            when v_state = 'PT403' then '權限不足'
+            when v_state <> 'PT400' then '其他'
+            when v_period is null then
+              case when v_msg ~ '來源|公告名稱|發布|網址' then '資料來源不對' else '欄位不對' end
+            when v_msg ~ '^第 [0-9]+ 段休市的日期和第 [0-9]+ 段重疊' then '兩段日期重疊'
+            when v_msg ~ '^第 [0-9]+ 段休市(要寫|的)原因' then '原因不對'
+            when v_msg ~ '^第 [0-9]+ 段休市的公開說明' then '公開說明不對'
+            when v_msg ~ '^第 [0-9]+ 段休市(要是物件|不收這些欄位)' then '欄位不對'
+            else '日期不對' end;
+          v_errors := v_errors || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+            'group', v_gi, 'index', case when v_pos between 1 and pg_catalog.cardinality(v_map) then v_map[v_pos] end,
+            'period', v_period, 'kind', v_kind));
+      end;
+    end if;
+
+    if v_res is not null then
+      v_created := v_created + (v_res ->> 'created')::int;
+      v_unchanged := v_unchanged + (v_res ->> 'unchanged')::int;
+      v_overlapping := v_overlapping + (v_res ->> 'overlapping')::int;
+      -- RPC 回的 past 是「幾段已經過了」，每個場地都沒寫：換成和其他數字一樣的「場地 × 段」
+      v_past := v_past + (v_res ->> 'past')::int * pg_catalog.cardinality(v_ids);
+      -- RPC 回傳的 items 順序同 v_ids：第 k 個是那一組的第 v_map[k] 個場地
+      for v_k in 1 .. pg_catalog.jsonb_array_length(v_res -> 'items') loop
+        v_item := v_res -> 'items' -> (v_k - 1);
+        v_vlog := pg_catalog.jsonb_set(v_vlog, array[(v_map[v_k] - 1)::text, 'result'], v_item - 'venue_id');
+        if (v_item ->> 'created')::int > 0 and v_ids[v_k] <> all (v_written) then
+          v_written := v_written || v_ids[v_k];
+        end if;
+        if pg_catalog.jsonb_array_length(v_item -> 'overlaps') > 0 then
+          v_overlaps := v_overlaps || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+            'group', v_gi, 'index', v_map[v_k], 'periods', v_item -> 'overlaps'));
+        end if;
+      end loop;
+    end if;
+
+    v_log := v_log || pg_catalog.jsonb_build_array(pg_catalog.jsonb_build_object(
+      'group', v_gi, 'source', g -> 'source', 'source_id', v_res -> 'source_id', 'venues', v_vlog));
+  end loop;
+
+  return pg_catalog.jsonb_build_object(
+    'created', v_created, 'venues', pg_catalog.cardinality(v_written), 'unchanged', v_unchanged,
+    'overlapping', v_overlapping, 'past', v_past,
+    'deleted', v_deleted, 'overlaps', v_overlaps, 'errors', v_errors, 'log', v_log);
+end
+$$;
+
+-- ---------------------------------------------------------------------
 -- 歇業註記（見檔頭）→ {"closed","already","confirmed","draft","deleted","errors":[{"index","kind"}],"log":[…]}
 --   closed：標成已歇業；already：本來就是已歇業；confirmed：有人查證過、不動；draft：還是草稿、不動；
 --   deleted：刪掉或合併了、不動；index 從 1 開始（第幾個歇業註記）；
@@ -2440,12 +2646,12 @@ $$;
 -- ---------------------------------------------------------------------
 -- 一包 → {"id","ok","status":"written"|"already","replace":{…},"session_removals":{…}?,"fee_ends":{…}?,"files":[…],"locations":{…}?,
 --          "legal_bases":{…}?,"venue_kinds":{…}?,"addresses":{…}?,"aliases":{…}?,"descriptions":{…}?,"contacts":{…}?,
---          "stall_lists":{…}?,"recruitments":{…}?,"closed_venues":{…}?,"districts":{…}?,"publish":{…}}
+--          "stall_lists":{…}?,"recruitments":{…}?,"closures":{…}?,"closed_venues":{…}?,"districts":{…}?,"publish":{…}}
 --   不 ok 的時候多 "reason"：invalid（結構不對，"detail" 是白話說明）／row_errors（有列、位置確認、分類調整、
---   類型調整、地址改正、行政區指定、營業時段刪除、攤位費方案結束、別名補充、簡介更新、管理單位與電話、攤位清單、招商或
---   歇業註記失敗）
+--   類型調整、地址改正、行政區指定、營業時段刪除、攤位費方案結束、別名補充、簡介更新、管理單位與電話、攤位清單、招商、
+--   休市或歇業註記失敗）
 --   session_removals、fee_ends、locations、legal_bases、venue_kinds、addresses、aliases、descriptions、contacts、stall_lists、
---   recruitments、closed_venues、districts 只在寫入包有那一段時出現（舊的寫入包輸出不變）
+--   recruitments、closures、closed_venues、districts 只在寫入包有那一段時出現（舊的寫入包輸出不變）
 -- ---------------------------------------------------------------------
 create function pg_temp.vl_apply_bundle(b jsonb) returns jsonb
 language plpgsql as $$
@@ -2471,6 +2677,7 @@ declare
   v_contacts jsonb := null;
   v_stall jsonb := null;
   v_recruit jsonb := null;
+  v_closures jsonb := null;
   v_closed jsonb := null;
   v_publish jsonb := null;
 begin
@@ -2574,7 +2781,14 @@ begin
       v_failed := true;
     end if;
   end if;
-  -- 歇業註記在招商之後、行政區指定之前（用原本的區找場地；有錯也照跑，一次回報所有問題）
+  -- 休市在招商之後、歇業註記與行政區指定之前（同一包新建的場地也找得到；用原本的區找場地；有錯也照跑）
+  if b ? 'closures' then
+    v_closures := pg_temp.vl_apply_closures(b);
+    if pg_catalog.jsonb_array_length(v_closures -> 'errors') > 0 then
+      v_failed := true;
+    end if;
+  end if;
+  -- 歇業註記在招商、休市之後、行政區指定之前（用原本的區找場地；有錯也照跑，一次回報所有問題）
   if b ? 'closed_venues' then
     v_closed := pg_temp.vl_apply_closed(b);
     if pg_catalog.jsonb_array_length(v_closed -> 'errors') > 0 then
@@ -2615,6 +2829,8 @@ begin
               else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end
       || case when v_recruit is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('recruitments', v_recruit - 'log') end
+      || case when v_closures is null then '{}'::jsonb
+              else pg_catalog.jsonb_build_object('closures', v_closures - 'log') end
       || case when v_closed is null then '{}'::jsonb
               else pg_catalog.jsonb_build_object('closed_venues', v_closed - 'log') end;
   end if;
@@ -2654,6 +2870,8 @@ begin
                   else pg_catalog.jsonb_build_object('stall_lists', v_stall) end
           || case when v_recruit is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('recruitments', v_recruit) end
+          || case when v_closures is null then '{}'::jsonb
+                  else pg_catalog.jsonb_build_object('closures', v_closures) end
           || case when v_closed is null then '{}'::jsonb
                   else pg_catalog.jsonb_build_object('closed_venues', v_closed) end,
           null);
@@ -2684,6 +2902,8 @@ begin
             else pg_catalog.jsonb_build_object('stall_lists', v_stall - 'log') end
     || case when v_recruit is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('recruitments', v_recruit - 'log') end
+    || case when v_closures is null then '{}'::jsonb
+            else pg_catalog.jsonb_build_object('closures', v_closures - 'log') end
     || case when v_closed is null then '{}'::jsonb
             else pg_catalog.jsonb_build_object('closed_venues', v_closed - 'log') end;
 end
@@ -2751,7 +2971,11 @@ begin
         -- 招商：沒刪除、沒合併的場地上沒刪除的招商（不分狀態；一個場地可能有好幾次招商）
         'recruitments', (select pg_catalog.count(*) from public.recruitments rc
                           join public.venues rv on rv.id = rc.venue_id
-                         where rc.deleted_at is null and rv.deleted_at is null and rv.status <> 'merged'))
+                         where rc.deleted_at is null and rv.deleted_at is null and rv.status <> 'merged'),
+        -- 休市：沒刪除、沒合併的場地上有幾段（已經過了的也算；取消的休市是整列刪掉）
+        'closures', (select pg_catalog.count(*) from public.venue_closures vc
+                      join public.venues cv on cv.id = vc.venue_id
+                     where cv.deleted_at is null and cv.status <> 'merged'))
       from public.venues ve
       where ve.deleted_at is null and ve.status <> 'merged'));
 end

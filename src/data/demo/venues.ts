@@ -92,6 +92,19 @@ const DEMO_WUFENG_CLOSURE_NOTICE: DataSourceRef = {
   retrievedAt: '2026-11-25T09:00:00+08:00',
 };
 
+/** 霧峰市場的清潔日：兩段同一句說明，場地頁只在最後寫一次（src/lib/closures.ts sharedClosureNote） */
+const DEMO_WUFENG_CLEANING_NOTICE: DataSourceRef = {
+  id: '00000000-0000-4000-8000-000000000007',
+  kind: 'official_site',
+  title: '【示意】2027 年公有市場休市日',
+  publisher: '【示意】市場管理機關',
+  url: 'https://example.com/demo-market-closed-days',
+  license: 'fact_only',
+  attributionText: null,
+  retrievedAt: '2026-11-25T09:00:00+08:00',
+};
+const DEMO_WUFENG_CLEANING_NOTE = '示意：市場管理機關公布的整年休市日，部分攤位略有不同，請先問市場管理委員會';
+
 const DEMO_WUQI_CLOSURE_NEWS: DataSourceRef = {
   id: '00000000-0000-4000-8000-000000000006',
   kind: 'news',
@@ -817,7 +830,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     verifiedAt: '2026-03-01T10:00:00+08:00',
     sessions: [session('morning_market', daily(1), '06:00', '13:00', { verifiedAt: '2026-03-01T10:00:00+08:00' })],
     // 休市（APP_SPEC §4.4：場地頁列今天起 60 天內的）：去年春節（已結束，不列）、一天的清潔消毒（沒有記錄來源）、
-    // 今年春節（除夕到初四；與 seed 03 的示意休市同一段日期）
+    // 今年春節（除夕到初四；與 seed 03 的示意休市同一段日期）、5 月兩天清潔日（說明一字不差，場地頁只寫一次）
     closures: [
       {
         id: '7b1c4a10-0011-4000-8000-0000000c0001',
@@ -842,6 +855,22 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         reason: 'lunar_new_year',
         note: '示意：除夕到初四休市，初五起照常營業',
         source: DEMO_WUFENG_CLOSURE_NOTICE,
+      },
+      {
+        id: '7b1c4a10-0011-4000-8000-0000000c0004',
+        from: '2027-05-12',
+        until: '2027-05-13',
+        reason: 'other',
+        note: DEMO_WUFENG_CLEANING_NOTE,
+        source: DEMO_WUFENG_CLEANING_NOTICE,
+      },
+      {
+        id: '7b1c4a10-0011-4000-8000-0000000c0005',
+        from: '2027-05-26',
+        until: '2027-05-27',
+        reason: 'other',
+        note: DEMO_WUFENG_CLEANING_NOTE,
+        source: DEMO_WUFENG_CLEANING_NOTICE,
       },
     ],
     feePlans: [

@@ -55,7 +55,7 @@ fi
 for f in "${files[@]}"; do
   base="$(basename "$f" .json)"
   # 至少要有一個檔案、位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、
-  # 地址改正、歇業註記、管理單位與電話或攤位費方案結束（只有後十三種的寫入包 files 是空陣列）
+  # 休市、地址改正、歇業註記、管理單位與電話或攤位費方案結束（只有後十四種的寫入包 files 是空陣列）
   if ! jq -e --arg base "$base" '
       type == "object" and .format == 1 and (.id | type == "string")
       and (.id | test("^20[0-9]{6}-[a-z0-9]+(-[a-z0-9]+)*$")) and .id == $base
@@ -69,11 +69,12 @@ for f in "${files[@]}"; do
       and ((has("descriptions") | not) or (.descriptions | type == "array"))
       and ((has("stall_lists") | not) or (.stall_lists | type == "array"))
       and ((has("recruitments") | not) or (.recruitments | type == "array"))
+      and ((has("closures") | not) or (.closures | type == "array"))
       and ((has("addresses") | not) or (.addresses | type == "array"))
       and ((has("closed_venues") | not) or (.closed_venues | type == "array"))
       and ((has("contacts") | not) or (.contacts | type == "array"))
       and ((has("fee_ends") | not) or (.fee_ends | type == "array"))
-      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.descriptions // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)' "$f" >/dev/null 2>&1; then
+      and ((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.descriptions // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.closures // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)' "$f" >/dev/null 2>&1; then
     echo "::error title=寫入包格式不對::$(basename "$f") 不是正確的寫入包（JSON 壞了、format 不是 1、代碼和檔名不同，或沒有任何資料），這次什麼都沒有寫入。$ask_claude"
     exit 1
   fi
@@ -128,9 +129,11 @@ j() { jq -r "$1" "$tmp/result.json"; }
 #    寫入的順序。公開紀錄只印數量，不印簡介）
 #   「攤位清單新增 35、換新版 0」（只有攤位清單的寫入包：不發佈；接在別名補充後面、行政區指定前面＝寫入的順序）
 #   「招商新增 3」（只有招商的寫入包：不發佈；接在攤位清單後面、行政區指定前面＝寫入的順序）
+#   「休市新增 930 段（30 個場地）」（只有休市的寫入包：不發佈；接在招商後面、歇業註記前面＝寫入的順序。和場地現有的休市
+#    重疊、沒有寫的，最後另外用黃色提醒寫是第幾組第幾個場地的第幾段）
 #   「位置確認 2（改位置 2、位置沒錯 0）；地址改正 2」（搬家的場地：先改位置與區、再用新的區找場地改地址；
 #    地址改正接在類型調整後面、別名補充前面＝寫入的順序）
-#   「歇業註記 1」（只有歇業註記的寫入包：只把場地收起來、不發佈；接在招商後面、行政區指定前面＝寫入的順序）
+#   「歇業註記 1」（只有歇業註記的寫入包：只把場地收起來、不發佈；接在招商、休市後面、行政區指定前面＝寫入的順序）
 #   「攤位費方案結束 18；攤位費方案新增 20；…；招商新增 1、換新版 12」（空攤表換新版：舊方案在檔案之前結束，所以排在
 #    檔案前面；招商換新版是把舊公告寫的那一筆換成新內容，不是多加一筆）
 #   「補管理單位與電話 47 個場地（有補電話 38）」（只有管理單位與電話的寫入包：不發佈；接在別名補充後面、攤位清單前面＝
@@ -226,6 +229,15 @@ while IFS= read -r line; do summary "$line"; done < <(jq -r --argjson kl "$kind_
                  + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
                  + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
              else "" end),
+            (if $b.closures != null then
+               ($b.closures | "休市新增 \(.created) 段"
+                 + (if .created > 0 then "（\(.venues) 個場地）" else "" end)
+                 + (if .unchanged > 0 then "（已經有了、不動 \(.unchanged)）" else "" end)
+                 + (if .overlapping > 0 then "（和現有的休市重疊、不寫 \(.overlapping)）" else "" end)
+                 + (if .past > 0 then "（已經過了、不寫 \(.past)）" else "" end)
+                 + (if .deleted > 0 then "（場地刪除了、不動 \(.deleted)）" else "" end)
+                 + (if (.errors | length) > 0 then "（寫不進去 \(.errors | length)）" else "" end))
+             else "" end),
             (if $b.closed_venues != null then
                ($b.closed_venues | "歇業註記 \(.closed)"
                  + (if .already > 0 then "（已經是歇業、不動 \(.already)）" else "" end)
@@ -276,6 +288,9 @@ if [ "$(j '.ok')" != true ]; then
                                      else "第 \(.group) 組攤位清單的第 \(.index) 個場地（\(.kind)）" end),
            (.recruitments.errors[]? | if .index == null then "第 \(.group) 份招商公告（\(.kind)）"
                                       else "第 \(.group) 份招商公告的第 \(.index) 個場地（\(.kind)）" end),
+           (.closures.errors[]? | "第 \(.group) 組休市"
+             + (if .index != null then "的第 \(.index) 個場地" elif .period != null then "的第 \(.period) 段" else "" end)
+             + "（\(.kind)）"),
            (.closed_venues.errors[]? | "第 \(.index) 個歇業註記（\(.kind)）"),
            (.districts.errors[]? | "第 \(.index) 個行政區指定（\(.kind)）")]
         | .[:20] | join("、")' "$tmp/result.json")"
@@ -303,7 +318,15 @@ if [ -n "$kept" ]; then
   echo "::warning title=有舊草稿沒有換掉::它們不符合自動換掉的條件，所以沒有動（$kept）；可能會和新寫入的場地重複，請到 App 的場地清單看一下。"
 fi
 
-summary "$(jq -r '.totals | "正式資料庫\(if $ap then "現在" else "（試跑後的樣子）" end)：公開 \(.published)、草稿 \(.draft)（位置要確認 \(.draft_estimated)）、暫停或歇業 \(.closed)、營業時段 \(.sessions)、攤位清單 \(.stall_lists // 0) 份、招商 \(.recruitments // 0) 筆"' \
+# 休市：和場地現有的重疊、日期又不一樣的那幾段沒有寫（先登錄的可能是打電話問到的）。要有人看哪一邊才對，所以寫出位置
+clashes="$(jq -r '[.bundles[]? | .id as $id | .closures.overlaps[]?
+  | "\($id) 第 \(.group) 組第 \(.index) 個場地的第 \(.periods | map(tostring) | join("、")) 段"] | .[:20] | join("；")' "$tmp/result.json")"
+if [ -n "$clashes" ]; then
+  n="$(jq '[.bundles[]?.closures.overlapping? // 0] | add // 0' "$tmp/result.json")"
+  echo "::warning title=有 $n 段休市沒有寫::和場地現有的休市重疊、日期又不一樣，現有的可能是打電話問到的，所以沒有動：$clashes。要改成公告寫的日期，請先到 App 的場地管理頁取消那一段休市。"
+fi
+
+summary "$(jq -r '.totals | "正式資料庫\(if $ap then "現在" else "（試跑後的樣子）" end)：公開 \(.published)、草稿 \(.draft)（位置要確認 \(.draft_estimated)）、暫停或歇業 \(.closed)、營業時段 \(.sessions)、攤位清單 \(.stall_lists // 0) 份、招商 \(.recruitments // 0) 筆、休市 \(.closures // 0) 段"' \
   --argjson ap "$apply" "$tmp/result.json")"
 if [ "$apply" = true ]; then
   summary "✓ 已寫入。創辦人重新打開 App（Expo Go）就看得到。"

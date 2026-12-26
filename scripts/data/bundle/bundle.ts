@@ -79,6 +79,14 @@
  *   不是多加一筆。空攤表每個月換新版，「常態招商」又沒有截止日，舊的不換掉，租出去的攤位會一直掛著。
  *   規則見 checkRecruitments 與 apply-bundles.sql 的 vl_apply_recruitments。
  *
+ * 休市（closures，2026-12-26 加入，ADR-0017 補充四十一）：市場處公布的整年休市日（例：臺北市 116 年公有市場休市日）、
+ *   春節營業時間公告。App 的「新增休市」是給人一段一段登的，30 座市場一年九百多段登不完。一組＝一份公告裡日期完全相同的
+ *   那幾個場地：同一份公告各市場日期不一樣，就分成好幾組（網址相同沒關係）。伺服器走寫入包專用的 admin_put_closures：
+ *   場地已經有同一段就不寫；和場地現有的休市重疊、日期又不一樣的那一段不寫、回報是哪一段（先登錄的可能是創辦人打電話
+ *   問到的）；寫入時已經過了的不寫。用名稱＋行政區找場地；刪掉、合併的：不動（只回報數量）；找不到：整包不寫。
+ *   一定要有最後一天（寫入包不會回來改，「恢復日期未定」會讓場地頁一直標今天休市）；只是每週固定休哪一天的，那是營業日，
+ *   寫在營業時段，不寫成休市。規則見 checkClosures 與 apply-bundles.sql 的 vl_apply_closures。
+ *
  * 地址改正（addresses，2026-12-13 加入，ADR-0017 補充二十三）：場地搬家（例：芎林鄉公有零售市場搬進重劃區的新大樓）、
  *   名冊寫的地址根本不是場地所在（例：水湳市場的名冊地址在北屯區的住宅區，市場在西屯區），寫入包本來改不了地址，
  *   場地頁會一直顯示舊地址。伺服器走 App「只改錯字（不算重新確認）」同一支 admin_fix_venue_typo：只改地址，
@@ -122,7 +130,7 @@ import {
   validateImportSource,
 } from '@/lib/adminImport';
 import { isSafeHttpsUrl } from '@/lib/adminVenue';
-import { SESSION_TYPE_ORDER, VENUE_KINDS } from '@/constants/kinds';
+import { CLOSURE_REASONS, SESSION_TYPE_ORDER, VENUE_KINDS } from '@/constants/kinds';
 import { parseContactPhone } from '@/lib/contactPhone';
 import { decodeCsvBytes } from '@/lib/csvFile';
 import { addDays, diffDays, isDateOnly } from '@/lib/datetime';
@@ -133,7 +141,7 @@ import { type PreparedImport, prepareImport, preparedIssues, preparedRows } from
 import { normalizeZh } from '@/lib/normalizeZh';
 import { APPLY_METHOD_LABEL, SELECTION_LABEL, STATUS_PRIORITY } from '@/lib/recruitment';
 import { RECRUITMENT_LIMITS, type RecruitmentPayload } from '@/lib/recruitmentInput';
-import type { GoodsScope, LegalBasis, SessionType, VenueKind } from '@/types/domain';
+import type { ClosureReason, GoodsScope, LegalBasis, SessionType, VenueKind } from '@/types/domain';
 
 // ---------------------------------------------------------------------------
 // 格式
@@ -202,6 +210,15 @@ export const BUNDLE_LIMITS = {
   recruitments: 20,
   /** 一份公告最多幾個場地（與 admin_put_recruitments 一次的上限相同） */
   recruitmentVenues: 200,
+  /** 一包最多幾組休市（一組＝同一份公告裡日期相同的幾個場地） */
+  closures: 20,
+  /** 一組最多幾段休市、幾個場地（與 admin_put_closures 一次的上限相同） */
+  closurePeriods: 60,
+  closureVenues: 200,
+  /** 一段休市最長幾天（與 admin_put_closures 相同） */
+  closureDays: 366,
+  /** 休市的公開說明最多幾個字（與 admin_put_closures 相同） */
+  closureNote: 200,
   /** 一包最多改幾個場地的地址 */
   addresses: 100,
   /** 地址最多幾個字（與 admin_fix_venue_typo 相同） */
@@ -529,6 +546,41 @@ export interface BundleRecruitmentNotice {
   venues: BundleRecruitmentVenue[];
 }
 
+/** 一段休市（admin_put_closures 的一段）；最後一天含當天，只休一天就寫同一天 */
+export interface BundleClosurePeriod {
+  /** 第一天 'YYYY-MM-DD' */
+  first_day: string;
+  /** 最後一天 'YYYY-MM-DD'；一定要寫 */
+  last_day: string;
+  /** 原因：公告有寫才寫春節、整修…，沒寫就是 other（場地頁只寫「休市」），不自己猜是哪個節日 */
+  reason: ClosureReason;
+  /** 公開說明（場地頁「近期休市」看得到）；沒有寫 null。同一組各段寫同一句時，場地頁只寫一次 */
+  note: string | null;
+}
+
+/** 休市裡的一個場地（用名稱＋行政區找） */
+export interface BundleClosureVenue {
+  /** 場地名稱（和正式資料庫的名稱相同） */
+  name: string;
+  /** 場地所在的行政區（內政部 8 碼）：和名稱一起找場地 */
+  district_code: string;
+}
+
+/**
+ * 休市（一組＝同一份公告裡日期完全相同的幾個場地）。伺服器的做法（apply-bundles.sql vl_apply_closures）：
+ *   - 每個場地用名稱（normalize_zh，臺／台互通）＋行政區找；刪掉、合併的：不動（只回報數量）；找不到：整包不寫；
+ *   - 找到的一次交給 admin_put_closures：已經有同一段的不寫；和還沒結束的休市重疊、日期不一樣的那一段不寫（回報第幾組
+ *     第幾個場地第幾段）；寫入時已經過了的不寫；其他新增。資料來源一組建一筆（真的有寫入才建）。
+ */
+export interface BundleClosureNotice {
+  /** 公告（只收政府開放資料、官方網站、管理／主辦單位公告，一定要附網址） */
+  source: ImportSource;
+  /** 這一組每個場地都休的日期（1–60 段，彼此不能重疊） */
+  periods: BundleClosurePeriod[];
+  /** 日期相同的場地（1–200 個） */
+  venues: BundleClosureVenue[];
+}
+
 /**
  * 地址改正：場地搬家、名冊地址不是場地所在時，把地址改成官方資料寫的。伺服器的做法（apply-bundles.sql
  * vl_apply_addresses，在位置確認、分類調整、類型調整之後，別名補充、行政區指定之前）：
@@ -663,6 +715,8 @@ export interface WriteBundle {
   stall_lists?: BundleStallList[];
   /** 招商（沒有就不寫這個鍵：舊的寫入包格式不變） */
   recruitments?: BundleRecruitmentNotice[];
+  /** 休市（沒有就不寫這個鍵：舊的寫入包格式不變） */
+  closures?: BundleClosureNotice[];
   /** 地址改正（沒有就不寫這個鍵：舊的寫入包格式不變） */
   addresses?: BundleAddress[];
   /** 歇業註記（沒有就不寫這個鍵：舊的寫入包格式不變） */
@@ -711,6 +765,8 @@ export interface BundleSpec {
   stallLists?: readonly BundleStallList[];
   /** 招商（BundleRecruitmentNotice）；空的或沒填＝沒有 */
   recruitments?: readonly BundleRecruitmentNotice[];
+  /** 休市（BundleClosureNotice）；空的或沒填＝沒有 */
+  closures?: readonly BundleClosureNotice[];
   /** 地址改正（BundleAddress）；空的或沒填＝沒有 */
   addresses?: readonly BundleAddress[];
   /** 歇業註記（BundleClosedVenue）；空的或沒填＝沒有 */
@@ -852,6 +908,15 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     hasRecruit && recruitProblems.length === 0
       ? (rawRecruit as BundleRecruitmentNotice[]).map(normalizeRecruitmentNotice)
       : [];
+  // 休市檔也是人寫的 JSON：同樣先檢查原本的內容（已經過了的、年份打錯的不收）
+  const rawClosures: unknown = spec.closures ?? [];
+  const hasClosures = !(Array.isArray(rawClosures) && rawClosures.length === 0);
+  const closureProblems = hasClosures ? checkClosures(rawClosures, spec.madeOn) : [];
+  problems.push(...closureProblems);
+  const closures =
+    hasClosures && closureProblems.length === 0
+      ? (rawClosures as BundleClosureNotice[]).map(normalizeClosureNotice)
+      : [];
   // 地址改正檔也是人寫的 JSON：同樣先檢查原本的內容
   const rawAddresses: unknown = spec.addresses ?? [];
   const hasAddresses = !(Array.isArray(rawAddresses) && rawAddresses.length === 0);
@@ -891,13 +956,14 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     !hasDescriptions &&
     !hasStall &&
     !hasRecruit &&
+    !hasClosures &&
     !hasAddresses &&
     !hasClosed &&
     !hasContacts &&
     !hasFeeEnds
   ) {
     problems.push(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、休市、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
     );
   }
   if (files.length > BUNDLE_LIMITS.files) problems.push(`一包最多 ${BUNDLE_LIMITS.files} 個檔案（這次 ${files.length} 個）`);
@@ -992,6 +1058,11 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
     const swaps = recruitments.reduce((n, g) => n + g.venues.filter((v) => v.replaces !== undefined).length, 0);
     lines.push(`招商：${recruitments.length} 份公告、${venues} 個場地${swaps > 0 ? `（其中 ${swaps} 個換掉舊的）` : ''}`);
   }
+  if (closures.length > 0) {
+    const venues = closures.reduce((n, g) => n + g.venues.length, 0);
+    const periods = closures.reduce((n, g) => n + g.venues.length * g.periods.length, 0);
+    lines.push(`休市：${closures.length} 組、${venues} 個場地、合計 ${periods} 段`);
+  }
   if (addresses.length > 0) lines.push(`地址改正：${addresses.length} 個場地`);
   if (closedVenues.length > 0) lines.push(`歇業註記：${closedVenues.length} 個場地`);
   if (contacts.length > 0) {
@@ -1020,6 +1091,7 @@ export function buildBundle(spec: BundleSpec, files: readonly BundleInputFile[])
       ...(descriptions.length > 0 ? { descriptions } : {}),
       ...(stallLists.length > 0 ? { stall_lists: stallLists } : {}),
       ...(recruitments.length > 0 ? { recruitments } : {}),
+      ...(closures.length > 0 ? { closures } : {}),
       ...(addresses.length > 0 ? { addresses } : {}),
       ...(closedVenues.length > 0 ? { closed_venues: closedVenues } : {}),
       ...(contacts.length > 0 ? { contacts } : {}),
@@ -1572,7 +1644,7 @@ function isRealDate(v: unknown): v is string {
 }
 
 /**
- * 攤位清單、招商這種「一組一個來源」的資料來源：規則和檔案的來源相同（App 的檢查＋直接寫入的規則），
+ * 攤位清單、招商、休市這種「一組一個來源」的資料來源：規則和檔案的來源相同（App 的檢查＋直接寫入的規則），
  * 而且要寫成整理好的樣子
  */
 function groupSourceProblems(src: unknown, at: string): string[] {
@@ -1595,7 +1667,7 @@ function groupSourceProblems(src: unknown, at: string): string[] {
 }
 
 /**
- * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商、簡介更新、歇業註記、管理單位與電話）：格式對不對、同一組裡有沒有重複。
+ * 寫入包用「名稱＋行政區」指到的場地（攤位清單、招商、休市、簡介更新、歇業註記、管理單位與電話）：格式對不對、同一組裡有沒有重複。
  * seen 記同一組已經出現的場地（同一區、名稱正規化後相同＝同一個場地）；dupHint 說明為什麼不能重複。
  */
 function venueRefProblems(v: Record<string, unknown>, vat: string, seen: Set<string>, dupHint: string): string[] {
@@ -1954,6 +2026,121 @@ export function checkRecruitments(value: unknown, madeOn?: string): string[] {
       }
       p.push(...venueRefProblems(v, vat, seen, '同一份公告裡一個場地只有一筆招商'));
       p.push(...recruitmentProblems(v.recruitment, `${vat}.recruitment`, madeOn));
+    });
+  });
+  return p;
+}
+
+// ---------------------------------------------------------------------------
+// 休市
+// ---------------------------------------------------------------------------
+
+const CLOSURE_NOTICE_KEYS = ['source', 'periods', 'venues'] as const;
+const CLOSURE_PERIOD_KEYS = ['first_day', 'last_day', 'reason', 'note'] as const;
+const CLOSURE_VENUE_KEYS = ['name', 'district_code'] as const;
+
+/** 固定欄位順序（formatBundle 的輸出、git diff 都穩定）；內容不在這裡改——checkClosures 會擋沒整理好的 */
+function normalizeClosureNotice(g: BundleClosureNotice): BundleClosureNotice {
+  return {
+    source: { kind: g.source.kind, title: g.source.title, publisher: g.source.publisher, url: g.source.url },
+    periods: g.periods.map((c) => ({ first_day: c.first_day, last_day: c.last_day, reason: c.reason, note: c.note })),
+    venues: g.venues.map((v) => ({ name: v.name, district_code: v.district_code })),
+  };
+}
+
+/** 兩段期間有沒有共同的日子（都含最後一天；YYYY-MM-DD 照字碼比較＝照先後） */
+function daysOverlap(a: { first: string; last: string }, b: { first: string; last: string }): boolean {
+  return a.first <= b.last && b.first <= a.last;
+}
+
+/**
+ * 休市的結構與內容（寫入包產生時、repo 檢查時都用；伺服器 admin_put_closures 會再檢查一次）。
+ * 回傳問題清單，空的＝沒問題。madeOn：寫入包的產生日期（不是今天：repo 裡的寫入包過了多久都一樣通過；不知道就不比）。
+ *   - 每一段：真的日期、最後一天不早於第一天、一段最多 366 天、同一組的各段不能重疊；
+ *   - 產生日期之前就結束的不收（寫了也看不到，多半是拿到去年的公告）；最晚到產生日期的隔年年底（年份打成後年會擋下）；
+ *   - 原因要是 closure_reason 的值；公開說明要整理好、不能有電話號碼或電子信箱（同招商的文字欄位）；
+ *   - 同一組裡同一個場地只能出現一次；同一個場地在別組也有時，日期不能重疊（伺服器會略過後寫的那一段，看起來像寫了）。
+ *     同一個網址可以有好幾組：同一份公告各市場休的日子不一樣。
+ */
+export function checkClosures(value: unknown, madeOn?: string): string[] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > BUNDLE_LIMITS.closures) {
+    return [`closures 要是 1–${BUNDLE_LIMITS.closures} 組休市（一組＝同一份公告裡日期相同的幾個場地）`];
+  }
+  const p: string[] = [];
+  const latest = madeOn && isDateOnly(madeOn) ? `${Number(madeOn.slice(0, 4)) + 1}-12-31` : null;
+  /** 場地（行政區＋名稱）→ 前面幾組寫的期間：同一個場地可以在不同組，但日期不能重疊 */
+  const byVenue = new Map<string, { at: string; first: string; last: string }[]>();
+  value.forEach((g: unknown, i) => {
+    const at = `closures[${i}]`;
+    if (!isObject(g) || !sameKeys(g, CLOSURE_NOTICE_KEYS)) {
+      p.push(`${at} 的欄位要剛好是 ${CLOSURE_NOTICE_KEYS.join('、')}`);
+      return;
+    }
+    p.push(...groupSourceProblems(g.source, at));
+
+    const spans: { at: string; first: string; last: string }[] = [];
+    const periods = g.periods;
+    if (!Array.isArray(periods) || periods.length === 0 || periods.length > BUNDLE_LIMITS.closurePeriods) {
+      p.push(`${at}.periods 要是 1–${BUNDLE_LIMITS.closurePeriods} 段休市`);
+    } else {
+      periods.forEach((c: unknown, j) => {
+        const cat = `${at}.periods[${j}]`;
+        if (!isObject(c) || !sameKeys(c, CLOSURE_PERIOD_KEYS)) {
+          p.push(`${cat} 的欄位要剛好是 ${CLOSURE_PERIOD_KEYS.join('、')}（沒有說明寫 null）`);
+          return;
+        }
+        const { first_day: first, last_day: last, note } = c;
+        if (!isRealDate(first) || !isRealDate(last)) {
+          p.push(`${cat} 的 first_day、last_day 都要是真的日期 YYYY-MM-DD（2000–2099 年；只休一天就寫同一天）`);
+        } else if (last < first) {
+          p.push(`${cat}.last_day「${last}」不能早於 first_day「${first}」`);
+        } else {
+          if (diffDays(first, last) + 1 > BUNDLE_LIMITS.closureDays) {
+            p.push(`${cat} 超過 ${BUNDLE_LIMITS.closureDays} 天：場地長期不開不是休市`);
+          }
+          if (madeOn && last < madeOn) p.push(`${cat}（到 ${last}）在產生日期 ${madeOn} 之前就結束了，不用寫`);
+          if (latest && last > latest) p.push(`${cat}（到 ${last}）在產生日期的隔年以後，請確認年份`);
+          const clash = spans.find((x) => daysOverlap(x, { first, last }));
+          if (clash) p.push(`${cat}（${first}～${last}）和 ${clash.at}（${clash.first}～${clash.last}）重疊`);
+          spans.push({ at: cat, first, last });
+        }
+        if (!hasKey(CLOSURE_REASONS, c.reason)) {
+          p.push(`${cat}.reason 要是 ${Object.keys(CLOSURE_REASONS).join('、')} 其中一個（公告沒寫原因就寫 other）`);
+        }
+        if (note !== null) {
+          if (!isTidyText(note, BUNDLE_LIMITS.closureNote)) {
+            p.push(
+              `${cat}.note 要 1–${BUNDLE_LIMITS.closureNote} 個字（前後不能有空白、不能有換行等控制字元），沒有寫 null`,
+            );
+          } else if (hasContactDetail(note)) {
+            p.push(`${cat}.note 不能寫電話號碼或電子信箱（寫「請先問市場自治會」這樣，電話看場地頁）`);
+          }
+        }
+      });
+    }
+
+    const venues = g.venues;
+    if (!Array.isArray(venues) || venues.length === 0 || venues.length > BUNDLE_LIMITS.closureVenues) {
+      p.push(`${at}.venues 要是 1–${BUNDLE_LIMITS.closureVenues} 個場地`);
+      return;
+    }
+    const seen = new Set<string>();
+    venues.forEach((v: unknown, j) => {
+      const vat = `${at}.venues[${j}]`;
+      if (!isObject(v) || !sameKeys(v, CLOSURE_VENUE_KEYS)) {
+        p.push(`${vat} 的欄位要剛好是 ${CLOSURE_VENUE_KEYS.join('、')}`);
+        return;
+      }
+      const problems = venueRefProblems(v, vat, seen, '同一組裡一個場地只寫一次');
+      p.push(...problems);
+      if (problems.length > 0 || typeof v.name !== 'string') return;
+      const key = `${String(v.district_code)}|${normalizeZh(v.name)}`;
+      const before = byVenue.get(key) ?? [];
+      for (const span of spans) {
+        const clash = before.find((x) => daysOverlap(x, span));
+        if (clash) p.push(`${vat}「${v.name}」在 ${clash.at} 已經寫了 ${clash.first}～${clash.last}，和 ${span.at} 重疊`);
+      }
+      byVenue.set(key, [...before, ...spans]);
     });
   });
   return p;
@@ -2349,6 +2536,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   const hasDescriptions = Object.prototype.hasOwnProperty.call(value, 'descriptions');
   const hasStall = Object.prototype.hasOwnProperty.call(value, 'stall_lists');
   const hasRecruit = Object.prototype.hasOwnProperty.call(value, 'recruitments');
+  const hasClosures = Object.prototype.hasOwnProperty.call(value, 'closures');
   const hasAddresses = Object.prototype.hasOwnProperty.call(value, 'addresses');
   const hasClosed = Object.prototype.hasOwnProperty.call(value, 'closed_venues');
   const hasContacts = Object.prototype.hasOwnProperty.call(value, 'contacts');
@@ -2364,6 +2552,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
     ...(hasDescriptions ? ['descriptions'] : []),
     ...(hasStall ? ['stall_lists'] : []),
     ...(hasRecruit ? ['recruitments'] : []),
+    ...(hasClosures ? ['closures'] : []),
     ...(hasAddresses ? ['addresses'] : []),
     ...(hasClosed ? ['closed_venues'] : []),
     ...(hasContacts ? ['contacts'] : []),
@@ -2371,7 +2560,7 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   ];
   if (!sameKeys(value, keys)) {
     p.push(
-      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有簡介更新時另加 descriptions、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有地址改正時另加 addresses、有歇業註記時另加 closed_venues、有管理單位與電話時另加 contacts、有攤位費方案結束時另加 fee_ends）`,
+      `最上層的欄位要剛好是 ${BUNDLE_KEYS.join('、')}（有位置確認時另加 locations、有分類調整時另加 legal_bases、有類型調整時另加 venue_kinds、有行政區指定時另加 districts、有營業時段刪除時另加 session_removals、有別名補充時另加 aliases、有簡介更新時另加 descriptions、有攤位清單時另加 stall_lists、有招商時另加 recruitments、有休市時另加 closures、有地址改正時另加 addresses、有歇業註記時另加 closed_venues、有管理單位與電話時另加 contacts、有攤位費方案結束時另加 fee_ends）`,
     );
   }
   if (hasLocations) p.push(...checkLocations(value.locations));
@@ -2381,10 +2570,11 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
   if (hasRemovals) p.push(...checkSessionRemovals(value.session_removals));
   if (hasAliases) p.push(...checkAliases(value.aliases));
   if (hasDescriptions) p.push(...checkDescriptions(value.descriptions));
-  // 攤位清單的資料日期、招商中的報名結束日都和寫入包自己的產生日期比（不是今天：repo 裡的寫入包過了多久都一樣通過）
+  // 攤位清單的資料日期、招商中的報名結束日、休市的日期都和寫入包自己的產生日期比（不是今天：repo 裡的寫入包過了多久都一樣通過）
   const madeOn = typeof value.made_on === 'string' && isDateOnly(value.made_on) ? value.made_on : undefined;
   if (hasStall) p.push(...checkStallLists(value.stall_lists, madeOn));
   if (hasRecruit) p.push(...checkRecruitments(value.recruitments, madeOn));
+  if (hasClosures) p.push(...checkClosures(value.closures, madeOn));
   if (hasAddresses) p.push(...checkAddresses(value.addresses));
   if (hasClosed) p.push(...checkClosedVenues(value.closed_venues));
   if (hasContacts) p.push(...checkContacts(value.contacts));
@@ -2420,13 +2610,14 @@ export function checkBundle(value: unknown, fileBase: string): string[] {
       !hasDescriptions &&
       !hasStall &&
       !hasRecruit &&
+      !hasClosures &&
       !hasAddresses &&
       !hasClosed &&
       !hasContacts &&
       !hasFeeEnds)
   ) {
     p.push(
-      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束的寫入包可以是空的）`,
+      `files 要是 1–${BUNDLE_LIMITS.files} 個檔案（只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、休市、地址改正、歇業註記、管理單位與電話或攤位費方案結束的寫入包可以是空的）`,
     );
     return p;
   }
@@ -2497,7 +2688,7 @@ export function formatBundle(b: WriteBundle): string {
       '    }',
     ].join('\n'),
   );
-  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、
+  // 位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、休市、地址改正、歇業註記、
   // 管理單位與電話、攤位費方案結束依序接在 files 後面（一個場地或方案一行）；沒有就不寫那個鍵，舊的寫入包內容一個字都不變
   const blocks: string[][] = [b.files.length === 0 ? ['  "files": []'] : ['  "files": [', files.join(',\n'), '  ]']];
   if (b.locations) {
@@ -2561,6 +2752,24 @@ export function formatBundle(b: WriteBundle): string {
       ].join('\n');
     });
     blocks.push(['  "recruitments": [', groups.join(',\n'), '  ]']);
+  }
+  // 休市：一組（同一份公告、日期相同）一個物件，裡面一段一行、一個場地一行
+  if (b.closures) {
+    const groups = b.closures.map((raw) => {
+      const g = normalizeClosureNotice(raw);
+      return [
+        '    {',
+        `      "source": ${j(g.source)},`,
+        '      "periods": [',
+        g.periods.map((c) => `        ${j(c)}`).join(',\n'),
+        '      ],',
+        '      "venues": [',
+        g.venues.map((v) => `        ${j(v)}`).join(',\n'),
+        '      ]',
+        '    }',
+      ].join('\n');
+    });
+    blocks.push(['  "closures": [', groups.join(',\n'), '  ]']);
   }
   if (b.addresses) {
     blocks.push(['  "addresses": [', b.addresses.map((l) => `    ${j(normalizeAddress(l))}`).join(',\n'), '  ]']);

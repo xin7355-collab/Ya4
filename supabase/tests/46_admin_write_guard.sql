@@ -899,6 +899,18 @@ begin
       'replaces', jsonb_build_object('id', rc, 'version', (select version from public.recruitments where id = rc))))));
   assert (v ->> 'replaced')::int = 1 and v -> 'items' -> 0 ->> 'recruitment_id' = rc::text, '寫入包招商換掉舊的：' || v::text;
 
+  -- 寫入包寫休市（ADR-0017 補充四十一）：新增（建來源＋每一段休市）、都已經有了（什麼都不寫）
+  v := vltest.a46_step('寫入包休市（新增）', format($q$select public.admin_put_closures(%L, %L, %L)$q$,
+    '{"kind":"official_site","title":"稽核測試休市日","publisher":"稽核測試市場處","url":"https://www.example.org/a46-close"}',
+    array[v2], jsonb_build_array(
+      jsonb_build_object('first_day', t + 50, 'last_day', t + 50, 'reason', 'other', 'note', '稽核測試休市說明'),
+      jsonb_build_object('first_day', t + 60, 'last_day', t + 64, 'reason', 'lunar_new_year'))));
+  assert (v ->> 'created')::int = 2, '寫入包休市新增：' || v::text;
+  v := vltest.a46_step('寫入包休市（都已經有了）', format($q$select public.admin_put_closures(%L, %L, %L)$q$,
+    '{"kind":"official_site","title":"稽核測試休市日","publisher":"稽核測試市場處","url":"https://www.example.org/a46-close"}',
+    array[v2], jsonb_build_array(jsonb_build_object('first_day', t + 60, 'last_day', t + 64, 'reason', 'other'))));
+  assert (v ->> 'unchanged')::int = 1, '寫入包休市都已經有了：' || v::text;
+
   -- Dashboard 用的舊 RPC
   v := vltest.a46_step('admin_upsert_venue（新增）',
     $q$select public.admin_upsert_venue('{"name":"稽核測試 upsert 市場","venue_kind":"public_market","legal_basis":"public_market","lng":120.6800,"lat":24.1580,"status":"published"}')$q$);

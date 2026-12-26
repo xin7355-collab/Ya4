@@ -15,6 +15,8 @@ import {
   compareClosurePeriods,
   isClosureInWindow,
   parseClosureRange,
+  sharedClosureNote,
+  sharedClosureNoteText,
   upcomingClosures,
 } from '@/lib/closures';
 import type { ClosureReason, VenueClosure } from '@/types/domain';
@@ -163,6 +165,12 @@ describe('closureLines：每一行寫什麼、VoiceOver 念什麼', () => {
     );
   });
 
+  it('不是今年的一段：同一年的年份只寫一次「2027/02/05（五）–02/09（二）」；跨到後年兩邊都寫', () => {
+    const line = (from: string, until: string) => one(closure('c', from, until, { reason: 'lunar_new_year' }), '2026-12-20').text;
+    expect(line('2027-02-05', '2027-02-10')).toBe('2027/02/05（五）–02/09（二） 春節休市');
+    expect(closureLine(closure('c', '2027-12-31', '2028-01-03'), '2026-12-20').text).toBe('2027/12/31（五）–2028/01/02（日） 休市');
+  });
+
   it('沒有結束日：「2/5（五）起 整修休市，恢復日期未定」', () => {
     const line = one(closure('c', '2027-02-05', null, { reason: 'renovation' }), '2027-01-10');
     expect(line.text).toBe('2/5（五）起 整修休市，恢復日期未定');
@@ -230,6 +238,49 @@ describe('closureLines：每一行寫什麼、VoiceOver 念什麼', () => {
   });
 });
 
+describe('sharedClosureNote：每一段的說明都一樣時，畫面只在最後寫一次', () => {
+  const NOTE = '臺北市市場處公布的 2027 年公有市場休市日；部分市場略有不同，請先問市場自治會。';
+  const TODAY = '2026-12-26';
+  /** 臺北市公有市場 2027 年休市日裡今天起 60 天內的五段 */
+  const taipei = (notes: readonly (string | null)[]) =>
+    closureLines(
+      [
+        closure('jan7', '2027-01-07', '2027-01-08', { note: notes[0] }),
+        closure('jan21', '2027-01-21', '2027-01-22', { note: notes[1] }),
+        closure('new-year', '2027-02-06', '2027-02-11', { reason: 'lunar_new_year', note: notes[2] }),
+        closure('feb14', '2027-02-14', '2027-02-16', { note: notes[3] }),
+        closure('feb21', '2027-02-21', '2027-02-23', { note: notes[4] }),
+      ],
+      TODAY,
+    );
+
+  it('五段同一句：回傳那句（前後空白不算不同）；念法不帶說明，不會把同一句念五遍', () => {
+    const lines = taipei([NOTE, ` ${NOTE} `, NOTE, NOTE, NOTE]);
+    expect(sharedClosureNote(lines)).toBe(NOTE);
+    expect(sharedClosureNoteText(NOTE, lines.length)).toBe(`說明（以上 5 段都適用）：${NOTE}`);
+    expect(lines.map((l) => l.spoken)).toEqual([
+      '休市，2027 年 1 月 7 日',
+      '休市，2027 年 1 月 21 日',
+      '春節休市，2027 年 2 月 6 日到 2027 年 2 月 10 日',
+      '休市，2027 年 2 月 14 日到 2027 年 2 月 15 日',
+      '休市，2027 年 2 月 21 日到 2027 年 2 月 22 日',
+    ]);
+    for (const l of lines) expect(l.accessibilityLabel).toBe(`${l.spoken}，${NOTE}`);
+  });
+
+  it('有一段不同、有一段沒寫：不合併（寫成「都適用」會把一段的說明套到別的日子上）', () => {
+    expect(sharedClosureNote(taipei([NOTE, NOTE, '除夕到初四休市', NOTE, NOTE]))).toBeNull();
+    expect(sharedClosureNote(taipei([NOTE, null, NOTE, NOTE, NOTE]))).toBeNull();
+    expect(sharedClosureNote(taipei([null, NOTE, NOTE, NOTE, NOTE]))).toBeNull();
+  });
+
+  it('只有一段、都沒寫說明、沒有休市：null（說明照舊寫在那一段下面）', () => {
+    expect(sharedClosureNote(taipei([NOTE, NOTE, NOTE, NOTE, NOTE]).slice(0, 1))).toBeNull();
+    expect(sharedClosureNote(taipei([null, null, null, '  ', null]))).toBeNull();
+    expect(sharedClosureNote([])).toBeNull();
+  });
+});
+
 describe('closureLine、isClosureInWindow、compareClosurePeriods：場地頁與管理頁共用', () => {
   it('closureLine 不看 60 天：太遠的也寫得出來（要不要列由呼叫的人決定；管理頁列出所有還沒結束的）', () => {
     const far = closure('far', '2027-12-01', '2027-12-04', { reason: 'festival', note: ' 跨年晚會 ' });
@@ -237,9 +288,27 @@ describe('closureLine、isClosureInWindow、compareClosurePeriods：場地頁與
     expect(closureLine(far, '2027-01-10')).toEqual({
       id: 'far',
       text: '12/1（三）–12/3（五） 節慶休市',
+      parts: ['12/1（三）–', '12/3（五） ', '節慶休市'],
       note: '跨年晚會',
+      spoken: '節慶休市，2027 年 12 月 1 日到 2027 年 12 月 3 日',
       accessibilityLabel: '節慶休市，2027 年 12 月 1 日到 2027 年 12 月 3 日，跨年晚會',
     });
+  });
+
+  it('parts：每種寫法都在日期與原因前面切開，接起來就是 text；日期、原因自己不會被切斷', () => {
+    const parts = (from: string | null, until: string | null, reason: ClosureReason, today = '2026-12-26') => {
+      const line = closureLine(closure('p', from, until, { reason }), today);
+      expect(line.parts.join('')).toBe(line.text);
+      return line.parts;
+    };
+    expect(parts('2027-02-06', '2027-02-11', 'lunar_new_year')).toEqual(['2027/02/06（六）–', '02/10（三） ', '春節休市']);
+    expect(parts('2026-12-31', '2027-01-04', 'other')).toEqual(['12/31（四）–', '2027/01/03（日） ', '休市']);
+    expect(parts('2027-01-07', '2027-01-08', 'other')).toEqual(['2027/01/07（四） ', '休市']);
+    expect(parts('2027-01-07', null, 'renovation')).toEqual(['2027/01/07（四）起 ', '整修休市，恢復日期未定']);
+    expect(parts(null, '2027-01-08', 'typhoon')).toEqual(['颱風休市到 ', '2027/01/07（四）為止']);
+    expect(parts(null, null, 'other')).toEqual(['休市，恢復日期未定']);
+    // 原因的字裡沒有空白與「–」：多了就會在原因中間切開
+    for (const { label } of Object.values(CLOSURE_REASONS)) expect(label).not.toMatch(/[– ]/);
   });
 
   it('isClosureInWindow 與場地頁列不列同一個判斷（今天起 60 天，含正在休市的）', () => {

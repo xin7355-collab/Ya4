@@ -8,7 +8,7 @@
  * 環境變數：
  *   VL_BUNDLE_IN       轉檔程式的輸出資料夾（npm run data:taichung 的 --out；只讀有編號的子資料夾裡的 CSV）；
  *                      只做位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、
- *                      地址改正、歇業註記、管理單位與電話或攤位費方案結束時可以不填
+ *                      休市、地址改正、歇業註記、管理單位與電話或攤位費方案結束時可以不填
  *   VL_BUNDLE_LOCATIONS 選填，位置確認檔（JSON 陣列：[{name, district_code, lng, lat, basis}]；bundle.ts BundleLocation）
  *   VL_BUNDLE_LEGAL_BASES 選填，分類調整檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleLegalBasis）
  *   VL_BUNDLE_VENUE_KINDS 選填，類型調整檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleVenueKind）
@@ -23,6 +23,9 @@
  *   VL_BUNDLE_RECRUITMENTS 選填，招商檔（JSON 陣列：[{source, venues:[{name, district_code, recruitment:{status,
  *                      apply_start, apply_end, deadline_taipei, …（App 送出的招商欄位，全部都要寫）}}]}]；
  *                      要換掉舊公告寫的那一筆，場地多寫 replaces＝舊公告的網址；bundle.ts BundleRecruitmentNotice）
+ *   VL_BUNDLE_CLOSURES 選填，休市檔（JSON 陣列：[{source, periods:[{first_day, last_day, reason, note}],
+ *                      venues:[{name, district_code}]}]；日期不一樣的場地寫成另一組；bundle.ts BundleClosureNotice）。
+ *                      是「哪幾天不開市」，和下面的歇業註記（VL_BUNDLE_CLOSED，整個場地收掉了）不同
  *   VL_BUNDLE_ADDRESSES 選填，地址改正檔（JSON 陣列：[{name, district_code, from, to, basis}]；bundle.ts BundleAddress）
  *   VL_BUNDLE_CLOSED   選填，歇業註記檔（JSON 陣列：[{name, district_code, source:{kind,title,publisher,url}, basis}]；
  *                      bundle.ts BundleClosedVenue）
@@ -53,6 +56,7 @@ import {
   type BundleAddress,
   type BundleAlias,
   type BundleClosedVenue,
+  type BundleClosureNotice,
   type BundleContact,
   type BundleDescription,
   type BundleDistrict,
@@ -141,6 +145,11 @@ test('產生寫入包', () => {
   const recruitments = recruitPath
     ? (JSON.parse(readFileSync(resolve(recruitPath), 'utf8')) as BundleRecruitmentNotice[])
     : undefined;
+  // 休市檔：內容由 buildBundle 的 checkClosures 逐項檢查（已經過了的、年份打錯的不收），這裡只負責讀
+  const closuresPath = process.env.VL_BUNDLE_CLOSURES?.trim();
+  const closures = closuresPath
+    ? (JSON.parse(readFileSync(resolve(closuresPath), 'utf8')) as BundleClosureNotice[])
+    : undefined;
   // 地址改正檔：內容由 buildBundle 的 checkAddresses 逐項檢查，這裡只負責讀
   const addressesPath = process.env.VL_BUNDLE_ADDRESSES?.trim();
   const addresses = addressesPath
@@ -162,7 +171,7 @@ test('產生寫入包', () => {
     ? (JSON.parse(readFileSync(resolve(feeEndsPath), 'utf8')) as BundleFeeEnd[])
     : undefined;
   const inRaw = process.env.VL_BUNDLE_IN?.trim();
-  // 只做位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、
+  // 只做位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、休市、地址改正、
   // 歇業註記、管理單位與電話或攤位費方案結束時可以不填；都沒填才請他設定 VL_BUNDLE_IN
   const inDir = inRaw
     ? resolve(inRaw)
@@ -175,6 +184,7 @@ test('產生寫入包', () => {
         descriptionsPath ||
         stallPath ||
         recruitPath ||
+        closuresPath ||
         addressesPath ||
         closedPath ||
         contactsPath ||
@@ -216,6 +226,7 @@ test('產生寫入包', () => {
       descriptions,
       stallLists,
       recruitments,
+      closures,
       addresses,
       closedVenues,
       contacts,
@@ -234,7 +245,7 @@ test('產生寫入包', () => {
     [
       `已產生 ${outPath}`,
       ...result.lines,
-      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}、位置確認 ${result.bundle.locations?.length ?? 0}、分類調整 ${result.bundle.legal_bases?.length ?? 0}、類型調整 ${result.bundle.venue_kinds?.length ?? 0}、行政區指定 ${result.bundle.districts?.length ?? 0}、營業時段刪除 ${result.bundle.session_removals?.length ?? 0}、別名補充 ${result.bundle.aliases?.length ?? 0}、簡介更新 ${result.bundle.descriptions?.length ?? 0}、攤位清單 ${(result.bundle.stall_lists ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地、招商 ${(result.bundle.recruitments ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地、地址改正 ${result.bundle.addresses?.length ?? 0}、歇業註記 ${result.bundle.closed_venues?.length ?? 0}、管理單位與電話 ${result.bundle.contacts?.length ?? 0}、攤位費方案結束 ${result.bundle.fee_ends?.length ?? 0}`,
+      `合計：場地 ${c.venues}、營業時段 ${c.venue_sessions}、攤位費方案 ${c.stall_fee_plans}、位置確認 ${result.bundle.locations?.length ?? 0}、分類調整 ${result.bundle.legal_bases?.length ?? 0}、類型調整 ${result.bundle.venue_kinds?.length ?? 0}、行政區指定 ${result.bundle.districts?.length ?? 0}、營業時段刪除 ${result.bundle.session_removals?.length ?? 0}、別名補充 ${result.bundle.aliases?.length ?? 0}、簡介更新 ${result.bundle.descriptions?.length ?? 0}、攤位清單 ${(result.bundle.stall_lists ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地、招商 ${(result.bundle.recruitments ?? []).reduce((n, g) => n + g.venues.length, 0)} 個場地、休市 ${(result.bundle.closures ?? []).reduce((n, g) => n + g.venues.length * g.periods.length, 0)} 段、地址改正 ${result.bundle.addresses?.length ?? 0}、歇業註記 ${result.bundle.closed_venues?.length ?? 0}、管理單位與電話 ${result.bundle.contacts?.length ?? 0}、攤位費方案結束 ${result.bundle.fee_ends?.length ?? 0}`,
       result.bundle.replace_drafts.length > 0 ? `要換掉的舊草稿：${result.bundle.replace_drafts.join('、')}` : '',
     ]
       .filter(Boolean)

@@ -17,7 +17,7 @@
 #   4. 有一列寫不進去（找不到場地）：整包不寫、結束碼 1、說得出列號；資料庫沒有任何改動。
 #   5. 還沒部署（含分類調整還是 20261211000001 之前的舊版、攤位清單的 20261211000002、招商的 20261211000003、
 #      歇業註記的 20261224000001、管理單位與電話的 20261225000001、結束攤位費方案的 20261225000002、
-#      合法性未查證可以發佈的 20261212000002 還沒套用）、
+#      休市的 20261226000005、合法性未查證可以發佈的 20261212000002 還沒套用）、
 #      沒有管理員、寫入包格式不對：
 #      結束碼 1，資料庫沒有改動。
 #   6. 位置確認：估計的位置改到新位置（地圖選點、只修正標記）／座標一樣＝位置沒錯，兩者都發佈；創辦人改過的、
@@ -86,6 +86,13 @@
 #      找不到場地（含名稱對、行政區不對）：整包不寫；同一包新建的場地也找得到、同一包剛加的別名不會被洗掉；anon 看得到新的
 #      簡介；稽核紀錄有原本的簡介、出處網址與依據；公開紀錄不印名稱、簡介、網址與依據；再跑一次什麼都沒變。
 #      repo 的寫入包另外核對：每一項都換好了。
+#  19. 休市：每組（同一份公告裡日期相同的幾個場地）用行政區＋名稱找到，走寫入包專用的 admin_put_closures 寫入，一組建一筆
+#      資料來源；場地已經有同一段的不動、和現有休市重疊的不寫（黃色提醒說是第幾組第幾個場地的第幾段）、已經過了的不寫、
+#      刪掉的場地不動；同一包新建的場地也找得到。找不到場地（含名稱對、行政區不對）、伺服器擋下的（日期、原因、公開說明、
+#      兩段重疊、來源）：整包不寫，說得出第幾組的第幾個場地或第幾段與原因類別；同一組同一個場地兩次、欄位不對：格式不對。
+#      anon 看得到公開場地的（草稿的看不到）、場地頁由近到遠；稽核紀錄有每個場地的結果與來源；公開紀錄不印名稱、說明與
+#      公告名稱；再跑一次什麼都沒變；創辦人取消那一段重疊的休市之後，新的一包寫得進去。
+#      repo 的寫入包另外核對：每一段都寫進去了（已經過了的不寫，所以照今天算）。
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -201,6 +208,10 @@ want_recruitments="$(jq -s 'reduce (.[] | .recruitments[]? | .source.url as $u |
       elif any($old[]; .r == $v.recruitment) then .
       else .[$k] = $old + [{url: $v.url, r: $v.recruitment}] end)
   | [.[] | length] | add // 0' "$data"/*.json)"
+# 休市的場地也都是前面的寫入包建立的、同一個場地的休市不會互相重疊（bundle.test.ts 檢查）。寫入時已經過了的段不寫
+# （admin_put_closures），所以照今天（台灣日期）算：這支測試之後每天都會跑，過了幾天就會少幾段
+want_closures="$(jq -s --arg today "$(TZ=Asia/Taipei date +%F)" '[.[].closures[]? | .periods as $ps | .venues[] | . as $v
+    | $ps[] | select(.last_day >= $today) | [$v.district_code, $v.name, .first_day, .last_day]] | unique | length' "$data"/*.json)"
 # 攤位費方案結束的方案都是前面的寫入包建立的、還沒結束過（bundle.test.ts 檢查）；全新的資料庫上全部的包同一天寫入，
 # 要結束的方案都是「今天才開始」：每一個都會軟刪除，現行的方案數＝列數－結束的
 want_fee_ends="$(jq -s '[.[].fee_ends[]?] | length' "$data"/*.json)"
@@ -216,7 +227,7 @@ want_contacts="$(jq -s '[.[].contacts[]? | select(has("from_phone") | not)] | le
 want_contact_phones="$(jq -s '[.[].contacts[]? | select((has("from_phone") | not) and .contact_phone != null)] | length' "$data"/*.json)"
 want_corrected="$(jq -s '[.[].contacts[]? | select(has("from_phone"))] | length' "$data"/*.json)"
 want_bundles="$(ls "$data"/*.json | wc -l | tr -d ' ')"
-echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正已經發佈的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、簡介更新 $want_descriptions、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
+echo "▶ repo 的寫入包：$want_bundles 包，場地 $want_venues（估計的位置 $want_estimated，其中確認位置 $want_located_est；改正已經發佈的座標 $want_located_fix）、營業時段 $want_sessions、攤位費方案 $want_fees、分類調整 $want_reclassified、類型調整 $want_rekinded、行政區指定 $want_districts、營業時段刪除 $want_removed、別名補充 $want_alias_venues 個場地（$want_alias_added 個別名）、簡介更新 $want_descriptions、攤位清單 $want_stall_lists 份、招商 $want_recruitments 筆、休市 $want_closures 段、地址改正 $want_addresses、歇業註記 $want_closed、管理單位與電話 $want_contacts 個場地（有電話 $want_contact_phones）、改正寫錯的電話 $want_corrected、攤位費方案結束 $want_fee_ends"
 
 DB=vl_sync_repo
 fresh $DB
@@ -356,6 +367,11 @@ check "寫入：招商每一筆都寫進去了（待驗證、沒有確認時間�
                 and s.license = 'fact_only' and s.url like 'https://%'")" \
   "$want_recruitments"
 check "寫入：總數有招商幾筆" has "招商 $want_recruitments 筆"
+check "寫入：休市每一段都寫進去了（出處附 https 網址；已經過了的不寫）" eq \
+  "$(val $DB "select count(*) from public.venue_closures c join public.data_sources s on s.id = c.source_id
+              where s.url like 'https://%' and upper(c.during) > public.taipei_today()")" \
+  "$want_closures"
+check "寫入：總數有休市幾段" has "休市 $want_closures 段"
 check "寫入：地址改正每一項都改好了（地址＝to），稽核紀錄有原本的地址與依據" eq \
   "$(val $DB "select count(*) from private.audit_log a, jsonb_array_elements(a.diff -> 'addresses' -> 'log') as x, public.venues v
               where a.table_name = 'data_sync' and x ->> 'result' = 'changed' and v.id = (x ->> 'venue_id')::uuid
@@ -571,6 +587,16 @@ run $DB apply "$data"
 check "招商還沒部署：結束碼 1" [ "$code" -eq 1 ]
 check "招商還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
 check "招商還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
+
+# 休市的 migration（20261226000005）還沒套用：也算還沒部署
+DB=vl_sync_noclosure
+fresh $DB
+q -d $DB -c "drop function public.admin_put_closures(jsonb, uuid[], jsonb)" >/dev/null
+before="$(footprint $DB)"
+run $DB apply "$data"
+check "休市還沒部署：結束碼 1" [ "$code" -eq 1 ]
+check "休市還沒部署：叫人先跑 Supabase Deploy 的 apply" has "請先跑 Supabase Deploy 的 apply"
+check "休市還沒部署：資料庫沒有改動" eq "$(footprint $DB)" "$before"
 
 # 歇業註記的 migration（20261224000001）還沒套用：也算還沒部署
 DB=vl_sync_noclosed
@@ -2771,10 +2797,196 @@ check "拿掉簡介：子沒有簡介了、別名還在" eq \
   "$(val $DB "select coalesce(description, '（沒有）') || '/' || array_to_string(aliases, '|') from public.venues where name = '測試子簡介市場'")" \
   "（沒有）/子市場|子觀光市場"
 
-for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_oldrpc2 vl_sync_nostall \
-  vl_sync_norecruit vl_sync_noclosed vl_sync_nocontact vl_sync_noend vl_sync_nofix vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from \
-  vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed \
-  vl_sync_contact vl_sync_feeend vl_sync_desc; do
+# ---- 19. 休市（測試用寫入包；走寫入包專用的 admin_put_closures，ADR-0017 補充四十一） ----
+DB=vl_sync_closure
+fresh $DB
+# 日期一律用「今天之後第幾天」算：已經過了的不寫，寫死日期的話過一陣子就測不到
+T0="$(val $TPL "select public.taipei_today()")"
+day() { val $TPL "select date '$T0' + ($1)"; } # day <幾天後，可以是負的> → YYYY-MM-DD
+cl_row() { # cl_row <列號> <名稱> <經度> <緯度>
+  printf '{"row_no":%s,"raw":{"name":"%s","venue_kind":"public_market","legal_basis":"public_market","address":"臺中市中區休市路%s號","lng":%s,"lat":%s}}' \
+    "$1" "$2" "$1" "$3" "$4"
+}
+cl_period() { # cl_period <第一天：幾天後> <最後一天：幾天後> <原因> [公開說明]
+  jq -cn --arg f "$(day "$1")" --arg l "$(day "$2")" --arg r "$3" --arg n "${4:-}" \
+    '{first_day: $f, last_day: $l, reason: $r, note: (if $n == "" then null else $n end)}'
+}
+cl_venue() { printf '{"name":"%s","district_code":"%s"}' "$1" "${2:-66000010}"; } # cl_venue <名稱> [行政區代碼]
+cl_group() { # cl_group <來源類型> <網址> <各段，逗號分隔> <場地，逗號分隔>
+  printf '{"source":{"kind":"%s","title":"測試休市公告","publisher":"測試市場處","url":"%s"},"periods":[%s],"venues":[%s]}' "$1" "$2" "$3" "$4"
+}
+closuresum() { # 所有休市（失敗、試跑之後要和之前一樣）
+  val "$1" "select coalesce(md5(string_agg(c::text, ',' order by c.id)), '沒有休市') from public.venue_closures c" \
+    || echo "查詢失敗-$RANDOM$RANDOM"
+}
+closure_view() { # 每個場地的休市：場地:今天之後第幾天～第幾天:原因:說明:出處網址的最後一段
+  val "$1" "select string_agg(v.name || ':' || (lower(c.during) - date '$T0') || '~' || (upper(c.during) - 1 - date '$T0') || ':' || c.reason || ':'
+                              || coalesce(c.note, '-') || ':' || regexp_replace(coalesce(s.url, '-'), '^.*/', ''), ','
+                              order by v.name collate \"C\", c.during)
+            from public.venue_closures c join public.venues v on v.id = c.venue_id
+                 left join public.data_sources s on s.id = c.source_id" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+C1=https://www.example.org/closed/1 # 市場處公布的整年休市日
+C2=https://www.example.org/closed/2 # 春節營業時間公告（同一個場地也在裡面）
+C3=https://www.example.org/closed/3 # 之後的公告，內容場地都已經有了
+CL_NOTE='測試說明：部分市場略有不同，請先問市場自治會。'
+mkdir -p "$tmp/clbase" "$tmp/clbad" "$tmp/clinvalid" "$tmp/clgood" "$tmp/clnew"
+# 甲、丁：沒有休市；乙：創辦人登錄過一段（打電話問到的）；丙：寫入後刪掉
+cat >"$tmp/clbase/20991501-test-closure-base.json" <<JSON
+{"format":1,"id":"20991501-test-closure-base","label":"測試：休市前的場地","made_on":"2099-01-01","publish":true,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,
+   "rows":[$(cl_row 2 測試甲休市市場 120.68000 24.14000),$(cl_row 3 測試乙休市市場 120.68380 24.13940),$(cl_row 4 測試丙休市市場 120.67882 24.14236),$(cl_row 5 測試丁休市市場 120.68100 24.14100)]}]}
+JSON
+run $DB apply "$tmp/clbase"
+check "休市前：4 個場地都寫入、發佈" eq "$(val $DB "select count(*) from public.venues where status = 'published'")" 4
+as_admin_sql $DB "do \$\$ declare v record; begin
+  select id, version into v from public.venues where name = '測試丙休市市場';
+  perform public.admin_delete_venue(v.id, v.version, '測試：建錯了');
+  select id into v from public.venues where name = '測試乙休市市場';
+  perform public.admin_add_closure(v.id, pg_catalog.jsonb_build_object('first_day', '$(day 33)', 'last_day', '$(day 36)',
+    'reason', 'typhoon', 'note', '創辦人打電話問到的'), 'phone');
+end \$\$;"
+check "休市前：乙有創辦人登錄的一段" eq "$(closure_view $DB)" "測試乙休市市場:33~36:typhoon:創辦人打電話問到的:-"
+
+# 第 1 組：甲對、甲的行政區不對（找不到）；第 2 組：不存在（找不到）、乙對，但第 2 段的最後一天比第一天早；第 3–11 組：伺服器
+# 擋下的各種內容 → 整包不寫（連寫得進去的甲也退回）
+cl_bad() { cl_group official_site "$C1" "$1" "$(cl_venue 測試甲休市市場)"; } # cl_bad <各段>：場地對、日期那一段有問題
+cat >"$tmp/clbad/20991502-test-closure-bad.json" <<JSON
+{"format":1,"id":"20991502-test-closure-bad","label":"測試：休市有問題","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "closures":[
+  $(cl_group official_site "$C1" "$(cl_period 10 10 other "$CL_NOTE"),$(cl_period 30 34 lunar_new_year "$CL_NOTE")" "$(cl_venue 測試甲休市市場),$(cl_venue 測試甲休市市場 66000020)"),
+  $(cl_group official_site "$C1" "$(cl_period 10 10 other),$(cl_period 15 14 other)" "$(cl_venue 測試不存在休市市場),$(cl_venue 測試乙休市市場)"),
+  $(cl_group official_site http://www.example.org/closed/1 "$(cl_period 60 60 other)" "$(cl_venue 測試甲休市市場)"),
+  $(cl_bad "$(cl_period 60 62 other),$(cl_period 62 63 other)"),
+  $(cl_bad "$(cl_period 60 60 holiday)"),
+  $(cl_bad "$(cl_period 60 60 other | jq -c '.note = ("字" * 201)')"),
+  $(cl_bad "$(cl_period 60 800 other)"),
+  $(cl_bad "$(cl_period 60 60 other | jq -c '.first_day = "2099-13-01"')"),
+  $(cl_bad "$(cl_period 60 60 other | jq -c '.note = 5')"),
+  $(cl_bad "$(cl_period 60 60 other | jq -c '.reason = null')"),
+  $(cl_bad "$(cl_period 60 60 other),$(cl_period 70 70 other | jq -c '.last_day = null')")]}
+JSON
+before="$(footprint $DB)/$(closuresum $DB)"
+run $DB apply "$tmp/clbad"
+check "休市有問題：結束碼 1" [ "$code" -eq 1 ]
+check "休市有問題：報告寫不進去幾個" has "- 20991502-test-closure-bad：休市新增 2 段（1 個場地）（寫不進去 12）"
+check "休市有問題：說得出第幾組的第幾個場地或第幾段，與原因類別" has \
+  "寫不進去的：第 1 組休市的第 2 個場地（找不到場地）、第 2 組休市的第 1 個場地（找不到場地）、第 2 組休市的第 2 段（日期不對）、第 3 組休市（資料來源不對）、第 4 組休市的第 2 段（兩段日期重疊）、第 5 組休市的第 1 段（原因不對）、第 6 組休市的第 1 段（公開說明不對）、第 7 組休市的第 1 段（日期不對）、第 8 組休市的第 1 段（日期不對）、第 9 組休市的第 1 段（公開說明不對）、第 10 組休市的第 1 段（原因不對）、第 11 組休市的第 2 段（日期不對）"
+check "休市有問題：整包沒有寫入（連寫得進去的甲也退回）" eq "$(footprint $DB)/$(closuresum $DB)" "$before"
+check "休市有問題：公開紀錄不印名稱、公開說明與公告名稱" eval '! grep -q "休市市場\|測試說明\|測試休市公告\|holiday" "$tmp/stdout"'
+
+# 格式不對（伺服器的 vl_check_bundle；bundle.ts 也擋，這裡確認繞過它的寫入包也寫不進去）
+cl_invalid() { # cl_invalid <jq 改法> <期望的原因>
+  jq ".closures = [.closures[0] | .venues = [.venues[0]]] | $1" "$tmp/clbad/20991502-test-closure-bad.json" \
+    >"$tmp/clinvalid/20991502-test-closure-bad.json"
+  run $DB apply "$tmp/clinvalid"
+  [ "$code" -eq 1 ] && has "寫入包格式不對：$2"
+}
+check "休市超過 20 組：格式不對、說原因" cl_invalid '.closures = [.closures[0] as $g | range(0; 21) | $g]' "休市要 1–20 組"
+check "休市多一個欄位：格式不對、說原因" cl_invalid '.closures[0].until = "2099-01-01"' "休市的欄位不對"
+check "休市來源沒有網址：格式不對、說原因" cl_invalid '.closures[0].source.url = null' "休市的資料來源欄位不對（一定要有網址）"
+check "休市沒有任何一段：格式不對、說原因" cl_invalid '.closures[0].periods = []' "休市每組要 1–60 段"
+check "休市的一段少了原因：格式不對、說原因" cl_invalid 'del(.closures[0].periods[0].reason)' "休市的日期欄位不對"
+check "休市沒有場地：格式不對、說原因" cl_invalid '.closures[0].venues = []' "休市每組要 1–200 個場地"
+check "休市的場地多一個欄位：格式不對、說原因" cl_invalid '.closures[0].venues[0].floor = "1F"' "休市的場地欄位不對"
+check "休市的場地名稱太長：格式不對、說原因" cl_invalid '.closures[0].venues[0].name = ("字" * 101)' "休市的場地名稱要 1–100 字"
+check "休市的行政區代碼不對：格式不對、說原因" cl_invalid '.closures[0].venues[0].district_code = "66000"' "休市的行政區代碼要是 8 碼"
+check "休市同一組同一個場地兩次（名稱只差空白）：格式不對、說原因" cl_invalid \
+  '.closures[0].venues = [.closures[0].venues[0], (.closures[0].venues[0] | .name = "測試甲 休市市場")]' "休市同一組有重複的場地"
+check "休市格式不對：資料庫沒有改動" eq "$(footprint $DB)/$(closuresum $DB)" "$before"
+
+# 第 1 組（整年休市日）：第 1 段已經過了、第 2 段一天、第 3 段五天（和乙現有的 33～36 重疊）；丙刪掉了不動（排在最前面：
+# 交給伺服器的只有另外三個，報告與稽核要換回「第幾個」）；
+# 第 2 組（另一份公告）：甲第 1 段和第 1 組剛寫的同一天＝已經有了；戊是同一包剛建立的草稿
+cat >"$tmp/clgood/20991503-test-closure.json" <<JSON
+{"format":1,"id":"20991503-test-closure","label":"測試：休市","made_on":"2099-01-01","publish":false,"replace_drafts":[],
+ "files":[{"entity_type":"venues","file_name":"測試資料集.csv","source":$src,"rows":[$(cl_row 6 測試戊休市市場 120.68300 24.14150)]}],
+ "closures":[
+  $(cl_group official_site "$C1" "$(cl_period -10 -8 other "$CL_NOTE"),$(cl_period 10 10 other "$CL_NOTE"),$(cl_period 30 34 lunar_new_year "$CL_NOTE")" "$(cl_venue 測試丙休市市場),$(cl_venue 測試甲休市市場),$(cl_venue 測試丁休市市場),$(cl_venue 測試乙休市市場)"),
+  $(cl_group organizer_notice "$C2" "$(cl_period 10 10 festival),$(cl_period 50 50 other)" "$(cl_venue 測試甲休市市場),$(cl_venue 測試戊休市市場)")]}
+JSON
+cl_line="- 20991503-test-closure：場地新增 1；休市新增 8 段（4 個場地）（已經有了、不動 1）（和現有的休市重疊、不寫 1）（已經過了、不寫 3）（場地刪除了、不動 1）"
+cl_warn="::warning title=有 1 段休市沒有寫::和場地現有的休市重疊、日期又不一樣，現有的可能是打電話問到的，所以沒有動：20991503-test-closure 第 1 組第 4 個場地的第 3 段。"
+sources_before="$(val $DB "select count(*) from public.data_sources")"
+run $DB dry-run "$tmp/clgood"
+check "休市試跑：結束碼 0" [ "$code" -eq 0 ]
+check "休市試跑：預告新增幾段、不寫幾段" has "$cl_line"
+check "休市試跑：總數是試跑後的樣子" has "休市 9 段"
+check "休市試跑：資料庫沒有改動" eq "$(footprint $DB)/$(closuresum $DB)" "$before"
+run $DB apply "$tmp/clgood"
+check "休市：結束碼 0" [ "$code" -eq 0 ]
+check "休市：報告（不發佈，沒有發佈那一段；同一個場地在兩組都有新增只算一個）" has "$cl_line"
+check "休市：重疊的那一段用黃色提醒說是哪一包、第幾組第幾個場地的第幾段" has "$cl_warn"
+check "休市：總數 9 段（連創辦人登錄的那一段）" has "休市 9 段"
+check "休市：每個場地的休市照寫入包；乙重疊的那一段沒有寫、創辦人登錄的還在；甲同一天的照先寫的" eq "$(closure_view $DB)" \
+  "測試丁休市市場:10~10:other:$CL_NOTE:1,測試丁休市市場:30~34:lunar_new_year:$CL_NOTE:1,測試乙休市市場:10~10:other:$CL_NOTE:1,測試乙休市市場:33~36:typhoon:創辦人打電話問到的:-,測試戊休市市場:10~10:festival:-:2,測試戊休市市場:50~50:other:-:2,測試甲休市市場:10~10:other:$CL_NOTE:1,測試甲休市市場:30~34:lunar_new_year:$CL_NOTE:1,測試甲休市市場:50~50:other:-:2"
+check "休市：出處只引用事實、附公告網址；一組建一筆（另一筆是場地檔案的）" eq \
+  "$(val $DB "select count(*) || '/' || count(distinct c.source_id) || '/' || (select count(*) from public.data_sources) - $sources_before
+              from public.venue_closures c join public.data_sources s on s.id = c.source_id
+              where s.license = 'fact_only' and not s.may_redistribute and s.attribution_text is null and s.title = '測試休市公告'
+                and s.publisher = '測試市場處'
+                and ((s.kind = 'official_site' and s.url = '$C1') or (s.kind = 'organizer_notice' and s.url = '$C2'))")" "8/2/3"
+check "休市：anon 看得到公開場地的 7 段，草稿（戊）的看不到" eq \
+  "$(val $DB "set role anon; select count(id) from public.venue_closures")" 7
+check "休市：anon 打開場地頁，由近到遠列出來、出處是公告" eq \
+  "$(val $DB "set role anon; select string_agg((k ->> 'during') || '=' || (k -> 'source' ->> 'title'), ',' order by n)
+              from jsonb_array_elements(public.get_venue_detail((select short_id from public.v_venue_cards where name = '測試甲休市市場'))
+                                        -> 'closures') with ordinality as t(k, n)")" \
+  "[$(day 10),$(day 11))=測試休市公告,[$(day 30),$(day 35))=測試休市公告,[$(day 50),$(day 51))=測試休市公告"
+cl_log() { # cl_log <寫入包代碼>：每一組每個場地的結果（新增/已經有/重疊的第幾段；不動的寫原因）
+  val $DB "select string_agg((g ->> 'group') || ':' || (x ->> 'index') || ':'
+                    || case jsonb_typeof(x -> 'result')
+                         when 'object' then (x -> 'result' ->> 'created') || '/' || (x -> 'result' ->> 'unchanged') || '/' || (x -> 'result' ->> 'overlaps')
+                         else x ->> 'result' end, ',' order by (g ->> 'group')::int, (x ->> 'index')::int)
+           from private.audit_log a, jsonb_array_elements(a.diff -> 'closures' -> 'log') as g, jsonb_array_elements(g -> 'venues') as x
+           where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '$1'" || echo "查詢失敗-$RANDOM$RANDOM"
+}
+check "休市：稽核紀錄有每個場地的結果" eq "$(cl_log 20991503-test-closure)" \
+  "1:1:deleted,1:2:2/0/[],1:3:2/0/[],1:4:1/0/[3],2:1:1/1/[],2:2:2/0/[]"
+check "休市：稽核紀錄有每一組的公告與來源代碼（就是那幾段休市的來源）" eq \
+  "$(val $DB "select string_agg((g ->> 'group') || ':' || (g -> 'source' ->> 'url') || ':'
+                      || (select count(*) from public.venue_closures c where c.source_id = (g ->> 'source_id')::uuid), ',' order by (g ->> 'group')::int)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'closures' -> 'log') as g
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991503-test-closure'")" \
+  "1:$C1:5,2:$C2:3"
+check "休市：公開紀錄不印名稱、公開說明與公告名稱" eval '! grep -q "休市市場\|測試說明\|測試休市公告\|打電話問到的$" "$tmp/stdout"'
+after="$(footprint $DB)/$(closuresum $DB)"
+run $DB apply "$tmp/clgood"
+check "休市再跑一次：說之前已經寫入過" has "之前已經寫入過，這次略過"
+check "休市再跑一次：什麼都沒變" eq "$(footprint $DB)/$(closuresum $DB)" "$after"
+
+# 創辦人確認公告是對的，取消乙自己登錄的那一段；新的一包：第 1 組（同一份公告）乙補上那一段、甲都有了；
+# 第 2 組（新的公告）全部都有了 → 不建資料來源
+as_admin_sql $DB "do \$\$ declare v_id uuid; begin
+  select c.id into v_id from public.venue_closures c join public.venues v on v.id = c.venue_id
+  where v.name = '測試乙休市市場' and c.reason = 'typhoon';
+  perform public.admin_delete_closure(v_id);
+end \$\$;"
+cat >"$tmp/clnew/20991504-test-closure-new.json" <<JSON
+{"format":1,"id":"20991504-test-closure-new","label":"測試：休市補上重疊的那一段","made_on":"2099-01-01","publish":false,"replace_drafts":[],"files":[],
+ "closures":[
+  $(cl_group official_site "$C1" "$(cl_period 30 34 lunar_new_year "$CL_NOTE")" "$(cl_venue 測試甲休市市場),$(cl_venue 測試乙休市市場)"),
+  $(cl_group official_site "$C3" "$(cl_period 10 10 other),$(cl_period 50 50 other)" "$(cl_venue 測試甲休市市場)")]}
+JSON
+sources_before="$(val $DB "select count(*) from public.data_sources")"
+run $DB apply "$tmp/clnew"
+check "休市新的一包：結束碼 0" [ "$code" -eq 0 ]
+check "休市新的一包：報告新增、已經有的不動，沒有重疊" has "- 20991504-test-closure-new：休市新增 1 段（1 個場地）（已經有了、不動 3）"
+check "休市新的一包：沒有重疊就沒有黃色提醒" lacks "段休市沒有寫"
+check "休市新的一包：乙的那一段寫進去了；全部都已經有的那份公告不建資料來源" eq \
+  "$(val $DB "select string_agg((lower(c.during) - date '$T0') || ':' || c.reason, ',' order by c.during)
+              from public.venue_closures c join public.venues v on v.id = c.venue_id where v.name = '測試乙休市市場'")/$(($(val $DB "select count(*) from public.data_sources") - sources_before))" \
+  "10:other,30:lunar_new_year/1"
+check "休市新的一包：稽核紀錄裡，沒有寫入的那份公告沒有來源代碼" eq \
+  "$(cl_log 20991504-test-closure-new)/$(val $DB "select string_agg((g ->> 'group') || ':' || (jsonb_typeof(g -> 'source_id') = 'string')::text, ',' order by (g ->> 'group')::int)
+              from private.audit_log a, jsonb_array_elements(a.diff -> 'closures' -> 'log') as g
+              where a.table_name = 'data_sync' and a.diff ->> 'bundle' = '20991504-test-closure-new'")" \
+  "1:1:0/1/[],1:2:1/0/[],2:1:0/2/[]/1:true,2:false"
+
+for d in $TPL vl_sync_repo vl_sync_prod vl_sync_rules vl_sync_bad vl_sync_empty vl_sync_oldrpc vl_sync_oldrpc2 vl_sync_oldrpc3 \
+  vl_sync_nostall vl_sync_norecruit vl_sync_noclosure vl_sync_noclosed vl_sync_nocontact vl_sync_nocorrect vl_sync_noend vl_sync_nofix \
+  vl_sync_oldpublish vl_sync_noadmin vl_sync_loc vl_sync_from vl_sync_legal vl_sync_kind vl_sync_district vl_sync_rmsession vl_sync_alias \
+  vl_sync_stall vl_sync_recruit vl_sync_address vl_sync_closed vl_sync_contact vl_sync_feeend vl_sync_desc vl_sync_closure; do
   q -d postgres -c "drop database if exists $d with (force)" >/dev/null
 done
 echo "直接寫入資料庫測試：通過 $passed、失敗 $failed"

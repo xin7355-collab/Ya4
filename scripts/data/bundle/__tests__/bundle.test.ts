@@ -12,7 +12,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 import { CONTACT_SOURCE_DATASETS, CONTACT_SOURCE_LISTED_ABOVE } from '@/constants/attribution';
-import { LEGAL_BASIS, SESSION_TYPE_ORDER, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
+import { CLOSURE_REASONS, LEGAL_BASIS, SESSION_TYPE_ORDER, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
 import { CITY_MARKET_OFFICES, COUNTY_SWITCHBOARDS, TOWN_OFFICE_PHONES } from '@/constants/localOffices';
 import { KNOWN_OPEN_DATASETS } from '@/constants/openDataSources';
 import { validateImportSource } from '@/lib/adminImport';
@@ -34,6 +34,9 @@ import {
   type BundleAddress,
   type BundleAlias,
   type BundleClosedVenue,
+  type BundleClosureNotice,
+  type BundleClosurePeriod,
+  type BundleClosureVenue,
   type BundleContact,
   type BundleDescription,
   type BundleDistrict,
@@ -61,6 +64,7 @@ import {
   checkAliases,
   checkBundle,
   checkClosedVenues,
+  checkClosures,
   checkContacts,
   checkDescriptions,
   checkDistricts,
@@ -525,7 +529,7 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
     expect('legal_bases' in none).toBe(false);
   });
 
-  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束：不產生', () => {
+  it('沒有檔案、沒有位置確認、也沒有分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、休市、地址改正、歇業註記、管理單位與電話或攤位費方案結束：不產生', () => {
     const empty = spec({
       locations: [],
       legalBases: [],
@@ -536,13 +540,14 @@ describe('分類調整（legal_bases）：私人場地 ↔ 民有市場、待驗
       descriptions: [],
       stallLists: [],
       recruitments: [],
+      closures: [],
       addresses: [],
       closedVenues: [],
       contacts: [],
       feeEnds: [],
     });
     expect(problemsOf(buildBundle(empty, [])).join('\n')).toContain(
-      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
+      '沒有任何 CSV 檔案，也沒有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、簡介更新、攤位清單、招商、休市、地址改正、歇業註記、管理單位與電話或攤位費方案結束',
     );
   });
 
@@ -2050,6 +2055,186 @@ describe('招商（recruitments）：管理或主辦單位公告的攤位招商�
   });
 });
 
+/** 一段休市（產生日期 2026-12-09 之後的） */
+function closurePeriod(over: Partial<Record<keyof BundleClosurePeriod, unknown>> = {}): BundleClosurePeriod {
+  return { first_day: '2027-01-07', last_day: '2027-01-07', reason: 'other', note: null, ...over } as BundleClosurePeriod;
+}
+
+/** 休市裡的一個場地 */
+function closureVenue(over: Partial<Record<keyof BundleClosureVenue, unknown>> = {}): BundleClosureVenue {
+  return { name: '甲市場', district_code: '63000010', ...over } as BundleClosureVenue;
+}
+
+/** 休市的一組（同一份公告裡日期相同的幾個場地） */
+function closureNotice(over: Partial<Record<keyof BundleClosureNotice, unknown>> = {}): BundleClosureNotice {
+  return {
+    source: {
+      kind: 'official_site',
+      title: '116年公有市場休市日',
+      publisher: '臺北市市場處',
+      url: 'https://www.example.org/closed/1',
+    },
+    periods: [closurePeriod()],
+    venues: [closureVenue()],
+    ...over,
+  } as BundleClosureNotice;
+}
+
+/** 只有一段、換掉一部分欄位的一組 */
+const closure1 = (over: Partial<Record<keyof BundleClosurePeriod, unknown>>): BundleClosureNotice[] => [
+  closureNotice({ periods: [closurePeriod(over)] }),
+];
+
+describe('休市（closures）：市場處公布的整年休市日，寫進場地頁的「近期休市」', () => {
+  it('只有休市的寫入包：沒有檔案也可以，欄位整理成固定順序；摘要寫幾組、幾個場地、合計幾段', () => {
+    const shuffled = {
+      venues: [{ district_code: '63000020', name: '乙市場' }],
+      periods: [{ note: '先問自治會', reason: 'lunar_new_year', last_day: '2027-02-10', first_day: '2027-02-06' }],
+      source: { url: 'https://www.example.org/closed/2', publisher: null, title: '春節營業時間', kind: 'organizer_notice' },
+    };
+    const result = buildBundle(
+      spec({
+        publish: false,
+        closures: [
+          closureNotice({
+            periods: [closurePeriod(), closurePeriod({ first_day: '2027-01-21', last_day: '2027-01-21' })],
+            venues: [closureVenue(), closureVenue({ name: '丙市場' })],
+          }),
+          shuffled as unknown as BundleClosureNotice,
+        ],
+      }),
+      [],
+    );
+    const b = okBundle(result);
+    expect(b.files).toEqual([]);
+    const g = b.closures![1]!;
+    expect(Object.keys(g)).toEqual(['source', 'periods', 'venues']);
+    expect(Object.keys(g.source)).toEqual(['kind', 'title', 'publisher', 'url']);
+    expect(Object.keys(g.periods[0]!)).toEqual(['first_day', 'last_day', 'reason', 'note']);
+    expect(Object.keys(g.venues[0]!)).toEqual(['name', 'district_code']);
+    expect(g.periods).toEqual([{ first_day: '2027-02-06', last_day: '2027-02-10', reason: 'lunar_new_year', note: '先問自治會' }]);
+    if (!result.ok) throw new Error('unreachable');
+    // 第 1 組 2 段 × 2 個場地＋第 2 組 1 段 × 1 個場地
+    expect(result.lines).toEqual(['休市：2 組、3 個場地、合計 5 段']);
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+  });
+
+  it('原因＝資料庫的 enum（寫入包用 App 的對照表檢查）', () => {
+    const mig = readFileSync(join(ROOT, 'supabase/migrations/20261130000005_venues.sql'), 'utf8');
+    const m = /create type public\.closure_reason as enum \(([^)]+)\);/.exec(mig);
+    expect(m).not.toBeNull();
+    expect([...m![1]!.matchAll(/'([a-z_]+)'/g)].map((x) => x[1]!).sort()).toEqual(Object.keys(CLOSURE_REASONS).sort());
+  });
+
+  it('可以：產生日期當天才結束、隔年最後一天、剛好 366 天、相鄰的兩段、說明剛好上限、說明裡的日期與月份', () => {
+    const ok = (periods: BundleClosurePeriod[]) => expect(checkClosures([closureNotice({ periods })], TODAY)).toEqual([]);
+    ok([closurePeriod({ first_day: '2026-12-01', last_day: TODAY })]);
+    // 明年的年曆年底前就會公布：明年 12 月 31 日超過 365 天也可以
+    ok([closurePeriod({ first_day: '2027-12-31', last_day: '2027-12-31' })]);
+    ok([closurePeriod({ first_day: '2026-12-31', last_day: '2027-12-31' })]);
+    ok([closurePeriod({ first_day: '2027-02-14', last_day: '2027-02-15' }), closurePeriod({ first_day: '2027-02-16', last_day: '2027-02-16' })]);
+    ok([closurePeriod({ note: '字'.repeat(BUNDLE_LIMITS.closureNote) })]);
+    ok([closurePeriod({ note: '臺北市市場處公布的 2027 年公有市場休市日；部分市場略有不同，請先問市場自治會。' })]);
+    for (const reason of Object.keys(CLOSURE_REASONS)) ok([closurePeriod({ reason })]);
+    const venues = Array.from({ length: BUNDLE_LIMITS.closureVenues }, (_, i) => closureVenue({ name: `場地${i}` }));
+    expect(checkClosures([closureNotice({ venues })], TODAY)).toEqual([]);
+  });
+
+  it('同一份公告各市場休的日子不一樣：分成好幾組，網址可以相同；同一個場地在不同組、日期沒有重疊也可以', () => {
+    const second = closureNotice({
+      periods: [closurePeriod({ first_day: '2027-02-06', last_day: '2027-02-10', reason: 'lunar_new_year' })],
+      venues: [closureVenue(), closureVenue({ district_code: '63000020' })],
+    });
+    expect(checkClosures([closureNotice(), second], TODAY)).toEqual([]);
+  });
+
+  const periodsOf = (n: number): BundleClosurePeriod[] =>
+    Array.from({ length: n }, (_, i) => {
+      // 每五天一段：都在產生日期之後、隔年年底之前，也不重疊
+      const day = new Date(Date.UTC(2026, 11, 20 + i * 5)).toISOString().slice(0, 10);
+      return closurePeriod({ first_day: day, last_day: day });
+    });
+
+  it.each<[string, unknown, string]>([
+    ['不是陣列', closureNotice(), `closures 要是 1–${BUNDLE_LIMITS.closures} 組休市`],
+    [
+      `超過 ${BUNDLE_LIMITS.closures} 組`,
+      Array.from({ length: BUNDLE_LIMITS.closures + 1 }, (_, i) => closureNotice({ venues: [closureVenue({ name: `場地${i}` })] })),
+      `closures 要是 1–${BUNDLE_LIMITS.closures} 組休市`,
+    ],
+    ['一組多一個欄位', [{ ...closureNotice(), year: 2027 }], '的欄位要剛好是 source、periods、venues'],
+    [
+      '來源類型是新聞（直接寫入不收）',
+      [closureNotice({ source: { kind: 'news', title: 'x', publisher: '測試日報', url: 'https://a.org' } })],
+      '直接寫入只收',
+    ],
+    ['公告沒附網址', [closureNotice({ source: { kind: 'organizer_notice', title: 'x', publisher: null, url: null } })], '一定要附網址'],
+    ['來源名稱前後有空白', [closureNotice({ source: { kind: 'official_site', title: ' x', publisher: null, url: 'https://a.org' } })], '整理好的樣子'],
+    ['沒有任何一段', [closureNotice({ periods: [] })], `periods 要是 1–${BUNDLE_LIMITS.closurePeriods} 段休市`],
+    [
+      `超過 ${BUNDLE_LIMITS.closurePeriods} 段`,
+      [closureNotice({ periods: periodsOf(BUNDLE_LIMITS.closurePeriods + 1) })],
+      `periods 要是 1–${BUNDLE_LIMITS.closurePeriods} 段休市`,
+    ],
+    ['一段少一個欄位（沒有說明要寫 null）', [closureNotice({ periods: [{ first_day: '2027-01-07', last_day: '2027-01-07', reason: 'other' }] })], '（沒有說明寫 null）'],
+    ['日期格式不對', closure1({ first_day: '2027/01/07' }), '都要是真的日期 YYYY-MM-DD'],
+    ['沒有這一天', closure1({ first_day: '2027-02-29', last_day: '2027-02-29' }), '都要是真的日期 YYYY-MM-DD'],
+    ['恢復日期未定（寫入包一定要有最後一天）', closure1({ last_day: null }), '都要是真的日期 YYYY-MM-DD'],
+    ['最後一天早於第一天', closure1({ last_day: '2027-01-06' }), 'last_day「2027-01-06」不能早於 first_day「2027-01-07」'],
+    ['超過 366 天', closure1({ first_day: '2026-12-30', last_day: '2027-12-31' }), `超過 ${BUNDLE_LIMITS.closureDays} 天`],
+    ['產生日期之前就結束了（拿到去年的公告）', closure1({ first_day: '2026-12-01', last_day: '2026-12-08' }), '在產生日期 2026-12-09 之前就結束了'],
+    ['年份打成後年', closure1({ first_day: '2028-01-07', last_day: '2028-01-07' }), '在產生日期的隔年以後'],
+    [
+      '同一組兩段重疊（同一天寫了兩次）',
+      [closureNotice({ periods: [closurePeriod({ last_day: '2027-01-10' }), closurePeriod({ first_day: '2027-01-10', last_day: '2027-01-11' })] })],
+      'closures[0].periods[1]（2027-01-10～2027-01-11）和 closures[0].periods[0]（2027-01-07～2027-01-10）重疊',
+    ],
+    ['原因是中文', closure1({ reason: '春節休市' }), '.reason 要是 lunar_new_year、typhoon、renovation、festival、other 其中一個'],
+    ['沒寫原因', closure1({ reason: null }), '.reason 要是'],
+    ['說明是空字串（沒有要寫 null）', closure1({ note: '' }), `.note 要 1–${BUNDLE_LIMITS.closureNote} 個字`],
+    ['說明超過上限', closure1({ note: '字'.repeat(BUNDLE_LIMITS.closureNote + 1) }), `.note 要 1–${BUNDLE_LIMITS.closureNote} 個字`],
+    ['說明有換行', closure1({ note: '部分市場\n略有不同' }), '控制字元'],
+    ['說明有電話', closure1({ note: '請先電話詢問 02-2550-5220' }), '.note 不能寫電話號碼或電子信箱'],
+    ['沒有場地', [closureNotice({ venues: [] })], `venues 要是 1–${BUNDLE_LIMITS.closureVenues} 個場地`],
+    [
+      `場地超過 ${BUNDLE_LIMITS.closureVenues} 個`,
+      [closureNotice({ venues: Array.from({ length: BUNDLE_LIMITS.closureVenues + 1 }, (_, i) => closureVenue({ name: `場地${i}` })) })],
+      `venues 要是 1–${BUNDLE_LIMITS.closureVenues} 個場地`,
+    ],
+    ['場地多一個欄位（休市是整個場地的事，不分樓層）', [closureNotice({ venues: [{ ...closureVenue(), floor: '1樓' }] })], 'venues[0] 的欄位要剛好是 name、district_code'],
+    ['場地名稱前後有空白', [closureNotice({ venues: [closureVenue({ name: '甲市場 ' })] })], '前後不能有空白'],
+    ['行政區代碼不是 8 碼', [closureNotice({ venues: [closureVenue({ district_code: '63000' })] })], 'district_code 要是 8 碼'],
+    [
+      '同一組裡同一個場地兩次（臺／台算同一個）',
+      [closureNotice({ venues: [closureVenue({ name: '臺北市場' }), closureVenue({ name: '台北市場' })] })],
+      '同一組裡一個場地只寫一次',
+    ],
+    [
+      '同一個場地在兩組的日期重疊（伺服器會略過後寫的，看起來像寫了）',
+      [
+        closureNotice(),
+        closureNotice({
+          periods: [closurePeriod({ first_day: '2027-03-01', last_day: '2027-03-01' }), closurePeriod({ first_day: '2027-01-05', last_day: '2027-01-08' })],
+          venues: [closureVenue({ name: '乙市場' }), closureVenue()],
+        }),
+      ],
+      'closures[1].venues[1]「甲市場」在 closures[0].periods[0] 已經寫了 2027-01-07～2027-01-07，和 closures[1].periods[1] 重疊',
+    ],
+  ])('%s：不產生', (_name, notices, expected) => {
+    const problems = problemsOf(buildBundle(spec({ closures: notices as BundleClosureNotice[] }), []));
+    expect(problems.join('\n')).toContain(expected);
+  });
+
+  it('上限、「最晚寫到明年年底」和資料庫的 admin_put_closures 相同', () => {
+    const rpc = readFileSync(join(ROOT, 'supabase/migrations/20261226000005_bundle_closures.sql'), 'utf8');
+    expect(rpc).toContain(`if v_nv < 1 or v_nv > ${BUNDLE_LIMITS.closureVenues} or`);
+    expect(rpc).toContain(`if v_np < 1 or v_np > ${BUNDLE_LIMITS.closurePeriods} then`);
+    expect(rpc).toContain(`if v_last - v_first + 1 > ${BUNDLE_LIMITS.closureDays} then`);
+    expect(rpc).toContain(`char_length(v_note) > ${BUNDLE_LIMITS.closureNote} then`);
+    expect(rpc).toContain("make_date(pg_catalog.date_part('year', public.taipei_today())::int + 1, 12, 31)");
+  });
+});
+
 describe('checkBundle：寫入包的結構', () => {
   const good = (): WriteBundle =>
     okBundle(
@@ -2192,6 +2377,28 @@ describe('checkBundle：寫入包的結構', () => {
     expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
     delete b.recruitments;
     expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('只有休市的寫入包：files 可以是空的；沒有 closures 時不行', () => {
+    const b = okBundle(buildBundle(spec({ closures: [closureNotice()] }), [])) as unknown as Record<string, unknown>;
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    delete b.closures;
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('files 要是');
+  });
+
+  it('休市的內容在 checkBundle 也會檢查；日期和寫入包自己的產生日期比（不是今天：過了的寫入包照樣通過）', () => {
+    const b = okBundle(buildBundle(spec({ closures: [closureNotice()] }), [])) as unknown as {
+      made_on: string;
+      closures: BundleClosureNotice[];
+    };
+    b.made_on = '2027-01-08';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('在產生日期 2027-01-08 之前就結束了');
+    b.made_on = '2025-12-31';
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('在產生日期的隔年以後');
+    b.made_on = '2026-12-09';
+    expect(checkBundle(b, '20261209-test-bundle')).toEqual([]);
+    (b as unknown as { closures: unknown }).closures = [];
+    expect(checkBundle(b, '20261209-test-bundle').join('\n')).toContain('closures 要是 1–');
   });
 
   it('只有地址改正的寫入包：files 可以是空的；沒有 addresses 時不行', () => {
@@ -2463,6 +2670,44 @@ describe('formatBundle：固定格式', () => {
     expect(allText).toContain('\n  ],\n  "recruitments": [\n');
     expect(allText).toContain('\n      ]\n    },\n    {\n      "source": ');
     expect(formatBundle(okBundle(buildBundle(spec({ stallLists: [sl()] }), [])))).not.toContain('recruitments');
+  });
+
+  it('休市：接在招商後面、地址改正前面；一組一個物件、一段一行、一個場地一行；只有休市時寫成 "files": []；沒有就不出現', () => {
+    const two = closureNotice({
+      periods: [closurePeriod(), closurePeriod({ first_day: '2027-02-06', last_day: '2027-02-10', reason: 'lunar_new_year', note: '先問自治會' })],
+      venues: [closureVenue(), closureVenue({ name: '乙市場' })],
+    });
+    const only = okBundle(buildBundle(spec({ closures: [two] }), []));
+    const text = formatBundle(only);
+    expect(JSON.parse(text)).toEqual(only);
+    expect(text).toContain(
+      [
+        '  "files": [],',
+        '  "closures": [',
+        '    {',
+        '      "source": {"kind":"official_site","title":"116年公有市場休市日","publisher":"臺北市市場處","url":"https://www.example.org/closed/1"},',
+        '      "periods": [',
+        '        {"first_day":"2027-01-07","last_day":"2027-01-07","reason":"other","note":null},',
+        '        {"first_day":"2027-02-06","last_day":"2027-02-10","reason":"lunar_new_year","note":"先問自治會"}',
+        '      ],',
+        '      "venues": [',
+        '        {"name":"甲市場","district_code":"63000010"},',
+        '        {"name":"乙市場","district_code":"63000010"}',
+        '      ]',
+        '    }',
+        '  ]',
+        '}',
+        '',
+      ].join('\n'),
+    );
+
+    const all = okBundle(buildBundle(spec({ recruitments: [rn()], closures: [two], addresses: [ad()] }), []));
+    const allText = formatBundle(all);
+    expect(JSON.parse(allText)).toEqual(all);
+    // … → recruitments → closures → addresses
+    expect(allText.indexOf('"recruitments"')).toBeLessThan(allText.indexOf('"closures"'));
+    expect(allText.indexOf('"closures"')).toBeLessThan(allText.indexOf('"addresses"'));
+    expect(formatBundle(okBundle(buildBundle(spec({ recruitments: [rn()] }), [])))).not.toContain('closures');
   });
 
   it('地址改正：接在招商後面；一個場地一行；只有地址改正時寫成 "files": []；沒有就不出現', () => {
@@ -2884,10 +3129,10 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain(`jsonb_array_length(b -> 'locations') not between 1 and ${BUNDLE_LIMITS.locations}`);
     expect(sql).toContain(`char_length(f ->> 'name') not between 1 and ${BUNDLE_LIMITS.name}`);
     expect(sql).toContain(`char_length(f ->> 'basis') > ${BUNDLE_LIMITS.basis}`);
-    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、地址改正、歇業註記或
+    // 只有位置確認、分類調整、類型調整、行政區指定、營業時段刪除、別名補充、攤位清單、招商、休市、地址改正、歇業註記或
     // 管理單位與電話的寫入包，jq 的格式檢查也要放行
     expect(sh).toContain(
-      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.descriptions // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)',
+      '((.files | length) + ((.locations // []) | length) + ((.legal_bases // []) | length) + ((.venue_kinds // []) | length) + ((.districts // []) | length) + ((.session_removals // []) | length) + ((.aliases // []) | length) + ((.descriptions // []) | length) + ((.stall_lists // []) | length) + ((.recruitments // []) | length) + ((.closures // []) | length) + ((.addresses // []) | length) + ((.closed_venues // []) | length) + ((.contacts // []) | length) + ((.fee_ends // []) | length) > 0)',
     );
   });
 
@@ -3063,7 +3308,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     }
   });
 
-  it('攤位清單、招商的每一個場地，都是排在前面（或同一包的檔案）建立的、地址在那個縣市＋行政區（寫入順序＝檔名排序）', () => {
+  it('攤位清單、招商、休市的每一個場地，都是排在前面（或同一包的檔案）建立的、地址在那個縣市＋行政區（寫入順序＝檔名排序）', () => {
     // 在全新的資料庫照順序寫入時（apply-bundles.db-test.sh），每一個都要找得到（找不到整包不寫）。
     // 區名會重複（東區、北區好幾個縣市都有），所以比對「縣市＋區名」；攤位清單在同一包的檔案之後寫入
     const seed = readFileSync(join(ROOT, 'supabase/seed/01_admin_areas.sql'), 'utf8');
@@ -3082,7 +3327,7 @@ describe('repo 裡的寫入包（supabase/data）', () => {
           addresses.set(key, [...(addresses.get(key) ?? []), normalizeZh(String(r.raw.address ?? ''))]);
         }
       }
-      for (const g of [...(b.stall_lists ?? []), ...(b.recruitments ?? [])]) {
+      for (const g of [...(b.stall_lists ?? []), ...(b.recruitments ?? []), ...(b.closures ?? [])]) {
         for (const v of g.venues) {
           const where = `${name}：「${v.name}」`;
           const d = district.get(v.district_code);
@@ -3154,6 +3399,24 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(rows.size).toBeGreaterThan(0);
   });
 
+  it('同一個場地的休市，各包之間不會重疊（重疊的那一段伺服器不寫，看起來卻像寫了；日期完全一樣的也不用再寫一次）', () => {
+    const spans = new Map<string, { at: string; first: string; last: string }[]>();
+    for (const name of bundleFiles) {
+      const b = JSON.parse(readFileSync(join(DATA_DIR, name), 'utf8')) as WriteBundle;
+      for (const g of b.closures ?? []) {
+        for (const v of g.venues) {
+          const key = `${v.district_code}|${normalizeZh(v.name)}`;
+          const before = spans.get(key) ?? [];
+          for (const c of g.periods) {
+            const clash = before.find((x) => x.first <= c.last_day && c.first_day <= x.last);
+            expect(clash ? `${name}：「${v.name}」${c.first_day}～${c.last_day} 和 ${clash.at} 的 ${clash.first}～${clash.last} 重疊` : 'ok').toBe('ok');
+          }
+          spans.set(key, [...before, ...g.periods.map((c) => ({ at: name, first: c.first_day, last: c.last_day }))]);
+        }
+      }
+    }
+  });
+
   it('伺服器端腳本用同一組攤位清單規則（欄位、數量、走 admin_put_stall_lists）', () => {
     const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
     const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
@@ -3191,6 +3454,30 @@ describe('repo 裡的寫入包（supabase/data）', () => {
     expect(sql).toContain("public.admin_put_recruitments(g -> 'source', v_items)");
     expect(sh).toContain('((has("recruitments") | not) or (.recruitments | type == "array"))');
     expect(sh).toContain('((.recruitments // []) | length)');
+  });
+
+  it('伺服器端腳本用同一組休市規則（欄位、數量、走寫入包專用的 admin_put_closures、在招商之後與歇業註記、行政區指定之前）', () => {
+    const sql = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sql'), 'utf8');
+    const sh = readFileSync(join(ROOT, 'scripts/data/apply-bundles.sh'), 'utf8');
+    const list = (xs: readonly string[]) => `array[${[...xs].sort().map((k) => `'${k}'`).join(', ')}]`;
+    expect(sql).toContain(list(Object.keys(closureNotice())));
+    expect(sql).toContain(list(Object.keys(closureNotice().source)));
+    expect(sql).toContain(list(Object.keys(closurePeriod())));
+    expect(sql).toContain(list(Object.keys(closureVenue())));
+    expect(sql).toContain(`jsonb_array_length(b -> 'closures') not between 1 and ${BUNDLE_LIMITS.closures}`);
+    expect(sql).toContain(`jsonb_array_length(g -> 'periods') not between 1 and ${BUNDLE_LIMITS.closurePeriods}`);
+    expect(sql).toContain(`return '休市每組要 1–${BUNDLE_LIMITS.closureVenues} 個場地'`);
+    expect(sql).toContain("return '休市同一組有重複的場地'");
+    expect(sql).toContain("to_regprocedure('public.admin_put_closures(jsonb,uuid[],jsonb)')");
+    expect(sql).toContain("public.admin_put_closures(g -> 'source', v_ids, g -> 'periods')");
+    // App 的「新增休市」一次一段、每一段建一筆來源，還會標成有人確認過：寫入包不能用它
+    expect(sql).not.toContain('admin_add_closure(');
+    const body = sql.slice(sql.indexOf('create function pg_temp.vl_apply_bundle('));
+    expect(body.indexOf('pg_temp.vl_apply_closures(')).toBeGreaterThan(body.indexOf('pg_temp.vl_apply_recruitments('));
+    expect(body.indexOf('pg_temp.vl_apply_closed(')).toBeGreaterThan(body.indexOf('pg_temp.vl_apply_closures('));
+    expect(body.indexOf('pg_temp.vl_apply_districts(')).toBeGreaterThan(body.indexOf('pg_temp.vl_apply_closures('));
+    expect(sh).toContain('((has("closures") | not) or (.closures | type == "array"))');
+    expect(sh).toContain('((.closures // []) | length)');
   });
 
   it('伺服器端腳本用同一組營業時段刪除規則（欄位、數量、時段類型、原因長度、走 App「刪除（建錯了）」的 RPC）', () => {

@@ -3,7 +3,8 @@
  * 「未來 60 天內的休市：1/25–2/2 春節休市」。純函式，jest：__tests__/closures.test.ts。
  *
  * - 只列和「今天起 60 天」重疊的休市（正在休市的也列）：已經結束的是紀錄；太遠的（明年春節）先不列。
- * - 日期寫「2/5（五）–2/9（二）」，不是今年的寫「2027/02/05（五）」（formatNearDate，與報名截止同一種寫法）；
+ * - 日期寫「2/5（五）–2/9（二）」，不是今年的寫「2027/02/05（五）–02/09（二）」（formatNearDate，與報名截止同一種寫法；
+ *   同一年的年份只寫一次：手機上一行放得下，要看的月日也不會被兩個年份夾在中間）；
  *   資料庫的結束日不含，畫面寫最後一天。只有一天寫一個日期；沒有結束日「2/5（五）起 整修休市，恢復日期未定」。
  * - VoiceOver 念「春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日」：「2/5（五）」念出來是數字與斜線，聽不出是日期
  *   （同可信度徽章，formatSpokenDate）。
@@ -81,8 +82,15 @@ export interface ClosureLine {
   id: string;
   /** 「2/5（五）–2/9（二） 春節休市」 */
   text: string;
+  /**
+   * text 照可以換行的地方切開：「2/5（五）–」「2/9（二） 」「春節休市」，接起來就是 text。中文每個字後面都能換行，整句畫成
+   * 一段的話，手機上放不下時會變成「春節休」「市」兩行；畫面把每一塊當成一個整體換行（ClosureLineText）。
+   */
+  parts: readonly string[];
   /** 公開說明（純文字）；沒有或只有空白是 null */
   note: string | null;
+  /** VoiceOver 只念哪幾天、什麼原因（說明改在最後寫一次時用，sharedClosureNote）：「春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日」 */
+  spoken: string;
   /** VoiceOver 一次念完：「春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日，除夕到初四休市」 */
   accessibilityLabel: string;
 }
@@ -101,17 +109,42 @@ export function closureLine(c: Pick<VenueClosure, 'id' | 'from' | 'until' | 'rea
   const reason = (CLOSURE_REASONS[c.reason] ?? CLOSURE_REASONS.other).label;
   const last = c.until !== null ? addDays(c.until, -1) : null;
   const note = c.note?.trim() || null;
+  const spoken = spokenText(reason, c.from, last);
+  const text = shownText(reason, c.from, last, today);
   return {
     id: c.id,
-    text: shownText(reason, c.from, last, today),
+    text,
+    parts: text.match(/[^– ]+[– ]?/g) ?? [text],
     note,
-    accessibilityLabel: [spokenText(reason, c.from, last), note].filter(Boolean).join('，'),
+    spoken,
+    accessibilityLabel: note === null ? spoken : `${spoken}，${note}`,
   };
+}
+
+/**
+ * 兩段以上的休市說明一字不差時，回傳那句說明（畫面只在全部日期後面寫一次），否則 null（每一段自己寫）。
+ * 市場處公布整年的休市日，60 天內就有五、六段、每段都是同一句說明：每段都寫，手機上是好幾句一模一樣的字，攤販要的
+ * 日期反而要用找的，VoiceOver 也把同一句念五、六遍。
+ * 只要有一段不同或沒寫就不合併：寫成「都適用」會把一段的說明套到別的日子上（與攤位費備註同一個做法，fee.ts sharedPlanNote）。
+ */
+export function sharedClosureNote(lines: readonly Pick<ClosureLine, 'note'>[]): string | null {
+  const notes = lines.map((l) => l.note);
+  return notes.length > 1 && notes.every((n) => n === notes[0]) ? notes[0] : null;
+}
+
+/** 「說明（以上 5 段都適用）：臺北市市場處公布的…」：緊接在日期後面，不寫會看成只有最後一段是這樣 */
+export function sharedClosureNoteText(note: string, count: number): string {
+  return `說明（以上 ${count} 段都適用）：${note}`;
 }
 
 function shownText(reason: string, from: string | null, last: string | null, today: string): string {
   const day = (date: string) => formatNearDate(date, today);
-  if (from !== null && last !== null) return `${from === last ? day(from) : `${day(from)}–${day(last)}`} ${reason}`;
+  if (from !== null && last !== null) {
+    if (from === last) return `${day(from)} ${reason}`;
+    const year = from.slice(0, 4);
+    const lastDay = last.startsWith(year) ? day(last).replace(`${year}/`, '') : day(last);
+    return `${day(from)}–${lastDay} ${reason}`;
+  }
   if (from !== null) return `${day(from)}起 ${reason}，恢復日期未定`;
   if (last !== null) return `${reason}到 ${day(last)}為止`;
   return `${reason}，恢復日期未定`;
