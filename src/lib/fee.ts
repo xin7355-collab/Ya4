@@ -23,6 +23,7 @@
  */
 import { formatDate, formatDateRange } from '@/lib/datetime';
 import { DAYS_PER_MONTH, WEEKS_PER_MONTH, operatingDaysPerMonth } from '@/lib/schedule';
+import { sharedNote } from '@/lib/sharedNote';
 import type {
   FeeComponentKind,
   FeeUnit,
@@ -610,12 +611,10 @@ export function planNote(plan: Pick<StallFeePlan, 'note'>): string | null {
 /**
  * 兩個以上的方案備註一字不差時，回傳那段備註（畫面只在全部方案後面寫一次），否則 null（各張方案卡自己寫）。
  * 收費標準常常整個場地共用一段說明（吉安三座市場各 6 個方案、桃園兩座觀光夜市各 3 個方案）：每張卡都寫，
- * 手機上會是好幾段一模一樣的字，攤販反而找不到各方案不同的地方。
- * 只要有一個不同或沒寫就不合併：寫成「都適用」會把一個方案的申請條件套到別的方案上。
+ * 手機上會是好幾段一模一樣的字，攤販反而找不到各方案不同的地方。規則見 sharedNote。
  */
 export function sharedPlanNote(plans: readonly Pick<StallFeePlan, 'note'>[]): string | null {
-  const notes = plans.map(planNote);
-  return notes.length > 1 && notes.every((n) => n === notes[0]) ? notes[0] : null;
+  return sharedNote(plans.map(planNote));
 }
 
 /** 公開場地頁的一個攤位費方案＋它的期間說明 */

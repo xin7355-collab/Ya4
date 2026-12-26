@@ -7,6 +7,7 @@
  * - 場地暫停營業或已歇業時（showOpenStatus＝false）不標營業中／非營業時間：照時段算出「營業中」是錯的，
  *   場地頁最上面的橫幅已經說明這些是暫停前的資料。
  * - 只知道是哪一種市場的（名冊只寫「早市」）：寫「營業日、營業時間還沒有資料」，下面的備註說類型是從哪裡知道的。
+ * - 平日、假日分成兩個時段時平日在前；每個時段的備註一字不差時只在最後寫一次（publicSessions、sharedSessionNote）。
  * - 例外休市（APP_SPEC §4.4「未來 60 天內的休市」）：今天起 60 天內的列在最下面（ClosureNotice）；
  *   今天在休市期間，每個時段標「今天休市」，不標「營業中／非營業時間」（sessionOpenStatus）。
  * - 春節（newYear）：沒有登錄這次春節公告（休市或特別營業時間）的場地，除夕前 30 天起在時段下面提醒（NewYearNotice），除夕到初五每個時段標
@@ -22,7 +23,15 @@ import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { closureLines } from '@/lib/closures';
 import { type NewYearPeriod, newYearNotice } from '@/lib/newYear';
-import { formatSessionWhen, isTypeOnlySession, publicSessions, sessionOpenStatus, toTaipeiClock } from '@/lib/schedule';
+import {
+  formatSessionWhen,
+  isTypeOnlySession,
+  publicSessions,
+  sessionOpenStatus,
+  sharedSessionNote,
+  sharedSessionNoteText,
+  toTaipeiClock,
+} from '@/lib/schedule';
 import type { VenueClosure, VenueSession } from '@/types/domain';
 
 import { ClosureNotice } from './ClosureNotice';
@@ -61,6 +70,7 @@ export function SessionList({
       </View>
     );
   }
+  const sharedNote = sharedSessionNote(shown.map(({ session }) => session));
   return (
     <View style={styles.list}>
       {shown.map(({ session: s, upcoming, periodText }, i) => {
@@ -89,7 +99,7 @@ export function SessionList({
                 {periodText}
               </AppText>
             ) : null}
-            {s.note ? (
+            {s.note && !sharedNote ? (
               <AppText variant="caption" color="textSecondary">
                 {s.note}
               </AppText>
@@ -109,6 +119,11 @@ export function SessionList({
           </View>
         );
       })}
+      {sharedNote ? (
+        <AppText variant="caption" color="textSecondary">
+          {sharedSessionNoteText(sharedNote, shown.length)}
+        </AppText>
+      ) : null}
       {shown.some(({ session: s }) => !isTypeOnlySession(s)) ? <NewYearNotice notice={newYearNotice(newYear, today)} /> : null}
       {closureNotice}
     </View>

@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "id": "20270101-night-market-hours",
+  "label": "夜市、黃昏市場、漁港直銷中心、花市、玉市共 10 處的營業日與時間",
+  "made_on": "2026-12-27",
+  "publish": false,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "中央社2020年4月11日報導的瑞豐夜市營業時間.csv",
+      "source": {"kind":"news","title":"武漢肺炎／民眾戴口罩逛夜市保持社交距離 攤商防疫未鬆手","publisher":"中央社","url":"https://www.cna.com.tw/news/firstnews/202004110241.aspx"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"瑞豐夜市","district_name":"高雄市左營區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,4,5,6,7]},"opens_at":"17:00","closes_at":"01:00","note":"中央社 2020 年 4 月 11 日報導：營業時間下午 5 時到隔天凌晨 1 時，每週一、三休市。報導比較久了，去之前請先向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "經濟日報2026年6月26日報導的虎尾夜市營業日.csv",
+      "source": {"kind":"news","title":"雲林虎尾一日遊攻略！632 高地公園夏日水樂園、建國一村、夜市順遊一次玩","publisher":"經濟日報","url":"https://money.udn.com/money/story/123060/9589629"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"虎尾夜市","district_name":"雲林縣虎尾鎮","session_type":"night_market","recurrence":{"kind":"weekly","byday":[3,5]},"note":"經濟日報 2026 年 6 月 26 日報導：光復路的虎尾夜市（也叫拜五街夜市）「僅在每週三、每週五擺攤」。報導沒寫幾點，去之前請先向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺中觀光旅遊網 豐原廟東復興商圈.csv",
+      "source": {"kind":"official_site","title":"臺中觀光旅遊網：豐原廟東復興商圈","publisher":"臺中市政府觀光旅遊局","url":"https://travel.taichung.gov.tw/zh-tw/attractions/intro/947"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"廟東夜市","district_name":"臺中市豐原區","session_type":"night_market","recurrence":{"kind":"daily"},"opens_at":"10:00","closes_at":"23:30","note":"臺中觀光旅遊網寫 10:00–23:30，沒寫休市日（本站當作每天）；各攤時間可能不同，去之前請先向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "高雄畫刊2023年10月 蚵仔寮魚貨直銷中心.csv",
+      "source": {"kind":"official_site","title":"高雄畫刊：百年漁村的海海人生 蚵仔寮漁港前世今生","publisher":"高雄市政府新聞局","url":"https://takao.kcg.gov.tw/article/1072"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"蚵仔寮魚貨直銷中心","district_name":"高雄市梓官區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[3,4,5]},"opens_at":"12:00","closes_at":"18:00","note":"高雄市政府新聞局《高雄畫刊》2023 年 10 月寫的時間，週一、二公休。去之前請先向管理單位確認。"}},
+        {"row_no":3,"raw":{"venue_name":"蚵仔寮魚貨直銷中心","district_name":"高雄市梓官區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"11:00","closes_at":"18:30","note":"高雄市政府新聞局《高雄畫刊》2023 年 10 月寫的時間，週一、二公休。去之前請先向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "高雄畫刊2024年5月 自由黃昏市場.csv",
+      "source": {"kind":"official_site","title":"高雄畫刊：達人帶你逛！自由黃昏市場採買燃起主婦魂","publisher":"高雄市政府新聞局","url":"https://takao.kcg.gov.tw/article/1198"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"自由黃昏市場","district_name":"高雄市左營區","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"21:00","note":"高雄市政府新聞局《高雄畫刊》2024 年 5 月寫「約 14:00～21:00，依各攤位而定」；沒寫休市日（本站當作每天），去之前請先向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "桃園市景點資料.csv",
+      "source": {"kind":"gov_open_data","title":"桃園市景點資料(中)","publisher":"桃園市政府觀光旅遊局","url":"https://data.gov.tw/dataset/26352"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"興仁花園夜市","district_name":"桃園市八德區","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5,6,7]},"opens_at":"17:00","closes_at":"00:00"}},
+        {"row_no":3,"raw":{"venue_name":"竹圍漁港魚貨直銷中心","district_name":"桃園市大園區","session_type":"daytime_market","recurrence":{"kind":"daily"},"opens_at":"08:00","closes_at":"18:00","note":"資料寫的是竹圍漁港（同一個門牌）的時間；直銷中心各攤可能不同，去之前請先向管理單位確認。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺中市觀光景點.csv",
+      "source": {"kind":"gov_open_data","title":"臺中市觀光景點","publisher":"臺中市政府觀光旅遊局","url":"https://data.gov.tw/dataset/85008"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"國光假日花市","district_name":"臺中市大里區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"18:00"}},
+        {"row_no":3,"raw":{"venue_name":"台中文心玉市天目城","district_name":"臺中市南屯區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,4,5,6,7]},"opens_at":"09:30","closes_at":"19:00","note":"每週二、三公休。"}},
+        {"row_no":4,"raw":{"venue_name":"梧棲漁港魚貨直銷中心","district_name":"臺中市清水區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[1,2,3,4,5]},"opens_at":"10:00","closes_at":"19:00","note":"臺中市政府觀光旅遊局的資料寫的是整個梧棲觀光漁港（同一個門牌）：平日 10:00–19:00、例假日 09:00–20:00、全年無休。直銷中心各攤可能不同，去之前請先向管理單位確認。"}},
+        {"row_no":5,"raw":{"venue_name":"梧棲漁港魚貨直銷中心","district_name":"臺中市清水區","session_type":"daytime_market","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":"09:00","closes_at":"20:00","note":"臺中市政府觀光旅遊局的資料寫的是整個梧棲觀光漁港（同一個門牌）：平日 10:00–19:00、例假日 09:00–20:00、全年無休。直銷中心各攤可能不同，去之前請先向管理單位確認。"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"瑞豐夜市","district_code":"64000030","session_type":"night_market","recurrence":{"kind":"unknown"},"opens_at":null,"closes_at":null,"reason":"原本只知道是夜市；同一包照中央社報導寫入營業日與時間"},
+    {"name":"虎尾夜市","district_code":"10009030","session_type":"night_market","recurrence":{"kind":"unknown"},"opens_at":null,"closes_at":null,"reason":"原本只知道是夜市；同一包照經濟日報報導寫入每週三、五"},
+    {"name":"廟東夜市","district_code":"66000090","session_type":"night_market","recurrence":{"kind":"unknown"},"opens_at":null,"closes_at":null,"reason":"原本只知道是夜市；同一包照臺中觀光旅遊網寫入時間"},
+    {"name":"國光假日花市","district_code":"66000280","session_type":"weekend_fair","recurrence":{"kind":"unknown"},"opens_at":null,"closes_at":null,"reason":"原本只知道是假日市集；同一包照臺中市觀光景點資料寫入營業日與時間"},
+    {"name":"興仁花園夜市","district_code":"68000080","session_type":"night_market","recurrence":{"kind":"weekly","byday":[2,5,6,7]},"opens_at":null,"closes_at":null,"reason":"原本只有營業日、沒有時間；同一包照桃園市景點資料寫入一樣的營業日加上時間"},
+    {"name":"自由黃昏市場","district_code":"64000030","session_type":"evening_market","recurrence":{"kind":"daily"},"opens_at":"14:00","closes_at":"19:00","reason":"內政部地名資料寫到下午 7 時；同一包改用比較新的高雄市政府新聞局 2024 年 5 月文章（約 14:00–21:00）"}
+  ]
+}

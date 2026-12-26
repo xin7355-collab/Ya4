@@ -22,6 +22,7 @@ import {
   type Period,
   periodsOverlap,
 } from '@/lib/datetime';
+import { sharedNote } from '@/lib/sharedNote';
 import type { VenueClosure } from '@/types/domain';
 
 /** 場地頁列出今天起幾天內的休市（APP_SPEC §4.4） */
@@ -132,12 +133,10 @@ export function closureLine(c: Pick<VenueClosure, 'id' | 'from' | 'until' | 'rea
 /**
  * 兩段以上的休市說明一字不差時，回傳那句說明（畫面只在全部日期後面寫一次），否則 null（每一段自己寫）。
  * 市場處公布整年的休市日，60 天內就有五、六段、每段都是同一句說明：每段都寫，手機上是好幾句一模一樣的字，攤販要的
- * 日期反而要用找的，VoiceOver 也把同一句念五、六遍。
- * 只要有一段不同或沒寫就不合併：寫成「都適用」會把一段的說明套到別的日子上（與攤位費備註同一個做法，fee.ts sharedPlanNote）。
+ * 日期反而要用找的，VoiceOver 也把同一句念五、六遍。規則見 sharedNote。
  */
 export function sharedClosureNote(lines: readonly Pick<ClosureLine, 'note'>[]): string | null {
-  const notes = lines.map((l) => l.note);
-  return notes.length > 1 && notes.every((n) => n === notes[0]) ? notes[0] : null;
+  return sharedNote(lines.map((l) => l.note));
 }
 
 /** 「說明（以上 5 段都適用）：臺北市市場處公布的…」：緊接在日期後面，不寫會看成只有最後一段是這樣 */

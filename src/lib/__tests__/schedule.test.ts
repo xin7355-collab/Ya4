@@ -14,11 +14,13 @@ import {
   operatingDaysPerMonth,
   publicSessions,
   sessionOpenStatus,
+  sharedSessionNote,
+  sharedSessionNoteText,
   toTaipeiClock,
   venueOpenStatus,
   weekdaysOf,
 } from '@/lib/schedule';
-import type { VenueSession } from '@/types/domain';
+import type { IsoWeekday, VenueSession } from '@/types/domain';
 
 /** 以台灣當地時間建立 Date */
 const tw = (iso: string) => new Date(`${iso}+08:00`);
@@ -398,5 +400,59 @@ describe('publicSessions（公開頁面只列目前有效與未來才開始的�
     // 還沒開始的、已經結束的都不能代替現在這一筆
     expect(shown(session({ id: 'next-year', validFrom: '2027-01-01' }))).toEqual(['type-only', 'next-year']);
     expect(shown(session({ id: 'ended', validUntil: '2026-12-01' }))).toEqual(['type-only']);
+  });
+
+  describe('同一種市場照星期分成好幾個時段：照星期排、平日在前', () => {
+    const weekly = (id: string, byday: IsoWeekday[], opensAt: string, p: Partial<VenueSession> = {}) =>
+      session({ id, sessionType: 'daytime_market', recurrence: { kind: 'weekly', byday }, opensAt, closesAt: '19:00', ...p });
+    // 傳進來的順序＝repository 的順序（依開始時間）
+    const order = (...list: VenueSession[]) => publicSessions(list, TODAY).map((x) => x.session.id);
+
+    it('假日比平日早開：平日仍在前（梧棲漁港、北辰市場）；三段的照第一天排（中興新村第三市場）', () => {
+      expect(order(weekly('假日', [6, 7], '09:00'), weekly('平日', [1, 2, 3, 4, 5], '10:00'))).toEqual(['平日', '假日']);
+      expect(order(weekly('六', [6], '07:00'), weekly('日', [7], '09:00'), weekly('平日', [5, 1, 3, 4], '11:00'))).toEqual([
+        '平日',
+        '六',
+        '日',
+      ]);
+      // 本來就是這個順序的不變；同一個開始時間的（花市）也照星期
+      expect(order(weekly('平日', [1, 2], '09:00'), weekly('假日', [6], '11:00'))).toEqual(['平日', '假日']);
+      expect(order(weekly('日', [7], '09:00'), weekly('六', [6], '09:00'))).toEqual(['六', '日']);
+    });
+
+    it('同一天有好幾個時段（一樓與二樓、批發與零售）、有一個不是每週固定幾天：照開始時間，不重排', () => {
+      expect(order(weekly('一樓', [2, 3, 4], '07:00'), weekly('二樓', [1, 2], '09:00'))).toEqual(['一樓', '二樓']);
+      const daily = session({ id: '每天', sessionType: 'daytime_market', opensAt: '07:00' });
+      expect(order(daily, weekly('週一', [1], '09:00'))).toEqual(['每天', '週一']);
+      const irregular = session({ id: '不定期', sessionType: 'daytime_market', recurrence: { kind: 'irregular' } });
+      expect(order(weekly('假日', [6, 7], '09:00'), weekly('平日', [1], '10:00'), irregular)).toEqual(['假日', '平日', '不定期']);
+      // 哪幾天是空的（讀不懂的舊資料）：不知道排哪裡，不動
+      expect(order(weekly('假日', [6], '09:00'), weekly('空的', [], '10:00'))).toEqual(['假日', '空的']);
+    });
+
+    it('別種市場的位置不動；還沒開始的照開始日排在最後，不跟現在的一起照星期排', () => {
+      const night = session({ id: '夜市', opensAt: '09:30' });
+      expect(order(weekly('假日', [6, 7], '09:00'), night, weekly('平日', [1], '10:00'))).toEqual(['平日', '夜市', '假日']);
+      expect(
+        order(weekly('新的平日', [1], '08:00', { validFrom: '2027-01-01' }), weekly('假日', [6], '09:00'), weekly('平日', [2], '10:00')),
+      ).toEqual(['平日', '假日', '新的平日']);
+    });
+  });
+});
+
+describe('sharedSessionNote：每個時段的備註都一樣時，畫面只在最後寫一次', () => {
+  const noted = (note: string | null) => session({ note });
+
+  it('兩個時段同一句（前後空白不算不同）：回傳那句，寫明幾個時段都適用', () => {
+    expect(sharedSessionNote([noted('去之前先問'), noted(' 去之前先問 ')])).toBe('去之前先問');
+    expect(sharedSessionNoteText('去之前先問', 2)).toBe('說明（以上 2 個時段都適用）：去之前先問');
+  });
+
+  it('有一個不同或沒寫、只有一個時段、都沒寫：各寫各的', () => {
+    expect(sharedSessionNote([noted('一樓'), noted('二樓')])).toBeNull();
+    expect(sharedSessionNote([noted('一樓'), noted(null)])).toBeNull();
+    expect(sharedSessionNote([noted('只有一個')])).toBeNull();
+    expect(sharedSessionNote([noted(null), noted('  ')])).toBeNull();
+    expect(sharedSessionNote([])).toBeNull();
   });
 });

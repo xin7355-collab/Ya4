@@ -5,6 +5,7 @@
  * 這裡直接以 UTC+8 換算，不依賴執行環境的 Intl 時區資料（Hermes/Jest 結果一致）。
  */
 import { addDays, formatDate, isDateInPeriods, type Period } from '@/lib/datetime';
+import { sharedNote } from '@/lib/sharedNote';
 import type { IsoWeekday, Recurrence, VenueSession } from '@/types/domain';
 
 export const TAIPEI_OFFSET_MINUTES = 8 * 60;
@@ -245,7 +246,8 @@ export interface PublicSession<T> {
  * 公開頁面（場地頁、地圖摘要卡）要列的營業時段：只列目前有效與未來才開始的，與伺服器地圖、搜尋的時段分類同一條線
  * （結束日在今天之後；結束日不含）。已結束的時段（改時間後留下的舊時段、不開了的時段）留在資料庫當紀錄、不列出：
  * 攤販同時看到新舊兩種時間，會以為兩種都有。
- * - 順序：目前有效的在前（保持原本順序：repository 依開始時間），未來才開始的在後、依開始日由近到遠。
+ * - 順序：目前有效的在前（照原本的順序：repository 依開始時間；同一種市場分平日、假日的照星期排，weekdaysFirst），
+ *   未來才開始的在後、依開始日由近到遠。
  * - 期間：未來才開始「自 2027/01/01 起」；目前有效、有結束日「到 2026/12/31 為止」（結束日不含，寫前一天）；
  *   目前有效、沒有結束日不寫（開始日已經過了，寫出來沒有幫助）。
  * - 「今天」用台灣日期（呼叫端傳入，toTaipeiClock）。最後一晚跨過半夜的時段，過了 0 點就不列（與伺服器同一條線）。
@@ -271,7 +273,42 @@ export function publicSessions<T extends PublicSessionFields>(
   upcoming.sort((a, b) => (a.from < b.from ? -1 : a.from > b.from ? 1 : 0));
   const detailed = new Set(current.filter(({ session: s }) => !isTypeOnlySession(s)).map(({ session: s }) => s.sessionType));
   const shown = current.filter(({ session: s }) => !isTypeOnlySession(s) || !detailed.has(s.sessionType));
-  return [...shown, ...upcoming.map((u) => u.item)];
+  return [...weekdaysFirst(shown), ...upcoming.map((u) => u.item)];
+}
+
+/**
+ * 同一種市場照星期分成好幾個時段時（平日 10:00–19:00、假日 09:00–20:00），照星期排、平日在前。照開始時間排的話，假日通常
+ * 比較早開，「每週六、日」會跑到「週一至週五」上面，讀起來是反的。
+ * 只有這種市場的每個時段都是「每週固定幾天」而且日子不重疊才重排：同一天有好幾個時段的（一樓與二樓、批發與零售）照開始時間
+ * 比較好懂。別種市場的位置不動。
+ */
+function weekdaysFirst<T extends PublicSessionFields>(items: readonly PublicSession<T>[]): PublicSession<T>[] {
+  const result = [...items];
+  for (const type of new Set(items.map(({ session }) => session.sessionType))) {
+    const slots = items.flatMap(({ session: s }, slot) =>
+      s.sessionType === type ? [{ slot, days: s.recurrence.kind === 'weekly' ? sortDays(s.recurrence.byday) : [] }] : [],
+    );
+    const days = slots.flatMap((s) => s.days);
+    if (slots.some((s) => s.days.length === 0) || new Set(days).size !== days.length) continue;
+    const ordered = [...slots].sort((a, b) => a.days[0] - b.days[0]);
+    slots.forEach(({ slot }, i) => {
+      result[slot] = items[ordered[i].slot];
+    });
+  }
+  return result;
+}
+
+/**
+ * 場地頁列出的每個時段備註都一字不差時，回傳那句備註（畫面只在最後寫一次），否則 null（各寫各的）。
+ * 例：平日、假日分成兩個時段，出處和提醒是同一句。規則見 sharedNote。
+ */
+export function sharedSessionNote(sessions: readonly Pick<VenueSession, 'note'>[]): string | null {
+  return sharedNote(sessions.map((s) => s.note?.trim() || null));
+}
+
+/** 「說明（以上 2 個時段都適用）：…」：緊接在時段後面，不寫會看成只有最後一個時段是這樣 */
+export function sharedSessionNoteText(note: string, count: number): string {
+  return `說明（以上 ${count} 個時段都適用）：${note}`;
 }
 
 /**

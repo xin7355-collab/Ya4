@@ -8,7 +8,7 @@
  * - 合法性、可信度徽章是圖示＋文字＋顏色 → 本檔
  * - 非 https:// 的網址不當成連結 → 本檔（把手機裡的快取改成 http:// 等網址再打開）
  * - 「地點與聯絡」寫出管理或主辦單位（沒有電話也寫），標頭只寫縣市・區 → 本檔
- * - 正式資料常見、示意資料沒有的樣子（項目備註很長、沒有確認日期、沒有常見攤販種類）→ 本檔
+ * - 正式資料常見、示意資料沒有的樣子（項目備註很長、沒有確認日期、沒有常見攤販種類、平日和假日分成兩個時段）→ 本檔
  * - 公有市場沒有在招攤時寫攤位怎麼申請 → 本檔；各縣市寫什麼、攤販集中區與合法夜市的說明（示意場地都在臺中市，
  *   臺中市沒有）→ jest stallApplication.test.ts（lib 與 constants 各一份）；按鈕不算 outbound_click → analytics.spec.ts
  * - 沒有電話時列出可以先問的機關（示意資料不列）→ 本檔；挑哪一個機關 → jest askFirst.test.ts、localOffices.test.ts；
@@ -21,7 +21,7 @@
  */
 import type { Locator } from '@playwright/test';
 
-import type { StallFeeComponent, StallFeePlan } from '../src/types/domain';
+import type { StallFeeComponent, StallFeePlan, VenueSession } from '../src/types/domain';
 import { expect, test } from './fixtures';
 import { setVisibility, startAppOfflineOnNextLoad } from './support/appLifecycle';
 import {
@@ -181,6 +181,48 @@ test.describe('正式資料常見、示意資料沒有的樣子', () => {
     // 沒有資料的「常見攤販種類」整張卡片不出現；營業時段、攤位費、招商沒有資料也要留著（讓人知道可以回報）
     await expect(venue.sectionHeading('常見攤販種類')).toHaveCount(0);
     for (const title of ['營業時段', '攤位費', '招商']) await expect(venue.sectionHeading(title)).toBeVisible();
+  });
+
+  test('平日、假日分成兩個時段（資料庫照開始時間給，假日在前）：平日排前面；備註一樣時只在最後寫一次', async ({ page, venue }) => {
+    /** 照正式資料（梧棲漁港魚貨直銷中心）的長度寫的備註 */
+    const NOTE = '觀光旅遊局的資料寫的是整個觀光漁港（同一個門牌）的時間、全年無休；各攤可能不同，去之前請先向管理單位確認。';
+    const WEEKEND: VenueSession = {
+      id: 's1',
+      sessionType: 'daytime_market',
+      recurrence: { kind: 'weekly', byday: [6, 7] },
+      opensAt: '09:00',
+      closesAt: '20:00',
+      closesNextDay: false,
+      validFrom: null,
+      validUntil: null,
+      note: NOTE,
+      verificationLevel: 'unverified',
+      verifiedAt: null,
+      version: 1,
+    };
+    const WEEKDAYS: VenueSession = {
+      ...WEEKEND,
+      id: 's2',
+      recurrence: { kind: 'weekly', byday: [1, 2, 3, 4, 5] },
+      opensAt: '10:00',
+      closesAt: '19:00',
+    };
+    await venue.goto(DALI_NIGHT.id);
+    await expect(venue.heading(DALI_NIGHT.name)).toBeVisible();
+    await expect.poll(() => readQueryCache(page)).toContain(`"${DALI_NIGHT.id}"`);
+    await patchCachedVenueOnNextLoad(page, DALI_NIGHT.id, { sessions: [WEEKEND, WEEKDAYS] });
+    await startAppOfflineOnNextLoad(page);
+    await page.reload();
+
+    const weekdays = page.getByText('週一至週五　10:00–19:00', { exact: true });
+    const weekend = page.getByText('每週六、日　09:00–20:00', { exact: true });
+    const shared = page.getByText(`說明（以上 2 個時段都適用）：${NOTE}`, { exact: true });
+    await expect(shared).toBeVisible();
+    await expectAbove(weekdays, weekend);
+    await expectAbove(weekend, shared);
+    // 兩個時段下面不再各寫一次
+    await expect(page.getByText(NOTE)).toHaveCount(1);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
   });
 });
 
