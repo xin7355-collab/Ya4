@@ -531,7 +531,7 @@ returns table (id uuid, title text, subtitle text,
   - 最後多一欄 `aliases`（場地的全部別名，沒有是空陣列）：App 用它寫「又稱「…」」（APP_SPEC §4.6）。回傳欄位變多要先 `drop function` 再建；舊版 App 用欄名讀，不受影響。
 - **暫停營業、已歇業的也搜得到**（migration `20261226000008`，2026-12-26；[ADR-0014 補充二十七](./adr/0014-admin-create-venue-and-dashboard.md)）：
   - `p_include_closed = true` 時連 `temporarily_closed`、`permanently_closed` 的也比對（規則和營業中的一樣），**一律排在全部營業中的後面**——名稱完全符合也一樣，也因此不會把營業中的擠出 `p_limit`。`status` 說是哪一種，App 用它標「暫停營業」「已歇業」。
-  - 只打縣市或區名＋「夜市」「市場」（rank 5 的「那裡所有的」）是在找現在能去的地方：不列。要打得出名字、別名或地址才列。
+  - 只打縣市或區名＋「夜市」「市場」（rank 5 的「那裡所有的」）是在找現在能去的地方：不列。要打得出名字、別名或地址才列；名稱本身就有那個地名的算打得出名字（「虎尾市場」會列出重建中的「虎尾第三公有零售市場」）。
   - 預設 `false`（null 也是）＝和以前一樣只有營業中的：舊版 App 不帶這個參數、也不會標狀態，直接多列出來會讓人白跑。
   - 草稿、已合併、已刪除的不管哪一種身分、有沒有帶都不列。
 - 排序：營業中的在前、rank、縣市 sort_order、名稱字數、名稱（字碼順序 `collate "C"`：CI 的 en_US 不分大小寫、本機 C.UTF-8 分，2026-12-11 起兩邊相同）、id。
@@ -704,6 +704,8 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | 租金 | `rent_min`、`rent_max`、`rent_unit`、`fee_verified_at`、`fee_freshness`——取現行方案中**最多方案使用的租金單位**那一組的原始金額（**不是**每營業日估算）。**沒有 `has_commission`**：以本視圖為來源的卡片（鄉鎮市區清單、收藏）無法顯示「另有抽成」，只有 `find_venues` 的卡片能。`has_fee_plan boolean`（20261225000006）＝場地頁列得出至少一個攤位費方案，定義同 `find_venues`：租金是 null 時，卡片靠它分「有方案」與「一個方案都沒有」。`fee_goods_limited boolean`（最後一欄，20261226000010）＝目前有效的方案全部限定品項，定義同 `find_venues`：卡片在金額旁邊寫「只適用部分品項」 |
 | 招商 | `recruitment_status`（實際狀態；多筆時優先序 open > always_open > not_announced > full > closed，再依 updated_at 新到舊） |
 | 版本 | `version`、`updated_at` |
+
+**清單卡片要多讀一欄**：先寫 migration 加在視圖最後面（`find_venues` 也要就一起加）並部署，再把欄位加進 App 的 `VENUE_CARD_COLUMNS`。順序反了，鄉鎮市區清單整頁讀不到（推送前檢查會擋）；忘了加進清單不會出錯，只會永遠不寫，所以 Jest `venueCardContract.test.ts` 比對「要的欄位＝讀的欄位」。
 
 **`v_district_venue_counts`**：區域頁分類磚。`district_code`、`county_code`、`session_type text`、`venue_count integer`。只算 published、未刪除、目前或未來有效時段；只列 > 0 的組合；同一場地有多種時段會分別計入（區內總數改用 `v_district_venue_totals`；migration 010 的註解寫「以 `v_venue_cards` 計數」已過時）。**含 `legal_basis = 'unknown'`**（與 `v_venue_cards` 一致，與 `find_venues` 預設不同）。
 

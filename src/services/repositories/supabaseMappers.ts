@@ -53,7 +53,7 @@ import type {
 
 /** v_venue_cards：清單卡片欄位 */
 export const VENUE_CARD_COLUMNS =
-  'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, recruitment_status, verification_level, verified_at, freshness';
+  'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, fee_goods_limited, recruitment_status, verification_level, verified_at, freshness';
 
 /**
  * 場地頁一次讀完：場地＋來源、營業時段、休市、攤位費、招商、可擺類別（ADR-0006 補充一；DATABASE.md §5.2）。
