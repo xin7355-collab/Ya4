@@ -128,7 +128,7 @@
 
 ## 補充：Expo Go 換版時兩版都打得開（2026-12-27）
 
-- **問題**：App Store 的 Expo Go 一次只支援一個 SDK，iPhone 會自動更新它。2026-12-27 查到 Expo 公告：App Store 與 Google Play 的 Expo Go 會在 2027 年 1 月初換成 SDK 59，在那之前維持 SDK 58（expo.dev 不在查資料環境允許連線的網站裡，只看到搜尋摘要；npm 上 `expo` 的 `next` 已經是 59）。換版那天，SDK 58 的 App 在創辦人的 iPhone 上就打不開，而這是他進 App、進管理模式唯一的路。
+- **問題**：App Store 的 Expo Go 一次只支援一個 SDK，iPhone 會自動更新它。2026-12-27 查到 Expo 公告：App Store 與 Google Play 的 Expo Go 會在 2027 年 1 月初換成 SDK 59，在那之前維持 SDK 58（expo.dev 不在查資料環境允許連線的網站裡，只看到搜尋摘要；npm 上 `expo` 的 `next` 已經是 59。Expo 文件庫的[一個修改](https://github.com/expo/expo/pull/55302)寫 1 月 6 日上架，也是搜尋摘要，不是正式公告）。換版那天，SDK 58 的 App 在創辦人的 iPhone 上就打不開，而這是他進 App、進管理模式唯一的路。
 - **為什麼以前的做法不夠**：上面「代價與風險」和 [DEVELOPMENT §9.6](../DEVELOPMENT.md#96-expo-sdk-升級步驟) 早就寫了要升級，但寫的是「發布後 2 週內」，等於先打不開、才來處理；也沒有東西會提醒。
 - **決策**：
   1. **一個 SDK 用一個 runtime**：SDK 58＝`1.0.0`，SDK 59＝`1.1.0`（`app.json` 的 `version`，`appVersion` 規則）。EAS 只給同一個 runtime 的更新，所以同一個頻道裡兩版可以並存，互不蓋掉。
@@ -136,7 +136,7 @@
   3. **在換版以前先推好**：專案暫時升到新 SDK、換 `version`，CI 全過就會推到新的 runtime；再換回現在的 SDK，平常的更新照舊。Expo Go 換版後才正式升級。步驟在 DEVELOPMENT §9.6。
   4. **推送後逐一確認入口頁的按鈕**（[`check-entry-links.sh`](../../scripts/app/check-entry-links.sh)）：照 Expo Go 的方式向 u.expo.dev 要每一顆按鈕的更新，看打不打得開、SDK 對不對。第一顆不行就紅燈，其他的警告。只在推正式資料版的那一份工作看一次。原本只驗「剛推的那一版」，別顆按鈕壞了要等創辦人按到才知道。
   5. **擋住最危險的錯誤**：升級 SDK 卻忘了換 `version`，新 SDK 的版本會蓋掉「打開最新版」，還沒更新的 Expo Go 馬上打不開。按鈕上標了是給哪一個 SDK 的（`data-sdk`），Jest 對照 `package.json` 的 SDK 與 `app.json` 的 `version`，對不起來就不會過。
-  6. **提醒**：CLAUDE.md §2 寫了開工時看一次 `npm view expo dist-tags`；這一次另外排了 2027 年 1 月初回來檢查。
+  6. **提醒**：CLAUDE.md §2 寫了開工時看一次 `npm view expo dist-tags`；這一次另外排了 2027 年 1 月 7 日回來檢查。
 - **試升級的結果**（SDK 59.0.7，beta）：App 的程式一行都不用改。型別檢查、Jest、lint、iOS 與網頁打包都過；12 個頁面、2 種寬度的網頁截圖和 SDK 58 逐像素相同。e2e 第一次有 17 條沒過，都是測試的量法：新版的底部說明一開始滑上來就標成對話框，馬上量會量到半路；標題只剩 `<h1>` 標籤、不再另外寫 `role="heading"`。改成兩版都量得準。另外比對兩版 React Native 的 iOS 原始碼：頁面捲到底的留白從「自己的留白＋Home 指示條」改成兩者取大的，最後一行字一樣不會被擋住。
 - **放棄的方案**：
 
@@ -157,7 +157,7 @@
   - [x] Jest `openAppPage.test.ts` 12 項：一個 SDK 一個 runtime、專案現在的 SDK 有按鈕而且 runtime＝`version`、兩顆按鈕的頻道與順序、引用的英文是 Expo 官方說明裡的錯誤訊息。
   - [x] `check-entry-links.sh` 離線測試 37 項（假的 curl、sleep）；故意改壞 14 種都擋得下來。
   - [x] e2e `open-app.spec.ts`：三顆按鈕的連結、大小、順序；第二顆緊接在主按鈕後面。
-  - [ ] App Preview 實跑：第二顆按鈕是 SDK 59、第一顆維持 SDK 58。
+  - [x] App Preview 實跑（52002500385，2026-12-27 04:15 台灣時間）：「打開最新版」還是推送前的那一版（SDK 58、runtime 1.0.0），「Expo Go 更新後按這個」是剛推的 SDK 59（runtime 1.1.0），「打開示意資料版」照舊；三顆都打得開。
   - [ ] 創辦人 iPhone：Expo Go 更新後按第二顆打得開（[IPHONE_ACCEPTANCE](../IPHONE_ACCEPTANCE.md) B3-16）。
 
 ## 何時重新檢討
