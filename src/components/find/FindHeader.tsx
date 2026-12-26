@@ -16,7 +16,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 interface Props {
   /** 例：「全台・依名稱排序・已顯示 20 筆（還有更多）」 */
   statusText: string;
-  /** 有幾個場地沒有那種資料、不會出現（src/lib/coverage.ts），一種一行 */
+  /** 一種一行：春節提醒（src/lib/newYear.ts）、有幾個場地沒有那種資料不會出現（src/lib/coverage.ts） */
   notes: readonly string[];
   /** 正式資料裡混到示意場地時才出現（示意模式由橫幅說過一次） */
   showDemoNotice: boolean;

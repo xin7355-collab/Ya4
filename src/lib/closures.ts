@@ -3,7 +3,7 @@
  * 「未來 60 天內的休市：1/25–2/2 春節休市」。純函式，jest：__tests__/closures.test.ts。
  *
  * - 只列和「今天起 60 天」重疊的休市（正在休市的也列）：已經結束的是紀錄；太遠的（明年春節）先不列。
- * - 日期寫「2/5（五）–2/9（二）」，不是今年的寫「2027/02/05（五）–02/09（二）」（formatNearDate，與報名截止同一種寫法；
+ * - 日期寫「2/5（五）–2/9（二）」，不是今年的寫「2027/02/05（五）–02/09（二）」（formatNearRange，與報名截止同一種寫法；
  *   同一年的年份只寫一次：手機上一行放得下，要看的月日也不會被兩個年份夾在中間）；
  *   資料庫的結束日不含，畫面寫最後一天。只有一天寫一個日期；沒有結束日「2/5（五）起 整修休市，恢復日期未定」。
  * - VoiceOver 念「春節休市，2027 年 2 月 5 日到 2027 年 2 月 9 日」：「2/5（五）」念出來是數字與斜線，聽不出是日期
@@ -13,7 +13,15 @@
  *   「今天休市」，攤販就不去了。
  */
 import { CLOSURE_REASONS } from '@/constants/kinds';
-import { addDays, formatNearDate, formatSpokenDate, isDateOnly, type Period, periodsOverlap } from '@/lib/datetime';
+import {
+  addDays,
+  formatNearDate,
+  formatNearRange,
+  formatSpokenDate,
+  isDateOnly,
+  type Period,
+  periodsOverlap,
+} from '@/lib/datetime';
 import type { VenueClosure } from '@/types/domain';
 
 /** 場地頁列出今天起幾天內的休市（APP_SPEC §4.4） */
@@ -139,12 +147,7 @@ export function sharedClosureNoteText(note: string, count: number): string {
 
 function shownText(reason: string, from: string | null, last: string | null, today: string): string {
   const day = (date: string) => formatNearDate(date, today);
-  if (from !== null && last !== null) {
-    if (from === last) return `${day(from)} ${reason}`;
-    const year = from.slice(0, 4);
-    const lastDay = last.startsWith(year) ? day(last).replace(`${year}/`, '') : day(last);
-    return `${day(from)}–${lastDay} ${reason}`;
-  }
+  if (from !== null && last !== null) return `${formatNearRange(from, last, today)} ${reason}`;
   if (from !== null) return `${day(from)}起 ${reason}，恢復日期未定`;
   if (last !== null) return `${reason}到 ${day(last)}為止`;
   return `${reason}，恢復日期未定`;

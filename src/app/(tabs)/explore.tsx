@@ -11,6 +11,7 @@
  * - 合法性未查證的場地也列出，卡片上有灰色徽章；只想看查到依據的打開「只看合法性已查證」（ADR-0021 補充八）
  * - 設了星期、時段、攤位費上限、可擺類別：清單上方說這個範圍有幾個場地沒有那種資料、不會出現（src/lib/coverage.ts）。
  *   「可擺類別」要有場地登記了才列出來：正式資料一筆都沒有，選哪一類都是 0 筆
+ * - 春節（除夕前 7 天到初五）：清單上方提醒很多市場、夜市會休市或改時間（星期、時段是照平常的找）
  * - 匿名使用統計（ADR-0008）：新的篩選組合第一頁結果回來時記 find_filter_applied（只記 chip 的選擇與筆數，
  *   不記位置）；翻頁、背景重新整理不記
  * - 網路（ADR-0016）：這頁沒有用 Screen，網路橫幅自己放在最上面；手上有結果就照常顯示，重新整理失敗交給橫幅
@@ -47,7 +48,9 @@ import { useClock } from '@/hooks/useClock';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { useScrollTopOnChange } from '@/hooks/useScrollTopOnChange';
 import { countyCoverage } from '@/lib/coverage';
+import { taipeiToday } from '@/lib/datetime';
 import { OFFLINE_EMPTY_TITLE, isOfflineError } from '@/lib/networkBanner';
+import { newYearFindNote } from '@/lib/newYear';
 import { noteVenueSource } from '@/services/analytics';
 import { useTrackFindFilterApplied } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
@@ -89,6 +92,8 @@ export default function FindScreen() {
     name: scopeCounty?.name ?? '全台',
     coverage: radiusKm ? null : countyCoverage(countyCounts.data, countyCode ? [countyCode] : undefined),
   });
+  // 篩星期幾是照平常的時段找，過年那幾天不準（src/lib/newYear.ts）
+  const newYearNote = newYearFindNote(taipeiToday(now));
   // 還不知道有沒有場地登記類別時先不列這個條件；已經選了類別就要看得到，才拿得掉
   const showGoods = (countyCoverage(countyCounts.data)?.goods ?? 0) > 0 || filters.goods.length > 0;
   // 先看資料，再看錯誤：手上有（上一次讀到的）結果就照常說幾筆，重新整理失敗由網路橫幅說明
@@ -110,7 +115,7 @@ export default function FindScreen() {
   const header = (updating: boolean) => (
     <FindHeader
       statusText={statusText}
-      notes={coverageNotes}
+      notes={newYearNote === null ? coverageNotes : [newYearNote, ...coverageNotes]}
       showDemoNotice={dataMode !== 'mock' && venues.some((v) => v.isDemo)}
       updating={updating}
       onOpenStallItems={() => router.push('/stall-items')}

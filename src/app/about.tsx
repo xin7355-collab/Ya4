@@ -24,6 +24,7 @@ import {
   COORDINATE_SOURCE_LINES,
   COORDINATE_SOURCES_ATTRIBUTION,
   DISCLAIMER_FULL,
+  LUNAR_CALENDAR_ATTRIBUTION,
   MAP_ATTRIBUTION_FULL,
   MAP_ATTRIBUTION_SHORT,
   MAP_SOURCE_PACKAGE,
@@ -84,6 +85,9 @@ export default function AboutScreen() {
         </AppText>
         <SourceLines intro={COORDINATE_SOURCES_ATTRIBUTION} lines={COORDINATE_SOURCE_LINES} />
         <SourceLines intro={CONTACT_SOURCES_ATTRIBUTION} lines={CONTACT_SOURCE_LINES} />
+        <AppText variant="caption" color="textSecondary">
+          {LUNAR_CALENDAR_ATTRIBUTION}
+        </AppText>
         <AppText variant="caption" color="textSecondary">
           地圖連結使用 Apple 地圖與 Google 地圖的公開網址開啟，本 App 不儲存其地理編碼結果。
         </AppText>

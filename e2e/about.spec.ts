@@ -18,6 +18,7 @@ import {
   COORDINATE_SOURCE_LINES,
   COORDINATE_SOURCES_ATTRIBUTION,
   DISCLAIMER_FULL,
+  LUNAR_CALENDAR_ATTRIBUTION,
   MAP_ATTRIBUTION_FULL,
   MAP_ATTRIBUTION_SHORT,
   MAP_SOURCE_PACKAGE,
@@ -76,6 +77,7 @@ test.describe('關於（APP_SPEC §4.9）', () => {
     for (const line of COORDINATE_SOURCE_LINES) await expect(shown(line)).toBeVisible();
     // 管理單位、電話用的資料（場地頁的「資料來源」不列，只有這裡寫）
     await expect(shown(CONTACT_SOURCES_ATTRIBUTION)).toBeVisible();
+    await expect(shown(LUNAR_CALENDAR_ATTRIBUTION)).toBeVisible();
     for (const line of CONTACT_SOURCE_LINES) await expect(shown(line)).toBeVisible();
 
     await expect(page.getByRole('heading', { name: '排序與贊助', exact: true })).toBeVisible();

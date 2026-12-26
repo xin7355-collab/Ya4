@@ -13,3 +13,4 @@ paths:
 - 畫面要「現在」用 `useClock('minute')`／`useClock('day')`，**元件與 hook 本體禁止直接 `new Date()`／`Date.now()`**（React Compiler 會記成常數；ADR-0015，`renderClock.test.ts` 會擋）；事件處理裡照常 `new Date()`；`src/lib` 的函式不給 `now` 預設值。
 - 農曆：前端不打包農曆函式庫；伺服器端預先產生 `lunar_days` 對照表。不得使用 lunar-javascript 的節日字串（簡體）與 HolidayUtil（中國大陸假日）。閏月與「當月無三十日」必須依規則欄位處理並有測試。
 - 由農曆或神明聖誕推算的日期一律標示「預估」，不得以確定口吻提醒。
+- 春節（除夕到初五）用 `src/lib/newYear.ts`；初一的日期在 `src/constants/lunarNewYear.ts`（氣象署公布，2027–2050），不自己推算。

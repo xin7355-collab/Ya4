@@ -725,6 +725,7 @@ const { chromium, devices } = require('playwright');
 - 只核對 `public`、`private`：`auth`、`storage` 的表由 Supabase 服務建立，演練環境的欄位版本可能和正式環境不同。
 - `supabase/tests/00_supabase_stubs.sql` 只給本機測試用，**禁止**在 Supabase 執行。
 - 2026-12-02 以 `rehearsal` 實測：備份 63 張表 888 列（PostgreSQL 17.12），還原 `public`、`private` 28 張表 886 列逐表一致。
+- 2026-12-27 手動跑 `restore-drill`（DB Backup 52002985191）：最新備份還原 30 張表 19,917 列，逐表一致。資料寫進一千多個場地以後第一次演練。
 
 **真的出事時：還原到新專案**（Claude 協助，在雲端工作階段或有電腦時進行）
 1. 建新的 Supabase 專案（東京區），先照 [supabase/README.md](../supabase/README.md) §2 套用 migration（結構以 repo 為準）。

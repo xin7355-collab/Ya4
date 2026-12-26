@@ -9,6 +9,8 @@
  * - 只知道是哪一種市場的（名冊只寫「早市」）：寫「營業日、營業時間還沒有資料」，下面的備註說類型是從哪裡知道的。
  * - 例外休市（APP_SPEC §4.4「未來 60 天內的休市」）：今天起 60 天內的列在最下面（ClosureNotice）；
  *   今天在休市期間，每個時段標「今天休市」，不標「營業中／非營業時間」（sessionOpenStatus）。
+ * - 春節（newYear）：沒有登錄這次春節公告（休市或特別營業時間）的場地，除夕前 30 天起在時段下面提醒（NewYearNotice），除夕到初五每個時段標
+ *   「春節請先確認」。連哪幾天、幾點都沒有資料的，沒有東西要提醒，不出現。
  */
 import { StyleSheet, View } from 'react-native';
 
@@ -19,21 +21,26 @@ import { OPEN_STATUS, SESSION_TYPES } from '@/constants/kinds';
 import { Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { closureLines } from '@/lib/closures';
-import { formatSessionWhen, publicSessions, sessionOpenStatus, toTaipeiClock } from '@/lib/schedule';
+import { type NewYearPeriod, newYearNotice } from '@/lib/newYear';
+import { formatSessionWhen, isTypeOnlySession, publicSessions, sessionOpenStatus, toTaipeiClock } from '@/lib/schedule';
 import type { VenueClosure, VenueSession } from '@/types/domain';
 
 import { ClosureNotice } from './ClosureNotice';
 import { CredibilityBadge } from './CredibilityBadge';
+import { NewYearNotice } from './NewYearNotice';
 
 export function SessionList({
   sessions,
   closures,
+  newYear,
   now,
   showOpenStatus = true,
 }: {
   sessions: VenueSession[];
   /** 例外休市（venue.closures；這版之前的快取沒有這欄時傳 []） */
   closures: readonly VenueClosure[];
+  /** 這個場地要先確認的春節期間（newYearToConfirm；不用提醒、暫停營業、已歇業時傳 null） */
+  newYear: NewYearPeriod | null;
   /** 由畫面的共用時鐘傳入（useClock('minute')）：營業中每分鐘更新；不在這裡 new Date()，見 src/lib/clock.ts */
   now: Date;
   /** 場地暫停營業、已歇業時傳 false */
@@ -59,7 +66,7 @@ export function SessionList({
       {shown.map(({ session: s, upcoming, periodText }, i) => {
         const meta = SESSION_TYPES[s.sessionType];
         const Icon = meta.icon;
-        const status = upcoming || !showOpenStatus ? null : sessionOpenStatus(s, now, closures);
+        const status = upcoming || !showOpenStatus ? null : sessionOpenStatus(s, now, closures, newYear);
         return (
           <View key={s.id} style={[styles.item, i < shown.length - 1 && [styles.divided, { borderColor: colors.border }]]}>
             <View style={styles.titleRow}>
@@ -102,6 +109,7 @@ export function SessionList({
           </View>
         );
       })}
+      {shown.some(({ session: s }) => !isTypeOnlySession(s)) ? <NewYearNotice notice={newYearNotice(newYear, today)} /> : null}
       {closureNotice}
     </View>
   );

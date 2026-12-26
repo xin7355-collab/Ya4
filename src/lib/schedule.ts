@@ -333,25 +333,42 @@ export function isOpenNow(
   return unknown ? null : false;
 }
 
-/** 營業時段列的狀態徽章（OPEN_STATUS 的 key）：營業中／非營業時間／今天休市 */
-export type OpenStatus = 'open' | 'closed' | 'holiday';
+/** 營業時段列的狀態徽章（OPEN_STATUS 的 key）：營業中／非營業時間／今天休市／春節請先確認 */
+export type OpenStatus = 'open' | 'closed' | 'holiday' | 'newyear';
 
 /**
  * 營業時段列要標什麼：正在營業 →「營業中」；今天在休市期間 →「今天休市」（不寫「非營業時間」：那會讓人以為晚一點就開）；
  * 其他照時段算；農曆、不定期、營業日未提供、沒有時間的不標（null），但今天休市一樣標（整個場地今天不開，與時段的寫法無關）。
+ *
+ * newYear：這個場地要先確認的春節期間（src/lib/newYear.ts newYearToConfirm；不用提醒時傳 null）。那幾天照平常時段算
+ * 不準，「營業中」「非營業時間」都改標「春節請先確認」。和休市一樣看「那一場開市的日子」：除夕前一晚開到凌晨的
+ * 那一場照常營業；初五晚上開市、初六凌晨才收的那一場要先確認。
  */
 export function sessionOpenStatus(
   session: Pick<VenueSession, 'recurrence' | 'opensAt' | 'closesAt' | 'closesNextDay' | 'validFrom' | 'validUntil'>,
   now: Date,
   closures: readonly Period[],
+  newYear: Period | null,
 ): OpenStatus | null {
-  const open = isSessionOpenAt(session, now, closures);
-  if (open === true) return 'open';
-  if (isDateInPeriods(closures, toTaipeiClock(now).date)) return 'holiday';
-  return open === false ? 'closed' : null;
+  // 春節那幾天先當成不開來算：這樣還算「正在營業」的，才是真的照平常時段開的那一場
+  if (isSessionOpenAt(session, now, withNewYear(closures, newYear)) === true) return 'open';
+  const { date } = toTaipeiClock(now);
+  if (isDateInPeriods(closures, date)) return 'holiday';
+  const usual = isSessionOpenAt(session, now, closures);
+  // 只剩一種「平常算營業中」：那一場是春節期間開市的
+  if (usual === true) return 'newyear';
+  if (usual === null) return null;
+  return newYear !== null && isDateInPeriods([newYear], date) && isWithinValidity(session, date) ? 'newyear' : 'closed';
 }
 
-/** 場地頁標題列：有時段正在營業 →「營業中」；今天在休市期間 →「今天休市」；其他不標（標題列不寫「非營業時間」） */
+function withNewYear(closures: readonly Period[], newYear: Period | null): readonly Period[] {
+  return newYear === null ? closures : [...closures, newYear];
+}
+
+/**
+ * 場地頁標題列：有時段正在營業 →「營業中」；今天在休市期間 →「今天休市」；有時段要標「春節請先確認」就跟著標；
+ * 其他不標（標題列不寫「非營業時間」）
+ */
 export function venueOpenStatus(
   sessions: readonly Pick<
     VenueSession,
@@ -359,7 +376,9 @@ export function venueOpenStatus(
   >[],
   now: Date,
   closures: readonly Period[],
+  newYear: Period | null,
 ): Exclude<OpenStatus, 'closed'> | null {
-  if (isOpenNow(sessions, now, closures) === true) return 'open';
-  return isDateInPeriods(closures, toTaipeiClock(now).date) ? 'holiday' : null;
+  if (isOpenNow(sessions, now, withNewYear(closures, newYear)) === true) return 'open';
+  if (isDateInPeriods(closures, toTaipeiClock(now).date)) return 'holiday';
+  return sessions.some((s) => sessionOpenStatus(s, now, closures, newYear) === 'newyear') ? 'newyear' : null;
 }

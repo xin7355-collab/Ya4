@@ -1443,7 +1443,7 @@ erDiagram
 
 | 表 | 內容 | 規則 |
 |---|---|---|
-| `lunar_days` | 國曆↔農曆對照（2020–2040，約 7,700 列）：`solar_date` PK、`lunar_year`、`lunar_month`、`lunar_day`、`is_leap_month`、`month_days`（29／30）；unique `(lunar_year, lunar_month, is_leap_month, lunar_day)` | 伺服器端預先產生；每年抽查中央氣象署曆象表；必測 2028 閏五、2031 閏三、2033 閏十一、2026 七月無三十；不用 lunar-javascript 的節日字串與中國大陸假日 |
+| `lunar_days` | 國曆↔農曆對照（2020–2040，約 7,700 列）：`solar_date` PK、`lunar_year`、`lunar_month`、`lunar_day`、`is_leap_month`、`month_days`（29／30）；unique `(lunar_year, lunar_month, is_leap_month, lunar_day)` | 伺服器端預先產生（2026-12-27 查到氣象署「日曆資料」有 2022–2050 年每一天的農曆，可以整份匯入，不用自己推算；[DATA_SOURCES.md「春節是哪幾天」](./DATA_SOURCES.md#春節是哪幾天2026-12-27)）；每年抽查中央氣象署曆象表；必測 2028 閏五、2031 閏三、2033 閏十一、2026 七月無三十；不用 lunar-javascript 的節日字串與中國大陸假日 |
 | `tw_public_holidays` | `date` PK、`name`、`is_holiday`、`is_makeup_workday`（補班）、`source` | 來源：人事行政總處「行政機關辦公日曆表」開放資料；每年 11 月匯入下一年 |
 | `deity_reference_dates` | 神明聖誕「一般習俗日期」：`deity_name`、`aliases`、`lunar_month`、`lunar_day`、`authority`（CHECK＝`'typical'`）、`note` | 同一神明可多列（例：玄天上帝三月初三與九月初九）；只做預填、**不自動提醒** |
 | `temple_deity_celebrations` | 各廟實際做法：`venue_id`（宮廟）、`deity_ref_id`（可 null）、實際農曆月日、`leap_policy`、`day30_policy`、`series_id`（高商機者連到系列）、來源三件組 | 與參考日期分表，各廟可不同 |

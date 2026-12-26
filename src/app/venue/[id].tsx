@@ -16,6 +16,7 @@
  * 招商最上面提醒，已歇業不顯示「前往報名頁面」（src/lib/venueStatus.ts）。
  * 例外休市（venue_closures，春節、颱風…）：營業時段模組列今天起 60 天內的；今天在休市期間，標題列與時段標「今天休市」
  * （src/lib/closures.ts、schedule.ts 的 venueOpenStatus）。
+ * 春節：沒有登錄這次春節公告的場地，除夕到初五不標「營業中」，改標「春節請先確認」（src/lib/newYear.ts）。
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useMemo } from 'react';
@@ -50,6 +51,7 @@ import { useVenue } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { formatTaipeiDate } from '@/lib/datetime';
+import { newYearToConfirm } from '@/lib/newYear';
 import { isSessionValidOn, toTaipeiClock, venueOpenStatus } from '@/lib/schedule';
 import { stallGuide } from '@/lib/stallApplication';
 import { shownAliases } from '@/lib/venueAliases';
@@ -120,7 +122,9 @@ export default function VenueScreen() {
   const closures = venue.closures ?? [];
   // 暫停營業、已歇業（整個場地現在不開）：照時段算出的「營業中」是錯的，不算
   const statusNotice = venueClosureNotice(venue.status);
-  const openStatus = statusNotice ? null : venueOpenStatus(venue.sessions, now, closures);
+  // 過年沒有公告的場地：照平常時段算的「營業中」不準（src/lib/newYear.ts）
+  const newYear = statusNotice ? null : newYearToConfirm({ closures, sessions: venue.sessions }, today);
+  const openStatus = statusNotice ? null : venueOpenStatus(venue.sessions, now, closures, newYear);
 
   const aliases = shownAliases(venue.name, venue.aliases, `${venue.countyName}${venue.districtName}`);
   // 還不知道有沒有攤位清單：下面先放骨架，不先畫出來再被清單往下推。失敗過一次（正在重試）就不等了，先給聯絡方式
@@ -176,7 +180,13 @@ export default function VenueScreen() {
 
       <Card>
         <SectionHeader title="營業時段" />
-        <SessionList sessions={venue.sessions} closures={closures} showOpenStatus={!statusNotice} now={now} />
+        <SessionList
+          sessions={venue.sessions}
+          closures={closures}
+          newYear={newYear}
+          showOpenStatus={!statusNotice}
+          now={now}
+        />
       </Card>
 
       <Card>

@@ -8,6 +8,7 @@ import {
   formatDateRange,
   formatDeadline,
   formatNearDate,
+  formatNearRange,
   formatShortDate,
   formatSpokenDate,
   formatTaipeiDate,
@@ -124,6 +125,17 @@ describe('報名截止文字', () => {
 });
 
 // periodsOverlap 的測試在 feeReplace.test.ts（最早為攤位費寫的）
+
+describe('formatNearRange：一段日子（最後一天含）', () => {
+  it.each([
+    ['今年', '2027-02-05', '2027-02-10', '2027-01-06', '2/5（五）–2/10（三）'],
+    ['不是今年：同一年的年份只寫一次', '2028-01-25', '2028-01-30', '2027-12-26', '2028/01/25（二）–01/30（日）'],
+    ['從今年跨到明年：各寫各的', '2027-12-31', '2028-01-01', '2027-12-26', '12/31（五）–2028/01/01（六）'],
+    ['只有一天', '2027-01-20', '2027-01-20', '2027-01-06', '1/20（三）'],
+  ])('%s', (_name, from, last, today, expected) => {
+    expect(formatNearRange(from, last, today)).toBe(expected);
+  });
+});
 
 describe('formatNearDate：今年寫月日、不是今年寫年份（與報名截止同一種寫法）', () => {
   it.each([

@@ -13,7 +13,7 @@
  * - 停在頁面上跨過午夜進到休市第一天：徽章自己換成「今天休市」（共用時鐘每分鐘更新）
  * - 2027/02/10：休市都結束了，整塊不出現，回到「營業中」
  * - 2027/05/01：兩段的說明一樣，只在日期後面寫一次、VoiceOver 念每一段時不重複念；來源也只列一筆
- * - 舊版快取沒有休市欄位：頁面照常打開，不出現「近期休市」
+ * - 舊版快取沒有休市欄位：頁面照常打開，不出現「近期休市」；不知道有沒有春節公告，過年期間標「春節請先確認」
  */
 import type { Locator } from '@playwright/test';
 
@@ -138,6 +138,8 @@ test.describe('場地頁近期休市（APP_SPEC §4.4）', () => {
     await expect(page.getByText(WUFENG_MARKET.scheduleText, { exact: true })).toBeVisible();
 
     await expect(venue.closureHeading).toHaveCount(0);
+    // 登錄了這次的春節休市：照公告走，初五（2/10）也不另外提醒
+    await expect(venue.newYearHeading).toHaveCount(0);
     await expect(page.getByText(/休市/)).toHaveCount(0);
     await expect(venue.openStatusBadges).toHaveText(['營業中', '營業中']);
   });
@@ -199,7 +201,7 @@ test.describe('場地頁近期休市（APP_SPEC §4.4）', () => {
     expect(report.offenders, `超出畫面的元素（視窗 ${report.viewportWidth}px）`).toEqual([]);
   });
 
-  test('舊版快取沒有休市欄位：頁面照常打開，不出現「近期休市」，營業中照時段算', async ({ page, venue }) => {
+  test('舊版快取沒有休市欄位：頁面照常打開，不出現「近期休市」；過年期間不說「營業中」，標「春節請先確認」', async ({ page, venue }) => {
     await page.clock.install({ time: new Date('2027-02-06T08:00:00+08:00') });
     await venue.goto(WUFENG_MARKET.id);
     await expect(venue.heading(WUFENG_MARKET.name)).toBeVisible();
@@ -217,7 +219,7 @@ test.describe('場地頁近期休市（APP_SPEC §4.4）', () => {
     await expect(page.getByText(WUFENG_MARKET.scheduleText, { exact: true })).toBeVisible();
     await expect(venue.closureHeading).toHaveCount(0);
     await expect(page.getByText('資料載入失敗', { exact: true })).toHaveCount(0);
-    // 不知道有休市：照時段算（與這一版以前一樣），不會因為少了欄位就壞掉
-    await expect(venue.openStatusBadges).toHaveText(['營業中', '營業中']);
+    // 不知道有沒有春節休市：2/6 是初一，照時段算出來的「營業中」不準（new-year.spec.ts）
+    await expect(venue.openStatusBadges).toHaveText(['春節請先確認', '春節請先確認']);
   });
 });

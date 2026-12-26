@@ -6,6 +6,7 @@
  *   （放大上限照 iOS：分頁標籤、清單／地圖切換最多 1.5 倍；頁首標題在 iOS 是系統導覽列，不算）
  * - 找攤位：地圖模式切得回清單；篩選選單選得到、按得到「不限」「完成」；場地頁的說明、地圖資訊卡看得到內容、按得到按鈕
  *   （2026-12-27 以前最大字級時：清單只剩 0～15 點、切到地圖就切不回來、選單的選項區是 0、資訊卡的「查看詳情」被切掉）
+ * - 平常看不到的春節提醒（場地頁、找攤位，2027-02-06）也一樣檢查
  * - 版面照字級算的地方：分頁列加高、窄螢幕的「附近」移到地圖下面（不蓋到屏東縣、臺東縣的標記）；一般字級時分類磚左右等寬
  * - 對照組：檢查器抓得到被截斷的字（單行與多行）、跑出按鈕與區塊的字、斷開的日期與金額、擠成一條的字、被擠掉的內容區
  * 程式裡哪裡可以設上限或限制行數由 jest `fontScaling.test.ts` 擋；iPhone 實機（真的系統字級、分頁列加高）見 ROADMAP「iOS 實機驗收」。
@@ -13,7 +14,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { DAJIA_TEMPLE, DEMO_COUNTY, EAST_MARKET } from './support/demo';
+import { DAJIA_TEMPLE, DALI_NIGHT, DEMO_COUNTY, EAST_MARKET } from './support/demo';
 import {
   emulateFontScale,
   findBrokenNumbers,
@@ -72,6 +73,24 @@ test.describe('大字體不截斷、不左右溢出（DESIGN §3.1）', () => {
       }
     });
   }
+
+  test('過年那幾天（最大的輔助字級）：場地頁的「春節請先確認」與提醒、找攤位上方那一句，都放得下', async ({ page, venue, find }) => {
+    // 2027 年大年初一：徽章是四種狀態裡最長的，提醒是平常看不到的一塊（上面照現在的日期跑，看不到）
+    await page.clock.install({ time: new Date('2027-02-06T19:00:00+08:00') });
+    await installFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    await venue.goto(DALI_NIGHT.id);
+    await expect(venue.newYearHeading).toBeVisible();
+    await expect(venue.openStatusBadges).toHaveText(['春節請先確認', '春節請先確認']);
+    await emulateFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    expect(await findTruncatedText(page), '被截成「…」的字').toEqual([]);
+    await expectTextInPlace(page, '過年的場地頁');
+
+    await find.goto();
+    await expect(page.getByText(/是春節，很多市場和夜市會休市或改時間/)).toBeVisible();
+    await emulateFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    await expectTextInPlace(page, '過年的找攤位');
+    expect(await visibleScrollRatio(page), '過年的找攤位內容區').toBeGreaterThanOrEqual(MIN_CONTENT_RATIO);
+  });
 
   test('找攤位地圖模式（最大的輔助字級）：看得到內容，也切得回清單', async ({ page, find }) => {
     await installFontScale(page, LARGEST_ACCESSIBILITY_SCALE);

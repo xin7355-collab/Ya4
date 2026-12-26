@@ -140,6 +140,9 @@ export const CONTACT_SOURCE_LISTED_ABOVE = { dataset: 30794, publisher: '環境�
 /** 「關於」頁管理單位與電話出處的開頭一句，下面接 CONTACT_SOURCE_LINES（機關網站引用的是事實，不列網址） */
 export const CONTACT_SOURCES_ATTRIBUTION = `部分場地的管理單位與電話、沒有電話時列出的詢問機關，取自市場處、公所等機關的網站、上面列的「${CONTACT_SOURCE_LISTED_ABOVE.title}」，或下列政府開放資料（依${OGDL_LICENSE_NAME}提供）：`;
 
+/** 春節是哪幾天（src/constants/lunarNewYear.ts）的出處：「關於」頁「場地資料來源」 */
+export const LUNAR_CALENDAR_ATTRIBUTION = `場地頁提醒的春節日期，取自交通部中央氣象署「日曆資料」（依${OGDL_LICENSE_NAME}提供）。`;
+
 export const DISCLAIMER_SHORT = '資訊僅供參考，實際以主辦／管理單位公告為準。';
 
 /**

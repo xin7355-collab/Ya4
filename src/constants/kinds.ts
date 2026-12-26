@@ -256,11 +256,13 @@ export const RECRUITMENT_STATUS: Readonly<
  * 目前是否營業（場地頁標題列、營業時段列）：實心底色＋白字，文字本身就說明狀態（不只靠顏色）。
  * 色值與招商狀態共用（皆已在 contrast.test.ts 檢查白字 ≥ 4.5:1）。
  * 今天休市（今天在例外休市期間，venue_closures）用琥珀色，與「暫停營業」同色：之後會再開，但今天不要來。
+ * 春節請先確認（除夕到初五，沒有登錄這次春節的公告）也是琥珀色：照平常時段算出來的「營業中」這幾天不準。
  */
 export const OPEN_STATUS = {
   open: { label: '營業中', solid: RECRUITMENT_STATUS.open.solid },
   closed: { label: '非營業時間', solid: RECRUITMENT_STATUS.closed.solid },
   holiday: { label: '今天休市', solid: '#B45309' },
+  newyear: { label: '春節請先確認', solid: '#B45309' },
 } as const;
 
 /** 例外休市的原因（venue_closures.reason）在場地頁的寫法：「2/5（五）–2/9（二） 春節休市」 */

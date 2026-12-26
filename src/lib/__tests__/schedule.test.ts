@@ -199,49 +199,106 @@ describe('例外休市（venue_closures）', () => {
 
   it('sessionOpenStatus：今天在休市期間標「今天休市」，不標「非營業時間」（會以為晚一點就開）', () => {
     const s = session({ opensAt: '17:00', closesAt: '23:00' });
-    expect(sessionOpenStatus(s, tw('2027-02-04T18:00:00'), lunarNewYear)).toBe('open');
-    expect(sessionOpenStatus(s, tw('2027-02-04T10:00:00'), lunarNewYear)).toBe('closed');
-    expect(sessionOpenStatus(s, tw('2027-02-05T18:00:00'), lunarNewYear)).toBe('holiday');
-    expect(sessionOpenStatus(s, tw('2027-02-09T23:59:00'), lunarNewYear)).toBe('holiday');
-    expect(sessionOpenStatus(s, tw('2027-02-10T10:00:00'), lunarNewYear)).toBe('closed');
-    expect(sessionOpenStatus(s, tw('2027-02-05T18:00:00'), [])).toBe('open');
+    expect(sessionOpenStatus(s, tw('2027-02-04T18:00:00'), lunarNewYear, null)).toBe('open');
+    expect(sessionOpenStatus(s, tw('2027-02-04T10:00:00'), lunarNewYear, null)).toBe('closed');
+    expect(sessionOpenStatus(s, tw('2027-02-05T18:00:00'), lunarNewYear, null)).toBe('holiday');
+    expect(sessionOpenStatus(s, tw('2027-02-09T23:59:00'), lunarNewYear, null)).toBe('holiday');
+    expect(sessionOpenStatus(s, tw('2027-02-10T10:00:00'), lunarNewYear, null)).toBe('closed');
+    expect(sessionOpenStatus(s, tw('2027-02-05T18:00:00'), [], null)).toBe('open');
   });
 
   it('sessionOpenStatus：休市前一晚的跨午夜場次還沒收，照樣標「營業中」；收了才標「今天休市」', () => {
     const s = session({ opensAt: '17:00', closesAt: '01:00', closesNextDay: true });
-    expect(sessionOpenStatus(s, tw('2027-02-05T00:30:00'), lunarNewYear)).toBe('open');
-    expect(sessionOpenStatus(s, tw('2027-02-05T01:00:00'), lunarNewYear)).toBe('holiday');
+    expect(sessionOpenStatus(s, tw('2027-02-05T00:30:00'), lunarNewYear, null)).toBe('open');
+    expect(sessionOpenStatus(s, tw('2027-02-05T01:00:00'), lunarNewYear, null)).toBe('holiday');
     // 休市結束後第一天凌晨：最後一晚沒開，算「非營業時間」，不是休市
-    expect(sessionOpenStatus(s, tw('2027-02-10T00:30:00'), lunarNewYear)).toBe('closed');
+    expect(sessionOpenStatus(s, tw('2027-02-10T00:30:00'), lunarNewYear, null)).toBe('closed');
   });
 
   it('sessionOpenStatus：農曆、不定期、沒有時間的時段平常不標；今天休市一樣標', () => {
     const lunar = session({ recurrence: { kind: 'lunar_monthly', days: [1, 15] } });
     const irregular = session({ recurrence: { kind: 'irregular' } });
-    expect(sessionOpenStatus(lunar, tw('2027-02-04T18:00:00'), lunarNewYear)).toBeNull();
-    expect(sessionOpenStatus(lunar, tw('2027-02-06T18:00:00'), lunarNewYear)).toBe('holiday');
-    expect(sessionOpenStatus(irregular, tw('2027-02-06T18:00:00'), lunarNewYear)).toBe('holiday');
-    expect(sessionOpenStatus(session({ opensAt: null }), tw('2027-02-06T18:00:00'), lunarNewYear)).toBe('holiday');
+    expect(sessionOpenStatus(lunar, tw('2027-02-04T18:00:00'), lunarNewYear, null)).toBeNull();
+    expect(sessionOpenStatus(lunar, tw('2027-02-06T18:00:00'), lunarNewYear, null)).toBe('holiday');
+    expect(sessionOpenStatus(irregular, tw('2027-02-06T18:00:00'), lunarNewYear, null)).toBe('holiday');
+    expect(sessionOpenStatus(session({ opensAt: null }), tw('2027-02-06T18:00:00'), lunarNewYear, null)).toBe('holiday');
   });
 
   it('venueOpenStatus（標題列）：營業中 → open；今天休市 → holiday；其他不標（標題列不寫「非營業時間」）', () => {
     const evening = session({ opensAt: '17:00', closesAt: '23:00' });
     const night = session({ opensAt: '17:00', closesAt: '01:00', closesNextDay: true });
-    expect(venueOpenStatus([evening], tw('2027-02-04T18:00:00'), lunarNewYear)).toBe('open');
-    expect(venueOpenStatus([evening], tw('2027-02-04T10:00:00'), lunarNewYear)).toBeNull();
-    expect(venueOpenStatus([evening], tw('2027-02-06T18:00:00'), lunarNewYear)).toBe('holiday');
+    expect(venueOpenStatus([evening], tw('2027-02-04T18:00:00'), lunarNewYear, null)).toBe('open');
+    expect(venueOpenStatus([evening], tw('2027-02-04T10:00:00'), lunarNewYear, null)).toBeNull();
+    expect(venueOpenStatus([evening], tw('2027-02-06T18:00:00'), lunarNewYear, null)).toBe('holiday');
     // 前一晚的場次還沒收：營業中優先
-    expect(venueOpenStatus([night], tw('2027-02-05T00:30:00'), lunarNewYear)).toBe('open');
+    expect(venueOpenStatus([night], tw('2027-02-05T00:30:00'), lunarNewYear, null)).toBe('open');
     // 沒有時段也一樣說今天休市（場地今天不開，與時段的寫法無關）
-    expect(venueOpenStatus([], tw('2027-02-06T18:00:00'), lunarNewYear)).toBe('holiday');
-    expect(venueOpenStatus([], tw('2027-02-10T18:00:00'), lunarNewYear)).toBeNull();
+    expect(venueOpenStatus([], tw('2027-02-06T18:00:00'), lunarNewYear, null)).toBe('holiday');
+    expect(venueOpenStatus([], tw('2027-02-10T18:00:00'), lunarNewYear, null)).toBeNull();
   });
 
   it('台灣日期：UTC 還是 2/4 晚上、台灣已經是 2/5 早上，算休市', () => {
     const s = session({ opensAt: '06:00', closesAt: '12:00' });
     const at = new Date('2027-02-04T23:30:00Z'); // 台灣 2/5 07:30
     expect(isSessionOpenAt(s, at, lunarNewYear)).toBe(false);
-    expect(sessionOpenStatus(s, at, lunarNewYear)).toBe('holiday');
+    expect(sessionOpenStatus(s, at, lunarNewYear, null)).toBe('holiday');
+  });
+});
+
+describe('春節請先確認（沒有登錄這次春節公告的場地）', () => {
+  /** 2027 年除夕 2/5（五）到初五 2/10（三），初六 2/11 起照平常（結束日不含） */
+  const newYear = { from: '2027-02-05', until: '2027-02-11' };
+  const morning = session({ opensAt: '06:00', closesAt: '12:00' });
+  const night = session({ opensAt: '17:00', closesAt: '01:00', closesNextDay: true });
+
+  it('除夕到初五：「營業中」「非營業時間」都改標「春節請先確認」；前後的日子照平常', () => {
+    expect(sessionOpenStatus(morning, tw('2027-02-04T07:00:00'), [], newYear)).toBe('open');
+    expect(sessionOpenStatus(morning, tw('2027-02-04T15:00:00'), [], newYear)).toBe('closed');
+    for (const day of ['05', '06', '07', '08', '09', '10']) {
+      expect([day, sessionOpenStatus(morning, tw(`2027-02-${day}T07:00:00`), [], newYear)]).toEqual([day, 'newyear']);
+      expect([day, sessionOpenStatus(morning, tw(`2027-02-${day}T15:00:00`), [], newYear)]).toEqual([day, 'newyear']);
+    }
+    expect(sessionOpenStatus(morning, tw('2027-02-11T07:00:00'), [], newYear)).toBe('open');
+    expect(sessionOpenStatus(morning, tw('2027-02-11T15:00:00'), [], newYear)).toBe('closed');
+    // 不用提醒（有公告、或不在過年期間）時照舊
+    expect(sessionOpenStatus(morning, tw('2027-02-06T07:00:00'), [], null)).toBe('open');
+  });
+
+  it('跨午夜看開市那天：除夕前一晚開到凌晨照常營業；初五晚上開市、初六凌晨才收的要先確認', () => {
+    expect(sessionOpenStatus(night, tw('2027-02-05T00:30:00'), [], newYear)).toBe('open');
+    expect(sessionOpenStatus(night, tw('2027-02-05T01:00:00'), [], newYear)).toBe('newyear');
+    expect(sessionOpenStatus(night, tw('2027-02-11T00:30:00'), [], newYear)).toBe('newyear');
+    expect(sessionOpenStatus(night, tw('2027-02-11T01:00:00'), [], newYear)).toBe('closed');
+    expect(sessionOpenStatus(night, tw('2027-02-11T18:00:00'), [], newYear)).toBe('open');
+  });
+
+  it('那幾天有別的休市（清潔日）：那天是確定的「今天休市」，其他天還是要先確認', () => {
+    const cleaning = [{ from: '2027-02-08', until: '2027-02-09' }];
+    expect(sessionOpenStatus(morning, tw('2027-02-08T07:00:00'), cleaning, newYear)).toBe('holiday');
+    expect(sessionOpenStatus(morning, tw('2027-02-07T07:00:00'), cleaning, newYear)).toBe('newyear');
+    expect(venueOpenStatus([morning], tw('2027-02-08T07:00:00'), cleaning, newYear)).toBe('holiday');
+    expect(venueOpenStatus([morning], tw('2027-02-07T07:00:00'), cleaning, newYear)).toBe('newyear');
+  });
+
+  it('本來就不判斷的（農曆、不定期、沒有時間）一樣不標；已經結束的時段不標春節', () => {
+    const at = tw('2027-02-06T18:00:00');
+    expect(sessionOpenStatus(session({ recurrence: { kind: 'lunar_monthly', days: [1, 15] } }), at, [], newYear)).toBeNull();
+    expect(sessionOpenStatus(session({ recurrence: { kind: 'irregular' } }), at, [], newYear)).toBeNull();
+    expect(sessionOpenStatus(session({ opensAt: null }), at, [], newYear)).toBeNull();
+    expect(sessionOpenStatus(session({ validUntil: '2027-01-01' }), at, [], newYear)).toBe('closed');
+  });
+
+  it('venueOpenStatus（標題列）：有一個時段要先確認就標，不看現在幾點；沒有時段、只有不判斷的時段不標', () => {
+    expect(venueOpenStatus([morning, night], tw('2027-02-06T07:00:00'), [], newYear)).toBe('newyear');
+    expect(venueOpenStatus([morning], tw('2027-02-06T20:00:00'), [], newYear)).toBe('newyear');
+    // 除夕前一晚的夜市還沒收：營業中優先
+    expect(venueOpenStatus([morning, night], tw('2027-02-05T00:30:00'), [], newYear)).toBe('open');
+    expect(venueOpenStatus([], tw('2027-02-06T07:00:00'), [], newYear)).toBeNull();
+    expect(venueOpenStatus([session({ recurrence: { kind: 'irregular' } })], tw('2027-02-06T07:00:00'), [], newYear)).toBeNull();
+    expect(venueOpenStatus([session({ validUntil: '2027-01-01' })], tw('2027-02-06T18:00:00'), [], newYear)).toBeNull();
+    // 提醒期間（除夕前 30 天）照平常標
+    expect(venueOpenStatus([morning], tw('2027-01-20T07:00:00'), [], newYear)).toBe('open');
+    expect(venueOpenStatus([morning], tw('2027-01-20T20:00:00'), [], newYear)).toBeNull();
   });
 });
 

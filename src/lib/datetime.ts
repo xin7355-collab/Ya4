@@ -97,6 +97,17 @@ export function formatNearDate(date: string, today: string): string {
 }
 
 /**
+ * 近期的一段日子（last 是最後一天，含）：「2/5（五）–2/9（二）」；不是今年的「2027/02/05（五）–02/09（二）」——
+ * 同一年的年份只寫一次，手機上一行放得下。只有一天就寫一個日期。
+ */
+export function formatNearRange(from: string, last: string, today: string): string {
+  if (from === last) return formatNearDate(from, today);
+  const year = from.slice(0, 4);
+  const lastDay = formatNearDate(last, today);
+  return `${formatNearDate(from, today)}–${last.startsWith(year) ? lastDay.replace(`${year}/`, '') : lastDay}`;
+}
+
+/**
  * 日期區間（daterange 上界不含）→ 「2026/11/15 至 2026/12/30」。
  * until 為不含的上界，顯示時減一天成為最後一天。
  */

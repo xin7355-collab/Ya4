@@ -14,6 +14,7 @@ import {
   COORDINATE_SOURCE_DATASETS,
   COORDINATE_SOURCE_LINES,
   COORDINATE_SOURCES_ATTRIBUTION,
+  LUNAR_CALENDAR_ATTRIBUTION,
   MAP_ATTRIBUTION_FULL,
   MAP_ATTRIBUTION_SHORT,
   MAP_SOURCE_PACKAGE,
@@ -59,6 +60,12 @@ describe('圖資出處（attribution.ts）', () => {
       expect(d.publisher.trim()).not.toBe('');
       expect(d.title.trim()).not.toBe('');
     }
+  });
+
+  it('春節日期的出處：寫出機關、資料名稱與條款版本（授權條款要求）', () => {
+    expect(LUNAR_CALENDAR_ATTRIBUTION).toBe(
+      '場地頁提醒的春節日期，取自交通部中央氣象署「日曆資料」（依政府資料開放授權條款第1版提供）。',
+    );
   });
 
   it('管理單位與電話用的資料（「關於」頁）：開頭一句寫條款版本，一行一份寫出縣市機關與資料名稱、照縣市順序', () => {

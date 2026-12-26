@@ -592,7 +592,7 @@ describe('示意場地的事實（A5、A6）', () => {
     expect(venue.sessions).toHaveLength(1);
     expect(formatSessionWhen(venue.sessions[0])).toBe('營業日、營業時間還沒有資料');
     expect(venue.sessions[0].note).toContain('市場清單只寫「早市」');
-    expect(sessionOpenStatus(venue.sessions[0], NOW, venue.closures ?? [])).toBeNull();
+    expect(sessionOpenStatus(venue.sessions[0], NOW, venue.closures ?? [], null)).toBeNull();
   });
 
   it('找攤位的距離選項是 5、15、30、50 公里', () => {

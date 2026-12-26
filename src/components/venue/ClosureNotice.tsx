@@ -18,7 +18,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { sharedClosureNote, sharedClosureNoteText, type ClosureLine } from '@/lib/closures';
 
 /** 一段休市的「哪幾天＋什麼原因」：每一塊（開始日、最後一天、原因）自己不換行，放不下就整塊到下一行 */
-export function ClosureLineText({ line, color }: { line: ClosureLine; color?: AppTextProps['color'] }) {
+export function ClosureLineText({ line, color }: { line: Pick<ClosureLine, 'parts'>; color?: AppTextProps['color'] }) {
   return (
     <View style={styles.line}>
       {line.parts.map((part) => (
