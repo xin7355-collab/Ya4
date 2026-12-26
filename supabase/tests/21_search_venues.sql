@@ -3,7 +3,8 @@
 --   為什麼有這支函式（migration 20261204000005）：search_places 把縣市、鄉鎮市區排在場地前面、最多 50 筆，
 --   搜「市」「區」這種常見字時 50 筆全是縣市與區名，App 只取場地，結果一個場地都沒有。
 --   這裡驗證：常見字拿得到全部符合的場地；沒被擠掉時與 search_places 的場地部分完全相同；
---   排序、只回 published、縣市篩選、is_demo、空白與萬用字元、輸入與筆數上限、權限。
+--   排序、只回 published、縣市篩選、is_demo、空白與萬用字元、輸入與筆數上限、權限；
+--   p_include_closed（migration 20261226000008）：暫停營業、已歇業的也列、排在後面；草稿、已合併、已刪除的不管哪一種身分都不列。
 -- =====================================================================
 \o /dev/null
 begin;
@@ -32,7 +33,7 @@ begin
   foreach v_q in array array['夜市', '東區', '東一市場', '台中', '北屯市集', '示意西屯', '觀光夜市', '市集', '示意'] loop
     assert (
       select coalesce(array_agg(format('%s|%s|%s|%s|%s|%s', s.id, s.title, s.subtitle, s.rank, s.lng, s.lat) order by s.ord), '{}')
-      from public.search_venues(v_q, null, 50) with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, ord)
+      from public.search_venues(v_q, null, 50) with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)
     ) = (
       select coalesce(array_agg(format('%s|%s|%s|%s|%s|%s', p.id_or_code, p.title, p.subtitle, p.rank, p.lng, p.lat) order by p.ord), '{}')
       from public.search_places(v_q, null, 50) with ordinality as p(kind, id_or_code, title, subtitle, lng, lat, rank, legal_basis, ord)
@@ -82,12 +83,19 @@ begin
   assert (select count(*) from public.search_venues('市', null, -3)) = 1, 'p_limit 負數 → 夾到 1';
 
   -- 8) 權限：anon、authenticated 可執行；SECURITY INVOKER（RLS 照舊）；search_path 固定
-  assert has_function_privilege('anon', 'public.search_venues(text,text,integer)', 'execute'), 'anon 可執行 search_venues';
-  assert has_function_privilege('authenticated', 'public.search_venues(text,text,integer)', 'execute'), 'authenticated 可執行';
-  assert not (select p.prosecdef from pg_catalog.pg_proc p where p.oid = 'public.search_venues(text,text,integer)'::regprocedure),
+  assert has_function_privilege('anon', 'public.search_venues(text,text,integer,boolean)', 'execute'), 'anon 可執行 search_venues';
+  assert has_function_privilege('authenticated', 'public.search_venues(text,text,integer,boolean)', 'execute'), 'authenticated 可執行';
+  assert not (select p.prosecdef from pg_catalog.pg_proc p where p.oid = 'public.search_venues(text,text,integer,boolean)'::regprocedure),
     'search_venues 必須是 SECURITY INVOKER';
   assert (select p.proconfig @> array['search_path=""'] from pg_catalog.pg_proc p
-          where p.oid = 'public.search_venues(text,text,integer)'::regprocedure), 'search_path 固定為空';
+          where p.oid = 'public.search_venues(text,text,integer,boolean)'::regprocedure), 'search_path 固定為空';
+  assert not exists (
+    select 1 from pg_catalog.pg_proc p cross join lateral pg_catalog.aclexplode(p.proacl) a
+     where p.oid = 'public.search_venues(text,text,integer,boolean)'::regprocedure and a.grantee = 0
+  ), 'PUBLIC 的預設執行權已撤銷';
+  -- 只能有一支：舊的三個參數那一支要是還在，PostgREST 分不出 App 要叫哪一支（PGRST203）
+  assert (select count(*) from pg_catalog.pg_proc p where p.pronamespace = 'public'::regnamespace and p.proname = 'search_venues') = 1,
+    'search_venues 只能有一支';
 end
 $$;
 
@@ -117,8 +125,14 @@ values
   ('21000000-0000-4000-8000-000000000005', '老街', '{測排序市場}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'published', false),
   ('21000000-0000-4000-8000-000000000006', '測排序市場草稿', '{}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'draft', false),
   ('21000000-0000-4000-8000-000000000007', '測排序市場暫停', '{}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'temporarily_closed', false),
-  ('21000000-0000-4000-8000-000000000008', '測排序市場已刪除', '{}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'published', false);
-update public.venues set deleted_at = now(), deleted_reason = '測試' where id = '21000000-0000-4000-8000-000000000008';
+  ('21000000-0000-4000-8000-000000000008', '測排序市場已刪除', '{}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'published', false),
+  ('21000000-0000-4000-8000-000000000009', '測排序市場歇業後刪除', '{}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'permanently_closed', false),
+  ('21000000-0000-4000-8000-000000000010', '停業的舊市場', '{測排序市場}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'permanently_closed', false);
+update public.venues set deleted_at = now(), deleted_reason = '測試'
+ where id in ('21000000-0000-4000-8000-000000000008', '21000000-0000-4000-8000-000000000009');
+insert into public.venues (id, name, aliases, location, location_method, status, merged_into_id, is_demo)
+values ('21000000-0000-4000-8000-000000000011', '測排序市場已合併', '{}', 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'merged',
+        '21000000-0000-4000-8000-000000000001', false);
 -- 60 個名稱都含「測上限」的場地：驗證預設 20 筆、上限 50 筆
 insert into public.venues (name, location, location_method, status, is_demo)
 select '測上限場地' || g, 'SRID=4326;POINT(120.69703 24.13733)', 'pin', 'published', false
@@ -131,11 +145,11 @@ begin
   -- rank 1（名稱完全符合、別名完全符合）→ rank 2（名稱開頭，短的在前）→ rank 3（包含）；草稿、暫停、已刪除都不出現
   assert (
     select array_agg(s.title || ':' || s.rank order by s.ord)
-    from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, ord)
+    from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)
   ) = array['老街:1', '測排序市場:1', '測排序市場一:2', '測排序市場二館:2', '舊測排序市場:3'],
     '排序：' || coalesce((
       select array_agg(s.title || ':' || s.rank order by s.ord)::text
-      from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, ord)), 'null');
+      from public.search_venues('測排序市場') with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)), 'null');
   assert (select bool_and(not s.is_demo) from public.search_venues('測排序市場') s), '非示意場地 is_demo = false';
 
   -- 筆數：預設 20（明確傳 null 也一樣）、上限 50
@@ -143,22 +157,42 @@ begin
   assert (select count(*) from public.search_venues('測上限', null, null)) = 20, 'p_limit null → 20 筆';
   assert (select count(*) from public.search_venues('測上限', null, 1000)) = 50, 'p_limit 1000 → 夾到 50';
   assert (select count(*) from public.search_venues('測上限', null, 50)) = 50, 'p_limit 50';
+
+  -- 含暫停與歇業（p_include_closed）：營業中的原樣在前面；別名完全符合的歇業場地（rank 1）也排在 rank 3 的營業中場地後面
+  assert (
+    select array_agg(s.title || ':' || s.rank || ':' || s.status order by s.ord)
+    from public.search_venues('測排序市場', null, 20, true) with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)
+  ) = array['老街:1:published', '測排序市場:1:published', '測排序市場一:2:published', '測排序市場二館:2:published', '舊測排序市場:3:published',
+            '停業的舊市場:1:permanently_closed', '測排序市場暫停:2:temporarily_closed'],
+    '含暫停與歇業的排序：' || coalesce((
+      select array_agg(s.title || ':' || s.rank || ':' || s.status order by s.ord)::text
+      from public.search_venues('測排序市場', null, 20, true) with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)), 'null');
+  -- 筆數上限先給營業中的；false 與 null 都是不含
+  assert (select bool_and(s.status = 'published') and count(*) = 5 from public.search_venues('測排序市場', null, 5, true) s), '上限先給營業中的';
+  assert (select bool_and(s.status = 'published') and count(*) = 5 from public.search_venues('測排序市場', null, 20, false) s), 'false → 不含';
+  assert (select bool_and(s.status = 'published') and count(*) = 5 from public.search_venues('測排序市場', null, 20, null) s), 'null → 不含';
 end
 $$;
 reset role;
 
--- 已刪除、草稿、暫停營業的場地不靠 RLS 也不會出現：service_role 看得到全部的列（bypassrls），函式本身要擋
+-- 已刪除、草稿、已合併的場地不靠 RLS 也不會出現：service_role 看得到全部的列（bypassrls），函式本身要擋
 set local role service_role;
 do $$
 begin
   assert (select count(*) from public.venues where id in (
-    '21000000-0000-4000-8000-000000000006', '21000000-0000-4000-8000-000000000007', '21000000-0000-4000-8000-000000000008')) = 3,
-    'service_role 看得到草稿、暫停、已刪除（前提）';
+    '21000000-0000-4000-8000-000000000006', '21000000-0000-4000-8000-000000000007', '21000000-0000-4000-8000-000000000008',
+    '21000000-0000-4000-8000-000000000009', '21000000-0000-4000-8000-000000000010', '21000000-0000-4000-8000-000000000011')) = 6,
+    'service_role 看得到草稿、暫停、歇業、已合併、已刪除（前提）';
   assert (
     select array_agg(s.title order by s.title) from public.search_venues('測排序市場') s
   ) = array['測排序市場', '測排序市場一', '測排序市場二館', '老街', '舊測排序市場'],
     'service_role 也只拿到 published 且未刪除：' || coalesce((
       select array_agg(s.title order by s.title)::text from public.search_venues('測排序市場') s), 'null');
+  assert (
+    select array_agg(s.title order by s.title) from public.search_venues('測排序市場', null, 50, true) s where s.status <> 'published'
+  ) = array['停業的舊市場', '測排序市場暫停'],
+    '含暫停與歇業：草稿、已合併、已刪除的（刪除前是歇業也一樣）都不列：' || coalesce((
+      select array_agg(s.title order by s.title)::text from public.search_venues('測排序市場', null, 50, true) s where s.status <> 'published'), 'null');
 end
 $$;
 reset role;

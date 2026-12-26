@@ -5,6 +5,7 @@ import { getVenueSearchPlaces } from '@/features/search/venueSearchPlaces';
 import { roadNumberForms } from '@/lib/roadNumberForms';
 import { searchVenuesLocal, type SearchableVenue } from '@/lib/venueSearch';
 import { mapVenueSearchRow } from '@/services/repositories/supabaseMappers';
+import type { VenueStatus } from '@/types/domain';
 
 /**
  * 場地搜尋：前端與 DB 共用的案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」）。
@@ -38,12 +39,14 @@ interface FixtureVenue {
   district_code: string;
   lng: number;
   lat: number;
-  status: string;
+  status: VenueStatus;
 }
 interface FixtureQuery {
   q: string;
   county?: string;
   limit?: number;
+  /** 連暫停營業、已歇業的也列（DB 的 p_include_closed）；沒寫＝不列 */
+  include_closed?: true;
   note: string;
   expected: [string, number][];
 }
@@ -80,11 +83,16 @@ function toSearchable(v: FixtureVenue): SearchableVenue {
 const venues = doc.venues.map(toSearchable);
 
 /** 示意資料模式的結果，寫成案例的樣子：[代號, DB 的 rank] */
+function localRows(q: FixtureQuery) {
+  return searchVenuesLocal(venues, q.q, getVenueSearchPlaces(), {
+    countyCode: q.county ?? null,
+    limit: q.limit,
+    includeClosed: q.include_closed,
+  });
+}
+
 function localResult(q: FixtureQuery): [string, number][] {
-  return searchVenuesLocal(venues, q.q, getVenueSearchPlaces(), { countyCode: q.county ?? null, limit: q.limit }).map((r) => [
-    keyById.get(r.id) ?? `（不是案例的場地 ${r.id}）`,
-    r.rank + 1,
-  ]);
+  return localRows(q).map((r) => [keyById.get(r.id) ?? `（不是案例的場地 ${r.id}）`, r.rank + 1]);
 }
 
 describe('場地搜尋共用案例（search_cases.json）', () => {
@@ -94,12 +102,30 @@ describe('場地搜尋共用案例（search_cases.json）', () => {
     expect(m?.[1]).toBe(fixtureText);
   });
 
-  it.each(doc.queries.map((q) => [`${q.q}${q.county ? `（限 ${q.county}）` : ''}${q.limit ? `（${q.limit} 筆）` : ''}`, q] as const))(
-    '示意資料模式：%s',
-    (_label, q) => {
-      expect(localResult(q)).toEqual(q.expected);
-    },
-  );
+  it.each(
+    doc.queries.map(
+      (q) =>
+        [`${q.q}${q.county ? `（限 ${q.county}）` : ''}${q.limit ? `（${q.limit} 筆）` : ''}${q.include_closed ? '（含暫停與歇業）' : ''}`, q] as const,
+    ),
+  )('示意資料模式：%s', (_label, q) => {
+    expect(localResult(q)).toEqual(q.expected);
+  });
+
+  it('含暫停與歇業（include_closed）：營業中的結果一筆不差、一律在前面，每一筆都帶對的營業狀態', () => {
+    const statusById = new Map(doc.venues.map((v) => [v.id, v.status]));
+    let withClosed = 0;
+    for (const q of doc.queries) {
+      const open = localRows({ ...q, limit: 50, include_closed: undefined });
+      const all = localRows({ ...q, limit: 50, include_closed: true });
+      expect(open.every((r) => r.status === 'published')).toBe(true);
+      expect(all.slice(0, open.length)).toEqual(open);
+      const rest = all.slice(open.length);
+      expect(rest.every((r) => r.status === 'temporarily_closed' || r.status === 'permanently_closed')).toBe(true);
+      for (const r of all) expect(r.status).toBe(statusById.get(r.id));
+      if (rest.length > 0) withClosed += 1;
+    }
+    expect(withClosed).toBeGreaterThanOrEqual(8);
+  });
 
   it.each(doc.number_forms.map((f) => [f.text, f] as const))('路名數字的每一種寫法：%s', (_text, f) => {
     expect(roadNumberForms(f.text)).toEqual(f.forms);
@@ -120,6 +146,14 @@ describe('場地搜尋共用案例（search_cases.json）', () => {
     }
     // 不該找到的：沒有官方依據的俗名、地址、太短
     for (const q of ['瑞豐夜市', '中山夜市', '東夜市', '基隆廟']) expect(qs.find((x) => x.q === q)?.expected).toEqual([]);
+    // 暫停營業、已歇業（20261226000008）：沒帶 include_closed 不列；帶了照名稱找得到、排在營業中的後面；縣市＋夜市不列
+    const closedKeys = new Set(doc.venues.filter((v) => v.status !== 'published' && v.status !== 'draft').map((v) => v.key));
+    expect(new Set(doc.venues.map((v) => v.status)).size).toBe(4);
+    expect(qs.some((q) => !q.include_closed && q.expected.some(([k]) => closedKeys.has(k)))).toBe(false);
+    expect(qs.find((x) => x.q === '頭份中山市場' && x.include_closed)?.expected).toEqual([['頭份中山暫停', 4]]);
+    const firstMarket = qs.find((x) => x.q === '第一市場' && x.include_closed && !x.limit && !x.county)?.expected ?? [];
+    expect(firstMarket.findIndex(([k]) => closedKeys.has(k))).toBe(firstMarket.filter(([k]) => !closedKeys.has(k)).length);
+    expect(qs.find((x) => x.q === '屏東夜市' && x.include_closed)?.expected.some(([k]) => closedKeys.has(k))).toBe(false);
     // 縣市篩選、筆數上限、舊縣市名、草稿
     expect(qs.some((q) => q.county !== undefined && q.expected.length === 0)).toBe(true);
     expect(qs.some((q) => q.limit !== undefined)).toBe(true);

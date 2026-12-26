@@ -27,6 +27,11 @@ export function isVenueStatus(x: unknown): x is VenueStatus {
   return typeof x === 'string' && VENUE_STATUSES.has(x);
 }
 
+/** 暫停營業或已歇業；營業中、草稿、已合併、沒有狀態（搜尋結果的縣市與鄉鎮市區）回 null */
+export function closedStatusOf(status: VenueStatus | null | undefined): ClosedVenueStatus | null {
+  return status === 'temporarily_closed' || status === 'permanently_closed' ? status : null;
+}
+
 export interface VenueClosureNotice {
   status: ClosedVenueStatus;
   /** 徽章與橫幅的標題 */
@@ -83,9 +88,8 @@ export function favoriteAvailability(id: string, lookup: VenueStatusLookup | und
   const status = lookup.statuses.get(key);
   if (status === undefined) return 'unlisted';
   if (status === 'published') return 'open';
-  if (status === 'temporarily_closed' || status === 'permanently_closed') return status;
   // 草稿（管理員登入時讀得到）、已合併：都已經不是公開的獨立場地
-  return 'unlisted';
+  return closedStatusOf(status) ?? 'unlisted';
 }
 
 export const FAVORITE_AVAILABILITY_LABEL: Readonly<Record<ClosedVenueStatus | 'unlisted', string>> = {

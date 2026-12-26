@@ -197,7 +197,7 @@ erDiagram
 |---|---|---|---|---|
 | venues | 讀 `deleted_at is null and status <> 'draft'`（含暫停、歇業、合併）；不含 `created_by`、`deleted_reason` 欄 | 同 anon | 讀全部列（含草稿、已刪） | 讀寫全部 |
 
-> 公開查詢 RPC（`find_venues`、`search_venues`、`search_places`、`venues_in_bbox`、`venues_nearby`）與三個計數視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`）只算 `status = 'published'`；`v_venue_cards` 會回非草稿的所有狀態，App 自行以 `status` 過濾。
+> 公開查詢 RPC（`find_venues`、`search_venues`、`search_places`、`venues_in_bbox`、`venues_nearby`）與三個計數視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`）只算 `status = 'published'`（唯一例外：`search_venues` 帶 `p_include_closed` 時連暫停營業、已歇業的也列，2026-12-26）；`v_venue_cards` 會回非草稿的所有狀態，App 自行以 `status` 過濾。
 
 ### 3.5 營業時段與休市（[005](../supabase/migrations/20261130000005_venues.sql)）
 
@@ -408,7 +408,7 @@ App 一律用 `supabase.rpc('名稱', {參數})` 或 `.from('視圖').select('�
 | 名稱 | 型態 | 誰能呼叫 | 用途 |
 |---|---|---|---|
 | `find_venues` | INVOKER | anon、登入者 | 「找攤位」主力查詢 |
-| `search_venues` | INVOKER | anon、登入者 | 只搜場地（App 搜尋頁的「場地」組；縣市與鄉鎮在手機上搜，2026-12-04）；也回傳場地的別名（2026-12-26） |
+| `search_venues` | INVOKER | anon、登入者 | 只搜場地（App 搜尋頁的「場地」組；縣市與鄉鎮在手機上搜，2026-12-04）；也回傳場地的別名、可以連暫停營業與已歇業的一起搜（2026-12-26） |
 | `search_places` | INVOKER | anon、登入者 | 縣市／鄉鎮／場地一起搜（舊版 App；新版只用 `search_venues`） |
 | `venues_in_bbox` | INVOKER | anon、登入者 | 地圖可視範圍標記 |
 | `venues_nearby` | INVOKER | anon、登入者 | 附近場地（KNN） |
@@ -510,9 +510,11 @@ returns table (kind text, id_or_code text, title text, subtitle text,
 #### `search_venues`
 
 ```sql
-public.search_venues(q text, p_county_code text default null, p_limit int default 20)
+public.search_venues(q text, p_county_code text default null, p_limit int default 20,
+                     p_include_closed boolean default false)
 returns table (id uuid, title text, subtitle text,
-               lng double precision, lat double precision, rank int, is_demo boolean, aliases text[])
+               lng double precision, lat double precision, rank int, is_demo boolean, aliases text[],
+               status venue_status)
 ```
 
 - 只搜場地（migration `20261204000005`）。App 的「縣市」「鄉鎮市區」兩組在手機上用地圖資料搜尋（離線也能搜），只向伺服器要場地。
@@ -527,8 +529,13 @@ returns table (id uuid, title text, subtitle text,
   - 比前面的字之前，名稱和關鍵字都先把「集中區」換成「集中場」、在「市場」前面加空白：「中區」不會比到「…攤販集中區」裡面，「新市」不會比到「大新市場」裡面。rank 1–3 的整串包含不受影響。
   - 縣市／區名後面緊接「路、街、巷、弄、大道」時是路名，不拆。
   - 最後多一欄 `aliases`（場地的全部別名，沒有是空陣列）：App 用它寫「又稱「…」」（APP_SPEC §4.6）。回傳欄位變多要先 `drop function` 再建；舊版 App 用欄名讀，不受影響。
-- 排序：rank、縣市 sort_order、名稱字數、名稱（字碼順序 `collate "C"`：CI 的 en_US 不分大小寫、本機 C.UTF-8 分，2026-12-11 起兩邊相同）、id。
-- 示意資料模式的 `src/lib/venueSearch.ts` 是同一套規則：共用案例 `src/lib/__tests__/fixtures/search_cases.json`（44 個場地、108 個查詢、20 個數字寫法）由 Jest 與測試 22 各跑一次（`npm run db:gen-search` 嵌入 SQL，Jest 檢查兩邊同步）。App 的 `rank` 是 DB 減 1（0–4，`supabaseMappers`）。
+- **暫停營業、已歇業的也搜得到**（migration `20261226000008`，2026-12-26；[ADR-0014 補充二十七](./adr/0014-admin-create-venue-and-dashboard.md)）：
+  - `p_include_closed = true` 時連 `temporarily_closed`、`permanently_closed` 的也比對（規則和營業中的一樣），**一律排在全部營業中的後面**——名稱完全符合也一樣，也因此不會把營業中的擠出 `p_limit`。`status` 說是哪一種，App 用它標「暫停營業」「已歇業」。
+  - 只打縣市或區名＋「夜市」「市場」（rank 5 的「那裡所有的」）是在找現在能去的地方：不列。要打得出名字、別名或地址才列。
+  - 預設 `false`（null 也是）＝和以前一樣只有營業中的：舊版 App 不帶這個參數、也不會標狀態，直接多列出來會讓人白跑。
+  - 草稿、已合併、已刪除的不管哪一種身分、有沒有帶都不列。
+- 排序：營業中的在前、rank、縣市 sort_order、名稱字數、名稱（字碼順序 `collate "C"`：CI 的 en_US 不分大小寫、本機 C.UTF-8 分，2026-12-11 起兩邊相同）、id。
+- 示意資料模式的 `src/lib/venueSearch.ts` 是同一套規則：共用案例 `src/lib/__tests__/fixtures/search_cases.json`（48 個場地、125 個查詢、20 個數字寫法）由 Jest 與測試 22 各跑一次（`npm run db:gen-search` 嵌入 SQL，Jest 檢查兩邊同步）。App 的 `rank` 是 DB 減 1（0–4，`supabaseMappers`）。
 - `subtitle`＝縣市名＋區名（例：臺中市東區），同名的區分得出縣市；`is_demo` 給畫面標「示意」。
 - 上限同 `search_places`：`q` ≤ 100 字（正規化前，`22023`）、`p_county_code` 5 碼（`22023`）、`p_limit` 夾在 1–50（預設 20）。
 
@@ -1182,8 +1189,8 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `10_helpers_schema.sql` | `vltest` 輔助函式（最先跑，含 `holds_advisory_lock`）；22／368／29、離島 19；**沒有未開 RLS 的表、每張表都有 policy、視圖皆 security_invoker、函式皆固定 search_path**；RPC 存在與 execute 權限；private 表不在 public | 96／1 |
 | `15_private_schema.sql` | anon／authenticated 對 private 每張表、序列、函式都沒權限；public 沒有 boundary；`healthcheck` anon 可呼叫；app_settings；county_interest（只寫不讀、重複、格式、縣市鎖、10,000 天花板、假 hash 灌不掉真實登記） | 46／13 |
 | `20_functions_search.sql` | `normalize_zh`（含 10,000 字上限）、`is_valid_recurrence`（五種格式；「未提供」不能帶其他鍵）、`gen_short_id`、`freshness_of`；`search_places`（q ≤ 100 字、代碼格式）、`venues_in_bbox`（p_limit ≤ 300、陣列上限）、`venues_nearby`（anon） | 89／6 |
-| `21_search_venues.sql` | `search_venues`：常見字（市、區、中、台中）拿得到全部符合的場地；沒被擠掉時與 `search_places` 的場地部分逐筆相同；rank（別名／名稱完全符合、開頭、包含、地址）與排序；草稿、暫停、已刪除不出現（anon 與 bypassrls 的 service_role 都驗）；縣市篩選、`is_demo`、空白／null／`%`／`\`、q ≤ 100 字、3 MB 立即拒絕、預設 20／上限 50／下限 1、INVOKER 與 search_path、anon 可執行；`aliases` 和資料表相同、沒有別名是空陣列 | 36／3 |
-| `22_search_shared.sql` | `search_venues` 和示意資料模式（`src/lib/venueSearch.ts`）的共用案例（20261211000004、20261213000001、20261225000003、20261226000002）：JSON 由 `npm run db:gen-search` 嵌入；先把既有場地都標成已刪除、只留 44 個案例場地（含營業時段），anon 身分逐一比對 108 個查詢回傳的場地與 rank 順序（平常的叫法：水仙宮市場、六合夜市、基隆廟口、新北市新莊區第一市場、台北縣新莊第一市場、新竹竹蓮市場、嘉義文化路夜市、新竹夜市（新竹市和新竹縣都找）；不該找到的：瑞豐夜市、中山夜市、東夜市、基隆廟、台南新莊第一市場、台北新莊第一市場（舊名不去字）；路名數字：延平北路三段／3段、大墩十一街；其他結尾：花博市集、建國花市、建國玉市；攤集區排最後：新化市場、智光黃昏市場；時段：南州早市、崁頂早市（整天都開）、林邊早市（只有黃昏時段，不列）；攤販集中場／集中區、直銷中心、商場；撞字：中區夜市、新市市場、大同路攤販集中場；縣市篩選、limit、草稿不出現、名稱大小寫依字碼排序）；昨天結束與刪掉的時段不算、今天最後一天與還沒開始的算；`road_number_forms` 的 20 個共用案例、1–99 來回、空字串與 null、10,000 字上限、屬性與權限；所有縣市與區名（含縣市全名去掉市／縣）的 `normalize_zh` 只換「臺峯舘」（第一個字比對的前提）、行政區 ≥ 368、縣市 22 | 108 個查詢＋20 個寫法＋19／1 |
+| `21_search_venues.sql` | `search_venues`：常見字（市、區、中、台中）拿得到全部符合的場地；沒被擠掉時與 `search_places` 的場地部分逐筆相同；rank（別名／名稱完全符合、開頭、包含、地址）與排序；草稿、暫停、已刪除不出現（anon 與 bypassrls 的 service_role 都驗）；縣市篩選、`is_demo`、空白／null／`%`／`\`、q ≤ 100 字、3 MB 立即拒絕、預設 20／上限 50／下限 1、INVOKER 與 search_path、anon 可執行；`aliases` 和資料表相同、沒有別名是空陣列；含暫停與歇業（20261226000008）：排在全部營業中的後面（別名完全符合也一樣）、`status` 正確、筆數上限先給營業中的、`false` 與 null 都不含、草稿／已合併／已刪除不出現（service_role 也一樣）；只有一支同名函式、PUBLIC 不能執行 | 43／3 |
+| `22_search_shared.sql` | `search_venues` 和示意資料模式（`src/lib/venueSearch.ts`）的共用案例（20261211000004、20261213000001、20261225000003、20261226000002、20261226000008）：JSON 由 `npm run db:gen-search` 嵌入；先把既有場地都標成已刪除、只留 48 個案例場地（含營業時段；4 個是暫停營業或已歇業），anon 身分逐一比對 125 個查詢回傳的場地與 rank 順序（平常的叫法：水仙宮市場、六合夜市、基隆廟口、新北市新莊區第一市場、台北縣新莊第一市場、新竹竹蓮市場、嘉義文化路夜市、新竹夜市（新竹市和新竹縣都找）；不該找到的：瑞豐夜市、中山夜市、東夜市、基隆廟、台南新莊第一市場、台北新莊第一市場（舊名不去字）；路名數字：延平北路三段／3段、大墩十一街；其他結尾：花博市集、建國花市、建國玉市；攤集區排最後：新化市場、智光黃昏市場；時段：南州早市、崁頂早市（整天都開）、林邊早市（只有黃昏時段，不列）；攤販集中場／集中區、直銷中心、商場；撞字：中區夜市、新市市場、大同路攤販集中場；縣市篩選、limit、草稿不出現、名稱大小寫依字碼排序；暫停與歇業：頭份中山市場、第一市場、瑞光夜市、屏東夜市（不列））；每個查詢再各跑一次含暫停與歇業：營業中的部分一筆不差、在最前面，status 都對；昨天結束與刪掉的時段不算、今天最後一天與還沒開始的算；`road_number_forms` 的 20 個共用案例、1–99 來回、空字串與 null、10,000 字上限、屬性與權限；所有縣市與區名（含縣市全名去掉市／縣）的 `normalize_zh` 只換「臺峯舘」（第一個字比對的前提）、行政區 ≥ 368、縣市 22 | 125 個查詢＋20 個寫法＋24／1 |
 | `25_normalize_shared.sql` | 與前端共用的正規化測試字串（JSON 由 `npm run db:gen-normalize` 嵌入，anon 身分逐組比對）、BOM／零寬字元搜尋（`search_places`）、零寬字元與 10,000 字上限；`normalize_zh` 重建後屬性不變（immutable、strict、parallel safe、search_path、execute 權限）；trigger 與同區同名唯一索引都用新規則；`private.refresh_venues_search_norm()` 只改需要的列、不跳版本、不改 `updated_at`、不寫稽核、trigger 恢復啟用、可重跑 | 33／2 |
 | `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |

@@ -356,6 +356,44 @@ describe('searchVenuesLocal', () => {
     expect(searchVenuesLocal(venues, '西屯', PLACES, { countyCode: '67000' })).toEqual([]);
   });
 
+  it('暫停營業、已歇業：預設不列；includeClosed 才列，一律排在營業中的後面，每一筆都帶營業狀態', () => {
+    const venues = [
+      venue({ id: '1', name: '西屯夜市', venueKind: 'night_market', status: 'permanently_closed' }),
+      venue({ id: '2', name: '逢甲西屯夜市二館', venueKind: 'night_market' }),
+      venue({ id: '3', name: '西屯市場', venueKind: 'public_market', status: 'temporarily_closed' }),
+      venue({ id: '4', name: '西屯舊夜市', venueKind: 'night_market', status: 'draft' }),
+      venue({ id: '5', name: '西屯併掉的夜市', venueKind: 'night_market', status: 'merged' }),
+    ];
+    const got = (q: string, includeClosed?: boolean, limit?: number) =>
+      searchVenuesLocal(venues, q, PLACES, { includeClosed, limit }).map((r) => [r.id, r.rank, r.status]);
+    expect(got('西屯夜市')).toEqual([['2', 2, 'published']]);
+    expect(got('西屯夜市', false)).toEqual([['2', 2, 'published']]);
+    // 名稱完全符合（0）的歇業場地也排在營業中的（2）後面；草稿、已合併不列
+    expect(got('西屯夜市', true)).toEqual([
+      ['2', 2, 'published'],
+      ['1', 0, 'permanently_closed'],
+    ]);
+    // 筆數上限先給營業中的
+    expect(got('西屯夜市', true, 1)).toEqual([['2', 2, 'published']]);
+    // 暫停與歇業之間照原本的順序（rank → 縣市 → 字數 → 字碼：夜 U+591C 在 市 U+5E02 前面），不再分先後
+    expect(got('西屯', true)).toEqual([
+      ['2', 2, 'published'],
+      ['1', 1, 'permanently_closed'],
+      ['3', 1, 'temporarily_closed'],
+    ]);
+  });
+
+  it('只打縣市或區名＋「夜市」「市場」是在找那裡能去的：暫停、歇業的不列；打得出名字才列', () => {
+    const venues = [
+      venue({ id: '1', name: '逢甲夜市', venueKind: 'night_market' }),
+      venue({ id: '2', name: '福星夜市', venueKind: 'night_market', status: 'permanently_closed' }),
+    ];
+    const got = (q: string) => searchVenuesLocal(venues, q, PLACES, { includeClosed: true }).map((r) => [r.id, r.rank]);
+    expect(got('台中夜市')).toEqual([['1', 4]]);
+    expect(got('西屯夜市')).toEqual([['1', 4]]);
+    expect(got('台中福星夜市')).toEqual([['2', 3]]);
+  });
+
   it('路名數字的兩種寫法都找得到，等級與原本的寫法相同', () => {
     const venues = [
       venue({ id: '1', name: '延平北路3段攤販集中場', aliases: ['延三市集'] }),

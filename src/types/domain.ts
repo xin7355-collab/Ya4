@@ -457,6 +457,8 @@ export interface SearchResult {
   isDemo?: boolean;
   /** 場地的全部別名（搜尋結果用來寫「又稱「…」」）；縣市與鄉鎮市區沒有這一欄 */
   aliases?: readonly string[];
+  /** 場地的營業狀態（搜尋結果用來標「暫停營業」「已歇業」）；縣市與鄉鎮市區沒有這一欄 */
+  status?: VenueStatus;
 }
 
 export type DataMode = 'mock' | 'supabase';

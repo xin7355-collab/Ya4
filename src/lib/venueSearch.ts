@@ -1,6 +1,6 @@
 /**
  * 場地搜尋（示意資料模式）：與 DB public.search_venues 同一套比對與排序（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的
- * 篩選邏輯」；migration 20261211000004、20261213000001、20261225000003、20261226000002）。
+ * 篩選邏輯」；migration 20261211000004、20261213000001、20261225000003、20261226000002、20261226000008）。
  *
  * 關鍵字先換成每一種路名數字的寫法（延平北路三段＝延平北路3段；roadNumberForms），任一種符合就算。
  *
@@ -18,8 +18,12 @@
  *        跟 a 一起用時可以只剩「夜市」「早市」「市場」（weak）。
  *   4 只是「那個縣市／區所有的夜市、早市、市場或市集」（weak；「新化市場」裡新化區其他的市場），或名稱有那幾個字、
  *     但不確定是那一類（「智光市場」→智光黃昏攤集區；打「…早市」時還不知道是早市還是黃昏的市場）：排在確定的後面。
- * 排序：rank → 縣市排序 → 名稱字數 → 名稱（字碼順序）→ id，最多 limit 筆（預設 20）。
+ * 排序：營業中的在前面 → rank → 縣市排序 → 名稱字數 → 名稱（字碼順序）→ id，最多 limit 筆（預設 20）。
  *   DB 的名稱比較也用字碼順序（collate "C"，migration 20261211000004 起），兩邊的順序相同。
+ *
+ * 暫停營業、已歇業（includeClosed，DB 的 p_include_closed）：打得出名字才列，一律排在全部營業中的後面，結果帶 status
+ *   讓畫面標「暫停營業」「已歇業」。只打縣市或區名＋「夜市」「市場」（weak）是在找那裡能去的，不列。
+ *   草稿、已合併的一律不列。
  *
  * 拆解比對時，名稱裡的「集中區」「市場」先隔開（splitWords）：前後兩個詞連在一起會湊出別的地名——
  *   「…攤販集中區」裡有「中區」、「大新市場」裡有「新市」，「中區市場」「新市市場」會先列出外地的場地。
@@ -32,7 +36,8 @@ import { normalizeZh } from '@/lib/normalizeZh';
 import { roadNumberForms } from '@/lib/roadNumberForms';
 import { clampSearchQuery } from '@/lib/searchQuery';
 import { compareCodePoints } from '@/lib/stallSearch';
-import type { SearchResult } from '@/types/domain';
+import { closedStatusOf } from '@/lib/venueStatus';
+import type { SearchResult, VenueStatus } from '@/types/domain';
 
 /** 縣市（names：全名、簡稱、全名去掉「市／縣」（countyStem）、舊名；原始字串，這裡才正規化） */
 export interface SearchCounty {
@@ -75,8 +80,8 @@ export interface SearchableVenue {
   venueKind: string;
   /** 還沒結束的營業時段類型（DB session_type；與 VenueCard.sessionTypes 相同）；空的＝還沒有營業時間資料 */
   sessionTypes: readonly string[];
-  /** 只有 published 會出現在結果裡（與 search_venues 相同） */
-  status: string;
+  /** 只有營業中的會出現在結果裡；要連暫停營業、已歇業的也列時用 includeClosed（與 search_venues 相同） */
+  status: VenueStatus;
   countyCode: string;
   districtCode: string;
   countyName: string;
@@ -316,6 +321,8 @@ function directRank(v: DecomposeTarget, forms: readonly string[]): number {
 export interface VenueSearchOptions {
   countyCode?: string | null;
   limit?: number;
+  /** 連暫停營業、已歇業的也列（search_venues 的 p_include_closed，預設不列） */
+  includeClosed?: boolean;
 }
 
 /** 示意資料模式的 search_venues：比對、拆解、排序（見檔頭） */
@@ -330,19 +337,23 @@ export function searchVenuesLocal(
   if (!needle) return [];
   const forms = roadNumberForms(needle);
   const terms = forms.flatMap((f) => decomposeQuery(f, places));
+  // 暫停營業、已歇業的不比「那裡所有的夜市／市場」：打得出名字才列
+  const namedTerms = terms.filter((t) => !t.weak);
   const countySort = new Map(places.counties.map((c) => [c.code, c.sort]));
-  const hits: { v: SearchableVenue; rank: number; sort: number; length: number }[] = [];
+  const hits: { v: SearchableVenue; closed: boolean; rank: number; sort: number; length: number }[] = [];
   for (const v of venues) {
-    if (v.status !== 'published') continue;
+    const closed = closedStatusOf(v.status) !== null;
+    if (v.status !== 'published' && !(closed && opts?.includeClosed)) continue;
     if (opts?.countyCode && v.countyCode !== opts.countyCode) continue;
     let rank = directRank(v, forms);
-    if (rank < 0) rank = decomposeRank(v, terms);
+    if (rank < 0) rank = decomposeRank(v, closed ? namedTerms : terms);
     if (rank < 0) continue;
-    hits.push({ v, rank, sort: countySort.get(v.countyCode) ?? 999, length: charLength(v.name) });
+    hits.push({ v, closed, rank, sort: countySort.get(v.countyCode) ?? 999, length: charLength(v.name) });
   }
   return hits
     .sort(
       (a, b) =>
+        Number(a.closed) - Number(b.closed) ||
         a.rank - b.rank ||
         a.sort - b.sort ||
         a.length - b.length ||
@@ -360,6 +371,7 @@ export function searchVenuesLocal(
       rank,
       isDemo: v.isDemo,
       aliases: v.aliases,
+      status: v.status,
     }));
 }
 

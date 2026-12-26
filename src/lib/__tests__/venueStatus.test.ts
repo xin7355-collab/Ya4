@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  closedStatusOf,
   closureConfirmedLine,
   favoriteAvailability,
   favoriteAvailabilityLabel,
@@ -49,6 +50,14 @@ describe('venueClosureNotice：場地頁的暫停營業／已歇業', () => {
     expect(venueClosureNotice('published')).toBeNull();
     expect(venueClosureNotice('draft')).toBeNull();
     expect(venueClosureNotice('merged')).toBeNull();
+  });
+});
+
+describe('closedStatusOf：要不要標暫停營業／已歇業', () => {
+  it('只有這兩種；營業中、草稿、已合併、沒有狀態（縣市與鄉鎮市區的搜尋結果）回 null', () => {
+    expect(closedStatusOf('temporarily_closed')).toBe('temporarily_closed');
+    expect(closedStatusOf('permanently_closed')).toBe('permanently_closed');
+    for (const s of ['published', 'draft', 'merged', null, undefined] as const) expect(closedStatusOf(s)).toBeNull();
   });
 });
 

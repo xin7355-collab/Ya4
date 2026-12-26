@@ -8,7 +8,7 @@
 // 防止忘記重新產生：searchShared.test.ts 會比對 SQL 裡嵌的內容與 JSON 原文，不同就失敗。
 //
 // 這裡先檢查案例本身：DB 的 CHECK 與唯一索引（同一區不能同名、座標要在臺灣範圍內…）、查詢參數是 search_venues
-// 的參數、expected 的順序合乎排序規則（rank → 縣市排序 → 名稱字數 → 名稱字碼順序 → id）。否則 SQL 測試會在
+// 的參數、expected 的順序合乎排序規則（營業中的在前 → rank → 縣市排序 → 名稱字數 → 名稱字碼順序 → id）。否則 SQL 測試會在
 // 「建資料」那一步失敗，或看不出是案例寫錯還是查詢算錯。
 //
 // 用法：
@@ -37,6 +37,8 @@ const SESSION_TYPES = new Set([
 ]);
 // merged 需要 merged_into_id，案例不用
 const STATUS = new Set(['draft', 'published', 'temporarily_closed', 'permanently_closed']);
+// 帶 include_closed 才會出現在結果裡的（search_venues 的 p_include_closed）
+const CLOSED = new Set(['temporarily_closed', 'permanently_closed']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 // 縣市排序（seed 01 的 counties.sort_order＝地圖資產的 sort）：檢查 expected 的順序用
 const COUNTY_SORT = JSON.parse(readFileSync(join(ROOT, 'assets', 'maps', 'taiwan.json'), 'utf8')).counties.reduce(
@@ -114,7 +116,7 @@ if (!Array.isArray(doc.queries) || doc.queries.length === 0) fail(`${FIXTURE} �
 const queryIds = new Set();
 doc.queries.forEach((q, i) => {
   const where = `${FIXTURE} queries[${i}]（${q?.q}）`;
-  const allowed = new Set(['q', 'county', 'limit', 'note', 'expected']);
+  const allowed = new Set(['q', 'county', 'limit', 'include_closed', 'note', 'expected']);
   for (const k of Object.keys(q ?? {})) if (!allowed.has(k)) fail(`${where}：不認得的欄位 ${k}`);
   // App 送出前去掉前後空白、截到 100 字（clampSearchQuery）；超過 100 字 DB 會擋，兩邊不會一樣
   if (typeof q?.q !== 'string' || q.q.trim() !== q.q || chars(q.q) < 1 || chars(q.q) > 100) {
@@ -122,8 +124,10 @@ doc.queries.forEach((q, i) => {
   }
   if (q.county !== undefined && !COUNTY_SORT.has(q.county)) fail(`${where} 的 county 必須是縣市代碼`);
   if (q.limit !== undefined && !(Number.isInteger(q.limit) && q.limit >= 1 && q.limit <= 50)) fail(`${where} 的 limit 必須是 1–50`);
+  // 沒寫＝不列暫停營業、已歇業的；false 和沒寫一樣，不准兩種寫法
+  if (q.include_closed !== undefined && q.include_closed !== true) fail(`${where} 的 include_closed 只能是 true；不要就不寫`);
   if (typeof q.note !== 'string' || q.note.trim() === '') fail(`${where} 要寫 note（這個案例在防什麼）`);
-  const id = `${q.q}|${q.county ?? ''}|${q.limit ?? ''}`;
+  const id = `${q.q}|${q.county ?? ''}|${q.limit ?? ''}|${q.include_closed ?? ''}`;
   if (queryIds.has(id)) fail(`${where}：同樣的查詢重複`);
   queryIds.add(id);
   if (!Array.isArray(q.expected)) fail(`${where} 的 expected 必須是 [代號, rank] 的陣列`);
@@ -135,16 +139,21 @@ doc.queries.forEach((q, i) => {
     const [k, rank] = e;
     const v = keys.get(k);
     if (!v) fail(`${where}.expected 有不認得的代號：${k}`);
-    if (v.status !== 'published') fail(`${where}.expected 的「${k}」沒有發佈，不可能出現在結果裡`);
+    if (v.status !== 'published' && !(q.include_closed && CLOSED.has(v.status))) {
+      fail(`${where}.expected 的「${k}」是 ${v.status}，不可能出現在結果裡（暫停營業、已歇業的要寫 include_closed）`);
+    }
     if (q.county !== undefined && v.district_code.slice(0, 5) !== q.county) fail(`${where}.expected 的「${k}」不在 ${q.county}`);
     if (seen.has(k)) fail(`${where}.expected 重複：${k}`);
     seen.add(k);
     if (!(Number.isInteger(rank) && rank >= 1 && rank <= 5)) fail(`${where}.expected 的 rank 必須是 1–5（DB 的寫法）`);
-    const cur = { k, rank, sort: COUNTY_SORT.get(v.district_code.slice(0, 5)), len: chars(v.name), name: v.name, id: v.id };
+    const closed = CLOSED.has(v.status) ? 1 : 0;
+    const cur = { k, closed, rank, sort: COUNTY_SORT.get(v.district_code.slice(0, 5)), len: chars(v.name), name: v.name, id: v.id };
     if (prev) {
-      const order = [cur.rank - prev.rank, cur.sort - prev.sort, cur.len - prev.len];
+      const order = [cur.closed - prev.closed, cur.rank - prev.rank, cur.sort - prev.sort, cur.len - prev.len];
       const first = order.find((d) => d !== 0);
-      if (first !== undefined && first < 0) fail(`${where}.expected 的順序不對：「${prev.k}」應該在「${k}」後面（rank → 縣市排序 → 名稱字數）`);
+      if (first !== undefined && first < 0) {
+        fail(`${where}.expected 的順序不對：「${prev.k}」應該在「${k}」後面（營業中的在前 → rank → 縣市排序 → 名稱字數）`);
+      }
       // 同 rank、同縣市、同字數：名稱依字碼順序（DB 的 collate "C"、前端的 compareCodePoints），同名依 id
       if (first === undefined && (cmpCodePoints(cur.name, prev.name) || (cur.id < prev.id ? -1 : 1)) < 0) {
         fail(`${where}.expected：「${prev.k}」與「${k}」同 rank、同縣市、同字數，要依名稱字碼順序（同名依 id）排`);

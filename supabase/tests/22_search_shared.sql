@@ -4,6 +4,7 @@
 --          ＋ migration 20261213000001_search_venues_county_stem（開頭打「新竹」「嘉義」也會拆開：縣市全名去掉市／縣）
 --          ＋ migration 20261225000003_search_venues_number_forms（路名數字的兩種寫法；「…市集」「…花市」結尾；攤集區排 5）
 --          ＋ migration 20261226000002_search_venues_more_endings（「…早市」「…黃昏市場」看營業時段；攤販集中場、直銷中心、商場）
+--          ＋ migration 20261226000008_search_venues_include_closed（暫停營業、已歇業的照名稱也找得到，排在營業中的後面）
 --
 --   案例在 src/lib/__tests__/fixtures/search_cases.json；下方標記之間的區塊由
 --   scripts/db/gen-search-cases.mjs 產生（npm run db:gen-search），jest（src/lib/__tests__/searchShared.test.ts）
@@ -12,8 +13,9 @@
 --
 --   作法：交易裡先把既有場地（示意資料）都標成已刪除，再照案例建場地與營業時段（行政區照案例手動指定），
 --   讓 search_venues 看到的場地和 jest 交給 searchVenuesLocal 的完全相同。之後以 anon 身分比對：
---     1. 每個查詢依序回傳的 [代號, rank]＝案例的 expected（含縣市篩選與筆數上限）；
---        已經結束、刪掉的時段不算，今天是最後一天、還沒開始的算
+--     1. 每個查詢依序回傳的 [代號, rank]＝案例的 expected（含縣市篩選、筆數上限、含不含暫停與歇業）；
+--        已經結束、刪掉的時段不算，今天是最後一天、還沒開始的算；
+--        每個查詢都再跑一次「含暫停與歇業」：營業中的部分一筆不差、一律在前面，status 都對
 --     2. 路名數字的每一種寫法（road_number_forms）＝案例的 number_forms；函式的屬性、權限與長度上限
 --     3. 拆解比對靠的前提：縣市與區名的 normalize_zh 只換「臺峯舘」（search_venues 先比第一個字再正規化）
 --   結束時 rollback，資料庫不留任何東西。
@@ -28,7 +30,7 @@ select set_config('request.jwt.claims', '', true);
 create temporary table search_cases_doc on commit drop as
 select $cases$
 {
-  "$comment": "場地搜尋：前端（src/lib/venueSearch.ts searchVenuesLocal，示意資料模式）與 DB（public.search_venues）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」；migration 20261211000004 的拆解比對、20261213000001 的縣市全名去掉市／縣（新竹、嘉義）、20261225000003 的路名數字兩種寫法與「…市集」「…花市」結尾、20261226000002 的「…早市」「…黃昏市場」「…菜市場」「…攤販集中場」「…直銷中心」「…商場」結尾與營業時段）。jest：src/lib/__tests__/searchShared.test.ts；SQL：supabase/tests/22_search_shared.sql（改完本檔執行 npm run db:gen-search 同步，jest 會檢查兩邊一致）。兩邊看到的場地完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地交給 searchVenuesLocal。venues[].key 是案例裡的代號（名稱可以重複，代號不行）；venues[].session_types 是還沒結束的營業時段類型（沒寫＝還沒有營業時間資料）；queries[].expected 是依序應回傳的 [代號, rank]，rank 用 DB 的寫法（1 名稱或別名完全符合、2 名稱開頭、3 名稱／別名／地址包含、4 拆解比對、5 只是那個縣市／區的夜市、早市、市場或市集，或名稱有那幾個字但不確定是那一類（攤集區、不知道是早市還是黃昏的市場）；前端的 rank 是這個減 1）。county、limit 是 search_venues 的 p_county_code、p_limit，沒寫＝不限、20。number_forms 是路名數字換寫法（前端 roadNumberForms、DB public.road_number_forms）的輸入（已正規化）與依序回傳的每一種寫法。名稱是照真實的官方名稱與俗稱挑的（這次要修的就是「名稱照清冊寫、攤販打俗稱」），所在的區與類型只為了測試方便，不代表真實資料。排序：同 rank 先比縣市排序、再比名稱字數；兩邊只有「同 rank、同縣市、同字數、不同名稱」時，DB 的預設排序規則與前端的字碼順序可能對調，產生器會擋下這種案例；同名的場地（新莊、瑞芳的第一公有市場）依 id 排。",
+  "$comment": "場地搜尋：前端（src/lib/venueSearch.ts searchVenuesLocal，示意資料模式）與 DB（public.search_venues）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的篩選邏輯」；migration 20261211000004 的拆解比對、20261213000001 的縣市全名去掉市／縣（新竹、嘉義）、20261225000003 的路名數字兩種寫法與「…市集」「…花市」結尾、20261226000002 的「…早市」「…黃昏市場」「…菜市場」「…攤販集中場」「…直銷中心」「…商場」結尾與營業時段、20261226000008 的暫停營業與已歇業（include_closed））。jest：src/lib/__tests__/searchShared.test.ts；SQL：supabase/tests/22_search_shared.sql（改完本檔執行 npm run db:gen-search 同步，jest 會檢查兩邊一致）。兩邊看到的場地完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地交給 searchVenuesLocal。venues[].key 是案例裡的代號（名稱可以重複，代號不行）；venues[].session_types 是還沒結束的營業時段類型（沒寫＝還沒有營業時間資料）；queries[].expected 是依序應回傳的 [代號, rank]，rank 用 DB 的寫法（1 名稱或別名完全符合、2 名稱開頭、3 名稱／別名／地址包含、4 拆解比對、5 只是那個縣市／區的夜市、早市、市場或市集，或名稱有那幾個字但不確定是那一類（攤集區、不知道是早市還是黃昏的市場）；前端的 rank 是這個減 1）。county、limit、include_closed 是 search_venues 的 p_county_code、p_limit、p_include_closed，沒寫＝不限、20、不列暫停營業與已歇業的。number_forms 是路名數字換寫法（前端 roadNumberForms、DB public.road_number_forms）的輸入（已正規化）與依序回傳的每一種寫法。名稱是照真實的官方名稱與俗稱挑的（這次要修的就是「名稱照清冊寫、攤販打俗稱」），所在的區與類型只為了測試方便，不代表真實資料。排序：營業中的一律在前面；同 rank 先比縣市排序、再比名稱字數；兩邊只有「同 rank、同縣市、同字數、不同名稱」時，DB 的預設排序規則與前端的字碼順序可能對調，產生器會擋下這種案例；同名的場地（新莊、瑞芳的第一公有市場）依 id 排。",
   "venues": [
     { "key": "水仙宮公有", "id": "2c5e0000-0000-4000-a000-000000000001", "name": "水仙宮公有零售市場", "aliases": [], "venue_kind": "public_market", "address": null, "district_code": "67000370", "lng": 120.19928, "lat": 22.99312, "status": "published" },
     { "key": "水仙宮民有", "id": "2c5e0000-0000-4000-a000-000000000002", "name": "水仙宮民有市場", "aliases": [], "venue_kind": "private_market", "address": null, "district_code": "67000370", "lng": 120.1995, "lat": 22.9933, "status": "published" },
@@ -73,7 +75,11 @@ select $cases$
     { "key": "中芸漁港", "id": "2c5e0000-0000-4000-a000-000000000041", "name": "中芸漁港漁產品直銷中心", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "10013030", "lng": 120.4405, "lat": 22.4635, "status": "published" },
     { "key": "中洲商場", "id": "2c5e0000-0000-4000-a000-000000000042", "name": "中洲商場", "aliases": [], "venue_kind": "public_market", "session_types": ["morning_market"], "address": null, "district_code": "10013030", "lng": 120.4525, "lat": 22.4665, "status": "published" },
     { "key": "新市公有", "id": "2c5e0000-0000-4000-a000-000000000043", "name": "新市公有零售市場", "aliases": [], "venue_kind": "public_market", "address": null, "district_code": "67000200", "lng": 120.2925, "lat": 23.0792, "status": "published" },
-    { "key": "大墩外攤", "id": "2c5e0000-0000-4000-a000-000000000044", "name": "大墩市場外攤", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "66000070", "lng": 120.6445, "lat": 24.1385, "status": "published" }
+    { "key": "大墩外攤", "id": "2c5e0000-0000-4000-a000-000000000044", "name": "大墩市場外攤", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "66000070", "lng": 120.6445, "lat": 24.1385, "status": "published" },
+    { "key": "頭份中山暫停", "id": "2c5e0000-0000-4000-a000-000000000045", "name": "中山市場", "aliases": [], "venue_kind": "public_market", "session_types": ["morning_market"], "address": "苗栗縣頭份市中山路13號旁", "district_code": "10005050", "lng": 120.9118, "lat": 24.6691, "status": "temporarily_closed" },
+    { "key": "斗六第一歇業", "id": "2c5e0000-0000-4000-a000-000000000046", "name": "斗六第一公有零售市場", "aliases": ["第一市場"], "venue_kind": "public_market", "address": null, "district_code": "10009010", "lng": 120.5689, "lat": 23.7052, "status": "permanently_closed" },
+    { "key": "瑞光歇業", "id": "2c5e0000-0000-4000-a000-000000000047", "name": "瑞光夜市", "aliases": [], "venue_kind": "night_market", "session_types": ["night_market"], "address": null, "district_code": "10013010", "lng": 120.4735, "lat": 22.6669, "status": "permanently_closed" },
+    { "key": "前鎮攤集歇業", "id": "2c5e0000-0000-4000-a000-000000000048", "name": "前鎮第一臨時攤集區", "aliases": [], "venue_kind": "fair_ground", "address": null, "district_code": "64000090", "lng": 120.3082, "lat": 22.5885, "status": "permanently_closed" }
   ],
   "queries": [
     { "q": "水仙宮市場", "note": "「…市場」：前面的字在市場類場地的名稱裡（公有、民有、零售不計）；同 rank 名稱短的在前", "expected": [["水仙宮民有", 4], ["水仙宮公有", 4]] },
@@ -183,7 +189,24 @@ select $cases$
     { "q": "大同路攤販集中場", "note": "區名後面接「路」是路名：不拆成大同區的「路攤販集中場」（延平北路3段攤販集中場不列）", "expected": [] },
     { "q": "大同路3段攤販集中場", "note": "路名有段數也一樣", "expected": [] },
     { "q": "大同延平北路攤販集中場", "note": "區名後面接別的字照樣拆", "expected": [["延三", 4]] },
-    { "q": "大墩市場早市", "note": "前面的字裡有「市場」也一樣；攤集場沒寫早市、沒有時段資料＝可能是", "expected": [["大墩外攤", 5]] }
+    { "q": "大墩市場早市", "note": "前面的字裡有「市場」也一樣；攤集場沒寫早市、沒有時段資料＝可能是", "expected": [["大墩外攤", 5]] },
+    { "q": "頭份中山市場", "note": "暫停營業的：沒帶 include_closed（舊版 App）不列，和以前一樣", "expected": [] },
+    { "q": "頭份中山市場", "include_closed": true, "note": "暫停營業的照平常的叫法（區名＋名稱）找得到", "expected": [["頭份中山暫停", 4]] },
+    { "q": "中山市場", "include_closed": true, "note": "只有暫停營業的那一個；名稱完全符合照樣是 1", "expected": [["頭份中山暫停", 1]] },
+    { "q": "中山路13號", "include_closed": true, "note": "地址也比（和營業中的同一套規則）", "expected": [["頭份中山暫停", 3]] },
+    { "q": "頭份市場", "include_closed": true, "note": "只打區名＋市場＝找那裡能去的：名稱沒有「頭份」的暫停場地不列", "expected": [] },
+    { "q": "頭份早市", "include_closed": true, "note": "區名＋早市也一樣：有早市時段的暫停場地不列", "expected": [] },
+    { "q": "第一市場", "include_closed": true, "note": "已歇業的別名完全符合（1）也排在全部營業中的（4）後面；可能是的（5）再後面", "expected": [["新莊第一", 4], ["瑞芳第一", 4], ["東區第一", 4], ["斗六第一歇業", 1], ["前鎮攤集歇業", 5]] },
+    { "q": "第一市場", "include_closed": true, "limit": 3, "note": "筆數上限先給營業中的：歇業的不會把營業中的擠掉", "expected": [["新莊第一", 4], ["瑞芳第一", 4], ["東區第一", 4]] },
+    { "q": "第一市場", "include_closed": true, "limit": 4, "note": "營業中的列完還有空位才列歇業的", "expected": [["新莊第一", 4], ["瑞芳第一", 4], ["東區第一", 4], ["斗六第一歇業", 1]] },
+    { "q": "第一市場", "include_closed": true, "county": "10009", "note": "縣市篩選對歇業的一樣有效", "expected": [["斗六第一歇業", 1]] },
+    { "q": "斗六市場", "include_closed": true, "note": "名稱寫著「斗六」：不是只有區名對到，照列", "expected": [["斗六第一歇業", 4]] },
+    { "q": "斗六第一市場", "note": "已歇業的：沒帶 include_closed 不列", "expected": [] },
+    { "q": "瑞光夜市", "include_closed": true, "note": "已歇業的夜市照名稱找得到（不會寫成「沒收錄」）", "expected": [["瑞光歇業", 1]] },
+    { "q": "屏東夜市", "include_closed": true, "note": "縣市＋夜市＝那裡能去的夜市：已歇業的不列，結果和沒帶一樣", "expected": [["永大", 5]] },
+    { "q": "前鎮第一市場", "include_closed": true, "note": "歇業的攤集區名稱有前面的字、沒寫市場：可能是，排 5", "expected": [["前鎮攤集歇業", 5]] },
+    { "q": "開元市場", "include_closed": true, "note": "草稿不管有沒有帶都不列", "expected": [["開元民有", 4]] },
+    { "q": "夜市", "include_closed": true, "note": "只打「夜市」：名稱裡有的都列，營業中的在前面，歇業的在最後（縣市排序在前也一樣）", "expected": [["竹北夜市", 3], ["中華路", 3], ["大寫B", 3], ["小寫a", 3], ["旱溪", 3], ["文化路", 3], ["東區夜市", 3], ["地址在中山路", 3], ["六合", 3], ["四維", 3], ["台東觀光", 3], ["瑞光歇業", 3]] }
   ],
   "number_forms": [
     { "text": "延平北路三段", "forms": ["延平北路三段", "延平北路3段"], "note": "國字換阿拉伯數字；第一個是原本的字" },
@@ -265,7 +288,7 @@ grant select on search_cases_doc, search_case_venues, search_case_queries to ano
 set local role anon;
 
 -- ---------------------------------------------------------------------
--- 1. 每個查詢：依序回傳的 [代號, rank]＝expected（county、limit 沒寫＝不限、20）
+-- 1. 每個查詢：依序回傳的 [代號, rank]＝expected（county、limit、include_closed 沒寫＝不限、20、不列暫停與歇業）
 -- ---------------------------------------------------------------------
 do $$
 declare
@@ -277,19 +300,58 @@ begin
   for q in select * from search_case_queries order by query_no loop
     select coalesce(pg_catalog.array_agg(coalesce(c.key, '（不是案例的場地）') || ':' || s.rank order by s.ord), '{}')
       into v_got
-      from public.search_venues(q.doc ->> 'q', q.doc ->> 'county', coalesce((q.doc ->> 'limit')::integer, 20))
-           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, ord)
+      from public.search_venues(q.doc ->> 'q', q.doc ->> 'county', coalesce((q.doc ->> 'limit')::integer, 20),
+                                coalesce((q.doc ->> 'include_closed')::boolean, false))
+           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)
       left join search_case_venues c on c.venue_id = s.id;
     select coalesce(pg_catalog.array_agg((e ->> 0) || ':' || (e ->> 1) order by t.ord), '{}')
       into v_want
       from pg_catalog.jsonb_array_elements(q.doc -> 'expected') with ordinality as t(e, ord);
     if v_got is distinct from v_want then
-      raise exception '查詢 %「%」（county=%、limit=%；%）應為 %，實際 %', q.query_no, q.doc ->> 'q',
-        coalesce(q.doc ->> 'county', '不限'), coalesce(q.doc ->> 'limit', '20'), q.doc ->> 'note', v_want, v_got;
+      raise exception '查詢 %「%」（county=%、limit=%、include_closed=%；%）應為 %，實際 %', q.query_no, q.doc ->> 'q',
+        coalesce(q.doc ->> 'county', '不限'), coalesce(q.doc ->> 'limit', '20'), coalesce(q.doc ->> 'include_closed', 'false'),
+        q.doc ->> 'note', v_want, v_got;
     end if;
     v_n := v_n + 1;
   end loop;
   assert v_n >= 30, '查詢只有 ' || v_n || ' 個（JSON 沒有正確嵌入？）';
+end
+$$;
+
+-- 每個查詢都跑兩次（不含／含暫停與歇業，各拿滿 50 筆）：營業中的部分內容與順序完全相同、一律在前面；status 和案例相同。
+-- 舊版 App 不帶第 4 個參數，所以「不含」這一邊故意不寫參數（用預設值）
+do $$
+declare
+  q record;
+  v_open text[];
+  v_all text[];
+  v_status text;
+  v_with_closed integer := 0;
+begin
+  for q in select * from search_case_queries order by query_no loop
+    select coalesce(pg_catalog.array_agg(s.id || ':' || s.rank || ':' || s.status order by s.ord), '{}') into v_open
+      from public.search_venues(q.doc ->> 'q', q.doc ->> 'county', 50)
+           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord);
+    select coalesce(pg_catalog.array_agg(s.id || ':' || s.rank || ':' || s.status order by s.ord), '{}'),
+           pg_catalog.string_agg(c.key, '、') filter (where s.status::text is distinct from c.doc ->> 'status')
+      into v_all, v_status
+      from public.search_venues(q.doc ->> 'q', q.doc ->> 'county', 50, true)
+           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)
+      left join search_case_venues c on c.venue_id = s.id;
+    assert not exists (select 1 from pg_catalog.unnest(v_open) as x where x not like '%:published'),
+      '「' || (q.doc ->> 'q') || '」：沒帶參數時只能有營業中的：' || v_open::text;
+    assert v_all[1:pg_catalog.cardinality(v_open)] = v_open,
+      '「' || (q.doc ->> 'q') || '」：含暫停與歇業時，營業中的部分要一筆不差、在最前面：' || v_open::text || ' ／ ' || v_all::text;
+    assert not exists (
+      select 1 from pg_catalog.unnest(v_all[pg_catalog.cardinality(v_open) + 1:]) as x
+       where x not like '%:temporarily_closed' and x not like '%:permanently_closed'
+    ), '「' || (q.doc ->> 'q') || '」：後面只能是暫停營業、已歇業的：' || v_all::text;
+    assert v_status is null, '「' || (q.doc ->> 'q') || '」：status 和資料不同：' || v_status;
+    if pg_catalog.cardinality(v_all) > pg_catalog.cardinality(v_open) then
+      v_with_closed := v_with_closed + 1;
+    end if;
+  end loop;
+  assert v_with_closed >= 8, '只有 ' || v_with_closed || ' 個查詢列出暫停或歇業的（案例不夠，上面的比對是空的）';
 end
 $$;
 
