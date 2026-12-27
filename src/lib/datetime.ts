@@ -81,10 +81,15 @@ export function formatSpokenDate(date: string): string {
   return `${y} 年 ${m} 月 ${d} 日`;
 }
 
+/** 'YYYY-MM-DD' → '12/10'（按鈕這種放不下星期的地方；沒有年份，只用在一兩個月內的日期） */
+export function formatMonthDay(date: string): string {
+  const { m, d } = parseDateOnly(date);
+  return `${m}/${d}`;
+}
+
 /** 'YYYY-MM-DD' → '12/10（四）' */
 export function formatShortDate(date: string): string {
-  const { m, d } = parseDateOnly(date);
-  return `${m}/${d}（${WEEKDAY_SHORT[weekdayOfDate(date)]}）`;
+  return `${formatMonthDay(date)}（${WEEKDAY_SHORT[weekdayOfDate(date)]}）`;
 }
 
 /**

@@ -11,7 +11,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { installRequestLog, loggedCalls } from './support/requestLog';
+import { installRequestLog, listedFinds, loggedCalls } from './support/requestLog';
 import { escapeRegExp } from './support/text';
 
 const GEO_COUNTER_KEY = '__VENDORLIFE_GEO_CALLS_E2E__';
@@ -202,7 +202,7 @@ test.describe('篩選狀態（APP_SPEC §4.5）', () => {
     await find.chooseOption('攤位費上限', 'NT$1,000 以內');
     await expect.poll(() => find.resultCount(), { message: '篩選後應該變少' }).toBeLessThan(all);
     const filtered = await find.resultCount();
-    const callsBefore = (await loggedCalls(page, 'findVenues')).length;
+    const callsBefore = (await listedFinds(page)).length;
 
     for (const other of ['地圖', '收藏', '我的'] as const) {
       await test.step(`切到「${other}」再回來`, async () => {
@@ -214,7 +214,7 @@ test.describe('篩選狀態（APP_SPEC §4.5）', () => {
         expect(await find.resultCount()).toBe(filtered);
       });
     }
-    expect((await loggedCalls(page, 'findVenues')).length, '切分頁不應該重新查詢').toBe(callsBefore);
+    expect((await listedFinds(page)).length, '切分頁不應該重新查詢').toBe(callsBefore);
 
     await test.step('重新整理：條件重設成不限、筆數回到全部', async () => {
       await page.reload();

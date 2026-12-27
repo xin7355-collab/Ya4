@@ -38,6 +38,18 @@ export async function loggedCalls(page: Page, method?: string): Promise<LoggedCa
   return method ? calls.filter((c) => c.method === method) : calls;
 }
 
+/** findVenues 的條件（只列測試用得到的） */
+export interface FindArgs {
+  countyCode: string | null;
+  byArea: boolean;
+  recruitingOnly: boolean;
+}
+
+/** 找攤位、首頁清單送了什麼條件；不算首頁「招商中 N 處」自己讀的那一份（一切到首頁就會送） */
+export async function listedFinds(page: Page): Promise<FindArgs[]> {
+  return (await loggedCalls(page, 'findVenues')).map((c) => c.args[0] as FindArgs).filter((f) => !f.recruitingOnly);
+}
+
 /** 依序送出的搜尋關鍵字 */
 export async function searchedQueries(page: Page): Promise<string[]> {
   return (await loggedCalls(page, 'search')).map((c) => String(c.args[0]));

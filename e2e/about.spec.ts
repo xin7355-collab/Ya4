@@ -27,7 +27,7 @@ import {
 } from '../src/constants/attribution';
 import { CONTENT_POLICY_URL, PRIVACY_POLICY_URL, SORTING_POLICY } from '../src/constants/policies';
 import { expect, test } from './fixtures';
-import { readQueryCache } from './support/storage';
+import { queryCacheTimestamp, readQueryCache } from './support/storage';
 
 const OPENED = '__VENDORLIFE_OPENED_E2E__';
 
@@ -137,7 +137,8 @@ test.describe('我的 → 資料模式的「最後成功更新」（APP_SPEC §4
       await page.clock.setSystemTime(new Date('2026-12-04T09:30:00+08:00'));
       await openTab(page, '找攤位');
       await find.waitForSettled();
-      await expect.poll(() => readQueryCache(page)).toContain('find-venues');
+      // 首頁「招商中 N 處」九點就存了一份找攤位的清單，所以看時間，不看有沒有
+      await expect.poll(() => queryCacheTimestamp(page)).toBeGreaterThanOrEqual(Date.parse('2026-12-04T09:30:00+08:00'));
       await openTab(page, '我的');
       await expect(profile.lastUpdate).toHaveText('最後成功更新：今天 09:30');
     });

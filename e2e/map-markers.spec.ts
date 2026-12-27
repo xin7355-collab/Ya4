@@ -164,7 +164,10 @@ test.describe('首頁：縣市標記與摘要卡', () => {
     await installRequestLog(page);
     await home.goto();
     await expect(home.mapMarkers).toHaveCount(1);
-    expect((await loggedCalls(page)).map((c) => c.method)).toEqual(['countsByCounty']);
+    // 縣市件數、搜尋列下面的「招商中 N 處」
+    const opened = ['countsByCounty', 'findVenues'];
+    await expect(home.recruitingShortcut).toHaveAccessibleName(/^招商中 /);
+    expect((await loggedCalls(page)).map((c) => c.method).sort()).toEqual(opened);
 
     for (const label of ['早市', '黃昏市場', '夜市']) {
       await home.categoryChip(label).tap();
@@ -173,13 +176,13 @@ test.describe('首頁：縣市標記與摘要卡', () => {
     }
     await home.categoryChip('全部時段').tap();
     await expect.poll(() => markerNames(page)).toEqual([`${DEMO_COUNTY.name}，13 個場地`]);
-    expect(await loggedCalls(page)).toHaveLength(1);
+    expect(await loggedCalls(page)).toHaveLength(opened.length);
 
     await home.marker(DEMO_COUNTY.name).tap();
     // 各時段件數打開就有，不用等
     await expect(home.bottomCard.getByLabel(/^夜市 3 個場地/)).toBeVisible();
     await expect(home.bottomCard.getByRole('button', { name: /^【示意】/ })).toHaveCount(3);
-    expect((await loggedCalls(page)).map((c) => c.method)).toEqual(['countsByCounty', 'findVenues']);
+    expect((await loggedCalls(page)).slice(opened.length).map((c) => c.method)).toEqual(['findVenues']);
   });
 
   test('第一次打開、件數還在讀：寫「載入中」，不寫「場地數未取得」（那是讀不到才說的）；件數回來就換掉', async ({ page, home }) => {

@@ -10,7 +10,7 @@ import { expect, test } from './fixtures';
 import { DEMO_COUNTY } from './support/demo';
 import { emulateFontScale, findTruncatedText } from './support/fontScale';
 import { findHorizontalOverflow } from './support/layout';
-import { installRequestLog, loggedCalls } from './support/requestLog';
+import { installRequestLog, listedFinds } from './support/requestLog';
 
 const NO_DATA_COUNTY = '臺北市';
 
@@ -66,13 +66,12 @@ test.describe('首頁清單', () => {
       await expect(page.getByRole('radio')).toHaveCount(0);
     });
 
-    const calls = async () => (await loggedCalls(page, 'findVenues')).map((c) => c.args[0] as { countyCode: string | null; byArea: boolean });
-    expect((await calls()).map((f) => [f.countyCode, f.byArea])).toEqual([[null, true]]);
+    expect((await listedFinds(page)).map((f) => [f.countyCode, f.byArea])).toEqual([[null, true]]);
 
     await home.chooseCounty(DEMO_COUNTY.name);
     await expect(home.modeCaption).toHaveText(`清單：${DEMO_COUNTY.name}全部時段的場地，依鄉鎮市區分組`);
     await expect(page.getByText(/^已顯示 13 筆/)).toBeVisible();
-    expect((await calls()).map((f) => f.countyCode)).toEqual([null, DEMO_COUNTY.code]);
+    expect((await listedFinds(page)).map((f) => f.countyCode)).toEqual([null, DEMO_COUNTY.code]);
 
     await test.step('切到地圖再切回來：還是只看這個縣市', async () => {
       await home.mapModeTab.tap();

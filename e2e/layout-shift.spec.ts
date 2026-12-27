@@ -68,4 +68,8 @@ test.describe('出現以後可以點的東西不再移動', () => {
   test('首頁：縣市件數晚回來', async ({ page, home }) => {
     await expectNothingMoves(page, '/', 'countsByCounty', home.marker(DEMO_COUNTY.name));
   });
+
+  test('首頁：「招商中 N 處」晚回來', async ({ page }) => {
+    await expectNothingMoves(page, '/', 'findVenues', page.getByRole('button', { name: /^招商中 \d+ 處，/ }));
+  });
 });

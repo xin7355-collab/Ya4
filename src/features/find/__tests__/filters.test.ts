@@ -2,6 +2,7 @@ import { describe, expect, it } from '@jest/globals';
 
 import {
   DEFAULT_FIND_FILTERS,
+  RECRUITING_UI_FILTERS,
   activeFilterCount,
   dayLabel,
   feeLabel,
@@ -13,6 +14,7 @@ import {
   toFindFilters,
   type FindUiFilters,
 } from '@/features/find/filters';
+import { normalizeFindFilters } from '@/lib/findVenues';
 import { applyFilter, useFindStore } from '@/store/find';
 
 /** 2026-11-30（週一）中午，台灣時間 */
@@ -216,6 +218,29 @@ describe('篩選狀態（放寬條件＝清除最近設定的一個）', () => {
     expect(useFindStore.getState().filters).toMatchObject({ day: 6, verifiedLegalOnly: false });
     useFindStore.getState().setFilter('verifiedLegalOnly', true);
     useFindStore.getState().clearAll();
+    expect(useFindStore.getState().filters).toEqual(DEFAULT_FIND_FILTERS);
+  });
+
+  it('首頁「招商中 N 處」按進去：只留只看招商中、用清單列；之前選過的縣市、星期、地圖模式都清掉，和首頁是同一份清單', () => {
+    const st = useFindStore.getState();
+    st.clearAll();
+    st.setFilter('countyCode', '09007');
+    st.setFilter('day', 'today');
+    st.setFilter('verifiedLegalOnly', true);
+    st.setViewMode('map');
+    useFindStore.getState().showRecruiting();
+    const { filters, order, viewMode } = useFindStore.getState();
+    expect(filters).toEqual(f({ recruitingOnly: true }));
+    expect(viewMode).toBe('list');
+    // 「放寬條件」「清除」照常拿得掉
+    expect(order).toEqual(['recruitingOnly']);
+    expect(activeFilterCount(filters)).toBe(1);
+    // 查詢條件一樣才會共用快取：按進去不用再等一次
+    const context = { coords: null, now: NOW };
+    expect(normalizeFindFilters(toFindFilters(filters, context))).toEqual(
+      normalizeFindFilters(toFindFilters(RECRUITING_UI_FILTERS, context)),
+    );
+    useFindStore.getState().relax();
     expect(useFindStore.getState().filters).toEqual(DEFAULT_FIND_FILTERS);
   });
 

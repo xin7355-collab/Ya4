@@ -47,6 +47,9 @@ export const DEFAULT_FIND_FILTERS: FindUiFilters = {
   countyCode: null,
 };
 
+/** 只看招商中、其他條件都不限：首頁「招商中 N 處」按進去的那一份 */
+export const RECRUITING_UI_FILTERS: FindUiFilters = { ...DEFAULT_FIND_FILTERS, recruitingOnly: true };
+
 export const DISTANCE_OPTIONS_KM = [5, 15, 30, 50] as const;
 export const MAX_FEE_OPTIONS = [500, 1000, 2000] as const;
 export const DAY_OPTIONS: readonly DayChoice[] = ['today', 1, 2, 3, 4, 5, 6, 7];

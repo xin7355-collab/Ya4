@@ -1,5 +1,5 @@
 /**
- * 首頁上半部（地圖模式與清單模式共用）：標題、搜尋入口、找攤位捷徑、營業時段篩選、地圖／清單切換。
+ * 首頁上半部（地圖模式與清單模式共用）：標題、搜尋入口、找攤位與招商中的捷徑、營業時段篩選、地圖／清單切換。
  * 清單模式時這一段是 FlashList 的表頭，所以抽成元件，兩種模式長得一樣、切換不跳動。
  */
 import { useRouter } from 'expo-router';
@@ -7,12 +7,12 @@ import type { ReactElement } from 'react';
 import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
-import { Button } from '@/components/common/Button';
-import { ListFilter, Search } from '@/components/common/icons';
+import { Search } from '@/components/common/icons';
 import { ViewToggle } from '@/components/find/ViewToggle';
 import { MapCategoryChips } from '@/components/map/MapCategoryChips';
 import { SESSION_TYPE_ORDER } from '@/constants/kinds';
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
+import { HomeShortcuts } from '@/features/map/HomeShortcuts';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import type { FindViewMode } from '@/store/find';
 import type { SessionType } from '@/types/domain';
@@ -86,13 +86,7 @@ export function HomeHeader({
         </AppText>
       </Pressable>
 
-      <Button
-        label="找這週可以擺的地方"
-        icon={ListFilter}
-        variant="outline"
-        onPress={() => router.push('/explore')}
-        accessibilityHint="開啟找攤位，依星期、距離、攤位費篩選"
-      />
+      <HomeShortcuts />
 
       <MapCategoryChips
         options={SESSION_TYPE_ORDER}

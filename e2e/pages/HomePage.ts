@@ -10,6 +10,10 @@ export class HomePage {
   readonly page: Page;
   readonly title: Locator;
   readonly searchEntry: Locator;
+  /** 搜尋列下面左邊那顆：打開找攤位 */
+  readonly findShortcut: Locator;
+  /** 右邊那顆：「招商中 6 處，最快 12/10 截止」；還不知道幾處時「只看招商中，現在可以報名」 */
+  readonly recruitingShortcut: Locator;
   readonly taiwanMap: Locator;
   readonly tabBar: Locator;
   /** 地圖上的縣市彙總標記（只在地圖元件內找：縣市清單的 chip 名稱相同，不能混在一起） */
@@ -26,6 +30,8 @@ export class HomePage {
     this.page = page;
     this.title = page.getByRole('heading', { name: '攤販人生', exact: true });
     this.searchEntry = page.getByRole('search', { name: '搜尋縣市、鄉鎮市區或市場名稱' });
+    this.findShortcut = page.getByRole('button', { name: '找這週可以擺的地方', exact: true });
+    this.recruitingShortcut = page.getByRole('button', { name: /^(招商中 \d+\+? 處|只看招商中)，(最快|現在可以報名)/ });
     this.taiwanMap = page.getByRole('img', { name: /^台灣縣市地圖/ });
     this.tabBar = page.getByRole('tablist').filter({ has: page.getByRole('tab', { name: '收藏' }) });
     this.mapMarkers = page.getByTestId('taiwan-map').getByRole('button');

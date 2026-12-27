@@ -190,10 +190,11 @@ export function findVenuesQueryOptions(normalized: NormalizedFindFilters) {
  * 找攤位（find_venues），每頁 20 筆，捲到底再載下一頁。
  * - 篩選條件先正規化（排序、去重、座標 3 位小數），相同條件共用快取
  * - 換條件時取消舊請求；清單與地圖共用同一份結果
+ * - `enabled: false`：只看手上有的，不送請求（首頁不在畫面上時）
  */
-export function useFindVenues(filters: FindVenuesFilters) {
+export function useFindVenues(filters: FindVenuesFilters, opts: { enabled?: boolean } = {}) {
   const normalized = useMemo(() => normalizeFindFilters(filters), [filters]);
-  const query = useInfiniteQuery(findVenuesQueryOptions(normalized));
+  const query = useInfiniteQuery({ ...findVenuesQueryOptions(normalized), enabled: opts.enabled ?? true });
   const venues = useMemo(() => query.data?.pages.flat() ?? [], [query.data]);
   return { ...query, venues, filters: normalized };
 }
