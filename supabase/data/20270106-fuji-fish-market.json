@@ -1,0 +1,24 @@
+{
+  "format": 1,
+  "id": "20270106-fuji-fish-market",
+  "label": "新北石門富基漁港魚產品銷售中心（富基魚市；新場地：說明、管理單位與電話）",
+  "made_on": "2026-12-27",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "新北市觀光旅遊景點.csv",
+      "source": {"kind":"gov_open_data","title":"新北市觀光旅遊景點（中文）","publisher":"新北市政府觀光旅遊局","url":"https://data.gov.tw/dataset/122908"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"富基漁港魚產品銷售中心","venue_kind":"fair_ground","address":"新北市石門區楓林路15號","aliases":["富基魚市","富基魚貨直銷中心","富基漁港"],"lng":121.5353,"lat":25.2926}}
+      ]
+    }
+  ],
+  "descriptions": [
+    {"name":"富基漁港魚產品銷售中心","district_code":"65000220","from":null,"to":"富基魚市：漁港邊的兩棟賣場，賣海鮮，也有店家代客料理，週末人比較多（新北市政府觀光旅遊局 2022 年的資料）。幾點營業、攤位怎麼租、多少錢都還沒查到，先打電話問漁業處。","url":"https://data.gov.tw/dataset/122908","basis":"「富基漁港」一筆（2022-12-05更新）：金山區漁會在此成立了『富基魚貨直銷中心』，規劃各式魚產就近陳列展售；周休二日吸引老饕；店家提供代客烹煮。兩棟是照電子地圖與正射影像"}
+  ],
+  "contacts": [
+    {"name":"富基漁港魚產品銷售中心","district_code":"65000220","manager_org":"新北市政府漁業及漁港事業管理處","contact_phone":"02-8952-6055","url":"https://data.gov.tw/dataset/123113","basis":"電話照新北市政府人事處「各機關電話、地址資訊」的漁業及漁港事業管理處；銷售中心是新北市政府的（中央社2016-07-16、2021-04-27），新北漁港的改造由漁業處辦（中央社2020-07-26）"}
+  ]
+}
