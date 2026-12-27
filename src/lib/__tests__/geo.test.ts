@@ -2,8 +2,10 @@ import { describe, expect, it } from '@jest/globals';
 
 import { countyAccessibilityLabel, countyDataStatus, countyStatusText, displayCount } from '@/lib/counts';
 import {
+  LOCATION_RANGE_MIN_M,
   VENUE_MINI_MAP_DELTA,
   haversineMeters,
+  locationRange,
   quantizeBBox,
   regionForPoints,
   roundCoord,
@@ -52,6 +54,31 @@ describe('quantizeBBox（bbox 量化到小數 2 位）', () => {
       maxLng: 120.7,
       maxLat: 24.2,
     });
+  });
+});
+
+describe('locationRange（地圖上的點是大概位置時，攤位可能在周圍多遠）', () => {
+  it('60 公尺以上才寫；往上進位到 10 公尺，不會寫得比實際小', () => {
+    expect(LOCATION_RANGE_MIN_M).toBe(60);
+    expect(locationRange(60)).toBe('約 60 公尺');
+    expect(locationRange(61)).toBe('約 70 公尺');
+    expect(locationRange(176)).toBe('約 180 公尺');
+    expect(locationRange(304)).toBe('約 310 公尺');
+    expect(locationRange(500)).toBe('約 500 公尺');
+  });
+
+  it('差很遠的用公里（匯入時誤差最多 50 公里；990 以下還是公尺）', () => {
+    expect(locationRange(990)).toBe('約 990 公尺');
+    expect(locationRange(991)).toBe('約 1.0 公里');
+    expect(locationRange(1850)).toBe('約 1.9 公里');
+  });
+
+  it('差不到 60 公尺：走到那裡就看得到，不寫', () => {
+    for (const m of [0, 30, 50, 59]) expect(locationRange(m)).toBeNull();
+  });
+
+  it('沒有誤差（門牌、官方座標、人工標的點）、舊快取沒有這一欄、壞掉的值：不寫', () => {
+    for (const m of [null, undefined, Number.NaN, Number.POSITIVE_INFINITY, -300]) expect(locationRange(m)).toBeNull();
   });
 });
 

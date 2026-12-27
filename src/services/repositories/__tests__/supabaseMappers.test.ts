@@ -377,6 +377,7 @@ describe('mapVenueDetail：get_venue_detail 的回應 → 場地頁資料（ADR-
     website_url: 'https://example.com',
     social_url: null,
     contact_phone: '04-2222-0043',
+    location_accuracy_m: 320,
     version: 6,
     needs_review: true,
   };
@@ -400,6 +401,7 @@ describe('mapVenueDetail：get_venue_detail 的回應 → 場地頁資料（ADR-
       websiteUrl: 'https://example.com',
       socialUrl: null,
       contactPhone: '04-2222-0043',
+      locationAccuracyM: 320,
       version: 6,
       needsReview: true,
       source: { id: 'd1', publisher: '市場處', attributionText: '資料來源：市場處', retrievedAt: '2026-11-02T00:00:00+00:00' },
@@ -409,6 +411,13 @@ describe('mapVenueDetail：get_venue_detail 的回應 → 場地頁資料（ADR-
   it('沒有資料的段落是空陣列、沒有記錄來源是 null（不是 undefined：這次有讀，只是沒有）', () => {
     const d = mapVenueDetail(empty);
     expect(d).toMatchObject({ source: null, sessions: [], closures: [], feePlans: [], recruitments: [], goods: [] });
+  });
+
+  it('位置誤差：沒有是 null；資料庫還沒更新、沒有這一欄也是 null（只是不寫範圍，不丟錯）', () => {
+    const { location_accuracy_m: accuracy, ...older } = venue;
+    expect(accuracy).toBe(320);
+    expect(mapVenueDetail({ ...empty, venue: { ...venue, location_accuracy_m: null } })?.locationAccuracyM).toBeNull();
+    expect(mapVenueDetail({ ...empty, venue: older })?.locationAccuracyM).toBeNull();
   });
 
   it('needs_review 只有 true 才算「位置要確認」', () => {

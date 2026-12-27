@@ -379,6 +379,8 @@ export function mapVenueDetail(v: unknown): VenueDetail | null {
     contactPhone: str(venue.contact_phone),
     // 函式不給 location_method；P1 介面用不到，固定視為人工定位
     locationMethod: 'pin',
+    // migration 20261227000004 加的：資料庫還沒更新時沒有這欄＝null，只是不寫範圍
+    locationAccuracyM: num(venue.location_accuracy_m),
     source: mapDataSource(d.source),
     sessions: arr<Row>(d.sessions).map(mapSession),
     closures: arr<Row>(d.closures)

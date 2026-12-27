@@ -21,6 +21,20 @@ export function formatDistance(m: number): string {
   return `${(m / 1000).toFixed(m < 10000 ? 1 : 0)} 公里`;
 }
 
+/** 位置誤差到多少公尺才寫出來：50 公尺以內，走到地圖上的點就看得到攤位 */
+export const LOCATION_RANGE_MIN_M = 60;
+
+/**
+ * 攤位可能在地圖上那個點的周圍多遠：「約 320 公尺」。不用寫的回 null。
+ * 沿著一整條路擺的攤集區、夜市，點標在路段中間（或照地址推估），攤販照著導航走到那個點會以為沒有市場。
+ * 誤差是資料庫的 location_accuracy_m：門牌、官方座標、人工標的點沒有誤差；undefined＝舊的快取沒有這一欄。
+ * 無條件進位到 10 公尺，不會寫得比實際小。
+ */
+export function locationRange(accuracyM: number | null | undefined): string | null {
+  if (accuracyM == null || !Number.isFinite(accuracyM) || accuracyM < LOCATION_RANGE_MIN_M) return null;
+  return `約 ${formatDistance(Math.ceil(accuracyM / 10) * 10)}`;
+}
+
 /**
  * 送往伺服器的使用者座標一律四捨五入到小數 3 位（約 100 公尺），query key 用同一個值
  * （CLAUDE.md §6、ADR-0006 §6：精確位置不進伺服器 log）。

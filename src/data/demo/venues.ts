@@ -130,6 +130,8 @@ export interface DemoVenueRecord {
   lng: number;
   lat: number;
   locationMethod: LocationMethod;
+  /** 位置誤差（公尺）；沒寫＝沒有（沿路擺的夜市才有） */
+  locationAccuracyM?: number;
   description: string;
   managerOrg: string | null;
   websiteUrl: string | null;
@@ -433,10 +435,11 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     venueKind: 'night_market',
     legalBasis: 'licensed_night_market',
     districtCode: '66000050',
-    address: '臺中市北區示意街一段',
+    address: '臺中市北區示意街一段（示意路至示意東路）',
     lng: 120.6815,
     lat: 24.1601,
-    locationMethod: 'pin',
+    locationMethod: 'geocode',
+    locationAccuracyM: 176,
     description: '學生客群為主，營業到午夜過後。',
     managerOrg: '【示意】夜市自治會',
     websiteUrl: null,
@@ -1017,7 +1020,9 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     address: '臺中市梧棲區示意路海堤旁',
     lng: 120.5268,
     lat: 24.2503,
-    locationMethod: 'pin',
+    // 已歇業又是大概位置：場地頁不該再寫「攤位可能在周圍…」
+    locationMethod: 'geocode',
+    locationAccuracyM: 200,
     description: '示意「照新聞報導標成已歇業」的夜市：還沒有人打電話或到現場確認。',
     managerOrg: '【示意】夜市自治會',
     websiteUrl: null,

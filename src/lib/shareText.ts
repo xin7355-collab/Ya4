@@ -22,7 +22,7 @@ import { dialablePhone } from './contactPhone';
 import { formatDate, formatNearDate, taipeiToday, toTaipei } from './datetime';
 import { cardFeeDisplay, planHasCommission, publicFeePlans } from './fee';
 import { FIND_MAX_LIMIT } from './findVenues';
-import { externalMapUrls } from './geo';
+import { externalMapUrls, locationRange } from './geo';
 import { newYearSentence, newYearToConfirm } from './newYear';
 import { effectiveRecruitmentStatus, isRecruiting, recruitmentLastDay, type RecruitmentTiming } from './recruitment';
 import {
@@ -79,6 +79,7 @@ export type SharedVenue = Pick<
   | 'address'
   | 'lng'
   | 'lat'
+  | 'locationAccuracyM'
   | 'status'
   | 'isDemo'
   | 'legalBasis'
@@ -174,6 +175,13 @@ function recruitingItems(venue: SharedVenue, now: Date): { text: string; url: st
     });
 }
 
+/** 「地圖：網址」。點是大概位置的（沿路擺的攤集區、夜市）寫出範圍：收到的人只有這個連結，看不到場地頁的說明 */
+function mapLine(venue: SharedVenue): string {
+  const range = locationRange(venue.locationAccuracyM);
+  const label = range ? `地圖（大概位置，攤位可能在周圍${range}內）` : '地圖';
+  return `${label}：${externalMapUrls(venue.lat, venue.lng, venue.name).google}`;
+}
+
 /** 場地頁「分享」的文字。webUrl：網頁版的網址（還沒公開是 null，不附連結） */
 export function venueShareText(venue: SharedVenue, now: Date, webUrl: string | null = WEB_LIVE_URL): string {
   const today = taipeiToday(now);
@@ -198,7 +206,7 @@ export function venueShareText(venue: SharedVenue, now: Date, webUrl: string | n
     ...contactLines(venue),
     website ? `官方網站：${website}` : null,
     social ? `社群專頁：${social}` : null,
-    venue.status === 'permanently_closed' ? null : `地圖：${externalMapUrls(venue.lat, venue.lng, venue.name).google}`,
+    venue.status === 'permanently_closed' ? null : mapLine(venue),
     ...(hasLink ? [] : sourceLines(venue)),
     venue.legalBasis === 'unknown' ? LEGAL_UNKNOWN_NOTICE : null,
     '',

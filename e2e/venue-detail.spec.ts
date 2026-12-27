@@ -8,6 +8,8 @@
  * - 合法性、可信度徽章是圖示＋文字＋顏色 → 本檔
  * - 非 https:// 的網址不當成連結 → 本檔（把手機裡的快取改成 http:// 等網址再打開）
  * - 「地點與聯絡」寫出管理或主辦單位（沒有電話也寫），標頭只寫縣市・區 → 本檔
+ * - 地圖上的點是大概位置時寫攤位可能在周圍多遠；點準的、已歇業的不寫 → 本檔；幾公尺才寫、分享文字 → jest geo.test.ts、
+ *   shareText.test.ts
  * - 正式資料常見、示意資料沒有的樣子（項目備註很長、沒有確認日期、沒有常見攤販種類、平日和假日分成兩個時段）→ 本檔
  * - 公有市場沒有在招攤時寫攤位怎麼申請 → 本檔；各縣市寫什麼、攤販集中區與合法夜市的說明（示意場地都在臺中市，
  *   臺中市沒有）→ jest stallApplication.test.ts（lib 與 constants 各一份）；按鈕不算 outbound_click → analytics.spec.ts
@@ -35,6 +37,7 @@ import {
   QINGSHUI_CLOSED,
   TAICHUNG_STALL_GUIDE,
   TAIPING_MORNING,
+  WUQI_CLOSED_BY_NEWS,
   WURI_PAUSED,
   XITUN_FAIR,
 } from './support/demo';
@@ -460,6 +463,32 @@ test.describe('管理單位與聯絡', () => {
       await expect(mapButton).toBeVisible();
       await expect(venue.managerLine).toHaveCount(0);
       await expect(venue.askFirstButton).toHaveCount(0);
+    });
+  });
+
+  test('沿路擺的夜市：地址下面寫地圖上的點是大概位置、攤位可能在周圍多遠；點準的、已歇業的不寫', async ({ page, venue }) => {
+    const mapButton = page.getByRole('button', { name: 'Apple 地圖', exact: true });
+    const note = page.getByText('地圖上的點是大概位置');
+
+    await test.step('夾在地址和地圖按鈕中間：按導航之前就看得到', async () => {
+      await venue.goto(NORTH_NIGHT.id);
+      await expect(mapButton).toBeVisible();
+      await expect(note).toHaveText(NORTH_NIGHT.rangeNote);
+      await expectAbove(page.getByText(NORTH_NIGHT.address, { exact: true }), note);
+      await expectAbove(note, mapButton);
+      expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+    });
+
+    await test.step('點就是那座市場：不寫', async () => {
+      await venue.goto(EAST_MARKET.id);
+      await expect(mapButton).toBeVisible();
+      await expect(note).toHaveCount(0);
+    });
+
+    await test.step('已歇業：沒有攤位可以找，不寫', async () => {
+      await venue.goto(WUQI_CLOSED_BY_NEWS.id);
+      await expect(mapButton).toBeVisible();
+      await expect(note).toHaveCount(0);
     });
   });
 

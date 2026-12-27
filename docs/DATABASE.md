@@ -566,7 +566,7 @@ returns table (id uuid, short_id text, name text, venue_kind venue_kind, legal_b
 
 - 只回 published；KNN 排序；半徑夾在 1 m–100 km；`p_limit` 夾在 1–200。
 
-#### `get_venue_detail`（20261226000004、20261226000006、20261226000010、20261226000011，[ADR-0006 補充一、補充二](./adr/0006-offline-cache-and-request-control.md)）
+#### `get_venue_detail`（20261226000004、20261226000006、20261226000010、20261226000011、20261227000004，[ADR-0006 補充一、補充二](./adr/0006-offline-cache-and-request-control.md)）
 
 ```sql
 public.get_venue_detail(p_ref text) returns jsonb   -- p_ref：uuid 或 short_id；找不到、看不到都是 null
@@ -574,6 +574,7 @@ public.get_venue_detail(p_ref text) returns jsonb   -- p_ref：uuid 或 short_id
 ```
 
 - 場地頁原本要送 7 個請求（先讀場地、再讀其他 6 個），改成 1 個。每一段的鍵名和內容，與直接查 `v_venue_cards`、`venue_sessions`、`venue_closures`、`stall_fee_plans`（含 `components`）、`recruitments`、`goods_categories`（`goods`）、`data_sources`（`source`）一樣，只給 App 有讀的欄位；沒有資料的段落是空陣列。
+- `venue` 比 `v_venue_cards` 多一個 `location_accuracy_m`（20261227000004）：推估的位置才有，其他是 null。只有場地頁和分享文字用得到（寫攤位可能在周圍多遠，[ADR-0014 補充三十四](./adr/0014-admin-create-venue-and-dashboard.md)），所以不加進每張卡片都要帶的視圖。
 - `SECURITY INVOKER`：看得到哪些場地與欄位照 RLS 與欄位層級權限（草稿只有審核員、管理員看得到；暫停營業、已歇業照樣回傳；已刪除的時段、攤位費、招商不列）。
 - 順序：時段依開始時間、沒有的在最後；休市只給還沒結束的，由近到遠最多 60 段；攤位費依確認時間新到舊、沒確認過的在最後；費用項目依種類；招商依建立先後；可擺類別依排序。時段與攤位費同值再依建立先後。
 - 休市只給還沒結束的（20261226000006 起；以前由新到舊給 20 筆，整年的休市日寫進來以後，近的反而讀不到）：場地頁列今天起 60 天內的，場地管理頁列全部，兩邊都不列已經結束的。上限 60 段：一整年約 30 段，留到兩年份。沒有開始日的排最前面。
@@ -1213,7 +1214,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `30_venue_triggers.sql` | 區自動判定（auto／manual／nearest／拒絕）、DEFINER 可讀 private 邊界、同區同名唯一、merged CHECK、https 網址 CHECK、跨午夜 CHECK、公開場地不可指向草稿（`t30_visibility_refs`）、稽核只存差異與 md5（含新增稽核的 5 張表）、`created_by` 不跳版本、`admin_upsert_venue`／`admin_set_venue_location` 成功與失敗 | 39／27 |
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |
 | `42_column_privacy.sql` | 內部欄位對 anon／登入者一律 `42501`、`select *` 也 `42501`；**App 實際用到的欄位清單（含嵌入）都能讀**；profiles 不可列舉；視圖不輸出內部欄位；`v_venue_cards` 不輸出指向草稿的 id；兩個計數視圖的數字與排除條件 | 36／15 |
-| `43_venue_detail.sql` | 場地頁一次讀完 `get_venue_detail`（20261226000004、20261226000006、20261226000010、20261226000011，§5.2）：INVOKER、STABLE、固定 search_path、沒有授權給 public；每一段的欄位剛好是 App 要的（內部欄位混不進來）；**每一個場地 × 匿名者／一般帳號／審核員／管理員，和「各自查一次」逐段比對**；草稿、已刪除、暫停營業、已歇業看得到誰；已刪除的時段、攤位費、招商不列；各段順序；休市只給還沒結束的、由近到遠、最多 60 段；short_id 與 uuid（含大寫）結果相同；空白、太長、不像代碼的 `p_ref` 回 null 不丟錯 | 36／0 |
+| `43_venue_detail.sql` | 場地頁一次讀完 `get_venue_detail`（20261226000004、20261226000006、20261226000010、20261226000011、20261227000004，§5.2）：INVOKER、STABLE、固定 search_path、沒有授權給 public；每一段的欄位剛好是 App 要的（內部欄位混不進來）；**每一個場地 × 匿名者／一般帳號／審核員／管理員，和「各自查一次」逐段比對**；草稿、已刪除、暫停營業、已歇業看得到誰；已刪除的時段、攤位費、招商不列；各段順序；休市只給還沒結束的、由近到遠、最多 60 段；位置誤差：推估的給公尺數、沒有的是 null；short_id 與 uuid（含大寫）結果相同；空白、太長、不像代碼的 `p_ref` 回 null 不丟錯 | 38／0 |
 | `44_recruitment_notices.sql` | 分享招商清單用的 `v_recruitment_notices`（20261227000002，§5.6）：security_invoker、欄位剛好 7 個、anon 與登入者只有讀的權限；截止時刻已到、報名期間昨天結束、已額滿、已截止、尚未公告、已刪除的招商不列，草稿、暫停營業、已歇業、合併掉、已刪除的場地不列；**匿名者／一般帳號／審核員／管理員看到的都一樣，且和 `find_venues` 只看招商中同一批場地**；來源網址是那一筆招商的、沒有來源是 null |
 | `45_admin_mfa.sql` | admin 與 moderator 在 aal1 都沒有權限（管理 RPC、直接寫表、審核、讀草稿）；aal2 才有；`admin_require_mfa = false` 緊急開關兩者都適用 | 25／14 |
 | `46_admin_write_guard.sql` | 管理寫入的守門與稽核（APP_SPEC §4.10 驗收），**從資料庫目錄自動列出要檢查的東西**，之後新增的 RPC、表或 policy 不必改測試就會被檢查。(A) 守門：`admin_*` 與審核 RPC 必須 DEFINER＋固定 search_path、anon 與 PUBLIC 不能執行（開放給一般使用者的 DEFINER 函式要列白名單）；沒有函式會關掉稽核 trigger（`session_replication_role`、`disable trigger`）；每張 public 表開 RLS、anon／authenticated 沒有 TRUNCATE／TRIGGER／REFERENCES；每條寫入 policy 只限管理員，或列在白名單並綁自己的帳號（審核員的要 `has_role('moderator')`）；每支管理與審核 RPC 用 anon、一般使用者、審核員（aal2／aal1）、管理員（aal1、沒有 aal）呼叫都被拒（`42501`／`PT403`）；有管理員 policy 的表，非管理員直接新增／修改／刪除都被拒或影響 0 列、全庫資料指紋不變，管理員 aal2 寫得進去；該稽核的表都有啟用中的 `t99_audit`（投稿、檢舉只稽核 UPDATE；參考資料不能寫；使用者資料沒有管理員 policy）。(B) 稽核：管理員 aal2 把每一支 volatile 的管理 RPC 與審核 RPC 都成功跑一次（83 步，另含直接寫表；沒放進情境就失敗），每一步比對所有有稽核的表：每一列有變的都有紀錄、照順序套用紀錄裡的新值＝資料庫現在的內容；修改只記有變的欄位、新增與刪除不記空欄位、不記 `updated_at`／`search_norm`、空間欄位只存 md5；沒變的修改不留紀錄；`actor_id`＝管理員；核准投稿的寫入都有 `submission_id`、其他都沒有；沒有稽核的表沒被動到 | 78／動態（55 支 RPC × 6 種身分、13 張表 × 3 種寫入 × 5 種身分） |

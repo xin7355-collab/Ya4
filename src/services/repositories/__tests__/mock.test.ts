@@ -87,6 +87,14 @@ describe('示意資料完整性', () => {
     expect((await repo.getVenue(noPhone.id))?.contactPhone).toBeNull();
   });
 
+  it('位置誤差：有寫的場地照樣給，沒寫的是 null（場地頁靠它決定要不要寫「大概位置」）', async () => {
+    const estimated = DEMO_VENUES.filter((v) => v.locationAccuracyM !== undefined);
+    expect(estimated.map((v) => v.shortId)).toEqual(['tc-n01', 'tc-q02']);
+    for (const v of estimated) expect((await repo.getVenue(v.id))?.locationAccuracyM).toBe(v.locationAccuracyM);
+    const exact = DEMO_VENUES.find((v) => v.locationAccuracyM === undefined)!;
+    expect((await repo.getVenue(exact.id))?.locationAccuracyM).toBeNull();
+  });
+
   it('每個攤位費方案都能產生摘要', () => {
     for (const v of DEMO_VENUES) {
       for (const p of v.feePlans) {

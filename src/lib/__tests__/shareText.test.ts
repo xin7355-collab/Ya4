@@ -324,6 +324,15 @@ describe('venueShareText：場地頁的「分享」', () => {
     });
   });
 
+  it('地圖上的點是大概位置（沿路擺的攤集區、夜市）：寫出攤位可能在周圍多遠；差不多就在那裡的不寫', () => {
+    const url = 'https://www.google.com/maps/search/?api=1&query=25.013761,121.53501';
+    expect(lines({ locationAccuracyM: 304 })).toContain(`地圖（大概位置，攤位可能在周圍約 310 公尺內）：${url}`);
+    for (const locationAccuracyM of [50, null, undefined]) {
+      expect(lines({ locationAccuracyM })).toContain(`地圖：${url}`);
+    }
+    expect(text({ locationAccuracyM: 304, status: 'permanently_closed' })).not.toContain('大概位置');
+  });
+
   it('合法性未查證：照畫面上那句提醒寫；查證過的不寫', () => {
     expect(lines({ legalBasis: 'unknown' })).toContain(LEGAL_UNKNOWN_NOTICE);
     expect(text()).not.toContain(LEGAL_UNKNOWN_NOTICE);

@@ -1,5 +1,6 @@
 -- =====================================================================
--- 測試 43：場地頁一次讀完 get_venue_detail（20261226000004，ADR-0006 補充一；休市的範圍 20261226000006，補充二）
+-- 測試 43：場地頁一次讀完 get_venue_detail（20261226000004，ADR-0006 補充一；休市的範圍 20261226000006，補充二；
+--          位置誤差 20261227000004）
 --   - 結構：SECURITY INVOKER、STABLE、固定 search_path；anon 與登入者可以執行，沒有授權給 public
 --   - 每一段的欄位剛好是 App 要的那些（多一個、少一個都不行；內部欄位不會混進來）
 --   - 內容和「各自查一次」一樣：每一個場地 × 匿名者、一般帳號、審核員、管理員，逐段比對（對照組照 App 原本送的
@@ -51,6 +52,8 @@ values
   ('43434343-0000-4000-8000-000000000006', '43 什麼都沒有市場', 'SRID=4326;POINT(120.6272 24.18310)', 'pin', 'published', true,
    null, vltest.admin_id(), '{}', null, null, null, null, null);
 update public.venues set deleted_at = now(), deleted_reason = '43 建錯' where id = '43434343-0000-4000-8000-000000000003';
+-- 沿路擺的：位置是推估的，誤差 320 公尺。其他場地沒有誤差
+update public.venues set location_method = 'geocode', location_accuracy_m = 320 where id = '43434343-0000-4000-8000-000000000001';
 
 -- 時段：開始時間打亂；沒有開始時間的兩筆依建立先後；一筆已刪除
 insert into public.venue_sessions (id, venue_id, session_type, recurrence, opens_at, closes_at, closes_next_day, note, source_id,
@@ -135,7 +138,8 @@ begin
   select to_jsonb(q) into v from (
     select id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name,
            address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, fee_goods_limited, recruitment_status,
-           recruitment_last_day, verification_level, verified_at, freshness, aliases, description, manager_org, website_url, social_url, contact_phone, version, needs_review
+           recruitment_last_day, verification_level, verified_at, freshness, aliases, description, manager_org, website_url, social_url, contact_phone, version, needs_review,
+           (select x.location_accuracy_m from public.venues x where x.id = p_id) as location_accuracy_m
     from public.v_venue_cards where id = p_id) as q;
   if v is null then
     return null;
@@ -241,7 +245,7 @@ begin
       ('最外層', r, 'closures,fee_plans,goods,recruitments,sessions,source,venue'),
       ('venue', r -> 'venue',
        'address,aliases,contact_phone,county_code,county_name,description,district_code,district_name,fee_goods_limited,freshness,'
-       'has_fee_plan,id,is_demo,lat,legal_basis,lng,manager_org,name,needs_review,recruitment_last_day,recruitment_status,rent_max,rent_min,rent_unit,'
+       'has_fee_plan,id,is_demo,lat,legal_basis,lng,location_accuracy_m,manager_org,name,needs_review,recruitment_last_day,recruitment_status,rent_max,rent_min,rent_unit,'
        'session_types,short_id,social_url,status,venue_kind,verification_level,verified_at,version,website_url'),
       ('source', r -> 'source', 'attribution_text,id,kind,license,publisher,retrieved_at,title,url'),
       ('sessions', r -> 'sessions' -> 0,
@@ -261,6 +265,9 @@ begin
     assert (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(c.doc) k) = c.keys,
       format('%s 的欄位：%s', c.label, (select string_agg(k, ',' order by k collate "C") from jsonb_object_keys(c.doc) k));
   end loop;
+
+  -- 位置誤差：推估的位置給公尺數
+  assert r -> 'venue' -> 'location_accuracy_m' = '320'::jsonb, '位置誤差：' || (r -> 'venue' -> 'location_accuracy_m')::text;
 
   -- 來源：場地自己的、每一段自己的；沒有記錄來源是 null
   assert r -> 'source' ->> 'title' = '43 場地來源' and r -> 'source' ->> 'publisher' = '43 市場處', '場地來源：' || (r -> 'source')::text;
@@ -291,6 +298,7 @@ begin
   r := public.get_venue_detail('43434343-0000-4000-8000-000000000006');
   assert r - 'venue' = '{"source":null,"sessions":[],"closures":[],"fee_plans":[],"recruitments":[],"goods":[]}'::jsonb,
     '什麼都沒有：' || (r - 'venue')::text;
+  assert r -> 'venue' -> 'location_accuracy_m' = 'null'::jsonb, '沒有誤差的場地是 null（鍵還在）';
 
   -- 看得到誰
   assert public.get_venue_detail('43434343-0000-4000-8000-000000000002') is null, '匿名者看不到草稿';

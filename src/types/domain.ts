@@ -373,6 +373,11 @@ export interface VenueDetail extends VenueCard {
    */
   contactPhone: string | null;
   locationMethod: LocationMethod;
+  /**
+   * 位置誤差（公尺）：推估的位置才有，門牌、官方座標、人工標的點是 null。場地頁與分享文字用 locationRange 寫出範圍。
+   * undefined：這版之前存在手機裡的快取沒有這個欄位（重新讀取後補上）。
+   */
+  locationAccuracyM?: number | null;
   source: DataSourceRef | null;
   sessions: VenueSession[];
   /**
