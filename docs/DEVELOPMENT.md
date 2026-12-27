@@ -159,7 +159,7 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 
 | 要做什麼 | 怎麼做 |
 |---|---|
-| 用真的資料試做一次，不公開 | GitHub → Actions → Pages → Run workflow →「試做正式資料版（不公開）」。結果看執行摘要；做好的網頁不會留下來 |
+| 用真的資料試做一次，不公開 | GitHub → Actions → Pages → Run workflow →「試做正式資料版（不公開）」。約 10 分鐘，結果看執行摘要；做好的網頁不會留下來。2026-12-27 成功過一次 |
 | 打開或關掉 | `src/constants/webLive.ts` 一行；打開以前要補的事由 `scripts/app/web-live/switch.sh` 擋 |
 | 打開以後，急著更新或下架一個場地 | 資料改好以後，Actions → Pages → Run workflow →「發佈」。平常每天 04:23 自動更新 |
 | 紅燈寫「網頁版和資料庫的答案不一樣」 | 資料庫的查詢規則改了，`src/services/repositories/local.ts` 沒有跟著改。改好再推；剛好在寫入資料的話重跑一次就好。網站停在上一版 |

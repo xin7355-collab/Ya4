@@ -4,15 +4,15 @@
  *
  * 為什麼和公有市場（stallApplication.ts）分開：全國的零售市場管理條例管不到攤販集中區和夜市，每個縣市自己訂攤販的規定，
  * 而且差很多——臺北要先有攤販營業許可證、高雄要設籍 6 個月還要向市府登記、新北和桃園是加入自治組織就好、
- * 臺南由夜市自己安排。拿公有市場那一套去問會白跑。
+ * 嘉義市要加入那一段路的自治會、臺南由夜市自己安排。拿公有市場那一套去問會白跑。
  *
- * 只列打開原文看過、而且寫了「誰可以擺」或「攤位歸誰管」的六個縣市；沒有的縣市不列，不拿別的縣市的規定去套。
+ * 只列打開原文看過、而且寫了「誰可以擺」或「攤位歸誰管」的七個縣市；沒有的縣市不列，不拿別的縣市的規定去套。
  * 臺中市有自己的自治條例，可是法規網站從查資料的環境打不開，只在搜尋摘要看到的不寫。
  * 更新方式：照 sources 一頁一頁重看，改這個檔與 ZONE_GUIDE_CHECKED_ON（docs/DATA_SOURCES.md「攤販集中區與夜市的攤位怎麼申請」）。
  */
 import type { StallGuideLine, StallGuideLink } from './stallApplication';
 
-/** 這些規定是哪一天查的（畫面上會寫出來） */
+/** 這些規定是哪一天查的（畫面上會寫出來）。嘉義市是 2026-12-27 查的，其他六個沒有重看，所以寫比較早的那一天 */
 export const ZONE_GUIDE_CHECKED_ON = '2026-12-26';
 
 export interface ZoneStallGuide {
@@ -29,10 +29,12 @@ export interface ZoneStallGuide {
 }
 
 /**
- * 掛著「攤販集中區」、其實有自己一套管理辦法的（只收特定的人、特定的東西），不能套整個臺北市的說明。
- * 它們的簡介與招商（寫入包 20261229-taipei-weekend-markets）已經寫了誰可以擺。
+ * 不能套整個縣市那一份說明的，照名稱比：
+ * - 臺北的建國假日玉市、藝文特區：掛著「攤販集中區」，其實有自己一套管理辦法（只收特定的人、特定的東西），
+ *   簡介與招商（寫入包 20261229-taipei-weekend-markets）已經寫了誰可以擺。
+ * - 嘉義市的湖美夜市：民間申請設置、自己的管理委員會安排攤位，不是市府公告的設攤路段；簡介已經寫了先問管理委員會。
  */
-export const ZONES_WITH_OWN_RULES: readonly string[] = ['建國假日玉市', '建國假日藝文特區'];
+export const ZONES_WITH_OWN_RULES: readonly string[] = ['建國假日玉市', '建國假日藝文特區', '湖美夜市'];
 
 const LAWS_TP = 'https://laws.gov.taipei/law/LawSearch/LawArticleContent/';
 const TCMA = 'https://www.tcma.gov.taipei/News_Content.aspx?n=';
@@ -41,6 +43,7 @@ const NTMK = 'https://www.newtaipeimarket.ntpc.gov.tw/tc/';
 const NT_SELF_GOVERNING =
   `${NTMK}LawContent.aspx?mid=30&id=36&s=12&chk=C51A22D5-2632-4DF9-839E-49323C508788` +
   '&param=pn%3d1%26mid%3d30%26id%3d36%26key%3d';
+const CYPW = 'https://economic.chiayi.gov.tw/';
 const KHEDB = 'https://edbkcg.kcg.gov.tw/';
 const KHCC = 'https://cissearch.kcc.gov.tw/Upload/Attachment/';
 
@@ -206,6 +209,40 @@ export const ZONE_STALL_GUIDES: Readonly<Record<string, ZoneStallGuide>> = {
     sources: [
       'https://exlaw.klcg.gov.tw/LawContent.aspx?id=FL029079',
       'https://www.klcg.gov.tw/tw/economy/2646-325641.html',
+    ],
+  },
+  // 自治會設置辦法第 2～4、6、13 條（2008-08-16 修正）；會員要設籍、滿 20 歲寫在自治會申請設置作業注意事項第三點。
+  // 清潔費、管理費不寫進攤位費：只有這兩筆、沒有租金，卡片會算成「約 NT$26／營業日」，像是擺一天只要 26 元
+  '10020': {
+    basis: '嘉義市設攤區段及攤販集中場自治會設置辦法（2008 年 8 月修正）',
+    lines: (org) => [
+      {
+        label: '誰可以擺',
+        text: '照市府的規定，要先加入這裡的自治會才能進去營業；會員要設籍嘉義市、年滿 20 歲。',
+      },
+      {
+        label: '要問誰',
+        // 保安攤販集中場的管理單位就是建設處，再寫「問不到就問建設處」會重複
+        text: org?.includes('建設處')
+          ? '嘉義市政府建設處市場管理科。'
+          : `先問${org ?? '這裡的自治會'}有沒有空位；問不到就問嘉義市政府建設處市場管理科。`,
+      },
+      {
+        label: '費用',
+        text:
+          '規定寫自治會可以向會員收清潔費每月 500 元、管理費每月 300 元。這是 2008 年訂的，' +
+          '現在實際收多少、有沒有其他費用，要問自治會。',
+      },
+    ],
+    steps: [],
+    links: [
+      { label: '看自治會的規定', url: `${CYPW}News_Content.aspx?n=9899&s=20966` },
+      { label: '看市府公告的路段', url: `${CYPW}cp.aspx?n=1056` },
+    ],
+    sources: [
+      `${CYPW}News_Content.aspx?n=9899&s=20966`,
+      `${CYPW}News_Content.aspx?n=9899&s=20967`,
+      `${CYPW}cp.aspx?n=1056`,
     ],
   },
 };

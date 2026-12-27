@@ -169,7 +169,9 @@ describe('stallGuide：縣市自己有寫的用縣市的', () => {
         g.how,
         g.bring,
         g.pick,
+        g.fee,
         g.discount,
+        g.grant,
         g.transfer,
         ...(g.ways ?? []).map((w) => w.text),
       ];
@@ -191,7 +193,7 @@ describe('stallGuide：縣市自己有寫的用縣市的', () => {
     expect(line(guide, '公開標租')).toContain('成年的中華民國國民都能投標');
     expect(line(guide, '長期配租')).toContain('限設籍臺北市滿 6 個月');
     // 怎麼決定已經寫在各自那一行，不再套條例的優先順序
-    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '要準備', '拿到以後', '頂讓攤位', '接手的人']);
+    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '要準備', '優惠', '拿到以後', '頂讓攤位', '接手的人']);
     // 標租（一般人最常用的方式）拿到的攤位不能轉讓：想接手的人要先知道
     expect(line(guide, '頂讓攤位')).toContain('先問臺北市市場處能不能轉讓，不要先付錢');
     expect(line(guide, '接手的人')).toContain('公開標租、甄選拿到的攤位');
@@ -209,12 +211,42 @@ describe('stallGuide：縣市自己有寫的用縣市的', () => {
     expect(line(guide, '優惠')).toContain('一般申請的人優先');
   });
 
-  it('高雄、桃園沒寫去哪裡申請：用條例的說法，問的是管這座市場的單位', () => {
+  it('高雄：先登記空攤、不收軍公教；最低使用費寫明是哪一年的條例；補助另外一行，寫明這一次已經截止', () => {
     const kaohsiung = { countyCode: '64000', countyName: '高雄市', districtCode: '64000040', districtName: '左營區' };
     const guide = stallGuide({ ...HUWEI, ...kaohsiung, managerOrg: '高雄市政府經濟發展局市場管理處' }, NOW);
     expect(line(guide, '空攤公告')).toContain('每 2 個月公告一次、受理 2 週');
-    expect(line(guide, '怎麼申請')).toBe('向高雄市政府經濟發展局市場管理處填申請書。');
+    expect(line(guide, '申請資格')).toContain('不是軍公教人員');
+    expect(line(guide, '怎麼申請')).toContain('「空攤登記申請表」');
+    expect(line(guide, '怎麼決定')).toContain('使用期間以 3 年為原則');
+    expect(line(guide, '使用費')).toContain('每月最低 300 元（市府 2018 年版的條例）');
+    expect(line(guide, '接手的人')).toContain('使用期限只到原本的期滿');
+    expect(line(guide, '補助')).toContain('一件原則上最高 30 萬元');
+    expect(line(guide, '優惠')).toBeUndefined();
     expect(guide?.links).toBe(CITY_STALL_GUIDES['64000']!.links);
+  });
+
+  it('桃園沒寫去哪裡申請：用條例的說法，問的是管這座市場的單位', () => {
+    const taoyuan = { countyCode: '68000', countyName: '桃園市', districtCode: '68000010', districtName: '桃園區' };
+    const guide = stallGuide({ ...HUWEI, ...taoyuan, managerOrg: '桃園市政府經濟發展局' }, NOW);
+    expect(line(guide, '怎麼申請')).toBe('向桃園市政府經濟發展局填申請書。');
+    expect(line(guide, '申請資格')).toBe('已成年、設籍桃園市；一戶一攤為原則，要有保證人。');
+    expect(line(guide, '接手的人')).toContain('用身心障礙身分申請到的攤位不能轉讓');
+  });
+
+  it('臺南：使用費最低多少單獨一行（高密度的區不一樣），排在優惠、補助前面', () => {
+    const tainan = { countyCode: '67000', countyName: '臺南市', districtCode: '67000370', districtName: '中西區' };
+    const guide = stallGuide({ ...HUWEI, ...tainan, managerOrg: '臺南市市場處' }, NOW);
+    expect(line(guide, '使用費')).toContain('每月最低 300 元');
+    expect(line(guide, '使用費')).toContain('每月最低 1,200 元');
+    expect(guide?.steps.map((s) => s.label)).toEqual([
+      '怎麼申請',
+      '要準備',
+      '怎麼決定',
+      '使用費',
+      '拿到以後',
+      '頂讓攤位',
+      '接手的人',
+    ]);
   });
 
   it('同一個縣市每座市場都一樣：不同行政區看到的說明相同', () => {
@@ -239,7 +271,7 @@ describe('stallGuide：攤販集中區與合法夜市用那個縣市自己的攤
   });
 
   it('沒有查到規定的縣市不列（包括臺中市），不拿別的縣市或公有市場的規定去套', () => {
-    for (const countyCode of ['66000', '10009', '10002', '10020']) {
+    for (const countyCode of ['66000', '10009', '10002', '10018']) {
       expect(stallGuide(at(countyCode), NOW)).toBeNull();
       expect(stallGuide(at(countyCode, { venueKind: 'fair_ground', legalBasis: 'vendor_zone' }), NOW)).toBeNull();
     }
@@ -273,13 +305,30 @@ describe('stallGuide：攤販集中區與合法夜市用那個縣市自己的攤
     );
   });
 
-  it('臺北的建國假日玉市、藝文特區有自己的管理辦法：不列（那邊有許可證也不能擺）', () => {
-    expect(ZONES_WITH_OWN_RULES).toEqual(['建國假日玉市', '建國假日藝文特區']);
-    for (const name of ZONES_WITH_OWN_RULES) {
+  it('自己有一套安排的不列：臺北的建國假日玉市、藝文特區（有許可證也不能擺），嘉義市的湖美夜市（民間申請設置）', () => {
+    expect(ZONES_WITH_OWN_RULES).toEqual(['建國假日玉市', '建國假日藝文特區', '湖美夜市']);
+    for (const name of ['建國假日玉市', '建國假日藝文特區']) {
       const venue = at('63000', { name, venueKind: 'fair_ground', legalBasis: 'vendor_zone' });
       expect(stallGuide(venue, NOW)).toBeNull();
       expect(stallGuide({ ...venue, name: '五常街攤販集中場' }, NOW)).not.toBeNull();
     }
+    expect(stallGuide(at('10020', { name: '湖美夜市' }), NOW)).toBeNull();
+    expect(stallGuide(at('10020', { name: '文化路夜市' }), NOW)).not.toBeNull();
+  });
+
+  it('嘉義市：要先加入自治會；規定裡的月費寫明是哪一年訂的；管理單位就是建設處的不重複寫兩次', () => {
+    const night = stallGuide(at('10020', { managerOrg: '文化路暨蘭井街設攤路段自治會' }), NOW);
+    expect(night?.lines.map((l) => l.label)).toEqual(['誰可以擺', '要問誰', '費用']);
+    expect(line(night, '誰可以擺')).toContain('要先加入這裡的自治會');
+    expect(line(night, '要問誰')).toBe(
+      '先問文化路暨蘭井街設攤路段自治會有沒有空位；問不到就問嘉義市政府建設處市場管理科。',
+    );
+    expect(line(night, '費用')).toContain('這是 2008 年訂的');
+    const zone = { venueKind: 'fair_ground', legalBasis: 'vendor_zone' } as const;
+    expect(line(stallGuide(at('10020', zone), NOW), '要問誰')).toMatch(/^先問這裡的自治會有沒有空位；/);
+    expect(line(stallGuide(at('10020', { ...zone, managerOrg: '嘉義市政府建設處' }), NOW), '要問誰')).toBe(
+      '嘉義市政府建設處市場管理科。',
+    );
   });
 
   it('高雄：道路上的要設籍、向市府登記；名冊寫「道路外」的不套那些資格', () => {
@@ -311,8 +360,8 @@ describe('stallGuide：攤販集中區與合法夜市用那個縣市自己的攤
     expect(line(stallGuide(at('68000'), NOW), '要問誰')).toBe('先問夜市的管理委員會；問不到就問桃園市政府經濟發展局。');
   });
 
-  it('規定很短的縣市（桃園、臺南）全部列出來，沒有「看申請步驟」', () => {
-    for (const countyCode of ['67000', '68000']) expect(stallGuide(at(countyCode), NOW)?.steps).toEqual([]);
+  it('規定很短的縣市（桃園、臺南、嘉義市）全部列出來，沒有「看申請步驟」', () => {
+    for (const countyCode of ['67000', '68000', '10020']) expect(stallGuide(at(countyCode), NOW)?.steps).toEqual([]);
     for (const countyCode of ['63000', '64000', '65000', '10017']) {
       expect(stallGuide(at(countyCode), NOW)?.steps.length).toBeGreaterThan(1);
     }

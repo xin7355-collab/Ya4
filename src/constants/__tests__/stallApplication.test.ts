@@ -38,7 +38,9 @@ function texts(g: CityStallGuide): string[] {
     g.how,
     g.bring,
     g.pick,
+    g.fee,
     g.discount,
+    g.grant,
     g.transfer,
     ...(g.ways ?? []).map((w) => w.text),
   ].filter((t): t is string => t !== undefined);
@@ -101,15 +103,31 @@ describe('各縣市公有市場的攤位怎麼申請', () => {
     expect(CITY_STALL_GUIDES['63000']!.ways).toHaveLength(3);
   });
 
-  it('接手的人要符合什麼：讀過轉讓規定原文的四個市才寫，每個都寫照哪一份、成年、設籍那個市、一戶一攤', () => {
+  it('接手的人要符合什麼：讀過轉讓規定原文的七個市才寫（臺中市的法規網站打不開），每個都寫照哪一份、幾歲、設籍那個市、一戶一攤', () => {
     const cities = ENTRIES.filter(([, g]) => g.transfer !== undefined);
-    expect(cities.map(([code]) => code).sort()).toEqual(['10017', '63000', '64000', '65000']);
+    expect(cities.map(([code]) => code).sort()).toEqual(['10017', '10020', '63000', '64000', '65000', '67000', '68000']);
     for (const [code, g] of cities) {
       const county = taiwanMap.counties.find((c) => c.code === code)!;
-      // 最後一行的依據只寫市場處的網站，轉讓辦法在市府的法規網站，要在這一句自己講
-      expect(g.transfer).toMatch(new RegExp(`^照市(府的轉讓辦法|場管理處 20\\d{2} 年 \\d+ 月的文件)：要成年、設籍${county.name}`));
+      // 最後一行的依據只寫主管機關的網站，轉讓辦法是另一份，要在這一句自己講；很多年沒有改的寫出是哪一年的
+      expect(g.transfer).toMatch(
+        new RegExp(
+          `^照市(府的轉讓辦法|府 20\\d{2} 年的辦法|場管理處 20\\d{2} 年 \\d+ 月的文件)：要(成年|年滿 20 歲)、設籍${county.name}`,
+        ),
+      );
       expect(g.transfer).toContain('一戶一攤');
     }
+  });
+
+  it('使用費與補助：寫得出金額的才寫；補助寫出最多多少、什麼時候截止，不能讓人以為現在還能申請', () => {
+    for (const [, g] of ENTRIES) {
+      if (g.fee) expect(g.fee).toMatch(/最低 [\d,]+ 元/);
+      if (g.grant) {
+        expect(g.grant).toMatch(/最高 \d+ 萬元/);
+        expect(g.grant).toMatch(/20\d{2} 年的到 \d+ 月 \d+ 日截止，下一次還沒公告。$/);
+      }
+    }
+    expect(ENTRIES.filter(([, g]) => g.fee).map(([code]) => code)).toEqual(['64000', '67000']);
+    expect(ENTRIES.filter(([, g]) => g.grant).map(([code]) => code)).toEqual(['64000']);
   });
 
   it('按鈕：一到兩個、都是「看…」、https 的政府網站，同一個縣市不重複', () => {
@@ -137,8 +155,8 @@ describe('各縣市攤販集中區與合法夜市的攤位怎麼申請', () => {
   /** 一份說明畫面上會出現的每一行（管理單位查得到、查不到兩種都看） */
   const allLines = (g: ZoneStallGuide) => [...g.lines(null), ...g.lines('某某夜市管理委員會'), ...g.steps];
 
-  it('六個縣市（臺中市的法規網站打不開，還沒有）；依據的法規是那個縣市的', () => {
-    expect(Object.keys(ZONE_STALL_GUIDES).sort()).toEqual(['10017', '63000', '64000', '65000', '67000', '68000']);
+  it('七個縣市（臺中市的法規網站打不開，還沒有）；依據的法規是那個縣市的', () => {
+    expect(Object.keys(ZONE_STALL_GUIDES).sort()).toEqual(['10017', '10020', '63000', '64000', '65000', '67000', '68000']);
     for (const [code, g] of ZONES) {
       const county = taiwanMap.counties.find((c) => c.code === code);
       expect(g.basis.startsWith(county!.name)).toBe(true);
@@ -178,10 +196,12 @@ describe('各縣市攤販集中區與合法夜市的攤位怎麼申請', () => {
     expect(DATA_SOURCES).toContain(`攤販集中區與夜市的攤位怎麼申請（${ZONE_GUIDE_CHECKED_ON}）`);
   });
 
-  it('有自己一套管理辦法的場地：名稱和寫入正式資料庫的一字不差（差一個字就會套到整個臺北市的說明）', () => {
-    const bundle = JSON.parse(
-      readFileSync(`${__dirname}/../../../supabase/data/20261229-taipei-weekend-markets.json`, 'utf8'),
-    ) as { descriptions: { name: string }[] };
-    expect(bundle.descriptions.map((d) => d.name).sort()).toEqual([...ZONES_WITH_OWN_RULES].sort());
+  it('有自己一套管理辦法的場地：名稱和寫入正式資料庫的一字不差（差一個字就會套到整個縣市的說明）', () => {
+    // 這兩包寫了它們的簡介（誰可以擺、要問誰），不列說明的理由就是簡介已經寫了
+    const described = ['20261229-taipei-weekend-markets', '20270103-taitung-hualien-markets'].flatMap((id) => {
+      const text = readFileSync(`${__dirname}/../../../supabase/data/${id}.json`, 'utf8');
+      return (JSON.parse(text) as { descriptions: { name: string }[] }).descriptions.map((d) => d.name);
+    });
+    expect(ZONES_WITH_OWN_RULES.filter((name) => !described.includes(name))).toEqual([]);
   });
 });

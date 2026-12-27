@@ -88,7 +88,9 @@ function publicMarketGuide(venue: StallGuideVenue): StallGuide {
       text: city?.pick ?? '原本的使用人、政府安置的人、有攤販營業許可的人優先，再公開招攬其他人。',
     });
   }
+  if (city?.fee) steps.push({ label: '使用費', text: city.fee });
   if (city?.discount) steps.push({ label: '優惠', text: city.discount });
+  if (city?.grant) steps.push({ label: '補助', text: city.grant });
   steps.push(
     {
       label: '拿到以後',

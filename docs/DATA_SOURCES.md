@@ -4333,13 +4333,14 @@ CI 51793850938 全部通過。先部署 migration `20261225000005`（試跑 5179
 | 2027 年 2 月 1 日 | 東門主體市場開始拆，外攤集中場怎麼安排 |
 | 2027 年第 1 季 | 臺南中洲重建完成 |
 | 2027 年 4～5 月 | 南投武德市集公布 2027 年的場次了沒（2024～2026 年都在 5、6 月公布） |
+| 2027 年 4 月 | 臺南公有市場的使用費照規定要調整（每 3 年一次）：30 座市場的月租要不要改，看市場處的公告 |
 | 2027 年 4～6 月 | 基隆信義搬到中繼市場、原址封閉：位置、地址、簡介都要改 |
 | 2027 年 6 月底 | 河濱一商場分批施工結束 |
 | 2027 年 6 月 30 日 | 臺北「無證攤販聚集區」為了防鼠改善環境的，申請專案納管展延到這天（《[攤販長期精進計畫](https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL093568)》）：之後看市場處的名單有沒有多 |
 | 2027 年 6 月，之後每半年 | 各縣市的攤位申請說明照出處重看一次，改查詢日期：公有市場（`src/constants/stallApplication.ts`）、攤販集中區與夜市（`src/constants/zoneStallGuides.ts`） |
 | 2027 年 8 月左右 | 新北市場清冊（125863，每年更新）、臺南公有零售市場名冊改版了沒：電話、地址[再對一次](#電話與地址再核對一次2026-12-27) |
 | 2027 年 10 月 1 日 | 臺南列管的夜市要在這天以前申請取得設置許可（攤販管理自治條例第 9 條）：市場處的名冊許可了哪幾處，合法性要不要改 |
-| 2027 年 10 月 | 桃園新明搬進中繼市場 |
+| 2027 年 10 月 | 桃園新明搬進中繼市場；高雄 116 年度的市場青年創業補助公告了沒（115 年度 10 月公告、11 月截止），公告了要改 `src/constants/stallApplication.ts` |
 | 2027 年 10 月底 | **苗栗頭份中山市場蓋好了沒：蓋好要標「恢復營業」**，順便改簡介、時段、位置 |
 | 2027 年 12 月 | 臺北成功市場完工（2026 年 12 月說期程有調整）；嘉義市湖美夜市的許可到期（2023 年 12 月核准、4 年）：有沒有續，營業日順便查 |
 | 2027 年底 | 臺北市場處公布 2028 年公有市場的休市日了沒；臺南、東港、瑞芳、光華每月固定的休市日要補 2028 年的（[規則](#每月固定的休市日2026-12-27)；2028 年農曆有閏五月，會多一次） |
@@ -4989,7 +4990,7 @@ CI 51793850938 全部通過。先部署 migration `20261225000005`（試跑 5179
 | `www.expofarmersmarket.gov.taipei` | 花博農民市集哪些週末停辦（幾點開已經在參展規範查到） |
 | `coia.kcg.gov.tw` | 高雄神農市集固定在哪一週、怎麼參展；岡山、路竹、旗山夜市的營業日（2020 年的 PDF） |
 | `law.taichung.gov.tw`、`lawsearch.taichung.gov.tw` | 臺中 21 處攤販集中區誰可以擺、怎麼申請 |
-| `law.tycg.gov.tw`、`outlaw.kcg.gov.tw` | 桃園攤鋪位設置管理辦法；高雄攤販臨時集中場的規定 2020 年以後有沒有改 |
+| `outlaw.kcg.gov.tw`（`law.tycg.gov.tw` 不用了，桃園的規定 2026-12-27 在經濟發展局網站讀到） | 高雄攤販臨時集中場的規定 2020 年以後有沒有改 |
 | `www.matsu.gov.tw`（連江縣政府） | 介壽獅子公有零售市場臨時市場歸誰管、電話 |
 | `udn.com`、`www.chinatimes.com`、`www.ettoday.net`、`tw.news.yahoo.com` | 上面只看到搜尋摘要的那幾件事的新聞原文；苗栗苑裡市場開幕日期 |
 | `supertaste.tvbs.com.tw`（食尚玩家） | 東平、大林、嘉樂福、岡山、路竹等夜市哪幾天、幾點（[還缺的 17 個](#還缺的)） |
@@ -5080,12 +5081,12 @@ CI 51793850938 全部通過。先部署 migration `20261225000005`（試跑 5179
 
 | 縣市 | 寫了什麼 | 出處 |
 |---|---|---|
-| 臺北 | 三種：短期使用 6 個月（標租 2 次沒有人得標才開放，先申請的優先）、公開標租 3 年（市場處同意可以續約）、長期配租 4 年（限身心障礙者、原住民、領有攤販營業許可證的人） | 市場處[空攤明細表](https://www.tcma.gov.taipei/News_Content.aspx?n=C8C0234CA3FE2D1E&sms=49BD316F1261F897&s=7A8F1C7FB1A210E3)、[公開招標公告專欄](https://www.tcma.gov.taipei/News.aspx?n=875016319A1752F6&sms=37203C57F803BCA7)、[興隆市場 2026 年 12 月的標租](https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=BCCE2DED413680E3)；[受理短期申請使用原則](https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL077638)（2026-04-20 修正）；常見問答[短期使用](https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=60552BAF700F0E34)、[配租資格](https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=308C59467205D248)（2026-04-24）、[要帶的證件](https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=D55A22FDE140EA8D)（2026-12-23）；[申請順序處理原則](https://laws.gov.taipei/Law/LawSearch/LawArticleContent/FL004790)（設籍滿 6 個月）；[2027 年起放寬一戶一攤](https://www.tcma.gov.taipei/News_Content.aspx?n=AC4FE820872E03E6&sms=72544237BBE4C5F6&s=4EF6071D069A585D)（2026-09-03 新聞） |
+| 臺北 | 三種：短期使用 6 個月（標租 2 次沒有人得標才開放，先申請的優先）、公開標租 3 年（市場處同意可以續約）、長期配租 4 年（限身心障礙者、原住民、領有攤販營業許可證的人）。2026 年 10 月有 12 個青年品牌進駐幸安市場，剛進駐時免空間租金、免裝潢費（新聞報導） | 市場處[空攤明細表](https://www.tcma.gov.taipei/News_Content.aspx?n=C8C0234CA3FE2D1E&sms=49BD316F1261F897&s=7A8F1C7FB1A210E3)、[公開招標公告專欄](https://www.tcma.gov.taipei/News.aspx?n=875016319A1752F6&sms=37203C57F803BCA7)、[興隆市場 2026 年 12 月的標租](https://www.tcma.gov.taipei/News_Content.aspx?n=875016319A1752F6&sms=37203C57F803BCA7&s=BCCE2DED413680E3)；[受理短期申請使用原則](https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL077638)（2026-04-20 修正）；常見問答[短期使用](https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=60552BAF700F0E34)、[配租資格](https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=308C59467205D248)（2026-04-24）、[要帶的證件](https://www.tcma.gov.taipei/News_Content.aspx?n=1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=D55A22FDE140EA8D)（2026-12-23）；[申請順序處理原則](https://laws.gov.taipei/Law/LawSearch/LawArticleContent/FL004790)（設籍滿 6 個月）；[2027 年起放寬一戶一攤](https://www.tcma.gov.taipei/News_Content.aspx?n=AC4FE820872E03E6&sms=72544237BBE4C5F6&s=4EF6071D069A585D)（2026-09-03 新聞）；《市青報到！傳統市場青年創業輔導計畫》看[經濟日報](https://money.udn.com/money/story/7307/9814634)、[中央社](https://www.cna.com.tw/news/aloc/202610140176.aspx)（2026-10-14） |
 | 新北 | 原則上每月 1–10 日公告；2 人以上抽籤；公告過 2 次以上的不用抽籤；空攤活化計畫第 1 年每月 1 元、第 2 年 5 折 | 市場處[空攤專區](https://www.newtaipeimarket.ntpc.gov.tw/tc/Empty.aspx?mid=59)、[申請 Q&A](https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=1&chk=950823c5-7095-44ea-925b-b09f391743e0)（2022-08-22）、[2026 年 12 月招募公告](https://www.newtaipeimarket.ntpc.gov.tw/tc/EmptyContent.aspx?mid=59&id=206&chk=5d52a07c-2ab9-4bcf-bc7f-85085df17bcb) |
 | 臺中 | 公告放在經濟發展局網站的「招商專區」；公告期間找市場的現場管理人員登記；每次保留 5%、至少 1 攤給身心障礙者和原住民 | [市府新聞](https://www.taichung.gov.tw/2826115/post)（2024-11-22） |
-| 臺南 | 有空攤才公告；要有保證人；1 人申請直接簽約，2 人以上抽籤 | 市場處[公有零售市場攤位申請](https://marketoffice.tainan.gov.tw/News.aspx?n=5465&sms=10212)、[常見問答](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5468&s=23552)（2017-05-09）、[新營第一](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850804)與[下營](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8852142)的公告（2026 年 12 月） |
-| 高雄 | 每 2 個月公告、受理 2 週；要準備的文件；2 人以上抽籤 | 經濟發展局[處理天數](https://edbkcg.kcg.gov.tw/cp.aspx?n=36791E24B403DF1D)、[114 年度施政成果](https://edbkcg.kcg.gov.tw/cp.aspx?n=A38EEEA07883DC3D)、[應備資料](https://edbkcg.kcg.gov.tw/cp.aspx?n=013DFB9266E07119)（2025-04-15）、[公告清單](https://edbkcg.kcg.gov.tw/News.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784)、[2019 年 11 月的抽籤公告](https://edbkcg.kcg.gov.tw/News_Content.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784&s=6C584509EF9F690D) |
-| 桃園 | 有空攤時由經濟發展局另外公告（2025 年 6 月受理過忠貞市場的空攤） | 經濟發展局[最新消息](https://edb.tycg.gov.tw/News.aspx?n=3749&sms=9954)、忠貞市場[2025 年 5 月](https://edb.tycg.gov.tw/News_Content.aspx?n=3749&s=1525358)與[6 月](https://edb.tycg.gov.tw/News_Content.aspx?n=3749&s=1557497)的公告 |
+| 臺南 | 有空攤才公告；要有保證人；1 人申請直接簽約，2 人以上抽籤；剩下的空攤保留 3% 給身心障礙者優先；使用費每月最低 300 元，人口密度超過全市平均 5 倍的區最低 1,200 元，每 3 年調整一次、一次最多增減 8% | 市場處[公有零售市場攤位申請](https://marketoffice.tainan.gov.tw/News.aspx?n=5465&sms=10212)、[常見問答](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5468&s=23552)（2017-05-09）、[新營第一](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8850804)與[下營](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5465&sms=10212&s=8852142)的公告（2026 年 12 月）；《[使用費收費辦法](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5471&s=23564)》（2019-07-04 修正）第 3 條、《[攤鋪位設置及管理辦法](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5471&s=23561)》（2014-02-18 修正）第 5 條 |
+| 高雄 | 每 2 個月公告、受理 2 週；要準備的文件；2 人以上抽籤；先填空攤登記申請表；軍公教人員不能申請；使用期間 3 年為原則；使用費每月最低 300 元；沒簽約或被收回的 1 年內不能再申請；已經有攤位的人可以申請市場青年創業補助 | 經濟發展局[處理天數](https://edbkcg.kcg.gov.tw/cp.aspx?n=36791E24B403DF1D)、[114 年度施政成果](https://edbkcg.kcg.gov.tw/cp.aspx?n=A38EEEA07883DC3D)、[應備資料](https://edbkcg.kcg.gov.tw/cp.aspx?n=013DFB9266E07119)（2025-04-15）、[公告清單](https://edbkcg.kcg.gov.tw/News.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784)、[2019 年 11 月的抽籤公告](https://edbkcg.kcg.gov.tw/News_Content.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784&s=6C584509EF9F690D)、[空攤登記申請表](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/relfile/70411/476320/d4f9e6cc-b8c4-4be5-b25b-ce211684d865.pdf)、[使用申請書](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/relfile/70411/144103/b88f946c-5a64-4698-a4f1-243e6983e5fd.pdf)、《[零售市場管理自治條例](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/relfile/69500/136593/664470f6-901d-4298-8dc6-ec17ecae3e44.pdf)》（2018-05-31 版）第 5–8 條；補助看下面 |
+| 桃園 | 有空攤時由經濟發展局另外公告（2025 年 6 月受理過忠貞市場的空攤）；要有保證人；要準備的文件；保留 2% 的攤位給身心障礙者優先；忠貞那次審查資格後開會現場抽籤 | 經濟發展局[最新消息](https://edb.tycg.gov.tw/News.aspx?n=3749&sms=9954)、忠貞市場[2025 年 5 月](https://edb.tycg.gov.tw/News_Content.aspx?n=3749&s=1525358)與[6 月](https://edb.tycg.gov.tw/News_Content.aspx?n=3749&s=1557497)的公告；使用申請書與保證書附在[轉讓辦法那一頁](https://edb.tycg.gov.tw/News_Content.aspx?n=3794&s=546269)；《[零售市場攤鋪位設置管理辦法](https://edb.tycg.gov.tw/News_Content.aspx?n=3794&s=546272)》（2016-12-13 公布）第 2 條 |
 | 基隆 | 空攤一覽表寫空攤數和租金，沒寫什麼時候受理；保留給身心障礙者的空攤公開 1 個月沒人申請才開放 | 產業發展處[空攤一覽表](https://www.klcg.gov.tw/tw/economy/2646.html)（[2026 年 12 月版](https://www.klcg.gov.tw/tw/economy/2646-325641.html)）、[攤鋪位設置及管理辦法](https://exlaw.klcg.gov.tw/LawContent.aspx?id=GL000411)第 5 條 |
 | 嘉義市 | 建設處公告公開招攬、市府評審；要寫營運計畫書 | 建設處[公告清單](https://economic.chiayi.gov.tw/News.aspx?n=8251&sms=13581)、2024 年[第 1 次](https://economic.chiayi.gov.tw/News_Content.aspx?n=8251&s=809768)、[評審結果](https://economic.chiayi.gov.tw/News_Content.aspx?n=8251&s=814529)、[第 2 次](https://economic.chiayi.gov.tw/News_Content.aspx?n=8251&s=832389) |
 
@@ -5099,20 +5100,42 @@ CI 51793850938 全部通過。先部署 migration `20261225000005`（試跑 5179
 
 原本只從已經有攤位的人的角度寫「滿 2 年才能轉讓，而且要申請」。想入行的人遇到的是另一邊：有人說要把攤位頂讓給你。沒有先經過市場處核准就付錢，攤位可能被收回，錢也拿不回來。每座公有市場的說明都加「頂讓攤位」：先問管這座市場的機關，不要先付錢。
 
-讀過原文的四個市，再加一行「接手的人」：
+讀過原文的七個市，再加一行「接手的人」：
 
 | 縣市 | 接手的人 | 不能轉讓的 | 契約 | 出處 |
 |---|---|---|---|---|
 | 臺北 | 成年、設籍滿 6 個月、一戶一攤為原則 | 未滿 2 年、欠費、違規沒改；公開招標或公開甄選拿到的；用退除役官兵、身心障礙、原住民身分配到的；契約寫明不能轉讓的 | 接著原本的契約期間 | 《[公有零售市場攤（鋪）位使用權轉讓辦法](https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL052920)》（2023-01-01 施行）第 3、4、7 條 |
 | 新北 | 成年、設籍滿 6 個月、同一行政區一戶一攤 | 未滿 2 年、欠費、違規沒改；市場處出租或委託民間經營的市場不適用這份辦法 | 到原本的契約期滿 | 《[公有零售市場攤鋪位轉讓辦法](https://web.law.ntpc.gov.tw/Scripts/FLAWDAT0202.aspx?fcode=C0040030)》（2021-07-14 修正，2023-01-01 施行）第 3–5、8 條 |
-| 高雄 | 成年、設籍高雄市、一戶一攤；軍公教人員不能申請 | 文件只寫「無欠繳使用費」 | 沒寫 | 市場管理處[公有零售市場攤鋪位轉讓](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/relfile/69507/136913/f68719c8-ce5d-472e-bc65-6d50be186207.pdf)（2025-04-15） |
+| 高雄 | 成年、設籍高雄市、一戶一攤；軍公教人員不能申請 | 欠繳使用費；用身心障礙、原住民身分分配到的（[應備資料](https://edbkcg.kcg.gov.tw/cp.aspx?n=013DFB9266E07119)） | 到原本的使用期間屆滿（《[轉讓辦法](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/RelFile/69500/136598/高雄市公有零售市場攤鋪位轉讓辦法.pdf)》2011-12-15 訂定，第 6 條） | 市場管理處[公有零售市場攤鋪位轉讓](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/relfile/69507/136913/f68719c8-ce5d-472e-bc65-6d50be186207.pdf)（2025-04-15） |
 | 基隆 | 成年、設籍 6 個月以上、一戶一攤；不能已經在市內的公有零售市場或攤販集中場租其他攤位 | 未滿 2 年、欠費 | 期限和原本的使用人一樣 | 《[公有零售市場攤鋪位轉讓辦法](https://exlaw.klcg.gov.tw/LawContent.aspx?id=FL047325)》（2024-07-04 修正）第 3、4、6、7 條 |
+| 桃園 | 成年、設籍滿 6 個月、一戶一攤為原則 | 未滿 2 年、欠費、違規沒改；用身心障礙身分申請到的；出租或委託民間經營的市場不適用這份辦法 | 沒寫；核准通知的隔天起 15 天內簽約，過了收回攤位 | 《[公有零售市場攤鋪位轉讓辦法](https://edb.tycg.gov.tw/News_Content.aspx?n=3794&s=546269)》（2021-10-18 修正，2023-01-01 施行）第 2–4、6 條 |
+| 臺南 | 成年（辦法寫「有行為能力」）、設籍臺南市、一戶一攤為原則、要有連帶保證人 | 欠費、有該改正還沒改的；接手後未滿 2 年不能再轉讓 | 期限和原本的使用人一樣；核准通知的隔天起 15 天內簽約 | 《[公有零售市場攤鋪位使用權轉讓辦法](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5471&s=204295)》（2018-06-28 修正）第 3、4、6、7 條 |
+| 嘉義市 | 年滿 20 歲、設籍嘉義市、同一戶沒有承租市內的攤位；現職軍公教人員不能 | 未滿 2 年、欠費、擅自增加裝置或設備；市府規劃委外經營期間 | 到原本的契約期滿；收到通知 1 個月內簽約 | 《[公有零售市場攤鋪位使用管理辦法](https://economic.chiayi.gov.tw/News_Content.aspx?n=9899&s=20970)》（2009-08-16 發布）第 5–10 條 |
 
-臺南的常見問答、空攤公告，嘉義市的公告都沒有寫轉讓；桃園有《公有零售市場攤鋪位轉讓辦法》（法規編號 GL001460），市府的法規網站不在允許的網站裡。這些縣市只列「頂讓攤位」那一行。
+- **2026-12-27 下午更正**：早上這裡寫「臺南、嘉義市沒有寫轉讓，桃園的轉讓辦法在打不開的法規網站」，三個都不對。規定都放在主管機關自己網站的法規頁：桃園[市場科](https://edb.tycg.gov.tw/News.aspx?n=3794)、臺南[公有零售市場](https://marketoffice.tainan.gov.tw/News.aspx?n=5471&sms=10216)、嘉義市[市場管理科](https://economic.chiayi.gov.tw/News.aspx?n=9899&sms=9009)。同一個網站的法規常分好幾頁，之前只看了「攤販管理」那一頁。以後要寫「沒有寫」，先把那個機關的法規清單整頁看過。
+- **臺中、其他縣市**只列「頂讓攤位」那一行：臺中的規定在市府法規網站和經濟發展局網站，從查資料的環境都打不開；其他縣市沒有逐一找。
+- **嘉義市寫出是 2009 年的辦法**：條例的成年 2023 年起是 18 歲，辦法還是年滿 20 歲，沒有跟著改。
+
+### 使用費最低多少、青年補助（2026-12-27）
+
+- **臺南的使用費**：照公告地價、建物現值、攤位面積、樓層、位置、人口密度算，每座不一樣，App 只寫最低多少。和 App 的資料對過：有月租的 30 座公有市場，最低的就是 300 元，沒有一座比規定低。辦法沒有列哪幾區是「超過 5 倍」，App 照原文寫，沒有自己推算。每 3 年調整一次是從 2018 年 4 月 1 日起算，下一次 2027 年 4 月是照這個算的。
+- **高雄的使用費**：《[零售市場管理自治條例](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/relfile/69500/136593/664470f6-901d-4298-8dc6-ec17ecae3e44.pdf)》第 8 條寫按月繳、最低不得少於 300 元，第 6 條寫使用期間 3 年為原則，第 7 條寫沒有照規定簽約或被收回的，本人和同一戶親屬 1 年內不能再申請。
+  - 打得開的 PDF 是 2018-05-31 版。2020-07-27 又修正過，新版在 `outlaw.kcg.gov.tw`，只看到搜尋摘要：第 6 條的三年、第 8 條的 300 元都沒有變。App 照讀過的寫「2018 年版的條例」。
+  - 高雄市 [2026-03-04 更新的規費一覽表](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/400/RelFile/0/91385/584fdfad-9e6b-4222-99cb-3f63e252f0db.pdf)也寫公有市場的使用費依這份條例第 8、9 條收，沒有列各市場多少錢。所以高雄的場地還是沒有攤位費方案，只有這一句最低多少。
+- **桃園的《[使用收費標準](https://edb.tycg.gov.tw/News_Content.aspx?n=3794&s=546274)》（2017-04-13 公布）只有公式**，沒有金額，沒有寫進 App。
+- **高雄「市場青年創業補助」115 年度**：[公告](https://edbkcg.kcg.gov.tw/News_Content.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784&s=F296D42C3ADEEC87)（2026-10-15）、[修正公告](https://edbkcg.kcg.gov.tw/News_Content.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784&s=8C2B9CD4309CDFF1)（2026-11-20）、[計畫辦法](https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/RelFile/69493/546105/6e28e9a3-25d8-48ba-94eb-03e4e386bd2a.pdf)。
+  - 誰可以申請：年滿 18 歲、設籍高雄市滿 6 個月，而且已經在公有市場或市府列管的民有市場有固定攤位（民有市場的要有稅籍登記）。公有市場列管的臨時攤要另外經過核准：經營滿 3 年、每週至少 4 天。名稱有「青年」，但是沒有年齡上限。
+  - 補助什麼：裝修（固定在建物上的）、包裝設計、數位服務、網路行銷，一件原則上最高 30 萬元；後面三項合計最高 10 萬元。隔壁或對面的攤位一起申請，上限可以多 10～20%。
+  - 2026 年 11 月 23 日截止。116 年度的還沒公告，App 寫「下一次還沒公告」。它不是給還沒有攤位的人，所以和使用費優惠分開寫成「補助」。
+- **看過、沒有寫進 App 的**：
+  - 高雄市立社會教育館「活動設攤」：上面那份規費一覽表寫每 4 小時每攤 500 元。要和其他活動一起申請（只看到搜尋摘要），是給辦活動的單位用的，不是攤販自己申請的攤位，不收。
+  - 桃園農創市集：2017 年訂過每攤每日的收費標準（只看到搜尋摘要）。農業局 [2025 年度的預算](https://ws.tycg.gov.tw/Download.ashx?u=LzAwMS9VcGxvYWQvMTM4L3JlbGZpbGUvMTQzNDUvMTIxNDk0My9iNDgzMmYwNS0zZjIwLTQ3NGYtYWYzNC1iZGNlYTMwMzQ3MjkucGRm&n=MTE05bm05bqm5Zau5L2N6aCQ566X5pu4LnBkZg%3D%3D)已經沒有這筆收入，看起來停辦了，照舊不收。
+  - 高雄「淨零城市管理自治條例」把公有市場空攤優先給有機小農：只看到草案的報導摘要，沒有確認通過的條文。
+- **臺北幸安市場的青年品牌**：青年局的網站不在允許的網站裡，只有新聞。兩篇都沒寫資格、也沒寫下一次什麼時候徵選，App 照實寫還沒查到。
 
 ### 沒有寫的
 
-- 只在搜尋摘要看到、原文打不開的：臺中經濟發展局的招商專區頁、臺中市空攤鋪位優先申請使用要點；高雄空攤的受理地點和時間、保留給身心障礙者與原住民的比例、最低使用費；桃園的攤鋪位設置管理辦法。
+- 只在搜尋摘要看到、原文打不開的：臺中經濟發展局的招商專區頁、臺中市空攤鋪位優先申請使用要點；高雄空攤的受理時間、保留給身心障礙者與原住民的比例。
 - 臺中的青年、弱勢租金優惠：申請到 2024 年 12 月 31 日，已經過了。
 - 新北「攤位各保留 3%」：剩下的空攤先給誰，每座市場不一樣，公告也請人直接問管理人員。
 
@@ -5141,9 +5164,9 @@ CI 51793850938 全部通過。先部署 migration `20261225000005`（試跑 5179
 
 公開的攤販集中區有 172 處、合法夜市有 54 處，合計 226 處。招商區有資料的只有 2 處（臺北雙城街、建國假日藝文特區），其他都只寫「尚無招商資訊。」。
 
-上一段的零售市場管理條例管的是零售市場。攤販集中區和夜市照各縣市自己的攤販規定，而且差很多：臺北要先有攤販營業許可證，高雄要設籍 6 個月、向市府登記，新北和桃園加入自治組織就能營業，臺南由夜市自己安排。拿公有市場那一套去問會白跑。
+上一段的零售市場管理條例管的是零售市場。攤販集中區和夜市照各縣市自己的攤販規定，而且差很多：臺北要先有攤販營業許可證，高雄要設籍 6 個月、向市府登記，新北和桃園加入自治組織就能營業，嘉義市要先加入那一段路的自治會，臺南由夜市自己安排。拿公有市場那一套去問會白跑。
 
-查到規定的六個縣市寫在 App 程式裡（`src/constants/zoneStallGuides.ts`），會列出來的有 160 處；為什麼不寫進資料庫，見 [ADR-0014 補充二十九](./adr/0014-admin-create-venue-and-dashboard.md)。
+查到規定的七個縣市寫在 App 程式裡（`src/constants/zoneStallGuides.ts`），會列出來的有 165 處；為什麼不寫進資料庫，見 [ADR-0014 補充二十九](./adr/0014-admin-create-venue-and-dashboard.md)。
 
 | 縣市 | 處數 | 誰可以擺、要問誰 | 出處 |
 |---|---|---|---|
@@ -5153,18 +5176,22 @@ CI 51793850938 全部通過。先部署 migration `20261225000005`（試跑 5179
 | 臺南 | 32 | 由夜市的管理組織安排攤位；條例沒有規定攤販要設籍或具備什麼身分 | 《[攤販管理自治條例](https://marketoffice.tainan.gov.tw/News_Content.aspx?n=5472&s=23581)》（2026-10-01 修正）第 5–7 條 |
 | 高雄 | 74 | 在道路上的 60 處：設籍 6 個月以上並符合五項資格之一，向經濟發展局登記，加入管理委員會和攤販協會。名冊寫「道路外」的 14 處：條例沒有規定攤販的資格 | 《攤販臨時集中場管理自治條例》（2020-03-19 修正）第 17、18、20、21 條，全文見[議會提案附件](https://cissearch.kcc.gov.tw/Upload/Attachment/Proposal/116399/47aaa3ad-287c-49d5-8bfb-246af270ca89.pdf)；[合法設置攤販臨時集中場一覽表](https://edbkcg.kcg.gov.tw/cp.aspx?n=A62702F8E7EFBA04) |
 | 基隆 | 6 | 先拿到市府的進駐許可，資格由市府公告；有空攤時市府可以優先給有攤販營業許可的攤販，或授權自治組織公開招募 | 《[攤販輔導管理自治條例](https://exlaw.klcg.gov.tw/LawContent.aspx?id=FL029079)》（2012-11-20 修正）第 6、8、11–13、15、17、20 條；產業發展處[空攤一覽表](https://www.klcg.gov.tw/tw/economy/2646.html)（[2026 年 12 月版](https://www.klcg.gov.tw/tw/economy/2646-325641.html)） |
+| 嘉義市 | 5 | 先加入那一段路（或集中場）的自治會才能營業；會員要設籍嘉義市、年滿 20 歲；規定自治會可以收清潔費每月 500 元、管理費每月 300 元 | 《[設攤區段及攤販集中場自治會設置辦法](https://economic.chiayi.gov.tw/News_Content.aspx?n=9899&s=20966)》（2008-08-16 修正）第 3、4、6 條；《[自治會申請設置作業注意事項](https://economic.chiayi.gov.tw/News_Content.aspx?n=9899&s=20967)》第三點；建設處[各公告設攤路段](https://economic.chiayi.gov.tw/cp.aspx?n=1056) |
 
 - **高雄用的是 2020 年 3 月修正的版本**：市議會後來審過兩次修正案，[2023 年 6 月](https://cissearch.kcc.gov.tw/Upload/Attachment/BulletinDraft/6192/6600de1d-49f0-49d3-aaef-787e48cbba85.pdf)和 [2025 年 12 月](https://cissearch.kcc.gov.tw/Upload/Attachment/BulletinDraft/7709/d44fae90-6f25-4ed8-827e-b3f5d67af1bd.pdf)都擱置。市府的法規網站不在允許的網站裡，全文從議會提案的附件讀。
 - **高雄分道路上、道路外**：條例第 17、18 條只管「主管機關規劃設置或道路範圍內」的。場地的地址照市府名冊寫了「(道路外)」，App 看這個字決定用哪一份。
 - **臺北多寫一行「沒許可證」**：許可證的資格很窄，大多數人拿不到。公有市場的短期使用和公開標租不看許可證，所以指過去。
 - **臺南多寫一行「夜市許可」**：夜市的許可一次 3 年、只能展延一次，長期擺攤要先問到哪一天。
 - **建國假日玉市、建國假日藝文特區不列**：分類是攤販集中區，可是有自己的管理辦法，有攤販營業許可證也不能去擺。簡介已經寫了誰可以擺（第一百四十七包）。
+- **嘉義市 2026-12-27 補上**：保安攤販集中場、共和路、南田路、永和街三個設攤區段、文化路夜市。原本寫「建設處的網頁沒寫誰可以擺」，其實在同一個網站的法規頁。
+- **嘉義市的清潔費、管理費不寫進攤位費**：只有這兩筆月費、沒有租金，卡片會換算成「約 NT$26／營業日」，像是擺一天只要 26 元。金額是 2008 年訂的，自治會另外還有業務費（會員大會決定），所以寫在說明裡，請人問自治會現在收多少。
+- **嘉義市湖美夜市不列**：它是民間申請、市府核准的，攤位由夜市管理委員會安排，簡介已經寫了。
 - **基隆的法規網站不放按鈕**：伺服器少送一張憑證，iPhone 不一定打得開。按鈕開空攤一覽表。
 
 ### 沒有寫的
 
 - **臺中 21 處**：《臺中市攤販集中區設置管理自治條例》在市府的法規網站與經濟發展局網站，從查資料的環境都打不開；只看到搜尋摘要，不寫。
-- **其他 12 個縣市 42 處**（宜蘭 7、彰化 6、嘉義市 6、苗栗 4、南投 4、臺東 4、花蓮 3、澎湖 2、嘉義縣 2、雲林 2、新竹市 1、屏東 1）：沒有找到打得開的官方規定。嘉義市建設處的網頁寫了設攤路段由誰管理，沒寫誰可以擺、怎麼申請。
+- **其他 11 個縣市 36 處**（宜蘭 7、彰化 6、苗栗 4、南投 4、臺東 4、花蓮 3、澎湖 2、嘉義縣 2、雲林 2、新竹市 1、屏東 1）：沒有找到打得開的官方規定。
 - **實際有沒有照規定收攤商**：沒有打電話問任何一個自治會、管理委員會或市場處。
 
 ### 第一百四十八包：東大門夜市招商、管理單位、建國假日花市的營業時間
