@@ -108,7 +108,7 @@ flowchart LR
 | 找攤位清單、場地詳情、搜尋 | 管理模式（只有 iOS／Android，[ADR-0003](./adr/0003-admin-in-app.md)） |
 | 收藏（存 localStorage） | 定位權限文字、觸感回饋、原生字型 |
 
-⚠ 預覽網址是公開網址。**Production 網址在 LINE 公開分享＝對外公開**，依 [ADR-0002](./adr/0002-backend-supabase.md) §9 要先升級 Supabase Pro。不想付這筆錢，可以把資料放成檔案、不連資料庫（[ADR-0022](./adr/0022-static-web-pilot.md)，提議中，等創辦人決定）。
+⚠ 預覽網址是公開網址。**Production 網址在 LINE 公開分享＝對外公開**，依 [ADR-0002](./adr/0002-backend-supabase.md) §9 要先升級 Supabase Pro。不想付這筆錢，可以把資料放成檔案、不連資料庫（[§2.5](#25-正式資料的網頁版開關關著)，等創辦人決定）。
 
 ### 2.2 Expo Go（需要一台電腦）
 
@@ -153,6 +153,21 @@ npx eas-cli submit -p ios                   # 上傳到 App Store Connect → Te
 - **示意資料版（iPhone 實機驗收用，2026-12-04）**：正式資料還沒有場地時，場地頁、收藏、大字體、VoiceOver 在 iPhone 上沒東西可驗。2026-12-27 起每次自動推送都會更新，直接從入口頁按「打開示意資料版」（要手動重推：GitHub → Actions → `App Preview (Expo Go)` → Run workflow →「資料」選「示意資料」）。每一頁上方會有「目前顯示示意資料」、不能登入管理員；收藏與快取和正式版分開存，正式版的固定連結不變。細節見 [ADR-0013](./adr/0013-app-delivery-expo-go.md)「補充：示意資料版」；要驗哪些、照什麼順序見 [IPHONE_ACCEPTANCE.md](./IPHONE_ACCEPTANCE.md)。
 - **2026-12-03 實機確認可行**：iPhone 的 Expo Go 登入同一個 Expo 帳號後，用 Safari 打開推送的連結即可（當時用的是只開那一版的 `exp://u.expo.dev/update/<更新 ID>`）。**2026-12-11 起改用固定連結**：只開那一版的連結被 Expo Go「最近開過」記住，創辦人一直看到舊版。執行摘要仍附「只看這一版」的連結，只在除錯時用。以後打不開時的退路：TestFlight（§2.3，要 Apple 年費），或另寫 ADR 評估網頁管理介面。
 
+### 2.5 正式資料的網頁版（開關關著）
+
+給攤販用的網頁：不用裝 App，手機瀏覽器打開就能看。程式寫好了，**還沒公開**，要不要公開等創辦人決定。設計、怎麼打開、怎麼關掉見 [ADR-0022](./adr/0022-static-web-pilot.md)。
+
+| 要做什麼 | 怎麼做 |
+|---|---|
+| 用真的資料試做一次，不公開 | GitHub → Actions → Pages → Run workflow →「試做正式資料版（不公開）」。結果看執行摘要；做好的網頁不會留下來 |
+| 打開或關掉 | `src/constants/webLive.ts` 一行；打開以前要補的事由 `scripts/app/web-live/switch.sh` 擋 |
+| 打開以後，急著更新或下架一個場地 | 資料改好以後，Actions → Pages → Run workflow →「發佈」。平常每天 04:23 自動更新 |
+| 紅燈寫「網頁版和資料庫的答案不一樣」 | 資料庫的查詢規則改了，`src/services/repositories/local.ts` 沒有跟著改。改好再推；剛好在寫入資料的話重跑一次就好。網站停在上一版 |
+
+- **改查詢規則要改兩邊**：migration 裡的函式、視圖，和 `local.ts`（示意資料與網頁版共用）。CI 用示意資料與共用案例比，抓不到的由發佈前的核對用真的資料比。
+- 改了資料檔的形狀（`VenueDetail` 多一個欄位不算，欄位改名、換意思才算），`src/services/repositories/dataFiles.ts` 的 `DATA_FILES_FORMAT` 要加 1：手機裡還開著舊網頁的人會看到「這筆資料已經有更新，請重新載入後再試。」，不會看到錯的資料。
+- 本機做一次（要有一個 PostgREST 相容、內容像正式資料庫的服務）：兩份各打包一次再組合，指令照 [`pages.yml`](../.github/workflows/pages.yml) 的 `build` job；不可以設 `EXPO_PUBLIC_SUPABASE_*` 又設 `WEB_DATA_FILES_URL`，`app.config.ts` 會停下來。
+
 ---
 
 ## 3. 本機開發與環境變數
@@ -185,6 +200,7 @@ npm run check              # 型別檢查＋單元測試一次跑完
 | `npm run data:taichung -- --in <資料夾> --doorplate <門牌檔> --out <資料夾>` | 臺中市開放資料＋GIS 門牌 → App「CSV 匯入」用的草稿與 iPhone 審核頁（`scripts/data/taichung/`）；不連資料庫、不上網，輸出到專案外的空資料夾 | 重新整理臺中場地草稿時（[DATA_SOURCES.md「轉檔」](./DATA_SOURCES.md#轉檔2026-12-05)） |
 | `npm run data:national`（環境變數 `VL_NAT_COUNTY`、`VL_NAT_IN`、`VL_NAT_DOORPLATE`、`VL_NAT_OUT`） | 各縣市開放資料＋門牌檔 → 和臺中轉檔同格式的四個資料夾、`sources.json`、`審核紀錄.md`（`scripts/data/national/`；輸出前用 App 的匯入檢查與伺服器的重複規則檢查）；不連資料庫、不上網，輸出到專案外的空資料夾 | 寫入臺中以外的縣市時（[DATA_SOURCES.md「全國」](./DATA_SOURCES.md#全國2026-12-10)） |
 | `npm run data:bundle` | 轉檔的輸出（CSV）→ 寫入包 `supabase/data/<代碼>.json`（`scripts/data/bundle/`；用 App 自己的匯入檢查、比 App 嚴格；環境變數見 `make-bundle.gen.ts` 開頭）；不連資料庫 | 要把新的資料寫進正式資料庫時（[DATA_SOURCES.md「直接寫入」](./DATA_SOURCES.md#直接寫入2026-12-09)、[ADR-0017](./adr/0017-direct-data-writes.md)） |
+| `npm run app:web-live` | 讀正式資料 → 做成檔案 → 和資料庫核對 → 放進網站的 `app/`（`scripts/app/web-live/`；環境變數見 `build-site.run.ts` 開頭） | 由 `pages.yml` 執行（[§2.5](#25-正式資料的網頁版開關關著)）；平常不用自己跑 |
 | `npm run web:export` | `expo export --platform web` → `dist/` | 動到地圖或平台檔時（[§7.4](#74-web-匯出驗證)）；CI 每次都會跑一次 |
 | `npm run lint` | `expo lint .`：用 `eslint.config.js`（Expo 官方 `eslint-config-expo`）檢查整個專案，產生的地圖資產、打包產物、技能庫、`supabase/` 除外；**必須 0 錯誤** | 每次完成工作前；CI 每次都跑。要修的是程式：不在設定檔關規則、不加 `eslint-disable`（[CONSTRAINTS.md](../CONSTRAINTS.md)） |
 
@@ -319,7 +335,7 @@ docs/             規格與決策
 | `src/app/` | Expo Router 路由；組合元件與 hooks | 放商業邏輯、直接呼叫 Supabase；平台專用的路由檔（`*.native.tsx`，見 §5.1） | `_layout.tsx`、`(tabs)/`（index、explore＝找攤位、submit、favorites、profile）、`county/[code]`、`district/[code]`、`venue/[id]`、`search`、`about`、佔位 `event/[id]`、`vendor/[id]`；`(admin)/`（只轉出 `features/admin/screens` 的畫面） |
 | `src/components/` | 純 UI（`common/`、`cards/`、`map/`、`venue/`、`find/`） | 抓資料；`map/` 以外 import `react-native-maps` | `map/VenueMap.native.tsx`／`.web.tsx`／`.d.ts`／`.types.ts`、`TaiwanMap.tsx`、`CountyMap.tsx` |
 | `src/features/` | 依功能分的 TanStack Query hooks 與功能元件 | 繞過 repository 直連 Supabase | `find/`（篩選、定位）、`map/`、`search/`、`venues/hooks.ts`、`account/useUserRole.ts`、`admin/`（管理模式 hooks；`screens/` 是管理畫面：`XScreen.native.tsx`＝手機、`XScreen.tsx`＝網頁導回首頁）、`favorites/`（空） |
-| `src/services/` | `supabase/client.ts`；`repositories/`（`VenueRepository` 介面＋Mock＋Supabase 兩實作＋mapper）；`query/queryClient.ts`；`storage/kv.ts`（SQLite）／`kv.web.ts`（localStorage）／`kvCore.ts`；`location/`；`share/`（系統分享表單，打不開就改成拷貝） | 放 secret；`select('*')` | 全部已存在 |
+| `src/services/` | `supabase/client.ts`；`dataSource.ts`（資料從哪裡來：示意、正式資料庫、網頁版的資料檔）；`repositories/`（`VenueRepository` 介面、`supabase.ts`＋mapper，以及在手機上查的 `mock.ts` 與 `dataFiles.ts`，兩個共用 `local.ts`）；`query/queryClient.ts`；`storage/kv.ts`（SQLite）／`kv.web.ts`（localStorage）／`kvCore.ts`；`location/`；`share/`（系統分享表單，打不開就改成拷貝） | 放 secret；`select('*')` | 全部已存在 |
 | `src/lib/` | 純函式：`normalizeZh`、`freshness`、`fee`（含卡片攤費 `cardFeeDisplay`）、`schedule`、`datetime`、`recruitment`（招商實際狀態）、`shareText`（分享出去的文字）、`findVenues`、`requestQueue`、`retry`、`apiError`（錯誤分類與白話訊息）、`searchQuery`（搜尋字截斷）、`geo` 等 | import React Native 或 Expo（要能在 Node 直接測） | `__tests__/` 已有 13 個測試檔 |
 | `src/constants/` | `theme.ts`、`kinds.ts`（場次／場地類型註冊表）、`regions.ts`、`attribution.ts`（固定文字）、`goodsCategories.ts`（商品分類，與 seed 02 一字不差，Jest 直接讀 seed 比對） | 在畫面裡寫死文案或色碼 | 全部已存在 |
 | `src/types/` | `domain.ts`、`map.ts` | — | 已存在；Supabase 產生型別尚未建立（[§6.5](#65-型別產生)） |
@@ -336,7 +352,7 @@ docs/             規格與決策
 ```mermaid
 flowchart LR
   UI["src/app 畫面"] --> H["src/features hooks"]
-  H --> R["VenueRepository<br/>Mock／Supabase"]
+  H --> R["VenueRepository<br/>示意／Supabase／資料檔"]
   R --> Q["requestQueue<br/>併發 2"]
   Q --> S["Supabase RPC／視圖"]
   H <--> P["persister 白名單"] <--> KV["SQLite kv／localStorage"]
@@ -517,7 +533,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 
 | Job | 步驟 |
 |---|---|
-| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)）；另有部署、直接寫入資料、備份、公開金鑰閘門、保活、網頁 noindex、網頁部署後檢查腳本的離線自我測試（不需 secret） |
+| `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)）；另有部署、直接寫入資料、備份、公開金鑰閘門、保活、網頁 noindex、網頁部署後檢查、網頁版開關腳本的離線自我測試（不需 secret） |
 | `e2e` | `npm ci --ignore-scripts` → 安裝 Playwright Chromium → `npm run e2e:build` → `npx playwright test`（iPhone 13 與 320px 寬兩種尺寸）→ 讀 JSON 摘要算「重跑才過」幾個（有就黃燈）→ 失敗、或有測試重跑才過時上傳報告 |
 | `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查、權限檢查）→ `bash scripts/data/apply-bundles.db-test.sh`（`supabase/data` 的寫入包在像正式環境的資料庫實際寫一次，[ADR-0017](./adr/0017-direct-data-writes.md)） |
 
@@ -544,7 +560,7 @@ ls dist                               # 應有 index.html、privacy/index.html�
 
 - **`public/` 會原樣複製進輸出**（Expo CLI 的行為）：隱私權政策 `public/privacy/index.html` → `dist/privacy/index.html` → 網頁預覽的 `/Ya4/privacy/`（App 內連結 `PRIVACY_POLICY_URL`，`src/constants/policies.ts`）；內容政策 `public/content-policy/index.html` → `/Ya4/content-policy/`（`CONTENT_POLICY_URL`）。這類靜態頁不經過 React，改了直接隨 Pages 發佈；頁面寫的事實由 jest 對照程式：隱私權政策 `src/constants/__tests__/privacyPolicy.test.ts`（保留天數、定位、快取），內容政策 `src/constants/__tests__/contentPolicy.test.ts`（合法性類別、可信度與過時天數、固定提醒、投稿頁不收什麼、排序、只開 https、未查證不能公開的 SQL）。改到這些程式時測試會失敗，提醒你一起改政策頁。
 - 發佈前 `scripts/quality/inject-noindex.mjs` 會替輸出裡**每一個** `.html`（含子資料夾）補 noindex，沒有 `<head>` 的頁面直接讓發佈失敗；離線自我測試 `bash scripts/quality/inject-noindex.test.sh`（CI 會跑）。
-- 部署完，`pages.yml` 的 `verify` job 從 GitHub 的機器實際讀首頁、`/privacy/`、`/content-policy/` 與 iPhone 入口頁 `/open/`（`scripts/quality/check-pages-live.sh`）：都要 200、有 noindex、政策頁與入口頁標題正確；網址加 `?deploy=<commit>` 繞過 CDN 快取，失敗以 10／20／40／80／160 秒退避重試。**App 的 `PRIVACY_POLICY_URL`、`CONTENT_POLICY_URL` 和這次部署的網址不一致就紅燈**（改網域或 repo 名稱時，App 與 App Store Connect 要一起改）。離線自我測試 `bash scripts/quality/check-pages-live.test.sh`（假的 curl，CI 會跑）。
+- 部署完，`pages.yml` 的 `verify` job 從 GitHub 的機器實際讀首頁、`/privacy/`、`/content-policy/` 與 iPhone 入口頁 `/open/`（`scripts/quality/check-pages-live.sh`）：都要 200、有 noindex、政策頁與入口頁標題正確；網址加 `?deploy=<commit>` 繞過 CDN 快取，失敗以 10／20／40／80／160 秒退避重試。**App 的 `PRIVACY_POLICY_URL`、`CONTENT_POLICY_URL` 和這次部署的網址不一致就紅燈**（改網域或 repo 名稱時，App 與 App Store Connect 要一起改）。正式資料的網頁版打開時（[§2.5](#25-正式資料的網頁版開關關著)）多讀它的首頁、整理時間、整份資料與一個場地頁。離線自我測試 `bash scripts/quality/check-pages-live.test.sh`（假的 curl，CI 會跑）。
 
 ### 7.5 Playwright 截圖驗收
 

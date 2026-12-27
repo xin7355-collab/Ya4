@@ -103,6 +103,9 @@ jobs:
       - name: 網頁部署後檢查的自我測試（政策網址與 App 一致、重試與退避；離線、假的 curl）
         run: bash scripts/quality/check-pages-live.test.sh
 
+      - name: 正式資料網頁版的開關自我測試（關著一定不公開、打開前要補的事沒補就擋；離線）
+        run: bash scripts/app/web-live/switch.test.sh
+
       # --ignore-scripts：不執行任何套件的 install 腳本（供應鏈攻擊最常見的入口）。
       # 已驗證：目前只有 @parcel/watcher（預設不編譯，用預先編好的平台套件）與 fsevents（macOS 專用）有 install 腳本，
       # 略過後 typecheck／Jest／web 打包都正常。日後若有套件真的需要編譯，另加一步 `npm rebuild <套件>`。

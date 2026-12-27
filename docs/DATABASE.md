@@ -705,7 +705,7 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | 可信度 | `verification_level`、`verified_at`、`freshness`（venue_core） |
 | 來源 | `source_id`、`source_title`、`source_kind`、`source_url`、`source_license`、`source_attribution` |
 | 時段 | `session_types text[]`（目前或未來有效時段的類型）；`weekdays smallint[]`（最後一欄，20261227000001）＝每週哪幾天營業，定義同 `find_venues`（農曆、不定期、還沒有資料的不列；不知道＝空的，不是 null）。鄉鎮市區的卡片寫每週哪幾天營業，清單的先後也看它（`src/lib/venueOrder.ts`） |
-| 租金 | `rent_min`、`rent_max`、`rent_unit`、`fee_verified_at`、`fee_freshness`——取現行方案中**最多方案使用的租金單位**那一組的原始金額（**不是**每營業日估算）。**沒有 `has_commission`**：以本視圖為來源的卡片（鄉鎮市區清單、收藏）無法顯示「另有抽成」，只有 `find_venues` 的卡片能。`has_fee_plan boolean`（20261225000006）＝場地頁列得出至少一個攤位費方案，定義同 `find_venues`：租金是 null 時，卡片靠它分「有方案」與「一個方案都沒有」。`fee_goods_limited boolean`（20261226000010）＝目前有效的方案全部限定品項，定義同 `find_venues`：卡片在金額旁邊寫「只適用部分品項」 |
+| 租金 | `rent_min`、`rent_max`、`rent_unit`、`fee_verified_at`、`fee_freshness`——取現行方案中**最多方案使用的租金單位**那一組的原始金額（**不是**每營業日估算）。**沒有 `has_commission`**：以本視圖為來源的卡片（鄉鎮市區清單、收藏）無法顯示「另有抽成」，只有 `find_venues` 的卡片能。`has_fee_plan boolean`（20261225000006）＝場地頁列得出至少一個攤位費方案，定義同 `find_venues`：租金是 null 時，卡片靠它分「有方案」與「一個方案都沒有」。`fee_goods_limited boolean`（20261226000010）＝目前有效的方案全部限定品項，定義同 `find_venues`：卡片在金額旁邊寫「只適用部分品項」。**已知限制**：旗標看全部方案，金額只取一種計價單位；一個場地同時有不限品項的月租和只限某種品項的日租時，卡片可能只寫後者、又不寫「只適用部分品項」（場地頁兩個方案都看得到）。2026-12-27 查正式資料：公開場地 0 個這樣，只有示意資料的東區公有零售市場是；之後有真的場地遇到再改視圖 |
 | 招商 | `recruitment_status`（實際狀態；多筆時優先序 open > always_open > not_announced > full > closed，再依 updated_at 新到舊）；`recruitment_last_day date`（20261226000011）＝招商中的最後一天（§6.5）：卡片寫「12/28（一）截止」 |
 | 版本 | `version`、`updated_at` |
 

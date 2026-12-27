@@ -51,9 +51,10 @@ test.describe('查得到的攤位費只適用部分品項', () => {
     await expect(limited.getByText('日租 NT$350', { exact: true })).toBeVisible();
     await expect(limited.getByText(NOTE, { exact: true })).toBeVisible();
     await expect(limited, 'VoiceOver 念在金額後面').toHaveAccessibleName(/，日租 350 元，只適用部分品項，/);
-    // 東區公有零售市場：早市固定攤位不限品項，只有黃昏臨時攤限食品
+    // 東區公有零售市場：早市固定攤位（月租）不限品項，只有黃昏臨時攤（日租）限食品。兩個方案的計價單位不一樣，
+    // 卡片只放得下一種：和資料庫同一個算法取日租（v_venue_cards；src/lib/fee.ts currentRent）
     const open = district.venueCard(EAST_MARKET.name);
-    await expect(open.getByText(/^月租 NT\$/)).toBeVisible();
+    await expect(open.getByText('日租 NT$300–400', { exact: true })).toBeVisible();
     await expect(open.getByText(NOTE)).toHaveCount(0);
     const report = await findHorizontalOverflow(page);
     expect(report.offenders, `超出 ${report.viewportWidth}px 視窗的元素`).toEqual([]);

@@ -78,7 +78,7 @@ describe('隱私權政策頁本身（public/privacy/index.html）', () => {
     expect(url.pathname).toBe('/Ya4/privacy/');
     expect(existsSync(join(ROOT, ...POLICY_FILE))).toBe(true);
     // 子路徑 /Ya4 是 pages.yml 打包時給的 EXPO_BASE_URL（repo 名稱）
-    expect(read('.github', 'workflows', 'pages.yml')).toContain('EXPO_BASE_URL: /${{ github.event.repository.name }}');
+    expect(read('.github', 'workflows', 'pages.yml')).toContain('EXPO_BASE_URL="/${GITHUB_REPOSITORY#*/}" npx expo export');
   });
 
   it('還有「待補」時，頁面上方一定要標「草稿」（不能拿掉草稿標示卻留著沒填的項目）', () => {

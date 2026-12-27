@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # check-pages-live.sh 的離線自我測試：用假的 curl 與 sleep，不連網、不等待。
 # 涵蓋：App 的隱私權政策／內容政策網址和部署網址不一致就擋（不連網）、首頁、兩個政策頁與 iPhone 入口頁都要 200＋noindex、標題、
-# 繞過快取的參數、404／5xx／連線失敗／內容不對都以 10、20、40、80、160 秒退避重試、重試用完紅燈、參數錯誤。
+# 繞過快取的參數、404／5xx／連線失敗／內容不對都以 10、20、40、80、160 秒退避重試、重試用完紅燈、參數錯誤；
+# 正式資料的網頁版打開時多讀四樣（首頁、整理時間、整份資料、一個場地頁），資料是舊的也要紅燈。
 # 執行：bash scripts/quality/check-pages-live.test.sh（CI 的 app job 也會跑）
 set -uo pipefail
 
@@ -22,6 +23,7 @@ check() { # check <說明> <條件成立時為 0 的指令…>
 
 BASE='https://example-user.github.io/Ya4/'
 SHA='0123456789abcdef0123456789abcdef01234567'
+TOKEN="${SHA:0:12}-777" # 網址後面加的：commit 前 12 碼-執行編號
 
 # 回應內容
 mkdir -p "$tmp/bodies"
@@ -33,6 +35,16 @@ printf '<html><head>%s<title>內容政策｜攤販人生</title></head><body>con
 printf '<html><head>%s<title>打開攤販人生</title></head><body>open</body></html>' "$NOINDEX" >"$tmp/bodies/open"
 # 單頁應用的 404.html（GitHub Pages 找不到路徑時回這個）：有 noindex，但標題是 App 的
 cp "$tmp/bodies/index" "$tmp/bodies/spa404"
+# 正式資料的網頁版（ADR-0022）
+meta() { # meta <幾小時前整理的>
+  printf '{"format":1,"generatedAt":"%s","venues":2,"sample":"abcdef01"}' "$(date -u -d "-$1 hours" +%Y-%m-%dT%H:%M:%S.123Z)"
+}
+meta 0 >"$tmp/bodies/meta"
+meta 25 >"$tmp/bodies/meta-old"
+echo '{"format":1}' >"$tmp/bodies/meta-broken"
+printf '{"format":1,"venues":[]}' >"$tmp/bodies/data-plain"
+gzip -c "$tmp/bodies/data-plain" >"$tmp/bodies/data"
+printf '<html><head>%s<title>甲市場｜攤販人生</title><meta property="og:title" content="甲市場" /></head></html>' "$NOINDEX" >"$tmp/bodies/venue"
 
 # App 的網址設定（正常＝和部署網址一致）
 CONTENT_OK="export const CONTENT_POLICY_URL = '${BASE}content-policy/';"
@@ -78,15 +90,15 @@ echo "$1" >>"$FAKE_DIR/sleeps"
 EOF
 chmod +x "$tmp/bin/curl" "$tmp/bin/sleep"
 
-# run <計畫（每行一次回應）> [網站網址] [policies 檔] → 結束碼存在 $code，輸出在 $tmp/out
+# run <計畫（每行一次回應）> [網站網址] [policies 檔] [正式版網址] → 結束碼存在 $code，輸出在 $tmp/out
 run() {
   rm -rf "$tmp/fake"
   mkdir -p "$tmp/fake"
   printf '%s\n' "$1" >"$tmp/fake/plan"
   : >"$tmp/fake/summary"
   FAKE_DIR="$tmp/fake" FAKE_PLAN="$tmp/fake/plan" FAKE_BODIES="$tmp/bodies" PATH="$tmp/bin:$PATH" \
-    POLICIES_FILE="${3:-$tmp/policies-ok.ts}" GITHUB_SHA="$SHA" GITHUB_STEP_SUMMARY="$tmp/fake/summary" \
-    bash "$here/check-pages-live.sh" "${2-$BASE}" >"$tmp/out" 2>&1
+    POLICIES_FILE="${3:-$tmp/policies-ok.ts}" GITHUB_SHA="$SHA" GITHUB_RUN_ID=777 GITHUB_STEP_SUMMARY="$tmp/fake/summary" \
+    bash "$here/check-pages-live.sh" "${2-$BASE}" "${4-}" >"$tmp/out" 2>&1
   code=$?
   calls=$(cat "$tmp/fake/n" 2>/dev/null || echo 0)
 }
@@ -104,14 +116,14 @@ run "$OK_ALL"
 check "成功：結束碼 0" [ "$code" -eq 0 ]
 check "成功：讀四頁" bash -c '[ "$1" -eq 4 ]' _ "$calls"
 check "成功：不等待" no_sleep
-check "成功：先讀首頁（加繞過快取的參數）" [ "$(url_n 1)" = "${BASE}?deploy=${SHA:0:12}" ]
-check "成功：再讀政策頁" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
+check "成功：先讀首頁（加繞過快取的參數）" [ "$(url_n 1)" = "${BASE}?deploy=${TOKEN}" ]
+check "成功：再讀政策頁" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${TOKEN}" ]
 check "成功：說明政策頁標題正確" has "✓ 隱私權政策頁：${BASE}privacy/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
 check "成功：寫進執行摘要" grep -qF "✓ 隱私權政策頁：${BASE}privacy/" "$tmp/fake/summary"
-check "成功：最後讀內容政策頁" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${SHA:0:12}" ]
+check "成功：最後讀內容政策頁" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${TOKEN}" ]
 check "成功：說明內容政策頁標題正確" has "✓ 內容政策頁：${BASE}content-policy/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
 check "成功：內容政策頁也寫進執行摘要" grep -qF "✓ 內容政策頁：${BASE}content-policy/" "$tmp/fake/summary"
-check "成功：最後讀 iPhone 入口頁" [ "$(url_n 4)" = "${BASE}open/?deploy=${SHA:0:12}" ]
+check "成功：最後讀 iPhone 入口頁" [ "$(url_n 4)" = "${BASE}open/?deploy=${TOKEN}" ]
 check "成功：說明入口頁標題正確" has "✓ iPhone 入口頁：${BASE}open/ 回 200、有 noindex、標題正確（第 1 次嘗試）"
 check "成功：入口頁也寫進執行摘要" grep -qF "✓ iPhone 入口頁：${BASE}open/" "$tmp/fake/summary"
 check "成功：最後一行說兩個政策與入口頁都檢查過" has '部署後檢查通過：App 的隱私權政策與內容政策網址、iPhone 入口頁都開得到正確的頁面'
@@ -119,9 +131,9 @@ check "成功：最後一行說兩個政策與入口頁都檢查過" has '部署
 # ---- 網址沒有結尾斜線也一樣 ----
 run "$OK_ALL" 'https://example-user.github.io/Ya4'
 check "沒有結尾斜線：結束碼 0" [ "$code" -eq 0 ]
-check "沒有結尾斜線：政策頁網址正確" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${SHA:0:12}" ]
-check "沒有結尾斜線：內容政策頁網址正確" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${SHA:0:12}" ]
-check "沒有結尾斜線：入口頁網址正確" [ "$(url_n 4)" = "${BASE}open/?deploy=${SHA:0:12}" ]
+check "沒有結尾斜線：政策頁網址正確" [ "$(url_n 2)" = "${BASE}privacy/?deploy=${TOKEN}" ]
+check "沒有結尾斜線：內容政策頁網址正確" [ "$(url_n 3)" = "${BASE}content-policy/?deploy=${TOKEN}" ]
+check "沒有結尾斜線：入口頁網址正確" [ "$(url_n 4)" = "${BASE}open/?deploy=${TOKEN}" ]
 
 # ---- App 的網址和部署網址不一致：不連網就擋 ----
 run "$OK_ALL" "$BASE" "$tmp/policies-other.ts"
@@ -223,6 +235,58 @@ check "入口頁回的是 App 首頁：失敗" [ "$code" -eq 1 ]
 check "入口頁回的是 App 首頁：說明標題不對" has '標題不對（不是iPhone 入口頁）'
 check "入口頁回的是 App 首頁：前三頁各 1 次＋入口頁 6 次" [ "$calls" -eq 9 ]
 check "入口頁回的是 App 首頁：紅燈說明" has '::error title=iPhone 入口頁 打不開或內容不對::試了 6 次'
+
+# ---- 正式資料的網頁版打開時 ----
+LIVE="${BASE}app/"
+LIVE_ALL="$OK_ALL
+0 200 index
+0 200 meta
+0 200 data
+0 200 venue"
+run "$LIVE_ALL" "$BASE" "$tmp/policies-ok.ts" "$LIVE"
+check "正式版：結束碼 0" [ "$code" -eq 0 ]
+check "正式版：讀八樣" [ "$calls" -eq 8 ]
+check "正式版：首頁" [ "$(url_n 5)" = "${LIVE}?deploy=${TOKEN}" ]
+check "正式版：整理時間" [ "$(url_n 6)" = "${LIVE}data/meta.json?deploy=${TOKEN}" ]
+check "正式版：整份資料讀壓縮好的那一份" [ "$(url_n 7)" = "${LIVE}data/venues.json.gz?deploy=${TOKEN}" ]
+check "正式版：場地頁用整理時間那個檔裡寫的場地" [ "$(url_n 8)" = "${LIVE}venue/abcdef01/?deploy=${TOKEN}" ]
+check "正式版：說明" has "✓ 正式版的整理時間：${LIVE}data/meta.json 回 200、內容正確（第 1 次嘗試）"
+
+run "$OK_ALL
+0 200 index
+0 200 meta-old
+0 200 meta
+0 200 data-plain
+0 200 venue" "$BASE" "$tmp/policies-ok.ts" "$LIVE"
+check "整理時間先讀到昨天的快取：等一下再讀" [ "$code" -eq 0 ]
+check "整理時間先讀到昨天的快取：說明原因" has '正式版的整理時間 第 1 次沒有成功（資料還是舊的'
+check "伺服器先把整份資料解開了才給：也算對" has "✓ 正式版的整份資料"
+
+run "$OK_ALL
+0 200 index
+0 200 meta-old" "$BASE" "$tmp/policies-ok.ts" "$LIVE"
+check "一直是昨天的資料：紅燈" [ "$code" -eq 1 ]
+check "一直是昨天的資料：說明" has '::error title=正式版的整理時間 打不開或內容不對::試了 6 次，最後一次：資料還是舊的'
+run "$OK_ALL
+0 200 index
+0 200 meta-broken" "$BASE" "$tmp/policies-ok.ts" "$LIVE"
+check "整理時間看不懂：紅燈" has '看不懂整理時間'
+run "$OK_ALL
+0 200 index
+0 200 meta
+0 200 spa404" "$BASE" "$tmp/policies-ok.ts" "$LIVE"
+check "整份資料回的是網頁：紅燈" [ "$code" -eq 1 ]
+check "整份資料回的是網頁：說明" has '不是資料檔'
+run "$OK_ALL
+0 200 index
+0 200 meta
+0 200 data
+0 200 spa404" "$BASE" "$tmp/policies-ok.ts" "$LIVE"
+check "場地頁沒有 LINE 預覽：紅燈" has '標題不對（不是正式版的場地頁）'
+run "$LIVE_ALL" "$BASE" "$tmp/policies-ok.ts" 'https://example-user.github.io/other/app/'
+check "正式版網址和網站不一致：失敗" [ "$code" -eq 1 ]
+check "正式版網址和網站不一致：說明要改哪裡" has 'src/constants/webLive.ts 的 WEB_LIVE_URL'
+check "正式版網址和網站不一致：不連網" [ "$calls" -eq 0 ]
 
 # ---- 參數錯誤 ----
 run "$OK_ALL" ''
