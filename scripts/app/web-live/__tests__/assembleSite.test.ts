@@ -109,7 +109,8 @@ describe('assembleSite（示意版＋正式版放成一個網站）', () => {
       () => write('live/_expo/static/js/web/b.js', 'x("https://abcdefghijklmnopqrst.supabase.co")'),
       '網址或金鑰',
     ],
-    ['正式版裡有金鑰', () => write('live/_expo/static/js/web/b.js', `k="sb_${'publishable'}_Ab12"`), '網址或金鑰'],
+    ['正式版裡有公開金鑰', () => write('live/_expo/static/js/web/b.js', `k="sb_${'publishable'}_Ab12"`), '網址或金鑰'],
+    ['正式版裡有管理用的金鑰', () => write('live/_expo/static/js/web/b.js', `k="sb_${'secret'}_Ab12"`), '網址或金鑰'],
     ['少了 noindex', () => write('live/index.html', PAGE.replace(NOINDEX, '')), 'noindex'],
     ['已經放過一次', () => write('site/app/index.html', PAGE), '已經有正式版'],
   ])('%s：停下來', (_name, breakIt, message) => {

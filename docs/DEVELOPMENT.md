@@ -538,7 +538,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 | `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查、權限檢查）→ `bash scripts/data/apply-bundles.db-test.sh`（`supabase/data` 的寫入包在像正式環境的資料庫實際寫一次，[ADR-0017](./adr/0017-direct-data-writes.md)） |
 
 **金鑰外洩檢查（兩道）**
-1. **關鍵字**：在 `.ts`、`.tsx`、`.js`、`.mjs`、`.json` 檔中搜尋 `sb_secret_`、`service_role`、`SUPABASE_SERVICE`、看起來像 JWT 的 `eyJhbGciOi…`；排除 `node_modules`、`.git`、`supabase/`、`docs/`。
+1. **關鍵字**：在 `.ts`、`.tsx`、`.js`、`.mjs`、`.json` 檔中搜尋 `sb_secret_`、`service_role`、`SUPABASE_SERVICE`、看起來像 JWT 的 `eyJhbGciOi…`；排除 `node_modules`、`.git`、`supabase/`、`docs/`。`npm test` 也會跑這一道（`scripts/quality/__tests__/secretScan.test.ts` 直接讀 `ci.yml` 的樣式和範圍，還沒 `git add` 的新檔也掃），推上去以前就知道會不會被擋。
 2. **金鑰格式（全部文字檔，含 `.md`、`.sql`、`.yml`、`.toml`、`docs/`、`supabase/`）**：只抓真正的金鑰長相——`sb_secret_` 後面接 10 字以上、完整三段的 JWT、PEM 私鑰標頭、age 私鑰（`AGE-SECRET-KEY-1…`）。只排除 `node_modules`、`.git`。
 - 文件裡要寫範例時用 `<專案 ref>`、`sb_secret_…` 之類的佔位字，**不要貼出完整長度的假金鑰**（會被第 2 道擋下）。
 - `.env` 不進 repo（`.gitignore`），兩道都掃不到本機 `.env`；提交前仍要自己看一次 diff。

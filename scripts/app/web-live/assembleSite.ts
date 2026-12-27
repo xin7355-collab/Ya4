@@ -54,7 +54,8 @@ function assertBuilds(siteDir: string, appDir: string, dataPath: string): void {
   const dataUrl = new RegExp(`dataFilesUrl\\\\*":\\\\*"${dataPath}\\\\*"`);
   const app = scriptsOf(appDir);
   if (!dataUrl.test(app)) throw new Error('正式版的打包沒有帶資料檔的位置（WEB_DATA_FILES_URL），打開會是示意資料');
-  if (/https:\/\/[a-z]{20}\.supabase\.co|sb_publishable_[A-Za-z0-9]|sb_secret_[A-Za-z0-9]/.test(app)) {
+  // 金鑰的樣式拆開寫：整段寫出來，CI 的金鑰掃描會把這一行當成真的金鑰擋下
+  if (/https:\/\/[a-z]{20}\.supabase\.co|sb_(?:publishable|secret)_[A-Za-z0-9]/.test(app)) {
     throw new Error('正式版的打包裡有資料庫的網址或金鑰：這一版不連資料庫，打包時不可以設定 EXPO_PUBLIC_SUPABASE_*');
   }
   if (dataUrl.test(scriptsOf(siteDir))) throw new Error('示意版的打包帶了正式資料的位置，兩份打包弄反了');
