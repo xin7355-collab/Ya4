@@ -50,6 +50,8 @@ export interface CityStallGuide {
   pick?: string;
   /** 新攤商的使用費優惠 */
   discount?: string;
+  /** 接手別人攤位（頂讓）的人要符合什麼、哪些攤位不能轉讓；句子開頭寫依據哪一份。沒寫就只列條例的規定 */
+  transfer?: string;
   /** 按鈕：看空攤公告的地方（最多兩個） */
   links: readonly StallGuideLink[];
   /** 上面每一句的出處（畫面不列；重查時照這裡看） */
@@ -97,6 +99,9 @@ export const CITY_STALL_GUIDES: Readonly<Record<string, CityStallGuide>> = {
     bring:
       '短期使用：印章、一年內 2 吋照片 2 張、身分證影本。長期配租：印章、戶口名簿影本，' +
       '再加身心障礙手冊影本、身分證影本（原住民）或攤販營業許可證正本；保證人要一起去。',
+    transfer:
+      '照市府的轉讓辦法：要成年、設籍臺北市滿 6 個月，一戶一攤為原則；契約接著原本剩下的期間，不重新算。' +
+      '公開標租、甄選拿到的攤位，和用身心障礙、原住民、退除役官兵身分配到的攤位，都不能轉讓。',
     links: [
       { label: '看空攤明細表', url: `${TCMA}C8C0234CA3FE2D1E&sms=49BD316F1261F897&s=7A8F1C7FB1A210E3` },
       { label: '看公開標租公告', url: 'https://www.tcma.gov.taipei/News.aspx?n=875016319A1752F6&sms=37203C57F803BCA7' },
@@ -111,6 +116,7 @@ export const CITY_STALL_GUIDES: Readonly<Record<string, CityStallGuide>> = {
       `${TCMA}1B4C0C7262E0B622&sms=87415A8B9CE81B16&s=D55A22FDE140EA8D`,
       'https://laws.gov.taipei/Law/LawSearch/LawArticleContent/FL004790',
       `${TCMA}AC4FE820872E03E6&sms=72544237BBE4C5F6&s=4EF6071D069A585D`,
+      'https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL052920',
     ],
   },
   // 例行性空攤申請 Q&A（2022-08-22，一直釘在空攤專區最上面）、115 年 12 月份招募公告（2026-12-02）
@@ -124,10 +130,13 @@ export const CITY_STALL_GUIDES: Readonly<Record<string, CityStallGuide>> = {
     discount:
       '設籍新北市的成年市民可以一起申請「空攤活化計畫」：第 1 年每月使用費 1 元、第 2 年 5 折（水電和自治會費另計）。' +
       '同一攤有人用一般方式申請時，一般申請的人優先。',
+    transfer:
+      '照市府的轉讓辦法：要成年、設籍新北市滿 6 個月，同一個行政區一戶一攤；契約接著原本剩下的期間，不重新算。',
     links: [{ label: '看每月空攤公告', url: `${NTMK}Empty.aspx?mid=59` }],
     sources: [
       `${NTMK}EmptyContent.aspx?mid=59&id=1&chk=950823c5-7095-44ea-925b-b09f391743e0`,
       `${NTMK}EmptyContent.aspx?mid=59&id=206&chk=5d52a07c-2ab9-4bcf-bc7f-85085df17bcb`,
+      'https://web.law.ntpc.gov.tw/Scripts/FLAWDAT0202.aspx?fcode=C0040030',
     ],
   },
   // 市政新聞 2024-11-22。經濟發展局網站從查資料的環境打不開，公告頁沒有親自看過：按鈕連到寫明路徑的市府新聞
@@ -163,6 +172,9 @@ export const CITY_STALL_GUIDES: Readonly<Record<string, CityStallGuide>> = {
     who: '已成年、設籍高雄市；同一戶的親屬一戶一攤為原則。',
     bring: '使用申請書、身分證正反面影本、全部戶籍謄本、攤（鋪）位管制卡 2 份；身心障礙者、原住民另附證明文件影本。',
     pick: '同一攤 2 人以上登記就公開抽籤（2019 年的公告）。',
+    transfer:
+      '照市場管理處 2025 年 4 月的文件：要成年、設籍高雄市，一戶一攤，軍公教人員不能申請。' +
+      '向市場的管理員辦，原本的攤商和接手的人各有要準備的文件。',
     links: [
       { label: '看經發局公告', url: `${KHEDB}News.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784` },
       { label: '看申請要準備的文件', url: `${KHEDB}cp.aspx?n=013DFB9266E07119` },
@@ -172,6 +184,7 @@ export const CITY_STALL_GUIDES: Readonly<Record<string, CityStallGuide>> = {
       `${KHEDB}cp.aspx?n=A38EEEA07883DC3D`,
       `${KHEDB}cp.aspx?n=013DFB9266E07119`,
       `${KHEDB}News_Content.aspx?n=9A7F03ABA05E4DEF&sms=BE8A73D3A0435784&s=6C584509EF9F690D`,
+      'https://orgws.kcg.gov.tw/001/KcgOrgUploadFiles/334/relfile/69507/136913/f68719c8-ce5d-472e-bc65-6d50be186207.pdf',
     ],
   },
   // 忠貞市場 2025 年 5 月的公告寫「空攤位將另行公告開放申請」，那一次 6 月 13 日收件截止
@@ -191,10 +204,14 @@ export const CITY_STALL_GUIDES: Readonly<Record<string, CityStallGuide>> = {
       '產業發展處網站的「空攤一覽表」，寫各市場的空攤數和租金（查的時候是 2026 年 12 月版）。' +
       '沒有寫什麼時候受理，要先打電話問。',
     pick: '保留給身心障礙者的空攤，公開 1 個月沒有人申請，才開放其他人。',
+    transfer:
+      '照市府的轉讓辦法：要成年、設籍基隆市滿 6 個月，一戶一攤，不能已經在市內的公有市場或攤販集中場租別的攤位。' +
+      '契約期限和原本的攤商一樣。',
     links: [{ label: '看空攤一覽表', url: 'https://www.klcg.gov.tw/tw/economy/2646.html' }],
     sources: [
       'https://www.klcg.gov.tw/tw/economy/2646-325641.html',
       'https://exlaw.klcg.gov.tw/LawContent.aspx?id=GL000411',
+      'https://exlaw.klcg.gov.tw/LawContent.aspx?id=FL047325',
     ],
   },
   // 113 年第 1、2 次公開招攬公告（2024-03-19、2024-08-22）；評審看第 1 次的結果公告標題

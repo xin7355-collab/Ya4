@@ -45,7 +45,7 @@ export interface StallGuide {
   title: string;
   /** 一定要先看到的：空攤什麼時候公告、誰可以申請、要問誰 */
   lines: readonly StallGuideLine[];
-  /** 展開才看得到的：怎麼申請、要準備什麼、怎麼決定、拿到攤位以後。規定很短的縣市沒有（空的） */
+  /** 展開才看得到的：怎麼申請、要準備什麼、怎麼決定、拿到攤位以後、頂讓要注意什麼。規定很短的縣市沒有（空的） */
   steps: readonly StallGuideLine[];
   links: readonly StallGuideLink[];
   /** 依據哪些規定、哪一天查的 */
@@ -89,12 +89,20 @@ function publicMarketGuide(venue: StallGuideVenue): StallGuide {
     });
   }
   if (city?.discount) steps.push({ label: '優惠', text: city.discount });
-  steps.push({
-    label: '拿到以後',
-    text:
-      '簽約後 1 個月內加入市場的自治組織，才能開始營業。要自己經營，不能轉租或分租；滿 2 年才能轉讓，而且要申請。' +
-      '一次最長 4 年。',
-  });
+  steps.push(
+    {
+      label: '拿到以後',
+      text: '簽約後 1 個月內加入市場的自治組織，才能開始營業。要自己經營，不能轉租或分租。一次最長 4 年。',
+    },
+    // 新手常遇到有人說要把攤位頂讓給他：沒有先經核准就付錢，攤位會被收回（條例第 10、23 條），所以寫成先問、不要先付錢
+    {
+      label: '頂讓攤位',
+      text:
+        `有人要把攤位頂讓給你，先問${office}能不能轉讓，不要先付錢。` +
+        '原本的攤商用滿 2 年才能申請，核准了才算數；私下轉讓、轉租，限期不改就會收回攤位。',
+    },
+  );
+  if (city?.transfer) steps.push({ label: '接手的人', text: city.transfer });
 
   return {
     title: '公有市場的攤位怎麼申請',

@@ -32,9 +32,16 @@ const DATA_SOURCES = readFileSync(`${__dirname}/../../../docs/DATA_SOURCES.md`, 
 
 /** 一個縣市畫面上會出現的每一段字 */
 function texts(g: CityStallGuide): string[] {
-  return [g.announce, g.who, g.how, g.bring, g.pick, g.discount, ...(g.ways ?? []).map((w) => w.text)].filter(
-    (t): t is string => t !== undefined,
-  );
+  return [
+    g.announce,
+    g.who,
+    g.how,
+    g.bring,
+    g.pick,
+    g.discount,
+    g.transfer,
+    ...(g.ways ?? []).map((w) => w.text),
+  ].filter((t): t is string => t !== undefined);
 }
 
 /** 攤販直接看的字：句號結尾、不換行、沒有電話信箱網址；年份寫西元 */
@@ -92,6 +99,17 @@ describe('各縣市公有市場的攤位怎麼申請', () => {
       for (const w of g.ways) expect(w.label.length).toBeLessThanOrEqual(4);
     }
     expect(CITY_STALL_GUIDES['63000']!.ways).toHaveLength(3);
+  });
+
+  it('接手的人要符合什麼：讀過轉讓規定原文的四個市才寫，每個都寫照哪一份、成年、設籍那個市、一戶一攤', () => {
+    const cities = ENTRIES.filter(([, g]) => g.transfer !== undefined);
+    expect(cities.map(([code]) => code).sort()).toEqual(['10017', '63000', '64000', '65000']);
+    for (const [code, g] of cities) {
+      const county = taiwanMap.counties.find((c) => c.code === code)!;
+      // 最後一行的依據只寫市場處的網站，轉讓辦法在市府的法規網站，要在這一句自己講
+      expect(g.transfer).toMatch(new RegExp(`^照市(府的轉讓辦法|場管理處 20\\d{2} 年 \\d+ 月的文件)：要成年、設籍${county.name}`));
+      expect(g.transfer).toContain('一戶一攤');
+    }
   });
 
   it('按鈕：一到兩個、都是「看…」、https 的政府網站，同一個縣市不重複', () => {

@@ -114,12 +114,26 @@ describe('stallGuide：縣市自己沒有寫的，用零售市場管理條例', 
 
   it('申請步驟：向公所填申請書、優先順序、拿到以後的規定；沒有「要準備」「優惠」就不列空的', () => {
     const guide = stallGuide(HUWEI, NOW);
-    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '怎麼決定', '拿到以後']);
+    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '怎麼決定', '拿到以後', '頂讓攤位']);
     expect(line(guide, '怎麼申請')).toBe('向雲林縣虎尾鎮公所填申請書。');
     expect(line(guide, '怎麼決定')).toContain('有攤販營業許可的人優先');
     expect(line(guide, '拿到以後')).toContain('1 個月內加入市場的自治組織');
     expect(line(guide, '拿到以後')).toContain('不能轉租或分租');
     expect(line(guide, '拿到以後')).toContain('一次最長 4 年');
+  });
+
+  it('頂讓：先問管這座市場的機關、不要先付錢；沒有查到縣市自己的規定就不列「接手的人」', () => {
+    const guide = stallGuide(HUWEI, NOW);
+    expect(line(guide, '頂讓攤位')).toBe(
+      '有人要把攤位頂讓給你，先問雲林縣虎尾鎮公所能不能轉讓，不要先付錢。' +
+        '原本的攤商用滿 2 年才能申請，核准了才算數；私下轉讓、轉租，限期不改就會收回攤位。',
+    );
+    expect(line(guide, '接手的人')).toBeUndefined();
+    // 管理單位查不到、也沒有把握問誰的：不猜機關名稱，照樣要提醒
+    const lieyu = { countyCode: '09020', countyName: '金門縣', districtCode: '09020050', districtName: '烈嶼鄉' };
+    expect(line(stallGuide({ ...HUWEI, ...lieyu, managerOrg: null }, NOW), '頂讓攤位')).toContain(
+      '先問管理這座市場的機關能不能轉讓',
+    );
   });
 
   it('按鈕看條例；依據寫條例與查的日期，不說是哪個機關的網站', () => {
@@ -149,7 +163,16 @@ describe('stallGuide：縣市自己有寫的用縣市的', () => {
     for (const [countyCode, g] of Object.entries(CITY_STALL_GUIDES)) {
       const guide = stallGuide({ ...HUWEI, countyCode }, NOW);
       const shown = [...(guide?.lines ?? []), ...(guide?.steps ?? [])].map((l) => l.text);
-      const written = [g.announce, g.who, g.how, g.bring, g.pick, g.discount, ...(g.ways ?? []).map((w) => w.text)];
+      const written = [
+        g.announce,
+        g.who,
+        g.how,
+        g.bring,
+        g.pick,
+        g.discount,
+        g.transfer,
+        ...(g.ways ?? []).map((w) => w.text),
+      ];
       expect({ countyCode, missing: written.filter((t) => t !== undefined && !shown.includes(t)) }).toEqual({
         countyCode,
         missing: [],
@@ -168,7 +191,11 @@ describe('stallGuide：縣市自己有寫的用縣市的', () => {
     expect(line(guide, '公開標租')).toContain('成年的中華民國國民都能投標');
     expect(line(guide, '長期配租')).toContain('限設籍臺北市滿 6 個月');
     // 怎麼決定已經寫在各自那一行，不再套條例的優先順序
-    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '要準備', '拿到以後']);
+    expect(guide?.steps.map((s) => s.label)).toEqual(['怎麼申請', '要準備', '拿到以後', '頂讓攤位', '接手的人']);
+    // 標租（一般人最常用的方式）拿到的攤位不能轉讓：想接手的人要先知道
+    expect(line(guide, '頂讓攤位')).toContain('先問臺北市市場處能不能轉讓，不要先付錢');
+    expect(line(guide, '接手的人')).toContain('公開標租、甄選拿到的攤位');
+    expect(line(guide, '接手的人')).toContain('都不能轉讓');
     expect(guide?.links.map((l) => l.label)).toEqual(['看空攤明細表', '看公開標租公告']);
     expect(guide?.note).toContain('依據：臺北市市場處的網站、零售市場管理條例（2026/12/26 查）。');
   });
