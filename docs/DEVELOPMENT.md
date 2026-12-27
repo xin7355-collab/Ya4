@@ -108,7 +108,7 @@ flowchart LR
 | 找攤位清單、場地詳情、搜尋 | 管理模式（只有 iOS／Android，[ADR-0003](./adr/0003-admin-in-app.md)） |
 | 收藏（存 localStorage） | 定位權限文字、觸感回饋、原生字型 |
 
-⚠ 預覽網址是公開網址。**Production 網址在 LINE 公開分享＝對外公開**，依 [ADR-0002](./adr/0002-backend-supabase.md) §9 要先升級 Supabase Pro。
+⚠ 預覽網址是公開網址。**Production 網址在 LINE 公開分享＝對外公開**，依 [ADR-0002](./adr/0002-backend-supabase.md) §9 要先升級 Supabase Pro。不想付這筆錢，可以把資料放成檔案、不連資料庫（[ADR-0022](./adr/0022-static-web-pilot.md)，提議中，等創辦人決定）。
 
 ### 2.2 Expo Go（需要一台電腦）
 

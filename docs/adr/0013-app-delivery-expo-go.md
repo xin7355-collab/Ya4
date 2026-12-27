@@ -164,4 +164,4 @@
 
 - iPhone 打不開推送的版本（例如 Expo Go 改版、或 Expo 調整 iOS 版的限制）：改走 TestFlight 或網頁管理介面（另寫 ADR）。
 - 決定上 TestFlight／App Store：改用 EAS Build＋EAS Update 推給已安裝的版本（`runtimeVersion` 規則要重新檢查）。
-- 對外公開（LINE 分享、外部測試）：網頁預覽是否改連正式資料，依 ADR-0002 §9 一併評估 Supabase Pro。
+- 對外公開（LINE 分享、外部測試）：網頁預覽是否改連正式資料，依 ADR-0002 §9 一併評估 Supabase Pro。2026-12-27 評估好了：資料放成檔案就不用連資料庫，見 [ADR-0022](./0022-static-web-pilot.md)（提議中，等創辦人決定）。
