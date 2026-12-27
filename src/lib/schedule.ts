@@ -180,6 +180,16 @@ export function weekdaysOf(r: Recurrence): IsoWeekday[] | null {
   }
 }
 
+/** 時段還沒結束（上界不含；還沒開始的也算；null＝不限）——與 v_venue_cards 的 session_types、weekdays 相同 */
+export function sessionNotEnded(s: Pick<VenueSession, 'validUntil'>, today: string): boolean {
+  return !s.validUntil || s.validUntil > today;
+}
+
+/** 還沒結束的時段合起來，每週哪幾天營業（由小到大）；農曆、不定期、未提供的不算，可能是空的 */
+export function openWeekdays(sessions: readonly Pick<VenueSession, 'recurrence' | 'validUntil'>[], today: string): IsoWeekday[] {
+  return sortDays(sessions.flatMap((s) => (sessionNotEnded(s, today) ? (weekdaysOf(s.recurrence) ?? []) : [])));
+}
+
 /** 每月平均週數（與 DB venue_operating_days_per_month 相同：365.25 ÷ 7 ÷ 12 ≈ 4.348） */
 export const WEEKS_PER_MONTH = 365.25 / 7 / 12;
 /** 每月平均日數（365.25 ÷ 12 ≈ 30.44） */

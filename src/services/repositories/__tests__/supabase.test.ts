@@ -297,6 +297,29 @@ describe('SupabaseVenueRepository', () => {
     expect(f.maxInFlight()).toBe(2);
   });
 
+  it('listByDistrict：只要這一區營業中的場地（選了分類再加上時段），先後和找攤位沒開定位時同一套', async () => {
+    const f = fakeClient(() =>
+      ok([
+        { id: '1', name: '甲', weekdays: [] },
+        { id: '2', name: '乙', weekdays: [6, 7] },
+        { id: '3', name: '丙', weekdays: [], has_fee_plan: true },
+        { id: '4', name: '丁', weekdays: [], recruitment_status: 'always_open' },
+        { id: '5', name: '戊', weekdays: [], recruitment_status: 'open', recruitment_last_day: '2099-01-01' },
+        { id: '6', name: '己', weekdays: [1], has_fee_plan: false, recruitment_status: 'closed' },
+      ]),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    const cards = await repo.listByDistrict('66000010', 'night_market');
+    expect(cards.map((c) => c.name)).toEqual(['戊', '丁', '丙', '乙', '己', '甲']);
+    expect(cards.map((c) => c.weekdays)).toEqual([[], [], [], [6, 7], [1], []]);
+    expect(f.calls.map((c) => c.name)).toEqual(['v_venue_cards']);
+    expect(f.calls[0].chain.filter(([m]) => m !== 'select' && m !== 'abortSignal')).toEqual([
+      ['eq', ['district_code', '66000010']],
+      ['eq', ['status', 'published']],
+      ['contains', ['session_types', ['night_market']]],
+    ]);
+  });
+
   it('getVenue：一次讀完，只送一個 get_venue_detail（以前要送 7 個、同時最多 2 個，訊號差時要好幾趟才看得到內容）', async () => {
     const f = fakeClient(() =>
       ok({

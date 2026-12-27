@@ -242,6 +242,7 @@ flowchart TD
 - 場地名稱＋「示意」徽章（若 `is_demo`）＋收藏鈕
 - 縣市・區名・距離（有定位時）
 - 時段 chip（早市／黃昏市場／夜市／假日市集／廟會／日間市場／其他）＋營業星期與時間
+  - 營業星期兩種來源都有（`weekdays`；`v_venue_cards` 是 migration `20261227000001` 加的，在這之前鄉鎮市區的卡片沒寫）。農曆、不定期、還沒有資料的不寫
 - 攤費（`src/lib/fee.ts` 的 `cardFeeDisplay`，兩種來源**格式刻意不同**，不能混成同一個數字）：
   - `find_venues` 的每營業日估算 →「約 NT$600–800／營業日」
   - `v_venue_cards` 的原始租金（不是估算）→ 單位放前面當名稱：「月租 NT$6,000–9,000」「日租 NT$800–1,200」（沒有單位就叫「租金」）
@@ -356,7 +357,7 @@ flowchart TD
 
 **資料來源**
 - 磚數字：`countsByDistrict()` ← 早市／黃昏市場／夜市用 `v_district_venue_counts`（各時段）；「其他」用 `v_district_venue_totals.other_venue_count`（有任一「其他類」時段的場地，一個場地只算一次。不能把四種其他類時段的數字相加：同一場地有假日市集＋廟會會算兩次）；總數用 `v_district_venue_totals.venue_count`。共用 `districtTileCounts()`／`countyTileCounts()`（`src/lib/mapMarkers.ts`），SQL 測試 67 驗證每一區每一磚的數字＝點磚後的清單筆數。
-- 清單：`listByDistrict(districtCode, sessionType)` ← `v_venue_cards`（`district_code`＋`status = 'published'`，依名稱；含 `legal_basis = 'unknown'`，與磚數字一致）。卡片攤費顯示原始租金（§4.0）。
+- 清單：`listByDistrict(districtCode, sessionType)` ← `v_venue_cards`（`district_code`＋`status = 'published'`；含 `legal_basis = 'unknown'`，與磚數字一致）。先後和找攤位沒開定位時同一套（§4.5：能報名的 → 有攤位費的 → 知道哪幾天營業的 → 其他）：一次讀完整區，在手機上排（`src/lib/venueOrder.ts`）。卡片攤費顯示原始租金（§4.0）。
 - 地圖模式：`venues_in_bbox`。
 
 **空狀態**
@@ -574,7 +575,7 @@ flowchart TD
 **驗收**
 - [x] 每個篩選對應一個 `find_venues` 參數；Mock 與 SQL 對同一組示意資料、同一組篩選回傳相同場地（Jest `supabase.test.ts` 逐一對應 13 個參數，第 14 個 `p_by_area` 不是篩選；前後端共用 44 個查詢、20 個場地的案例 `find_cases.json` → Jest `findShared`＋SQL 測試 69，回傳的場地、順序、距離、營業星期、攤費、招商狀態與最後一天都要一樣；2026-12-27）
 - [x] 卡片寫招商哪天截止（前一天「明天截止」、當天「今天截止」），只看招商中時快截止的排前面；離線看手機裡存的清單，過了那天不再寫「招商中」（Jest `recruitment.test.ts`、`findVenues.test.ts`；SQL 測試 90；e2e `recruitment-deadline.spec.ts`，390／320；2026-12-27 網頁版，iPhone 實機待驗）
-- [x] 沒開定位時，能報名的在最前面（快截止的先），再來是有攤位費的、知道哪幾天營業的、其他；首頁的縣市摘要卡、首頁清單同一區裡也一樣（Jest `venueOrder.test.ts`、`findShared.test.ts`；SQL 測試 69、90；e2e `recruitment-deadline.spec.ts`，390／320；2026-12-27 網頁版，iPhone 實機待驗）
+- [x] 沒開定位時，能報名的在最前面（快截止的先），再來是有攤位費的、知道哪幾天營業的、其他；首頁的縣市摘要卡、首頁清單同一區裡、鄉鎮市區的清單也一樣（Jest `venueOrder.test.ts`、`findShared.test.ts`、`supabase.test.ts`；SQL 測試 69、90；e2e `recruitment-deadline.spec.ts`，390／320；2026-12-27 網頁版，iPhone 實機待驗）
 - [x] 春節前後在狀態文字下面提醒，清單、地圖模式都有（Jest `newYear.test.ts`；e2e `new-year.spec.ts`，390／320；最大的輔助字級也放得下，`large-text.spec.ts`；2026-12-27 網頁版，iPhone 實機待驗）
 - [x] 換條件以後清單回到最上面，捲下去以後再換也一樣（e2e `list-position.spec.ts`，390／320。以前用正式資料的副本量，選了臺北市再關掉「只看招商中」，清單停在往下 830 像素的地方；2026-12-27 網頁版，iPhone 實機待驗）
 - [x] 設了條件就說有幾個場地因為沒有資料不會出現，0 筆、地圖模式都看得到，清除後不說；沒有場地登記可擺類別時不列這個條件；舊快取沒有件數時只說一般的那一句（Jest `coverage.test.ts`、`filters.test.ts`；SQL 測試 67 驗件數；e2e `coverage.spec.ts`，390／320；2026-12-26 網頁版，iPhone 實機待驗）
@@ -1201,7 +1202,7 @@ UI 徽章：`staff_verified` 顯示為「近期確認」；`community_reported` 
 - 贊助存獨立表 `sponsorships`；**自然排序與篩選結果永不 join 贊助**。
 - 贊助只出現在固定、明確標「贊助」的版位。
 - 可信度與驗證等級只能由審核流程變更，付費不能買「官方確認」。
-- App 內公開「排序與贊助政策」（關於頁，文字 `src/constants/policies.ts`）。P1 的排序只看資料本身：找攤位依距離（沒開定位時：能報名的 → 有攤位費的 → 知道哪幾天營業的 → 其他，§4.5；首頁清單的同一區裡也是）、鄉鎮市區的場地清單依名稱、縣市頁的鄉鎮市區依場地數（§4.2）、搜尋依名稱相符的程度（§4.6）；沒有任何付費排序。（2026-12-04 更正：原本寫「P1 排序只有距離或名稱」，和 §4.2、§4.6 的排序不一致。）
+- App 內公開「排序與贊助政策」（關於頁，文字 `src/constants/policies.ts`）。P1 的排序只看資料本身：找攤位依距離（沒開定位時：能報名的 → 有攤位費的 → 知道哪幾天營業的 → 其他，§4.5；首頁清單的同一區裡、鄉鎮市區的場地清單也是）、縣市頁的鄉鎮市區依場地數（§4.2）、搜尋依名稱相符的程度（§4.6）；沒有任何付費排序。（2026-12-04 更正：原本寫「P1 排序只有距離或名稱」，和 §4.2、§4.6 的排序不一致。）
 
 ---
 

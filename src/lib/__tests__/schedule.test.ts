@@ -11,6 +11,7 @@ import {
   isTypeOnlySession,
   normalizeTime,
   operatesOnWeekday,
+  openWeekdays,
   operatingDaysPerMonth,
   publicSessions,
   sessionOpenStatus,
@@ -301,6 +302,36 @@ describe('春節請先確認（沒有登錄這次春節公告的場地）', () =
     // 提醒期間（除夕前 30 天）照平常標
     expect(venueOpenStatus([morning], tw('2027-01-20T07:00:00'), [], newYear)).toBe('open');
     expect(venueOpenStatus([morning], tw('2027-01-20T20:00:00'), [], newYear)).toBeNull();
+  });
+});
+
+describe('openWeekdays（與 v_venue_cards、find_venues 的 weekdays 相同）', () => {
+  const TODAY = '2026-12-27';
+
+  it('好幾個時段合起來，由小到大、不重複；還沒開始的也算', () => {
+    const sessions = [
+      session({ recurrence: { kind: 'weekly', byday: [7, 6] } }),
+      session({ recurrence: { kind: 'weekly', byday: [6, 2] }, validFrom: '2027-03-01' }),
+    ];
+    expect(openWeekdays(sessions, TODAY)).toEqual([2, 6, 7]);
+    expect(openWeekdays([session({ recurrence: { kind: 'daily', exceptByday: [1] } })], TODAY)).toEqual([2, 3, 4, 5, 6, 7]);
+  });
+
+  it('今天就結束的不算、明天才結束的算（上界不含）', () => {
+    const weekly = (validUntil: string) => session({ recurrence: { kind: 'weekly', byday: [3] }, validUntil });
+    expect(openWeekdays([weekly('2026-12-27')], TODAY)).toEqual([]);
+    expect(openWeekdays([weekly('2026-12-28')], TODAY)).toEqual([3]);
+  });
+
+  it('農曆、不定期、還沒有資料的不算；一個都沒有就是空的', () => {
+    const sessions = [
+      session({ recurrence: { kind: 'lunar_monthly', days: [1, 15] } }),
+      session({ recurrence: { kind: 'irregular', note: '依公告' } }),
+      session({ recurrence: { kind: 'unknown' } }),
+    ];
+    expect(openWeekdays(sessions, TODAY)).toEqual([]);
+    expect(openWeekdays([], TODAY)).toEqual([]);
+    expect(openWeekdays([...sessions, session({ recurrence: { kind: 'weekly', byday: [5] } })], TODAY)).toEqual([5]);
   });
 });
 

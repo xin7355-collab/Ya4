@@ -321,6 +321,11 @@ export interface VenueCard {
   lng: number;
   lat: number;
   sessionTypes: SessionType[];
+  /**
+   * 每週哪幾天營業（農曆、不定期不列，可能是空的）：卡片寫「週二至週日」，清單的先後也看它。
+   * undefined＝不知道（場地頁直接讀時段；這版之前存在手機裡的清單）：不寫、當成沒有。
+   */
+  weekdays?: IsoWeekday[];
   /** 最新有效方案的攤位租金區間（新台幣元） */
   rentMin: number | null;
   rentMax: number | null;

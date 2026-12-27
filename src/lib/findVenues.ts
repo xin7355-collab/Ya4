@@ -28,7 +28,7 @@ import { isFeeGoodsLimited, planHasCommission, publicFeePlans, summarizeFeePlan 
 import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
 import { isRecruiting, venueRecruitmentLastDay, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
-import { isSessionValidOn, operatesOnWeekday, toTaipeiClock, weekdaysOf } from '@/lib/schedule';
+import { isSessionValidOn, openWeekdays, operatesOnWeekday, sessionNotEnded, toTaipeiClock } from '@/lib/schedule';
 import { compareCodePoint, compareVenues } from '@/lib/venueOrder';
 import type {
   FindVenuesFilters,
@@ -146,11 +146,6 @@ export interface FindVenueSource {
   freshness: Freshness;
 }
 
-/** 時段尚未結束（上界不含；null＝不限）——與 v_venue_cards.session_types 相同 */
-function sessionNotEnded(s: Pick<VenueSession, 'validUntil'>, today: string): boolean {
-  return !s.validUntil || s.validUntil > today;
-}
-
 function planValidOn(p: Pick<StallFeePlan, 'validFrom' | 'validUntil'>, today: string): boolean {
   return (!p.validFrom || p.validFrom <= today) && (!p.validUntil || today < p.validUntil);
 }
@@ -239,8 +234,6 @@ export function findVenues(
     }
 
     const sessionTypes = SESSION_TYPE_ENUM_ORDER.filter((t) => active.some((s) => s.sessionType === t));
-    const weekdays = new Set<IsoWeekday>();
-    for (const s of active) weekdaysOf(s.recurrence)?.forEach((d) => weekdays.add(d));
 
     rows.push({
       id: v.id,
@@ -256,7 +249,7 @@ export function findVenues(
       lat: v.lat,
       distanceM,
       sessionTypes,
-      weekdays: Array.from(weekdays).sort((a, b) => a - b),
+      weekdays: openWeekdays(active, today),
       dailyFeeMin: fee.min,
       dailyFeeMax: fee.max,
       hasCommission: fee.hasCommission,

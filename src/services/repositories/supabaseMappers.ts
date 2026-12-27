@@ -53,7 +53,7 @@ import type {
 
 /** v_venue_cards：清單卡片欄位 */
 export const VENUE_CARD_COLUMNS =
-  'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, rent_min, rent_max, rent_unit, has_fee_plan, fee_goods_limited, recruitment_status, recruitment_last_day, verification_level, verified_at, freshness';
+  'id, short_id, name, venue_kind, legal_basis, status, is_demo, county_code, county_name, district_code, district_name, address, lng, lat, session_types, weekdays, rent_min, rent_max, rent_unit, has_fee_plan, fee_goods_limited, recruitment_status, recruitment_last_day, verification_level, verified_at, freshness';
 
 /**
  * 場地頁一次讀完：場地＋來源、營業時段、休市、攤位費、招商、可擺類別（ADR-0006 補充一；DATABASE.md §5.2）。
@@ -185,7 +185,8 @@ function mapFreshness(v: unknown, verifiedAt: string | null): Freshness {
   return FRESHNESS_VALUES.includes(v as Freshness) ? (v as Freshness) : computeFreshness(verifiedAt, 'venue_core', new Date());
 }
 
-export function mapVenueCard(r: Row): VenueCard {
+/** 場地頁和清單卡片都有的欄位 */
+function mapVenueBase(r: Row): VenueCard {
   const verifiedAt = str(r.verified_at);
   const freshness = mapFreshness(r.freshness, verifiedAt);
   return {
@@ -215,6 +216,15 @@ export function mapVenueCard(r: Row): VenueCard {
     verifiedAt,
     freshness,
   };
+}
+
+/** v_venue_cards 的一列。比場地頁多一欄每週哪幾天營業（場地頁的 get_venue_detail 給的是時段本身） */
+export function mapVenueCard(r: Row): VenueCard {
+  return { ...mapVenueBase(r), weekdays: mapWeekdays(r.weekdays) };
+}
+
+function mapWeekdays(v: unknown): IsoWeekday[] {
+  return arr<unknown>(v).map(Number).filter(isWeekday);
 }
 
 export function mapSession(r: Row): VenueSession {
@@ -344,7 +354,7 @@ export function mapVenueDetail(v: unknown): VenueDetail | null {
   const venue = d?.venue as Row | null | undefined;
   if (!d || !venue) return null;
   return {
-    ...mapVenueCard(venue),
+    ...mapVenueBase(venue),
     aliases: arr<string>(venue.aliases),
     description: str(venue.description),
     managerOrg: str(venue.manager_org),
@@ -579,7 +589,7 @@ export function mapFoundVenue(r: Row): FoundVenue {
     lat: num(r.lat) ?? 0,
     distanceM: num(r.distance_m),
     sessionTypes: arr<SessionType>(r.session_types),
-    weekdays: arr<unknown>(r.weekdays).map(Number).filter(isWeekday),
+    weekdays: mapWeekdays(r.weekdays),
     dailyFeeMin: num(r.daily_fee_min),
     dailyFeeMax: num(r.daily_fee_max),
     hasCommission: bool(r.has_commission),

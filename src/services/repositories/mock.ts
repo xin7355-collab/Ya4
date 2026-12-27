@@ -27,7 +27,9 @@ import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
 import { matchesTile } from '@/lib/mapMarkers';
 import { venueRecruitmentLastDay, venueRecruitmentStatus } from '@/lib/recruitment';
+import { openWeekdays, sessionNotEnded } from '@/lib/schedule';
 import { compareCodePoints, compareStallItems, searchStallItemsLocal, StallSearchInputError } from '@/lib/stallSearch';
+import { compareVenues } from '@/lib/venueOrder';
 import { searchVenuesLocal } from '@/lib/venueSearch';
 import { normalizeVenueIds } from '@/lib/venueStatus';
 import type {
@@ -103,7 +105,7 @@ function rentRange(plans: readonly StallFeePlan[], today: string) {
 
 /** 有還沒結束、而且知道哪幾天營業的時段（同 v_county_venue_counts.open_days_venue_count；農曆、不定期算知道） */
 function knowsOpenDays(sessions: readonly VenueSession[], today: string): boolean {
-  return sessions.some((s) => (!s.validUntil || s.validUntil > today) && s.recurrence.kind !== 'unknown');
+  return sessions.some((s) => sessionNotEnded(s, today) && s.recurrence.kind !== 'unknown');
 }
 
 export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
@@ -114,7 +116,7 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
   const today = taipeiToday(now);
   // 與 v_venue_cards.session_types 相同：只算尚未結束的時段（上界不含），依 enum 順序
   const activeTypes = new Set(
-    v.sessions.filter((s) => !s.validUntil || s.validUntil > today).map((s) => s.sessionType),
+    v.sessions.filter((s) => sessionNotEnded(s, today)).map((s) => s.sessionType),
   );
   const sessionTypes = SESSION_TYPE_ENUM_ORDER.filter((t) => activeTypes.has(t));
   const goods = v.goods
@@ -168,7 +170,8 @@ export function buildDemoDetail(v: DemoVenueRecord, now: Date): VenueDetail {
   };
 }
 
-export function toCard(d: VenueDetail): VenueCard {
+/** 場地頁的資料 → 鄉鎮市區清單的一列（v_venue_cards）；營業星期只有清單有，場地頁讀時段本身 */
+function toCard(d: VenueDetail, today: string): VenueCard {
   return {
     id: d.id,
     shortId: d.shortId,
@@ -185,6 +188,8 @@ export function toCard(d: VenueDetail): VenueCard {
     lng: d.lng,
     lat: d.lat,
     sessionTypes: d.sessionTypes,
+    // 與 v_venue_cards.weekdays 相同：只算尚未結束的時段
+    weekdays: openWeekdays(d.sessions, today),
     rentMin: d.rentMin,
     rentMax: d.rentMax,
     rentUnit: d.rentUnit,
@@ -266,11 +271,12 @@ export class MockVenueRepository implements VenueRepository {
     opts?: RequestOptions,
   ): Promise<VenueCard[]> {
     await this.roundTrip(opts?.signal);
+    const today = taipeiToday(this.now());
     return this.all()
       .filter((v) => v.districtCode === districtCode)
       .filter((v) => !sessionType || v.sessionTypes.includes(sessionType))
-      .map(toCard)
-      .sort((a, b) => a.name.localeCompare(b.name, 'zh-Hant'));
+      .map((v) => toCard(v, today))
+      .sort(compareVenues);
   }
 
   /**

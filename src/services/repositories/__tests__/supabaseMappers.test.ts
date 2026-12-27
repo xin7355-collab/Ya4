@@ -6,6 +6,7 @@ import {
   mapClosure,
   mapFeeComponent,
   mapFeePlan,
+  mapFoundVenue,
   mapGoods,
   mapRecruitment,
   mapRecurrence,
@@ -173,6 +174,16 @@ describe('mapRecruitment：version 是管理員「更新這筆」的樂觀鎖', 
     expect(r.applyFrom).toBe('2026-12-01');
     expect(r.applyUntil).toBe('2026-12-31');
     expect(r.requiredDocuments).toEqual(['身分證影本']);
+  });
+});
+
+describe('每週哪幾天營業：鄉鎮市區清單和找攤位的卡片讀法一樣', () => {
+  it('照伺服器給的順序；看不懂的略過；沒有這一欄是空的', () => {
+    for (const map of [mapVenueCard, mapFoundVenue]) {
+      expect(map({ id: 'v', weekdays: [2, 3, '4', 8, 0, null, 7] }).weekdays).toEqual([2, 3, 4, 7]);
+      expect(map({ id: 'v', weekdays: null }).weekdays).toEqual([]);
+      expect(map({ id: 'v' }).weekdays).toEqual([]);
+    }
   });
 });
 
@@ -376,8 +387,13 @@ describe('mapVenueDetail：get_venue_detail 的回應 → 場地頁資料（ADR-
   });
 
   it('場地本身的欄位與卡片欄位合在一起', () => {
-    expect(mapVenueDetail({ ...empty, source: src })).toMatchObject({
-      ...mapVenueCard(venue),
+    const { weekdays, ...card } = mapVenueCard(venue);
+    const detail = mapVenueDetail({ ...empty, source: src });
+    // 營業星期只有清單卡片有：場地頁直接讀時段，不讀一個 get_venue_detail 沒給的欄位
+    expect(weekdays).toEqual([]);
+    expect(detail).not.toHaveProperty('weekdays');
+    expect(detail).toMatchObject({
+      ...card,
       aliases: ['別名甲', '別名乙'],
       description: '2026 年起在原址旁營業',
       managerOrg: '市場處',

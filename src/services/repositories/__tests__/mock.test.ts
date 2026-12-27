@@ -215,6 +215,20 @@ describe('MockVenueRepository', () => {
     expect(evening[0].rentUnit).toBe('per_month');
   });
 
+  it('listByDistrict 和找攤位選那一區：場地、先後、每週哪幾天營業都一樣', async () => {
+    // 示意資料一區最多兩個場地，看不出先後：全部搬到同一區
+    const venues = PUBLISHED.map((v) => ({ ...v, districtCode: '66000020' }));
+    const r = new MockVenueRepository({ latencyMs: 0, now: () => NOW, venues });
+    const cards = await r.listByDistrict('66000020');
+    const found = await r.findVenues({ districtCode: '66000020', includeUnknownLegal: true }, { limit: 50 });
+    expect(cards.map((c) => [c.name, c.weekdays])).toEqual(found.map((v) => [v.name, v.weekdays]));
+    expect(cards).toHaveLength(PUBLISHED.length);
+    // 確定比得出來：不是剛好照名稱；知道和不知道哪幾天的都有
+    const names = cards.map((c) => c.name);
+    expect(names).not.toEqual([...names].sort());
+    expect(new Set(cards.map((c) => c.weekdays!.length > 0)).size).toBe(2);
+  });
+
   it('hasFeePlan：清單卡片、詳情、找攤位三處一致，而且等於場地頁列不列得出方案；有和沒有兩種都有示意', async () => {
     const today = taipeiToday(NOW);
     const seen = new Set<boolean>();

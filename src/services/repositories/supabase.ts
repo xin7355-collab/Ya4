@@ -29,6 +29,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { classifyApiError } from '@/lib/apiError';
 import { roundCoord } from '@/lib/geo';
 import { SEARCH_VENUE_LIMIT, clampSearchQuery } from '@/lib/searchQuery';
+import { compareVenues } from '@/lib/venueOrder';
 import { QueueAbortError, createLatestOnly, requestQueue, type RequestQueue } from '@/lib/requestQueue';
 import { isVenueStatus, venueStatusChunks } from '@/lib/venueStatus';
 import type {
@@ -165,9 +166,10 @@ export class SupabaseVenueRepository implements VenueRepository {
         .eq('district_code', districtCode)
         .eq('status', 'published');
       if (sessionType) q = q.contains('session_types', [sessionType]);
-      return abortable(q.order('name', { ascending: true }), s);
+      return abortable(q, s);
     });
-    return rows.map(mapVenueCard);
+    // 一次讀完整區（不分頁），先後在這裡排：和找攤位沒開定位時同一套，能報名、有攤位費的在前
+    return rows.map(mapVenueCard).sort(compareVenues);
   }
 
   async countsByCounty(opts?: RequestOptions): Promise<CountyVenueCount[]> {

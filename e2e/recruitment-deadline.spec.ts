@@ -11,7 +11,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { startAppOfflineOnNextLoad } from './support/appLifecycle';
-import { DEMO_COUNTY, EAST_FARMERS, EAST_MARKET, SHALU_BARE, XITUN_FAIR } from './support/demo';
+import { DEMO_COUNTY, EAST_DISTRICT, EAST_FARMERS, EAST_MARKET, SHALU_BARE, XITUN_FAIR } from './support/demo';
 import { findHorizontalOverflow } from './support/layout';
 import { readQueryCache } from './support/storage';
 
@@ -104,6 +104,19 @@ test.describe('招商哪天截止', () => {
     const listed = page.getByRole('button', { name: new RegExp(`^(${EAST_MARKET.name}|${EAST_FARMERS.name})，`) });
     await expect(listed).toHaveCount(2);
     await expect(listed.nth(0)).toHaveAccessibleName(new RegExp(`^${EAST_MARKET.name}，`));
+  });
+
+  test('鄉鎮市區清單：能報名、快截止的在前，卡片寫每週哪幾天營業', async ({ page, district }) => {
+    await page.clock.install({ time: tw('2026-12-04T12:00:00') });
+    await district.goto(EAST_DISTRICT.code);
+    await expect(district.venueCards).toHaveCount(2);
+    await expect(district.venueCards.nth(0)).toHaveAccessibleName(
+      new RegExp(`^${EAST_MARKET.name}，.*，週二至週日營業，.*，招商中，2026 年 12 月 31 日截止，`),
+    );
+    await expect(district.venueCards.nth(1)).toHaveAccessibleName(new RegExp(`^${EAST_FARMERS.name}，.*，每週六營業，.*，常態招商，`));
+    await expect(district.venueCard(EAST_MARKET.name).getByText('週二至週日', { exact: true })).toBeVisible();
+    const overflow = await findHorizontalOverflow(page);
+    expect(overflow.offenders, `超出 ${overflow.viewportWidth}px 視窗的元素`).toEqual([]);
   });
 
   test('鄉鎮市區清單：前一天寫「明天截止」、當天寫「今天截止」、隔天換成「已截止」；場地頁照樣寫到幾點', async ({ page, district, venue }) => {
