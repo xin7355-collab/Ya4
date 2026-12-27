@@ -156,7 +156,7 @@ describe('攤位區交給民間公司經營的公有市場', () => {
     to: string;
   }
   /** 寫入正式資料庫的說明（場地頁最上面、清單卡片的「現況」） */
-  const written = ['20261226-venue-works', '20270108-operator-run-markets'].flatMap(
+  const written = ['20261226-venue-works', '20270108-operator-run-markets', '20270109-operator-run-hsinchu'].flatMap(
     (id) =>
       (JSON.parse(readFileSync(`${__dirname}/../../../supabase/data/${id}.json`, 'utf8')) as { descriptions: Description[] })
         .descriptions,
@@ -164,17 +164,23 @@ describe('攤位區交給民間公司經營的公有市場', () => {
   const LISTED = Object.entries(OPERATOR_RUN_MARKETS).flatMap(([code, g]) => g.names.map((name) => ({ code, name })));
 
   it('名單上的每一座，寫入正式資料庫的說明都寫了是誰在經營、要先問誰：名稱打錯一個字，場地頁就會照舊教人向市府申請', () => {
-    expect(LISTED).toHaveLength(10);
+    expect(LISTED).toHaveLength(12);
     for (const { code, name } of LISTED) {
       const found = written.filter((d) => d.name === name && d.district_code.startsWith(code));
       expect([name, found.length]).toEqual([name, 1]);
       expect(found[0]!.to).toMatch(/經營|連鎖超市|連鎖超商|民間投資/);
-      expect(found[0]!.to).toMatch(/先問市府經濟發展局/);
+      expect(found[0]!.to).toMatch(/先問市府(經濟發展局|產業發展處)/);
     }
   });
 
-  it('不寫是哪一家公司：清冊上的契約多半到期了，可能已經換人', () => {
-    for (const d of written) expect(d.to).not.toMatch(/全聯|統一超商|股份有限公司|書局/);
+  it('公司名稱只寫契約還沒到期的，而且要寫契約到哪一年：臺中清冊上的都到期了，寫出來會叫人去問已經退場的公司', () => {
+    const named = written.filter((d) => /有限公司/.test(d.to));
+    expect(named.map((d) => d.name).sort()).toEqual(['北門公有零售市場', '竹蓮公有零售市場']);
+    for (const d of named) {
+      const until = /經營到 (20\d{2}) 年 \d{1,2} 月/.exec(d.to)?.[1];
+      expect(Number(until)).toBeGreaterThan(Number(OPERATOR_RUN_CHECKED_ON.slice(0, 4)));
+    }
+    for (const d of written) expect(d.to).not.toMatch(/全聯|統一超商|書局/);
     for (const g of Object.values(OPERATOR_RUN_MARKETS)) expect(g.basis).not.toMatch(/公司|https?:|\d{2,4}-\d{3,4}/);
   });
 
