@@ -3,6 +3,7 @@
  * - 名稱、縣市・區（固定在上面不捲；示意徽章不放在名稱旁邊：字放到最大時會把名稱擠成一條，和清單卡片一樣放徽章列）
  * - 營業時段（含星期與時間）：時段明細在場地詳情（useVenue，'venue' 快取會持久化，之後開詳情頁直接有資料）；
  *   還沒回來先顯示時段徽章，失敗時說明並可重試
+ * - 場地說明的開頭約兩行（cardNote，與清單卡片同一段字）：正在改建、這裡是中繼市場
  * - 攤位費標示（cardFeeDisplay：find_venues 的每營業日估算＋詳情的原始租金；與清單卡片同一套文字）
  * - 招商狀態（實際狀態；招商中的在旁邊寫哪天截止）、合法性徽章、可信度（附確認時間）
  * - 固定免責聲明（CLAUDE.md §8）；底部「查看詳情」→ 場地頁
@@ -24,6 +25,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { useFontScale } from '@/hooks/useFontScale';
 import { useIsOnline } from '@/hooks/useIsOnline';
+import { cardNote } from '@/lib/cardNote';
 import { taipeiToday } from '@/lib/datetime';
 import { cardFeeDisplay } from '@/lib/fee';
 import { isOfflineError } from '@/lib/networkBanner';
@@ -125,6 +127,7 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
   const d = detail.data;
   const fee = cardFeeDisplay(d ? { ...venue, rentMin: d.rentMin, rentMax: d.rentMax, rentUnit: d.rentUnit } : venue);
   const recruitment = cardRecruitment(venue, useClock('day'));
+  const note = cardNote(venue.description);
 
   return (
     <MapBottomCard
@@ -136,6 +139,7 @@ export function VenueSummaryCard({ venue, onOpenVenue, onClose, bottomInset, onH
       onHeightChange={onHeightChange}
       footer={<Button label="查看詳情" onPress={onOpenVenue} accessibilityHint="開啟場地頁：攤位費方案、招商、資料來源" />}>
       <SessionRows venue={venue} detail={detail} />
+      {note ? <AppText variant="caption">{note}</AppText> : null}
 
       <View style={styles.fee}>
         {fee.lines.map((line) => (

@@ -2,7 +2,8 @@
  * 搜尋（modal）：debounce 350ms（ADR-0006 §5）；結果分組為 縣市／鄉鎮市區／場地，每組先顯示 5 筆＋「顯示全部」。
  * 縣市與鄉鎮市區在本機搜尋地圖資產；場地走 repository（search_venues RPC：只搜場地，不會被縣市與區名擠掉）。
  * 台/臺互通：「台中」找得到「臺中市」。
- * 找不到時（APP_SPEC §4.6）：「找不到「關鍵字」」＋建議＋「去找攤位篩選」「沒收錄？看投稿說明」。
+ * 找不到時（APP_SPEC §4.6）：「找不到「關鍵字」」＋建議（常找但沒收錄的地方說明為什麼）＋去那一區、「去找攤位篩選」
+ *   「沒收錄？看投稿說明」。
  * 關鍵字先去空白並截到 100 字（DB 對更長的字回 22023）；查詢失敗顯示白話訊息（src/lib/apiError.ts）。
  * 匿名使用統計（ADR-0008）：一次搜尋結束（點了結果或離開畫面）送一筆 search_performed，
  * 只有結果數、選了哪一類、是否被截斷；**不送搜尋字與字數**。
@@ -32,6 +33,7 @@ import { useIsOnline } from '@/hooks/useIsOnline';
 import { buildSearchPerformedProps, type SearchSelected } from '@/lib/analyticsEvents';
 import { userErrorMessage } from '@/lib/apiError';
 import { SEARCH_OFFLINE_TEXT } from '@/lib/networkBanner';
+import type { NotFoundPlace } from '@/lib/searchNotFound';
 import { SEARCH_QUERY_MAX_CHARS, clampSearchQuery, isSearchQueryTooLong } from '@/lib/searchQuery';
 import { noteVenueSource, track } from '@/services/analytics';
 import type { SearchResult } from '@/types/domain';
@@ -51,7 +53,7 @@ const SEARCH_ERROR_OVERRIDES = {
   invalid_input: `關鍵字太長或含無法辨識的字元，請縮短到 ${SEARCH_QUERY_MAX_CHARS} 字以內再試。`,
 } as const;
 
-function hrefOf(r: SearchResult): Href {
+function hrefOf(r: Pick<SearchResult, 'kind' | 'id'>): Href {
   switch (r.kind) {
     case 'county':
       return { pathname: '/county/[code]', params: { code: r.id } };
@@ -127,6 +129,7 @@ export default function SearchScreen() {
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   // 找不到時的兩個去處：關掉搜尋、切到那個分頁（dismissTo：回到底下的分頁並切換，不再疊一層分頁）
   const goTab = (href: SearchNotFoundTarget) => router.dismissTo(href);
+  const openPlace = (p: NotFoundPlace) => router.replace(hrefOf({ kind: p.kind, id: p.code }));
 
   return (
     <Screen networkQueries={[venues]}>
@@ -247,7 +250,7 @@ export default function SearchScreen() {
         </SearchResultGroup>
       ) : null}
 
-      {nothingFound ? <SearchNotFound query={q} onGo={goTab} /> : null}
+      {nothingFound ? <SearchNotFound query={q} onGo={goTab} onOpenPlace={openPlace} /> : null}
     </Screen>
   );
 }

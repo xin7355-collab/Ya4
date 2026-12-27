@@ -132,6 +132,7 @@ function toSource(v: FixtureVenue): FindVenueSource {
     countySort: getCounty(v.district_code.slice(0, 5))?.sort ?? 0,
     lng: v.lng,
     lat: v.lat,
+    description: null,
     sessions: v.sessions.map((s) => ({
       sessionType: s.session_type,
       recurrence: mapRecurrence(s.recurrence),

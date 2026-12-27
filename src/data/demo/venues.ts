@@ -825,7 +825,8 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
     lng: 120.7015,
     lat: 24.0612,
     locationMethod: 'pin',
-    description: '按季繳費的公有市場早市。',
+    description:
+      '這裡是市場改建期間的中繼市場，2025 年 9 月搬過來，預計 2028 年搬回新大樓。攤位按季繳費；搬回去以後攤位怎麼分配，管理單位還沒公告，想長期擺攤請先打電話問清楚。',
     managerOrg: DEMO_MANAGER,
     websiteUrl: null,
     socialUrl: null,

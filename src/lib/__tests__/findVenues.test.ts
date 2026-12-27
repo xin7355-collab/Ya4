@@ -74,6 +74,7 @@ function venue(over: Partial<FindVenueSource> = {}): FindVenueSource {
     countySort: 9,
     lng: 120.7,
     lat: 24.14,
+    description: null,
     sessions: [ses('morning_market', daily())],
     feePlans: [plan([fee('rent', 300, 400, 'per_operating_day')])],
     goods: [],

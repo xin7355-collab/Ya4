@@ -202,6 +202,15 @@ describe('mapFoundVenue', () => {
     expect(detail({})?.recruitmentLastDay).toBeNull();
   });
 
+  it('description：照原樣（卡片寫開頭約兩行）；沒有這一欄（資料庫還沒更新）、null → null，卡片不寫', () => {
+    const row = { id: 'u6', name: 'x' };
+    for (const map of [mapFoundVenue, mapVenueCard]) {
+      expect(map({ ...row, description: '市場正在改建。' }).description).toBe('市場正在改建。');
+      expect(map({ ...row, description: null }).description).toBeNull();
+      expect(map(row).description).toBeNull();
+    }
+  });
+
   it('缺 legal_basis 或未知值 → unknown；沒有座標時 distanceM 為 null', () => {
     const v = mapFoundVenue({ id: 'u2', name: 'x', legal_basis: 'something', distance_m: null, weekdays: [0, 8, 3] });
     expect(v.legalBasis).toBe('unknown');

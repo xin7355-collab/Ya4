@@ -188,9 +188,9 @@ describe('每週哪幾天營業：鄉鎮市區清單和找攤位的卡片讀法�
 });
 
 describe('版本號：時段、攤位費、場地也要帶（管理員「仍正確」的樂觀鎖）', () => {
-  it('清單卡片不多拉場地頁才用的欄位：版本號、位置要確認、電話、簡介（場地頁由 get_venue_detail 給，見 venueDetailContract.test.ts）', () => {
+  it('清單卡片不多拉場地頁才用的欄位：版本號、位置要確認、電話（場地頁由 get_venue_detail 給，見 venueDetailContract.test.ts）', () => {
     const card = VENUE_CARD_COLUMNS.split(', ');
-    for (const col of ['version', 'needs_review', 'contact_phone', 'description']) expect(card).not.toContain(col);
+    for (const col of ['version', 'needs_review', 'contact_phone']) expect(card).not.toContain(col);
     expect(card).toEqual(expect.arrayContaining(['id', 'short_id', 'name', 'status', 'freshness']));
   });
 

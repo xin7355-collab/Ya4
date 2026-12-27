@@ -330,6 +330,11 @@ export interface VenueCard {
   address: string | null;
   lng: number;
   lat: number;
+  /**
+   * 場地說明（正在改建、這裡是中繼市場、只有誰能申請…）：卡片寫開頭約兩行（src/lib/cardNote.ts），場地頁寫全文。
+   * null＝沒有說明；undefined＝不知道（這版之前存在手機裡的清單）：都不寫。
+   */
+  description?: string | null;
   sessionTypes: SessionType[];
   /**
    * 每週哪幾天營業（農曆、不定期不列，可能是空的）：卡片寫「週二至週日」，清單的先後也看它。
@@ -557,6 +562,8 @@ export interface FoundVenue {
   recruitmentStatus: RecruitmentStatus | null;
   /** 招商中還能報名的最後一天（同 VenueCard.recruitmentLastDay） */
   recruitmentLastDay?: string | null;
+  /** 場地說明（同 VenueCard.description） */
+  description?: string | null;
   verificationLevel: VerificationLevel;
   verifiedAt: string | null;
   freshness: Freshness;

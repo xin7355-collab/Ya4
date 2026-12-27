@@ -64,6 +64,7 @@ function toSource(c: FixtureCase, index: number): FindVenueSource {
     countySort: 9,
     lng: 121.2,
     lat: 24.2,
+    description: null,
     sessions: c.sessions.map((s) => ({
       sessionType: 'other',
       recurrence: mapRecurrence(s.recurrence),

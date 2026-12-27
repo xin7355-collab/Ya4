@@ -97,6 +97,11 @@ export class SearchPage {
     return n;
   }
 
+  /** 找不到、但認得出是哪裡時的第一顆按鈕：「看臺中市北區有哪些場地」 */
+  openPlaceButton(place: string): Locator {
+    return this.page.getByRole('button', { name: `看${place}有哪些場地`, exact: true });
+  }
+
   /** 找不到時的標題「找不到「關鍵字」」 */
   emptyTitle(shown: string): Locator {
     return this.page.getByText(`找不到「${shown}」`, { exact: true });

@@ -200,6 +200,11 @@ export const WUQI_CLOSED_BY_NEWS = {
 export const WUFENG_MARKET = {
   id: '7b1c4a10-0011-4000-8000-000000000011',
   name: '【示意】霧峰公有市場',
+  district: { code: '66000260', name: '霧峰區' },
+  /** 場地說明：場地頁寫全文；卡片只寫開頭約兩行（src/lib/cardNote.ts） */
+  description:
+    '這裡是市場改建期間的中繼市場，2025 年 9 月搬過來，預計 2028 年搬回新大樓。攤位按季繳費；搬回去以後攤位怎麼分配，管理單位還沒公告，想長期擺攤請先打電話問清楚。',
+  cardNote: '這裡是市場改建期間的中繼市場，2025 年 9 月搬過來，預計 2028 年搬回新大樓…',
   scheduleText: '每天（週一公休）\u300006:00–13:00',
   cleaning: {
     note: '示意：全場清潔消毒，隔天照常營業',

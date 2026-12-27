@@ -2,7 +2,7 @@
  * 搜尋（APP_SPEC §4.6 驗收）：
  * - 「台中」「臺中」「台中市」「台 中」「台　中」（全形空白）都找到臺中市且排第一
  * - 「東區」每筆結果都標所屬縣市；每組先 5 筆＋「顯示全部 N 個…」
- * - 找不到：「找不到「關鍵字」」＋建議＋兩個去處
+ * - 找不到：「找不到「關鍵字」」＋建議＋兩個去處；常找但沒收錄的地方說明為什麼，認得出是哪一區的帶去看那一區
  * - 用平常的叫法（「台中東區市場」「霧峰市場」）也找得到清冊名稱「…公有零售市場」的場地（拆解比對）
  * - 用別名找到、名稱看不出來的場地：結果列寫「又稱「…」」，點進去場地頁也看得到同一個名字
  * - 送出：快速輸入只送最後一次、只有空白不送、超過 100 字只送前 100 字、搜尋字不存進手機
@@ -16,6 +16,7 @@ import path from 'node:path';
 
 import { expect, test } from './fixtures';
 import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, DEMO_COUNTY, NANTUN_EVENING, WUFENG_MARKET } from './support/demo';
+import { emulateFontScale, findTruncatedText, installFontScale, LARGEST_ACCESSIBILITY_SCALE } from './support/fontScale';
 import { findHorizontalOverflow } from './support/layout';
 import { installRequestLog, searchedQueries } from './support/requestLog';
 import { queryCacheTimestamp, readQueryCache } from './support/storage';
@@ -180,6 +181,55 @@ test.describe('找不到', () => {
     await search.goSubmitButton.tap();
     await expect(page).toHaveURL(/\/submit$/);
     await expect(search.input).toHaveCount(0);
+  });
+
+  test('常找但沒收錄的地方說明為什麼，第一顆按鈕帶去看那一區', async ({ page, search, district }) => {
+    await search.goto();
+    await search.searchFor('一中街夜市');
+    await expect(search.emptyTitle('一中街夜市')).toBeVisible();
+    await expect(
+      page.getByText('這一帶以店家為主，沒有找到政府核准設攤的資料，也查不到攤位由誰管理，所以沒有收錄。', { exact: true }),
+    ).toBeVisible();
+    // 知道原因就不再叫人換字試
+    await expect(search.emptyHint).toHaveCount(0);
+    await expect(search.goSubmitButton).toBeVisible();
+    await search.openPlaceButton('臺中市北區').tap();
+    await expect(page).toHaveURL(/\/district\/66000050$/);
+    await expect(district.heading('北區')).toBeVisible();
+  });
+
+  test('老街說明收的是哪一種地方；只認得出地名的帶去那裡；都認不出來的維持原本的建議', async ({ page, search }) => {
+    await search.goto();
+    await search.searchFor('深坑老街');
+    await expect(page.getByText('老街、商圈以店面為主。App 收的是有管理單位的市場、夜市、市集。', { exact: true })).toBeVisible();
+    // 示意資料只有臺中市有場地：那一區一個都沒有，就帶去整個縣市，不要按進去是空的
+    await expect(search.openPlaceButton('新北市')).toBeVisible();
+
+    await search.searchFor('臺中北屯商圈');
+    await expect(search.openPlaceButton('臺中市北屯區')).toBeVisible();
+
+    await search.searchFor('石岡夜市');
+    await expect(search.emptyTitle('石岡夜市')).toBeVisible();
+    await expect(search.emptyHint).toBeVisible();
+    await search.openPlaceButton('臺中市').tap();
+    await expect(page).toHaveURL(/\/county\/66000$/);
+
+    await search.goto();
+
+    await search.searchFor('沒有這個地方');
+    await expect(search.emptyTitle('沒有這個地方')).toBeVisible();
+    await expect(page.getByRole('button', { name: /有哪些場地$/ })).toHaveCount(0);
+  });
+
+  test('字放到最大：理由和按鈕整段看得到，沒有左右溢出', async ({ page, search }) => {
+    await installFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    await search.goto();
+    await search.searchFor('新莊廟街夜市');
+    await expect(search.openPlaceButton('新北市')).toBeVisible();
+    await emulateFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    expect(await findTruncatedText(page), '被截成「…」的字').toEqual([]);
+    const overflow = await findHorizontalOverflow(page);
+    expect(overflow.offenders, `超出 ${overflow.viewportWidth}px 視窗的元素`).toEqual([]);
   });
 
   test('很長的關鍵字：標題只顯示前 20 字＋「…」', async ({ search }) => {

@@ -644,6 +644,20 @@ describe('Mock 與 DB 視圖語意一致', () => {
   });
 });
 
+describe('場地說明：卡片寫得出現況', () => {
+  it('找攤位、鄉鎮市區清單的卡片和場地頁拿到同一段，每個公開場地都有（示意資料都寫了說明）', async () => {
+    const mock = new MockVenueRepository({ latencyMs: 0, now: () => new Date('2026-12-04T04:00:00Z') });
+    const rows = await mock.findVenues({ includeUnknownLegal: true });
+    expect(rows.length).toBeGreaterThan(10);
+    for (const r of rows) {
+      const card = (await mock.listByDistrict(r.districtCode)).find((c) => c.id === r.id);
+      const detail = await mock.getVenue(r.id);
+      expect(r.description).toBeTruthy();
+      expect([r.name, card?.description, detail?.description]).toEqual([r.name, r.description, r.description]);
+    }
+  });
+});
+
 describe('recruitmentNotices：分享招商清單要附的截止時刻與公告網址（同 v_recruitment_notices）', () => {
   const at = (iso: string) => new MockVenueRepository({ latencyMs: 0, now: () => new Date(iso) });
   const ALL_IDS = DEMO_VENUES.map((v) => v.id);

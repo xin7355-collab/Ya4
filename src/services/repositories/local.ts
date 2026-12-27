@@ -130,6 +130,7 @@ function toCard(d: VenueDetail, today: string): VenueCard {
     address: d.address,
     lng: d.lng,
     lat: d.lat,
+    description: d.description,
     sessionTypes: d.sessionTypes,
     // 與 v_venue_cards.weekdays 相同：只算尚未結束的時段
     weekdays: openWeekdays(d.sessions, today),

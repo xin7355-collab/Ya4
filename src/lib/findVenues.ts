@@ -136,6 +136,8 @@ export interface FindVenueSource {
   countySort: number;
   lng: number;
   lat: number;
+  /** 場地說明：不參與篩選與排序，原樣帶給卡片 */
+  description: string | null;
   sessions: readonly Pick<VenueSession, 'sessionType' | 'recurrence' | 'validFrom' | 'validUntil'>[];
   feePlans: readonly Pick<StallFeePlan, 'components' | 'goodsScope' | 'validFrom' | 'validUntil'>[];
   goods: readonly Pick<GoodsCategory, 'code' | 'parentCode'>[];
@@ -259,6 +261,7 @@ export function findVenues(
       feeGoodsLimited: isFeeGoodsLimited(v.feePlans, today),
       recruitmentStatus,
       recruitmentLastDay: venueRecruitmentLastDay(v.recruitments, now),
+      description: v.description,
       verificationLevel: v.verificationLevel,
       verifiedAt: v.verifiedAt,
       freshness: v.freshness,

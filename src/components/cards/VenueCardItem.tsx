@@ -3,6 +3,7 @@
  * 1. 場地名（最多 2 行）
  * 2. 「臺中市・北區・2.3 公里」
  * 3. 時段徽章（圖示＋文字，最多 3 個，其餘「+N」）＋營業星期
+ *    有場地說明的，下面接說明的開頭約兩行（src/lib/cardNote.ts）：正在改建、這裡是中繼市場、只有誰能申請
  * 4. 攤位費（等寬數字，src/lib/fee.ts cardFeeDisplay）：
  *    - find_venues 的每營業日估算 →「約 NT$600–800／營業日」
  *    - v_venue_cards 的原始租金 → 連同單位「月租 NT$6,000–9,000」（**不是**每營業日估算，兩者格式刻意不同）
@@ -28,6 +29,7 @@ import { Radius, Spacing, shadowFor } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
 import { credibilityView } from '@/lib/credibilityInfo';
+import { cardNote } from '@/lib/cardNote';
 import { cardFeeDisplay } from '@/lib/fee';
 import { formatDistance } from '@/lib/geo';
 import { cardRecruitment } from '@/lib/recruitment';
@@ -50,6 +52,7 @@ export type CardVenue = Pick<
 > & {
   distanceM?: number | null;
   weekdays?: IsoWeekday[];
+  description?: string | null;
   dailyFeeMin?: number | null;
   dailyFeeMax?: number | null;
   hasCommission?: boolean;
@@ -73,6 +76,7 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
   // 整張卡片是一個按鈕，VoiceOver 只念卡片的名稱：可信度要連日期一起念（APP_SPEC §5.4），不能只念「官方確認」
   const cred = credibilityView(venue.verificationLevel, venue.verifiedAt, 'venue_core', today);
   const weekdaysText = venue.weekdays && venue.weekdays.length > 0 ? formatWeekdays(venue.weekdays) : null;
+  const note = cardNote(venue.description);
   const shownSessions = venue.sessionTypes.slice(0, MAX_SESSION_BADGES);
   const moreSessions = venue.sessionTypes.length - shownSessions.length;
   const place = [venue.countyName, venue.districtName, venue.distanceM != null ? formatDistance(venue.distanceM) : null]
@@ -85,6 +89,7 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
     place,
     venue.sessionTypes.map((t) => SESSION_TYPES[t].label).join('、') || null,
     weekdaysText ? `${weekdaysText}營業` : null,
+    note,
     ...fee.lines.map((l) => l.spoken),
     fee.goodsNote,
     fee.estimateNote,
@@ -134,6 +139,8 @@ export function VenueCardItem({ venue, onPress }: { venue: CardVenue; onPress: (
           ) : null}
         </View>
       ) : null}
+
+      {note ? <AppText variant="caption">{note}</AppText> : null}
 
       <View style={styles.feeRow}>
         {fee.lines.map((line) => (
