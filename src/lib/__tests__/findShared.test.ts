@@ -236,10 +236,17 @@ describe('與 DB 共用的找攤位案例（find_cases.json）：每個已發佈
 
 describe('共用案例本身', () => {
   const published = shared.venues.filter((v) => v.status === 'published');
-  const names = published.map((v) => v.name);
-  const pairs = names.flatMap((a) => names.map((b) => [a, b] as const)).filter(([a, b]) => a < b);
+  /** 沒有座標時排在哪裡（段落＋截止日）；一樣的才會比到名稱。照 expected 另外寫一次，不用 src/lib/venueOrder.ts */
+  const slot = ({ expected: e }: FixtureVenue): string => {
+    if (e?.recruitment_status === 'open' || e?.recruitment_status === 'always_open') return `0 ${e.recruitment_last_day ?? '沒有截止日'}`;
+    if (e?.has_fee_plan) return '1';
+    return e !== undefined && e.weekdays.length > 0 ? '2' : '3';
+  };
+  const pairs = published
+    .flatMap((a) => published.filter((b) => slot(a) === slot(b)).map((b) => [a.name, b.name] as const))
+    .filter(([a, b]) => a < b);
 
-  it('留著排序規則會對調的名稱：忽略空白（glibc en_US）與不分大小寫（ICU、en_US）時順序相反', () => {
+  it('留著排序規則會對調的名稱（排在同一個位置，只能比名稱）：忽略空白（glibc en_US）與不分大小寫（ICU、en_US）時順序相反', () => {
     const noSpace = (s: string) => s.replace(/ /g, '');
     expect(pairs.some(([a, b]) => noSpace(a) > noSpace(b))).toBe(true);
     expect(pairs.some(([a, b]) => a.toLowerCase() > b.toLowerCase())).toBe(true);
@@ -304,6 +311,26 @@ describe('共用案例本身', () => {
     expect(published.some((v) => limited(v.plans) && !v.plans.some(isCurrent) && v.expected?.fee_goods_limited === false)).toBe(true);
   });
 
+  it('留著清單先後會排錯的幾種：四段都有、每一段都和名稱順序相反、快過期或還沒開始的資料', () => {
+    const full = shared.queries.find((q) => q.name.startsWith('包含未查證'))?.expected ?? [];
+    const venuesOf = (n: string) => published.filter((v) => slot(v).startsWith(n));
+    // 前一段裡有名稱比較大的 → 只照名稱、或段落的先後對調，順序都會不同
+    for (const [front, back] of [['0', '1'], ['1', '2'], ['2', '3']]) {
+      expect(venuesOf(front).some((a) => venuesOf(back).some((b) => a.name > b.name))).toBe(true);
+    }
+    expect(full.map((k) => slot(venueByKey.get(k) as FixtureVenue)[0])).toEqual(full.map((k) => slot(venueByKey.get(k) as FixtureVenue)[0]).sort());
+    // 能報名但沒有攤位費：排在有攤位費的前面
+    expect(venuesOf('0').some((v) => v.expected?.has_fee_plan === false)).toBe(true);
+    // 攤位費只看場地頁列不列得出來：還沒生效的算、已經結束的不算
+    expect(venuesOf('1').some((v) => v.plans.length > 0 && v.plans.every((p) => p.valid_from === '2099-01-01'))).toBe(true);
+    expect(venuesOf('2').some((v) => v.plans.length > 0 && v.plans.every((p) => p.valid_until === '2019-01-01'))).toBe(true);
+    // 知道哪幾天：每週、每天都算，還沒開始的也算；農曆、不定期、沒寫、已經結束的都不算
+    const kindsOf = (v: FixtureVenue) => v.sessions.map((s) => (s.recurrence as { kind: string }).kind);
+    expect(venuesOf('2').flatMap(kindsOf).sort()).toEqual(expect.arrayContaining(['daily', 'weekly']));
+    expect(venuesOf('2').some((v) => v.sessions.every((s) => s.valid_from === '2099-01-01'))).toBe(true);
+    expect(venuesOf('3').some((v) => ['irregular', 'lunar_monthly', 'unknown', 'weekly'].every((k) => kindsOf(v).includes(k)))).toBe(true);
+  });
+
   it('留著截止日排序會排錯的幾種：和名稱順序相反、同一天要看名稱、沒有截止日的在最後、有定位時照距離', () => {
     const recruiting = shared.queries.filter((q) => q.params.p_recruiting_only && !q.params.p_offset);
     const byDay = recruiting.find((q) => q.params.p_lng === undefined);
@@ -311,7 +338,7 @@ describe('共用案例本身', () => {
     const lastDay = (k: string) => venueByKey.get(k)?.expected?.recruitment_last_day ?? null;
     const days = byDay?.expected.map(lastDay) ?? [];
     // 三種都有：同一天的兩筆、比較晚的、沒有截止日的
-    expect(days).toEqual(['2099-06-30', '2099-06-30', '2099-12-31', null, null]);
+    expect(days).toEqual(['2099-06-30', '2099-06-30', '2099-12-31', null, null, null]);
     const nameOf = (k: string) => venueByKey.get(k)?.name ?? '';
     const byName = [...(byDay?.expected ?? [])].sort((a, b) => (nameOf(a) < nameOf(b) ? -1 : 1));
     expect(byDay?.expected).not.toEqual(byName);
@@ -325,30 +352,32 @@ describe('共用案例本身', () => {
     expect(published.some((v) => v.recruitments.some((r) => r.deadline_at?.endsWith('T16:00:00Z')))).toBe(true);
   });
 
-  it('分頁的頁與頁接得起來：每頁 6 筆的三頁合起來＝不分頁的結果', () => {
+  it('分頁的頁與頁接得起來：每頁 6 筆的幾頁合起來＝不分頁的結果；同名、同一段的兩個場地剛好切在兩頁', () => {
     const full = shared.queries.find((q) => q.name.startsWith('不篩選'))?.expected ?? [];
     const pages = shared.queries
       .filter((q) => q.name.startsWith('分頁（每頁 6 筆）'))
       .sort((a, b) => (a.params.p_offset ?? 0) - (b.params.p_offset ?? 0))
       .flatMap((q) => q.expected);
-    expect(full.length).toBeGreaterThan(6);
+    expect(full.length).toBeGreaterThan(12);
     expect(pages).toEqual(full);
+    const [before, after] = [11, 12].map((i) => venueByKey.get(full[i]) as FixtureVenue);
+    expect([after.name, slot(after)]).toEqual([before.name, slot(before)]);
   });
 
-  it('留著照縣市排會排錯的幾種：縣市代碼的大小與地圖的順序相反、同一個縣市有兩區、分頁切在一區的中間', () => {
+  it('留著照縣市排會排錯的幾種：縣市代碼的大小與地圖的順序相反、同一個縣市有三區、分頁切在一區的中間', () => {
     const byArea = shared.queries.filter((q) => q.params.p_by_area);
     const full = byArea.find((q) => Object.keys(q.params).length === 3 && q.params.p_limit === 50)?.expected ?? [];
     const district = (k: string) => venueByKey.get(k)?.district_code ?? '';
     const counties = [...new Set(full.map((k) => district(k).slice(0, 5)))];
     expect(counties).toEqual(['63000', '66000', '09007']);
     expect([...counties].sort()).not.toEqual(counties);
-    expect(new Set(full.filter((k) => district(k).startsWith('66000')).map(district)).size).toBe(2);
+    expect(new Set(full.filter((k) => district(k).startsWith('66000')).map(district)).size).toBe(3);
     const second = byArea.find((q) => q.params.p_offset === 6);
     expect(second?.expected).toEqual(full.slice(6, 12));
     expect(district(full[5])).toBe(district(full[6]));
     // 同樣的場地，不照縣市排時順序不同
-    const byName = shared.queries.find((q) => q.name.startsWith('不篩選'))?.expected ?? [];
-    expect(full.filter((k) => byName.includes(k))).not.toEqual(byName);
+    const anywhere = shared.queries.find((q) => q.name.startsWith('不篩選'))?.expected ?? [];
+    expect(full.filter((k) => anywhere.includes(k))).not.toEqual(anywhere);
   });
 
   it('縣市順序：DB 的 sort_order 和地圖資產的 sort 相同（清單由 DB 照縣市排，縣市標題由 App 排）', () => {

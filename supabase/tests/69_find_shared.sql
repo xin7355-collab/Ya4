@@ -102,14 +102,19 @@ select $cases$
       "key": "寅",
       "id": "0f1d0000-0000-4000-a000-000000000005",
       "name": "找攤位案例寅",
-      "note": "約 3.3 公里；不定期；燒烤；沒有攤位費資料；尚未公告＋已額滿 → 卡片顯示尚未公告",
+      "note": "約 3.3 公里；不定期、農曆初二十六、沒寫哪幾天，還有 2020 就結束的週六夜市 → 都不算知道每週哪幾天營業；燒烤；沒有攤位費資料；尚未公告＋已額滿 → 卡片顯示尚未公告；不能報名、沒有攤位費、不知道哪幾天 → 清單的最後一段",
       "district_code": "66000290",
       "lng": 121.2,
       "lat": 24.23,
       "approx_m": 3330,
       "legal_basis": "vendor_zone",
       "status": "published",
-      "sessions": [{ "session_type": "other", "recurrence": { "kind": "irregular", "note": "依主辦單位公告" } }],
+      "sessions": [
+        { "session_type": "other", "recurrence": { "kind": "irregular", "note": "依主辦單位公告" } },
+        { "session_type": "other", "recurrence": { "kind": "lunar_monthly", "days": [2, 16] } },
+        { "session_type": "other", "recurrence": { "kind": "unknown" } },
+        { "session_type": "night_market", "recurrence": { "kind": "weekly", "byday": [6] }, "valid_until": "2020-01-01" }
+      ],
       "plans": [],
       "goods": ["food_grill"],
       "recruitments": [{ "status": "full" }, { "status": "not_announced" }],
@@ -321,58 +326,131 @@ select $cases$
       "goods": [],
       "recruitments": [],
       "expected": { "session_types": ["night_market"], "weekdays": [], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": false }
+    },
+    {
+      "key": "己",
+      "id": "0f1d0000-0000-4000-a000-000000000017",
+      "name": "找攤位案例己",
+      "note": "約 12.2 公里；週五日間市場，2099 才開始（還沒結束就算知道哪幾天營業）；沒有攤位費、沒有招商 → 清單排在「有攤位費」後面、「什麼都不知道」前面（名稱在「申」前面、「寅」後面：段落先後排錯會看得出來）",
+      "district_code": "66000290",
+      "lng": 121.2,
+      "lat": 24.31,
+      "approx_m": 12210,
+      "legal_basis": "public_market",
+      "status": "published",
+      "sessions": [{ "session_type": "daytime_market", "recurrence": { "kind": "weekly", "byday": [5] }, "valid_from": "2099-01-01" }],
+      "plans": [],
+      "goods": [],
+      "recruitments": [],
+      "expected": { "session_types": ["daytime_market"], "weekdays": [5], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false, "fee_goods_limited": false }
+    },
+    {
+      "key": "aa",
+      "id": "0f1d0000-0000-4000-a000-000000000018",
+      "name": "找攤位案例aa",
+      "note": "約 27.8 公里；隨時可報名，但沒有營業時段、沒有攤位費 → 能報名就排在最前面那一段，不看有沒有攤位費；和「B」同一段、都沒有截止日，只差名稱（不分大小寫的排序會對調）",
+      "district_code": "66000290",
+      "lng": 121.2,
+      "lat": 24.45,
+      "approx_m": 27750,
+      "legal_basis": "public_market",
+      "status": "published",
+      "sessions": [],
+      "plans": [],
+      "goods": [],
+      "recruitments": [{ "status": "always_open" }],
+      "expected": { "session_types": [], "weekdays": [], "recruitment_status": "always_open", "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false, "fee_goods_limited": false }
+    },
+    {
+      "key": "同名丙",
+      "id": "0f1d0000-0000-4000-a000-000000000019",
+      "name": "找攤位案例同名",
+      "note": "約 33.3 公里；第三個區；和「同名乙」同名、同位置，也同一段（只知道哪幾天營業）→ 只能靠 id 排；日間市場，每天、週一休",
+      "district_code": "66000270",
+      "lng": 121.2,
+      "lat": 24.5,
+      "approx_m": 33300,
+      "legal_basis": "public_market",
+      "status": "published",
+      "sessions": [{ "session_type": "daytime_market", "recurrence": { "kind": "daily", "except_byday": [1] } }],
+      "plans": [],
+      "goods": [],
+      "recruitments": [],
+      "expected": { "session_types": ["daytime_market"], "weekdays": [2, 3, 4, 5, 6, 7], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": false, "fee_goods_limited": false }
+    },
+    {
+      "key": "辛",
+      "id": "0f1d0000-0000-4000-a000-000000000020",
+      "name": "找攤位案例 辛",
+      "note": "約 13.3 公里；合法依據未查證；唯一的攤位費方案 2099 才生效（場地頁列得出來 → 算有攤位費，但現在估不出每營業日多少）；沒有營業時段；名稱有空白（忽略空白的排序會排到這一段的最後）",
+      "district_code": "66000290",
+      "lng": 121.2,
+      "lat": 24.32,
+      "approx_m": 13320,
+      "legal_basis": "unknown",
+      "status": "published",
+      "sessions": [],
+      "plans": [{ "valid_from": "2099-01-01", "components": [{ "component": "rent", "amount_min": 200, "unit": "per_operating_day" }] }],
+      "goods": [],
+      "recruitments": [],
+      "expected": { "session_types": [], "weekdays": [], "recruitment_status": null, "recruitment_last_day": null, "daily_fee_min": null, "daily_fee_max": null, "has_fee_plan": true, "fee_goods_limited": false }
     }
   ],
   "queries": [
     {
-      "name": "不篩選：已發佈且合法依據已查證，依名稱（字碼順序），同名靠 id",
+      "name": "不篩選：已發佈且合法依據已查證；能報名的在前（快截止的先）→ 有攤位費 → 知道哪幾天營業 → 其他，同一段依名稱（字碼順序），同名靠 id",
       "params": { "p_limit": 50 },
-      "expected": ["子", "B", "a", "丑", "午", "同名乙", "同名甲", "寅", "戌", "未", "申", "酉"]
+      "expected": ["戌", "酉", "子", "B", "aa", "未", "a", "丑", "午", "同名甲", "申", "同名乙", "同名丙", "己", "寅"]
     },
     {
-      "name": "包含未查證：多出「亥」「卯」",
+      "name": "包含未查證：多出「亥」「卯」「辛」",
       "params": { "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["子", "B", "a", "丑", "亥", "午", "卯", "同名乙", "同名甲", "寅", "戌", "未", "申", "酉"]
+      "expected": ["戌", "酉", "子", "B", "aa", "未", "辛", "a", "丑", "亥", "午", "卯", "同名甲", "申", "同名乙", "同名丙", "己", "寅"]
     },
     {
       "name": "夜市（包含未查證）：只知道是夜市、不知道哪幾天的「亥」也列出",
       "params": { "p_session_types": ["night_market"], "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["子", "亥", "卯", "未", "申", "酉"]
+      "expected": ["酉", "子", "未", "亥", "卯", "申"]
     },
     {
       "name": "週六夜市（包含未查證）：不知道哪幾天營業的「亥」不列",
       "params": { "p_weekday": 6, "p_session_types": ["night_market"], "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["子", "卯", "未", "酉"]
+      "expected": ["酉", "子", "未", "卯"]
     },
     {
       "name": "攤位費上限很高（包含未查證）：不知道一個月營業幾天，月租估不出來的「亥」不列",
       "params": { "p_max_daily_fee": 100000, "p_session_types": ["night_market"], "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["子", "卯", "申", "酉"]
+      "expected": ["酉", "子", "卯", "申"]
     },
     {
-      "name": "分頁（每頁 6 筆）第 1 頁：同名的兩個場地被切在兩頁",
+      "name": "分頁（每頁 6 筆）第 1 頁：能報名的",
       "params": { "p_limit": 6 },
-      "expected": ["子", "B", "a", "丑", "午", "同名乙"]
+      "expected": ["戌", "酉", "子", "B", "aa", "未"]
     },
     {
-      "name": "分頁（每頁 6 筆）第 2 頁",
+      "name": "分頁（每頁 6 筆）第 2 頁：同一段裡同名的兩個場地被切在第 2、3 頁",
       "params": { "p_limit": 6, "p_offset": 6 },
-      "expected": ["同名甲", "寅", "戌", "未", "申", "酉"]
+      "expected": ["a", "丑", "午", "同名甲", "申", "同名乙"]
     },
     {
-      "name": "分頁（每頁 6 筆）第 3 頁：沒有了",
+      "name": "分頁（每頁 6 筆）第 3 頁",
       "params": { "p_limit": 6, "p_offset": 12 },
+      "expected": ["同名丙", "己", "寅"]
+    },
+    {
+      "name": "分頁（每頁 6 筆）第 4 頁：沒有了",
+      "params": { "p_limit": 6, "p_offset": 18 },
       "expected": []
     },
     {
       "name": "有座標：依距離，同一點依名稱、同名同點依 id",
       "params": { "p_lng": 121.2, "p_lat": 24.2, "p_limit": 50 },
-      "expected": ["子", "丑", "B", "a", "寅", "午", "未", "申", "酉", "同名乙", "同名甲", "戌"]
+      "expected": ["子", "丑", "B", "a", "寅", "午", "未", "申", "己", "酉", "aa", "同名乙", "同名甲", "同名丙", "戌"]
     },
     {
       "name": "有座標分頁（每頁 5 筆）第 3 頁",
       "params": { "p_lng": 121.2, "p_lat": 24.2, "p_limit": 5, "p_offset": 10 },
-      "expected": ["同名甲", "戌"]
+      "expected": ["aa", "同名乙", "同名甲", "同名丙", "戌"]
     },
     {
       "name": "半徑 5 公里",
@@ -387,17 +465,17 @@ select $cases$
     {
       "name": "半徑 1000 公里會被限制在 300 公里：約 422 公里的「戌」不列",
       "params": { "p_lng": 121.2, "p_lat": 24.2, "p_radius_km": 1000, "p_limit": 50 },
-      "expected": ["子", "丑", "B", "a", "寅", "午", "未", "申", "酉", "同名乙", "同名甲"]
+      "expected": ["子", "丑", "B", "a", "寅", "午", "未", "申", "己", "酉", "aa", "同名乙", "同名甲", "同名丙"]
     },
     {
       "name": "週六：每週、每天（扣掉週一）、還沒開始的時段都算；農曆、不定期、已結束的不算",
       "params": { "p_weekday": 6, "p_limit": 50 },
-      "expected": ["子", "B", "丑", "戌", "未", "申", "酉"]
+      "expected": ["戌", "酉", "子", "B", "未", "丑", "申", "同名丙"]
     },
     {
       "name": "週六夜市：時段類型與星期要落在同一個時段（「申」早市每天、夜市只有週日 → 不列）",
       "params": { "p_weekday": 6, "p_session_types": ["night_market"], "p_limit": 50 },
-      "expected": ["子", "未", "酉"]
+      "expected": ["酉", "子", "未"]
     },
     {
       "name": "週日夜市（每頁筆數用 App 的預設值）",
@@ -407,12 +485,12 @@ select $cases$
     {
       "name": "週一：每天營業但扣掉週一的「丑」不列",
       "params": { "p_weekday": 1, "p_limit": 50 },
-      "expected": ["同名乙", "申"]
+      "expected": ["申", "同名乙"]
     },
     {
       "name": "週三：只剩週三早市的「午」要列出",
       "params": { "p_weekday": 3, "p_limit": 50 },
-      "expected": ["丑", "午", "申"]
+      "expected": ["丑", "午", "申", "同名丙"]
     },
     {
       "name": "只篩時段類型（不篩星期）：農曆廟會照算",
@@ -422,7 +500,7 @@ select $cases$
     {
       "name": "夜市（不篩星期）：已結束的夜市不算，還沒開始的算",
       "params": { "p_session_types": ["night_market"], "p_limit": 50 },
-      "expected": ["子", "未", "申", "酉"]
+      "expected": ["酉", "子", "未", "申"]
     },
     {
       "name": "早市或黃昏市場",
@@ -432,17 +510,17 @@ select $cases$
     {
       "name": "每營業日攤位費 ≤ 299（差 1 元的邊界）：無法估算的不列",
       "params": { "p_max_daily_fee": 299, "p_limit": 50 },
-      "expected": ["同名甲", "戌", "申"]
+      "expected": ["戌", "同名甲", "申"]
     },
     {
       "name": "每營業日攤位費 ≤ 300（剛好等於）",
       "params": { "p_max_daily_fee": 300, "p_limit": 50 },
-      "expected": ["丑", "同名甲", "戌", "申"]
+      "expected": ["戌", "丑", "同名甲", "申"]
     },
     {
       "name": "每營業日攤位費 ≤ 800：用最低值判斷（「B」800–1,200 列出）",
       "params": { "p_max_daily_fee": 800, "p_limit": 50 },
-      "expected": ["子", "B", "丑", "午", "同名甲", "戌", "申", "酉"]
+      "expected": ["戌", "酉", "子", "B", "丑", "午", "同名甲", "申"]
     },
     {
       "name": "攤位費上限＋有座標：依距離",
@@ -452,7 +530,7 @@ select $cases$
     {
       "name": "可擺類別選第一層「小吃美食」：涵蓋子類與只標第一層的場地",
       "params": { "p_goods": ["food"], "p_limit": 50 },
-      "expected": ["子", "丑", "寅", "酉"]
+      "expected": ["酉", "子", "丑", "寅"]
     },
     {
       "name": "可擺類別選子類「炸物」：只標上層「小吃美食」的「丑」也列出，燒烤、小吃點心不列",
@@ -467,7 +545,7 @@ select $cases$
     {
       "name": "可擺類別多選：遊戲娛樂、生活百貨、服務（同名的兩個場地都列出）",
       "params": { "p_goods": ["daily_goods", "games", "services"], "p_limit": 50 },
-      "expected": ["同名乙", "同名甲", "戌"]
+      "expected": ["戌", "同名甲", "同名乙"]
     },
     {
       "name": "可擺類別是不存在的代碼：什麼都不列",
@@ -475,9 +553,9 @@ select $cases$
       "expected": []
     },
     {
-      "name": "只看招商中：招商中與隨時可報名（含報名期間還沒開始）；過截止、報名期間結束、額滿、尚未公告都不算；快截止的在前（同一天照名稱），沒有截止日的在後",
+      "name": "只看招商中：招商中與隨時可報名（含報名期間還沒開始）；過截止、報名期間結束、額滿、尚未公告都不算；快截止的在前（同一天照名稱），沒有截止日的在後、不管有沒有攤位費",
       "params": { "p_recruiting_only": true, "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["戌", "酉", "子", "B", "未"]
+      "expected": ["戌", "酉", "子", "B", "aa", "未"]
     },
     {
       "name": "只看招商中，每頁 2 筆的第 2 頁：順序和不分頁一樣",
@@ -487,12 +565,12 @@ select $cases$
     {
       "name": "只看招商中＋定位：照距離，不看截止日",
       "params": { "p_lng": 121.2, "p_lat": 24.2, "p_recruiting_only": true, "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["子", "B", "未", "酉", "戌"]
+      "expected": ["子", "B", "未", "酉", "aa", "戌"]
     },
     {
       "name": "縣市：臺中市（66000）不列別的縣市",
       "params": { "p_county_code": "66000", "p_limit": 50 },
-      "expected": ["子", "B", "a", "丑", "午", "同名乙", "同名甲", "寅", "未", "申"]
+      "expected": ["子", "B", "aa", "未", "a", "丑", "午", "同名甲", "申", "同名乙", "同名丙", "己", "寅"]
     },
     {
       "name": "縣市：臺北市（63000；每頁筆數用 App 的預設值）",
@@ -502,7 +580,7 @@ select $cases$
     {
       "name": "鄉鎮市區：66000280",
       "params": { "p_district_code": "66000280", "p_limit": 50 },
-      "expected": ["同名乙", "申"]
+      "expected": ["申", "同名乙"]
     },
     {
       "name": "組合：15 公里內、週六、小吃美食，依距離",
@@ -515,29 +593,29 @@ select $cases$
       "expected": ["子"]
     },
     {
-      "name": "照縣市、鄉鎮市區排：縣市照地圖的順序（臺北、臺中、連江），不是代碼的大小；同一區照名稱",
+      "name": "照縣市、鄉鎮市區排：縣市照地圖的順序（臺北、臺中、連江），不是代碼的大小；同一區裡能報名、有攤位費的在前",
       "params": { "p_by_area": true, "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["酉", "同名乙", "申", "子", "B", "a", "丑", "亥", "午", "卯", "同名甲", "寅", "未", "戌"]
+      "expected": ["酉", "同名丙", "申", "同名乙", "子", "B", "aa", "未", "辛", "a", "丑", "亥", "午", "卯", "同名甲", "己", "寅", "戌"]
     },
     {
       "name": "照縣市、鄉鎮市區排，每頁 6 筆的第 2 頁：接著上一頁的那一區往下列",
       "params": { "p_by_area": true, "p_include_unknown_legal": true, "p_limit": 6, "p_offset": 6 },
-      "expected": ["丑", "亥", "午", "卯", "同名甲", "寅"]
+      "expected": ["aa", "未", "辛", "a", "丑", "亥"]
     },
     {
       "name": "照縣市、鄉鎮市區排＋定位：先照縣市、區，同一區才照距離",
       "params": { "p_lng": 121.2, "p_lat": 24.2, "p_by_area": true, "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["酉", "申", "同名乙", "子", "丑", "B", "a", "寅", "卯", "午", "亥", "未", "同名甲", "戌"]
+      "expected": ["酉", "同名丙", "申", "同名乙", "子", "丑", "B", "a", "寅", "卯", "午", "亥", "未", "己", "辛", "aa", "同名甲", "戌"]
     },
     {
       "name": "照縣市、鄉鎮市區排＋只看招商中：先照縣市、區，同一區才是快截止的在前",
       "params": { "p_by_area": true, "p_recruiting_only": true, "p_include_unknown_legal": true, "p_limit": 50 },
-      "expected": ["酉", "子", "B", "未", "戌"]
+      "expected": ["酉", "子", "B", "aa", "未", "戌"]
     },
     {
       "name": "照縣市、鄉鎮市區排＋縣市：只列那個縣市，照區排",
       "params": { "p_by_area": true, "p_county_code": "66000", "p_limit": 50 },
-      "expected": ["同名乙", "申", "子", "B", "a", "丑", "午", "同名甲", "寅", "未"]
+      "expected": ["同名丙", "申", "同名乙", "子", "B", "aa", "未", "a", "丑", "午", "同名甲", "己", "寅"]
     }
   ]
 }

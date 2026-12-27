@@ -14,7 +14,7 @@ import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 
 interface Props {
-  /** 例：「全台・依名稱排序・已顯示 20 筆（還有更多）」 */
+  /** 例：「全台・能報名、有攤位費的優先・已顯示 20 筆（還有更多）」 */
   statusText: string;
   /** 一種一行：春節提醒（src/lib/newYear.ts）、有幾個場地沒有那種資料不會出現（src/lib/coverage.ts） */
   notes: readonly string[];

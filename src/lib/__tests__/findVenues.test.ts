@@ -113,7 +113,7 @@ describe('預設條件', () => {
     expect(names(rows)).toEqual(['A', 'B']);
   });
 
-  it('沒有座標時依名稱（字碼順序）排序、distanceM 為 null', () => {
+  it('沒有座標時不算距離；資料一樣多的照名稱（字碼順序）排', () => {
     const rows = findVenues([venue({ name: '夜市' }), venue({ name: '公有市場' }), venue({ name: '中區' })], {}, {}, NOW);
     expect(names(rows)).toEqual(['中區', '公有市場', '夜市'].sort());
     expect(rows.every((r) => r.distanceM === null)).toBe(true);
@@ -450,8 +450,8 @@ describe('只看招商中', () => {
     ]);
     // 分頁照同一個順序切
     expect(names(findVenues(list, { recruitingOnly: true }, { limit: 2, offset: 2 }, NOW))).toEqual(['2 年底', '1 常態']);
-    // 沒開「只看招商中」照名稱；有座標照距離（這裡都在同一點，再照名稱）
-    expect(names(findVenues(list, {}, {}, NOW))[0]).toBe('0 已截止');
+    // 沒開「只看招商中」：能報名的還是照這個順序在前，不能報名的接在後面；有座標照距離（這裡都在同一點，再照名稱）
+    expect(names(findVenues(list, {}, {}, NOW))).toEqual(['4 月中', '5 月中', '2 年底', '1 常態', '3 沒寫截止', '0 已截止']);
     expect(names(findVenues(list, { recruitingOnly: true, near: { lng: 120.68, lat: 24.14 } }, {}, NOW))[0]).toBe('1 常態');
   });
 

@@ -33,7 +33,7 @@ test.describe('換條件以後清單停在哪裡', () => {
     await expect(find.venueCard(XITUN_FAIR.name)).toBeInViewport();
 
     await recruitingOn.tap();
-    await expect(find.status).toContainText('依名稱排序');
+    await expect(find.status).toContainText('能報名、有攤位費的優先');
     await find.waitForSettled();
     await expect(find.status).toBeInViewport();
 

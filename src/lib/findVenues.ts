@@ -15,8 +15,9 @@
  * - 可擺類別：場地的分類代碼命中所選代碼、場地分類的上層命中（選大類含其子類），或場地標的正是所選子類的上層
  *   （選「炸物」也列出只標「小吃美食」的場地）；上層查 src/constants/goodsCategories.ts（＝seed 的 goods_categories）
  * - 只看招商中：實際狀態（src/lib/recruitment.ts，open 但已過截止時刻／報名期間 → closed）為 open 或 always_open
- * - 有座標時依距離（haversine）排序、可設半徑（上限 300 公里）；只看招商中時快截止的在前（沒有截止日的在後）；
- *   其他依名稱（字碼順序）；最後以 id 穩定排序
+ * - 有座標時依距離（haversine）排序、可設半徑（上限 300 公里），一樣遠再照名稱（字碼順序）、id；
+ *   沒有座標時：現在能報名的（快截止的先）→ 有攤位費的 → 知道每週哪幾天營業的 → 其他，同一段照名稱、id
+ *   （src/lib/venueOrder.ts）
  * - 照縣市排（byArea，首頁的清單）：先照縣市（counties.sort_order）、鄉鎮市區代碼，同一區裡才照上面的順序
  *   （DB 用 PostGIS 橢球距離，與 haversine 最多差約 0.4%：只有剛好落在半徑邊界、或兩個場地距離幾乎相同時，
  *    兩邊的結果才可能不同；共用案例 fixtures/find_cases.json 刻意避開這兩種情況）
@@ -28,6 +29,7 @@ import { taipeiToday } from '@/lib/datetime';
 import { haversineMeters, roundLngLat } from '@/lib/geo';
 import { isRecruiting, venueRecruitmentLastDay, venueRecruitmentStatus, type RecruitmentTiming } from '@/lib/recruitment';
 import { isSessionValidOn, operatesOnWeekday, toTaipeiClock, weekdaysOf } from '@/lib/schedule';
+import { compareCodePoint, compareVenues } from '@/lib/venueOrder';
 import type {
   FindVenuesFilters,
   FindVenuesPage,
@@ -178,17 +180,6 @@ export function venueDailyFee(
   return { min, max, hasCommission };
 }
 
-/** 字碼順序比較（與 PostgreSQL C collation 一致；不依賴執行環境的中文排序表） */
-function compareCodePoint(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
-}
-
-/** 快截止的在前；沒有截止日的（常態招商、沒寫截止）在後 */
-function compareClosing(a: string | null | undefined, b: string | null | undefined): number {
-  if (!a || !b) return a ? -1 : b ? 1 : 0;
-  return compareCodePoint(a, b);
-}
-
 export function findVenues(
   source: readonly FindVenueSource[],
   filters: FindVenuesFilters | NormalizedFindFilters,
@@ -289,14 +280,8 @@ export function findVenues(
         compareCodePoint(a.districtCode, b.districtCode);
       if (d !== 0) return d;
     }
-    if (f.near) {
-      const d = (a.distanceM ?? 0) - (b.distanceM ?? 0);
-      if (d !== 0) return d;
-    } else if (f.recruitingOnly) {
-      const d = compareClosing(a.recruitmentLastDay, b.recruitmentLastDay);
-      if (d !== 0) return d;
-    }
-    return compareCodePoint(a.name, b.name) || compareCodePoint(a.id, b.id);
+    if (!f.near) return compareVenues(a, b);
+    return (a.distanceM ?? 0) - (b.distanceM ?? 0) || compareCodePoint(a.name, b.name) || compareCodePoint(a.id, b.id);
   });
 
   return rows.slice(offset, offset + limit);

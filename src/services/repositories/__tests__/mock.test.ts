@@ -404,12 +404,27 @@ describe('MockVenueRepository.findVenues（示意資料）', () => {
     expect(known / DEMO_VENUES.length).toBeGreaterThan(0.5);
   });
 
-  it('預設排除合法性未查證，依名稱排序', async () => {
+  it('預設排除合法性未查證；能報名的在前（快截止的先），再來是有攤位費的、其他，同一段依名稱', async () => {
     const rows = await repo.findVenues({});
     const unknown = PUBLISHED.filter((v) => v.legalBasis === 'unknown').length;
     expect(rows).toHaveLength(PUBLISHED.length - unknown);
     expect(rows.every((r) => r.legalBasis !== 'unknown')).toBe(true);
-    expect(rows.map((r) => r.name)).toEqual([...rows.map((r) => r.name)].sort());
+    expect(rows.map((r) => r.name.replace('【示意】', ''))).toEqual([
+      // 現在能報名：西屯 12/10、東區公有 12/31 截止，其他沒寫截止或是常態招商
+      '西屯假日創意市集',
+      '東區公有零售市場',
+      '中區綠川文創市集',
+      '北屯週間夜市',
+      '大里週三週六夜市',
+      '東區假日農夫市集',
+      // 有攤位費
+      '北區學區夜市',
+      '大甲宮前廟會市集',
+      '太平早市',
+      '霧峰公有市場',
+      // 攤位費、營業日都沒有
+      '沙鹿黃昏市場',
+    ]);
   });
 
   it('週六＋每營業日 NT$1,000 以內', async () => {
@@ -589,7 +604,7 @@ describe('Mock 與 DB 視圖語意一致', () => {
   it('招商中的最後一天：場地頁、鄉鎮市區卡片、找攤位都一樣；只看招商中時快截止的在前，沒有截止日的在後', async () => {
     const mock = new MockVenueRepository({ latencyMs: 0, now: () => new Date('2026-12-04T04:00:00Z') });
     const rows = await mock.findVenues({ recruitingOnly: true, includeUnknownLegal: true });
-    // 西屯 12/10 17:00；東區公有 12/31 12:00；其他是沒寫截止、常態招商（照名稱）
+    // 西屯 12/10 17:00；東區公有 12/31 12:00；其他是沒寫截止、常態招商（同一段，照名稱）
     expect(rows.slice(0, 2).map((r) => [r.name, r.recruitmentLastDay])).toEqual([
       ['【示意】西屯假日創意市集', '2026-12-10'],
       ['【示意】東區公有零售市場', '2026-12-31'],

@@ -2,7 +2,8 @@
  * 首頁：點縣市標記後的底部摘要卡。
  * - 標題：縣市名；副標：目前的時段篩選（摘要卡只會從縣市標記打開，標記只畫在有場地的縣市）
  * - 各時段件數（首頁已經讀好的縣市件數，點開就有；不知道時不顯示），下面說有幾個場地還不知道是哪一類
- * - 前 3 個場地（名稱、區、時段徽章、攤位費標示用 cardFeeDisplay，與清單卡片同一套文字）
+ * - 前 3 個場地：名稱、區、時段徽章、招商狀態與哪天截止、攤位費（文字和清單卡片同一套）。能報名、有攤位費的優先
+ *   （src/lib/venueOrder.ts），所以招商狀態要寫出來，不然看不出為什麼是這 3 個
  * - 底部「看{縣市}」→ 縣市頁（帶著時段篩選）
  * 攤位費出現的地方都附固定免責聲明（CLAUDE.md §8）。
  */
@@ -13,11 +14,14 @@ import { Badge, DemoBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { ChevronRight, MapPinned } from '@/components/common/icons';
 import { ListSkeleton } from '@/components/common/Skeleton';
+import { CardRecruitmentBadge } from '@/components/venue/CardRecruitmentBadge';
 import { DISCLAIMER_FEE_RECRUITMENT } from '@/constants/attribution';
-import { SESSION_TYPES, SESSION_TYPE_ORDER } from '@/constants/kinds';
+import { RECRUITMENT_STATUS, SESSION_TYPES, SESSION_TYPE_ORDER } from '@/constants/kinds';
 import { MIN_TOUCH, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import { useClock } from '@/hooks/useClock';
 import { cardFeeDisplay } from '@/lib/fee';
+import { cardRecruitment } from '@/lib/recruitment';
 import type { FoundVenue, SessionType } from '@/types/domain';
 
 import { MapBottomCard } from './MapBottomCard';
@@ -45,6 +49,7 @@ interface CountySummaryCardProps {
 function VenueRow({ venue, onPress }: { venue: FoundVenue; onPress: () => void }) {
   const { colors } = useAppTheme();
   const fee = cardFeeDisplay(venue);
+  const recruitment = cardRecruitment(venue, useClock('day'));
   // 只寫一個金額；限定品項時一起寫，不然看起來像每種攤販都是這個價錢
   const feeText = [fee.lines[0]?.text ?? fee.fallback, fee.goodsNote].filter(Boolean).join('・');
   const feeSpoken = [fee.lines[0]?.spoken ?? fee.fallback, fee.goodsNote].filter(Boolean).join('，');
@@ -55,6 +60,8 @@ function VenueRow({ venue, onPress }: { venue: FoundVenue; onPress: () => void }
     venue.isDemo ? '示意資料' : null,
     venue.districtName,
     venue.sessionTypes.map((t) => SESSION_TYPES[t].label).join('、') || null,
+    recruitment?.status ? RECRUITMENT_STATUS[recruitment.status].label : null,
+    recruitment?.spokenDeadline ?? null,
     feeSpoken,
   ]
     .filter(Boolean)
@@ -83,6 +90,7 @@ function VenueRow({ venue, onPress }: { venue: FoundVenue; onPress: () => void }
             <Badge key={t} label={SESSION_TYPES[t].label} icon={SESSION_TYPES[t].icon} color={SESSION_TYPES[t].solid} />
           ))}
           {more > 0 ? <Badge label={`+${more}`} color={colors.textSecondary} /> : null}
+          <CardRecruitmentBadge recruitment={recruitment} />
         </View>
         <AppText variant="captionStrong" color={fee.lines.length > 0 ? 'accentText' : 'textSecondary'} tabular>
           {feeText}
@@ -152,7 +160,7 @@ export function CountySummaryCard({
       ) : null}
 
       <AppText variant="captionStrong" color="textSecondary">
-        場地（依名稱，前 3 筆）
+        場地（前 3 筆，能報名、有攤位費的優先）
       </AppText>
       {venuesLoading ? <ListSkeleton rows={2} /> : null}
       {venuesError ? (

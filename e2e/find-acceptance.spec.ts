@@ -84,7 +84,7 @@ async function switchTab(page: Page, name: TabName) {
 }
 
 test.describe('拒絕定位（APP_SPEC §4.5）', () => {
-  test('進來不跳權限視窗；按「使用我的位置」被拒 → 距離 chip 不出現、依名稱排序、之後不再要位置；送出的查詢都沒有座標', async ({
+  test('進來不跳權限視窗；按「使用我的位置」被拒 → 距離 chip 不出現、不照距離排、之後不再要位置；送出的查詢都沒有座標', async ({
     page,
     find,
   }) => {
@@ -92,11 +92,11 @@ test.describe('拒絕定位（APP_SPEC §4.5）', () => {
     await installGeoCounter(page);
     await find.goto();
 
-    await test.step('進入畫面：只查權限，不向瀏覽器要位置；沒有距離 chip、依名稱排序', async () => {
+    await test.step('進入畫面：只查權限，不向瀏覽器要位置；沒有距離 chip、不照距離排', async () => {
       await expect(find.locateButton).toBeVisible();
       expect(await geoCalls(page)).toBe(0);
       await expect(find.filterChip('距離')).toHaveCount(0);
-      await expect(find.status).toContainText('依名稱排序');
+      await expect(find.status).toContainText('全台・能報名、有攤位費的優先');
     });
 
     await test.step('按「使用我的位置」→ 被拒：說明「未開啟定位，已隱藏距離篩選」，距離 chip 仍然沒有', async () => {
@@ -105,7 +105,7 @@ test.describe('拒絕定位（APP_SPEC §4.5）', () => {
       expect(await geoCalls(page)).toBe(1);
       await expect(find.locateButton).toHaveCount(0);
       await expect(find.filterChip('距離')).toHaveCount(0);
-      await expect(find.status).toContainText('依名稱排序');
+      await expect(find.status).toContainText('全台・能報名、有攤位費的優先');
     });
 
     await test.step('之後換條件、切到別的分頁再回來：不再向瀏覽器要位置', async () => {

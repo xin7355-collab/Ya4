@@ -1,7 +1,8 @@
 /**
- * 卡片寫出招商哪天截止；「只看招商中」時快截止的排前面（APP_SPEC §4.0、§4.5）。
+ * 卡片寫出招商哪天截止；現在能報名的排在清單最前面，快截止的先（APP_SPEC §4.0、§4.5）。
  *
- * 以前清單只寫「招商中」、照名稱排，要一張一張點進場地頁才知道哪一個快截止了。
+ * 以前清單只寫「招商中」、照名稱排，要一張一張點進場地頁才知道哪一個快截止了；沒打開「只看招商中」時，
+ * 能報名的更是散在一千多個場地裡（2026-12-27 第一頁一個都沒有）。
  * 示意資料：西屯假日創意市集 12/10 17:00 截止、東區公有零售市場 12/31 12:00 截止，其他招商中的沒寫截止或是常態招商。
  *
  * 截止日是伺服器算好的，手機裡存的清單最多用 7 天（離線看到的就是那一份）：過了那一天不能還寫「招商中」。
@@ -10,7 +11,7 @@ import type { Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { startAppOfflineOnNextLoad } from './support/appLifecycle';
-import { DEMO_COUNTY, EAST_FARMERS, EAST_MARKET, XITUN_FAIR } from './support/demo';
+import { DEMO_COUNTY, EAST_FARMERS, EAST_MARKET, SHALU_BARE, XITUN_FAIR } from './support/demo';
 import { findHorizontalOverflow } from './support/layout';
 import { readQueryCache } from './support/storage';
 
@@ -29,10 +30,10 @@ async function expectSameLine(page: Page, venueName: string, badge: string, dead
 }
 
 test.describe('招商哪天截止', () => {
-  test('找攤位「只看招商中」：快截止的排前面、卡片寫哪天截止；沒寫截止的在後面、只有狀態；關掉就照名稱', async ({ page, find }) => {
+  test('找攤位「只看招商中」：快截止的排前面、卡片寫哪天截止；沒寫截止的在後面、只有狀態', async ({ page, find }) => {
     await page.clock.install({ time: tw('2026-12-04T12:00:00') });
     await find.goto();
-    await expect(find.status).toContainText('全台・依名稱排序');
+    await expect(find.status).toContainText('全台・能報名、有攤位費的優先');
 
     const recruiting = page.getByRole('button', { name: '只看招商中，不限', exact: true });
     await recruiting.tap();
@@ -54,10 +55,55 @@ test.describe('招商哪天截止', () => {
     expect(overflow.offenders, `超出 ${overflow.viewportWidth}px 視窗的元素`).toEqual([]);
 
     await page.getByRole('button', { name: '只看招商中，開啟，已選取', exact: true }).tap();
-    await expect(find.status).toContainText('全台・依名稱排序');
-    await find.waitForSettled();
-    const names = (await find.venueCardLabels()).map((l) => l.split('，')[0]);
-    expect(names).toEqual([...names].sort());
+    await expect(find.status).toContainText('全台・能報名、有攤位費的優先');
+  });
+
+  test('找攤位一打開（沒開定位）：能報名的在最前面、快截止的先，再來是有攤位費的，攤位費和營業日都沒有的在最後', async ({ page, find }) => {
+    // 清單是虛擬化的：畫面拉高，一次畫出全部卡片
+    await page.setViewportSize({ width: page.viewportSize()?.width ?? 390, height: 6000 });
+    await page.clock.install({ time: tw('2026-12-04T12:00:00') });
+    await find.goto();
+    await expect(find.venueCards()).toHaveCount(13);
+    const labels = await find.venueCardLabels();
+    const names = labels.map((l) => l.split('，')[0]);
+    expect(names.slice(0, 2)).toEqual([XITUN_FAIR.name, EAST_MARKET.name]);
+    // 第一段＝招商中、常態招商；後面的都不是
+    const hiring = labels.map((l) => /，(招商中|常態招商)，/.test(l));
+    expect(hiring.lastIndexOf(true), '能報名的連在一起，排在最前面').toBe(hiring.filter(Boolean).length - 1);
+    expect(hiring.filter(Boolean)).toHaveLength(6);
+    // 兩段各自照名稱（第一段裡有截止日的已經看過）
+    const rest = names.slice(2, 6);
+    expect(rest).toEqual([...rest].sort());
+    const withFee = names.slice(6, 12);
+    expect(withFee).toEqual([...withFee].sort());
+    expect(labels.slice(0, 12).filter((l) => l.includes('尚無攤位費資料'))).toEqual([]);
+    // 名稱比「豐原廟東」「霧峰」小，還是在最後
+    expect(names[12]).toBe(SHALU_BARE.name);
+    expect(SHALU_BARE.name < names[11]!).toBe(true);
+    expect(labels[12]).toContain('尚無攤位費資料');
+  });
+
+  test('首頁的縣市摘要卡：前 3 個是能報名的，寫招商中和哪天截止；清單裡同一區也是能報名、快截止的在前', async ({ page, home }) => {
+    await page.clock.install({ time: tw('2026-12-04T12:00:00') });
+    await home.goto();
+    await home.marker(DEMO_COUNTY.name).tap();
+    await expect(home.bottomCard.getByText('場地（前 3 筆，能報名、有攤位費的優先）', { exact: true })).toBeVisible();
+    const rows = home.bottomCard.getByRole('button', { name: /^【示意】/ });
+    await expect(rows).toHaveCount(3);
+    await expect(rows.nth(0)).toHaveAccessibleName(new RegExp(`^${XITUN_FAIR.name}，.*，招商中，2026 年 12 月 10 日截止，`));
+    await expect(rows.nth(1)).toHaveAccessibleName(new RegExp(`^${EAST_MARKET.name}，.*，招商中，2026 年 12 月 31 日截止，`));
+    await expect(rows.nth(2)).toHaveAccessibleName(/，常態招商，/);
+    await expect(rows.nth(0).getByText('12/10（四）截止', { exact: true })).toBeVisible();
+    const overflow = await findHorizontalOverflow(page);
+    expect(overflow.offenders, `超出 ${overflow.viewportWidth}px 視窗的元素`).toEqual([]);
+    await home.closeCardButton.tap();
+
+    await home.listModeTab.tap();
+    // 東區有兩個：公有零售市場 12/31 截止、假日農夫市集常態招商（名稱比較小，以前排在前面）
+    expect(EAST_FARMERS.name < EAST_MARKET.name).toBe(true);
+    const listed = page.getByRole('button', { name: new RegExp(`^(${EAST_MARKET.name}|${EAST_FARMERS.name})，`) });
+    await expect(listed).toHaveCount(2);
+    await expect(listed.nth(0)).toHaveAccessibleName(new RegExp(`^${EAST_MARKET.name}，`));
   });
 
   test('鄉鎮市區清單：前一天寫「明天截止」、當天寫「今天截止」、隔天換成「已截止」；場地頁照樣寫到幾點', async ({ page, district, venue }) => {

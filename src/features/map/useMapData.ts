@@ -3,6 +3,8 @@
  *
  * - useMapVenues：縣市圖的場地標記 ← find_venues（countyCode＋時段，含合法性未查證，與件數 view 的範圍一致）。
  *   每頁 50 筆（find_venues 上限），自動往下載到 MAX_MAP_MARKERS 為止；不持久化（'map-venues' 不在白名單）。
+ *   場地比上限多的縣市（2026-12 新北 184、臺南 169、高雄 196），畫的是排在前面的：能報名、有攤位費、知道哪幾天營業的
+ *   （src/lib/venueOrder.ts；畫面照實寫「只畫前 150 個」）。
  * - useCountyTopVenues：首頁縣市卡片的前 3 個場地 ← find_venues limit 3。
  * 各縣市、各時段的件數不在這裡：首頁、縣市卡片都讀 useCountyCounts（features/venues/hooks.ts）那一份。
  *
@@ -68,7 +70,7 @@ export function useMapVenues(countyCode: string | undefined, sessionTypes: reado
   };
 }
 
-/** 首頁縣市卡片：該縣市（＋時段）的前 3 個場地（find_venues 的預設排序：名稱） */
+/** 首頁縣市卡片：該縣市（＋時段）的前 3 個場地（find_venues 沒有座標時的先後：能報名、有攤位費的在前） */
 export function useCountyTopVenues(countyCode: string | null, sessionTypes: readonly SessionType[] | null) {
   const filters = useMemo(() => mapFilters(countyCode ?? undefined, sessionTypes), [countyCode, sessionTypes]);
   return useQuery({
