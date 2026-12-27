@@ -3,6 +3,7 @@
  * 分類以 venue_sessions.session_type 為準（同一公有市場可同時出現在早市與黃昏市場）。
  * 還不知道是哪一類市場的場地不在任何一個分類裡：磚的下面說有幾個；選了分類卻一筆都沒有時，說它們可能就是、
  * 給「看全部場地」（只說「這一區還沒有夜市」是把沒有資料說成沒有）。
+ * 這一區沒有場地、或沒有選的那一類：下面列離這一區最近的場地，不要只剩「我要投稿」。
  */
 import { FlashList } from '@shopify/flash-list';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
@@ -25,6 +26,7 @@ import { SESSION_TYPES, tileOfSession, type DistrictTileType } from '@/constants
 import { KEEP_SCROLL_OFFSET } from '@/constants/list';
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { getDistrict } from '@/features/map/adminAreas';
+import { NearestVenues } from '@/features/venues/NearestVenues';
 import { useDistrictCounts, useDistrictVenues, useVenuesInBBox } from '@/features/venues/hooks';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { districtCoverage, tileMaybeNote, tilesCoverageNote, untypedCount } from '@/lib/coverage';
@@ -171,22 +173,26 @@ export default function DistrictScreen() {
   );
 
   // 先看資料，再看錯誤（ADR-0016）：手上有（離線快取的）清單就照常顯示，重新整理失敗交給上方的網路橫幅；
-  // 完全沒有資料才用全頁錯誤（離線時 ErrorState 會改說「目前離線」）
+  // 完全沒有資料才用全頁錯誤（離線時 ErrorState 會改說「目前離線」）。
+  // 剛換分類時手上還是上一個分類的清單（keepPreviousData）：上一個是空的，也要等這一類的結果回來才能說沒有
   const empty =
-    venues.data !== undefined ? (
-      tile && untyped > 0 ? (
-        <EmptyState
-          title={`這一區還沒有「${SESSION_TYPES[tile].label}」的資料`}
-          message={tileMaybeNote(untyped)}
-          action={<Button label="看全部場地" variant="outline" onPress={() => setTile(null)} />}
-        />
-      ) : (
-        <EmptyState
-          title={tile ? `這一區還沒有「${SESSION_TYPES[tile].label}」的資料` : '這一區還沒有收錄場地'}
-          message="資料建置中，歡迎投稿。只收錄有管理單位或合法招商的地點。"
-          action={<Button label="我要投稿" variant="outline" onPress={() => router.push('/submit')} />}
-        />
-      )
+    venues.data !== undefined && !venues.isPlaceholderData ? (
+      <>
+        {tile && untyped > 0 ? (
+          <EmptyState
+            title={`這一區還沒有「${SESSION_TYPES[tile].label}」的資料`}
+            message={tileMaybeNote(untyped)}
+            action={<Button label="看全部場地" variant="outline" onPress={() => setTile(null)} />}
+          />
+        ) : (
+          <EmptyState
+            title={tile ? `這一區還沒有「${SESSION_TYPES[tile].label}」的資料` : '這一區還沒有收錄場地'}
+            message="資料建置中，歡迎投稿。只收錄有管理單位或合法招商的地點。"
+            action={<Button label="我要投稿" variant="outline" onPress={() => router.push('/submit')} />}
+          />
+        )}
+        <NearestVenues district={district} tile={tile} onOpenVenue={openVenue} />
+      </>
     ) : venues.isError ? (
       <ErrorState error={venues.error} onRetry={() => venues.refetch()} />
     ) : (

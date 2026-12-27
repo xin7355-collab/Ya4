@@ -36,7 +36,7 @@ describe('持久化白名單', () => {
   });
 
   it('不在白名單的 key（搜尋、附近、bbox、我要賣什麼）即使標記也不持久化', () => {
-    for (const root of ['venue-search', 'nearby', 'bbox', 'district-counts', 'recent-fees', 'stall-search']) {
+    for (const root of ['venue-search', 'nearby', 'bbox', 'district-counts', 'recent-fees', 'stall-search', 'nearest-venues']) {
       expect(shouldPersistQuery(q([root, 'x'], { persist: true }))).toBe(false);
     }
   });

@@ -42,6 +42,7 @@ import { FEE_IMPORT_TEMPLATE_HEADER, prepareFeeImport } from '@/lib/importFeeCsv
 import { IMPORT_KINDS } from '@/lib/importKinds';
 import { prepareSessionImport, SESSION_IMPORT_TEMPLATE_HEADER } from '@/lib/importSessionCsv';
 import { mapVenueHeader, prepareVenueImport, VENUE_IMPORT_TEMPLATE_HEADER } from '@/lib/importVenueCsv';
+import { nearestEmptyText, nearestTitle } from '@/lib/nearestVenues';
 import { formatSessionWhen, publicSessions, sessionOpenStatus } from '@/lib/schedule';
 import { venueActionBar } from '@/lib/venueActions';
 import { shownAliases } from '@/lib/venueAliases';
@@ -314,6 +315,9 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
     template: '附近 {} 公里內還沒有收錄的場地。可以從地圖或縣市清單找找看。',
     value: String(NEARBY_RADIUS_M / 1000),
   },
+  // B3-27：沒有場地的區，下面接離這一區最近的場地
+  '離這裡最近的場地': { fn: () => nearestTitle(null) },
+  '30 公里內也沒有收錄場地。': { fn: () => nearestEmptyText(null) },
   // A3-6：縣市頁的按鈕（county/[code].tsx：`在${county.name}找攤位`）
   '在臺中市找攤位': { template: '在{}找攤位', value: '臺中市' },
   // A3-7：有場地還不知道是哪一類市場：臺中市頁磚的下面、沙鹿區頁、沙鹿區選了「夜市」

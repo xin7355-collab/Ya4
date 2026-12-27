@@ -5,7 +5,8 @@
  * query key 第一段決定能否持久化（ADR-0006 §2，白名單見 queryClient.ts）：
  *   持久化：'venue'、'district-venues'、'county-counts'、'find-venues'（且 meta.persist）
  *   不持久化：'venue-search'（搜尋字）、'nearby'／有座標的 'find-venues'（位置）、'bbox'、
- *            'district-counts'、'recent-fees'、'venue-statuses'（收藏的狀態：每次開 App 重查，離線就不標）
+ *            'district-counts'、'recent-fees'、'venue-statuses'（收藏的狀態：每次開 App 重查，離線就不標）、
+ *            'nearest-venues'（這一區沒有場地時的補充，離線就說離線）
  */
 import { infiniteQueryOptions, keepPreviousData, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
@@ -14,10 +15,13 @@ import { bboxPinsView, nextLastGoodPins } from '@/lib/bboxPins';
 import { FIND_PAGE_SIZE, normalizeFindFilters, type NormalizedFindFilters } from '@/lib/findVenues';
 import { BBOX_MAX_LIMIT, quantizeBBox, roundLngLat } from '@/lib/geo';
 import { sessionCountsKnown } from '@/lib/homeMap';
+import { NEAREST_LIMIT, nearestFilters } from '@/lib/nearestVenues';
 import { SEARCH_VENUE_LIMIT, clampSearchQuery } from '@/lib/searchQuery';
 import { STALE_TIME_MS, persistedQueryOptions } from '@/services/query/queryClient';
 import { getVenueRepository } from '@/services/repositories';
+import type { DistrictTileType } from '@/constants/kinds';
 import type { BBox, CountyVenueCount, DistrictVenueCount, FindVenuesFilters, FoundVenue, SessionType, VenuePin } from '@/types/domain';
+import type { LngLat } from '@/types/map';
 
 export const venueKeys = {
   countyCounts: () => ['county-counts'] as const,
@@ -33,6 +37,8 @@ export const venueKeys = {
     ['bbox', bbox.minLng, bbox.minLat, bbox.maxLng, bbox.maxLat, (sessionTypes ?? []).join(',')] as const,
   recentFees: (limit: number) => ['recent-fees', limit] as const,
   find: (filters: NormalizedFindFilters) => ['find-venues', filters] as const,
+  /** 離某一區中心最近的場地（座標是那一區的中心，不是使用者的位置） */
+  nearest: (filters: NormalizedFindFilters) => ['nearest-venues', filters] as const,
   /** 收藏清單批次查狀態；ids 已排序、轉小寫（venueStatusQueryIds） */
   statuses: (ids: readonly string[]) => ['venue-statuses', ids.join(',')] as const,
 };
@@ -124,6 +130,18 @@ export function useNearbyVenues(coords: { lng: number; lat: number } | null, rad
     queryFn: ({ signal }) =>
       getVenueRepository().nearby(rounded!.lng, rounded!.lat, radiusM, { signal, limit: 20 }),
     enabled: rounded !== null,
+  });
+}
+
+/**
+ * 離某一區中心最近的幾個場地（那一區沒有場地、或沒有選的那一類時才用；條件在 src/lib/nearestVenues.ts）。
+ * 和「附近」不同：回來的是完整的卡片資料，不用再一個一個讀。
+ */
+export function useNearestVenues(center: LngLat, tile: DistrictTileType | null) {
+  const filters = useMemo(() => normalizeFindFilters(nearestFilters(center, tile)), [center, tile]);
+  return useQuery({
+    queryKey: venueKeys.nearest(filters),
+    queryFn: ({ signal }) => getVenueRepository().findVenues(filters, { limit: NEAREST_LIMIT }, { signal }),
   });
 }
 
