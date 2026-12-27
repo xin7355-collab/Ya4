@@ -135,8 +135,8 @@ begin
   assert (select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace
           where n.nspname = 'public' and c.relkind = 'v'
             and c.relname in ('v_venue_cards', 'v_district_venue_counts', 'v_stall_fee_plan_summary',
-                              'v_county_venue_counts', 'v_district_venue_totals')) = 5,
-    '五個視圖都應存在';
+                              'v_county_venue_counts', 'v_district_venue_totals', 'v_recruitment_notices')) = 6,
+    '六個視圖都應存在';
 
   -- SECURITY DEFINER 函式必須 set search_path = ''
   select string_agg(p.oid::regprocedure::text, ', ') into v_missing

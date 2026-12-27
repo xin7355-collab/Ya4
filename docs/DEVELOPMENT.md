@@ -452,7 +452,7 @@ flowchart LR
 
 - [ ] 新檔 `supabase/migrations/YYYYMMDDHHMMSS_英文描述.sql`，時間戳晚於最後一支；**已合併的 migration 一律不改**
 - [ ] 開頭繁中註解：做什麼、為什麼、影響哪些 RPC／視圖
-- [ ] 新表同一支 migration 內：`enable row level security` → policy → `revoke all … from anon, authenticated` → 逐一 `grant`（`…012_grants.sql` 只管當時已存在的物件；Supabase 預設會把新物件的權限給 anon／authenticated）
+- [ ] 新表同一支 migration 內：`enable row level security` → policy → `revoke all … from anon, authenticated` → 逐一 `grant`（`…012_grants.sql` 只管當時已存在的物件；Supabase 預設會把新物件的權限給 anon／authenticated，忘了收回時 `db:test` 最後的權限檢查會失敗）
 - [ ] 有內部欄位的表用**欄位層級** `grant select (欄位…)`；既有表新增欄位預設讀不到，要公開就補 grant 並更新 `tests/42_column_privacy.sql`
 - [ ] 用戶端錯誤用 `22023` 或 `PTxyz`（`PT404`、`PT409`、`PT429`），不要用 `P0002`／`55000`（PostgREST 會變 500，App 會誤判成可重試）
 - [ ] `SECURITY DEFINER` 函式：`set search_path = ''`＋完整限定名稱（PostGIS 寫 `extensions.st_…`）；管理類 `revoke execute … from public, anon`
@@ -476,7 +476,7 @@ docker run -d --name vl-pg -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgis/po
 PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 ```
 
-[`scripts/db/test-local.sh`](../scripts/db/test-local.sh)：DROP 並重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql` → 套用全部 migration → 載入 seed 01／02／03（03 先確認「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再只對這個檔帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 27 個）。拒絕在名為 `postgres` 的資料庫上執行；**切勿把 `PGHOST` 指向正式資料庫**。
+[`scripts/db/test-local.sh`](../scripts/db/test-local.sh)：DROP 並重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql` → 套用全部 migration → 載入 seed 01／02／03（03 先確認「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再只對這個檔帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 61 個）→ 權限檢查（平臺自動給 anon／authenticated 的權限有沒有全部收回，[DATABASE.md §9](./DATABASE.md#9-測試)）。拒絕在名為 `postgres` 的資料庫上執行；**切勿把 `PGHOST` 指向正式資料庫**。
 
 ### 6.5 型別產生
 
@@ -519,7 +519,7 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 |---|---|
 | `app` | ① 金鑰外洩檢查（關鍵字）② 金鑰格式掃描（全部文字檔）③ 防禦準則審計（guardrails）④ `npm ci --ignore-scripts` ⑤ `npm audit --omit=dev --audit-level=high` ⑥ **ESLint**：`npm run lint`（有錯誤就失敗）⑦ `npm run typecheck` ⑧ `npm test -- --ci` ⑨ **web 匯出檢查**：`npx expo export --platform web --output-dir dist-ci`，產物含 `react-native-maps` 就失敗 ⑩ 品質底線 floor-guard（[CONSTRAINTS.md](../CONSTRAINTS.md)）；另有部署、直接寫入資料、備份、公開金鑰閘門、保活、網頁 noindex、網頁部署後檢查腳本的離線自我測試（不需 secret） |
 | `e2e` | `npm ci --ignore-scripts` → 安裝 Playwright Chromium → `npm run e2e:build` → `npx playwright test`（iPhone 13 與 320px 寬兩種尺寸）→ 讀 JSON 摘要算「重跑才過」幾個（有就黃燈）→ 失敗、或有測試重跑才過時上傳報告 |
-| `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查）→ `bash scripts/data/apply-bundles.db-test.sh`（`supabase/data` 的寫入包在像正式環境的資料庫實際寫一次，[ADR-0017](./adr/0017-direct-data-writes.md)） |
+| `database` | `postgis/postgis:16-3.4` 服務容器 → 安裝 psql → `bash scripts/db/test-local.sh`（含 seed 03 旗標防呆檢查、權限檢查）→ `bash scripts/data/apply-bundles.db-test.sh`（`supabase/data` 的寫入包在像正式環境的資料庫實際寫一次，[ADR-0017](./adr/0017-direct-data-writes.md)） |
 
 **金鑰外洩檢查（兩道）**
 1. **關鍵字**：在 `.ts`、`.tsx`、`.js`、`.mjs`、`.json` 檔中搜尋 `sb_secret_`、`service_role`、`SUPABASE_SERVICE`、看起來像 JWT 的 `eyJhbGciOi…`；排除 `node_modules`、`.git`、`supabase/`、`docs/`。

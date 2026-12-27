@@ -160,6 +160,9 @@ begin
       ('v_district_venue_totals',
        $s$select district_code, county_code, venue_count, other_venue_count, session_venue_count
             from public.v_district_venue_totals where county_code = '66000'$s$),
+      ('v_recruitment_notices',
+       $s$select venue_id, status, apply_window, deadline_at, apply_url, source_url
+            from public.v_recruitment_notices order by id$s$),
       ('venue_sessions',
        $s$select id, session_type, recurrence, opens_at, closes_at, closes_next_day, valid_during, note, verification_level,
                  verified_at, version, venue_id, deleted_at

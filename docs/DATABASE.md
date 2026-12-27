@@ -197,7 +197,7 @@ erDiagram
 |---|---|---|---|---|
 | venues | 讀 `deleted_at is null and status <> 'draft'`（含暫停、歇業、合併）；不含 `created_by`、`deleted_reason` 欄 | 同 anon | 讀全部列（含草稿、已刪） | 讀寫全部 |
 
-> 公開查詢 RPC（`find_venues`、`search_venues`、`search_places`、`venues_in_bbox`、`venues_nearby`）與三個計數視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`）只算 `status = 'published'`（唯一例外：`search_venues` 帶 `p_include_closed` 時連暫停營業、已歇業的也列，2026-12-26）；`v_venue_cards` 會回非草稿的所有狀態，App 自行以 `status` 過濾。
+> 公開查詢 RPC（`find_venues`、`search_venues`、`search_places`、`venues_in_bbox`、`venues_nearby`）、三個計數視圖（`v_county_venue_counts`、`v_district_venue_totals`、`v_district_venue_counts`）與 `v_recruitment_notices` 只算 `status = 'published'`（唯一例外：`search_venues` 帶 `p_include_closed` 時連暫停營業、已歇業的也列，2026-12-26）；`v_venue_cards` 會回非草稿的所有狀態，App 自行以 `status` 過濾。
 
 ### 3.5 營業時段與休市（[005](../supabase/migrations/20261130000005_venues.sql)）
 
@@ -744,6 +744,12 @@ public.healthcheck() returns jsonb   -- {"now": 伺服器時間, "counties": 22}
 | 明細 | `components jsonb`（每項：id、component、amount_min、amount_max、pct_min、pct_max、unit、refundable、note） |
 | 估算 | `daily_estimate_min`、`daily_estimate_max`、`estimate_assumptions`（§6.3；為 null 時看 `blocked_by`） |
 
+**`v_recruitment_notices`**（migration `20261227000002`）：現在能報名的招商，一筆一列；找攤位「分享招商清單」用（App 用場地 id 一次讀完，最多 50 個場地）。
+
+- 欄位：`id`、`venue_id`、`status`、`apply_window`、`deadline_at`、`apply_url`、`source_url`（那一筆招商的來源網址，不是場地的；沒有就是 null）
+- 只列實際狀態（§6.5）是 `open`、`always_open` 的，場地只算已發佈的，條件寫死（工作人員看到的也一樣）。和 `find_venues` 的 `p_recruiting_only` 同一批場地：清單上有的，這裡一定讀得到公告（測試 44 用四種身分各比一次）
+- 為什麼不加進 `find_venues`：每張清單卡片都要多帶網址，只有分享時才用得到
+
 ### 5.7 錯誤碼
 
 PostgREST v14 的 SQLSTATE→HTTP 對照中，`P0*`（P0001 除外）與 `55*` 都會變成 **500**，所以用戶端錯誤一律用自訂碼 **`PTxyz`**（xyz 就是 HTTP 狀態）。舊的 `P0002`、`55000` 已全部改成 `PT404`、`PT409`。
@@ -1138,7 +1144,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 
 ### 7.1 欄位層級授權（[012](../supabase/migrations/20261130000012_grants.sql)）
 
-整張表 SELECT 只給沒有內部欄位的表：`counties`、`districts`、`freshness_policies`、`goods_categories`、`submission_field_whitelist`、`venue_goods`、`stall_fee_components`，以及全部 5 個視圖。其他表只授權欄位清單：
+整張表 SELECT 只給沒有內部欄位的表：`counties`、`districts`、`freshness_policies`、`goods_categories`、`submission_field_whitelist`、`venue_goods`、`stall_fee_components`，以及全部 6 個視圖。其他表只授權欄位清單：
 
 | 表 | anon／authenticated **讀不到**的欄位 | 刻意公開的說明欄位 |
 |---|---|---|
@@ -1192,7 +1198,7 @@ SECURITY DEFINER、`search_path = ''`，**刻意**授權給 anon／authenticated
 PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 ```
 
-`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 58 個測試檔）。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
+`scripts/db/test-local.sh`：重建 `vendor_life_test` → 載入 `tests/00_supabase_stubs.sql`（模擬 Supabase 的角色、auth、storage；**勿在 Supabase 執行**）→ 套用全部 migration → 載入 seed 01／02／03（03 先驗證「沒有 `app.allow_demo_seed` 旗標會被拒絕」，再帶 `PGOPTIONS="-c app.allow_demo_seed=on"` 載入）→ 依序跑 `tests/[1-9]*.sql`（目前 61 個測試檔）→ **權限檢查**：另建一個會自動給權限的資料庫（Supabase 會把 `public` 新物件的全部權限自動給 anon／authenticated，模擬物件不會）套用同樣的 migration，用 `scripts/db/public-privileges.sql` 比對兩邊的權限，不一樣就失敗。少了這一關，忘了 `revoke` 的新表、新函式在本機看起來完全正常，上了正式環境才會被任何人改寫或呼叫。CI 用 `postgis/postgis:16-3.4` 容器跑同一支腳本（`.github/workflows/ci.yml`）。動到 `supabase/` 必須跑且全綠（[CLAUDE.md](../CLAUDE.md) §3）。
 
 **各檔涵蓋**（assert／預期錯誤 數量，約略）
 
@@ -1208,6 +1214,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `40_rls.sql` | anon 只讀公開、不能寫、不能呼叫管理 RPC；登入者只能動自己的收藏／投稿／檢舉；審核員要 aal2；admin（aal2）可寫；照片人物同意；Storage 路徑格式與 photos-public 只列公開檔 | 64／53 |
 | `42_column_privacy.sql` | 內部欄位對 anon／登入者一律 `42501`、`select *` 也 `42501`；**App 實際用到的欄位清單（含嵌入）都能讀**；profiles 不可列舉；視圖不輸出內部欄位；`v_venue_cards` 不輸出指向草稿的 id；兩個計數視圖的數字與排除條件 | 36／15 |
 | `43_venue_detail.sql` | 場地頁一次讀完 `get_venue_detail`（20261226000004、20261226000006、20261226000010、20261226000011，§5.2）：INVOKER、STABLE、固定 search_path、沒有授權給 public；每一段的欄位剛好是 App 要的（內部欄位混不進來）；**每一個場地 × 匿名者／一般帳號／審核員／管理員，和「各自查一次」逐段比對**；草稿、已刪除、暫停營業、已歇業看得到誰；已刪除的時段、攤位費、招商不列；各段順序；休市只給還沒結束的、由近到遠、最多 60 段；short_id 與 uuid（含大寫）結果相同；空白、太長、不像代碼的 `p_ref` 回 null 不丟錯 | 36／0 |
+| `44_recruitment_notices.sql` | 分享招商清單用的 `v_recruitment_notices`（20261227000002，§5.6）：security_invoker、欄位剛好 7 個、anon 與登入者只有讀的權限；截止時刻已到、報名期間昨天結束、已額滿、已截止、尚未公告、已刪除的招商不列，草稿、暫停營業、已歇業、合併掉、已刪除的場地不列；**匿名者／一般帳號／審核員／管理員看到的都一樣，且和 `find_venues` 只看招商中同一批場地**；來源網址是那一筆招商的、沒有來源是 null |
 | `45_admin_mfa.sql` | admin 與 moderator 在 aal1 都沒有權限（管理 RPC、直接寫表、審核、讀草稿）；aal2 才有；`admin_require_mfa = false` 緊急開關兩者都適用 | 25／14 |
 | `46_admin_write_guard.sql` | 管理寫入的守門與稽核（APP_SPEC §4.10 驗收），**從資料庫目錄自動列出要檢查的東西**，之後新增的 RPC、表或 policy 不必改測試就會被檢查。(A) 守門：`admin_*` 與審核 RPC 必須 DEFINER＋固定 search_path、anon 與 PUBLIC 不能執行（開放給一般使用者的 DEFINER 函式要列白名單）；沒有函式會關掉稽核 trigger（`session_replication_role`、`disable trigger`）；每張 public 表開 RLS、anon／authenticated 沒有 TRUNCATE／TRIGGER／REFERENCES；每條寫入 policy 只限管理員，或列在白名單並綁自己的帳號（審核員的要 `has_role('moderator')`）；每支管理與審核 RPC 用 anon、一般使用者、審核員（aal2／aal1）、管理員（aal1、沒有 aal）呼叫都被拒（`42501`／`PT403`）；有管理員 policy 的表，非管理員直接新增／修改／刪除都被拒或影響 0 列、全庫資料指紋不變，管理員 aal2 寫得進去；該稽核的表都有啟用中的 `t99_audit`（投稿、檢舉只稽核 UPDATE；參考資料不能寫；使用者資料沒有管理員 policy）。(B) 稽核：管理員 aal2 把每一支 volatile 的管理 RPC 與審核 RPC 都成功跑一次（83 步，另含直接寫表；沒放進情境就失敗），每一步比對所有有稽核的表：每一列有變的都有紀錄、照順序套用紀錄裡的新值＝資料庫現在的內容；修改只記有變的欄位、新增與刪除不記空欄位、不記 `updated_at`／`search_norm`、空間欄位只存 md5；沒變的修改不留紀錄；`actor_id`＝管理員；核准投稿的寫入都有 `submission_id`、其他都沒有；沒有稽核的表沒被動到 | 78／動態（55 支 RPC × 6 種身分、13 張表 × 3 種寫入 × 5 種身分） |
 | `47_admin_put_closures.sql` | 寫入包寫休市 `admin_put_closures`（20261226000005，§5.4）：DEFINER＋固定 search_path、anon／PUBLIC 不能執行；anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入；來源、場地代碼、每一段的參數錯誤 `PT400`（訊息寫第幾個、第幾段；第二段錯，第一段也不寫）、場地不存在或已刪除、合併 `PT404`；成功：共用一筆來源與授權標示、`[第一天, 最後一天＋1)`、說明去空白、建立者與稽核、每個場地的鎖、草稿場地可以、回傳順序；已經過了的、同一段已經有的、和還沒結束的重疊的不寫也不算錯，全部不用寫時不建來源；邊界（60 段、剛好 366 天、明年 12 月 31 日、今天是最後一天）；和 App 一起用：App 再新增重疊的 `PT409`、可以一段一段取消、場地頁讀得到 | 33／50 |
@@ -1304,7 +1311,7 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 - [ ] **只增不改**：已合併進主線的 migration 禁止修改；要改 schema 就新增一支。
 - [ ] 檔名：`supabase/migrations/YYYYMMDDHHMMSS_英文描述.sql`（例 `20261215090000_admin_confirm_fact.sql`），依檔名順序套用。
 - [ ] 開頭註解用繁中寫：做什麼、為什麼、影響哪些 RPC／視圖。
-- [ ] 新表**同一支 migration 內**：`alter table … enable row level security` → 建 policy → `revoke all … from anon, authenticated` → 逐一 `grant`（`012_grants` 只對當時已存在的物件生效，Supabase 會把新物件預設 ALL 給 anon／authenticated）。
+- [ ] 新表**同一支 migration 內**：`alter table … enable row level security` → 建 policy → `revoke all … from anon, authenticated` → 逐一 `grant`（`012_grants` 只對當時已存在的物件生效，Supabase 會把新物件預設 ALL 給 anon／authenticated；忘了收回時 `npm run db:test` 最後的權限檢查會失敗，視圖、函式、序列也一樣）。
 - [ ] 有內部欄位（建立者、審核者、內部備註、上傳者…）的表一律用**欄位層級** `grant select (欄位…)`，不給整表 SELECT；在既有表新增欄位時，該欄位預設讀不到，要公開必須明確 `grant select (新欄位)`，並更新 `tests/42_column_privacy.sql`（§7.1）。
 - [ ] 公開 RPC 的輸入要有上限（字串長度、陣列 ≤ 50、代碼格式、limit／offset 夾住）；用戶端錯誤用 `22023` 或 `PTxyz`，**不要用 `P0002`、`55000`**（PostgREST 會變 500，§5.7）。
 - [ ] 計數型的限流先取 `pg_advisory_xact_lock` 再計數（否則併發可以一起超過上限）。
