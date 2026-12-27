@@ -1,0 +1,52 @@
+{
+  "format": 1,
+  "id": "20270104-food-truck-farmers-market",
+  "label": "林安泰古厝行動餐車攤位（價錢、怎麼申請）1 個新場地，花博農民市集幾點、誰可以參加",
+  "made_on": "2026-12-27",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "林安泰古厝民俗文物館場地收費基準.csv",
+      "source": {"kind":"official_site","title":"臺北市林安泰古厝民俗文物館場地收費基準","publisher":"臺北市政府","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL069859"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"林安泰古厝行動餐車攤位","venue_kind":"fair_ground","address":"臺北市中山區濱江街5號（林安泰古厝民俗文物館）","aliases":["林安泰古厝民俗文物館"],"lng":121.53036,"lat":25.07175}}
+      ]
+    },
+    {
+      "entity_type": "stall_fee_plans",
+      "file_name": "林安泰古厝民俗文物館場地收費基準.csv",
+      "source": {"kind":"official_site","title":"臺北市林安泰古厝民俗文物館場地收費基準","publisher":"臺北市政府","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL069859"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"林安泰古厝行動餐車攤位","district_name":"臺北市中山區","plan_label":"行動餐車攤位","components":[{"component":"rent","amount_min":600,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"per_operating_day","refundable":false,"note":"擺一次 10 小時，含布置和撤場；不到 10 小時也算一次"},{"component":"deposit","amount_min":1000,"amount_max":null,"pct_min":null,"pct_max":null,"unit":"one_time","refundable":true,"note":"每次申請都要繳"}],"restrictions":"進場最早上午 8 時，離場最晚下午 6 時；民政局同意可以調整，但還是以 10 小時算一次。要先經民政局審核通過，沒有許可不能在場地做生意。","note":"《臺北市林安泰古厝民俗文物館場地收費基準》2022 年 9 月 1 日修正、12 月 1 日起適用；臺北市 114 年度規費項目一覽表也有列這個攤位。基準沒寫攤位多大、有沒有水電。"}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺北市花博公園圓山廣場全國農特產品展售活動參展規範.csv",
+      "source": {"kind":"official_site","title":"臺北市花博公園圓山廣場全國農特產品展售活動參展規範","publisher":"臺北市政府","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL079788"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"臺北花博農民市集","district_name":"臺北市中山區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"note":"參展規範（2015 年訂）寫 10:00–18:00。不是每個週末都辦，所以這裡不標幾點：產業發展局的業績表，2025/1/4～2026/2/8 的 58 個週末辦了 49 個，每次 101～131 攤。哪些週末停辦，去之前先看主辦單位公告。"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"臺北花博農民市集","district_code":"63000040","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6,7]},"opens_at":null,"closes_at":null,"reason":"換成新的備註和出處：原本寫「業績表沒寫幾點」；臺北市政府產業發展局 2015 年訂的參展規範有寫展售時間"}
+  ],
+  "descriptions": [
+    {"name":"林安泰古厝行動餐車攤位","district_code":"63000040","from":null,"to":"林安泰古厝民俗文物館裡，可以按次租的行動餐車攤位：擺一次 10 小時 600 元，另收保證金 1,000 元（臺北市政府 2022 年 12 月起的收費基準）。要在使用日前 90 天到前 7 天，先向民政局申請。基準沒寫攤位有幾個、在園區哪裡，去之前先打電話問。古厝星期一、春節連假、清明節、端午節、中秋節休館。","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL069859","basis":"收費基準附表序號3「行動餐車攤位」10小時600元、保證金1,000元，說明三：使用日前90日起至使用日前7日提出申請；休館日照全國AED位置資訊（data.gov.tw 12063）林安泰古厝民俗文物館那一列"},
+    {"name":"臺北花博農民市集","district_code":"63000040","from":null,"to":"臺北市政府產業發展局辦的全國農特產品展售，在花博公園圓山廣場，星期六、日 10:00–18:00（2015 年訂的參展規範）。不是每個週末都辦，去之前先看主辦單位的公告。只收農民、漁民、休閒農場、農會、漁會、產銷班，或農政單位證明有在務農的人；公司、行號不能報名，報名表要由所屬農會、漁會或農政單位推薦蓋章。以生鮮蔬果為主，不能賣進口農漁產品，熱食和散裝冷飲平常也不能賣。攤位不能頂讓、轉借或分租。","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL079788","basis":"臺北市花博公園圓山廣場全國農特產品展售活動參展規範（2015-06-22訂定）第一、三、五章；不是每個週末都辦：業績表（data.gov.tw 121860）2025/1/4～2026/2/8 的58個週末辦了49個"}
+  ],
+  "recruitments": [
+    {
+      "source": {"kind":"official_site","title":"臺北市林安泰古厝民俗文物館場地收費基準","publisher":"臺北市政府","url":"https://laws.gov.taipei/law/LawSearch/LawArticleContent/FL069859"},
+      "venues": [
+        {"name":"林安泰古厝行動餐車攤位","district_code":"63000040","recruitment":{"status":"always_open","apply_start":null,"apply_end":null,"deadline_taipei":null,"result_announce_taipei":null,"apply_method":"other","apply_url":null,"selection":"review","quota":null,"goods_restrictions":null,"food_safety_req":null,"required_documents":["申請書（申請人資料、使用目的和起訖時間）","活動內容或企劃書","請人代辦的，另附委任書"],"contact_note":"使用日前 90 天到前 7 天，向臺北市政府民政局申請。審核通過後，要在通知的期限內繳使用費 600 元和保證金 1,000 元才算完成。不能去的話，使用日 5 天前書面通知，費用和保證金都會退；沒有照做，使用費有一半不退。申請書上，個人寫姓名和身分證字號，公司或團體寫名稱和代表人；開放給誰申請由民政局公告。基準沒寫攤位有幾個、在園區哪裡，先打電話問那天還有沒有位置。"}}
+      ]
+    }
+  ],
+  "contacts": [
+    {"name":"林安泰古厝行動餐車攤位","district_code":"63000040","manager_org":"臺北市政府民政局","contact_phone":"02-2599-6026","url":"https://data.gov.tw/dataset/7777","basis":"收費基準第二點：執行機關為民政局；電話照觀光署景點資料「林安泰古厝民俗文物館」（2026-05-20更新），是館裡的電話"}
+  ]
+}
