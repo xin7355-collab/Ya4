@@ -10,7 +10,7 @@
  *   get_venue_stall_lists(p_venue_id)（場地頁攤位營業項目；回 jsonb 陣列）
  *   search_stall_items(p_query, p_county_code[, p_limit])（我要賣什麼；回 jsonb 物件，參數不合格回 PT400）
  * 視圖（security_invoker）：v_venue_cards、v_county_venue_counts、v_district_venue_totals、
- *   v_district_venue_counts、v_stall_fee_plan_summary
+ *   v_district_venue_counts、v_stall_fee_plan_summary、v_recruitment_notices
  *   （v_venue_cards 也供收藏清單依 id 批次查狀態：每批 50 個、一批一批送，見 venueStatuses）
  *   （計數一律由 DB 彙總：前端不把場地列拉回來自己數，也不受 PostgREST max_rows 截斷）
  * 不直接查資料表：場地頁的時段、攤位費、招商等由 get_venue_detail 一起給（已刪除的由函式濾掉）。
@@ -40,6 +40,7 @@ import type {
   FindVenuesPage,
   FoundVenue,
   NearbyVenue,
+  RecruitmentNotice,
   SearchResult,
   SessionType,
   StallFeePlanSummary,
@@ -61,6 +62,7 @@ import {
   DISTRICT_TOTAL_COLUMNS,
   FEE_SUMMARY_COLUMNS,
   FIND_VENUES_RPC,
+  RECRUITMENT_NOTICE_COLUMNS,
   SEARCH_STALL_ITEMS_RPC,
   VENUE_CARD_COLUMNS,
   VENUE_DETAIL_RPC,
@@ -72,6 +74,7 @@ import {
   mapFoundVenue,
   mapNearby,
   mapPin,
+  mapRecruitmentNotice,
   mapVenueSearchRow,
   mapStallSearchResult,
   mapVenueCard,
@@ -281,6 +284,22 @@ export class SupabaseVenueRepository implements VenueRepository {
     const params = toFindVenuesRpcParams(filters, page);
     const rows = await this.run<Row[]>('找攤位', opts?.signal, (s) => abortable(this.sb.rpc(FIND_VENUES_RPC, params), s));
     return rows.map(mapFoundVenue);
+  }
+
+  async recruitmentNotices(venueIds: readonly string[], opts?: RequestOptions): Promise<RecruitmentNotice[]> {
+    if (venueIds.length === 0) return [];
+    const rows = await this.run<Row[]>('讀取招商公告', opts?.signal, (s) =>
+      abortable(
+        this.sb
+          .from('v_recruitment_notices')
+          .select(RECRUITMENT_NOTICE_COLUMNS)
+          .in('venue_id', venueIds)
+          // 同一個場地有兩筆常態招商時，每次分享的先後要一樣
+          .order('id'),
+        s,
+      ),
+    );
+    return rows.map(mapRecruitmentNotice);
   }
 
   async venueStatuses(ids: readonly string[], opts?: RequestOptions): Promise<VenueStatusLookup> {

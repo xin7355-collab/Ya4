@@ -10,6 +10,7 @@
  * 連上網路後失敗過的查詢會自動重抓。
  */
 import { Stack, useLocalSearchParams, useRouter, type Href } from 'expo-router';
+import { HeaderButton } from '@/components/common/HeaderButton';
 import { Search, X } from '@/components/common/icons';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, TextInput, View, type TextStyle } from 'react-native';
@@ -132,17 +133,12 @@ export default function SearchScreen() {
       <Stack.Screen
         options={{
           headerRight: () => (
-            <Pressable
-              accessibilityRole="button"
+            <HeaderButton
+              label="取消"
               accessibilityLabel="取消搜尋"
               accessibilityHint="關閉搜尋，回到上一頁"
               onPress={close}
-              hitSlop={8}
-              style={styles.headerButton}>
-              <AppText variant="body" color="tint">
-                取消
-              </AppText>
-            </Pressable>
+            />
           ),
         }}
       />
@@ -292,5 +288,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  headerButton: { minHeight: MIN_TOUCH, minWidth: MIN_TOUCH, alignItems: 'center', justifyContent: 'center' },
 });

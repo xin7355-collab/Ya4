@@ -527,6 +527,7 @@ describe('SupabaseVenueRepository', () => {
       inBBox: () => repo.inBBox({ minLng: 120.6, minLat: 24.1, maxLng: 120.7, maxLat: 24.2 }),
       recentFeePlans: () => repo.recentFeePlans(5),
       findVenues: () => repo.findVenues({}),
+      recruitmentNotices: () => repo.recruitmentNotices([VID]),
       venueStatuses: () => repo.venueStatuses([VID]),
       getVenueStallLists: () => repo.getVenueStallLists(VID),
       searchStallItems: () => repo.searchStallItems('香腸'),
@@ -547,6 +548,42 @@ describe('SupabaseVenueRepository', () => {
         expect({ method, columns }).toEqual({ method, columns: expect.stringMatching(/^[a-z_]+(, [a-z_]+)*$/) });
       }
     }
+  });
+
+  it('recruitmentNotices：一個請求讀這幾個場地的公告（v_recruitment_notices，依 id 排）；沒有場地就不送', async () => {
+    const f = fakeClient(() =>
+      ok([
+        {
+          venue_id: VID,
+          status: 'open',
+          apply_window: '[2026-12-14,2026-12-29)',
+          deadline_at: '2026-12-28T09:00:00+00:00',
+          apply_url: 'https://example.com/apply',
+          source_url: 'https://example.com/notice',
+        },
+        { venue_id: 'b', status: 'always_open', apply_window: null, deadline_at: null, apply_url: null, source_url: null },
+      ]),
+    );
+    const repo = new SupabaseVenueRepository(f.client, new RequestQueue(2));
+    expect(await repo.recruitmentNotices([])).toEqual([]);
+    expect(f.calls).toHaveLength(0);
+    expect(await repo.recruitmentNotices([VID, 'b'])).toEqual([
+      {
+        venueId: VID,
+        status: 'open',
+        applyUntil: '2026-12-29',
+        deadlineAt: '2026-12-28T09:00:00+00:00',
+        applyUrl: 'https://example.com/apply',
+        sourceUrl: 'https://example.com/notice',
+      },
+      { venueId: 'b', status: 'always_open', applyUntil: null, deadlineAt: null, applyUrl: null, sourceUrl: null },
+    ]);
+    expect(f.calls.map((c) => c.name)).toEqual(['v_recruitment_notices']);
+    expect(f.calls[0].chain.filter(([m]) => m !== 'abortSignal')).toEqual([
+      ['select', ['venue_id, status, apply_window, deadline_at, apply_url, source_url']],
+      ['in', ['venue_id', [VID, 'b']]],
+      ['order', ['id']],
+    ]);
   });
 
   it('地圖 bbox 同時只允許 1 個：新的請求取消舊的', async () => {

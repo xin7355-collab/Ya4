@@ -14,6 +14,7 @@ import type {
   FindVenuesPage,
   FoundVenue,
   NearbyVenue,
+  RecruitmentNotice,
   SearchResult,
   SessionType,
   StallFeePlanSummary,
@@ -92,6 +93,12 @@ export interface VenueRepository {
    * 座標在送出前四捨五入到小數 3 位；每頁預設 20、上限 50。
    */
   findVenues(filters: FindVenuesFilters, page?: FindVenuesPage, opts?: RequestOptions): Promise<FoundVenue[]>;
+
+  /**
+   * 分享招商清單用（v_recruitment_notices）：這幾個場地現在能報名的每一筆招商（狀態、截止、公告網址）；已截止的不給。
+   * 一次一個請求，呼叫端最多傳 FIND_MAX_LIMIT 個；空陣列不送。
+   */
+  recruitmentNotices(venueIds: readonly string[], opts?: RequestOptions): Promise<RecruitmentNotice[]>;
 
   /**
    * 收藏清單用：依 id 批次查目前狀態（v_venue_cards 的 id、status；每批 50 個、一批一批送，經請求佇列）。

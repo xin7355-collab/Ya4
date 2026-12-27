@@ -39,6 +39,7 @@ const CAP_FILES: Record<CapKey, string[]> = {
     'components/find/ViewToggle.tsx',
   ],
   actionBar: ['components/venue/FavoriteButton.tsx', 'components/venue/VenueActionBar.tsx'],
+  headerButton: ['components/common/HeaderButton.tsx'],
   // Button 只有疊在地圖上的（overMap）才有上限
   mapControl: ['components/common/Button.tsx', 'components/map/CountyMap.tsx'],
   mapCardTitle: ['components/map/MapBottomCard.tsx'],

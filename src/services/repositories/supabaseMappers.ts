@@ -23,6 +23,7 @@ import type {
   LegalBasis,
   NearbyVenue,
   Recruitment,
+  RecruitmentNotice,
   Recurrence,
   SearchResult,
   SessionType,
@@ -64,6 +65,9 @@ export const VENUE_DETAIL_RPC = 'get_venue_detail';
 
 /** v_venue_cards：收藏清單批次查狀態（只要 id 與 status） */
 export const VENUE_STATUS_COLUMNS = 'id, status';
+
+/** v_recruitment_notices：分享招商清單要附的截止時刻與公告網址 */
+export const RECRUITMENT_NOTICE_COLUMNS = 'venue_id, status, apply_window, deadline_at, apply_url, source_url';
 
 export const FEE_SUMMARY_COLUMNS =
   'plan_id, venue_id, venue_name, is_demo, county_name, district_name, plan_label, rent_min, rent_max, rent_unit, has_deposit, has_commission, daily_estimate_min, daily_estimate_max, verified_at, verification_level, is_current';
@@ -335,6 +339,18 @@ export function mapRecruitment(r: Row): Recruitment {
     source: mapDataSource(r.source),
     // 「更新這筆」「仍正確」送回伺服器比對（見 mapVersion）
     version: mapVersion(r.version),
+  };
+}
+
+/** v_recruitment_notices 的一列（RECRUITMENT_NOTICE_COLUMNS）→ 分享招商清單用的公告 */
+export function mapRecruitmentNotice(r: Row): RecruitmentNotice {
+  return {
+    venueId: String(r.venue_id),
+    status: (r.status as RecruitmentNotice['status']) ?? 'not_announced',
+    applyUntil: parseDateRange(r.apply_window).until,
+    deadlineAt: str(r.deadline_at),
+    applyUrl: str(r.apply_url),
+    sourceUrl: str(r.source_url),
   };
 }
 

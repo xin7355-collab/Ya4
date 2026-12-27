@@ -5,6 +5,7 @@
  * 不能固定在清單上面：iPhone 字體調到最大（輔助字級約 3.6 倍）時這一塊比整個螢幕還高，清單會剩不到一張卡片，
  * 地圖模式更會把「清單／地圖」切換鈕推到畫面外、切不回來（2026-12-27 以前就是這樣）。
  */
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
@@ -23,9 +24,11 @@ interface Props {
   /** 手上是上一次的結果、新的還在路上 */
   updating: boolean;
   onOpenStallItems: () => void;
+  /** 狀態文字下面的按鈕（只看招商中時的「分享招商清單」） */
+  action?: ReactNode;
 }
 
-export function FindHeader({ statusText, notes, showDemoNotice, updating, onOpenStallItems }: Props) {
+export function FindHeader({ statusText, notes, showDemoNotice, updating, onOpenStallItems, action }: Props) {
   const { colors } = useAppTheme();
   return (
     <View style={styles.wrap}>
@@ -56,6 +59,7 @@ export function FindHeader({ statusText, notes, showDemoNotice, updating, onOpen
       <AppText variant="caption" color="textSecondary" tabular accessibilityLiveRegion="polite">
         {statusText}
       </AppText>
+      {action}
       {notes.map((n) => (
         <AppText key={n} variant="caption" color="textSecondary" tabular>
           {n}

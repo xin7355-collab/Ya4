@@ -185,6 +185,9 @@ export const DISCLAIMER_FULL = [
 
 export const DEMO_NOTICE = '目前顯示的是「示意資料」，僅供介面展示，並非真實場地資訊。';
 
+/** 分享出去的文字裡有示意場地時，第一行寫這句（收到的人看不到 App 上的橫幅與徽章；src/lib/shareText.ts） */
+export const DEMO_SHARE_NOTICE = '【示意資料】僅供介面展示，並非真實場地資訊。';
+
 /**
  * 示意資料模式（沒有設定 Supabase：網頁預覽、本機開發）每一頁最上方常駐的橫幅（APP_SPEC §3.4）。
  * 一行放得下 iPhone SE（320 寬）：不要加長。

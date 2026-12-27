@@ -291,6 +291,16 @@ export interface Recruitment {
   version: number;
 }
 
+/**
+ * 一筆招商的狀態、截止與公告網址：把招商清單變成文字分享出去時用（src/lib/shareText.ts）。
+ * 清單卡片只有狀態和最後一天，沒有幾點截止，也沒有公告在哪裡；分享出去的文字一定要附官方公告。
+ */
+export interface RecruitmentNotice
+  extends Pick<Recruitment, 'venueId' | 'status' | 'applyUntil' | 'deadlineAt' | 'applyUrl'> {
+  /** 這筆資料的來源網址：沒有報名網址時用它；沒有記錄來源是 null */
+  sourceUrl: string | null;
+}
+
 // ---------- 分類 ----------
 
 export interface GoodsCategory {

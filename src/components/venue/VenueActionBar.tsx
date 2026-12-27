@@ -6,7 +6,8 @@
  *   留在行動列裡面，按鈕不會落在指示條上。
  * - 每格 56pt 高（觸控下限 44pt）；字級上限 1.5 倍（actionBarStyles.ts 寫了為什麼可以設上限）。
  * - 按下先記 outbound_click 再開連結（打不開也算意圖，同頁面裡的按鈕）；surface 一樣是 venue_detail（同一頁）。
- * - 提示顯示在按鈕列上方、整條寬度：撥號的分機（iOS 跳出「撥打」確認時就看得到）、不能撥號、收藏讀取失敗與沒存成功。
+ * - 提示顯示在按鈕列上方、整條寬度：撥號的分機（iOS 跳出「撥打」確認時就看得到）、不能撥號、收藏讀取失敗與沒存成功、
+ *   標題列「分享」的結果（shareNote：捲到哪裡都看得到）。
  *   不用 Alert：網頁版的 Alert.alert 沒有作用。
  * - 無障礙：按鈕列是 toolbar（網頁 role="toolbar"），名稱「常用操作」；每顆按鈕的名稱以畫面上的字開頭
  *   （電話另外念號碼與分機），和頁面裡的「打電話 04-…」「官方網站」「前往報名頁面」不同名，分得出是哪一顆。
@@ -85,7 +86,7 @@ function BarButton({
 }
 
 /** now：場地頁的共用時鐘（useClock('minute')），和頁面裡的招商模組同一個「現在」，截止後兩邊一起換 */
-export function VenueActionBar({ venue, now }: { venue: VenueDetail; now: Date }) {
+export function VenueActionBar({ venue, now, shareNote }: { venue: VenueDetail; now: Date; shareNote: string | null }) {
   const { colors } = useAppTheme();
   const insets = useSafeAreaInsets();
   const [dialNote, setDialNote] = useState<DialNote | null>(null);
@@ -132,6 +133,11 @@ export function VenueActionBar({ venue, now }: { venue: VenueDetail; now: Date }
             tabular
             style={styles.notice}>
             {dialNote.text}
+          </AppText>
+        ) : null}
+        {shareNote ? (
+          <AppText variant="captionStrong" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.notice}>
+            {shareNote}
           </AppText>
         ) : null}
         <FavoriteNotices style={styles.notice} />

@@ -34,6 +34,7 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FindFilterBar } from '@/components/find/FindFilterBar';
 import { FindHeader } from '@/components/find/FindHeader';
+import { ShareRecruitingButton } from '@/components/find/ShareRecruitingButton';
 import { VenueMap } from '@/components/map/VenueMap';
 import { KEEP_SCROLL_OFFSET } from '@/constants/list';
 import { TAIWAN_CENTER } from '@/constants/regions';
@@ -119,6 +120,12 @@ export default function FindScreen() {
       showDemoNotice={dataMode !== 'mock' && venues.some((v) => v.isDemo)}
       updating={updating}
       onOpenStallItems={() => router.push('/stall-items')}
+      action={
+        // 地圖模式上面那一塊最多佔四成高，不放；清單模式才有
+        filters.recruitingOnly && viewMode === 'list' && venues.length > 0 ? (
+          <ShareRecruitingButton key={JSON.stringify(result.filters)} filters={result.filters} />
+        ) : null
+      }
     />
   );
 

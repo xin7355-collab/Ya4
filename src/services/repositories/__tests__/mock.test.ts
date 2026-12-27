@@ -1,7 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { DISTRICT_TILE_TYPES, SESSION_TYPE_ORDER } from '@/constants/kinds';
-import { DEMO_VENUES } from '@/data/demo/venues';
+import { DEMO_VENUE_IDS, DEMO_VENUES } from '@/data/demo/venues';
 import { classifyApiError } from '@/lib/apiError';
 import { MockVenueRepository } from '@/services/repositories/mock';
 import { RepositoryError } from '@/services/repositories/types';
@@ -635,6 +635,41 @@ describe('Mock 與 DB 視圖語意一致', () => {
   });
 });
 
+describe('recruitmentNotices：分享招商清單要附的截止時刻與公告網址（同 v_recruitment_notices）', () => {
+  const at = (iso: string) => new MockVenueRepository({ latencyMs: 0, now: () => new Date(iso) });
+  const ALL_IDS = DEMO_VENUES.map((v) => v.id);
+  /** 招商中，2026-12-10 17:00 截止 */
+  const XITUN = DEMO_VENUE_IDS.xitunFair;
+
+  it('給的場地和「只看招商中」列出來的一樣：暫停營業、已歇業、已額滿、尚未公告的都不給', async () => {
+    const r = at('2026-12-04T04:00:00Z');
+    const listed = await r.findVenues({ recruitingOnly: true, includeUnknownLegal: true }, { limit: 50 });
+    const notices = await r.recruitmentNotices(ALL_IDS);
+    expect(listed.length).toBeGreaterThan(3);
+    expect(new Set(notices.map((n) => n.venueId))).toEqual(new Set(listed.map((v) => v.id)));
+    expect(new Set(notices.map((n) => n.status))).toEqual(new Set(['open', 'always_open']));
+  });
+
+  it('截止時刻一到就不給；欄位和資料庫版一樣', async () => {
+    const [before] = await at('2026-12-10T08:59:00Z').recruitmentNotices([XITUN]);
+    expect(before).toEqual({
+      venueId: XITUN,
+      status: 'open',
+      applyUntil: '2026-12-11',
+      deadlineAt: '2026-12-10T17:00:00+08:00',
+      applyUrl: 'https://example.com/demo-apply',
+      sourceUrl: null,
+    });
+    expect(await at('2026-12-10T09:00:00Z').recruitmentNotices([XITUN])).toEqual([]);
+  });
+
+  it('只給問到的場地；沒有場地回空的', async () => {
+    const r = at('2026-12-04T04:00:00Z');
+    expect((await r.recruitmentNotices([XITUN, UNKNOWN_ID])).map((n) => n.venueId)).toEqual([XITUN]);
+    expect(await r.recruitmentNotices([])).toEqual([]);
+  });
+});
+
 describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () => {
   it('示意資料各有一筆暫停營業與已歇業，招商都附報名網址（測場地頁的提醒與按鈕）', () => {
     expect(WURI_PAUSED).toBeDefined();
@@ -741,6 +776,7 @@ describe('離線（ADR-0016 §4：示意資料也要看得到離線畫面）', (
       ['inBBox', () => r.inBBox({ minLng: 120, minLat: 23.9, maxLng: 121.5, maxLat: 24.5 })],
       ['recentFeePlans', () => r.recentFeePlans(10)],
       ['findVenues', () => r.findVenues({})],
+      ['recruitmentNotices', () => r.recruitmentNotices([id])],
     ];
     for (const [name, call] of calls) {
       let caught: unknown = null;

@@ -26,7 +26,7 @@ import { SESSION_TYPE_ENUM_ORDER, findVenues } from '@/lib/findVenues';
 import { computeFreshness } from '@/lib/freshness';
 import { clampBBoxLimit, haversineMeters, roundCoord } from '@/lib/geo';
 import { matchesTile } from '@/lib/mapMarkers';
-import { venueRecruitmentLastDay, venueRecruitmentStatus } from '@/lib/recruitment';
+import { effectiveRecruitmentStatus, isRecruiting, venueRecruitmentLastDay, venueRecruitmentStatus } from '@/lib/recruitment';
 import { openWeekdays, sessionNotEnded } from '@/lib/schedule';
 import { compareCodePoints, compareStallItems, searchStallItemsLocal, StallSearchInputError } from '@/lib/stallSearch';
 import { compareVenues } from '@/lib/venueOrder';
@@ -41,6 +41,7 @@ import type {
   FoundVenue,
   GoodsCategory,
   NearbyVenue,
+  RecruitmentNotice,
   SearchResult,
   SessionType,
   StallFeePlan,
@@ -429,6 +430,27 @@ export class MockVenueRepository implements VenueRepository {
     await this.roundTrip(opts?.signal);
     const sources = this.all().map((v) => ({ ...v, countySort: getCounty(v.countyCode)?.sort ?? 0 }));
     return findVenues(sources, filters, page, this.now());
+  }
+
+  /** 模擬 v_recruitment_notices：已發佈場地、現在能報名的招商，依 id 排 */
+  async recruitmentNotices(venueIds: readonly string[], opts?: RequestOptions): Promise<RecruitmentNotice[]> {
+    if (venueIds.length === 0) return [];
+    await this.roundTrip(opts?.signal);
+    const wanted = new Set(venueIds);
+    const now = this.now();
+    return this.all()
+      .filter((v) => wanted.has(v.id))
+      .flatMap((v) => v.recruitments)
+      .filter((r) => isRecruiting(effectiveRecruitmentStatus(r, now)))
+      .sort((a, b) => compareCodePoints(a.id, b.id))
+      .map((r) => ({
+        venueId: r.venueId,
+        status: r.status,
+        applyUntil: r.applyUntil,
+        deadlineAt: r.deadlineAt,
+        applyUrl: r.applyUrl,
+        sourceUrl: r.source?.url ?? null,
+      }));
   }
 
   /**

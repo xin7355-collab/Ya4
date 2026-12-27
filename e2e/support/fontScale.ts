@@ -7,7 +7,8 @@
  * - 倍率（iOS 的實際值）：最大的一般字級 1.353（設定 → 輔助使用 → 顯示與文字大小 → 更大的文字，不開「更大的輔助使用字級」
  *   拉到最右）；最大的輔助字級 AX5 3.571（開「更大的輔助使用字級」拉到最右）。
  * - 有放大上限的位置照 iOS 的上限放大（FontScaleCap）：分頁（role=tab：底部分頁標籤、清單／地圖切換）最多 1.5 倍、
- *   地圖標記裡的字 1.2 倍（泡泡與群聚的大小照 1.2 倍算好）、疊在地圖上的按鈕（附近、看全縣市）1.5 倍、地圖資訊卡的標題 2 倍、
+ *   標題列右邊的按鈕 1.5 倍、地圖標記裡的字 1.2 倍（泡泡與群聚的大小照 1.2 倍算好）、疊在地圖上的按鈕（附近、看全縣市）1.5 倍、
+ *   地圖資訊卡的標題 2 倍、
  *   含數字的文字（AppText 的 tabular）2.2 倍。chip、行動列在模擬裡照樣放大到倍率——比 iOS 嚴格，目前也都放得下。
  * - 排字照 iPhone（Yoga）的規則，不是瀏覽器的：
  *   文字與區塊最寬到父容器；沒寫 flexShrink／flex 的文字不會縮，所以「圖示＋文字」的列在 iPhone 上會多出圖示那麼寬，
@@ -61,6 +62,7 @@ export async function emulateFontScale(page: Page, scale: number): Promise<void>
           const cs = getComputedStyle(el);
           const caps = [
             el.closest('[role="tab"]') && cap.tabLabel,
+            el.closest('[data-testid="header-button"]') && cap.headerButton,
             el.closest('[data-testid="taiwan-map"],[data-testid="cluster-marker"]') && cap.mapMarker,
             el.closest('[data-testid="county-map"],[data-testid="map-nearby"]') && cap.mapControl,
             el.closest(`[data-testid="map-bottom-card"] ${heading}`) && cap.mapCardTitle,

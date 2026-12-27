@@ -7,6 +7,7 @@
  * 匿名使用統計（ADR-0008）：資料顯示時 venue_viewed（來源由上一頁在導覽前提示，不放網址）；
  * 導航／打電話／官網／社群專頁／報名按鈕在開啟連結前記 outbound_click；「回報錯誤」記 report_opened。
  * 「地點與聯絡」整張卡片在 VenueContactCard（管理單位、電話、可以先問的機關、官網、社群專頁）。
+ * 標題列右邊「分享」：把這一頁的重點整理成文字傳到 LINE（src/lib/shareText.ts）。
  *
  * 出現以後不往下跳（APP_SPEC §3.4）：攤位清單是另一個請求，和場地資料同時送；第一次還沒回來前，它下面的「地點與聯絡」
  * 「資料來源」先放骨架。以前是場地資料一到就全部畫出來，清單晚一步插進來，把「打電話」、地圖按鈕往下推
@@ -19,13 +20,15 @@
  * 春節：沒有登錄這次春節公告的場地，除夕到初五不標「營業中」，改標「春節請先確認」（src/lib/newYear.ts）。
  */
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { AppText } from '@/components/common/AppText';
 import { Badge, DemoBadge } from '@/components/common/Badge';
 import { Button } from '@/components/common/Button';
 import { Card } from '@/components/common/Card';
+import { HeaderButton } from '@/components/common/HeaderButton';
+import { Share } from '@/components/common/icons';
 import { Screen } from '@/components/common/Screen';
 import { SectionHeader } from '@/components/common/SectionHeader';
 import { ListSkeleton, SkeletonBlock } from '@/components/common/Skeleton';
@@ -53,6 +56,7 @@ import { useClock } from '@/hooks/useClock';
 import { formatTaipeiDate } from '@/lib/datetime';
 import { newYearToConfirm } from '@/lib/newYear';
 import { isSessionValidOn, toTaipeiClock, venueOpenStatus } from '@/lib/schedule';
+import { venueShareText } from '@/lib/shareText';
 import { stallGuide } from '@/lib/stallApplication';
 import { shownAliases } from '@/lib/venueAliases';
 import { venueSourceEntries } from '@/lib/venueSources';
@@ -60,6 +64,7 @@ import { venueClosureNotice } from '@/lib/venueStatus';
 import { peekVenueSource } from '@/services/analytics';
 import { useTrackVenueViewed } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
+import { shareText } from '@/services/share';
 
 export default function VenueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -74,6 +79,8 @@ export default function VenueScreen() {
   const viewSource = useMemo(() => peekVenueSource(id), [id]);
   // 營業中、今天有效的時段、招商截止、行動列的「報名」都用同一個「現在」（每分鐘、回到前景時更新；src/lib/clock.ts）
   const now = useClock('minute');
+  // 「分享」之後要說的話（只有改成拷貝、或沒成功時才有），顯示在底部行動列上方
+  const [shareNote, setShareNote] = useState<string | null>(null);
   // 有資料（含離線快取）才算看過；用場地 uuid（路由參數可能是 short_id）
   useTrackVenueViewed(venue?.id, viewSource);
 
@@ -129,10 +136,25 @@ export default function VenueScreen() {
   const aliases = shownAliases(venue.name, venue.aliases, `${venue.countyName}${venue.districtName}`);
   // 還不知道有沒有攤位清單：下面先放骨架，不先畫出來再被清單往下推。失敗過一次（正在重試）就不等了，先給聯絡方式
   const waitForStallLists = stallLists.isPending && stallLists.failureCount === 0;
+  const onShare = async () => setShareNote(await shareText(venueShareText(venue, new Date())));
 
   return (
-    <Screen footer={<VenueActionBar venue={venue} now={now} />} networkQueries={networkQueries}>
-      <Stack.Screen options={{ title: venue.name.replace('【示意】', '') }} />
+    <Screen
+      footer={<VenueActionBar venue={venue} now={now} shareNote={shareNote} />}
+      networkQueries={networkQueries}>
+      <Stack.Screen
+        options={{
+          title: venue.name.replace('【示意】', ''),
+          headerRight: () => (
+            <HeaderButton
+              label="分享"
+              icon={Share}
+              accessibilityHint="把這個場地的時間、攤位費、招商整理成文字，傳到 LINE 或其他 App"
+              onPress={onShare}
+            />
+          ),
+        }}
+      />
 
       {statusNotice ? <VenueClosureBanner notice={statusNotice} verifiedAt={venue.verifiedAt} source={venue.source} /> : null}
 

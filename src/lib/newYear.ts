@@ -97,9 +97,13 @@ export function newYearNotice(period: NewYearPeriod | null, today: string): NewY
   };
 }
 
+/** 一句話的提醒（找攤位清單上方、分享出去的文字共用）；不用提醒、已經過了初五時是 null */
+export function newYearSentence(period: NewYearPeriod | null, today: string): string | null {
+  if (period === null || today >= period.until) return null;
+  return `${formatNearRange(period.from, addDays(period.until, -1), today)}是春節，${NEW_YEAR_EFFECT}，去之前先問管理單位。`;
+}
+
 /** 找攤位清單上方的一句：篩星期幾是照平常的時段找，過年那幾天不準。不用提醒時是 null */
 export function newYearFindNote(today: string): string | null {
-  const p = nearNewYear(today, NEW_YEAR_FIND_DAYS);
-  if (p === null || today >= p.until) return null;
-  return `${formatNearRange(p.from, addDays(p.until, -1), today)}是春節，${NEW_YEAR_EFFECT}，去之前先問管理單位。`;
+  return newYearSentence(nearNewYear(today, NEW_YEAR_FIND_DAYS), today);
 }

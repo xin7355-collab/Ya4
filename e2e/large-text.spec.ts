@@ -6,7 +6,7 @@
  *   （放大上限照 iOS：分頁標籤、清單／地圖切換最多 1.5 倍；頁首標題在 iOS 是系統導覽列，不算）
  * - 找攤位：地圖模式切得回清單；篩選選單選得到、按得到「不限」「完成」；場地頁的說明、地圖資訊卡看得到內容、按得到按鈕
  *   （2026-12-27 以前最大字級時：清單只剩 0～15 點、切到地圖就切不回來、選單的選項區是 0、資訊卡的「查看詳情」被切掉）
- * - 平常看不到的春節提醒（場地頁、找攤位，2027-02-06）也一樣檢查
+ * - 平常看不到的春節提醒（場地頁、找攤位，2027-02-06）、分享招商清單與「已拷貝」的說明也一樣檢查
  * - 版面照字級算的地方：分頁列加高、窄螢幕的「附近」移到地圖下面（不蓋到屏東縣、臺東縣的標記）；一般字級時分類磚左右等寬
  * - 對照組：檢查器抓得到被截斷的字（單行與多行）、跑出按鈕與區塊的字、斷開的日期與金額、擠成一條的字、被擠掉的內容區
  * 程式裡哪裡可以設上限或限制行數由 jest `fontScaling.test.ts` 擋；iPhone 實機（真的系統字級、分頁列加高）見 ROADMAP「iOS 實機驗收」。
@@ -90,6 +90,30 @@ test.describe('大字體不截斷、不左右溢出（DESIGN §3.1）', () => {
     await emulateFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
     await expectTextInPlace(page, '過年的找攤位');
     expect(await visibleScrollRatio(page), '過年的找攤位內容區').toBeGreaterThanOrEqual(MIN_CONTENT_RATIO);
+  });
+
+  test('分享（最大的輔助字級）：找攤位的「分享招商清單」、按了以後的說明都放得下', async ({ page, context, venue, find }) => {
+    // 只有打開「只看招商中」、按過分享才看得到，上面逐頁檢查時沒有
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.addInitScript(() => Object.defineProperty(navigator, 'share', { value: undefined }));
+    await installFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    const copied = page.getByRole('alert').filter({ hasText: '已拷貝' });
+
+    await find.goto();
+    await page.getByRole('button', { name: /^只看招商中，/ }).tap();
+    await page.getByRole('button', { name: '分享招商清單', exact: true }).tap();
+    await expect(copied).toBeVisible();
+    await emulateFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    await expectTextInPlace(page, '找攤位');
+
+    await venue.goto(EAST_MARKET.id);
+    const share = page.getByRole('button', { name: '分享', exact: true });
+    await share.tap();
+    await expect(copied).toBeVisible();
+    await emulateFontScale(page, LARGEST_ACCESSIBILITY_SCALE);
+    await expectTextInPlace(page, '場地頁');
+    await expectInsideScreen(page, share, '「分享」');
+    expect(await visibleScrollRatio(page), '場地頁的內容區').toBeGreaterThanOrEqual(MIN_CONTENT_RATIO);
   });
 
   test('找攤位地圖模式（最大的輔助字級）：看得到內容，也切得回清單', async ({ page, find }) => {

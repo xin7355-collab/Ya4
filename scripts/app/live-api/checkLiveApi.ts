@@ -29,6 +29,7 @@ export const READ_LABELS: Readonly<Record<ReadMethod, string>> = {
   nearby: '附近的場地',
   inBBox: '地圖範圍內的場地',
   findVenues: '找攤位',
+  recruitmentNotices: '分享招商清單的公告網址',
   recentFeePlans: '最近確認的攤位費',
   searchStallItems: '我要賣什麼',
 };
@@ -152,6 +153,7 @@ export async function checkLiveApi(
     () => repo.findVenues({ includeUnknownLegal: true, byArea: true }, { limit: 1 }),
     ([first]) => (firstCounty && first?.countyCode !== firstCounty ? '讀得到，但沒有照縣市排' : null),
   );
+  await read('recruitmentNotices', () => repo.recruitmentNotices([venue.id]));
   await read('recentFeePlans', () => repo.recentFeePlans(1));
   await read('searchStallItems', () => repo.searchStallItems('地瓜球', { limit: 1 }));
   return report;
