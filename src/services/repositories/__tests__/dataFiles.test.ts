@@ -7,6 +7,7 @@ import {
   DATA_FILES_FORMAT,
   DATA_FILES_REFRESH_MS,
   DataFilesVenueRepository,
+  type FetchFile,
   type MetaFile,
   type StallListsFile,
   type VenueFile,
@@ -63,8 +64,8 @@ function site(overrides: Record<string, Reply> = {}, { decodesGz = false } = {})
     ...overrides,
   };
   const reads: string[] = [];
-  const fetchFile = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    const asked = String(input).replace(`${BASE}/`, '');
+  const fetchFile: FetchFile = async (url, init) => {
+    const asked = url.replace(`${BASE}/`, '');
     reads.push(asked);
     await Promise.resolve();
     if (init?.signal?.aborted) throw new Error('aborted');
@@ -81,7 +82,7 @@ function site(overrides: Record<string, Reply> = {}, { decodesGz = false } = {})
         return Uint8Array.from(bytes).buffer;
       },
     } as Response;
-  }) as typeof fetch;
+  };
   return { files, reads, fetchFile };
 }
 
@@ -303,10 +304,10 @@ describe('資料檔版：卡住', () => {
   afterEach(() => void jest.useRealTimers());
 
   it('40 秒還沒下載完就放棄，當成連不上（畫面可以重試），不會一直轉', async () => {
-    const stuck = ((_url: RequestInfo | URL, init?: RequestInit) =>
+    const stuck: FetchFile = (_url, init) =>
       new Promise((_resolve, reject) => {
         init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
-      })) as typeof fetch;
+      });
     const repo = new DataFilesVenueRepository({ baseUrl: BASE, now: () => NOW, fetch: stuck });
     const result = repo.countsByCounty().catch((e: unknown) => classifyApiError(e));
     await jest.advanceTimersByTimeAsync(39_000);

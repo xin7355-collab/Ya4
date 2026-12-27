@@ -15,6 +15,7 @@ import { MAX_QUERY_RETRIES, isRetryableError, retryDelayMs } from '@/lib/apiErro
 import {
   DATA_FILES_FORMAT,
   DataFilesVenueRepository,
+  type FetchFile,
   type StallListsFile,
   type VenueFile,
   type VenuesFile,
@@ -142,8 +143,8 @@ export function openDataFiles(files: DataFiles, now: () => Date): DataFilesVenue
     'data/venues.json': files.venues,
     'data/stall-lists.json': files.stallLists,
   };
-  const read = async (input: Parameters<typeof fetch>[0]) => {
-    const text = JSON.stringify(byName[String(input).replace(/\.gz$/, '')]);
+  const read: FetchFile = async (url) => {
+    const text = JSON.stringify(byName[url.replace(/\.gz$/, '')]);
     return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode(text).buffer } as Response;
   };
   return new DataFilesVenueRepository({ baseUrl: 'data', now, fetch: read });

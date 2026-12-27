@@ -58,11 +58,17 @@ interface Loaded {
   stallLists: readonly LocalStallList[];
 }
 
+/**
+ * 用網址字串要一個檔案。不直接寫 typeof fetch：本機有 Expo 產生的 expo-env.d.ts、CI 沒有，兩邊的 fetch 型別不一樣，
+ * 本機通過的寫法到 CI 會變成型別錯誤。
+ */
+export type FetchFile = (url: string, init?: { signal?: AbortSignal }) => Promise<Response>;
+
 export interface DataFilesOptions {
   /** 檔案放在哪裡，例：/Ya4/app/data（結尾不加斜線） */
   baseUrl: string;
   now?: () => Date;
-  fetch?: typeof fetch;
+  fetch?: FetchFile;
 }
 
 /** 等 promise，取消時不等了（下載照樣繼續：別的畫面也在等同一份） */
@@ -95,7 +101,7 @@ async function textOf(res: Response): Promise<string> {
 export class DataFilesVenueRepository extends LocalVenueRepository {
   readonly mode = 'files' as const;
   private readonly baseUrl: string;
-  private readonly fetch: typeof fetch;
+  private readonly fetch: FetchFile;
   private loaded: Loaded | null = null;
   private loading: Promise<void> | null = null;
   private failedAt = 0;
@@ -107,7 +113,7 @@ export class DataFilesVenueRepository extends LocalVenueRepository {
     super(opts.now ?? (() => new Date()));
     this.baseUrl = opts.baseUrl;
     // 包一層：直接存 globalThis.fetch 再呼叫，瀏覽器會丟 Illegal invocation
-    this.fetch = opts.fetch ?? ((input, init) => fetch(input, init));
+    this.fetch = opts.fetch ?? ((url, init) => fetch(url, init));
   }
 
   /** 網站上這份資料是什麼時候整理的（毫秒）。只讀 meta.json：每一頁都會問，不能為了這個下載整份 */

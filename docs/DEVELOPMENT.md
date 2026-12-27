@@ -544,6 +544,11 @@ PGHOST=localhost PGPORT=5432 PGUSER=postgres PGPASSWORD=postgres npm run db:test
 - `.env` 不進 repo（`.gitignore`），兩道都掃不到本機 `.env`；提交前仍要自己看一次 diff。
 
 **ESLint**：設定檔 `eslint.config.js` 只沿用官方 `eslint-config-expo`，不在裡面關規則（floor-guard 會擋新增的 `off`／`warn`）；eslint 與 eslint-config-expo 都沒有 install 腳本，`npm ci --ignore-scripts` 後可直接跑。
+**本機過、CI 不過**：本機跑過 Expo 以後會多出兩個不進 repo 的型別檔（`expo-env.d.ts`、`.expo/types/`），CI 沒有，`fetch` 這類全域函式的型別會跟著不一樣（2026-12-27 遇過）。在乾淨的一份程式裡跑就會重現：
+```bash
+git worktree add --detach /tmp/ya4-clean HEAD && cd /tmp/ya4-clean && npm ci --ignore-scripts && npm run typecheck
+```
+
 - commit 訊息含 `[skip ci]` 會跳過 CI，只用在 checkpoint，不可用在要合併的提交。
 
 **Actions 版本（所有 workflow 共用，2026-12-05）**：`actions/checkout@v7`、`actions/setup-node@v7`、`actions/upload-artifact@v7`、`actions/upload-pages-artifact@v5`、`actions/deploy-pages@v5`、`supabase/setup-cli@v3`，都跑在 Node 24（或是組合式 action，本身不帶 Node）。
