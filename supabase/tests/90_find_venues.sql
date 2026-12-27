@@ -56,7 +56,7 @@ begin
     'session_types text[]', 'weekdays smallint[]', 'daily_fee_min integer', 'daily_fee_max integer',
     'has_commission boolean', 'recruitment_status text', 'verification_level verification_level',
     'verified_at timestamp with time zone', 'freshness text', 'is_demo boolean', 'has_fee_plan boolean',
-    'fee_goods_limited boolean', 'recruitment_last_day date'],
+    'fee_goods_limited boolean', 'recruitment_last_day date', 'description text'],
     '回傳欄位：' || v_out::text;
   assert (select pronargdefaults from pg_proc where proname = 'find_venues') = 14, '14 個參數都有預設值（舊版 App 不送 p_by_area 也叫得到）';
   assert (select not prosecdef from pg_proc where proname = 'find_venues'), 'find_venues 為 SECURITY INVOKER';
@@ -94,19 +94,23 @@ begin
   assert (select bool_and(distance_m is null) from public.find_venues()), '無座標時 distance_m 為 null';
 
   -- 與 v_venue_cards 一致（名稱、行政區、座標、合法依據、時效、招商實際狀態、時段類型、有沒有攤位費方案、
-  -- 是不是只適用部分品項、招商中的最後一天、每週哪幾天營業）
+  -- 是不是只適用部分品項、招商中的最後一天、每週哪幾天營業、場地說明）
   assert not exists (
     select 1
     from public.find_venues(p_include_unknown_legal => true) f
     join public.v_venue_cards c on c.id = f.id
     where (f.name, f.venue_kind, f.legal_basis, f.district_code, f.district_name, f.county_code, f.county_name,
            f.lng, f.lat, f.session_types, f.recruitment_status, f.verification_level, f.verified_at, f.freshness, f.is_demo,
-           f.has_fee_plan, f.fee_goods_limited, f.recruitment_last_day, f.weekdays)
+           f.has_fee_plan, f.fee_goods_limited, f.recruitment_last_day, f.weekdays, f.description)
           is distinct from
           (c.name, c.venue_kind, c.legal_basis, c.district_code, c.district_name, c.county_code, c.county_name,
            c.lng, c.lat, c.session_types, c.recruitment_status, c.verification_level, c.verified_at, c.freshness, c.is_demo,
-           c.has_fee_plan, c.fee_goods_limited, c.recruitment_last_day, c.weekdays)
+           c.has_fee_plan, c.fee_goods_limited, c.recruitment_last_day, c.weekdays, c.description)
   ), 'find_venues 欄位與 v_venue_cards 一致';
+  -- 說明要真的讀到字，不是兩邊都 null 才一樣（卡片靠它寫「正在改建」「這裡是中繼市場」）
+  assert (select description from public.find_venues() where short_id = 'tcdemo01')
+       = (select description from public.venues where short_id = 'tcdemo01'), '場地說明和資料表一樣';
+  assert (select pg_catalog.char_length(description) from public.find_venues() where short_id = 'tcdemo01') > 0, '場地說明讀得到字';
 
   -- 每營業日費用與 v_stall_fee_plan_summary 現行方案一致
   assert not exists (
@@ -224,9 +228,8 @@ begin
   select * into r from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 5) limit 1;
   assert r.short_id = 'tcdemo01' and r.distance_m < 1, '最近的是東區市場：' || r.short_id;
   assert (select bool_and(d >= prev) from (
-            select distance_m d, lag(distance_m, 1, 0::double precision) over (order by ord) prev
-            from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)
-                 with ordinality as f(id, short_id, name, a, b, c, dd, e, g, h, i, distance_m, j, k, l, m, n, o, p, q, s, t, u, v, w, ord)) x),
+            select f.distance_m d, lag(f.distance_m, 1, 0::double precision) over (order by f.ordinality) prev
+            from public.find_venues(p_lng => 120.69903, p_lat => 24.13833) with ordinality f) x),
     '有座標時依距離遞增';
   assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833)) = 8, '只給座標不限距離';
   assert (select count(*) from public.find_venues(p_lng => 120.69903, p_lat => 24.13833, p_radius_km => 0.5)) = 1, '500 公尺內只有東區';

@@ -471,7 +471,8 @@ public.find_venues(
   recruitment_status text, verification_level verification_level,
   verified_at timestamptz, freshness text, is_demo boolean,
   has_fee_plan boolean, fee_goods_limited boolean,
-  recruitment_last_day date
+  recruitment_last_day date,
+  description text                         -- 場地說明（20261227000005）
 )
 ```
 
@@ -490,7 +491,7 @@ public.find_venues(
 | `p_limit`／`p_offset` | limit 夾在 1–50；offset 夾在 0–10000 |
 | `p_by_area` | `true`＝先照縣市（`counties.sort_order`，和 App 地圖資產的順序相同）、再照鄉鎮市區代碼，同一區裡才照下一列的順序。給首頁的清單用（依縣市、鄉鎮市區分組）：一頁接一頁就是照縣市往下列（[20261226000011](../supabase/migrations/20261226000011_recruitment_last_day_by_area.sql)）。App 要照縣市排才送這個參數 |
 | 排序 | 有座標：距離 → 名稱 → id。沒座標：分四段（0 現在能報名〔open、always_open 的實際狀態〕、1 有攤位費〔同 `has_fee_plan`〕、2 知道每週哪幾天營業〔同 `weekdays` 有值〕、3 其他）→ 招商最後一天由近到遠（沒有截止日的在後）→ 名稱 → id（[20261227000001](../supabase/migrations/20261227000001_find_order_card_weekdays.sql)；前端同一套規則 `src/lib/venueOrder.ts`）。「哪些場地有」三份清單先各算一次再對，不是每個候選場地查三次；有座標時不算。名稱固定用 Unicode 字碼順序（`collate "C"`，[20261204000006](../supabase/migrations/20261204000006_find_venues_name_order.sql)）：資料庫預設排序規則因主機而異（en_US 會忽略空白、大小寫不分），與 App 的 Mock 排序對不起來 |
-| 回傳 | `weekdays`＝weekly∪daily 推得的營業星期（農曆／不定期不列）；`daily_fee_*`＝現行方案估算的 min 的最小值／max 的最大值（無法估算的方案略過，全部無法估算＝null；§6.3）；`has_commission`＝任一現行方案有**以百分比計價**的 `commission`（`pct_min` 有值；金額計價的 commission 不算，[ADR-0010](./adr/0010-fee-estimate-rule.md)）；`recruitment_status`＝實際狀態（優先序同 §5.6）；`freshness` 用 `venue_core`；`has_fee_plan`＝場地頁列得出至少一個攤位費方案（未刪除、還沒結束：目前有效或未來生效，和 App 的 `publicFeePlans` 同一條線；和算不算得出金額無關，[20261225000006](../supabase/migrations/20261225000006_has_fee_plan.sql)）；`fee_goods_limited`＝目前有效的方案全部限定品項（沒有一個 `goods_scope = 'any'`；還沒開始、已結束、已刪除的不看，沒有現行方案＝false，和 App 的 `isFeeGoodsLimited` 同一條線，[20261226000010](../supabase/migrations/20261226000010_fee_goods_limited.sql)）；`recruitment_last_day`＝招商中的最後一天（§6.5，20261226000011）。回傳欄位變了不能用 `create or replace`，這三支 migration 都是先 `drop function` 再建（同一個交易），權限與註解一併重寫 |
+| 回傳 | `weekdays`＝weekly∪daily 推得的營業星期（農曆／不定期不列）；`daily_fee_*`＝現行方案估算的 min 的最小值／max 的最大值（無法估算的方案略過，全部無法估算＝null；§6.3）；`has_commission`＝任一現行方案有**以百分比計價**的 `commission`（`pct_min` 有值；金額計價的 commission 不算，[ADR-0010](./adr/0010-fee-estimate-rule.md)）；`recruitment_status`＝實際狀態（優先序同 §5.6）；`freshness` 用 `venue_core`；`has_fee_plan`＝場地頁列得出至少一個攤位費方案（未刪除、還沒結束：目前有效或未來生效，和 App 的 `publicFeePlans` 同一條線；和算不算得出金額無關，[20261225000006](../supabase/migrations/20261225000006_has_fee_plan.sql)）；`fee_goods_limited`＝目前有效的方案全部限定品項（沒有一個 `goods_scope = 'any'`；還沒開始、已結束、已刪除的不看，沒有現行方案＝false，和 App 的 `isFeeGoodsLimited` 同一條線，[20261226000010](../supabase/migrations/20261226000010_fee_goods_limited.sql)）；`recruitment_last_day`＝招商中的最後一天（§6.5，20261226000011）；`description`＝場地說明，和 `v_venue_cards` 同一個值、沒有是 null（[20261227000005](../supabase/migrations/20261227000005_find_venue_description.sql)）：卡片寫第一句，例「市場正在改建」。回傳欄位變了不能用 `create or replace`，這四支 migration 都是先 `drop function` 再建（同一個交易），權限與註解一併重寫 |
 | 錯誤 `22023` | lng／lat 只給一個、座標超出 WGS84、半徑沒座標或 ≤ 0、星期不在 1–7、費用上限 < 0、代碼格式錯、陣列超過上限 |
 | 費用篩選的成本（已知、P1 接受） | 有 `p_max_daily_fee` 時對每個候選場地逐一以 plpgsql 估算（O(候選數)）。本機實測 3,000 個 published 場地（anon）：不篩費用約 40–55 ms、篩費用約 0.65–0.80 s（約 15–20 倍）、加 5 km 半徑仍約 0.55 s。原本寫「全國擴充前」改成預先計算（venues 加 `daily_fee_min／max`、`has_commission`，由攤位費與時段 trigger 維護，或每日 refresh 的 materialized view）。2026-12-10 全國開放時重新評估（[ADR-0019](./adr/0019-nationwide-open.md)）：預計公開場地約 1,000–1,500 個，照上面的實測與候選數成正比推估約 0.2–0.4 s（沒實測），先不做；**公開場地超過 2,000 個或實測篩攤位費超過 1 s 就做**。在那之前 limit／offset／半徑上限不可放寬 |
 
