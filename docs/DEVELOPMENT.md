@@ -817,6 +817,7 @@ async function ping(env) {
 4. 入口頁第二顆按鈕的 `data-sdk`、`runtime-version` 填新的那一版（runtime 沒用過的號碼，例如 `1.1.0` → `1.2.0`）。
 5. **只有** `package.json`、`package-lock.json`、`app.json`（`version` 換成第二顆的 runtime）做成一個 commit 推上去 → CI 全過 → App Preview 推到新的 runtime → 看紀錄「入口頁的每一顆按鈕都打得開」：第二顆是新的 SDK，第一顆維持舊的。
 6. `git revert` 第 5 步的 commit 再推一次，平常的更新繼續走現在的 SDK。
+7. Expo Go 還沒換版、功能又改了不少時，把第二顆也更新一次：`git revert` 第 6 步的 commit（三個檔就換回新 SDK，衝突只會在 `package.json` 後來加的指令）→ 先在副本照 CI 跑一遍、加上整套 e2e → 推 → 再 revert 回來推一次。2026-12-27 這樣做過兩次。
 
 **第二段：Expo Go 換版後，正式升級**
 
