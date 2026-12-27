@@ -1,0 +1,48 @@
+{
+  "format": 1,
+  "id": "20270107-taichung-vendor-zones",
+  "label": "臺中市攤販集中區：11 處管理單位、4 處現況說明、2 個可能沒有營業的夜市不再標營業日、別名",
+  "made_on": "2026-12-27",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "臺中市政府新聞 2026 年 10 月夜市活動名單.csv",
+      "source": {"kind":"official_site","title":"台中購物節「就市好買 台中好市券」活動的 17 處夜市與市集（2026 年 10 月）","publisher":"臺中市政府","url":"https://www.taichung.gov.tw/3398146/post"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"鹿峰夜市攤販集中區","district_name":"臺中市沙鹿區","session_type":"night_market","recurrence":{"kind":"unknown"},"note":"以前是每週五、六 16:00–01:00。市府 2025 年以後的夜市活動名單都沒有再列這裡，現在有沒有營業還沒有查到，去之前請先問市府經濟發展局。"}},
+        {"row_no":3,"raw":{"venue_name":"大坑九號夜市攤販集中區","district_name":"臺中市北屯區","session_type":"night_market","recurrence":{"kind":"unknown"},"note":"以前是每週五、六、日 16:00–01:00。市府 2026 年 10 月的夜市活動名單沒有列這裡，現在有沒有營業還沒有查到，去之前請先問市府經濟發展局。"}}
+      ]
+    }
+  ],
+  "session_removals": [
+    {"name":"鹿峰夜市攤販集中區","district_code":"66000130","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5,6]},"opens_at":"16:00","closes_at":"01:00","reason":"市府 2025 年以後的夜市活動名單都沒有再列這裡，不能再每週五、六標「營業中」；同一包改寫成「營業日未提供」，說明寫以前的時間"},
+    {"name":"大坑九號夜市攤販集中區","district_code":"66000080","session_type":"night_market","recurrence":{"kind":"weekly","byday":[5,6,7]},"opens_at":"16:00","closes_at":"01:00","reason":"市府 2026 年 10 月的夜市活動名單都沒有列這裡（2025 年 11 月還有），不能再每週五、六、日標「營業中」；同一包改寫成「營業日未提供」，說明寫以前的時間"}
+  ],
+  "aliases": [
+    {"name":"華美市集攤販集中區","district_code":"66000060","add":["華美黃昏市集"],"basis":"市府新聞2017-01-14（taichung.gov.tw/989997）寫「華美黃昏市集」"},
+    {"name":"明道花園城攤販集中區","district_code":"66000230","add":["烏日早市"],"basis":"市府新聞2024-10-22、10-26（taichung.gov.tw/2788240、2796762）把明道花園城早市稱為「烏日早市」"},
+    {"name":"捷運總站夜市攤販集中區","district_code":"66000080","add":["捷運夜市"],"basis":"市府新聞2021-04-03（taichung.gov.tw/1757767）開幕時的名稱就是「捷運夜市」"},
+    {"name":"梨山水果市集攤販集中區","district_code":"66000290","add":["梨山水果攤販集中區"],"basis":"市府新聞2023-08-25（taichung.gov.tw/2433874）的寫法"}
+  ],
+  "descriptions": [
+    {"name":"鹿峰夜市攤販集中區","district_code":"66000130","from":null,"to":"可能已經沒有營業：臺中市政府 2025 年以後的夜市活動名單，都沒有再列這裡（2024 年 11 月還有）。去之前或想擺攤，請先問市府經濟發展局。以前是每週五、六下午 4 時到凌晨 1 時營業；市府 2022 年核准時預計 150 攤，許可到 2028 年 2 月 15 日。","url":"https://www.taichung.gov.tw/3398146/post","basis":"市府新聞2026-10-22（17處）、2026-10-30（12處夜市）、2025-11-05（20處）、2025-05-02都沒有鹿峰夜市；2024-11-04（2808854）還有。許可期間與攤數：2022-04-19（2036249）。經發局頁面標停止營業只看到搜尋摘要"},
+    {"name":"大坑九號夜市攤販集中區","district_code":"66000080","from":null,"to":"可能已經沒有營業：臺中市政府 2026 年 10 月的夜市活動名單沒有列這裡（2025 年 11 月還有）。去之前或想擺攤，請先問市府經濟發展局。以前是每週五、六、日下午 4 時到凌晨 1 時營業。","url":"https://www.taichung.gov.tw/3398146/post","basis":"市府新聞2026-10-22（17處）、2026-10-30（12處夜市，3403587）都沒有大坑九號夜市；2025-11-05（3136283）的20處還有。經發局頁面的核准年限到2026-08-31，只看到搜尋摘要，沒有寫進說明"},
+    {"name":"明道花園城攤販集中區","district_code":"66000230","from":null,"to":"市府的設置許可到 2027 年 5 月 9 日，想長期擺攤，請先問管理委員會會不會再申請。範圍是興祥街，從中山路到信義街口；2021 年核准時有 69 攤，生鮮蔬果、魚肉、小吃、百貨服飾都有（臺中市政府 2021/5/13 新聞）。","url":"https://www.taichung.gov.tw/1786785/post","basis":"市府新聞2021-05-13：許可期間110年5月10日至116年5月9日共6年，興祥街（中山路至信義街口），69家攤販"},
+    {"name":"梨山水果市集攤販集中區","district_code":"66000290","from":null,"to":"攤商大多賣在地的水果和農產品。市府核准 56 攤，在中正路上，從梨山賓館前面開始（臺中市政府 2023/8/25 新聞）。","url":"https://www.taichung.gov.tw/2433874/post","basis":"市府新聞2023-08-25：107年由經發局核准設置，核准攤位數56攤，中正路（梨山賓館前起），「攤商大多以販售在地水果、農產為主」"}
+  ],
+  "contacts": [
+    {"name":"逢甲觀光夜市攤販集中區","district_code":"66000060","manager_org":"逢甲觀光夜市攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/3403587/post","basis":"市府新聞2026-10-30寫這個全名；2026-10-21（3397309）、2020-06-29（1552820）也是"},
+    {"name":"大甲蔣公路觀光夜市攤販集中區","district_code":"66000110","manager_org":"大甲蔣公路觀光夜市攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/1552820/post","basis":"市府新聞2020-06-29列出6個夜市的管理委員會全名；2026-10-22的活動名單還有這個夜市"},
+    {"name":"中華路觀光夜市攤販集中區","district_code":"66000010","manager_org":"中華路觀光夜市攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/1552820/post","basis":"市府新聞2020-06-29寫這個全名；2025-11-05（3136283）寫「中華路觀光夜市管理委員會」"},
+    {"name":"忠孝路觀光夜市攤販集中區","district_code":"66000030","manager_org":"忠孝路觀光夜市攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/1552820/post","basis":"市府新聞2020-06-29寫這個全名；2026-10-30的物調券名單還有這個夜市"},
+    {"name":"昌平夜市攤販集中區","district_code":"66000080","manager_org":"昌平夜市攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/1552820/post","basis":"市府新聞2020-06-29寫這個全名；2026-10-22的活動名單還有這個夜市"},
+    {"name":"長億夜市攤販集中區","district_code":"66000270","manager_org":"長億夜市攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/1552820/post","basis":"市府新聞2020-06-29寫這個全名；2026-11-15（3413966）市府在這個夜市辦抽獎"},
+    {"name":"日南觀光夜市攤販集中區","district_code":"66000110","manager_org":"日南觀光夜市攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/3407199/post","basis":"市府新聞2026-11-04寫這個全名"},
+    {"name":"明道花園城攤販集中區","district_code":"66000230","manager_org":"明道花園城攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/2228038/post","basis":"市府新聞2022-11-19寫這個全名；2026-10-22的活動名單還有這個市集"},
+    {"name":"華美市集攤販集中區","district_code":"66000060","manager_org":"華美黃昏市集攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/989997/post","basis":"市府新聞2017-01-14寫這個全名；2026-10-22的活動名單還有華美市集"},
+    {"name":"梧棲中港觀光夜市攤販集中區","district_code":"66000140","manager_org":"中港觀光夜市攤集區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/3430578/post","basis":"市府新聞2026-12-11；原文把「攤集區」誤寫成「攤級區」，照意思改正"},
+    {"name":"梨山水果市集攤販集中區","district_code":"66000290","manager_org":"梨山水果攤販集中區管理委員會","contact_phone":null,"url":"https://www.taichung.gov.tw/2433874/post","basis":"市府新聞2023-08-25寫「梨山水果攤販集中區管委會」；2026-10-22的活動名單還有這個市集"}
+  ]
+}

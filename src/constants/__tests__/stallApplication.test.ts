@@ -155,8 +155,17 @@ describe('各縣市攤販集中區與合法夜市的攤位怎麼申請', () => {
   /** 一份說明畫面上會出現的每一行（管理單位查得到、查不到兩種都看） */
   const allLines = (g: ZoneStallGuide) => [...g.lines(null), ...g.lines('某某夜市管理委員會'), ...g.steps];
 
-  it('七個縣市（臺中市的法規網站打不開，還沒有）；依據的法規是那個縣市的', () => {
-    expect(Object.keys(ZONE_STALL_GUIDES).sort()).toEqual(['10017', '10020', '63000', '64000', '65000', '67000', '68000']);
+  it('六都加基隆、嘉義市都有；依據的法規是那個縣市的', () => {
+    expect(Object.keys(ZONE_STALL_GUIDES).sort()).toEqual([
+      '10017',
+      '10020',
+      '63000',
+      '64000',
+      '65000',
+      '66000',
+      '67000',
+      '68000',
+    ]);
     for (const [code, g] of ZONES) {
       const county = taiwanMap.counties.find((c) => c.code === code);
       expect(g.basis.startsWith(county!.name)).toBe(true);
@@ -186,6 +195,15 @@ describe('各縣市攤販集中區與合法夜市的攤位怎麼申請', () => {
 
   it('按鈕與公有市場同一套規則', () => {
     for (const [, g] of ZONES) expectLinks(g.links);
+  });
+
+  it('臺中市的條例全文打不開、照新聞稿寫：依據那一行要講明，新聞稿沒寫的不能寫得像規定', () => {
+    const g = ZONE_STALL_GUIDES['66000']!;
+    expect(g.basis).toContain('市府新聞稿');
+    const text = allLines(g).map((l) => l.text).join('');
+    expect(text).toContain('市府的新聞稿沒有寫');
+    // 搜尋摘要看得到的（自然人、法人都能申請、30 攤以上、到期前三個月申請續辦）沒有打開原文，不寫進畫面
+    expect(text).not.toMatch(/設籍|自然人|\d+ 元|三個月/);
   });
 
   it('每一個出處與按鈕的網址都寫在 docs/DATA_SOURCES.md，文件也寫同一天查的', () => {

@@ -4,6 +4,7 @@
  * 示意資料改版時只要改這一個檔案。
  */
 import { CITY_STALL_GUIDES } from '../../src/constants/stallApplication';
+import { ZONE_STALL_GUIDES } from '../../src/constants/zoneStallGuides';
 
 /** 示意資料唯一有場地的縣市（13 個場地；ADR-0019 起 App 不分試點，看件數決定有沒有資料） */
 export const DEMO_COUNTY = {
@@ -122,6 +123,9 @@ export const TAICHUNG_STALL_GUIDE = {
   link: TAICHUNG.links[0],
 } as const;
 
+/** 臺中市的攤販集中區、合法夜市也有自己的說明（和上面一樣直接讀程式裡那一份） */
+export const TAICHUNG_ZONE_GUIDE = ZONE_STALL_GUIDES['66000']!;
+
 /**
  * 合法性未查證、待驗證、2024-05-01 之後沒再確認的商圈：合法性是灰色的「合法性未查證」；
  * 場地資料 730 天以上沒確認（新鮮度「可能過時」），可信度是橘色的「資料可能過時」（APP_SPEC §5.3、§5.4）
@@ -135,6 +139,7 @@ export const FENGYUAN_DISTRICT = {
 export const NORTH_NIGHT = {
   id: '7b1c4a10-0002-4000-8000-000000000002',
   name: '【示意】北區學區夜市',
+  managerOrg: '【示意】夜市自治會',
   /** 沿路擺的：地圖上的點是大概位置（示意資料的誤差是 176 公尺，往上進位到 10 公尺） */
   address: '臺中市北區示意街一段（示意路至示意東路）',
   rangeNote: '地圖上的點是大概位置，攤位可能在周圍約 180 公尺內。',

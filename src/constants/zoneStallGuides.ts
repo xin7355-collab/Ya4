@@ -6,13 +6,14 @@
  * 而且差很多——臺北要先有攤販營業許可證、高雄要設籍 6 個月還要向市府登記、新北和桃園是加入自治組織就好、
  * 嘉義市要加入那一段路的自治會、臺南由夜市自己安排。拿公有市場那一套去問會白跑。
  *
- * 只列打開原文看過、而且寫了「誰可以擺」或「攤位歸誰管」的七個縣市；沒有的縣市不列，不拿別的縣市的規定去套。
- * 臺中市有自己的自治條例，可是法規網站從查資料的環境打不開，只在搜尋摘要看到的不寫。
+ * 只列打開原文看過、而且寫了「誰可以擺」或「攤位歸誰管」的八個縣市；沒有的縣市不列，不拿別的縣市的規定去套。
+ * 臺中市的法規網站從查資料的環境打不開，照市府自己的新聞稿寫；新聞稿沒寫到的（攤販個人的資格、道路使用費多少錢）
+ * 在畫面上直接說要問，不照搜尋摘要寫。
  * 更新方式：照 sources 一頁一頁重看，改這個檔與 ZONE_GUIDE_CHECKED_ON（docs/DATA_SOURCES.md「攤販集中區與夜市的攤位怎麼申請」）。
  */
 import type { StallGuideLine, StallGuideLink } from './stallApplication';
 
-/** 這些規定是哪一天查的（畫面上會寫出來）。嘉義市是 2026-12-27 查的，其他六個沒有重看，所以寫比較早的那一天 */
+/** 這些規定是哪一天查的（畫面上會寫出來）。嘉義市、臺中市是 2026-12-27 查的，其他六個沒有重看，所以寫比較早的那一天 */
 export const ZONE_GUIDE_CHECKED_ON = '2026-12-26';
 
 export interface ZoneStallGuide {
@@ -45,6 +46,7 @@ const NT_SELF_GOVERNING =
   '&param=pn%3d1%26mid%3d30%26id%3d36%26key%3d';
 const CYPW = 'https://economic.chiayi.gov.tw/';
 const KHEDB = 'https://edbkcg.kcg.gov.tw/';
+const TCNEWS = 'https://www.taichung.gov.tw/';
 const KHCC = 'https://cissearch.kcc.gov.tw/Upload/Attachment/';
 
 const KAOHSIUNG_BASIS = '高雄市攤販臨時集中場管理自治條例（2020 年 3 月修正）';
@@ -135,6 +137,33 @@ export const ZONE_STALL_GUIDES: Readonly<Record<string, ZoneStallGuide>> = {
     steps: [],
     links: [{ label: '看自治條例', url: 'https://edb.tycg.gov.tw/News_Content.aspx?n=3794&sms=9977&s=546267' }],
     sources: ['https://edb.tycg.gov.tw/News_Content.aspx?n=3794&sms=9977&s=546267'],
+  },
+  // 全文打不開（見檔頭），每一句都是市府新聞稿寫的：許可給整個集中區、道路上的要設管理委員會（2015-12-24、2016-06-23）；
+  // 一次最長 6 年、期滿可以再申請（2015-12-01）；道路上的收道路使用費（2017-05-12、2018-05-23，沒寫多少）
+  '66000': {
+    basis: '臺中市攤販集中區設置管理自治條例（照市府新聞稿寫的重點）',
+    lines: (org) => [
+      {
+        label: '要問誰',
+        text:
+          `先問${org ?? '這裡的管理委員會或經營的業者'}有沒有空位、市府的許可到哪一天；` +
+          '問不到就問臺中市政府經濟發展局。',
+      },
+      {
+        label: '誰可以擺',
+        text: '市府許可的是整個集中區，一次最長 6 年。個人要符合什麼資格，市府的新聞稿沒有寫，要問管理的單位。',
+      },
+      { label: '費用', text: '在道路上的集中區，市府會向攤販收道路使用費。多少錢、有沒有其他費用，要先問清楚。' },
+    ],
+    steps: [],
+    links: [{ label: '看市府的說明', url: `${TCNEWS}980527/post` }],
+    sources: [
+      `${TCNEWS}980527/post`,
+      `${TCNEWS}972875/post`,
+      `${TCNEWS}971760/post`,
+      `${TCNEWS}996009/post`,
+      `${TCNEWS}1008064/post`,
+    ],
   },
   // 自治條例第 5～7 條（2026-10-01 修正）。整部條例沒有攤販個人的資格，管理組織的任務有「安置攤販」
   '67000': {

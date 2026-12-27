@@ -11,8 +11,8 @@
  * - 地圖上的點是大概位置時寫攤位可能在周圍多遠；點準的、已歇業的不寫 → 本檔；幾公尺才寫、分享文字 → jest geo.test.ts、
  *   shareText.test.ts
  * - 正式資料常見、示意資料沒有的樣子（項目備註很長、沒有確認日期、沒有常見攤販種類、平日和假日分成兩個時段）→ 本檔
- * - 公有市場沒有在招攤時寫攤位怎麼申請 → 本檔；各縣市寫什麼、攤販集中區與合法夜市的說明（示意場地都在臺中市，
- *   臺中市沒有）→ jest stallApplication.test.ts（lib 與 constants 各一份）；按鈕不算 outbound_click → analytics.spec.ts
+ * - 公有市場、合法夜市沒有在招攤時寫攤位怎麼申請 → 本檔（示意場地都在臺中市）；各縣市寫什麼、攤販集中區 → jest
+ *   stallApplication.test.ts（lib 與 constants 各一份）；按鈕不算 outbound_click → analytics.spec.ts
  * - 沒有電話時列出可以先問的機關（示意資料不列）→ 本檔；挑哪一個機關 → jest askFirst.test.ts、localOffices.test.ts；
  *   點了不算 outbound_click → analytics.spec.ts
  * - 飛航模式下打開看過的場地 → 本檔（重新開 App）；App 開著時斷網 → offline.spec.ts
@@ -37,6 +37,7 @@ import {
   NORTH_NIGHT,
   QINGSHUI_CLOSED,
   TAICHUNG_STALL_GUIDE,
+  TAICHUNG_ZONE_GUIDE,
   TAIPING_MORNING,
   WUQI_CLOSED_BY_NEWS,
   WURI_PAUSED,
@@ -358,7 +359,7 @@ test.describe('招商截止：場地頁與清單卡片同一個狀態', () => {
   });
 });
 
-test.describe('公有市場的攤位怎麼申請', () => {
+test.describe('公有市場、合法夜市的攤位怎麼申請', () => {
   test('沒有在招攤的公有市場：先寫空攤公告與申請資格，按一下才列步驟、再按收起來；排在免責上面', async ({ page, venue }) => {
     const { agency, announce, who, how, link } = TAICHUNG_STALL_GUIDE;
     await venue.goto(TAIPING_MORNING.id);
@@ -398,8 +399,30 @@ test.describe('公有市場的攤位怎麼申請', () => {
     await expect(venue.stallGuideHeading).toBeVisible();
   });
 
-  test('活動場地、合法性未查證、暫停營業、已歇業，還有沒查到攤販規定的臺中市夜市都不列', async ({ venue }) => {
-    for (const v of [XITUN_FAIR, NANTUN_EVENING, WURI_PAUSED, QINGSHUI_CLOSED, NORTH_NIGHT]) {
+  test('合法夜市：先問誰（寫出管理單位）、誰可以擺、費用一打開就列完，沒有「看申請步驟」；依據寫明照新聞稿', async ({
+    page,
+    venue,
+  }) => {
+    await venue.goto(NORTH_NIGHT.id);
+    await expect(venue.stallGuideHeading).toHaveText('夜市的攤位怎麼申請');
+    await expectAbove(venue.recruitmentStatus('已額滿'), venue.stallGuideHeading);
+    const lines = TAICHUNG_ZONE_GUIDE.lines(NORTH_NIGHT.managerOrg);
+    expect(lines[0].text).toContain(`先問${NORTH_NIGHT.managerOrg}有沒有空位`);
+    for (const line of lines) {
+      await expect(page.getByText(line.text, { exact: true }), line.label).toBeVisible();
+    }
+    await expect(venue.stallGuideToggle).toHaveCount(0);
+
+    const button = page.getByRole('button', { name: '看市府的說明', exact: true });
+    const basis = page.getByText(/^依據：臺中市攤販集中區設置管理自治條例（照市府新聞稿寫的重點）（\d{4}\/\d{2}\/\d{2} 查）。/);
+    await expectAbove(page.getByText(lines[lines.length - 1].text, { exact: true }), button);
+    await expectAbove(button, basis);
+    await expectAbove(basis, venue.disclaimers.nth(1));
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+  });
+
+  test('活動場地、合法性未查證、暫停營業、已歇業的都不列', async ({ venue }) => {
+    for (const v of [XITUN_FAIR, NANTUN_EVENING, WURI_PAUSED, QINGSHUI_CLOSED]) {
       await venue.goto(v.id);
       await expect(venue.heading(v.name)).toBeVisible();
       await expect(venue.sectionHeading('招商')).toBeVisible();

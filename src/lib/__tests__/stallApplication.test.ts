@@ -270,11 +270,27 @@ describe('stallGuide：攤販集中區與合法夜市用那個縣市自己的攤
     ...p,
   });
 
-  it('沒有查到規定的縣市不列（包括臺中市），不拿別的縣市或公有市場的規定去套', () => {
-    for (const countyCode of ['66000', '10009', '10002', '10018']) {
+  it('沒有查到規定的縣市不列，不拿別的縣市或公有市場的規定去套', () => {
+    for (const countyCode of ['10007', '10009', '10002', '10018']) {
       expect(stallGuide(at(countyCode), NOW)).toBeNull();
       expect(stallGuide(at(countyCode, { venueKind: 'fair_ground', legalBasis: 'vendor_zone' }), NOW)).toBeNull();
     }
+  });
+
+  it('臺中：先問管理單位有沒有空位、許可到哪一天；查不到管理單位的寫管理委員會或經營的業者；規定很短，不出現「看申請步驟」', () => {
+    const zone = { venueKind: 'night_market', legalBasis: 'vendor_zone' } as const;
+    const known = stallGuide(at('66000', { ...zone, managerOrg: '長億夜市攤販集中區管理委員會' }), NOW);
+    expect(known?.title).toBe('攤販集中區的攤位怎麼申請');
+    expect(known?.lines.map((l) => l.label)).toEqual(['要問誰', '誰可以擺', '費用']);
+    expect(line(known, '要問誰')).toBe(
+      '先問長億夜市攤販集中區管理委員會有沒有空位、市府的許可到哪一天；問不到就問臺中市政府經濟發展局。',
+    );
+    const unknown = stallGuide(at('66000', zone), NOW);
+    expect(line(unknown, '要問誰')).toMatch(/^先問這裡的管理委員會或經營的業者有沒有空位、/);
+    expect(line(unknown, '費用')).toContain('道路使用費');
+    expect(unknown?.steps).toEqual([]);
+    expect(unknown?.links.map((l) => l.label)).toEqual(['看市府的說明']);
+    expect(unknown?.note).toContain('依據：臺中市攤販集中區設置管理自治條例（照市府新聞稿寫的重點）');
   });
 
   it('標題照合法性寫，和頁面上面的徽章是同一種說法；場地類型是夜市、合法性是攤販集中區的寫攤販集中區', () => {
