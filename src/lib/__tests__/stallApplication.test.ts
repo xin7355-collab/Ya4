@@ -1,6 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
-import { CITY_STALL_GUIDES, RETAIL_MARKET_ACT } from '@/constants/stallApplication';
+import { CITY_STALL_GUIDES, OPERATOR_RUN_MARKETS, RETAIL_MARKET_ACT } from '@/constants/stallApplication';
 import { KAOHSIUNG_OFF_ROAD_GUIDE, ZONE_STALL_GUIDES, ZONES_WITH_OWN_RULES } from '@/constants/zoneStallGuides';
 import type { Recruitment, RecruitmentStatus } from '@/types/domain';
 
@@ -155,6 +155,60 @@ describe('stallGuide：縣市自己沒有寫的，用零售市場管理條例', 
     expect(line(stallGuide({ ...HUWEI, ...lieyu, managerOrg: null }, NOW), '怎麼申請')).toBe(
       '向管理這座市場的機關填申請書。',
     );
+  });
+});
+
+describe('stallGuide：攤位區交給民間公司經營的公有市場', () => {
+  const TAICHUNG = {
+    countyCode: '66000',
+    countyName: '臺中市',
+    districtCode: '66000070',
+    districtName: '南屯區',
+    managerOrg: '臺中市政府經濟發展局',
+  };
+  const CHUNSHE = { ...HUWEI, ...TAICHUNG, name: '春社市場' };
+
+  it('只寫跟誰租、先問誰；市府的空攤公告、設籍資格、申請步驟、頂讓都不列', () => {
+    expect(stallGuide(CHUNSHE, NOW)).toEqual({
+      title: '這座市場的攤位跟誰租',
+      lines: [
+        { label: '跟誰租', text: '市府把攤位區整個交給民間公司經營，攤位要跟那家公司談，不是向市府申請。' },
+        { label: '先問誰', text: '現在是哪一家公司、還有沒有攤位，先問臺中市政府經濟發展局。' },
+      ],
+      steps: [],
+      links: [],
+      note:
+        '依據：臺中市公有市場委託經營清冊、市府新聞（2026/12/27 查）。' +
+        '經營的公司會換，契約到期後也可能改由市府自己管。',
+    });
+  });
+
+  it('名單上的每一座都是這樣寫，依據照各自的縣市', () => {
+    for (const [countyCode, { basis, names }] of Object.entries(OPERATOR_RUN_MARKETS)) {
+      for (const name of names) {
+        const guide = stallGuide({ ...HUWEI, countyCode, name, managerOrg: '某某局' }, NOW);
+        expect([name, guide?.title]).toEqual([name, '這座市場的攤位跟誰租']);
+        expect(line(guide, '先問誰')).toContain('先問某某局。');
+        expect(guide?.note.startsWith(`依據：${basis}（`)).toBe(true);
+      }
+    }
+  });
+
+  it('同一個縣市的其他市場、別的縣市同名的市場，照一般的公有市場寫', () => {
+    for (const other of [
+      { ...CHUNSHE, name: '第二市場' },
+      { ...CHUNSHE, name: '后里第一市場' }, // 只有後棟 2 樓租出去，其他攤位照常
+      { ...HUWEI, name: '春社市場' },
+      { ...HUWEI, countyCode: '68000', countyName: '桃園市', name: '東門公有零售市場' }, // 原本的攤商還在
+    ]) {
+      expect([other.name, stallGuide(other, NOW)?.title]).toEqual([other.name, '公有市場的攤位怎麼申請']);
+    }
+  });
+
+  it('管理單位查不到的，先問的是市政府管市場的單位；正在招攤、已歇業的一樣不列', () => {
+    expect(line(stallGuide({ ...CHUNSHE, managerOrg: null }, NOW), '先問誰')).toContain('先問臺中市政府經濟發展局。');
+    expect(stallGuide({ ...CHUNSHE, recruitments: [recruitment('always_open')] }, NOW)).toBeNull();
+    expect(stallGuide({ ...CHUNSHE, status: 'permanently_closed' }, NOW)).toBeNull();
   });
 });
 

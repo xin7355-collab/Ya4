@@ -1,5 +1,5 @@
 /**
- * 這裡的攤位怎麼申請（場地頁「招商」最下面；APP_SPEC §4.4、ADR-0014 補充二十八、二十九）。
+ * 這裡的攤位怎麼申請（場地頁「招商」最下面；APP_SPEC §4.4、ADR-0014 補充二十八、二十九、三十九）。
  * 純函式，jest：__tests__/stallApplication.test.ts。規定與出處：公有市場在 src/constants/stallApplication.ts，
  * 攤販集中區與合法夜市在 src/constants/zoneStallGuides.ts。
  *
@@ -8,6 +8,8 @@
  */
 import {
   CITY_STALL_GUIDES,
+  OPERATOR_RUN_CHECKED_ON,
+  OPERATOR_RUN_MARKETS,
   RETAIL_MARKET_ACT,
   STALL_GUIDE_CHECKED_ON,
   type StallGuideLine,
@@ -79,6 +81,9 @@ function publicMarketGuide(venue: StallGuideVenue): StallGuide {
   // 縣的公有市場歸鄉鎮市公所管（條例第 4 條），所以不能一律寫「縣政府」
   const office = venue.managerOrg ?? localOfficeFor(venue)?.name ?? '管理這座市場的機關';
 
+  const operatorRun = OPERATOR_RUN_MARKETS[venue.countyCode];
+  if (operatorRun?.names.includes(venue.name)) return operatorRunGuide(office, operatorRun.basis);
+
   const steps: StallGuideLine[] = [{ label: '怎麼申請', text: city?.how ?? `向${office}填申請書。` }];
   if (city?.bring) steps.push({ label: '要準備', text: city.bring });
   // 有好幾種申請方式的（臺北）：怎麼決定寫在各自那一行，再套條例的優先順序會互相打架
@@ -120,6 +125,25 @@ function publicMarketGuide(venue: StallGuideVenue): StallGuide {
       `依據：${city ? `${city.agency}的網站、` : ''}${RETAIL_MARKET_ACT.name}` +
       `（${formatTaipeiDate(STALL_GUIDE_CHECKED_ON)} 查）。規定和日期會變，以公告為準。` +
       '整座出租或委託民間經營的市場，攤位要問經營的廠商。',
+  };
+}
+
+/**
+ * 攤位區整個交給公司經營的市場：只寫跟誰租、先問誰。
+ * 市府的空攤公告、設籍資格、申請步驟、頂讓規定都不列，那些是管市府自己出租的攤位。
+ */
+function operatorRunGuide(office: string, basis: string): StallGuide {
+  return {
+    title: '這座市場的攤位跟誰租',
+    lines: [
+      { label: '跟誰租', text: '市府把攤位區整個交給民間公司經營，攤位要跟那家公司談，不是向市府申請。' },
+      { label: '先問誰', text: `現在是哪一家公司、還有沒有攤位，先問${office}。` },
+    ],
+    steps: [],
+    links: [],
+    note:
+      `依據：${basis}（${formatTaipeiDate(OPERATOR_RUN_CHECKED_ON)} 查）。` +
+      '經營的公司會換，契約到期後也可能改由市府自己管。',
   };
 }
 

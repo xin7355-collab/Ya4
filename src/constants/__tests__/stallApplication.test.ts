@@ -9,6 +9,8 @@ import { taiwanMap } from '@/assets/maps';
 import { CITY_MARKET_OFFICES } from '@/constants/localOffices';
 import {
   CITY_STALL_GUIDES,
+  OPERATOR_RUN_CHECKED_ON,
+  OPERATOR_RUN_MARKETS,
   RETAIL_MARKET_ACT,
   STALL_GUIDE_CHECKED_ON,
   type CityStallGuide,
@@ -144,6 +146,43 @@ describe('各縣市公有市場的攤位怎麼申請', () => {
   it('查的日期是真的日期，文件也寫同一天', () => {
     expect(STALL_GUIDE_CHECKED_ON).toMatch(/^20\d{2}-\d{2}-\d{2}$/);
     expect(DATA_SOURCES).toContain(`公有市場的攤位怎麼申請（${STALL_GUIDE_CHECKED_ON}）`);
+  });
+});
+
+describe('攤位區交給民間公司經營的公有市場', () => {
+  interface Description {
+    name: string;
+    district_code: string;
+    to: string;
+  }
+  /** 寫入正式資料庫的說明（場地頁最上面、清單卡片的「現況」） */
+  const written = ['20261226-venue-works', '20270108-operator-run-markets'].flatMap(
+    (id) =>
+      (JSON.parse(readFileSync(`${__dirname}/../../../supabase/data/${id}.json`, 'utf8')) as { descriptions: Description[] })
+        .descriptions,
+  );
+  const LISTED = Object.entries(OPERATOR_RUN_MARKETS).flatMap(([code, g]) => g.names.map((name) => ({ code, name })));
+
+  it('名單上的每一座，寫入正式資料庫的說明都寫了是誰在經營、要先問誰：名稱打錯一個字，場地頁就會照舊教人向市府申請', () => {
+    expect(LISTED).toHaveLength(10);
+    for (const { code, name } of LISTED) {
+      const found = written.filter((d) => d.name === name && d.district_code.startsWith(code));
+      expect([name, found.length]).toEqual([name, 1]);
+      expect(found[0]!.to).toMatch(/經營|連鎖超市|連鎖超商|民間投資/);
+      expect(found[0]!.to).toMatch(/先問市府經濟發展局/);
+    }
+  });
+
+  it('不寫是哪一家公司：清冊上的契約多半到期了，可能已經換人', () => {
+    for (const d of written) expect(d.to).not.toMatch(/全聯|統一超商|股份有限公司|書局/);
+    for (const g of Object.values(OPERATOR_RUN_MARKETS)) expect(g.basis).not.toMatch(/公司|https?:|\d{2,4}-\d{3,4}/);
+  });
+
+  it('每一座的依據都寫在 docs/DATA_SOURCES.md，查的日期也一樣', () => {
+    expect(OPERATOR_RUN_CHECKED_ON).toMatch(/^20\d{2}-\d{2}-\d{2}$/);
+    const section = DATA_SOURCES.split(`\n## 交給民間公司經營的公有市場（${OPERATOR_RUN_CHECKED_ON}）\n`)[1]?.split('\n## ')[0];
+    expect(section).toBeDefined();
+    for (const { name } of LISTED) expect(section).toContain(name);
   });
 });
 
