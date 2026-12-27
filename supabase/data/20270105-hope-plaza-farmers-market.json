@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "id": "20270105-hope-plaza-farmers-market",
+  "label": "臺北希望廣場農民市集（新場地：營業時間、誰可以擺、管理單位與電話）",
+  "made_on": "2026-12-27",
+  "publish": true,
+  "replace_drafts": [],
+  "files": [
+    {
+      "entity_type": "venues",
+      "file_name": "台北希望廣場花蓮週新聞稿.csv",
+      "source": {"kind":"official_site","title":"台北希望廣場「花蓮週」新聞稿（2024 年 5 月 11 日）","publisher":"農業部農糧署（中央社訊息平台）","url":"https://www.cna.com.tw/postwrite/chi/370662"},
+      "rows": [
+        {"row_no":2,"raw":{"name":"臺北希望廣場農民市集","venue_kind":"fair_ground","address":"臺北市中正區北平東路31號（中央藝文公園內、華山藝文特區旁）","lng":121.52671,"lat":25.04595}}
+      ]
+    },
+    {
+      "entity_type": "venue_sessions",
+      "file_name": "台北希望廣場花蓮週新聞稿.csv",
+      "source": {"kind":"official_site","title":"台北希望廣場「花蓮週」新聞稿（2024 年 5 月 11 日）","publisher":"農業部農糧署（中央社訊息平台）","url":"https://www.cna.com.tw/postwrite/chi/370662"},
+      "rows": [
+        {"row_no":2,"raw":{"venue_name":"臺北希望廣場農民市集","district_name":"臺北市中正區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[6]},"opens_at":"10:00","closes_at":"19:00","note":"農糧署 2023 年 1 月、2024 年 5 月的新聞稿都寫星期六 10:00–19:00、星期日 10:00–18:00；2026 年 10 月農業部的新聞稿看得到還在辦。春節前的年貨大街會多開幾天，去之前先看市集的公告。"}},
+        {"row_no":3,"raw":{"venue_name":"臺北希望廣場農民市集","district_name":"臺北市中正區","session_type":"weekend_fair","recurrence":{"kind":"weekly","byday":[7]},"opens_at":"10:00","closes_at":"18:00","note":"農糧署 2023 年 1 月、2024 年 5 月的新聞稿都寫星期六 10:00–19:00、星期日 10:00–18:00；2026 年 10 月農業部的新聞稿看得到還在辦。春節前的年貨大街會多開幾天，去之前先看市集的公告。"}}
+      ]
+    }
+  ],
+  "descriptions": [
+    {"name":"臺北希望廣場農民市集","district_code":"63000050","from":null,"to":"農民市集：由全國各地的農漁畜團體和農民來擺，賣的都是有機、產銷履歷、CAS 或溯源的農漁畜產品，約 130 攤（農業部農糧署 2024 年 5 月的新聞稿）。攤位有限，2022 年重新開幕時農委會說，農民一年只能來擺 1、2 次。農糧署的市集，由新北市農會營運；怎麼報名、攤位多少錢還沒查到，先打電話問。2022 年 12 月搬到現在的位置，在中央藝文公園裡。","url":"https://www.cna.com.tw/postwrite/chi/370662","basis":"農糧署2024-05-11新聞稿：約130個攤位，品項均具有機、產銷履歷、CAS及溯源；中央社2022-12-24報導（ahel/202212240064）：全台農漁畜團體設攤、農民一年1、2次、新北市農會負責營運及管理、中央藝文公園內"}
+  ],
+  "contacts": [
+    {"name":"臺北希望廣場農民市集","district_code":"63000050","manager_org":"新北市農會","contact_phone":"02-2393-0801","url":"https://www.cna.com.tw/postwrite/chi/370662","basis":"電話照農糧署2023-01-11、2024-05-11新聞稿文末「更多台北希望廣場相關資訊」；管理單位照中央社2022-12-24報導，農糧署說明由新北市農會負責營運及管理"}
+  ]
+}
