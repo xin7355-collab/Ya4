@@ -282,6 +282,21 @@ describe('venueShareText：場地頁的「分享」', () => {
     expect(linesOf('詳情', { recruitments })).toEqual(['e', 'd', 'c', 'b', 'a'].map((id) => `詳情：https://example.com/${id}`));
   });
 
+  it('公開標租：截止時間下面提醒領文件可能更早截止；抽籤、已經截止的不寫', () => {
+    const deadlineAt = '2026-12-28T17:00:00+08:00';
+    const about = (r: Partial<Recruitment>) => {
+      const lines = text({ recruitments: [recruitment(r)] }).split('\n');
+      return lines.slice(lines.findIndex((l) => l.startsWith('招商中')), lines.indexOf(`詳情：${NOTICE_URL}`) + 1);
+    };
+    expect(about({ deadlineAt, selection: 'tender' })).toEqual([
+      '招商中：12/28（一）17:00 截止',
+      '※公開標租要先領招標文件，領取可能更早截止，請先看公告。',
+      `詳情：${NOTICE_URL}`,
+    ]);
+    expect(about({ deadlineAt, selection: 'lottery' })).toEqual(['招商中：12/28（一）17:00 截止', `詳情：${NOTICE_URL}`]);
+    expect(text({ recruitments: [recruitment({ deadlineAt: '2026-12-27T11:00:00+08:00', selection: 'tender' })] })).not.toContain('標租');
+  });
+
   it('公告網址：報名網址優先，沒有就用那筆資料的來源；只收 https://', () => {
     const url = (r: Partial<Recruitment>) => linesOf('詳情', { recruitments: [recruitment(r)] });
     expect(url({ source: src() })).toEqual([`詳情：${NOTICE_URL}`]);
@@ -618,6 +633,7 @@ describe('recruitingListText：找攤位的「分享招商清單」', () => {
     expect(recruitingListText(venues, notices, NOW)).toBe(
       [
         '正在招攤位的場地（2026/12/27 整理）',
+        '※公開標租要先領招標文件，領取可能更早截止，請先看公告。',
         '',
         '【招商中】',
         '・水源市場（臺北市中正區）',
@@ -654,6 +670,12 @@ describe('recruitingListText：找攤位的「分享招商清單」', () => {
     expect(recruitingListText(venues, notices, tw('2026-12-27T17:00:00'))).toBeNull();
     expect(recruitingListText(venues, [], NOW)).toBeNull();
     expect(recruitingListText([], [], NOW)).toBeNull();
+  });
+
+  it('一筆都沒有寫截止時間（都是常態招商）：不提醒領文件', () => {
+    const text = recruitingListText([venue('a', '甲市場')], [notice('a', { status: 'always_open' })], NOW);
+    expect(text).toContain('【常態招商】');
+    expect(text).not.toContain('標租');
   });
 
   it('公告不屬於清單上的場地：不列', () => {

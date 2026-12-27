@@ -10,7 +10,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 
 import { DEMO_SHARE_NOTICE } from '../src/constants/attribution';
 import { expect, test } from './fixtures';
-import { FEE_RECRUITMENT_DISCLAIMER } from './pages/VenuePage';
+import { FEE_RECRUITMENT_DISCLAIMER, TENDER_NOTE } from './pages/VenuePage';
 import { EAST_MARKET, XITUN_FAIR } from './support/demo';
 import { findHorizontalOverflow } from './support/layout';
 import { installRequestLog, loggedCalls } from './support/requestLog';
@@ -159,7 +159,7 @@ test.describe('找攤位的「分享招商清單」', () => {
     const blocks = text.split('\n\n');
     expect(blocks.slice(0, 3)).toEqual([
       DEMO_SHARE_NOTICE,
-      '正在招攤位的場地（2026/12/04 整理）',
+      `正在招攤位的場地（2026/12/04 整理）\n※${TENDER_NOTE}`,
       `【招商中】\n・${XITUN_FAIR.name}（臺中市西屯區）\n12/10（四）17:00 截止\n${XITUN_FAIR.applyUrl}`,
     ]);
     expect(blocks[3], '東區的招商沒有附公告網址').toBe(`・${EAST_MARKET.name}（臺中市東區）\n12/31（四）12:00 截止`);

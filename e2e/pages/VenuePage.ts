@@ -7,6 +7,8 @@ import { expect, type Locator, type Page } from '@playwright/test';
 export const FEE_DISCLAIMER = '資訊僅供參考，擺攤前請向主管機關或管理單位確認';
 /** 攤位費與招商區塊固定顯示的整段免責（APP_SPEC §6.3，逐字；src/constants/attribution.ts 的 DISCLAIMER_FEE_RECRUITMENT） */
 export const FEE_RECRUITMENT_DISCLAIMER = `${FEE_DISCLAIMER}。本平台不經手報名與金流，請勿先匯款。`;
+/** 公開標租的截止時間下面、分享出去的文字（src/lib/recruitment.ts 的 TENDER_DOCUMENTS_NOTE） */
+export const TENDER_NOTE = '公開標租要先領招標文件，領取可能更早截止，請先看公告。';
 
 export class VenuePage {
   readonly page: Page;

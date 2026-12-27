@@ -29,6 +29,7 @@ import {
   applyPageLabel,
   effectiveRecruitmentStatus,
   isAutoClosed,
+  tenderDocumentsNote,
 } from '@/lib/recruitment';
 import { isHttpsLink } from '@/lib/venueActions';
 import { trackOutboundClick } from '@/services/analytics';
@@ -55,6 +56,7 @@ export function RecruitmentItem({
 }) {
   const status = effectiveRecruitmentStatus(r, now);
   const meta = RECRUITMENT_STATUS[status];
+  const tenderNote = tenderDocumentsNote(r, now);
   return (
     <View style={styles.item}>
       <Badge label={meta.label} icon={meta.icon} color={meta.solid} accessibilityLabel={`招商狀態：${meta.label}`} />
@@ -65,6 +67,7 @@ export function RecruitmentItem({
       ) : null}
       <LabeledLine label="報名期間" value={formatDateRange(r.applyFrom, r.applyUntil)} tabular />
       <LabeledLine label="截止時間" value={r.deadlineAt ? formatDeadline(r.deadlineAt, now) : null} tabular strong />
+      {tenderNote ? <AppText variant="caption">{tenderNote}</AppText> : null}
       <LabeledLine label="結果公告" value={r.resultAnnounceAt ? formatTaipeiDateTime(r.resultAnnounceAt) : null} tabular />
       <LabeledLine label="報名方式" value={r.applyMethod ? APPLY_METHOD_LABEL[r.applyMethod] : null} />
       <LabeledLine label="甄選方式" value={r.selection ? SELECTION_LABEL[r.selection] : null} />

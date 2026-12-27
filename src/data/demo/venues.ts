@@ -377,7 +377,7 @@ export const DEMO_VENUES: readonly DemoVenueRecord[] = [
         applyUntil: '2027-01-01',
         deadlineAt: '2026-12-31T12:00:00+08:00',
         applyMethod: 'onsite',
-        selection: 'lottery',
+        selection: 'tender',
         quota: 6,
         goodsRestrictions: '黃昏市場優先熟食、蔬果',
         foodSafetyReq: '熟食攤需備妥食品業者登錄字號',

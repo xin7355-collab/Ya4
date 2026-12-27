@@ -24,7 +24,14 @@ import { cardFeeDisplay, planHasCommission, publicFeePlans } from './fee';
 import { FIND_MAX_LIMIT } from './findVenues';
 import { externalMapUrls, locationRange } from './geo';
 import { newYearSentence, newYearToConfirm } from './newYear';
-import { effectiveRecruitmentStatus, isRecruiting, recruitmentLastDay, type RecruitmentTiming } from './recruitment';
+import {
+  TENDER_DOCUMENTS_NOTE,
+  effectiveRecruitmentStatus,
+  isRecruiting,
+  recruitmentLastDay,
+  tenderDocumentsNote,
+  type RecruitmentTiming,
+} from './recruitment';
 import {
   formatSessionWhen,
   isTypeOnlySession,
@@ -163,15 +170,19 @@ function sourceLines({ source }: SharedVenue): (string | null)[] {
   ];
 }
 
-/** 現在能報名的招商，快截止的在前：「招商中：12/28（一）17:00 截止」與公告網址 */
-function recruitingItems(venue: SharedVenue, now: Date): { text: string; url: string | null }[] {
+/** 現在能報名的招商，快截止的在前：「招商中：12/28（一）17:00 截止」、公開標租要先領文件的提醒、公告網址 */
+function recruitingItems(venue: SharedVenue, now: Date): { text: string; note: string | null; url: string | null }[] {
   return venue.recruitments
     .filter((r) => isRecruiting(effectiveRecruitmentStatus(r, now)))
     .sort((a, b) => byUrgency(a, b, now))
     .map((r) => {
       const deadline = deadlineOf(r, now)?.text;
       const status = RECRUITMENT_STATUS[r.status].label;
-      return { text: deadline ? `${status}：${deadline}` : status, url: noticeUrl(r.applyUrl, r.source?.url) };
+      return {
+        text: deadline ? `${status}：${deadline}` : status,
+        note: tenderDocumentsNote(r, now),
+        url: noticeUrl(r.applyUrl, r.source?.url),
+      };
     });
 }
 
@@ -202,7 +213,7 @@ export function venueShareText(venue: SharedVenue, now: Date, webUrl: string | n
     venue.description || null,
     ...(open ? [...sessionLines(venue, today), ...closureShareLines(venue, today)] : []),
     open ? feeLine(venue, today) : null,
-    ...recruiting.flatMap((r) => [r.text, r.url ? `詳情：${r.url}` : null]),
+    ...recruiting.flatMap((r) => [r.text, r.note ? `※${r.note}` : null, r.url ? `詳情：${r.url}` : null]),
     ...contactLines(venue),
     website ? `官方網站：${website}` : null,
     social ? `社群專頁：${social}` : null,
@@ -302,7 +313,11 @@ export function recruitingListText(
   const list = [...entries.values()];
   return [
     list.some((e) => e.venues.some((v) => v.isDemo)) ? DEMO_SHARE_NOTICE : null,
-    `正在招攤位的場地（${formatDate(taipeiToday(now))} 整理）`,
+    joinLines([
+      `正在招攤位的場地（${formatDate(taipeiToday(now))} 整理）`,
+      // 清單的查詢沒有讀甄選方式，不知道哪幾筆是標租：有寫截止時間的就在最前面說一次
+      list.some((e) => e.deadline !== null) ? `※${TENDER_DOCUMENTS_NOTE}` : null,
+    ]),
     ...list.map((e, i) =>
       joinLines([e.heading === list[i - 1]?.heading ? null : e.heading, `・${venueNames(e.venues)}`, e.deadline, e.url]),
     ),

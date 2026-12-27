@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  TENDER_DOCUMENTS_NOTE,
   applyPageLabel,
   cardRecruitment,
   effectiveRecruitmentStatus,
@@ -9,11 +10,12 @@ import {
   isDeadlineReached,
   isRecruiting,
   recruitmentLastDay,
+  tenderDocumentsNote,
   venueRecruitmentLastDay,
   venueRecruitmentStatus,
   type RecruitmentTiming,
 } from '@/lib/recruitment';
-import type { RecruitmentStatus } from '@/types/domain';
+import type { RecruitmentStatus, SelectionMethod } from '@/types/domain';
 
 /** 台灣時間 → Date（台灣固定 UTC+8） */
 const tw = (local: string) => new Date(`${local}+08:00`);
@@ -209,6 +211,32 @@ describe('recruitmentLastDay（還能報名的最後一天；與 DB recruitment_
     expect(last({ status: 'always_open' }, d28)).toBe('2026-12-28');
     expect(last(open())).toBeNull();
     expect(last()).toBeNull();
+  });
+});
+
+describe('tenderDocumentsNote（公開標租要先領招標文件，領取可能更早截止）', () => {
+  const note = (p: Partial<RecruitmentTiming>, at: string, selection: SelectionMethod | null = 'tender') =>
+    tenderDocumentsNote({ ...open(p), selection }, tw(at));
+
+  it('還能報名、寫了哪天截止的標租才提醒；過了截止時刻就不說', () => {
+    const deadlineAt = '2026-12-28T17:00:00+08:00';
+    expect(note({ deadlineAt }, '2026-12-27T12:00:00')).toBe(TENDER_DOCUMENTS_NOTE);
+    expect(note({ deadlineAt }, '2026-12-28T16:59:59')).toBe(TENDER_DOCUMENTS_NOTE);
+    expect(note({ deadlineAt }, '2026-12-28T17:00:00')).toBeNull();
+    // 只寫報名期間、沒寫幾點的也算
+    expect(note({ applyUntil: '2026-12-29' }, '2026-12-28T12:00:00')).toBe(TENDER_DOCUMENTS_NOTE);
+    expect(note({ applyUntil: '2026-12-29' }, '2026-12-29T00:00:00')).toBeNull();
+  });
+
+  it('沒寫哪天截止、不是招商中、不是標租：不提醒', () => {
+    const deadlineAt = '2026-12-28T17:00:00+08:00';
+    expect(note({}, '2026-12-27T12:00:00')).toBeNull();
+    for (const status of ['always_open', 'not_announced', 'full', 'closed'] as RecruitmentStatus[]) {
+      expect(note({ status, deadlineAt }, '2026-12-27T12:00:00')).toBeNull();
+    }
+    for (const selection of ['first_come', 'lottery', 'review', 'invitation', null] as (SelectionMethod | null)[]) {
+      expect(note({ deadlineAt }, '2026-12-27T12:00:00', selection)).toBeNull();
+    }
   });
 });
 

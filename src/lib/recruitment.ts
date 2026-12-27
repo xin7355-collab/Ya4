@@ -133,6 +133,18 @@ export function recruitmentLastDay(r: RecruitmentTiming, now: Date): string | nu
   return earliest([lastDayOfDeadline(r.deadlineAt), isDateOnly(r.applyUntil) ? addDays(r.applyUntil, -1) : null]);
 }
 
+/**
+ * 公開標租要先領招標文件才能投標，領取常常比收件早截止：臺北市市場處 2026 年 12 月的四件，收件到下午 5 點，
+ * 文件只領到同一天中午 12 點。截止時刻寫的是收件截止，照那個時間趕去會來不及，所以截止時間下面、分享出去的文字都要提醒。
+ * 不是每一件都要另外領（新北的招商簡章就附在公告網頁上），所以寫「可能」。確切的時間寫在聯絡說明裡。
+ */
+export const TENDER_DOCUMENTS_NOTE = '公開標租要先領招標文件，領取可能更早截止，請先看公告。';
+
+/** 現在還能報名、寫了哪天截止的公開標租才要提醒；其他是 null */
+export function tenderDocumentsNote(r: RecruitmentTiming & Pick<Recruitment, 'selection'>, now: Date): string | null {
+  return r.selection === 'tender' && recruitmentLastDay(r, now) !== null ? TENDER_DOCUMENTS_NOTE : null;
+}
+
 /** 場地層級：好幾筆招商中時取最早截止的，免得錯過（v_venue_cards.recruitment_last_day） */
 export function venueRecruitmentLastDay(recruitments: readonly RecruitmentTiming[], now: Date): string | null {
   return earliest(recruitments.map((r) => recruitmentLastDay(r, now)));

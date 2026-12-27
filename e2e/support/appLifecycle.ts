@@ -26,3 +26,11 @@ export async function startAppOfflineOnNextLoad(page: Page) {
     Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => false });
   });
 }
+
+/** 用 startAppOfflineOnNextLoad 打開以後連上網路：瀏覽器改報有網路，並送出 online 事件（App 聽的是這個） */
+export async function goBackOnline(page: Page) {
+  await page.evaluate(() => {
+    Object.defineProperty(Navigator.prototype, 'onLine', { configurable: true, get: () => true });
+    window.dispatchEvent(new Event('online'));
+  });
+}

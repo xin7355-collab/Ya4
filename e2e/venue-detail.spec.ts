@@ -25,6 +25,7 @@ import type { Locator } from '@playwright/test';
 
 import type { StallFeeComponent, StallFeePlan, VenueSession } from '../src/types/domain';
 import { expect, test } from './fixtures';
+import { TENDER_NOTE } from './pages/VenuePage';
 import { setVisibility, startAppOfflineOnNextLoad } from './support/appLifecycle';
 import {
   DAJIA_TEMPLE,
@@ -281,6 +282,24 @@ test.describe('營業時段（手機設成美國時區也用台灣時間判斷�
 });
 
 test.describe('招商截止：場地頁與清單卡片同一個狀態', () => {
+  test('公開標租：截止時間下面提醒領文件可能更早截止；過了截止時間就不說', async ({ page, venue }) => {
+    // 東區公有零售市場：標租，2026-12-31 12:00 截止
+    await page.clock.setFixedTime(new Date('2026-12-31T11:59:00+08:00'));
+    await venue.goto(EAST_MARKET.id);
+    const note = page.getByText(TENDER_NOTE, { exact: true });
+    await expect(note).toBeVisible();
+    const deadline = await page.getByText('截止時間', { exact: true }).boundingBox();
+    const box = await note.boundingBox();
+    expect(box!.y, '在截止時間下面').toBeGreaterThan(deadline!.y);
+    expect(box!.y - deadline!.y, '緊接在下面').toBeLessThan(60);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+
+    await page.clock.setFixedTime(new Date('2026-12-31T12:00:00+08:00'));
+    await page.reload();
+    await expect(venue.recruitmentStatus('已截止')).toBeVisible();
+    await expect(note).toHaveCount(0);
+  });
+
   test('截止前：卡片與場地頁都是「招商中」，截止時間寫還剩幾天', async ({ page, district, venue }) => {
     await page.clock.install({ time: XITUN_FAIR.beforeDeadline });
     await district.goto(XITUN_FAIR.district.code);
@@ -290,6 +309,7 @@ test.describe('招商截止：場地頁與清單卡片同一個狀態', () => {
     await card.tap();
     await expect(venue.recruitmentStatus('招商中')).toBeVisible();
     await expect(page.getByText(XITUN_FAIR.deadlineBefore, { exact: true })).toBeVisible();
+    await expect(page.getByText(TENDER_NOTE, { exact: true }), '抽籤的不用領招標文件').toHaveCount(0);
     await expect(venue.recruitmentStatus('已截止')).toHaveCount(0);
     await expect(venue.autoClosedNote).toHaveCount(0);
     await expect(venue.applyButton).toBeVisible();
