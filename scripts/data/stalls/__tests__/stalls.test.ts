@@ -119,6 +119,33 @@ describe('臺中市公有零售市場販賣商品清冊（84927）', () => {
     expect(checkStallLists([r.list], TODAY)).toEqual([]);
   });
 
+  it('已退租算空攤、社團租用的不算攤；「改賣」寫成現在賣的東西', () => {
+    const r = convertTaichungGoods([
+      tc('大進市場', '26', '雜貨'),
+      tc('大進市場', '27', '雜(已退租)'),
+      tc('大進市場', '28', '（已退租）'),
+      tc('后里第一公有零售市場', '42', '青菜'),
+      tc('后里第一公有零售市場', '43', '青商會租用'),
+      tc('南屯市場', 'C006', '牛肉'),
+      tc('南屯市場', 'C007', '改賣牛肉'),
+      tc('南屯市場', 'C008', '（改賣青菜）'),
+    ]);
+    const venue = (name: string) => r.list?.venues.find((v) => v.name === name);
+    expect(venue('大進市場')).toMatchObject({ total_stalls: 1, vacant_stalls: 2, items: [['雜貨', 1]] });
+    expect(venue('后里第一市場')).toMatchObject({ total_stalls: 1, vacant_stalls: null, items: [['青菜', 1]] });
+    // 「改賣牛肉」和「牛肉」是同一項
+    expect(venue('南屯市場')).toMatchObject({
+      total_stalls: 3,
+      vacant_stalls: null,
+      items: [
+        ['牛肉', 2],
+        ['青菜', 1],
+      ],
+    });
+    expect(r.notes[0]).toContain('空攤 2 攤、不是攤商 1 筆');
+    expect(checkStallLists([r.list], TODAY)).toEqual([]);
+  });
+
   it('stripGluedAddress：從縣市名開始切；開頭就是縣市名的不切', () => {
     expect(stripGluedAddress('成衣臺中市霧峰區中正路958-6號')).toBe('成衣');
     expect(stripGluedAddress('成衣台中市霧峰區')).toBe('成衣');

@@ -118,6 +118,7 @@ export const CONTACT_SOURCE_DATASETS: readonly { dataset: number; publisher: str
   { dataset: 8218, publisher: '內政部役政司', title: '全國役政單位資料' },
   { dataset: 6360, publisher: '環境部資源循環署', title: '全國各縣市清潔隊資料' },
   { dataset: 6091, publisher: '教育部統計處', title: '大專校院名錄' },
+  { dataset: 7777, publisher: '交通部觀光署', title: '景點 - 觀光資訊資料庫' },
   // 公司與商業登記（ADR-0017 補充三十三）：登記在市場的門牌上、或名稱裡有市場名字的業者。資料名稱照平臺寫「台」
   { dataset: 54293, publisher: '經濟部商業發展署', title: '台北市公司登記資料-F零售、批發及餐飲業' },
   { dataset: 52927, publisher: '經濟部商業發展署', title: '桃園市商業登記資料-F零售、批發及餐飲業' },

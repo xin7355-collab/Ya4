@@ -187,13 +187,22 @@ export const TAICHUNG_GOODS_VENUES: Readonly<Record<string, VenueTarget>> = {
   龍泉公有零售市場: ['龍泉市場', '66000250'],
 };
 
-/** 不是攤商的位置（市場自治會的辦公室）：不算攤數、也不算空攤 */
-const TAICHUNG_NOT_STALLS = new Set(['自治會辦公室']);
+/** 不是攤商的位置（市場自治會的辦公室、社團租用的攤位）：不算攤數、也不算空攤 */
+const TAICHUNG_NOT_STALLS = new Set(['自治會辦公室', '青商會租用']);
 
-/** 空攤的寫法：「空攤」「空」「(已空攤)」開頭（後面可能黏著地址） */
+/**
+ * 空攤的寫法：「空攤」「空」「(已空攤)」開頭（後面可能黏著地址），還有「(已退租)」「雜(已退租)」。
+ * 退租的以前當成營業項目，場地頁的攤位營業項目會列出「(已退租) 2 攤」（2026-12-27 改）。
+ */
 function isVacantGoods(goods: string): boolean {
   const g = toHalfWidth(goods).replace(/\s+/g, '');
-  return g === '空' || g === '空攤' || g.startsWith('(已空攤)');
+  return g === '空' || g === '空攤' || g.startsWith('(已空攤)') || g.includes('已退租');
+}
+
+/** 「改賣牛肉」「(改賣青菜)」→ 現在賣的東西 */
+export function stripSwitchedGoods(goods: string): string {
+  const m = /^\(?改賣([^()]+)\)?$/.exec(toHalfWidth(goods).trim());
+  return m ? m[1]!.trim() : goods;
 }
 
 /** 販售商品後面黏著地址的（例：「蔬菜攤臺中市霧峰區中正路…」）：從縣市名開始切掉 */
@@ -210,8 +219,8 @@ function cellText(r: Readonly<Record<string, unknown>>, key: string): string {
 /**
  * 臺中清冊（JSON 陣列，一攤一列）→ 每個市場一份逐攤清單。
  *   - 完全一樣的列（市場、攤號、備註、販售商品都相同）只算一次：東勢第一市場整段重複了一次；
- *   - 空攤記到 vacant_stalls（沒標空攤的市場寫 null），不算營業項目；自治會辦公室兩邊都不算；
- *   - 販售商品後面黏著地址的切掉；沒寫販售商品的不算攤數（記在審核紀錄）。
+ *   - 空攤、已退租的記到 vacant_stalls（沒標空攤的市場寫 null），不算營業項目；自治會辦公室、社團租用的兩邊都不算；
+ *   - 販售商品後面黏著地址的切掉、「改賣」兩個字拿掉；沒寫販售商品的不算攤數（記在審核紀錄）。
  */
 export function convertTaichungGoods(records: readonly Readonly<Record<string, unknown>>[]): StallDatasetResult {
   const ds = '臺中市公有零售市場販賣商品清冊';
@@ -247,7 +256,7 @@ export function convertTaichungGoods(records: readonly Readonly<Record<string, u
     }
     const stripped = stripGluedAddress(goods);
     if (stripped !== goods) glued += 1;
-    const label = cleanLabel(stripped, where);
+    const label = cleanLabel(stripSwitchedGoods(stripped), where);
     if (label === null) {
       m.noItem += 1;
       return;

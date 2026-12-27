@@ -89,7 +89,7 @@ describe('圖資出處（attribution.ts）', () => {
     const order = [...taiwanMap.counties].sort((a, b) => a.sort - b.sort).map((c) => c.name);
     // 中央機關的資料排在各縣市的後面：全國一份的在前；公司與商業登記一份只收一個縣市，自己也照縣市順序
     // （資料名稱寫「台」，比對時換成「臺」）。是不是中央機關要列出來，不用「開頭不是縣市」判斷，漏寫縣市的才擋得住
-    const NATIONWIDE = ['內政部役政司', '環境部資源循環署', '教育部統計處'];
+    const NATIONWIDE = ['內政部役政司', '環境部資源循環署', '教育部統計處', '交通部觀光署'];
     const at = CONTACT_SOURCE_DATASETS.map((d) => {
       if (NATIONWIDE.includes(d.publisher)) return order.length;
       const central = d.publisher === '經濟部商業發展署';
