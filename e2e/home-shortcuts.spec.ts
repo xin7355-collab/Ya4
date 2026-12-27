@@ -139,6 +139,17 @@ test.describe('首頁：招商中幾處、最快哪天截止', () => {
     expect(overflow.offenders, `超出 ${overflow.viewportWidth}px 視窗的元素`).toEqual([]);
   });
 
+  // layout-shift.spec.ts 只看上下有沒有被推走；這裡看左右
+  test('件數晚回來：右邊那顆的位置和寬度都不變', async ({ page, home }) => {
+    await page.clock.install({ time: tw('2026-12-04T12:00:00') });
+    await installRequestLog(page, { delayMs: { findVenues: 1500 } });
+    await home.goto();
+    await expect(home.recruitingShortcut).toHaveAccessibleName('只看招商中，現在可以報名');
+    const before = await stillBox(home.recruitingShortcut, '「只看招商中」沒有畫出來');
+    await expect(home.recruitingShortcut).toHaveAccessibleName('招商中 6 處，最快 12/10 截止');
+    expect(await stillBox(home.recruitingShortcut, '「招商中 N 處」沒有畫出來')).toEqual(before);
+  });
+
   test('字放到最大：兩顆上下排，各佔一整列', async ({ page, home }) => {
     await page.clock.install({ time: tw('2026-12-04T12:00:00') });
     await installFontScale(page, LARGEST_ACCESSIBILITY_SCALE);

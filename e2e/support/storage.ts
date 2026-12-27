@@ -32,6 +32,23 @@ export async function queryCacheTimestamp(page: Page): Promise<number> {
 }
 
 /**
+ * 手機上存的那一種資料是什麼時候讀到的（queryKey 第一段＝root，取最新的一份；瀏覽器時間）；沒有回傳 0。
+ * 重開 App 之前要等這個：快取最慢晚 1 秒才存。快照的時間（queryCacheTimestamp）變新，只代表開始讀的時候存過一次，
+ * 讀到的資料不一定已經在裡面。
+ */
+export async function cachedDataUpdatedAt(page: Page, root: string): Promise<number> {
+  return page.evaluate(
+    ([key, wanted]) => {
+      const raw = window.localStorage.getItem(key);
+      if (!raw) return 0;
+      const saved = JSON.parse(raw) as { clientState: { queries: { queryKey: unknown[]; state: { dataUpdatedAt: number } }[] } };
+      return Math.max(0, ...saved.clientState.queries.filter((q) => q.queryKey[0] === wanted).map((q) => q.state.dataUpdatedAt));
+    },
+    [WEB_QUERY_CACHE_KEY, root] as const,
+  );
+}
+
+/**
  * 改寫手機上那份查詢快取的內容（逐一把 from 換成 to，每一組都必須至少出現一次）。
  * 用來模擬「手機裡存的是舊版或壞掉的資料」，例如網址不是 https://。回傳每一組換掉幾處。
  */

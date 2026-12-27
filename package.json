@@ -94,6 +94,7 @@
     "data:bundle": "jest -c scripts/data/bundle/jest.config.js --ci",
     "data:national": "jest -c scripts/data/national/jest.config.js --ci",
     "data:stalls": "jest -c scripts/data/stalls/jest.config.js --ci",
+    "data:notices": "NODE_USE_ENV_PROXY=1 node --disable-warning=ExperimentalWarning --disable-warning=UNDICI-EHPA --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/data/notices/check.mjs",
     "web:export": "expo export --platform web",
     "app:check-api": "jest -c scripts/app/live-api/jest.config.js --ci",
     "app:web-live": "jest -c scripts/app/web-live/jest.config.js --ci",
