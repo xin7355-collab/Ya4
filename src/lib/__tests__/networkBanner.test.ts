@@ -9,6 +9,7 @@ import {
   isOfflineError,
   networkBannerModel,
   networkBannerText,
+  oldFilesBannerModel,
   shouldRefetchOnRetry,
   type BannerQuery,
 } from '@/lib/networkBanner';
@@ -97,6 +98,24 @@ describe('networkBannerModel：有網路', () => {
     });
     // 離線時照樣說離線（重讀一定失敗）
     expect(networkBannerModel(false, [refetching])).toEqual({ kind: 'offline', updatedAt: at });
+  });
+});
+
+describe('oldFilesBannerModel（網頁版的資料檔太久沒有換新）', () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const now = NOW.getTime();
+
+  it('三天內都不說；滿三天才說是哪一天整理的，不放重試（按了一樣是舊的）', () => {
+    expect(oldFilesBannerModel(now - 3 * DAY + 1, NOW)).toBeNull();
+    const model = oldFilesBannerModel(now - 3 * DAY, NOW);
+    expect(model).toEqual({ kind: 'oldFiles', generatedAt: now - 3 * DAY });
+    expect(networkBannerText(model!, NOW)).toMatch(/^這裡的資料是 12\/1 \d\d:\d\d 整理的，之後的變動還沒有更新進來$/);
+    expect(bannerShowsRetry(model!)).toBe(false);
+  });
+
+  it('其他版本（沒有整理時間）、手機時間比整理時間早：不說', () => {
+    expect(oldFilesBannerModel(null, NOW)).toBeNull();
+    expect(oldFilesBannerModel(now + DAY, NOW)).toBeNull();
   });
 });
 

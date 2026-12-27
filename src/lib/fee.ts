@@ -679,3 +679,37 @@ export function isFeeGoodsLimited(
   const current = publicFeePlans(plans, today).filter((p) => !p.upcoming);
   return current.length > 0 && current.every((p) => p.plan.goodsScope !== 'any');
 }
+
+/** 資料庫裡計價單位的順序（enum public.fee_unit；fee.test.ts 會和 migration 比對） */
+const FEE_UNIT_ENUM_ORDER = Object.keys(FEE_UNIT_LABEL) as FeeUnit[];
+
+/**
+ * 卡片上的租金：目前有效的方案裡，最多方案用的那個計價單位，寫最低到最高（用的方案一樣多時照資料庫的單位順序）。
+ * 與 v_venue_cards 的 rent_min／rent_max／rent_unit 同一個算法：一座市場一樓 1,100、二樓 3,840，
+ * 只拿其中一個方案來寫，攤販會以為沒有別的價錢。
+ */
+export function currentRent(
+  plans: readonly Pick<StallFeePlan, 'components' | 'validFrom' | 'validUntil'>[],
+  today: string,
+): { rentMin: number | null; rentMax: number | null; rentUnit: FeeUnit | null } {
+  const byUnit = new Map<FeeUnit, { plans: number; min: number; max: number }>();
+  for (const { plan, upcoming } of publicFeePlans(plans, today)) {
+    if (upcoming) continue;
+    const counted = new Set<FeeUnit>();
+    for (const { component, unit, amountMin, amountMax } of plan.components) {
+      if (component !== 'rent' || amountMin === null) continue;
+      const group = byUnit.get(unit) ?? { plans: 0, min: amountMin, max: amountMin };
+      byUnit.set(unit, {
+        plans: group.plans + (counted.has(unit) ? 0 : 1),
+        min: Math.min(group.min, amountMin),
+        max: Math.max(group.max, amountMax ?? amountMin),
+      });
+      counted.add(unit);
+    }
+  }
+  const order = (unit: FeeUnit) => FEE_UNIT_ENUM_ORDER.indexOf(unit);
+  const [best] = [...byUnit].sort(([a, x], [b, y]) => y.plans - x.plans || order(a) - order(b));
+  if (!best) return { rentMin: null, rentMax: null, rentUnit: null };
+  const [rentUnit, { min, max }] = best;
+  return { rentMin: min, rentMax: max, rentUnit };
+}

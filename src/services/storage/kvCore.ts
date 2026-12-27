@@ -129,6 +129,29 @@ export interface WebStorageLike {
 }
 
 /**
+ * 正式資料的網頁版每個 key 前面加的字。示意版（/Ya4/）和正式版（/Ya4/app/）是同一個網域，localStorage 共用，
+ * 不分開的話，示意場地的收藏會跑進正式版、全部標「已下架」（和上面 kvDatabaseName 分兩個檔是同一個理由）。
+ * 示意版維持原本的 key。
+ */
+export const LIVE_WEB_KEY_PREFIX = 'live:';
+
+/** 包一層：讀寫時在 key 前面加字 */
+export function withKeyPrefix(
+  getStorage: () => WebStorageLike | null | undefined,
+  prefix: string,
+): () => WebStorageLike | null {
+  return () => {
+    const s = getStorage();
+    if (!s) return null;
+    return {
+      getItem: (key) => s.getItem(prefix + key),
+      setItem: (key, value) => s.setItem(prefix + key, value),
+      removeItem: (key) => s.removeItem(prefix + key),
+    };
+  };
+}
+
+/**
  * localStorage 版（網頁）。私密瀏覽、容量已滿、被停用時一律吞掉錯誤：讀取回傳 null、寫入略過。
  */
 export function createWebStorageKv(getStorage: () => WebStorageLike | null | undefined): KeyValueStore {

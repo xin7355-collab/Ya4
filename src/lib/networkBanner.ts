@@ -8,6 +8,8 @@
  *   （不放重試，避免越按越久）。
  * - 有網路、沒有失敗：不顯示。完全沒有資料的失敗交給全頁的錯誤畫面（ErrorState），不在這裡重複。
  *   失敗過、正在重讀的也不顯示（重讀成功就沒事，失敗了再出現）。
+ * - 網頁版（ADR-0022）的資料檔每天整理一次。整理停了（GitHub 停掉排程、程式出錯）畫面看起來還是一切正常，
+ *   所以超過 3 天沒有換新，就說資料是哪一天整理的。
  */
 import { RATE_LIMIT_MESSAGE, classifyApiError } from './apiError';
 import { addDays, toTaipei } from './datetime';
@@ -25,10 +27,14 @@ export interface BannerQuery {
 export type NetworkBannerModel =
   /** updatedAt：畫面上各份資料裡最舊的那一份；畫面上沒有資料時是 null */
   | { kind: 'offline'; updatedAt: number | null }
-  | { kind: 'stale'; rateLimited: boolean };
+  | { kind: 'stale'; rateLimited: boolean }
+  /** 網頁版的資料檔太久沒有換新；重試也拿不到新的，不放按鈕 */
+  | { kind: 'oldFiles'; generatedAt: number };
 
 export const OFFLINE_NO_DATA_TEXT = '目前離線，連上網路後會自動更新';
 export const STALE_TEXT = '資料暫時無法更新，顯示上次儲存的資料';
+/** 網頁版的資料檔多久沒有換新才說（每天整理一次，偶爾一兩天沒成功不用吵使用者） */
+export const OLD_FILES_AFTER_MS = 3 * 24 * 60 * 60 * 1000;
 /** 按了「重試」還是離線時，橫幅多加的一行（不然按了看起來像沒反應） */
 export const STILL_OFFLINE_TEXT = '還是沒有連上網路';
 
@@ -64,6 +70,12 @@ export function networkBannerModel(online: boolean, queries: readonly BannerQuer
   return { kind: 'stale', rateLimited: failed.some((q) => classifyApiError(q.error) === 'rate_limited') };
 }
 
+/** 網頁版的資料檔太久沒有換新時的橫幅；其他版本（generatedAt 是 null）不會有 */
+export function oldFilesBannerModel(generatedAt: number | null, now: Date): NetworkBannerModel | null {
+  if (generatedAt === null || now.getTime() - generatedAt < OLD_FILES_AFTER_MS) return null;
+  return { kind: 'oldFiles', generatedAt };
+}
+
 /**
  * 資料更新時間（台灣時間）：今天 14:20／昨天 21:05／12/3 09:00（同一年）／2025/12/3（不同年只寫日期）。
  */
@@ -84,11 +96,15 @@ export function networkBannerText(model: NetworkBannerModel, now: Date): string 
       ? OFFLINE_NO_DATA_TEXT
       : `目前離線，顯示上次儲存的資料（更新於 ${formatUpdatedAt(model.updatedAt, now)}）`;
   }
+  if (model.kind === 'oldFiles') {
+    return `這裡的資料是 ${formatUpdatedAt(model.generatedAt, now)} 整理的，之後的變動還沒有更新進來`;
+  }
   return model.rateLimited ? RATE_LIMIT_MESSAGE : STALE_TEXT;
 }
 
-/** 限流時不放「重試」：DESIGN §5.10「不自動重試」，手動狂按一樣會被擋 */
+/** 限流時不放「重試」：DESIGN §5.10「不自動重試」，手動狂按一樣會被擋。資料檔太舊也不放：按了一樣是舊的 */
 export function bannerShowsRetry(model: NetworkBannerModel): boolean {
+  if (model.kind === 'oldFiles') return false;
   return !(model.kind === 'stale' && model.rateLimited);
 }
 

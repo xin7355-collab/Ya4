@@ -24,5 +24,12 @@ export type FavoritesNoticeKind = keyof typeof FAVORITES_MESSAGES;
  */
 export const FAVORITES_STORAGE_NOTE = '收藏只存在這支手機，刪除 App 會一起刪除。';
 
+/**
+ * 網頁版（ADR-0022）的說明：存在瀏覽器裡，不是刪除 App 才會不見。Safari 使用超過 7 天都沒有碰這個網站，
+ * 就會清掉網站存的東西（WebKit 2020 年公告的規則），所以要先講，不要讓人以為收藏是我們弄丟的。
+ */
+export const FAVORITES_STORAGE_NOTE_WEB =
+  '收藏只存在這個瀏覽器：清除瀏覽資料，或太久沒有打開這個網站，收藏可能會不見。';
+
 /** 收藏分頁空狀態的說明（APP_SPEC §4.7、DESIGN §5.9），下面的按鈕是「去找攤位」 */
 export const FAVORITES_EMPTY_MESSAGE = '在場地頁按收藏，資料只存在這支手機。';

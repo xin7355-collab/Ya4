@@ -3,6 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from '@jest/globals';
 import { createClient } from '@supabase/supabase-js';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { gzipSync } from 'node:zlib';
 
 import { classifyApiError } from '@/lib/apiError';
 import { SupabaseVenueRepository } from '@/services/repositories/supabase';
@@ -25,6 +26,12 @@ const server = http.createServer((req, res) => {
     if (req.url?.includes('missing')) {
       res.writeHead(404, { 'content-type': 'application/json' });
       res.end('{"code":"PGRST202","message":"no function"}');
+      return;
+    }
+    if (req.url?.includes('gzip')) {
+      const packed = gzipSync(JSON.stringify([{ name: '東門市場', asked: req.headers['accept-encoding'] }]));
+      res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'gzip' });
+      res.end(req.url.includes('half') ? packed.subarray(0, 20) : packed);
       return;
     }
     // 中文字切成兩段送：要等全部收齊再轉成文字，不然會變亂碼
@@ -51,6 +58,11 @@ describe('nodeFetch', () => {
     expect({ ok: res.ok, status: res.status, range: res.headers.get('content-range') }).toEqual({ ok: true, status: 200, range: '0-0/1' });
     expect(await res.text()).toBe('[{"name":"東門市場"}]');
     expect(await res.json()).toEqual([{ name: '東門市場' }]);
+  });
+
+  it('請伺服器壓縮、讀回來自己解開；壓縮的內容只收到一半是連線問題，不是空的資料', async () => {
+    expect(await (await nodeFetch(`${base}/gzip`)).json()).toEqual([{ name: '東門市場', asked: 'gzip' }]);
+    await expect(nodeFetch(`${base}/gzip-half`)).rejects.toThrow('unexpected end of file');
   });
 
   it('4xx 不丟錯，由 supabase-js 讀狀態', async () => {

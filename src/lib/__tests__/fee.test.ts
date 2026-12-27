@@ -1,8 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from '@jest/globals';
 
 import {
+  FEE_UNIT_LABEL,
   RENT_UNIT_LABEL,
   cardFeeDisplay,
+  currentRent,
   describeDailyEstimate,
   formatComponentAmount,
   formatDailyEstimate,
@@ -281,6 +286,57 @@ describe('isFeeGoodsLimited（與 DB 的 fee_goods_limited 同一條線）', () 
     expect(isFeeGoodsLimited([], TODAY)).toBe(false);
     expect(isFeeGoodsLimited([p('food', '2027-01-01')], TODAY)).toBe(false);
     expect(isFeeGoodsLimited([p('food', '2025-01-01', '2026-01-01')], TODAY)).toBe(false);
+  });
+});
+
+describe('currentRent（與 DB v_venue_cards 的 rent_min／rent_max／rent_unit 同一個算法）', () => {
+  const TODAY = '2026-12-03';
+  const rent = (amountMin: number | null, unit: FeeUnit = 'per_month', amountMax: number | null = null) =>
+    comp({ component: 'rent', unit, amountMin, amountMax });
+  const plan = (components: StallFeeComponent[], validFrom: string | null = null, validUntil: string | null = null) => ({
+    components,
+    validFrom,
+    validUntil,
+  });
+
+  it('好幾個方案：寫最低到最高，不是只拿其中一個', () => {
+    // 北斗鎮公有零售市場：一樓兩種、二樓店鋪一種
+    const plans = [plan([rent(1100)]), plan([rent(1700)]), plan([rent(3840)])];
+    expect(currentRent(plans, TODAY)).toEqual({ rentMin: 1100, rentMax: 3840, rentUnit: 'per_month' });
+    expect(currentRent([...plans].reverse(), TODAY)).toEqual({ rentMin: 1100, rentMax: 3840, rentUnit: 'per_month' });
+  });
+
+  it('方案自己就是一個範圍；沒寫最高的當作同一個數字', () => {
+    expect(currentRent([plan([rent(500, 'per_month', 2000)])], TODAY)).toMatchObject({ rentMin: 500, rentMax: 2000 });
+    expect(currentRent([plan([rent(600)])], TODAY)).toMatchObject({ rentMin: 600, rentMax: 600 });
+    expect(currentRent([plan([rent(500, 'per_month', 900)]), plan([rent(1200)])], TODAY)).toMatchObject({ rentMin: 500, rentMax: 1200 });
+  });
+
+  it('單位不一樣：用最多方案用的那一種；一樣多時照資料庫的順序。一個方案裡同一種單位寫兩筆，只算一個方案', () => {
+    const monthly = plan([rent(2000)]);
+    const daily = plan([rent(300, 'per_calendar_day')]);
+    expect(currentRent([monthly, daily, daily], TODAY)).toEqual({ rentMin: 300, rentMax: 300, rentUnit: 'per_calendar_day' });
+    expect(currentRent([monthly, monthly, daily], TODAY).rentUnit).toBe('per_month');
+    expect(currentRent([monthly, daily], TODAY).rentUnit).toBe('per_calendar_day');
+    const twice = plan([rent(2000), rent(2500)]);
+    expect(currentRent([twice, daily], TODAY).rentUnit).toBe('per_calendar_day');
+  });
+
+  it('還沒開始、已經結束的不看；沒有現行的租金就沒有（不拿舊的價錢來寫）', () => {
+    const none = { rentMin: null, rentMax: null, rentUnit: null };
+    const [past, future] = [plan([rent(900)], '2025-01-01', TODAY), plan([rent(1500)], '2027-01-01')];
+    expect(currentRent([past, plan([rent(1000)], TODAY), future], TODAY)).toMatchObject({ rentMin: 1000, rentMax: 1000 });
+    expect(currentRent([past, future], TODAY)).toEqual(none);
+    expect(currentRent([], TODAY)).toEqual(none);
+    // 只有清潔費、或租金只寫了百分比：沒有金額可寫
+    const cleaning = comp({ component: 'cleaning', unit: 'per_month', amountMin: 100, amountMax: 100 });
+    expect(currentRent([plan([cleaning]), plan([rent(null)])], TODAY)).toEqual(none);
+  });
+
+  it('單位的順序和資料庫的 enum 一樣（順序不同，兩種單位一樣多時就會挑到不同的）', () => {
+    const migration = join(__dirname, '../../../supabase/migrations/20261130000006_fees_recruitments.sql');
+    const [, body] = /create type public\.fee_unit as enum \(([^)]*)\)/.exec(readFileSync(migration, 'utf8'))!;
+    expect(Object.keys(FEE_UNIT_LABEL)).toEqual(body.match(/'([a-z_]+)'/g)!.map((unit) => unit.slice(1, -1)));
   });
 });
 

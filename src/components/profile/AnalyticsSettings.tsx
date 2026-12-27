@@ -4,6 +4,7 @@
  * - 「重設統計 ID」：換一個新的匿名編號，之後的統計和之前的連不起來。網頁版 Alert 不會顯示（react-native-web
  *   的 Alert 是空的），所以不跳確認視窗；重設不會刪掉任何使用者資料，按了直接生效並在下方說明結果。
  * 文字要讓沒有技術背景的攤販看得懂：送什麼、不送什麼、怎麼關。預設開啟是否需事前同意，待律師確認。
+ * 網頁版（ADR-0022）不連資料庫、什麼都不送：只說明，不放按了沒有作用的開關。
  */
 import { useState } from 'react';
 import { StyleSheet, Switch, View } from 'react-native';
@@ -17,6 +18,17 @@ import { useAnalyticsSettings } from '@/services/analytics/hooks';
 import { dataMode } from '@/services/repositories';
 
 export function AnalyticsSettings() {
+  if (dataMode === 'files') {
+    return (
+      <AppText variant="caption" color="textSecondary">
+        網頁版不會送出任何使用統計，搜尋的字和你的位置也只在這支手機上用。
+      </AppText>
+    );
+  }
+  return <AnalyticsControls />;
+}
+
+function AnalyticsControls() {
   const { colors } = useAppTheme();
   const { enabled, sending, setEnabled, resetId } = useAnalyticsSettings();
   const [status, setStatus] = useState<string | null>(null);

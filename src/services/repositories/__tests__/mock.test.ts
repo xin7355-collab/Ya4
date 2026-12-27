@@ -211,8 +211,8 @@ describe('MockVenueRepository', () => {
     expect(evening.map((v) => v.name)).toEqual(['【示意】東區公有零售市場']);
     expect(evening[0].countyName).toBe('臺中市');
     expect(evening[0].districtName).toBe('東區');
-    expect(evening[0].rentMin).toBe(4500);
-    expect(evening[0].rentUnit).toBe('per_month');
+    // 月租、日租各一個方案：和 v_venue_cards 一樣，方案數一樣多時照單位順序取日租（src/lib/fee.ts currentRent）
+    expect(evening[0]).toMatchObject({ rentMin: 300, rentMax: 400, rentUnit: 'per_operating_day' });
   });
 
   it('listByDistrict 和找攤位選那一區：場地、先後、每週哪幾天營業都一樣', async () => {

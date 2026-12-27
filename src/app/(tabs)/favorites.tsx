@@ -23,7 +23,12 @@ import { ListSkeleton } from '@/components/common/Skeleton';
 import { EmptyState, ErrorState } from '@/components/common/StateViews';
 import { FavoritesNoticeText } from '@/components/venue/FavoritesNoticeText';
 import { VenueAvailabilityBadge } from '@/components/venue/VenueAvailabilityBadge';
-import { FAVORITES_EMPTY_MESSAGE, FAVORITES_MESSAGES, FAVORITES_STORAGE_NOTE } from '@/constants/favorites';
+import {
+  FAVORITES_EMPTY_MESSAGE,
+  FAVORITES_MESSAGES,
+  FAVORITES_STORAGE_NOTE,
+  FAVORITES_STORAGE_NOTE_WEB,
+} from '@/constants/favorites';
 import { MIN_TOUCH, Spacing } from '@/constants/theme';
 import { favoritesScreenView } from '@/features/favorites/presentation';
 import { useFavoritesNotice } from '@/features/favorites/useFavoritesNotice';
@@ -37,6 +42,7 @@ import {
   isFavoriteDimmed,
 } from '@/lib/venueStatus';
 import { noteVenueSource } from '@/services/analytics';
+import { dataMode } from '@/services/repositories';
 import { useFavoritesStatus, useFavoritesStore } from '@/store/favorites';
 
 export default function FavoritesScreen() {
@@ -57,7 +63,7 @@ export default function FavoritesScreen() {
         收藏
       </AppText>
       <AppText variant="caption" color="textSecondary">
-        {FAVORITES_STORAGE_NOTE}
+        {dataMode === 'files' ? FAVORITES_STORAGE_NOTE_WEB : FAVORITES_STORAGE_NOTE}
       </AppText>
       {flash ? (
         <View style={styles.flash}>

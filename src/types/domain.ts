@@ -486,7 +486,8 @@ export interface SearchResult {
   status?: VenueStatus;
 }
 
-export type DataMode = 'mock' | 'supabase';
+/** 示意資料／正式資料庫／正式資料放成檔案的網頁版（src/services/dataSource.ts） */
+export type DataMode = 'mock' | 'supabase' | 'files';
 
 // ---------- 找攤位（find_venues） ----------
 

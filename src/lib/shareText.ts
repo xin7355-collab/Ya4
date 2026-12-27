@@ -1,6 +1,6 @@
 /**
  * 分享出去的文字（傳到 LINE、訊息、記事本）：一個場地（場地頁右上角「分享」）、一份招商清單
- * （找攤位打開「只看招商中」後的「分享招商清單」）。純函式，jest：__tests__/shareText.test.ts。
+ * （找攤位打開「只看招商中」後的「分享招商清單」）、網頁版場地頁的連結預覽。純函式，jest：__tests__/shareText.test.ts。
  *
  * 收到的人多半沒有這個 App，看到的就只有這段字，而且常常過幾天才看到，所以：
  * - 只寫日期，不寫「明天截止」「營業中」這種隔天就不對的話；寫出是哪一天整理的。
@@ -9,9 +9,11 @@
  *   時段的備註（「沒寫營業日，本站當作每天」這種推定，省略就變成事實）；免責逐字用攤位費與招商區塊那一句（CLAUDE.md §8）。
  * - 沒有資料的項目整行不寫：收到的人沒有「見詳情」可以點。
  * - 不寫使用者的任何資料（位置、離我多遠、收藏）。
+ * - 網頁版公開以後（WEB_LIVE_URL），附上網頁連結：收到的人不用裝 App 就能看整頁。
  */
 import { DEMO_SHARE_NOTICE, DISCLAIMER_FEE_RECRUITMENT, LEGAL_UNKNOWN_NOTICE } from '@/constants/attribution';
-import { LEGAL_BASIS, RECRUITMENT_STATUS, SESSION_TYPES } from '@/constants/kinds';
+import { LEGAL_BASIS, RECRUITMENT_STATUS, SESSION_TYPES, VENUE_KINDS } from '@/constants/kinds';
+import { WEB_LIVE_URL } from '@/constants/webLive';
 import type { FoundVenue, RecruitmentNotice, VenueDetail } from '@/types/domain';
 
 import { askFirst } from './askFirst';
@@ -67,7 +69,9 @@ function byUrgency(a: RecruitmentTiming, b: RecruitmentTiming, now: Date): numbe
 
 export type SharedVenue = Pick<
   VenueDetail,
+  | 'shortId'
   | 'name'
+  | 'venueKind'
   | 'countyCode'
   | 'countyName'
   | 'districtCode'
@@ -158,20 +162,25 @@ function sourceLines({ source }: SharedVenue): (string | null)[] {
   ];
 }
 
-/** 場地頁「分享」的文字 */
-export function venueShareText(venue: SharedVenue, now: Date): string {
+/** 現在能報名的招商，快截止的在前：「招商中：12/28（一）17:00 截止」與公告網址 */
+function recruitingItems(venue: SharedVenue, now: Date): { text: string; url: string | null }[] {
+  return venue.recruitments
+    .filter((r) => isRecruiting(effectiveRecruitmentStatus(r, now)))
+    .sort((a, b) => byUrgency(a, b, now))
+    .map((r) => {
+      const deadline = deadlineOf(r, now)?.text;
+      const status = RECRUITMENT_STATUS[r.status].label;
+      return { text: deadline ? `${status}：${deadline}` : status, url: noticeUrl(r.applyUrl, r.source?.url) };
+    });
+}
+
+/** 場地頁「分享」的文字。webUrl：網頁版的網址（還沒公開是 null，不附連結） */
+export function venueShareText(venue: SharedVenue, now: Date, webUrl: string | null = WEB_LIVE_URL): string {
   const today = taipeiToday(now);
   const closure = venueClosureNotice(venue.status);
   // 暫停營業、已歇業：時段、攤位費、招商都是以前的，傳出去只會讓人白跑一趟
   const open = closure === null;
-  const recruiting = venue.recruitments
-    .filter((r) => open && isRecruiting(effectiveRecruitmentStatus(r, now)))
-    .sort((a, b) => byUrgency(a, b, now))
-    .map((r) => ({
-      status: RECRUITMENT_STATUS[r.status].label,
-      deadline: deadlineOf(r, now)?.text,
-      url: noticeUrl(r.applyUrl, r.source?.url),
-    }));
+  const recruiting = open ? recruitingItems(venue, now) : [];
   const website = isHttpsLink(venue.websiteUrl) ? venue.websiteUrl : null;
   const social = isHttpsLink(venue.socialUrl) ? venue.socialUrl : null;
   // 每一則至少有一個能查證的網址：沒有招商公告、官網可以附時，附場地資料的來源
@@ -180,14 +189,12 @@ export function venueShareText(venue: SharedVenue, now: Date): string {
   return joinLines([
     venue.isDemo ? DEMO_SHARE_NOTICE : null,
     `${closure ? `【${closure.label}】` : ''}${venue.name}（${venue.countyName}${venue.districtName}）`,
+    webUrl && venue.shortId && !venue.isDemo ? webVenueUrl(webUrl, venue.shortId) : null,
     venue.address ? `地址：${venue.address}` : null,
     venue.description || null,
     ...(open ? [...sessionLines(venue, today), ...closureShareLines(venue, today)] : []),
     open ? feeLine(venue, today) : null,
-    ...recruiting.flatMap((r) => [
-      r.deadline ? `${r.status}：${r.deadline}` : r.status,
-      r.url ? `詳情：${r.url}` : null,
-    ]),
+    ...recruiting.flatMap((r) => [r.text, r.url ? `詳情：${r.url}` : null]),
     ...contactLines(venue),
     website ? `官方網站：${website}` : null,
     social ? `社群專頁：${social}` : null,
@@ -198,6 +205,33 @@ export function venueShareText(venue: SharedVenue, now: Date): string {
     DISCLAIMER_FEE_RECRUITMENT,
     `（${formatDate(today)} 從「${APP_NAME}」App 分享）`,
   ]);
+}
+
+/** 網頁版一個場地的網址。結尾有斜線：GitHub Pages 上是一個資料夾，少了會多轉一次 */
+export function webVenueUrl(webUrl: string, shortId: string): string {
+  return `${webUrl}venue/${shortId}/`;
+}
+
+/**
+ * 網頁版場地頁的連結預覽（貼到 LINE 時，標題下面的說明）：類型、招商哪天截止、攤位費、什麼時候開。
+ * 預覽是前一天產生的，聊天室裡還會留更久，所以和分享文字一樣只寫日期，不寫「營業中」。
+ */
+export function venueLinkSummary(venue: SharedVenue, now: Date): string {
+  const today = taipeiToday(now);
+  const closure = venueClosureNotice(venue.status);
+  const sessions = publicSessions(venue.sessions, today)
+    .filter(({ session }) => !isTypeOnlySession(session))
+    .map(({ session: s }) => `${SESSION_TYPES[s.sessionType].label}：${formatSessionWhen(s, ' ')}`);
+  return [
+    venue.isDemo ? DEMO_SHARE_NOTICE : null,
+    VENUE_KINDS[venue.venueKind].label,
+    ...(closure
+      ? [closure.label]
+      : [...recruitingItems(venue, now).map((r) => r.text), feeLine(venue, today), ...sessions]),
+    venue.legalBasis === 'unknown' ? LEGAL_BASIS.unknown.label : null,
+  ]
+    .filter((part) => part !== null)
+    .join('｜');
 }
 
 // ---------- 一份招商清單 ----------
@@ -236,6 +270,7 @@ export function recruitingListText(
   venues: readonly SharedListVenue[],
   notices: readonly RecruitmentNotice[],
   now: Date,
+  webUrl: string | null = WEB_LIVE_URL,
 ): string | null {
   const order = new Map(venues.map((v, i) => [v.id, i]));
   const ready = notices
@@ -264,6 +299,7 @@ export function recruitingListText(
       joinLines([e.heading === list[i - 1]?.heading ? null : e.heading, `・${venueNames(e.venues)}`, e.deadline, e.url]),
     ),
     venues.length >= FIND_MAX_LIMIT ? `（一次最多列 ${FIND_MAX_LIMIT} 個場地，可能還有其他的）` : null,
+    webUrl ? `更多擺攤地點：${webUrl}` : null,
     `${DISCLAIMER_FEE_RECRUITMENT}\n（「${APP_NAME}」App 整理）`,
   ]
     .filter((block) => block !== null)

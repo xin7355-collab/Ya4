@@ -5,6 +5,7 @@
  * - 有網路但重新整理失敗、手上有舊資料：「資料暫時無法更新，顯示上次儲存的資料」。
  * - 限流：「操作太頻繁，請稍後再試」，不放重試（狂按一樣會被擋）。
  * - 恢復連線：QueryClient 自動重抓（refetchOnReconnect），橫幅跟著收起，不用使用者動手。
+ * - 網頁版的資料檔超過 3 天沒有換新：說資料是哪一天整理的（ADR-0022），不放重試。
  * 文字與判斷都在 src/lib/networkBanner.ts（有 jest 測試），這裡只負責畫出來與「重試」。
  *
  * 外層的 live region 一直都在（沒有橫幅時是空的、不佔高度）：網頁的 aria-live 要在內容出現「之前」就存在，
@@ -20,12 +21,14 @@ import { Clock, TriangleAlert, WifiOff, type LucideIcon } from '@/components/com
 import { MIN_TOUCH, MaxContentWidth, Radius, Spacing } from '@/constants/theme';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useClock } from '@/hooks/useClock';
+import { useDataFilesGeneratedAt } from '@/hooks/useDataFilesGeneratedAt';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import {
   STILL_OFFLINE_TEXT,
   bannerShowsRetry,
   networkBannerModel,
   networkBannerText,
+  oldFilesBannerModel,
   shouldRefetchOnRetry,
   type BannerQuery,
   type NetworkBannerModel,
@@ -41,7 +44,9 @@ const NO_QUERIES: readonly NetworkBannerQuery[] = [];
 
 export function NetworkBanner({ queries = NO_QUERIES }: { queries?: readonly NetworkBannerQuery[] }) {
   const online = useIsOnline();
-  const model = networkBannerModel(online, queries);
+  const { data: generatedAt = null } = useDataFilesGeneratedAt();
+  const today = useClock('day');
+  const model = networkBannerModel(online, queries) ?? oldFilesBannerModel(generatedAt, today);
   return (
     <View accessibilityLiveRegion="polite">
       {/* 連線狀態一改變就整個重來：「還是沒有連上網路」只屬於這一次離線，下次離線不能一出現就掛著 */}
@@ -58,7 +63,7 @@ const BANNER_ICONS: Readonly<Record<'offline' | 'stale' | 'rateLimited', LucideI
 };
 
 const iconKey = (model: NetworkBannerModel) =>
-  model.kind === 'offline' ? 'offline' : model.rateLimited ? 'rateLimited' : 'stale';
+  model.kind === 'offline' ? 'offline' : model.kind === 'stale' && model.rateLimited ? 'rateLimited' : 'stale';
 
 function BannerBody({ model, queries }: { model: NetworkBannerModel; queries: readonly NetworkBannerQuery[] }) {
   const { colors } = useAppTheme();

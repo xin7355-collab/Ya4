@@ -8,9 +8,11 @@ import {
   DEMO_KV_DATABASE_NAME,
   KV_INIT_SQL,
   LIVE_KV_DATABASE_NAME,
+  LIVE_WEB_KEY_PREFIX,
   createSqliteKv,
   createWebStorageKv,
   kvDatabaseName,
+  withKeyPrefix,
   type KvDatabase,
 } from '@/services/storage/kvCore';
 import { kvStorage as webKv } from '@/services/storage/kv.web';
@@ -207,6 +209,51 @@ describe('createWebStorageKv（localStorage）', () => {
       throw new Error('blocked');
     });
     expect(await throwing.getItem('a')).toBeNull();
+  });
+});
+
+describe('網頁版兩份共用一個 localStorage：正式資料的 key 前面加字（ADR-0022）', () => {
+  /** 示意版（/Ya4/）與正式版（/Ya4/app/）是同一個網站，瀏覽器給同一個 localStorage */
+  function shared() {
+    const m = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+    return { m, demo: withKeyPrefix(() => storage, ''), live: withKeyPrefix(() => storage, LIVE_WEB_KEY_PREFIX) };
+  }
+
+  it('同一個 key 各存各的；示意版維持原本的 key（改了等於把現在存的丟掉）', async () => {
+    const { m, demo, live } = shared();
+    const [demoKv, liveKv] = [createWebStorageKv(demo), createWebStorageKv(live)];
+    await demoKv.setItem('favorites', '示意');
+    expect(await liveKv.getItem('favorites')).toBeNull();
+    await liveKv.setItem('favorites', '正式');
+    expect(await demoKv.getItem('favorites')).toBe('示意');
+    expect([...m.keys()].sort()).toEqual(['favorites', `${LIVE_WEB_KEY_PREFIX}favorites`]);
+    await liveKv.removeItem('favorites');
+    expect(await liveKv.getItem('favorites')).toBeNull();
+    expect(await demoKv.getItem('favorites')).toBe('示意');
+  });
+
+  it('沒有 localStorage、瀏覽器不給用：和沒加字的時候一樣（讀不到、不中斷）', async () => {
+    expect(withKeyPrefix(() => null, LIVE_WEB_KEY_PREFIX)()).toBeNull();
+    const blocked = createWebStorageKv(
+      withKeyPrefix(() => {
+        throw new Error('SecurityError');
+      }, LIVE_WEB_KEY_PREFIX),
+    );
+    await expect(blocked.setItem('a', '1')).resolves.toBeUndefined();
+    expect(await blocked.getItem('a')).toBeNull();
+  });
+
+  it('kv.web.ts 照資料模式選：示意資料不加字，其他都加', () => {
+    const src = readFileSync(join(__dirname, '..', 'kv.web.ts'), 'utf8');
+    expect(src).toContain("withKeyPrefix(getLocalStorage, dataMode === 'mock' ? '' : LIVE_WEB_KEY_PREFIX)");
+    // 快取與收藏都要走加過字的那一個
+    expect(src).toContain('createWebStorageKv(getStorage)');
+    expect(src).toContain('createWebFavorites(getStorage)');
   });
 });
 

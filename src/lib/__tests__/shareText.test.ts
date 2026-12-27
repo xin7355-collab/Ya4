@@ -7,7 +7,14 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { DEMO_SHARE_NOTICE, DISCLAIMER_FEE_RECRUITMENT, LEGAL_UNKNOWN_NOTICE } from '@/constants/attribution';
-import { recruitingListText, venueShareText, type SharedListVenue, type SharedVenue } from '@/lib/shareText';
+import {
+  recruitingListText,
+  venueLinkSummary,
+  venueShareText,
+  webVenueUrl,
+  type SharedListVenue,
+  type SharedVenue,
+} from '@/lib/shareText';
 import type {
   DataSourceRef,
   Recruitment,
@@ -111,7 +118,9 @@ function plan(over: Partial<StallFeePlan> = {}): StallFeePlan {
 
 /** 只有名稱、地址、管理單位與電話的公有市場 */
 const VENUE: SharedVenue = {
+  shortId: 'jy96zr5g',
   name: '水源市場',
+  venueKind: 'public_market',
   countyCode: '63000',
   countyName: '臺北市',
   districtCode: '63000050',
@@ -488,6 +497,72 @@ describe('venueShareText：場地頁的「分享」', () => {
         '資料來源：臺北市政府「臺北市市場處『傳統市(商)場』：水源市場」',
       );
       expect(source({ source: src({ publisher: null, url: null }) })).toEqual(['資料來源：新北市公有市場及超市清冊', '']);
+    });
+  });
+});
+
+describe('網頁版公開以後（src/constants/webLive.ts 有網址）', () => {
+  const WEB = 'https://example.com/Ya4/app/';
+
+  it('場地：名稱下一行就是網頁連結；還沒公開（現在）沒有這一行', () => {
+    const shared = venueShareText(VENUE, NOW, WEB).split('\n');
+    expect(shared.slice(0, 2)).toEqual(['水源市場（臺北市中正區）', `${WEB}venue/jy96zr5g/`]);
+    expect(shared.filter((l) => l !== `${WEB}venue/jy96zr5g/`).join('\n')).toBe(venueShareText(VENUE, NOW, null));
+  });
+
+  it('示意場地、沒有短代碼的：不附（網頁版上沒有那一頁）', () => {
+    expect(venueShareText({ ...VENUE, isDemo: true }, NOW, WEB)).not.toContain(WEB);
+    expect(venueShareText({ ...VENUE, shortId: null }, NOW, WEB)).not.toContain(WEB);
+  });
+
+  it('招商清單：最後附上網頁版的網址', () => {
+    const venue: SharedListVenue = { ...VENUE, id: 'a' };
+    const notice: RecruitmentNotice = {
+      venueId: 'a',
+      status: 'always_open',
+      applyUntil: null,
+      deadlineAt: null,
+      applyUrl: NOTICE_URL,
+      sourceUrl: null,
+    };
+    expect(recruitingListText([venue], [notice], NOW, WEB)).toContain(`\n\n更多擺攤地點：${WEB}\n\n`);
+    expect(recruitingListText([venue], [notice], NOW, null)).not.toContain('更多擺攤地點');
+  });
+
+  it('網址結尾有斜線：GitHub Pages 上那一頁是資料夾', () => {
+    expect(webVenueUrl(WEB, 'jy96zr5g')).toBe('https://example.com/Ya4/app/venue/jy96zr5g/');
+  });
+
+  describe('連結預覽的說明（貼到 LINE 時標題下面那一行）', () => {
+    const summary = (over: Partial<SharedVenue> = {}) => venueLinkSummary({ ...VENUE, ...over }, NOW);
+
+    it('類型、招商截止日、攤位費、什麼時候開；只寫日期', () => {
+      const all = summary({
+        recruitments: [recruitment({ deadlineAt: '2026-12-28T17:00:00+08:00' })],
+        hasFeePlan: true,
+        rentMin: 6000,
+        rentMax: 9000,
+        rentUnit: 'per_month',
+        sessions: [session()],
+      });
+      expect(all).toBe('公有市場｜招商中：12/28（一）17:00 截止｜攤位費：月租 NT$6,000–9,000｜早市：週二至週日 06:00–13:00');
+      expect(all).not.toMatch(/明天|今天|營業中/);
+    });
+
+    it('沒有的項目不寫；已經截止的不寫招商中', () => {
+      expect(summary()).toBe('公有市場');
+      expect(summary({ recruitments: [recruitment({ applyUntil: '2026-12-20' })] })).toBe('公有市場');
+    });
+
+    it('暫停營業、已歇業：只說狀態，以前的時段與招商不寫', () => {
+      const old = { sessions: [session()], recruitments: [recruitment({ status: 'always_open' })] };
+      expect(summary({ ...old, status: 'temporarily_closed' })).toBe('公有市場｜暫停營業');
+      expect(summary({ ...old, status: 'permanently_closed' })).toBe('公有市場｜已歇業');
+    });
+
+    it('合法性未查證、示意資料要寫出來', () => {
+      expect(summary({ legalBasis: 'unknown' })).toBe('公有市場｜合法性未查證');
+      expect(summary({ isDemo: true }).startsWith(DEMO_SHARE_NOTICE)).toBe(true);
     });
   });
 });
