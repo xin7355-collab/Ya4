@@ -814,15 +814,17 @@ async function ping(env) {
    - `package.json`：`expo` 換成新版；其他套件照新版 `expo` 套件裡的 `bundledNativeModules.json`（`npm pack expo@<版本>` 解開就有，`npx expo install --fix` 讀的也是這份）。`jest-expo`、`eslint-config-expo` 用新 SDK 的主版本。
    - `package-lock.json`：把 Expo、React Native、Jest 系列（含巢狀在別的套件底下的）拿掉，再 `npm install --ignore-scripts`。直接裝會裝不起來，或新舊混在一起、Jest 整個起不來。
    - 最後把這兩個檔複製到空資料夾跑一次 `npm ci --ignore-scripts`（CI 的第一步）。2026-12-27 那次鎖定檔少了兩個巢狀的套件，`npm install`、Jest、lint、打包都過，只有 `npm ci` 會說。
-3. `npm run typecheck`、`npm test`、`npm run lint`、`npx expo export --platform ios`、`npm run e2e:build`＋整套 e2e；主要頁面的截圖和升級前逐像素比對（[§7.5](#75-playwright-截圖驗收)）。有東西要改時，改成新舊兩版都能過的寫法，先放進 repo。
+3. `npm run audit:deps`、`npm run typecheck`、`npm test`、`npm run lint`、`npx expo export --platform ios`、`npm run e2e:build`＋整套 e2e；主要頁面的截圖和升級前逐像素比對（[§7.5](#75-playwright-截圖驗收)）。有東西要改時，改成新舊兩版都能過的寫法，先放進 repo。
 4. 入口頁第二顆按鈕的 `data-sdk`、`runtime-version` 填新的那一版（runtime 沒用過的號碼，例如 `1.1.0` → `1.2.0`）。
 5. **只有** `package.json`、`package-lock.json`、`app.json`（`version` 換成第二顆的 runtime）做成一個 commit 推上去 → CI 全過 → App Preview 推到新的 runtime → 看紀錄「入口頁的每一顆按鈕都打得開」：第二顆是新的 SDK，第一顆維持舊的。
 6. `git revert` 第 5 步的 commit 再推一次，平常的更新繼續走現在的 SDK。
-7. Expo Go 還沒換版、功能又改了不少時，把第二顆也更新一次：`git revert` 第 6 步的 commit（三個檔就換回新 SDK，衝突只會在 `package.json` 後來加的指令）→ 先在副本照 CI 跑一遍、加上整套 e2e → 推 → 再 revert 回來推一次。2026-12-27 這樣做過兩次。
+7. Expo Go 還沒換版、功能又改了不少時，把第二顆也更新一次：`git revert` 第 6 步的 commit（三個檔就換回新 SDK）→ 先在副本照 CI 跑一遍、加上整套 e2e → 推 → 再 revert 回來推一次。2026-12-27 這樣做過兩次。
+   - `package.json` 只會在後來加的指令衝突，手動留兩邊。
+   - `package-lock.json` 衝突（中間換過套件版本就會）：不要手動改，跑 `npm install --package-lock-only --ignore-scripts`，npm 會自己解開；再跑 `npm ci --ignore-scripts` 和 `npm run audit:deps` 確認。2026-12-30 演練過：換了 `node-forge`、`ua-parser-js` 以後還原 `79dbea1` 會撞兩處，解開的結果和原本 SDK 59 的鎖定檔只差修好的 `ua-parser-js`。
 
 **第二段：Expo Go 換版後，正式升級**
 
-1. `git revert` 上面第 6 步的那個 revert（等於把升級放回來），`expo` 換成正式版、其他套件對齊，再跑一次第一段第 3 步的檢查。
+1. `git revert` 上面第 6 步的那個 revert（等於把升級放回來；有衝突照第 7 步解），`expo` 換成正式版、其他套件對齊，再跑一次第一段第 3 步的檢查。
 2. 入口頁：第一顆換成新的 SDK 與 runtime，第二顆改成給還沒更新 Expo Go 的手機（舊的 runtime），示意資料版也換成新的；說明文字一起改。
 3. iPhone 實測主要流程：地圖 → 縣市 → 鄉鎮 → 場地詳情 → 導航；找攤位；搜尋；收藏（重開 App 仍在）。
 4. 更新 [CLAUDE.md](../CLAUDE.md) §2 的版本字樣、本文件 [§1](#1-技術棧與版本)、[README.md](../README.md) 技術表、[DEPENDENCIES.md](./audits/DEPENDENCIES.md)。

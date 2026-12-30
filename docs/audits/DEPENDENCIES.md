@@ -1,6 +1,6 @@
 # 相依套件審計報告（dependency-auditor）
 
-- 日期：2026-11-30（台灣時間）；2026-12-24 補一段新公告的處理（見「2026-12-24 更新」）。以下其他段落是 11-30 的數字
+- 日期：2026-11-30（台灣時間）；2026-12-24、2026-12-30 各補一段新公告的處理（見下面兩段「更新」）。其他段落是 11-30 的數字
 - 範圍：`package.json`＋`package-lock.json`（lockfile v3）。共 1205 個套件：正式相依樹 605、開發用 600
   （含本次新增的開發用 `@playwright/test` 1.63.0 與其相依 `playwright`、`playwright-core`）。
 - 工具：技能內的 `dep_scanner.py`、`license_checker.py`、`upgrade_planner.py`（離線、只用 Python 標準函式庫，以 `python3 -I` 執行），
@@ -16,6 +16,19 @@
 | App Store 不相容的授權（GPL／AGPL／LGPL／SSPL） | App 會打包進去的套件裡：0 | 無須處理；發佈前補「第三方授權聲明」 |
 | 版本是否符合 Expo SDK 58 | 全部符合 | 不單獨升級，跟著 Expo SDK 走 |
 | 安裝腳本 | 只有 `@parcel/watcher`、`fsevents` 有，皆可略過 | CI 全面改用 `npm ci --ignore-scripts`（見 `GUARDRAILS.md`） |
+
+## 2026-12-30 更新：Expo 開發工具帶進來的 node-forge（high，已修）
+
+- **怎麼發現的**：推送前照 CI 的步驟在本機跑，「相依套件漏洞」變紅。鎖定檔沒動，12-27 的 CI 還是綠的，是 GitHub Advisory Database 這幾天公布了新公告。沒修的話，之後每次推送都會被 CI 擋下、更新推不到 iPhone。
+- **漏洞**：`node-forge` 1.4.4，29 則公告（13 則 high，最高 CVSS 7.5），1.5.0 全部修好。大多是憑證檢查可以繞過，或讓程式跑很久。同一次處理 `ua-parser-js` 0.7.41、1.0.41（moderate：GHSA-xmcr-vgrj-vxj8，特別寫的瀏覽器名稱讓正規式跑很久）。
+- **對 App 的影響：沒有**。`node-forge` 只有 `@expo/cli` 和 `@expo/code-signing-certificates` 用（做開發用的憑證），我們沒有用這個功能；`ua-parser-js` 是 `expo-device`、`fbjs` 帶進來的，程式沒有用到。iPhone 版與網頁版打包檔都搜過：0 處（對照組 `useSyncExternalStore` 兩邊都找得到，表示搜尋有效）。
+- **修法**：`npm update node-forge ua-parser-js --package-lock-only --ignore-scripts`。鎖定檔只有 3 個套件變動（`node-forge` 1.6.0、`ua-parser-js` 0.7.42 與 1.0.42），都在原本要求的版本範圍內，`package.json` 不用改。
+  - 為什麼不用 `npm audit fix`：會順便換掉一百多個 Expo 工具套件，和修漏洞無關，出了問題也難查。
+  - `node-forge` 1.6.0 前一天才發佈，所以先看過內容：發佈者和 1.4.4 相同、沒有安裝腳本、和 1.4.4 逐檔比沒有新增連線或執行指令的程式。產生金鑰、簽憑證、驗憑證、簽資料都試過，用別人的金鑰會擋下。
+  - `ua-parser-js` 2021 年被駭過，這兩版的發佈者又換了，所以也看過：改成 GitHub Actions 自動發佈、附來源證明，程式只改兩條正規式和版本號。
+- **以後要注意**：`ua-parser-js` 2.x 改成 AGPL 授權，不能升上去（0.7.x、1.0.x 還是 MIT）。
+- **現在的數字**：和 12-24 一樣。正式相依 3 筆 moderate（minimatch，照舊接受風險）、0 high；含開發用 24 筆（20 moderate、4 high，都是 jsdom 那一串）。
+- **升 SDK 59 時**：新版的 Expo 工具已經不用 `node-forge` 和 `fbjs`，還原 commit 時鎖定檔會衝突，解法見 [DEVELOPMENT §9.6](../DEVELOPMENT.md#96-expo-sdk-升級步驟) 第一段第 7 步。
 
 ## 2026-12-24 更新：react-native-svg 帶進來的 css-select（high，已修）
 
