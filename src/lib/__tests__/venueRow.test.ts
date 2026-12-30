@@ -1,4 +1,7 @@
-/** 收藏、搜尋結果的一列寫什麼（APP_SPEC §4.6、§4.7）。收藏怎麼查、搜尋怎麼對到這裡，各自的測試在 features 底下。 */
+/**
+ * 收藏、搜尋結果、「我要賣什麼」的一列寫什麼（APP_SPEC §4.6、§4.7、§4.11）。
+ * 收藏怎麼查、搜尋怎麼對到這裡，各自的測試在 features 底下；「我要賣什麼」中間幾行在 stallItems.test.ts。
+ */
 import { describe, expect, it } from '@jest/globals';
 
 import { venueRowView, type VenueRowSource } from '@/lib/venueRow';
@@ -32,6 +35,14 @@ describe('venueRowView：現在能不能去，決定寫不寫招商與說明', (
     expect(label({ availability: 'permanently_closed', isDemo: true })).toBe('水源市場，已歇業，示意資料，臺北市中正區');
     // 沒有地區時不會留下多的「，」
     expect(label({ area: '', now: undefined })).toBe('水源市場');
+  });
+
+  it('中間多寫幾行：念在哪一區後面、招商前面；有另外給念法的念那個；沒給就是空的', () => {
+    const lines = [{ text: '3 攤有賣', tone: 'main' as const }, { text: '2018/04/09 的清單', spoken: '2018 年 4 月 9 日的清單' }];
+    const view = venueRowView({ ...BASE, lines }, TODAY);
+    expect(view.lines).toEqual(lines);
+    expect(view.accessibilityLabel).toBe(`水源市場，臺北市中正區，3 攤有賣，2018 年 4 月 9 日的清單，招商中，明天截止，${NOTE}`);
+    expect(venueRowView(BASE, TODAY).lines).toEqual([]);
   });
 
   it('資料少了招商或說明（伺服器還沒更新）：只是不寫，不會出錯', () => {

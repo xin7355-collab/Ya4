@@ -30,9 +30,13 @@ const TAG = '$cases$';
 // 與 DB enum 相同（merged 需要 merged_into_id，案例不用）
 const STATUS = new Set(['draft', 'published', 'temporarily_closed', 'permanently_closed']);
 const KINDS = new Set(['items', 'categories']);
+const RECRUITMENT_STATUS = new Set(['open', 'always_open', 'not_announced', 'full', 'closed']);
+const RECRUITMENT_FIELDS = new Set(['status', 'apply_from', 'apply_until', 'deadline_at']);
 const PARAMS = new Set(['p_query', 'p_county_code', 'p_limit']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+// 今天是哪一天都不影響結果：過去寫 2020 年以前，未來寫 2099 年以後
+const fixedDay = (day) => day < '2021' || day >= '2099';
 // DB search_stall_items 回 PT400 的訊息（App 的 checkStallSearchInput 一字不差）
 const ERRORS = new Set([
   '要查的營業項目請寫 1–100 字',
@@ -78,7 +82,7 @@ const ids = new Set();
 const districtNames = new Set();
 doc.venues.forEach((v, i) => {
   const where = `${FIXTURE} venues[${i}]`;
-  const allowed = new Set(['key', 'id', 'name', 'district_code', 'status', 'deleted']);
+  const allowed = new Set(['key', 'id', 'name', 'district_code', 'status', 'deleted', 'description', 'recruitments', 'expected']);
   for (const k of Object.keys(v ?? {})) if (!allowed.has(k)) fail(`${where} 不認得的欄位 ${k}`);
   if (typeof v?.key !== 'string' || v.key.trim() === '') fail(`${where} 的 key 必須是非空字串`);
   if (venues.has(v.key)) fail(`${where} 的 key 重複：${v.key}`);
@@ -92,6 +96,29 @@ doc.venues.forEach((v, i) => {
   if (!districts.has(v.district_code)) fail(`${where} 的 district_code 不在 ${SEED_AREAS}：${v.district_code}`);
   if (!STATUS.has(v.status)) fail(`${where} 的 status 不正確：${v.status}`);
   if (v.deleted !== undefined && v.deleted !== true) fail(`${where} 的 deleted 只能寫 true（沒刪除就不要寫）`);
+  if (v.description !== undefined && (typeof v.description !== 'string' || v.description.trim() === '')) {
+    fail(`${where} 的 description 必須是非空字串（沒有就不要寫）`);
+  }
+  if ((v.recruitments === undefined) !== (v.expected === undefined)) fail(`${where}：recruitments 與 expected 要一起寫`);
+  if (v.recruitments !== undefined) {
+    if (!Array.isArray(v.recruitments) || v.recruitments.length === 0) fail(`${where} 的 recruitments 至少要有一筆（沒有就不要寫）`);
+    v.recruitments.forEach((r, j) => {
+      const w = `${where}.recruitments[${j}]`;
+      for (const k of Object.keys(r ?? {})) if (!RECRUITMENT_FIELDS.has(k)) fail(`${w} 不認得的欄位 ${k}`);
+      if (!RECRUITMENT_STATUS.has(r?.status)) fail(`${w} 的 status 不正確：${r?.status}`);
+      for (const k of ['apply_from', 'apply_until']) if (r[k] !== undefined && !DATE_RE.test(r[k])) fail(`${w} 的 ${k} 必須是 YYYY-MM-DD`);
+      if (r.deadline_at !== undefined && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(r.deadline_at)) fail(`${w} 的 deadline_at 必須是 UTC 時間`);
+      for (const day of [r.apply_until, r.deadline_at]) if (day !== undefined && !fixedDay(day)) fail(`${w} 的 ${day}：過了那一天結果會變，請改用 2020 或 2099 年`);
+    });
+    const e = v.expected;
+    if (!isObj(e) || Object.keys(e).sort().join(',') !== 'recruitment_last_day,recruitment_status') {
+      fail(`${where}.expected 必須剛好有 recruitment_status 與 recruitment_last_day`);
+    }
+    if (!RECRUITMENT_STATUS.has(e.recruitment_status)) fail(`${where}.expected 的 recruitment_status 不正確`);
+    if (e.recruitment_last_day !== null && !(e.recruitment_status === 'open' && DATE_RE.test(e.recruitment_last_day))) {
+      fail(`${where}.expected 的 recruitment_last_day 只有招商中才有（YYYY-MM-DD）`);
+    }
+  }
   // DB 唯一索引 venues_district_name_uidx：同一區不能同名（已刪除除外）
   if (!v.deleted) {
     const dn = `${v.district_code}|${roughNorm(v.name)}`;
@@ -149,10 +176,19 @@ doc.lists.forEach((l, i) => {
 });
 
 // ---- 查詢 ----
+// 現在能報名的：暫停營業的不算
+const canApply = (vk) => {
+  const v = venues.get(vk);
+  return v?.status === 'published' && ['open', 'always_open'].includes(v.expected?.recruitment_status);
+};
 const checkGroup = (g, where, limit) => {
-  if (!isObj(g) || Object.keys(g).sort().join(',') !== 'total,venues') fail(`${where} 必須剛好有 total 與 venues`);
+  if (!isObj(g) || Object.keys(g).sort().join(',') !== 'recruiting,total,venues') fail(`${where} 必須剛好有 total、recruiting 與 venues`);
   if (!isInt(g.total) || g.total < 0 || !Array.isArray(g.venues)) fail(`${where} 的 total／venues 不正確`);
   if (g.venues.length !== Math.min(g.total, limit)) fail(`${where}：venues 應該有 min(total, ${limit}) = ${Math.min(g.total, limit)} 個`);
+  const listed = g.venues.filter((row) => canApply(row?.[0])).length;
+  if (!isInt(g.recruiting) || (g.venues.length === g.total ? g.recruiting !== listed : g.recruiting < listed || g.recruiting > g.total)) {
+    fail(`${where} 的 recruiting（${g.recruiting}）和列出來的場地對不上（${listed} 個能報名）`);
+  }
   const seen = new Set();
   g.venues.forEach((row, k) => {
     const w = `${where}.venues[${k}]`;

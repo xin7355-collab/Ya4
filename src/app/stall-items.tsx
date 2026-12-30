@@ -4,6 +4,7 @@
  *
  * - 三組：清冊上有人賣（依攤數）／清冊上沒有寫到（依總攤數）／資料看不出來（分類攤數或不完整的清單，預設收合）；
  *   另有幾個場地還沒有清單、哪些縣市有清單。「清冊上沒有寫到」不說成「沒人賣」（有些攤只寫「小吃」「其他」）。
+ * - 現在能報名的：摘要下面先說哪一組有幾個；沒有寫到、看不出來那兩組排在最前面；每列寫招商狀態與截止日
  * - 輸入 debounce 350ms（ADR-0006 §5）；空白、只有標點、太長的字不送（parseStallQuery，與 DB 同一套上限）
  * - 範圍：全國或一個縣市（chip）；從場地頁進來帶入那個縣市（?county=）。換字或換縣市時先留著上一次的結果，標「更新中」
  * - 查詢字不寫進手機（query key 'stall-search' 不持久化）、不送統計
@@ -31,8 +32,7 @@ import { useClock } from '@/hooks/useClock';
 import { useDebouncedValue } from '@/hooks/useDebouncedValue';
 import { useIsOnline } from '@/hooks/useIsOnline';
 import { userErrorMessage } from '@/lib/apiError';
-import { taipeiToday } from '@/lib/datetime';
-import { STALL_SEARCH_GROUPS, stallNoDataLine, stallSearchSummary } from '@/lib/stallItems';
+import { STALL_SEARCH_GROUPS, stallNoDataLine, stallRecruitingLine, stallSearchSummary } from '@/lib/stallItems';
 import { STALL_QUERY_MAX_NORM, parseStallQuery } from '@/lib/stallSearch';
 import { noteVenueSource } from '@/services/analytics';
 
@@ -60,12 +60,14 @@ export default function StallItemsScreen() {
   const live = useMemo(() => parseStallQuery(text), [text]);
   const search = useStallSearch(query, county);
   const online = useIsOnline();
-  const today = taipeiToday(useClock('day'));
+  // 清單滿幾年、招商哪天截止都只看日期：換日才重畫
+  const now = useClock('day');
 
   const answer = search.data;
   // 離線、這個條件還沒有結果：不轉圈、不說「載入失敗」，說明要連上網路（上一個條件的暫時結果也不算）
   const offline = !online && (answer === undefined || search.isPlaceholderData);
   const shown = offline ? undefined : answer;
+  const recruiting = shown ? stallRecruitingLine(shown.result) : null;
   const loading = query.kind === 'ok' && !offline && (search.isPending || search.isPlaceholderData);
 
   const open = (venueId: string) => {
@@ -146,6 +148,7 @@ export default function StallItemsScreen() {
             <AppText variant="bodyStrong" accessibilityLiveRegion="polite">
               {stallSearchSummary(shown.text, shown.result)}
             </AppText>
+            {recruiting ? <AppText variant="caption">{recruiting}</AppText> : null}
             {shown.countyCode ? (
               <AppText variant="caption" color="textSecondary">
                 範圍：{countyName(shown.countyCode)}
@@ -164,7 +167,7 @@ export default function StallItemsScreen() {
               groupKey={g.key}
               group={shown.result[g.key]}
               queryText={shown.text}
-              today={today}
+              now={now}
               countySelected={shown.countyCode !== null}
               onOpen={open}
             />

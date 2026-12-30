@@ -2,6 +2,7 @@
  * 我要賣什麼（ADR-0020；APP_SPEC §4.11 驗收）：
  * - 入口：找攤位標題列「我要賣什麼」；場地頁「攤位營業項目」的「查查看哪裡有人賣」帶入那個縣市
  * - 搜「地瓜球」：清冊上有人賣／清冊上沒有寫到／資料看不出來（預設收合）／還沒有清單，四種情況分開說，固定免責
+ * - 現在能報名的：摘要下面先說在哪一組、有幾個；展開後排最前面、快截止的先，寫招商狀態與截止日；都截止了就不說
  * - 送出：停 350ms 才送、只送最後一次；空白、只有標點、超過 40 字不送；改寫法（台／臺、前後空白）不重送；換縣市才再送
  * - 查詢字不存進手機（query key 'stall-search' 不持久化）
  * - 離線：說明要連上網路；連上後自己查
@@ -13,6 +14,7 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { DAJIA_TEMPLE, EAST_MARKET, NANTUN_EVENING, NORTH_NIGHT, STALL_SEARCH_DEMO, XITUN_FAIR } from './support/demo';
+import { findHorizontalOverflow } from './support/layout';
 import { installRequestLog, loggedCalls } from './support/requestLog';
 import { queryCacheTimestamp, readQueryCache } from './support/storage';
 import { escapeRegExp } from './support/text';
@@ -126,6 +128,53 @@ test.describe('我要賣什麼：查詢結果', () => {
     await stallItems.goto({ q: STALL_SEARCH_DEMO.query, county: '99999' });
     await expect(stallItems.summary(STALL_SEARCH_DEMO.query)).toHaveText(STALL_SEARCH_DEMO.summary);
     await expect(page.getByText(/^範圍：/)).toHaveCount(0);
+  });
+});
+
+test.describe('我要賣什麼：哪裡現在能報名', () => {
+  /** 示意資料：西屯假日創意市集 12/10 17:00 截止、東區公有零售市場 12/31 12:00 截止；照名稱是東區在前 */
+  const at = (page: Page, local: string) => page.clock.install({ time: new Date(`${local}+08:00`) });
+
+  test('摘要下面先說在哪一組、有幾個；展開後快截止的排最前面，每列寫招商狀態、哪天截止、清單多舊、現況', async ({ page, stallItems }) => {
+    await at(page, '2026-12-04T12:00:00');
+    await stallItems.goto({ q: STALL_SEARCH_DEMO.query });
+    await expect(stallItems.summary(STALL_SEARCH_DEMO.query)).toHaveText(STALL_SEARCH_DEMO.summary);
+    await expect(stallItems.recruitingLine).toHaveText('其中 2 個現在能報名擺攤，都在「資料看不出來」那一組。');
+    await expect(page.getByText(/看不出有沒有人賣。其中 2 個現在能報名，排在最前面。$/)).toBeVisible();
+    // 已額滿：照樣寫狀態，不算能報名
+    await expect(stallItems.venueRow(NORTH_NIGHT.name)).toHaveAccessibleName(
+      `${NORTH_NIGHT.name}，示意資料，臺中市北區，${STALL_SEARCH_DEMO.soldLine}，${STALL_SEARCH_DEMO.soldMatched}，` +
+        '2026 年 10 月 1 日的清單，已額滿，學生客群為主，營業到午夜過後',
+    );
+
+    await stallItems.unknownToggle().tap();
+    const rows = stallItems.rows('資料看不出來');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveAccessibleName(
+      `${XITUN_FAIR.name}，示意資料，臺中市西屯區，清單只列出 3 攤（不是全部），2026 年 8 月 1 日的清單，` +
+        '招商中，2026 年 12 月 10 日截止，週末文創市集，每月報名、抽籤分配攤位',
+    );
+    await expect(rows.nth(1)).toHaveAccessibleName(
+      new RegExp(`^${EAST_MARKET.name}，示意資料，臺中市東區，只有分類攤數（共 40 攤），2026 年 6 月 30 日的清單，招商中，2026 年 12 月 31 日截止`),
+    );
+    // 看得到的字：徽章和截止日都在這一列裡；換日期格式只給 VoiceOver 念
+    for (const text of ['招商中', '12/10（四）截止', '2026/08/01 的清單', '示意']) {
+      await expect(rows.nth(0).getByText(text, { exact: true }).first()).toBeVisible();
+    }
+    const overflow = await findHorizontalOverflow(page);
+    expect(overflow.offenders, `超出 ${overflow.viewportWidth}px 視窗的元素`).toEqual([]);
+  });
+
+  test('都截止了：不說現在能報名，寫「已截止」，照名稱排', async ({ page, stallItems }) => {
+    await at(page, '2027-01-05T12:00:00');
+    await stallItems.goto({ q: STALL_SEARCH_DEMO.query });
+    await expect(stallItems.summary(STALL_SEARCH_DEMO.query)).toHaveText(STALL_SEARCH_DEMO.summary);
+    await stallItems.unknownToggle().tap();
+    const rows = stallItems.rows('資料看不出來');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toHaveAccessibleName(new RegExp(`^${EAST_MARKET.name}，.*，已截止(，|$)`));
+    await expect(rows.nth(1)).toHaveAccessibleName(new RegExp(`^${XITUN_FAIR.name}，.*，已截止(，|$)`));
+    await expect(page.getByText(/現在能報名/)).toHaveCount(0);
   });
 });
 

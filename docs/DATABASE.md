@@ -583,7 +583,7 @@ public.get_venue_detail(p_ref text) returns jsonb   -- p_ref：uuid 或 short_id
 - `p_ref` 不是這兩種寫法、超過 64 字、不存在 → `null`，不丟錯（畫面寫「找不到這個場地」）。
 - **要多讀一個欄位**：先寫 migration 重建這支函式（欄位要先對 anon 開放）、補測試 43 的欄位清單並部署，再推讀它的 App。Jest `venueDetailContract.test.ts` 會拿測試 43 的欄位清單和 App 實際讀的欄位比對，只改一邊會失敗。
 
-#### `get_venue_stall_lists`、`search_stall_items`（20261211000002，[ADR-0020](./adr/0020-stall-item-lists.md)）
+#### `get_venue_stall_lists`、`search_stall_items`（20261211000002、20261231000001，[ADR-0020](./adr/0020-stall-item-lists.md)）
 
 ```sql
 public.get_venue_stall_lists(p_venue_id uuid) returns jsonb
@@ -591,7 +591,9 @@ public.get_venue_stall_lists(p_venue_id uuid) returns jsonb
   --   "dataset_url","source":{"title","publisher","url","license","attribution_text","retrieved_at"},
   --   "items":[{"label","stall_count"}]}]
 public.search_stall_items(p_query text, p_county_code text default null, p_limit int default 30) returns jsonb
-  -- {"sold":{"total","venues":[…]},"not_listed":{…},"unknown":{…},"no_data":n,"coverage":[{"county_code","venues"}]}
+  -- {"sold":{"total","recruiting","venues":[…]},"not_listed":{…},"unknown":{…},"no_data":n,"coverage":[{"county_code","venues"}]}
+  -- venues：{"venue_id","short_id","name","district_code","status","is_demo","description","recruitment_status","recruitment_last_day",
+  --          "list":{"kind","is_complete","as_of","total_stalls","vacant_stalls"},"matched_stalls","matched_items":[{"label","stall_count"}]}
 ```
 
 - `get_venue_stall_lists`：逐攤清單在前、資料日期新的在前；營業項目依攤數多到少、同數依字碼。RLS 決定看得到哪些。
@@ -599,7 +601,9 @@ public.search_stall_items(p_query text, p_county_code text default null, p_limit
   - 每份清單各自判斷：有符合 → 有人賣；完整的逐攤清單沒有 → 清冊上沒有；分類攤數或不完整的清單沒有 → 判斷不了。
   - 每個場地挑「判斷得出來的清單裡資料日期最新的一份」（同一天有符合的優先、再來逐攤清單）；全部判斷不了 → `unknown`。
   - `not_listed` 是「清冊上沒有人賣」，不是「確定沒人賣」；`no_data` 是範圍內還沒有任何清單的場地數，不是「沒人賣」。
-  - 只看公開、營業中或暫停營業的場地。`sold` 依符合的攤數多到少、`not_listed` 依總攤數多到少、`unknown` 依名稱；每組最多 `p_limit`（1–50）筆，`total` 是全部的數量。
+  - 只看公開、營業中或暫停營業的場地。`sold` 依符合的攤數多到少；`not_listed`、`unknown` 現在能報名的在前（快截止的先，沒有截止日的在後），再依總攤數多到少（`not_listed`）或名稱（`unknown`）。
+  - 每組最多 `p_limit`（1–50）筆。`total`（全部幾個）、`recruiting`（現在能報名的幾個）都是整組的數量，不是列出來的。
+  - 現在能報名＝`published`，而且招商是 `open` 或 `always_open`；暫停營業的不算（招商狀態照樣給）。招商狀態、最後一天的算法和 `v_venue_cards` 相同：好幾筆招商時狀態取能報名的，最後一天取最早截止的。
   - 參數：查詢字原文 ≤ 100 字、正規化後 1–40 字；縣市 5 碼或 null（全國）。錯了 `PT400`。
 
 #### `healthcheck`
@@ -1232,11 +1236,11 @@ PGHOST=/var/tmp/vl-pg PGPORT=54329 PGUSER=postgres npm run db:test
 | `61_fee_plan_power_water.sql` | 攤位費有電／有水／限制（20261203000003）：型別、可為 null、沒有預設值（舊資料＝未知）；anon／登入者讀得到三欄（欄位層級），整表 select 仍不開放；限制 500 字可以、501 字與空字串、各種只有空白（全形空白、tab、換行、不換行空白、BOM）拒絕；改價後舊列三欄保留；CSV 匯入三個鍵（布林、字串、yes／0、沒給＝未知；空字串、看不懂、太長、未知鍵只錯那一列）；匯入函式換掉後權限不變；三欄不在投稿白名單（`22023`，白名單仍 44 列） | 75／11 |
 | `62_admin_export_overview.sql` | `admin_export_overview`、`admin_export_county_summary`（20261212000001）：結構（DEFINER、stable、固定 search_path）、anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`、參數 `PT400`；總表的排序（縣市順序→行政區→名稱）、每個欄位的值、營業時段只列現行與還沒開始的（已刪除、已結束不列）與排序、最新清單的攤數、方案只數現行與未來、招商用實際狀態（截止已過的不算）、草稿與估計位置；縣市摘要 22 列照順序、類型 jsonb、夜市（類型或時段）、各縣市狀態與類型加總＝合計、全部合計＝總表筆數；每頁 1／2 筆接著讀與一次讀完相同、只讀不寫稽核 |
 | `63_admin_put_recruitments.sql` | 寫入包寫招商（20261211000003，§3.7）：`admin_put_recruitments` 是 DEFINER＋固定 search_path、anon／PUBLIC 不能執行；寫入權限（anon `42501`，一般帳號／審核員／aal1 管理員 `PT403`，全 null 參數也先擋權限，什麼都沒寫入）；參數錯誤 `PT400`／`PT404` 什麼都沒寫入、來源也沒建：來源（種類、名稱、發布機關、網址）、陣列（型別、數量）、每一筆（物件、欄位、場地代碼、同一個場地兩次）、招商內容（App 表單的規則，訊息前面加「第 n 筆招商：」）、「招商中」沒有結束日、場地不存在／已刪除／已合併，第二筆錯第一筆也不寫；寫入成功：一次呼叫建一筆來源（官方網站只用事實、政府開放資料有授權標示）、一律待驗證、沒有確認時間、報名期間含結束日當天、應備文件照順序、文字去空白、回傳順序同輸入、稽核記到管理員、有取每個場地的 advisory lock、不改場地；內容一樣不寫（不建來源、沒有稽核）、內容不同同一個場地再加一筆、草稿場地可寫；App 的新增遇到寫入包寫過一樣的 → `PT409`；anon 看得到公開場地的招商、看不到草稿的，場地卡片的招商狀態變成招商中；換掉舊的（`replaces`，20261225000002）：同一筆換成新內容與新來源（沒給的欄位清空、代碼與建立者不變、照舊待驗證）、換過的能再換、和原本一樣不動、和新增混在同一次呼叫，格式不對 `PT400`、找不到／別的場地的／刪掉的 `PT404`、版本號不符／有人查證過／已經有另一筆一樣的 `PT409`（整批不寫） | 37／47 |
-| `64_stall_search_shared.sql` | 「我要賣什麼」查詢的共用案例（[ADR-0020](./adr/0020-stall-item-lists.md)，20 個場地、23 份清單、21 個查詢，JSON 由 `npm run db:gen-stall` 嵌入）：先把示意資料都標成已刪除，再照案例建場地與清單，以 anon 身分逐一查 `search_stall_items`，三組的總數、場地、符合的攤數與項目、沒有資料的件數都要和 App（`src/lib/stallSearch.ts`）用同一份案例算的一樣；參數錯誤的訊息和 App 的檢查一字不差（`PT400`） | 8（迴圈內逐案）／8 |
+| `64_stall_search_shared.sql` | 「我要賣什麼」查詢的共用案例（[ADR-0020](./adr/0020-stall-item-lists.md)，21 個場地、24 份清單、21 個查詢，JSON 由 `npm run db:gen-stall` 嵌入）：先把示意資料都標成已刪除，再照案例建場地、招商與清單，以 anon 身分逐一查 `search_stall_items`，三組的總數、能報名的有幾個、場地的先後、符合的攤數與項目、沒有資料的件數都要和 App（`src/lib/stallSearch.ts`）用同一份案例算的一樣；每個場地剛好有約定的 12 個欄位，招商狀態與最後一天＝`v_venue_cards`；參數錯誤的訊息和 App 的檢查一字不差（`PT400`） | 9（迴圈內逐案）／8 |
 | `65_fee_shared.sql` | 與前端共用的攤位費案例（37 個情境，JSON 由 `npm run db:gen-fee` 嵌入，§6.3）：在交易內建成真的場地，以 anon 身分逐一比對每個方案的估算、`reason`、`blocked_by`、`v_stall_fee_plan_summary` 列、`has_commission`，場地的 `venue_daily_fee_range` 與 `find_venues` 列，以及 19 個費用上限各自回傳哪些場地 | 15（迴圈內逐案）／0 |
 | `66_contact_phone.sql` | 場地電話（20261204000003，§6.14）：共用案例 83 組（JSON 由 `npm run db:gen-phone` 嵌入；統一寫法、原因代碼、統一寫法再解析不變、訊息與 App 相同）；`private.require_contact_phone`；三個輔助函式的屬性與權限、trigger 結構；trigger（新增、修改都整理，寫法不同但號碼一樣不加版本號，看不懂 `22023` 且沒寫入，舊的看不懂的值改別的欄位不擋，管理員經 API 直接寫表也整理與擋下）；`admin_create_venue`（選填、null、沒送、看不懂與不是文字 `PT400` 且什麼都沒寫入）；`admin_update_venue`（沒送＝不改、清空、只改電話也算有改、只差寫法算一樣、舊值的相容）；`admin_fix_venue_typo`（回傳有電話、送電話 `PT400`）；匯入（統一寫法、空白、JSON null、看不懂 `22023`）；匯出有電話；anon 從 `v_venue_cards` 讀得到 |
 | `67_district_tile_counts.sql` | 分類磚與件數（20261204000004、20261225000007、20261226000001、20261226000003）：四個磚的數字＝點磚後的清單筆數（每一區、匿名者與審核員）；「其他」不重複計數；有營業時間／攤位費方案／可擺類別的場地數和 `v_venue_cards` 逐區逐縣市數出來的相同（兩種時段只算一次；唯一的時段或方案已經結束、已刪除的不算，還沒開始的算；草稿、暫停營業、已刪除的場地不算）；知道營業日的場地數：只知道類型的不算，每個縣市都等於「任一星期找得到的＋只有農曆或不定期的」；`session_counts` 每個縣市、每一種時段都等於 `v_venue_cards` 數出來的（同一種時段寫成兩筆只算一次、沒有資料是 `{}`）；既有欄位不變、`security_invoker`、匿名者讀得到新欄位 | 36／0 |
-| `68_stall_lists.sql` | 攤位清單（20261211000002，§3.15）：兩張表開 RLS、有 t99_audit、`created_by` 不公開；`admin_put_stall_lists` 是 DEFINER＋固定 search_path、anon 不能執行，兩支查詢是 INVOKER；寫入權限（anon `42501`，一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入）；參數錯誤 `PT400`／`PT404`（第二筆錯第一筆也不寫）；新增（建來源、授權照開放資料）、內容一樣不寫（不建來源、沒有稽核）、新版整份換掉、不同資料集並存、草稿場地可寫、一律待驗證；anon 只看得到公開場地的清單；`search_stall_items` 的三種結果、正規化、縣市範圍、只算公開還在營業的、最新清單說了算、每組上限、各縣市有清單的場地數 | 69／80 |
+| `68_stall_lists.sql` | 攤位清單（20261211000002，§3.15）：兩張表開 RLS、有 t99_audit、`created_by` 不公開；`admin_put_stall_lists` 是 DEFINER＋固定 search_path、anon 不能執行，兩支查詢是 INVOKER；寫入權限（anon `42501`，一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入）；參數錯誤 `PT400`／`PT404`（第二筆錯第一筆也不寫）；新增（建來源、授權照開放資料）、內容一樣不寫（不建來源、沒有稽核）、新版整份換掉、不同資料集並存、草稿場地可寫、一律待驗證；anon 只看得到公開場地的清單；`search_stall_items` 的三種結果、正規化、縣市範圍、只算公開還在營業的、最新清單說了算、每組上限、各縣市有清單的場地數；現在能報名的排前面、每組幾個，刪掉的、過期的、暫停營業的不算（anon 與不受 RLS 限制的身分各跑一次，2026-12-31） | 75／80 |
 | `69_find_shared.sql` | 與前端共用的找攤位案例（20 個場地、44 個查詢，JSON 由 `npm run db:gen-find` 嵌入）：回傳的場地與順序、距離、營業星期、攤費、招商狀態、招商最後一天、`has_fee_plan`、`fee_goods_limited` 都和 Mock 一樣；名稱排序不受資料庫預設排序規則影響（20261204000006）；只看招商中時快截止的在前、照縣市排時縣市照 `sort_order` 不是代碼的大小（20261226000011）；沒有座標時的四段先後，分頁切在同一段、同名的兩個場地中間（20261227000001） | 17（迴圈內逐案）／0 |
 | `70_import.sql` | 非 admin 全擋；≤ 200 列；3826 → 4326；錯誤列略過；150 m 同名重複候選；臺灣範圍；resolve 後再套用；時段與攤位費匯入；`PT404`／`PT409` | 52／24 |
 | `71_admin_reclassify_venue_kind.sql` | 場地類型「民有市場」（20261210000001）與只調整場地類型（20261210000002）：enum 有 `private_market`、排在 `public_market` 後面，欄位說明列出民有市場；`admin_reclassify_venue_kind` 是 DEFINER＋固定 search_path，anon／PUBLIC 不能執行；anon `42501`、一般帳號／審核員／aal1 管理員 `PT403`，什麼都沒寫入；缺 id、版本號（null、0）、缺類型、不是類型的值（不存在的值、合法性的值、空字串、大小寫不同、前後空白；太長的只印前 40 字）`PT400`；檢查順序；不存在、已刪除、已合併 `PT404`；版本號不符 `PT409`；類型和原本一樣 `PT400`；成功：其他→民有市場、版本號＋1、整列只有類型變（來源、可信度、確認時間、狀態、合法性、名稱、位置、行政區、搜尋字串不變）、沒有新來源、稽核只記類型與版本號；連按兩次 `PT409`、改好再送 `PT400`；改回其他、公有市場→夜市（合法性不跟著變）；草稿、已歇業都可以改（狀態不變）；「新增場地」「修改基本資料」也收民有市場；anon 看得到已發佈場地的新類型、草稿還是看不到；`find_venues` 回傳新類型 |

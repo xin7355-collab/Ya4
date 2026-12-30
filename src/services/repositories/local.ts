@@ -417,16 +417,9 @@ export abstract class LocalVenueRepository implements VenueRepository {
   /** 模擬 search_stall_items（與 DB 同一套規則與訊息；縣市代碼查地圖資產的縣市清單） */
   async searchStallItems(query: string, opts?: StallSearchRequestOptions): Promise<StallSearchResult> {
     await this.ready(opts?.signal);
-    const venues = this.visible().map(({ id, shortId, name, districtCode, status }) => ({
-      id,
-      shortId,
-      name,
-      districtCode,
-      status,
-    }));
     try {
       return searchStallItemsLocal(
-        venues,
+        this.visible(),
         this.stallLists(),
         query,
         { countyCode: opts?.countyCode ?? null, limit: opts?.limit },

@@ -148,6 +148,42 @@ describe('示意資料模式：searchStallItems', () => {
     expect(r.coverage).toEqual([{ countyCode: '66000', venues: 4 }]);
   });
 
+  it('現在能報名的：看不出來那一組快截止的排前面（不照名稱）；過了截止日就不算，照名稱排', async () => {
+    const at = async (iso: string) => {
+      const r = await new MockVenueRepository({ latencyMs: 0, now: () => new Date(iso) }).searchStallItems('地瓜球');
+      return {
+        recruiting: [r.sold.recruiting, r.notListed.recruiting, r.unknown.recruiting],
+        unknown: r.unknown.venues.map((v) => [v.venueId, v.recruitmentStatus, v.recruitmentLastDay]),
+      };
+    };
+    const { xitunFair, eastMarket } = DEMO_VENUE_IDS;
+    expect(await at('2026-12-08T10:00:00+08:00')).toEqual({
+      recruiting: [0, 0, 2],
+      unknown: [
+        [xitunFair, 'open', '2026-12-10'],
+        [eastMarket, 'open', '2026-12-31'],
+      ],
+    });
+    expect(await at('2026-12-20T10:00:00+08:00')).toEqual({
+      recruiting: [0, 0, 1],
+      unknown: [
+        [eastMarket, 'open', '2026-12-31'],
+        [xitunFair, 'closed', null],
+      ],
+    });
+    // 12/31 中午截止：當天下午就不算了
+    expect(await at('2026-12-31T12:00:01+08:00')).toMatchObject({ recruiting: [0, 0, 0] });
+  });
+
+  it('每個場地帶著說明與「示意」：和場地頁、收藏寫的是同一份', async () => {
+    const r = await repo.searchStallItems('地瓜球');
+    for (const v of [...r.sold.venues, ...r.notListed.venues, ...r.unknown.venues]) {
+      const venue = DEMO_VENUES.find((x) => x.id === v.venueId);
+      expect({ isDemo: v.isDemo, description: v.description }).toEqual({ isDemo: true, description: venue?.description });
+      expect(v.description).toBeTruthy();
+    }
+  });
+
   it('台／臺互通：「台式香腸」找得到「臺式香腸」', async () => {
     const r = await repo.searchStallItems('台式香腸');
     expect(r.sold.venues.map((v) => v.matchedItems[0]?.label)).toEqual(['臺式香腸']);
@@ -269,6 +305,41 @@ describe('Supabase 版', () => {
       { fn: 'search_stall_items', params: { p_query: '地瓜球', p_county_code: null } },
       { fn: 'search_stall_items', params: { p_query: '地瓜球', p_county_code: '66000', p_limit: 50 } },
     ]);
+  });
+
+  it('searchStallItems：每組能報名的數量、每個場地的招商與說明照伺服器給的；伺服器還沒更新時只是沒有這幾樣，不出錯', async () => {
+    const old = {
+      venue_id: '5a11e000-0000-4000-8000-000000000003',
+      short_id: 'abc',
+      name: '測試市場',
+      district_code: '66000010',
+      status: 'published',
+      list: { kind: 'categories', is_complete: true, as_of: '2025-06-30', total_stalls: 40, vacant_stalls: null },
+      matched_stalls: 0,
+      matched_items: [],
+    };
+    const now = { is_demo: false, description: '改建中。', recruitment_status: 'open', recruitment_last_day: '2027-07-27' };
+    const none = { total: 0, venues: [] };
+    const answer = (unknown: object) => ({ sold: none, not_listed: none, unknown, no_data: 0, coverage: [] });
+
+    const fresh = await fakeRpc(answer({ total: 9, recruiting: 3, venues: [{ ...old, ...now }] })).sb.searchStallItems('地瓜球');
+    expect(fresh.unknown.recruiting).toBe(3);
+    expect(fresh.unknown.venues[0]).toMatchObject({
+      isDemo: false,
+      description: '改建中。',
+      recruitmentStatus: 'open',
+      recruitmentLastDay: '2027-07-27',
+    });
+
+    const before = await fakeRpc(answer({ total: 9, venues: [old] })).sb.searchStallItems('地瓜球');
+    expect([before.sold.recruiting, before.unknown.recruiting]).toEqual([0, 0]);
+    expect(before.unknown.venues[0]).toMatchObject({
+      name: '測試市場',
+      isDemo: false,
+      description: null,
+      recruitmentStatus: null,
+      recruitmentLastDay: null,
+    });
   });
 
   it('searchStallItems：DB 回 PT400 → RepositoryError 400（invalid_input，不重試）', async () => {

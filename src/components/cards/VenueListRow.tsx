@@ -1,6 +1,6 @@
 /**
- * 收藏、搜尋結果的一列：名稱、哪一區，下面寫現在的情形；收藏的右上角多一個移除（APP_SPEC §4.6、§4.7）。
- * 寫什麼由 src/lib/venueRow.ts venueRowView 決定。
+ * 收藏、搜尋結果、「我要賣什麼」的一列：名稱、哪一區，下面寫現在的情形；收藏的右上角多一個移除
+ * （APP_SPEC §4.6、§4.7、§4.11）。寫什麼由 src/lib/venueRow.ts venueRowView 決定。
  *
  * 「移除」疊在整列的按鈕上面，不排在旁邊：按鈕裡不能再放按鈕，排在旁邊又會讓下面的字少一截寬度
  * （字放到最大時一行只剩一兩個字，日期從中間斷開）。
@@ -19,18 +19,20 @@ import type { VenueRowView } from '@/lib/venueRow';
 interface VenueListRowProps {
   view: VenueRowView;
   onOpen: () => void;
+  accessibilityHint?: string;
   /** 有給才有「移除」 */
   onRemove?: () => void;
 }
 
-export function VenueListRow({ view, onOpen, onRemove }: VenueListRowProps) {
+export function VenueListRow({ view, onOpen, accessibilityHint, onRemove }: VenueListRowProps) {
   const { colors } = useAppTheme();
-  const { name, area, isDemo, badge, recruitment, note } = view;
+  const { name, area, isDemo, badge, recruitment, note, lines } = view;
   return (
     <View style={[styles.row, { borderBottomColor: colors.border }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={view.accessibilityLabel}
+        accessibilityHint={accessibilityHint}
         onPress={onOpen}
         style={({ pressed }) => [styles.open, { backgroundColor: pressed ? colors.surfaceMuted : 'transparent' }]}>
         <View style={[styles.header, onRemove && styles.besideRemove]}>
@@ -48,6 +50,15 @@ export function VenueListRow({ view, onOpen, onRemove }: VenueListRowProps) {
             <ChevronRight size={20} color={colors.textSecondary} />
           </View>
         </View>
+        {lines.map((line) => (
+          <AppText
+            key={line.text}
+            variant={line.tone === 'alert' ? 'captionStrong' : 'caption'}
+            color={line.tone ? 'text' : 'textSecondary'}
+            tabular>
+            {line.text}
+          </AppText>
+        ))}
         {isDemo || badge || recruitment ? (
           <View style={styles.badges}>
             {isDemo ? <DemoBadge /> : null}

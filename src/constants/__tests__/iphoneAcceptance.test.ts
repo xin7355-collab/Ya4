@@ -44,6 +44,7 @@ import { prepareSessionImport, SESSION_IMPORT_TEMPLATE_HEADER } from '@/lib/impo
 import { mapVenueHeader, prepareVenueImport, VENUE_IMPORT_TEMPLATE_HEADER } from '@/lib/importVenueCsv';
 import { nearestEmptyText, nearestTitle } from '@/lib/nearestVenues';
 import { formatSessionWhen, publicSessions, sessionOpenStatus } from '@/lib/schedule';
+import { stallRecruitingLine } from '@/lib/stallItems';
 import { venueActionBar } from '@/lib/venueActions';
 import { shownAliases } from '@/lib/venueAliases';
 import { buildDemoDetail, MockVenueRepository } from '@/services/repositories/mock';
@@ -454,6 +455,16 @@ const COMPUTED: Readonly<Record<string, Computed>> = {
   '顯示這 N 個場地': { template: '顯示這 {} 個場地', value: '2' },
   '顯示全部 N 項': { template: '顯示全部 {} 項', value: '13' },
   '範圍：臺中市': { template: '範圍：{}', value: adminCountyName('66000') },
+  // B3-33：我要賣什麼，哪一組現在能報名（正式資料 2026-12-30 是看不出來的 12 個，全在臺北）
+  '其中 N 個現在能報名擺攤，都在「資料看不出來」那一組。': {
+    fn: () =>
+      stallRecruitingLine({
+        sold: { total: 10, recruiting: 0, venues: [] },
+        notListed: { total: 33, recruiting: 0, venues: [] },
+        unknown: { total: 103, recruiting: 12, venues: [] },
+      }) ?? '',
+  },
+  '其中 N 個現在能報名，排在最前面。': { template: '其中 {} 個現在能報名，排在最前面。', value: '12' },
 };
 
 /** 不是 App 的字：是什麼；出自 repo 裡的檔案就寫檔名（那個檔案裡也要有這段字） */

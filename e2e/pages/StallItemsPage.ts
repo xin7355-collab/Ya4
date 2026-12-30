@@ -1,6 +1,7 @@
 /**
  * 我要賣什麼（ADR-0020）：輸入要賣的東西 → 三組（清冊上有人賣／沒有寫到／看不出來）＋還沒有清單的場地數。
- * 場地列是 ListRow：按鈕名稱＝場地名＋副標（縣市・區・主要一句）＋清冊原文＋清單日期，念在一起。
+ * 場地列和收藏、搜尋結果同一種（VenueListRow），按鈕名稱一段一段用「，」隔開，沒有的那一段不念：
+ *   名稱，（暫停營業），（示意資料），縣市區，幾攤有賣／沒有寫到／看不出來，（清冊上寫：…），哪一天的清單，招商，截止日，說明的開頭
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -25,6 +26,8 @@ export class StallItemsPage {
   readonly disclaimer: Locator;
   /** 「另有 N 個場地還沒有攤位清單。目前有攤位清單的：…」 */
   readonly noDataLine: Locator;
+  /** 摘要下面「其中 2 個現在能報名擺攤，都在「資料看不出來」那一組。」（都沒有時不寫） */
+  readonly recruitingLine: Locator;
 
   constructor(page: Page) {
     this.page = page;
@@ -36,6 +39,7 @@ export class StallItemsPage {
     this.updating = page.getByText('更新中…', { exact: true });
     this.disclaimer = page.getByLabel(`注意：${STALL_ITEMS_DISCLAIMER}`, { exact: true });
     this.noDataLine = page.getByText(/^(另有 \d+ 個場地還沒有攤位清單。)?目前有攤位清單的：/);
+    this.recruitingLine = page.getByText(/^其中 \d+ 個現在能報名擺攤/);
   }
 
   async goto(params: { q?: string; county?: string } = {}) {
@@ -67,7 +71,12 @@ export class StallItemsPage {
 
   /** 場地列（名稱開頭） */
   venueRow(name: string): Locator {
-    return this.page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)} `) });
+    return this.page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}，`) });
+  }
+
+  /** 一組裡列出來的場地，由上到下 */
+  rows(title: StallGroupTitle): Locator {
+    return this.page.getByRole('list', { name: title, exact: true }).getByRole('button');
   }
 
   /** 範圍 chip（「全國」「臺中市 4 個場地」） */

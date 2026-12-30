@@ -8,8 +8,8 @@
 --
 --   作法：交易裡先把既有場地（示意資料）都標成已刪除，再照案例建場地與攤位清單，讓 search_stall_items 看到的
 --   和 jest 交給 searchStallItemsLocal 的完全相同（已刪除的案例場地先建清單、再標成刪除）。之後以 anon 身分逐一查詢：
---     1. 成功的查詢：三組（依序）的總數、場地、決定結果的清單、符合的攤數與項目（依序）、no_data、coverage＝expected；
---        每個場地物件剛好有約定的欄位，short_id、名稱、行政區、狀態＝資料表
+--     1. 成功的查詢：三組（依序）的總數、能報名的有幾個、場地、決定結果的清單、符合的攤數與項目（依序）、no_data、coverage＝expected；
+--        每個場地物件剛好有約定的欄位，short_id、名稱、行政區、狀態、示意、說明＝資料表，招商狀態與最後一天＝v_venue_cards＝案例的 expected
 --        （沒寫 p_limit 的查詢不傳這個參數：測 DB 的預設 30，App 也不送）
 --     2. 錯誤的查詢：SQLSTATE PT400，訊息＝error（App 的 checkStallSearchInput 一字不差）
 --   結束時 rollback，資料庫不留任何東西。
@@ -24,28 +24,39 @@ select set_config('request.jwt.claims', '', true);
 create temporary table stall_cases_doc on commit drop as
 select $cases$
 {
-  "$comment": "「我要賣什麼」查詢：前端（src/lib/stallSearch.ts searchStallItemsLocal＋src/services/repositories/supabaseMappers.ts toSearchStallItemsRpcParams）與 DB（public.search_stall_items）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的邏輯」、ADR-0020）。jest：src/lib/__tests__/stallSearchShared.test.ts；SQL：supabase/tests/64_stall_search_shared.sql（改完本檔執行 npm run db:gen-stall 同步，jest 會檢查兩邊一致）。兩邊看到的場地與清單完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地與清單交給 searchStallItemsLocal。venues[].key、lists[].key 是案例裡的代號；lists[].venue 是所屬場地的代號；deleted＝已刪除（deleted_at 不是 null）。queries[].params 用 DB 的參數名稱，沒寫 p_county_code＝全國、沒寫 p_limit＝DB 預設 30（App 也不送）；jest 另外檢查 App 送出的參數就是這一組。queries[].expected 每組是 total 與 venues：[場地代號, 決定結果的清單代號, 符合的攤數, 符合的營業項目 [原文, 攤數]]（依序）；coverage 是 [縣市代碼, 有清單的場地數]（不受縣市條件影響）。queries[].error 是 DB 回 PT400 的訊息（App 的 checkStallSearchInput 一字不差）。要防的情況：同一場地多份清單時「判斷得出來的優先、日期新的優先、同一天有人賣優先、再來逐攤清單、最後依 id」（V05、V06、V07、V08、V09、V10、V11）；名稱與營業項目依字碼排序（PostgreSQL C collation）：「攤位案例 子」與「攤位案例丑」在 glibc en_US 會忽略空白而對調，「（」U+FF08 與「𠀋」U+2000B、「Ｑ」U+FF31 與「𠀋」在 JS 直接用 < 比較（UTF-16）會對調；全形英文與大小寫、台／臺、空白與標點都正規化後比對；草稿、已歇業、已刪除的場地不算（也不算進 coverage），暫停營業的算；原文 100 字與正規化後 40 字的邊界。清單的資料日期不會影響結果（與今天無關），哪一天跑都一樣。",
+  "$comment": "「我要賣什麼」查詢：前端（src/lib/stallSearch.ts searchStallItemsLocal＋src/services/repositories/supabaseMappers.ts toSearchStallItemsRpcParams）與 DB（public.search_stall_items）共用的測試案例（APP_SPEC §3.4「Mock 必須實作與 SQL 相同的邏輯」、ADR-0020）。jest：src/lib/__tests__/stallSearchShared.test.ts；SQL：supabase/tests/64_stall_search_shared.sql（改完本檔執行 npm run db:gen-stall 同步，jest 會檢查兩邊一致）。兩邊看到的場地與清單完全相同：SQL 測試先在交易裡把其他場地都標成已刪除（結束時 rollback），jest 只把這些場地與清單交給 searchStallItemsLocal。venues[].key、lists[].key 是案例裡的代號；lists[].venue 是所屬場地的代號；deleted＝已刪除（deleted_at 不是 null）；recruitments＝招商（寫法同 find_cases.json，沒寫＝沒有招商），expected＝那個場地的招商狀態與最後一天；description＝場地說明。queries[].params 用 DB 的參數名稱，沒寫 p_county_code＝全國、沒寫 p_limit＝DB 預設 30（App 也不送）；jest 另外檢查 App 送出的參數就是這一組。queries[].expected 每組是 total、recruiting（現在能報名的有幾個，算整組）與 venues：[場地代號, 決定結果的清單代號, 符合的攤數, 符合的營業項目 [原文, 攤數]]（依序）；coverage 是 [縣市代碼, 有清單的場地數]（不受縣市條件影響）。queries[].error 是 DB 回 PT400 的訊息（App 的 checkStallSearchInput 一字不差）。要防的情況：同一場地多份清單時「判斷得出來的優先、日期新的優先、同一天有人賣優先、再來逐攤清單、最後依 id」（V05、V06、V07、V08、V09、V10、V11）；名稱與營業項目依字碼排序（PostgreSQL C collation）：「攤位案例 子」與「攤位案例丑」在 glibc en_US 會忽略空白而對調，「（」U+FF08 與「𠀋」U+2000B、「Ｑ」U+FF31 與「𠀋」在 JS 直接用 < 比較（UTF-16）會對調；全形英文與大小寫、台／臺、空白與標點都正規化後比對；草稿、已歇業、已刪除的場地不算（也不算進 coverage），暫停營業的算；沒有寫到、看不出來的，現在能報名的排最前面、快截止的先（V21、V03；V08、V09），同一天截止再依攤數（V02、V01、V08；照名稱是 V01 先），有人賣的照舊依攤數（V06 不能報名，排第一）；暫停營業的（V05，截止日比誰都早）、過了截止日的（V07）不算能報名；原文 100 字與正規化後 40 字的邊界。清單的資料日期不影響結果，招商的截止日不是 2020 年就是 2099 年：哪一天跑都一樣。",
   "venues": [
     {
       "key": "V01",
       "id": "5a11e000-0000-4000-8000-000000000001",
       "name": "攤位案例夜市甲",
       "district_code": "66000010",
-      "status": "published"
+      "status": "published",
+      "recruitments": [{"status": "open", "deadline_at": "2099-06-30T09:00:00Z"}],
+      "expected": {"recruitment_status": "open", "recruitment_last_day": "2099-06-30"}
     },
     {
       "key": "V02",
       "id": "5a11e000-0000-4000-8000-000000000002",
       "name": "攤位案例市場乙",
       "district_code": "66000020",
-      "status": "published"
+      "status": "published",
+      "recruitments": [
+        {"status": "full"},
+        {"status": "open", "deadline_at": "2099-06-30T09:00:00Z"},
+        {"status": "not_announced"}
+      ],
+      "expected": {"recruitment_status": "open", "recruitment_last_day": "2099-06-30"}
     },
     {
       "key": "V03",
       "id": "5a11e000-0000-4000-8000-000000000003",
       "name": "攤位案例市場丙",
       "district_code": "66000030",
-      "status": "published"
+      "status": "published",
+      "recruitments": [{"status": "always_open"}],
+      "expected": {"recruitment_status": "always_open", "recruitment_last_day": null},
+      "description": "改建中，攤位先搬到旁邊的中繼市場。"
     },
     {
       "key": "V04",
@@ -59,7 +70,9 @@ select $cases$
       "id": "5a11e000-0000-4000-8000-000000000005",
       "name": "攤位案例夜市戊",
       "district_code": "67000020",
-      "status": "temporarily_closed"
+      "status": "temporarily_closed",
+      "recruitments": [{"status": "open", "deadline_at": "2099-01-31T09:00:00Z"}],
+      "expected": {"recruitment_status": "open", "recruitment_last_day": "2099-01-31"}
     },
     {
       "key": "V06",
@@ -73,21 +86,31 @@ select $cases$
       "id": "5a11e000-0000-4000-8000-000000000007",
       "name": "攤位案例市場庚",
       "district_code": "63000020",
-      "status": "published"
+      "status": "published",
+      "recruitments": [{"status": "open", "deadline_at": "2020-01-01T09:00:00Z"}],
+      "expected": {"recruitment_status": "closed", "recruitment_last_day": null}
     },
     {
       "key": "V08",
       "id": "5a11e000-0000-4000-8000-000000000008",
       "name": "攤位案例市場辛",
       "district_code": "63000010",
-      "status": "published"
+      "status": "published",
+      "recruitments": [
+        {"status": "open"},
+        {"status": "open", "deadline_at": "2099-12-31T09:00:00Z"},
+        {"status": "open", "deadline_at": "2099-06-30T16:00:00Z"}
+      ],
+      "expected": {"recruitment_status": "open", "recruitment_last_day": "2099-06-30"}
     },
     {
       "key": "V09",
       "id": "5a11e000-0000-4000-8000-000000000009",
       "name": "攤位案例夜市壬",
       "district_code": "67000010",
-      "status": "published"
+      "status": "published",
+      "recruitments": [{"status": "always_open"}, {"status": "closed"}],
+      "expected": {"recruitment_status": "always_open", "recruitment_last_day": null}
     },
     {
       "key": "V10",
@@ -130,7 +153,9 @@ select $cases$
       "id": "5a11e000-0000-4000-8000-000000000015",
       "name": "攤位案例 子",
       "district_code": "63000020",
-      "status": "published"
+      "status": "published",
+      "recruitments": [{"status": "full"}, {"status": "not_announced"}],
+      "expected": {"recruitment_status": "not_announced", "recruitment_last_day": null}
     },
     {
       "key": "V16",
@@ -166,6 +191,21 @@ select $cases$
       "name": "攤位案例草稿沒清單",
       "district_code": "10007010",
       "status": "draft"
+    },
+    {
+      "key": "V21",
+      "id": "5a11e000-0000-4000-8000-000000000021",
+      "name": "攤位案例招商中",
+      "district_code": "67000020",
+      "status": "published",
+      "recruitments": [
+        {
+          "status": "open",
+          "apply_from": "2020-01-01",
+          "apply_until": "2100-01-01"
+        }
+      ],
+      "expected": {"recruitment_status": "open", "recruitment_last_day": "2099-12-31"}
     }
   ],
   "lists": [
@@ -431,6 +471,17 @@ select $cases$
       "total_stalls": 8,
       "vacant_stalls": null,
       "items": [["豬肉", 5], ["雞肉", 3]]
+    },
+    {
+      "key": "L21",
+      "venue": "V21",
+      "id": "5a11e000-0000-4000-9000-000000000099",
+      "kind": "categories",
+      "is_complete": true,
+      "as_of": "2024-12-18",
+      "total_stalls": 6,
+      "vacant_stalls": null,
+      "items": [["熟食", 6]]
     }
   ],
   "queries": [
@@ -440,6 +491,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 2,
+          "recruiting": 1,
           "venues": [
             [
               "V01",
@@ -457,27 +509,30 @@ select $cases$
         },
         "not_listed": {
           "total": 7,
+          "recruiting": 3,
           "venues": [
             ["V02", "L02", 0, []],
+            ["V08", "L08b", 0, []],
+            ["V09", "L09b", 0, []],
             ["V15", "L15", 0, []],
             ["V16", "L16", 0, []],
             ["V07", "L07b", 0, []],
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []],
-            ["V08", "L08b", 0, []]
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []],
+            ["V04", "L04", 0, []],
             ["V10", "L10b", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -486,6 +541,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 1,
+          "recruiting": 1,
           "venues": [
             [
               "V01",
@@ -497,12 +553,14 @@ select $cases$
         },
         "not_listed": {
           "total": 1,
+          "recruiting": 1,
           "venues": [
             ["V02", "L02", 0, []]
           ]
         },
         "unknown": {
           "total": 3,
+          "recruiting": 1,
           "venues": [
             ["V03", "L03", 0, []],
             ["V10", "L10b", 0, []],
@@ -510,7 +568,7 @@ select $cases$
           ]
         },
         "no_data": 1,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -519,6 +577,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 2,
+          "recruiting": 1,
           "venues": [
             [
               "V01",
@@ -530,40 +589,45 @@ select $cases$
         },
         "not_listed": {
           "total": 7,
+          "recruiting": 3,
           "venues": [
             ["V02", "L02", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []]
+            ["V21", "L21", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
       "name": "空白與標點不影響：地瓜 球！（臺南市）",
       "params": {"p_query": "地瓜 球！", "p_county_code": "67000"},
       "expected": {
-        "sold": {"total": 0, "venues": []},
+        "sold": {"total": 0, "recruiting": 0, "venues": []},
         "not_listed": {
           "total": 2,
+          "recruiting": 1,
           "venues": [
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []]
+            ["V09", "L09b", 0, []],
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 1,
+          "total": 2,
+          "recruiting": 1,
           "venues": [
+            ["V21", "L21", 0, []],
             ["V04", "L04", 0, []]
           ]
         },
         "no_data": 0,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -574,6 +638,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 2,
+          "recruiting": 1,
           "venues": [
             [
               "V01",
@@ -591,27 +656,30 @@ select $cases$
         },
         "not_listed": {
           "total": 7,
+          "recruiting": 3,
           "venues": [
             ["V02", "L02", 0, []],
+            ["V08", "L08b", 0, []],
+            ["V09", "L09b", 0, []],
             ["V15", "L15", 0, []],
             ["V16", "L16", 0, []],
             ["V07", "L07b", 0, []],
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []],
-            ["V08", "L08b", 0, []]
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []],
+            ["V04", "L04", 0, []],
             ["V10", "L10b", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -620,6 +688,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 7,
+          "recruiting": 3,
           "venues": [
             [
               "V06",
@@ -667,22 +736,25 @@ select $cases$
         },
         "not_listed": {
           "total": 4,
+          "recruiting": 2,
           "venues": [
             ["V01", "L01", 0, []],
+            ["V09", "L09b", 0, []],
             ["V16", "L16", 0, []],
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []]
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 2,
+          "total": 3,
+          "recruiting": 1,
           "venues": [
+            ["V21", "L21", 0, []],
             ["V04", "L04", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -691,6 +763,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 2,
+          "recruiting": 1,
           "venues": [
             [
               "V05",
@@ -708,27 +781,30 @@ select $cases$
         },
         "not_listed": {
           "total": 7,
+          "recruiting": 3,
           "venues": [
             ["V02", "L02", 0, []],
+            ["V08", "L08b", 0, []],
+            ["V09", "L09b", 0, []],
             ["V15", "L15", 0, []],
             ["V16", "L16", 0, []],
             ["V06", "L06b", 0, []],
-            ["V07", "L07b", 0, []],
-            ["V09", "L09b", 0, []],
-            ["V08", "L08b", 0, []]
+            ["V07", "L07b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []],
+            ["V04", "L04", 0, []],
             ["V10", "L10b", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -737,6 +813,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 2,
+          "recruiting": 2,
           "venues": [
             [
               "V01",
@@ -754,20 +831,22 @@ select $cases$
         },
         "not_listed": {
           "total": 7,
+          "recruiting": 2,
           "venues": [
             ["V02", "L02", 0, []],
-            ["V15", "L15", 0, []]
+            ["V08", "L08b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -776,6 +855,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 1,
+          "recruiting": 1,
           "venues": [
             [
               "V01",
@@ -787,28 +867,31 @@ select $cases$
         },
         "not_listed": {
           "total": 8,
+          "recruiting": 3,
           "venues": [
             ["V02", "L02", 0, []],
+            ["V08", "L08b", 0, []],
+            ["V09", "L09b", 0, []],
             ["V15", "L15", 0, []],
             ["V16", "L16", 0, []],
             ["V06", "L06b", 0, []],
             ["V07", "L07b", 0, []],
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []],
-            ["V08", "L08b", 0, []]
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []],
+            ["V04", "L04", 0, []],
             ["V10", "L10b", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -817,6 +900,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 1,
+          "recruiting": 1,
           "venues": [
             [
               "V01",
@@ -828,28 +912,31 @@ select $cases$
         },
         "not_listed": {
           "total": 8,
+          "recruiting": 3,
           "venues": [
             ["V02", "L02", 0, []],
+            ["V08", "L08b", 0, []],
+            ["V09", "L09b", 0, []],
             ["V15", "L15", 0, []],
             ["V16", "L16", 0, []],
             ["V06", "L06b", 0, []],
             ["V07", "L07b", 0, []],
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []],
-            ["V08", "L08b", 0, []]
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []],
+            ["V04", "L04", 0, []],
             ["V10", "L10b", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -858,6 +945,7 @@ select $cases$
       "expected": {
         "sold": {
           "total": 1,
+          "recruiting": 0,
           "venues": [
             [
               "V07",
@@ -869,71 +957,77 @@ select $cases$
         },
         "not_listed": {
           "total": 8,
+          "recruiting": 4,
           "venues": [
             ["V02", "L02", 0, []],
             ["V01", "L01", 0, []],
+            ["V08", "L08b", 0, []],
+            ["V09", "L09b", 0, []],
             ["V15", "L15", 0, []],
             ["V16", "L16", 0, []],
             ["V06", "L06b", 0, []],
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []],
-            ["V08", "L08b", 0, []]
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []],
+            ["V04", "L04", 0, []],
             ["V10", "L10b", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
       "name": "沒有清單的縣市：彰化縣",
       "params": {"p_query": "珍珠奶茶", "p_county_code": "10007"},
       "expected": {
-        "sold": {"total": 0, "venues": []},
-        "not_listed": {"total": 0, "venues": []},
-        "unknown": {"total": 0, "venues": []},
+        "sold": {"total": 0, "recruiting": 0, "venues": []},
+        "not_listed": {"total": 0, "recruiting": 0, "venues": []},
+        "unknown": {"total": 0, "recruiting": 0, "venues": []},
         "no_data": 2,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
       "name": "正規化後剛好 40 字",
       "params": {"p_query": "地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地地"},
       "expected": {
-        "sold": {"total": 0, "venues": []},
+        "sold": {"total": 0, "recruiting": 0, "venues": []},
         "not_listed": {
           "total": 9,
+          "recruiting": 4,
           "venues": [
             ["V02", "L02", 0, []],
             ["V01", "L01", 0, []],
+            ["V08", "L08b", 0, []],
+            ["V09", "L09b", 0, []],
             ["V15", "L15", 0, []],
             ["V16", "L16", 0, []],
             ["V06", "L06b", 0, []],
             ["V07", "L07b", 0, []],
-            ["V05", "L05b", 0, []],
-            ["V09", "L09b", 0, []],
-            ["V08", "L08b", 0, []]
+            ["V05", "L05b", 0, []]
           ]
         },
         "unknown": {
-          "total": 4,
+          "total": 5,
+          "recruiting": 2,
           "venues": [
-            ["V04", "L04", 0, []],
+            ["V21", "L21", 0, []],
             ["V03", "L03", 0, []],
+            ["V04", "L04", 0, []],
             ["V10", "L10b", 0, []],
             ["V11", "L11b", 0, []]
           ]
         },
         "no_data": 3,
-        "coverage": [["63000", 5], ["66000", 5], ["67000", 3]]
+        "coverage": [["63000", 5], ["66000", 5], ["67000", 4]]
       }
     },
     {
@@ -1013,8 +1107,8 @@ begin
   insert into public.data_sources (kind, title) values ('other', '測試：我要賣什麼共用案例') returning id into v_source;
 
   -- 位置不影響這個查詢：都放同一點，行政區人工指定（district_source = manual，不會被位置改掉）
-  insert into public.venues (id, name, venue_kind, legal_basis, location, location_method, district_code, district_source, status)
-  select sv.venue_id, sv.doc ->> 'name', 'other', 'public_market',
+  insert into public.venues (id, name, description, venue_kind, legal_basis, location, location_method, district_code, district_source, status)
+  select sv.venue_id, sv.doc ->> 'name', sv.doc ->> 'description', 'other', 'public_market',
          extensions.st_setsrid(extensions.st_makepoint(120.68, 24.14), 4326)::extensions.geography,
          'pin', sv.doc ->> 'district_code', 'manual', (sv.doc ->> 'status')::public.venue_status
     from stall_case_venues sv;
@@ -1030,6 +1124,14 @@ begin
       from pg_catalog.jsonb_array_elements(c.doc -> 'items') as it;
   end loop;
 
+  insert into public.recruitments (venue_id, status, apply_window, deadline_at)
+  select sv.venue_id, (r ->> 'status')::public.recruitment_status,
+         case when r ? 'apply_from' or r ? 'apply_until'
+              then daterange((r ->> 'apply_from')::date, (r ->> 'apply_until')::date) end,
+         (r ->> 'deadline_at')::timestamptz
+    from stall_case_venues sv
+   cross join lateral pg_catalog.jsonb_array_elements(sv.doc -> 'recruitments') as r;
+
   -- 已刪除的案例場地：清單照樣建好，再把場地標成刪除（測「刪除的不算」）
   update public.venues v set deleted_at = pg_catalog.now()
     from stall_case_venues sv
@@ -1042,6 +1144,8 @@ begin
   assert (select count(*) from stall_case_venues) >= 15, '案例場地太少（JSON 沒有正確嵌入？）';
   assert (select count(*) from public.venue_stall_lists l join stall_case_lists cl on cl.list_id = l.id) >= 20,
     '案例清單太少（JSON 沒有正確嵌入？）';
+  assert (select count(distinct sv.doc -> 'expected' -> 'recruitment_status') from stall_case_venues sv) >= 4,
+    '案例的招商狀態太少（JSON 沒有正確嵌入？）';
 end
 $$;
 
@@ -1073,20 +1177,30 @@ begin
       from pg_catalog.jsonb_array_elements(
              (v_res -> 'sold' -> 'venues') || (v_res -> 'not_listed' -> 'venues') || (v_res -> 'unknown' -> 'venues')) as x(v)
       left join public.venues t on t.id = (x.v ->> 'venue_id')::uuid
+      left join public.v_venue_cards card on card.id = t.id
+      left join stall_case_venues sv on sv.venue_id = t.id
      where t.id is null
         or (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(x.v) as k)
-           <> array['district_code', 'list', 'matched_items', 'matched_stalls', 'name', 'short_id', 'status', 'venue_id']
+           <> array['description', 'district_code', 'is_demo', 'list', 'matched_items', 'matched_stalls', 'name',
+                    'recruitment_last_day', 'recruitment_status', 'short_id', 'status', 'venue_id']
         or (select pg_catalog.array_agg(k order by k) from pg_catalog.jsonb_object_keys(x.v -> 'list') as k)
            <> array['as_of', 'is_complete', 'kind', 'total_stalls', 'vacant_stalls']
         or (x.v ->> 'short_id') is distinct from t.short_id
         or (x.v ->> 'name') is distinct from t.name
         or (x.v ->> 'district_code') is distinct from t.district_code
-        or (x.v ->> 'status') is distinct from t.status::text;
+        or (x.v ->> 'status') is distinct from t.status::text
+        or (x.v -> 'is_demo') is distinct from pg_catalog.to_jsonb(t.is_demo)
+        or (x.v ->> 'description') is distinct from (sv.doc ->> 'description')
+        or (x.v ->> 'recruitment_status') is distinct from card.recruitment_status::text
+        or (x.v ->> 'recruitment_status') is distinct from (sv.doc -> 'expected' ->> 'recruitment_status')
+        or (x.v ->> 'recruitment_last_day') is distinct from card.recruitment_last_day::text
+        or (x.v ->> 'recruitment_last_day') is distinct from (sv.doc -> 'expected' ->> 'recruitment_last_day');
     assert v_bad is null, format('查詢 %s「%s」回傳的場地欄位不對：%s', q.query_no, q.name, v_bad);
 
     -- 轉成案例的寫法：[場地代號, 清單代號（用種類、完整、日期、總攤數、空攤數對）, 符合攤數, [[原文, 攤數]…]]
     select pg_catalog.jsonb_object_agg(g.k, pg_catalog.jsonb_build_object(
              'total', v_res -> g.k -> 'total',
+             'recruiting', v_res -> g.k -> 'recruiting',
              'venues', coalesce((
                select pg_catalog.jsonb_agg(pg_catalog.jsonb_build_array(
                         coalesce(cv.key, '（不是案例的場地）'),

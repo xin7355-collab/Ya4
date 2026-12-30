@@ -13,10 +13,14 @@
  *   分類攤數或不完整的清單沒有符合的 → 判斷不了。每個場地挑一份清單：判斷得出來的優先、資料日期新的優先、
  *   同一天有符合的優先、再來逐攤清單優先、最後依 id；全部判斷不了 → unknown（顯示最新的一份）。
  *   「清冊上沒有寫到」不是「確定沒人賣」：清冊上有些攤只寫「小吃」「其他」。
+ * 先後（migration 20261231000001）：有人賣的依攤數；沒有寫到、看不出來的，現在能報名的排最前面、快截止的先，
+ * 再依總攤數／名稱。改這裡要一起改公開的排序政策（src/constants/policies.ts）。
  * 排序一律用字碼順序（PostgreSQL collate "C"）：不依賴執行環境的中文排序表，Hermes、瀏覽器、Node 結果相同。
  */
 import { normalizeZh } from '@/lib/normalizeZh';
+import { isRecruiting } from '@/lib/recruitment';
 import { charLength } from '@/lib/searchQuery';
+import { compareClosing } from '@/lib/venueOrder';
 import type {
   StallListItem,
   StallListSummary,
@@ -24,7 +28,7 @@ import type {
   StallSearchOptions,
   StallSearchResult,
   StallSearchVenue,
-  VenueStatus,
+  VenueStatusInfo,
 } from '@/types/domain';
 
 /** 要查的字：原文上限（DB：char_length(p_query) > 100 → PT400） */
@@ -118,13 +122,13 @@ export function compareStallItems(a: StallListItem, b: StallListItem): number {
   return b.stallCount - a.stallCount || compareCodePoints(a.label, b.label);
 }
 
-/** 示意資料模式的場地（只用到查詢需要的欄位） */
-export interface StallSearchVenueRow {
+/** 示意資料模式的場地（只用到查詢需要的欄位）；招商已經照「現在」算好（和 v_venue_cards 相同，local.ts currentFields） */
+export interface StallSearchVenueRow extends VenueStatusInfo {
   id: string;
   shortId: string | null;
   name: string;
   districtCode: string;
-  status: VenueStatus;
+  isDemo: boolean;
   /** deleted_at 不是 null（示意資料沒有，共用案例用來測「刪除的不算」） */
   deleted?: boolean;
 }
@@ -163,11 +167,26 @@ function comparePick(a: Evaluated, b: Evaluated): number {
   return compareCodePoints(a.list.id.toLowerCase(), b.list.id.toLowerCase());
 }
 
+/** 現在能報名：暫停營業的不算（DB：status = 'published' and 招商狀態 in ('open', 'always_open')） */
+function canApply(v: StallSearchVenue): boolean {
+  return v.status === 'published' && isRecruiting(v.recruitmentStatus);
+}
+
+/** 現在能報名的在前，快截止的先（DB：recruiting desc, case when recruiting then last_day end） */
+function compareCanApply(a: StallSearchVenue, b: StallSearchVenue): number {
+  const [x, y] = [canApply(a), canApply(b)];
+  return x && y ? compareClosing(a.recruitmentLastDay, b.recruitmentLastDay) : Number(y) - Number(x);
+}
+
 function group(rows: { venue: StallSearchVenue; id: string }[], compare: (a: StallSearchVenue, b: StallSearchVenue) => number, limit: number): StallSearchGroup {
   const sorted = [...rows].sort(
     (a, b) => compare(a.venue, b.venue) || compareCodePoints(a.venue.name, b.venue.name) || compareCodePoints(a.id, b.id),
   );
-  return { total: rows.length, venues: sorted.slice(0, limit).map((r) => r.venue) };
+  return {
+    total: rows.length,
+    recruiting: rows.filter((r) => canApply(r.venue)).length,
+    venues: sorted.slice(0, limit).map((r) => r.venue),
+  };
 }
 
 /**
@@ -220,6 +239,10 @@ export function searchStallItemsLocal(
       name: v.name,
       districtCode: v.districtCode,
       status: v.status,
+      isDemo: v.isDemo,
+      recruitmentStatus: v.recruitmentStatus,
+      recruitmentLastDay: v.recruitmentLastDay,
+      description: v.description,
       list: { kind: l.kind, isComplete: l.isComplete, asOf: l.asOf, totalStalls: l.totalStalls, vacantStalls: l.vacantStalls },
       matchedStalls: pick.matchedStalls,
       matchedItems: pick.matchedItems,
@@ -244,8 +267,8 @@ export function searchStallItemsLocal(
 
   return {
     sold: group(sold, (a, b) => b.matchedStalls - a.matchedStalls, limit),
-    notListed: group(notListed, (a, b) => b.list.totalStalls - a.list.totalStalls, limit),
-    unknown: group(unknown, () => 0, limit),
+    notListed: group(notListed, (a, b) => compareCanApply(a, b) || b.list.totalStalls - a.list.totalStalls, limit),
+    unknown: group(unknown, compareCanApply, limit),
     noData,
     coverage,
   };

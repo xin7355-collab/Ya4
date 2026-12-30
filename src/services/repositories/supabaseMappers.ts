@@ -222,7 +222,7 @@ function mapVenueBase(r: Row): VenueCard {
   };
 }
 
-/** 清單卡片、收藏、搜尋結果共用：現在有沒有在招商、哪天截止、場地說明 */
+/** 清單卡片、收藏、搜尋結果、「我要賣什麼」共用：現在有沒有在招商、哪天截止、場地說明 */
 function mapCardNow(r: Row): Omit<VenueStatusInfo, 'status'> {
   return {
     recruitmentStatus: (str(r.recruitment_status) as VenueCard['recruitmentStatus']) ?? null,
@@ -717,6 +717,8 @@ function mapStallSearchVenue(v: unknown): StallSearchVenue {
     name: str(r.name) ?? '',
     districtCode: str(r.district_code) ?? '',
     status: (str(r.status) as VenueStatus | null) ?? 'published',
+    isDemo: bool(r.is_demo),
+    ...mapCardNow(r),
     list: mapStallListSummary(r.list),
     matchedStalls: num(r.matched_stalls) ?? 0,
     matchedItems: mapStallItems(r.matched_items),
@@ -725,7 +727,11 @@ function mapStallSearchVenue(v: unknown): StallSearchVenue {
 
 function mapStallSearchGroup(v: unknown): StallSearchGroup {
   const r = (v ?? {}) as Row;
-  return { total: num(r.total) ?? 0, venues: arr<unknown>(r.venues).map(mapStallSearchVenue) };
+  return {
+    total: num(r.total) ?? 0,
+    recruiting: num(r.recruiting) ?? 0,
+    venues: arr<unknown>(r.venues).map(mapStallSearchVenue),
+  };
 }
 
 /** search_stall_items 的結果（jsonb 物件）→ StallSearchResult */

@@ -1,5 +1,5 @@
 -- =====================================================================
--- 測試 68：場地攤位清單與「我要賣什麼」查詢（20261211000002，ADR-0020）
+-- 測試 68：場地攤位清單與「我要賣什麼」查詢（20261211000002、20261231000001，ADR-0020）
 --   - 結構：兩張表開 RLS、有 t99_audit；created_by 不公開；admin_put_stall_lists 是 SECURITY DEFINER、
 --     固定 search_path、anon 不能執行；兩支公開查詢是 SECURITY INVOKER、anon 可以執行
 --   - 寫入權限：anon → 42501；一般帳號、審核員、沒完成兩步驟驗證的管理員 → PT403，什麼都沒寫入
@@ -11,6 +11,7 @@
 --   - search_stall_items：參數檢查；有人賣／清冊上沒有／不知道＋沒有清單的數量；台／臺、全半形正規化；
 --     縣市範圍；只算公開、還在營業的場地（暫停營業算、已歇業、草稿、刪除不算）；
 --     判斷得出來的最新清單說了算；每組上限與總數；各縣市有清單的場地數；anon 與管理員結果相同
+--   - 現在能報名的排前面（「沒有寫到」「看不出來」兩組）、每組有幾個；刪掉的、過了截止日的、暫停營業的不算
 -- 全部在交易內執行，最後 rollback。
 -- =====================================================================
 \o /dev/null
@@ -597,8 +598,9 @@ begin
   -- 沒有人寫過的東西：全部判斷結果照清單種類分
   r := public.search_stall_items('不存在的東西', '66000', 30);
   assert (r -> 'sold' ->> 'total')::int = 0 and (r -> 'unknown' ->> 'total')::int = 2
-     and vltest.sl_names(r, 'not_listed') = array['【示意】南屯黃昏市場', '【示意】北區民俗夜市'],
-    '沒人賣：完整清冊依總攤數（17 > 12），其他不知道：' || r::text;
+     and vltest.sl_names(r, 'not_listed') = array['【示意】北區民俗夜市', '【示意】南屯黃昏市場']
+     and (r -> 'not_listed' ->> 'recruiting')::int = 1,
+    '沒人賣：完整清冊裡常態招商的先（北區 12 攤），再依總攤數（南屯 17 攤）；其他不知道：' || r::text;
 
   perform pg_catalog.set_config('vltest.sl_anon_all', v_anon_all::text, true);
 end
@@ -615,6 +617,59 @@ begin
 end
 $$;
 reset role;
+
+-- ---------------------------------------------------------------------
+-- 現在能報名的（20261231000001）：天數從今天起算，null＝沒有截止日
+-- ---------------------------------------------------------------------
+insert into public.recruitments (venue_id, status, deadline_at, source_id, deleted_at, deleted_reason)
+select vltest.sl(x.venue), x.status::public.recruitment_status,
+       (public.taipei_today() + x.days + time '17:00') at time zone 'Asia/Taipei',
+       (select s.id from public.data_sources s where s.title = '攤位清單測試場地來源'),
+       case when x.gone then now() end, case when x.gone then '測試' end
+from (values
+  ('b', 'always_open', null::integer, false),
+  ('c', 'open', 9, false),
+  ('c', 'open', 4, false),
+  ('c', 'open', 1, true),
+  ('d', 'open', -1, false),
+  ('d', 'open', 3, true)
+) as x(venue, status, days, gone);
+
+-- 同一組檢查跑兩種身分：anon（RLS 本來就看不到刪掉的招商）、資料庫擁有者（不受 RLS 限制，靠函式自己排除）
+create function vltest.check_stall_recruiting(p_who text) returns void language plpgsql as $$
+declare
+  r jsonb := public.search_stall_items('地瓜球', null, 30);
+  e jsonb;
+begin
+  e := vltest.sl_entry(r, 'not_listed', '清單測試丙市場');
+  assert e ->> 'recruitment_status' = 'open' and (e ->> 'recruitment_last_day')::date = public.taipei_today() + 4,
+    p_who || '：丙有三筆，截止日取還在的最早一筆（刪掉的更早也不算）：' || e::text;
+  assert vltest.sl_names(r, 'not_listed') = array['清單測試丙市場', '【示意】南屯黃昏市場'] and (r -> 'not_listed' ->> 'recruiting')::int = 1,
+    p_who || '：丙攤數比較少，能報名所以排前面：' || (r -> 'not_listed')::text;
+  e := vltest.sl_entry(r, 'not_listed', '【示意】南屯黃昏市場');
+  assert e -> 'is_demo' = 'true'::jsonb and pg_catalog.starts_with(e ->> 'description', '示意資料：') and e -> 'recruitment_status' = 'null'::jsonb,
+    p_who || '：示意資料、說明照場地的寫，沒有招商是 null：' || e::text;
+  e := vltest.sl_entry(r, 'unknown', '清單測試丁市場');
+  assert e ->> 'recruitment_status' = 'closed' and e -> 'recruitment_last_day' = 'null'::jsonb and (r -> 'unknown' ->> 'recruiting')::int = 0,
+    p_who || '：丁昨天截止、另一筆刪掉了，不算能報名：' || e::text;
+  -- 有人賣那組：招商狀態照寫，先後照舊依攤數；暫停營業的常態招商（乙）不算能報名，只算北區民俗夜市
+  e := vltest.sl_entry(r, 'sold', '清單測試乙夜市');
+  assert e ->> 'recruitment_status' = 'always_open' and (r -> 'sold' ->> 'recruiting')::int = 1
+     and vltest.sl_names(r, 'sold') = array['清單測試甲夜市', '【示意】北區民俗夜市', '清單測試乙夜市'],
+    p_who || '：有人賣那組依攤數，暫停營業的不算能報名：' || (r -> 'sold')::text;
+  -- 每組只列 1 個：數量還是整組的，列出來的是能報名的那一個
+  r := public.search_stall_items('地瓜球', null, 1);
+  assert vltest.sl_names(r, 'not_listed') = array['清單測試丙市場'] and (r -> 'sold' ->> 'recruiting')::int = 1,
+    p_who || '：每組上限：' || r::text;
+end
+$$;
+grant execute on function vltest.check_stall_recruiting(text) to anon;
+
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+do $$ begin perform vltest.check_stall_recruiting('anon'); end $$;
+reset role;
+do $$ begin perform vltest.check_stall_recruiting('資料庫擁有者'); end $$;
 
 rollback;
 \o

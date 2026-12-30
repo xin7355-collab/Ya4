@@ -620,14 +620,15 @@ export interface VenueStallList extends StallListSummary {
   items: StallListItem[];
 }
 
-/** search_stall_items 的一個場地 */
-export interface StallSearchVenue {
+/** search_stall_items 的一個場地；招商與說明和清單卡片、收藏、搜尋結果同一套 */
+export interface StallSearchVenue extends VenueStatusInfo {
   venueId: string;
   shortId: string | null;
   name: string;
   districtCode: string;
   /** published 或 temporarily_closed（已歇業、草稿、刪除的不會出現） */
   status: VenueStatus;
+  isDemo: boolean;
   /** 決定這個場地結果的那一份清單 */
   list: StallListSummary;
   /** 符合的攤數（清冊上沒有寫到、不知道：0） */
@@ -639,6 +640,8 @@ export interface StallSearchVenue {
 export interface StallSearchGroup {
   /** 這一組全部的場地數（venues 最多列 limit 個） */
   total: number;
+  /** 其中現在能報名的有幾個：算整組，不是只算列出來的；暫停營業的不算 */
+  recruiting: number;
   venues: StallSearchVenue[];
 }
 
@@ -646,9 +649,9 @@ export interface StallSearchGroup {
 export interface StallSearchResult {
   /** 清單上有人賣（依符合的攤數多到少） */
   sold: StallSearchGroup;
-  /** 完整的逐攤清單上沒有寫到（依總攤數多到少）——是「清冊上沒有」，不是「確定沒人賣」 */
+  /** 完整的逐攤清單上沒有寫到（現在能報名的在前，再依總攤數多到少）——是「清冊上沒有」，不是「確定沒人賣」 */
   notListed: StallSearchGroup;
-  /** 只有分類攤數或不完整的清單，看不出有沒有人賣（依名稱） */
+  /** 只有分類攤數或不完整的清單，看不出有沒有人賣（現在能報名的在前，再依名稱） */
   unknown: StallSearchGroup;
   /** 範圍內還沒有任何攤位清單的場地數 */
   noData: number;

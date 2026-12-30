@@ -8,8 +8,19 @@
  *   查不到時只能說「看不出來」。
  * - 營業項目照清冊原文顯示（可能含攤名或品牌，例：「蕃薯潘地瓜球」），純文字，不另外建檔。
  */
-import { formatDate, formatSpokenDate, isDateOnly } from '@/lib/datetime';
-import type { SourceLicense, StallListItem, StallListKind, StallListSource, StallListSummary, StallSearchResult, StallSearchVenue } from '@/types/domain';
+import { formatDate, formatSpokenDate, isDateOnly, taipeiToday } from '@/lib/datetime';
+import { venueRowView, type VenueRowView } from '@/lib/venueRow';
+import { closedStatusOf } from '@/lib/venueStatus';
+import type {
+  SourceLicense,
+  StallListItem,
+  StallListKind,
+  StallListSource,
+  StallListSummary,
+  StallSearchGroup,
+  StallSearchResult,
+  StallSearchVenue,
+} from '@/types/domain';
 
 /** 清單種類的名稱 */
 export const STALL_LIST_KIND_LABEL: Readonly<Record<StallListKind, string>> = {
@@ -118,16 +129,28 @@ export const STALL_SEARCH_GROUPS: readonly { key: StallSearchGroupKey; title: st
   { key: 'unknown', title: '資料看不出來' },
 ];
 
-/** 每組標題下的說明 */
-export function stallSearchGroupNote(key: StallSearchGroupKey, queryText: string): string {
+/** 摘要裡的短說法（「10 個場地的清冊上有人賣、33 個沒有寫到、103 個看不出來」） */
+const SUMMARY_WORD: Readonly<Record<StallSearchGroupKey, string>> = {
+  sold: '有人賣',
+  notListed: '沒有寫到',
+  unknown: '看不出來',
+};
+
+/** 每組標題下的說明。沒有寫到、看不出來那兩組，現在能報名的排在最前面，有才說 */
+export function stallSearchGroupNote(
+  key: StallSearchGroupKey,
+  queryText: string,
+  { recruiting }: Pick<StallSearchGroup, 'recruiting'>,
+): string {
   const q = stallQueryShown(queryText);
+  const first = recruiting > 0 ? `其中 ${recruiting} 個現在能報名，排在最前面。` : '';
   switch (key) {
     case 'sold':
       return `依清冊上賣「${q}」的攤數排序。營業項目照清冊原文列出，可能含攤名。`;
     case 'notListed':
-      return `這些場地的完整清冊上沒有寫到「${q}」，可能是機會，也可能只是寫法不同：有些攤只寫「小吃」「其他」「雜貨」。可以換個說法、或只打關鍵的兩三個字再查（例：地瓜球→地瓜）。`;
+      return `這些場地的完整清冊上沒有寫到「${q}」，可能是機會，也可能只是寫法不同：有些攤只寫「小吃」「其他」「雜貨」。可以換個說法、或只打關鍵的兩三個字再查（例：地瓜球→地瓜）。${first}`;
     default:
-      return '這些場地只有分類攤數（例：蔬菜幾攤），或清單只列出部分攤位，看不出有沒有人賣。';
+      return `這些場地只有分類攤數（例：蔬菜幾攤），或清單只列出部分攤位，看不出有沒有人賣。${first}`;
   }
 }
 
@@ -141,6 +164,22 @@ export function stallSearchSummary(queryText: string, r: StallSearchResult): str
       : '這個範圍還沒有場地。';
   }
   return `「${q}」：${r.sold.total} 個場地的清冊上有人賣、${r.notListed.total} 個沒有寫到、${r.unknown.total} 個看不出來。`;
+}
+
+/**
+ * 摘要下面一句：現在能報名的有幾個、在哪一組；都沒有是 null。
+ * 正式資料在招攤位的多半只有分類攤數，落在最下面、預設收合的「資料看不出來」，不先說就不會有人往下找。
+ */
+export function stallRecruitingLine(r: Pick<StallSearchResult, StallSearchGroupKey>): string | null {
+  const groups = STALL_SEARCH_GROUPS.filter((g) => r[g.key].recruiting > 0);
+  if (groups.length === 0) return null;
+  const n = groups.reduce((sum, g) => sum + r[g.key].recruiting, 0);
+  // 只在一組：寫那一組的標題，往下捲找得到；好幾組：各寫幾個，用語和上面的摘要一樣
+  const where =
+    groups.length === 1
+      ? `，${n > 1 ? '都' : ''}在「${groups[0].title}」那一組`
+      : `：${groups.map((g) => `${SUMMARY_WORD[g.key]} ${r[g.key].recruiting} 個`).join('、')}`;
+  return `其中 ${n} 個現在能報名擺攤${where}。`;
 }
 
 /**
@@ -186,4 +225,38 @@ export function stallSearchVenueLine(key: StallSearchGroupKey, v: StallSearchVen
 export function stallSearchDateLine(asOf: string, today: string): string {
   const age = ageText(asOf, today);
   return `${formatDate(asOf)} 的清單${age ? `・${age}` : ''}`;
+}
+
+/** 給 VoiceOver 念的版本：「2018 年 4 月 9 日的清單，8 年前，現況可能不同」 */
+export function stallSearchDateSpoken(asOf: string, today: string): string {
+  const age = ageText(asOf, today);
+  return `${isDateOnly(asOf) ? formatSpokenDate(asOf) : asOf}的清單${age ? `，${age}` : ''}`;
+}
+
+/**
+ * 查詢結果的一列：和收藏、搜尋結果同一套（src/lib/venueRow.ts），中間多寫幾攤有賣、清冊怎麼寫、清單多舊。
+ * 結果只會有營業中與暫停營業的場地（search_stall_items）。
+ */
+export function stallSearchRowView(key: StallSearchGroupKey, v: StallSearchVenue, area: string, now: Date): VenueRowView {
+  const matched = key === 'sold' ? matchedItemsLine(v.matchedItems) : null;
+  const today = taipeiToday(now);
+  return venueRowView(
+    {
+      name: v.name,
+      area,
+      isDemo: v.isDemo,
+      availability: closedStatusOf(v.status) ?? 'open',
+      now: v,
+      lines: [
+        { text: stallSearchVenueLine(key, v), tone: 'main' },
+        ...(matched ? [{ text: `清冊上寫：${matched}` }] : []),
+        {
+          text: stallSearchDateLine(v.list.asOf, today),
+          spoken: stallSearchDateSpoken(v.list.asOf, today),
+          ...(isStallListOld(v.list.asOf, today) ? { tone: 'alert' as const } : {}),
+        },
+      ],
+    },
+    now,
+  );
 }

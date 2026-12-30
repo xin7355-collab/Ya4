@@ -33,7 +33,7 @@ export function compareCodePoint(a: string, b: string): number {
 }
 
 /** 快截止的在前；沒有截止日的（常態招商、沒寫截止）在後 */
-function compareClosing(a: string | null | undefined, b: string | null | undefined): number {
+export function compareClosing(a: string | null | undefined, b: string | null | undefined): number {
   if (!a || !b) return a ? -1 : b ? 1 : 0;
   return compareCodePoint(a, b);
 }

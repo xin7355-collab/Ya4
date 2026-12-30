@@ -6,7 +6,8 @@
  *   （放大上限照 iOS：分頁標籤、清單／地圖切換最多 1.5 倍；頁首標題在 iOS 是系統導覽列，不算）
  * - 找攤位：地圖模式切得回清單；篩選選單選得到、按得到「不限」「完成」；場地頁的說明、地圖資訊卡看得到內容、按得到按鈕
  *   （2026-12-27 以前最大字級時：清單只剩 0～15 點、切到地圖就切不回來、選單的選項區是 0、資訊卡的「查看詳情」被切掉）
- * - 平常看不到的春節提醒（場地頁、找攤位，2027-02-06）、有場地的收藏清單與搜尋結果、分享招商清單與「已拷貝」的說明也一樣檢查
+ * - 平常看不到的春節提醒（場地頁、找攤位，2027-02-06）、有場地的收藏清單與搜尋結果、「我要賣什麼」收合的那一組、
+ *   分享招商清單與「已拷貝」的說明也一樣檢查
  * - 版面照字級算的地方：分頁列加高、窄螢幕的「附近」移到地圖下面（不蓋到屏東縣、臺東縣的標記）；一般字級時分類磚左右等寬
  * - 對照組：檢查器抓得到被截斷的字（單行與多行）、跑出按鈕與區塊的字、斷開的日期與金額、擠成一條的字、被擠掉的內容區
  * 程式裡哪裡可以設上限或限制行數由 jest `fontScaling.test.ts` 擋；iPhone 實機（真的系統字級、分頁列加高）見 ROADMAP「iOS 實機驗收」。
@@ -14,7 +15,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { DAJIA_TEMPLE, DALI_NIGHT, DEMO_COUNTY, EAST_MARKET, WUFENG_MARKET, XITUN_FAIR } from './support/demo';
+import { DAJIA_TEMPLE, DALI_NIGHT, DEMO_COUNTY, EAST_MARKET, STALL_SEARCH_DEMO, WUFENG_MARKET, XITUN_FAIR } from './support/demo';
 import {
   emulateFontScale,
   findBrokenNumbers,
@@ -123,6 +124,22 @@ test.describe('大字體不截斷、不左右溢出（DESIGN §3.1）', () => {
           expect((await findHorizontalOverflow(page)).offenders, `${name}下搜「${query}」超出視窗的元素`).toEqual([]);
           await expectTextInPlace(page, `${name}下搜「${query}」`);
         }
+      });
+    }
+  });
+
+  test('「我要賣什麼」展開看不出來的那一組：招商、截止日、清單日期、說明都放得下', async ({ page, stallItems }) => {
+    await page.clock.install({ time: new Date('2026-12-04T12:00:00+08:00') });
+    for (const { name, scale } of SCALES) {
+      await test.step(name, async () => {
+        await installFontScale(page, scale);
+        await stallItems.goto({ q: STALL_SEARCH_DEMO.query });
+        await stallItems.unknownToggle().tap();
+        await expect(stallItems.venueRow(XITUN_FAIR.name)).toContainText('12/10（四）截止');
+        await emulateFontScale(page, scale);
+        expect(await findTruncatedText(page), `${name}下被截成「…」的字`).toEqual([]);
+        expect((await findHorizontalOverflow(page)).offenders, `${name}下超出視窗的元素`).toEqual([]);
+        await expectTextInPlace(page, `${name}下`);
       });
     }
   });

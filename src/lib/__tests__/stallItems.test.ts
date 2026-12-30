@@ -18,8 +18,11 @@ import {
   stallListSourceLine,
   stallNoDataLine,
   stallQueryShown,
+  stallRecruitingLine,
   stallSearchDateLine,
+  stallSearchDateSpoken,
   stallSearchGroupNote,
+  stallSearchRowView,
   stallSearchSummary,
   stallSearchVenueLine,
 } from '@/lib/stallItems';
@@ -29,6 +32,7 @@ import type { StallListSource, StallListSummary, StallSearchGroup, StallSearchRe
  * 攤位營業項目的畫面文字（ADR-0020）。要防的：
  * - 2018 年的清冊被當成現況（資料日期與「幾年前」）
  * - 「清冊上沒有寫到」「分類攤數」被講成「沒人賣」
+ * - 現在能報名的埋在收合的那一組裡沒有人看到；暫停營業的寫成「招商中」
  * - 非 https 的網址變成可點的連結（CLAUDE.md §6）
  */
 
@@ -57,13 +61,18 @@ const venue = (over: Partial<StallSearchVenue> = {}): StallSearchVenue => ({
   name: '測試市場',
   districtCode: '66000010',
   status: 'published',
+  isDemo: false,
+  recruitmentStatus: null,
+  recruitmentLastDay: null,
+  description: null,
   list: list(),
   matchedStalls: 0,
   matchedItems: [],
   ...over,
 });
 
-const emptyGroup: StallSearchGroup = { total: 0, venues: [] };
+const group = (total: number, recruiting = 0): StallSearchGroup => ({ total, recruiting, venues: [] });
+const emptyGroup = group(0);
 const result = (over: Partial<StallSearchResult> = {}): StallSearchResult => ({
   sold: emptyGroup,
   notListed: emptyGroup,
@@ -234,19 +243,40 @@ describe('查詢結果的文字', () => {
   });
 
   it('「沒有寫到」的說明：不說成沒人賣，並教使用者換個說法', () => {
-    const note = stallSearchGroupNote('notListed', '地瓜球');
+    const none = { recruiting: 0 };
+    const note = stallSearchGroupNote('notListed', '地瓜球', none);
     expect(note).toContain('「地瓜球」');
     expect(note).toContain('寫法不同');
     expect(note).not.toContain('沒人賣');
-    expect(stallSearchGroupNote('sold', '地瓜球')).toContain('可能含攤名');
-    expect(stallSearchGroupNote('unknown', '地瓜球')).toContain('看不出有沒有人賣');
+    expect(stallSearchGroupNote('sold', '地瓜球', none)).toContain('可能含攤名');
+    expect(stallSearchGroupNote('unknown', '地瓜球', none)).toContain('看不出有沒有人賣');
+  });
+
+  it('說明多一句：這一組有幾個現在能報名、排在最前面；沒有就不說。有人賣那組照攤數排，不說', () => {
+    const first = '其中 12 個現在能報名，排在最前面。';
+    for (const key of ['notListed', 'unknown'] as const) {
+      expect(stallSearchGroupNote(key, '地瓜球', { recruiting: 12 })).toBe(`${stallSearchGroupNote(key, '地瓜球', { recruiting: 0 })}${first}`);
+      expect(stallSearchGroupNote(key, '地瓜球', { recruiting: 0 })).not.toContain('現在能報名');
+    }
+    expect(stallSearchGroupNote('sold', '地瓜球', { recruiting: 12 })).toBe(stallSearchGroupNote('sold', '地瓜球', { recruiting: 0 }));
+  });
+
+  it('摘要下面一句：現在能報名的在哪幾組、各幾個（0 個的不寫）；都沒有是 null', () => {
+    const line = (sold: number, notListed: number, unknown: number) =>
+      stallRecruitingLine(result({ sold: group(9, sold), notListed: group(9, notListed), unknown: group(99, unknown) }));
+    expect(line(5, 1, 12)).toBe('其中 18 個現在能報名擺攤：有人賣 5 個、沒有寫到 1 個、看不出來 12 個。');
+    expect(line(5, 0, 12)).toBe('其中 17 個現在能報名擺攤：有人賣 5 個、看不出來 12 個。');
+    // 只在一組：寫那一組的標題，照著往下找得到
+    expect(line(0, 0, 12)).toBe('其中 12 個現在能報名擺攤，都在「資料看不出來」那一組。');
+    expect(line(0, 1, 0)).toBe('其中 1 個現在能報名擺攤，在「清冊上沒有寫到」那一組。');
+    expect(line(0, 0, 0)).toBeNull();
   });
 
   it('摘要：三組各幾個場地', () => {
     const r = result({
-      sold: { total: 8, venues: [] },
-      notListed: { total: 35, venues: [] },
-      unknown: { total: 100, venues: [] },
+      sold: group(8),
+      notListed: group(35),
+      unknown: group(100),
       noData: 600,
     });
     expect(stallSearchSummary('地瓜球', r)).toBe('「地瓜球」：8 個場地的清冊上有人賣、35 個沒有寫到、100 個看不出來。');
@@ -264,13 +294,13 @@ describe('查詢結果的文字', () => {
       { countyCode: '66000', venues: 35 },
       { countyCode: '67000', venues: 65 },
     ];
-    expect(stallNoDataLine(result({ sold: { total: 1, venues: [] }, noData: 649, coverage }), name)).toBe(
+    expect(stallNoDataLine(result({ sold: group(1), noData: 649, coverage }), name)).toBe(
       '另有 649 個場地還沒有攤位清單。目前有攤位清單的：臺北市 43、臺中市 35、臺南市 65 個場地。',
     );
     // 全部都沒有清單時摘要已經講過幾個，不重複
     expect(stallNoDataLine(result({ noData: 12, coverage }), name)).toBe('目前有攤位清單的：臺北市 43、臺中市 35、臺南市 65 個場地。');
     expect(stallNoDataLine(result({ noData: 12 }), name)).toBeNull();
-    expect(stallNoDataLine(result({ sold: { total: 1, venues: [] } }), name)).toBeNull();
+    expect(stallNoDataLine(result({ sold: group(1) }), name)).toBeNull();
   });
 
   it('每個場地的主要一句（依組別）', () => {
@@ -281,6 +311,87 @@ describe('查詢結果的文字', () => {
     expect(stallSearchVenueLine('notListed', venue())).toBe('清單上 265 攤都沒有寫到');
     expect(stallSearchVenueLine('unknown', venue({ list: list({ kind: 'categories', totalStalls: 300 }) }))).toBe('只有分類攤數（共 300 攤）');
     expect(stallSearchVenueLine('unknown', venue({ list: list({ isComplete: false, totalStalls: 3 }) }))).toBe('清單只列出 3 攤（不是全部）');
+  });
+});
+
+describe('stallSearchRowView：每個場地那一列（和收藏、搜尋結果同一套，中間多幾行清冊的事）', () => {
+  const NOW = new Date('2026-12-30T10:00:00+08:00');
+  const AREA = '臺中市中區';
+
+  it('有人賣：幾攤、清冊怎麼寫、清單多舊，再接招商與現況；VoiceOver 照同樣順序念，日期念成年月日', () => {
+    const view = stallSearchRowView(
+      'sold',
+      venue({
+        matchedStalls: 3,
+        matchedItems: [
+          { label: '地瓜球', stallCount: 2 },
+          { label: '黃金地瓜球', stallCount: 1 },
+        ],
+        recruitmentStatus: 'open',
+        recruitmentLastDay: '2026-12-31',
+        description: '市場正在改建，攤商先搬到中繼市場。',
+      }),
+      AREA,
+      NOW,
+    );
+    expect(view.lines).toEqual([
+      { text: '3 攤有賣（清單上共 265 攤）', tone: 'main' },
+      { text: '清冊上寫：地瓜球 2 攤、黃金地瓜球 1 攤' },
+      { text: '2018/04/09 的清單・8 年前，現況可能不同', spoken: '2018 年 4 月 9 日的清單，8 年前，現況可能不同', tone: 'alert' },
+    ]);
+    expect(view).toMatchObject({
+      name: '測試市場',
+      area: AREA,
+      badge: null,
+      recruitment: { status: 'open', deadline: '明天截止' },
+      note: '市場正在改建，攤商先搬到中繼市場',
+    });
+    expect(view.accessibilityLabel).toBe(
+      '測試市場，臺中市中區，3 攤有賣（清單上共 265 攤），清冊上寫：地瓜球 2 攤、黃金地瓜球 1 攤，' +
+        '2018 年 4 月 9 日的清單，8 年前，現況可能不同，招商中，明天截止，市場正在改建，攤商先搬到中繼市場',
+    );
+  });
+
+  it('沒有寫到、看不出來：不寫「清冊上寫」；清單不滿一年不標「現況可能不同」', () => {
+    const recent = list({ asOf: '2026-06-30' });
+    const notListed = stallSearchRowView('notListed', venue({ list: recent, recruitmentStatus: 'always_open' }), AREA, NOW);
+    expect(notListed.lines).toEqual([
+      { text: '清單上 265 攤都沒有寫到', tone: 'main' },
+      { text: '2026/06/30 的清單', spoken: '2026 年 6 月 30 日的清單' },
+    ]);
+    expect(notListed.recruitment).toMatchObject({ status: 'always_open', deadline: null });
+    // 就算伺服器多給了符合的項目，別的組也不寫「清冊上寫」
+    const unknown = stallSearchRowView(
+      'unknown',
+      venue({ list: list({ kind: 'categories', totalStalls: 300, asOf: '2026-06-30' }), matchedItems: [{ label: '熟食', stallCount: 3 }] }),
+      AREA,
+      NOW,
+    );
+    expect(unknown.lines.map((l) => l.text)).toEqual(['只有分類攤數（共 300 攤）', '2026/06/30 的清單']);
+  });
+
+  it('暫停營業：掛徽章、不寫招商（現在不能報名），照樣寫清冊與說明；示意資料標出來', () => {
+    const view = stallSearchRowView(
+      'notListed',
+      venue({ status: 'temporarily_closed', isDemo: true, recruitmentStatus: 'always_open', description: '整修中。' }),
+      AREA,
+      NOW,
+    );
+    expect(view).toMatchObject({ badge: 'temporarily_closed', dimmed: false, recruitment: null, isDemo: true, note: '整修中' });
+    expect(view.accessibilityLabel).toBe(
+      '測試市場，暫停營業，示意資料，臺中市中區，清單上 265 攤都沒有寫到，2018 年 4 月 9 日的清單，8 年前，現況可能不同，整修中',
+    );
+  });
+
+  it('滿幾年用台灣日期算：台灣已經是隔天、UTC 還是前一天', () => {
+    const v = venue({ list: list({ asOf: '2025-12-30' }) });
+    const text = (now: string) => stallSearchRowView('notListed', v, AREA, new Date(now)).lines.at(-1)?.text;
+    expect(text('2026-12-29T15:59:00Z')).toBe('2025/12/30 的清單');
+    expect(text('2026-12-29T16:00:00Z')).toBe('2025/12/30 的清單・1 年前，現況可能不同');
+  });
+
+  it('日期格式不對：照原樣念，不丟錯', () => {
+    expect(stallSearchDateSpoken('民國107年', '2026-12-11')).toBe('民國107年的清單');
   });
 });
 

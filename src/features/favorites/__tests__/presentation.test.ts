@@ -130,6 +130,7 @@ describe('favoriteRowView：收藏清單的一列寫什麼', () => {
         dimmed: false,
         recruitment: null,
         note: null,
+        lines: [],
         accessibilityLabel: '水源市場，臺北市中正區',
       });
     }
