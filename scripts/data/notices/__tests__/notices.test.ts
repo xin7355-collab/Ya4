@@ -5,7 +5,7 @@
  */
 import { describe, expect, it, jest } from '@jest/globals';
 
-import { NOTICE_SOURCES, compareNotices, markSeen, parseNotices, readPage, type NoticeSource, type Seen } from '../notices';
+import { NOTICE_SOURCES, compareNotices, markSeen, parseNotices, readPage, saysNone, type NoticeSource, type Seen } from '../notices';
 import seenFile from '../seen.json';
 
 const source = (id: string): NoticeSource => {
@@ -21,6 +21,11 @@ const taipeiRow = (id: string, date: string, title: string) =>
   `TARGET="_blank" title="招標文件.pdf">招標文件</a></span></td> </tr>`;
 /** 選單、頁尾也有同一種連結，只是 n= 不一樣 */
 const TAIPEI_MENU = '<ul><li><a href="News_Content.aspx?n=C9AF3C9F3D8D5EDF&sms=3444E44099E80E18&s=9FCEDB641686AF4D" title="隱私權">隱私權</a></li></ul>';
+
+/** 2026-12-30 的樣子：標租全部截止下架，表頭還在，下面只剩「查無資料」 */
+const taipeiTable = (rows: string) =>
+  `<table><thead><tr><th>辦理情形</th><th>開標日期</th><th>案名</th><th>電子領標下載</th></tr></thead><tbody>${rows}</tbody></table>`;
+const NO_ROWS = '<tr><td colspan="4"><span>查無資料</span></td></tr>';
 
 const newTaipeiRow = (id: number, date: string, title: string) =>
   `<li role="rowgroup"> <a id="hlLink" class="row" href="EmptyContent.aspx?mid=59&amp;id=${id}&amp;chk=5D52A07C-2AB9&amp;param=pn%3d1%26mid%3d59">` +
@@ -118,6 +123,39 @@ describe('從清單頁拆出每一則公告', () => {
   });
 });
 
+describe('網站自己說沒有公告', () => {
+  const tender = source('taipei-tender');
+  const oneLeft = taipeiTable(taipeiRow('473127B3CCE7A464', '115-12-29', '公告「水源市場2樓80號攤位公開標租」'));
+
+  it('臺北的標租全部過期下架：算讀到，不是讀壞', () => {
+    const empty = TAIPEI_MENU + taipeiTable(NO_ROWS);
+    expect(parseNotices(tender, empty)).toEqual([]);
+    expect(saysNone(tender, empty)).toBe(true);
+  });
+
+  it.each([
+    ['還有一則公告', oneLeft],
+    ['表頭換了（改版）', `<table><tr><th>標題</th></tr>${NO_ROWS}</table>`],
+    ['字在別的地方（站內搜尋）', `${taipeiTable('')}<footer>站內搜尋</footer><p>查無資料</p>`],
+    ['字在註解裡', taipeiTable(`<!-- ${NO_ROWS} -->`)],
+    ['下架頁', '<p>抱歉！找不到您要找的頁面。</p>'],
+  ])('%s：不能說沒有公告', (_, html) => {
+    expect(saysNone(tender, html)).toBe(false);
+  });
+
+  it('其他清單會留著舊公告，空了就是讀壞：同樣的畫面也要請人打開看', () => {
+    const others = NOTICE_SOURCES.filter((s) => s.id !== 'taipei-tender');
+    expect(others).toHaveLength(8);
+    expect(others.filter((s) => saysNone(s, taipeiTable(NO_ROWS)))).toEqual([]);
+  });
+
+  it('空的時候記成看過，之後貼出來的每一則都是新的', () => {
+    const after = markSeen(seenWith('taipei-tender', ['5C6AEF5400D7DAFC']), tender, [], '2026-12-30');
+    expect(after).toEqual({ 'taipei-tender': { checkedOn: '2026-12-30', keys: [] } });
+    expect(compareNotices(tender, parseNotices(tender, oneLeft), after)).toMatchObject({ fresh: [{ key: '473127B3CCE7A464' }], gap: false });
+  });
+});
+
 describe('和看過的比', () => {
   const page = [1, 2, 3].map((id) => taoyuanRow(id, '115-12-01', id === 2 ? '忠貞市場空攤受理申請' : '商圈聖誕活動')).join('');
 
@@ -188,10 +226,9 @@ describe('設定與紀錄', () => {
     expect(Object.keys(seenFile).sort()).toEqual([...ids].sort());
   });
 
-  it('看過的紀錄：每一份都有日期和編號', () => {
-    for (const [id, { checkedOn, keys: seenKeys }] of Object.entries(seenFile as Seen)) {
-      expect(`${id} ${checkedOn}`).toMatch(/ \d{4}-\d{2}-\d{2}$/);
-      expect(seenKeys.length).toBeGreaterThan(0);
-    }
+  it('看過的紀錄：每一份都有日期；編號只有會整份空掉的清單可以沒有', () => {
+    const entries = Object.entries(seenFile as Seen);
+    for (const [id, { checkedOn }] of entries) expect(`${id} ${checkedOn}`).toMatch(/ \d{4}-\d{2}-\d{2}$/);
+    expect(entries.filter(([id, { keys: seenKeys }]) => seenKeys.length === 0 && !('none' in source(id)))).toEqual([]);
   });
 });

@@ -17,6 +17,11 @@ interface NoticeList {
   retitled?: true;
   /** 清單上的日期不是公告日：寫出是什麼日期 */
   dateLabel?: string;
+  /**
+   * 過期就下架、會整份空掉的清單：網站自己寫「沒有公告」的字。連表頭一起比，改版了就比不到，不會把讀壞當成沒有公告。
+   * 沒有這一項的清單會留著舊公告，空了就是讀壞了
+   */
+  none?: RegExp;
 }
 interface NoticePage {
   /** 只有一頁、改了會換日期的：第一組括號是更新時間 */
@@ -47,6 +52,7 @@ export const NOTICE_SOURCES: readonly NoticeSource[] = [
     url: `https://www.tcma.gov.taipei/News.aspx?n=875016319A1752F6&sms=37203C57F803BCA7${PAGE_100}`,
     link: /News_Content\.aspx\?n=875016319A1752F6&sms=37203C57F803BCA7&s=([0-9A-F]{16})/,
     dateLabel: '開標',
+    none: /開標日期 案名 電子領標下載 查無資料/,
   },
   {
     id: 'taipei-vacancy',
@@ -118,6 +124,8 @@ const decode = (s: string) =>
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim();
 /** 標籤之間的每一段文字 */
 const texts = (html: string) => decode(html).split(/<[^>]*>/).map(squash).filter((t) => t !== '');
+/** 拿掉看不到的：程式碼、樣式、註解 */
+const visible = (html: string) => html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
 
 /** 清單上的日期：2026-12-04、2026/12/04、115-12-04（民國） */
 function isoDate(text: string): string | null {
@@ -129,7 +137,7 @@ function isoDate(text: string): string | null {
 
 /** 清單頁上的每一則公告，照網頁的順序；同一則連結出現兩次（圖片、標題各一個）只算一則 */
 export function parseNotices(source: NoticeSource, html: string): Notice[] {
-  const page = html.replace(/<(script|style)\b[\s\S]*?<\/\1>|<!--[\s\S]*?-->/gi, ' ');
+  const page = visible(html);
   if ('updated' in source) {
     const at = source.updated.exec(texts(page).join(' '))?.[1];
     return at === undefined ? [] : [{ key: at, date: isoDate(at), title: source.title, url: source.url }];
@@ -150,6 +158,11 @@ export function parseNotices(source: NoticeSource, html: string): Notice[] {
     }
   }
   return [...found.values()];
+}
+
+/** 網站自己說現在一則公告都沒有（不是讀壞、也不是改版） */
+export function saysNone(source: NoticeSource, html: string): boolean {
+  return 'none' in source && source.none !== undefined && source.none.test(texts(visible(html)).join(' '));
 }
 
 export interface NoticeCheck {
