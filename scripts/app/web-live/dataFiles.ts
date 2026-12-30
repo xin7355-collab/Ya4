@@ -143,10 +143,7 @@ export function openDataFiles(files: DataFiles, now: () => Date): DataFilesVenue
     'data/venues.json': files.venues,
     'data/stall-lists.json': files.stallLists,
   };
-  const read: FetchFile = async (url) => {
-    const text = JSON.stringify(byName[url.replace(/\.gz$/, '')]);
-    return { ok: true, status: 200, arrayBuffer: async () => new TextEncoder().encode(text).buffer } as Response;
-  };
+  const read: FetchFile = async (url) => new Response(JSON.stringify(byName[url.replace(/\.gz$/, '')]));
   return new DataFilesVenueRepository({ baseUrl: 'data', now, fetch: read });
 }
 

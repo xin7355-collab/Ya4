@@ -90,12 +90,14 @@ const withCurrentFields = (v: VenueDetail, now: Date): VenueDetail => ({ ...v, .
  */
 const largeFileName = (name: string) => (typeof DecompressionStream === 'undefined' ? name : `${name}.gz`);
 
-/** 收到的內容 → 文字。有的伺服器會替 .gz 加上「傳輸時壓縮」，瀏覽器已經先解開了：看開頭兩個位元組才知道還要不要解 */
+/**
+ * 收到的內容 → 文字。有的伺服器會替 .gz 加上「傳輸時壓縮」，瀏覽器已經先解開了：看第一個字才知道還要不要解
+ * （gzip 一定用 0x1f 開頭，JSON 不會）。只拿第一個字出來看，其他的邊解邊讀，不用在記憶體裡多放一份。
+ */
 async function textOf(res: Response): Promise<string> {
-  const bytes = await res.arrayBuffer();
-  const [first, second] = new Uint8Array(bytes);
-  if (first !== 0x1f || second !== 0x8b) return new TextDecoder().decode(bytes);
-  return new Response(new Response(bytes).body!.pipeThrough(new DecompressionStream('gzip'))).text();
+  const file = await res.blob();
+  if ((await file.slice(0, 1).text()) !== '\x1f') return file.text();
+  return new Response(file.stream().pipeThrough(new DecompressionStream('gzip'))).text();
 }
 
 export class DataFilesVenueRepository extends LocalVenueRepository {

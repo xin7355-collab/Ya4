@@ -71,17 +71,10 @@ function site(overrides: Record<string, Reply> = {}, { decodesGz = false } = {})
     if (init?.signal?.aborted) throw new Error('aborted');
     const reply = files[asked.replace(/\.gz$/, '')] ?? 404;
     if (reply instanceof Error) throw reply;
-    const status = typeof reply === 'number' ? reply : 200;
-    return {
-      ok: status === 200,
-      status,
-      // 真的走一次 JSON 與壓縮：檔案裡不能有 JSON 存不了的東西
-      arrayBuffer: async () => {
-        const text = typeof reply === 'string' ? reply : JSON.stringify(reply);
-        const bytes = asked.endsWith('.gz') && !decodesGz ? gzipSync(text) : new TextEncoder().encode(text);
-        return Uint8Array.from(bytes).buffer;
-      },
-    } as Response;
+    // 真的走一次 JSON 與壓縮：檔案裡不能有 JSON 存不了的東西
+    const text = typeof reply === 'string' ? reply : JSON.stringify(reply);
+    const packed = asked.endsWith('.gz') && !decodesGz;
+    return new Response(packed ? Uint8Array.from(gzipSync(text)) : text, { status: typeof reply === 'number' ? reply : 200 });
   };
   return { files, reads, fetchFile };
 }
