@@ -8,7 +8,8 @@ import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
 import { startAppOfflineOnNextLoad } from './support/appLifecycle';
-import { EAST_MARKET, GONE_VENUE, QINGSHUI_CLOSED, WURI_PAUSED } from './support/demo';
+import { EAST_MARKET, GONE_VENUE, QINGSHUI_CLOSED, WUFENG_MARKET, WURI_PAUSED, XITUN_FAIR } from './support/demo';
+import { findHorizontalOverflow } from './support/layout';
 import { installRequestLog, loggedCalls } from './support/requestLog';
 import {
   corruptFavoritesOnLoad,
@@ -84,14 +85,15 @@ async function iconScaleWhileToggling(page: Page, button: Locator, labelAfter: s
   return sampling;
 }
 
-const EAST_MARKET_RECORD = {
-  id: EAST_MARKET.id,
-  name: EAST_MARKET.name,
+const record = (v: { id: string; name: string }, districtName: string, addedAt: string) => ({
+  id: v.id,
+  name: v.name,
   countyName: '臺中市',
-  districtName: '東區',
+  districtName,
   isDemo: true,
-  addedAt: '2026-11-30T08:00:00.000Z',
-};
+  addedAt,
+});
+const EAST_MARKET_RECORD = record(EAST_MARKET, '東區', '2026-11-30T08:00:00.000Z');
 
 test.describe('收藏', () => {
   test('加入收藏 → 重新整理仍在 → 收藏分頁看得到 → 移除後重新整理仍是空的', async ({ page, venue, favorites }) => {
@@ -131,14 +133,6 @@ test.describe('收藏', () => {
   });
 
   test('最新狀態：暫停營業、已歇業、已下架各自標示（已歇業、已下架變灰），已下架的可以移除', async ({ page, favorites }) => {
-    const record = (v: { id: string; name: string }, districtName: string, addedAt: string) => ({
-      id: v.id,
-      name: v.name,
-      countyName: '臺中市',
-      districtName,
-      isDemo: true,
-      addedAt,
-    });
     await favorites.goto();
     await writeFavorites(page, [
       record(GONE_VENUE, '中區', '2026-12-01T08:00:00.000Z'),
@@ -170,6 +164,40 @@ test.describe('收藏', () => {
     await page.reload();
     await expect(favorites.item(QINGSHUI_CLOSED.name)).toBeVisible();
     await expect(favorites.item(GONE_VENUE.name)).toHaveCount(0);
+  });
+
+  test('不用點進去就知道：招商中的寫哪天截止、有說明的寫開頭；暫停營業的不寫招商，已歇業的只剩徽章', async ({ page, favorites }) => {
+    // 西屯的招商 12/10 截止：日期要固定，不然過了那天這條測試就會紅
+    await page.clock.install({ time: new Date('2026-12-04T12:00:00+08:00') });
+    await favorites.goto();
+    await writeFavorites(page, [
+      record(XITUN_FAIR, XITUN_FAIR.district.name, '2026-12-04T03:00:00.000Z'),
+      record(WUFENG_MARKET, WUFENG_MARKET.district.name, '2026-12-03T03:00:00.000Z'),
+      record(WURI_PAUSED, WURI_PAUSED.district.name, '2026-12-02T03:00:00.000Z'),
+      record(QINGSHUI_CLOSED, QINGSHUI_CLOSED.district.name, '2026-12-01T03:00:00.000Z'),
+    ]);
+    await page.reload();
+
+    const fair = favorites.item(XITUN_FAIR.name);
+    await expect(fair.getByText('招商中', { exact: true })).toBeVisible();
+    await expect(fair.getByText('12/10（四）截止', { exact: true })).toBeVisible();
+    await expect(fair).toHaveAccessibleName(new RegExp(`^${XITUN_FAIR.name}，示意資料，臺中市西屯區，招商中，2026 年 12 月 10 日截止，`));
+
+    const market = favorites.item(WUFENG_MARKET.name);
+    await expect(market.getByText(WUFENG_MARKET.cardNote, { exact: true })).toBeVisible();
+    await expect(market).toHaveAccessibleName(`${WUFENG_MARKET.name}，示意資料，臺中市霧峰區，${WUFENG_MARKET.cardNote}`);
+
+    // 這兩個在示意資料裡都有「常態招商」：寫出來會讓人以為現在能報名
+    const paused = favorites.item(WURI_PAUSED.name);
+    await expect(paused).toContainText('週六、日營業的河濱市集');
+    await expect(paused).not.toContainText('招商');
+    const closed = favorites.item(QINGSHUI_CLOSED.name);
+    await expect(closed).toContainText('已歇業');
+    await expect(closed).toHaveAccessibleName(`${QINGSHUI_CLOSED.name}，已歇業，示意資料，臺中市清水區`);
+
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+    await fair.tap();
+    await expect(page).toHaveURL(new RegExp(`/venue/${XITUN_FAIR.id}$`));
   });
 
   test('讀取失敗：收藏分頁顯示「收藏讀取失敗」與重試，不顯示「還沒有收藏」；修好後按重試就列出來', async ({ page, favorites }) => {
@@ -299,6 +327,8 @@ test.describe('收藏只存在這支手機（APP_SPEC §4.7 驗收）', () => {
     favorites,
     network,
   }) => {
+    // 這個場地 2026-12-31 中午以前在招商：連得上時寫「招商中」，離線時不能寫
+    await page.clock.install({ time: new Date('2026-12-04T12:00:00+08:00') });
     await venue.goto(EAST_MARKET.id);
     await expect(venue.heading(EAST_MARKET.name)).toBeVisible();
     await venue.addFavorite.tap();
@@ -308,7 +338,7 @@ test.describe('收藏只存在這支手機（APP_SPEC §4.7 驗收）', () => {
 
     await test.step('重開 App：收藏仍在', async () => {
       await favorites.goto();
-      await expect(favorites.item(EAST_MARKET.name)).toBeVisible();
+      await expect(favorites.item(EAST_MARKET.name)).toContainText('招商中');
       await expect(favorites.reloadStatuses).toHaveCount(0);
     });
 
@@ -319,11 +349,12 @@ test.describe('收藏只存在這支手機（APP_SPEC §4.7 驗收）', () => {
       await expect(favorites.item(EAST_MARKET.name)).toBeVisible();
       await expect(favorites.item(EAST_MARKET.name)).toContainText('臺中市東區');
       await expect(
-        page.getByText('有 1 個收藏沒讀到最新狀態（可能是網路不穩），這幾個先不標示暫停營業或歇業。', { exact: true }),
+        page.getByText('有 1 個收藏沒讀到最新狀態（可能是網路不穩），這幾個看不出有沒有停業、有沒有在招商。', { exact: true }),
       ).toBeVisible();
       await expect(favorites.reloadStatuses).toBeVisible();
-      // 沒讀到不等於已下架：不標任何營業狀態
+      // 沒讀到不等於已下架：不標任何營業狀態，也不寫上次看到的招商
       await expect(page.getByLabel(/^營業狀態：/)).toHaveCount(0);
+      await expect(favorites.item(EAST_MARKET.name)).toHaveAccessibleName(`${EAST_MARKET.name}，示意資料，臺中市東區`);
     });
 
     await test.step('點收藏進場地頁：顯示手機裡存的那份，仍是已收藏', async () => {

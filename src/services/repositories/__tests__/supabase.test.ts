@@ -786,7 +786,7 @@ describe('SupabaseVenueRepository.venueStatuses（收藏清單批次查狀態）
   const fail = (message: string, code: string, status: number) =>
     Promise.resolve({ data: null, error: { message, code }, status });
 
-  it('每批 50 個、一批一批送（不同時送出）、只查 v_venue_cards 的 id 與 status；不是 uuid 的不查', async () => {
+  it('每批 50 個、一批一批送（不同時送出）、只查 v_venue_cards 要寫在收藏頁上的欄位；不是 uuid 的不查', async () => {
     const ids = uuids(120);
     const { client, calls, maxInFlight } = fakeClient(echo());
     const repo = new SupabaseVenueRepository(client, new RequestQueue(2));
@@ -794,12 +794,12 @@ describe('SupabaseVenueRepository.venueStatuses（收藏清單批次查狀態）
 
     expect(calls.map((c) => c.name)).toEqual(['v_venue_cards', 'v_venue_cards', 'v_venue_cards']);
     expect(calls.map((c) => idsOf(c).length)).toEqual([50, 50, 20]);
-    expect(calls[0].chain[0]).toEqual(['select', ['id, status']]);
+    expect(calls[0].chain[0]).toEqual(['select', ['id, status, recruitment_status, recruitment_last_day, description']]);
     expect(maxInFlight()).toBe(1);
     expect(lookup.checked.size).toBe(120);
     expect(lookup.checked.has('tc-e01')).toBe(false);
     expect(lookup.failed).toBe(0);
-    expect(lookup.statuses.get(ids[119])).toBe('published');
+    expect(lookup.statuses.get(ids[119])).toEqual({ status: 'published', recruitmentStatus: null, recruitmentLastDay: null, description: null });
   });
 
   it('查到的帶狀態；同一批裡查不到的 id 仍算查過（＝公開讀不到，畫面標「已下架」）', async () => {
@@ -807,11 +807,32 @@ describe('SupabaseVenueRepository.venueStatuses（收藏清單批次查狀態）
     const statusOf: Record<string, string> = { [open]: 'published', [paused]: 'temporarily_closed', [closed]: 'permanently_closed' };
     const { client } = fakeClient(echo((id) => statusOf[id] ?? null));
     const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses([open, paused, closed, gone]);
-    expect(lookup.statuses.get(open)).toBe('published');
-    expect(lookup.statuses.get(paused)).toBe('temporarily_closed');
-    expect(lookup.statuses.get(closed)).toBe('permanently_closed');
+    expect(lookup.statuses.get(open)?.status).toBe('published');
+    expect(lookup.statuses.get(paused)?.status).toBe('temporarily_closed');
+    expect(lookup.statuses.get(closed)?.status).toBe('permanently_closed');
     expect(lookup.checked.has(gone)).toBe(true);
     expect(lookup.statuses.has(gone)).toBe(false);
+  });
+
+  it('招商、截止日、說明照資料庫給的帶出來，和清單卡片同一個轉換（收藏頁和找攤位不能寫得不同）', async () => {
+    const [id] = uuids(1);
+    const row = {
+      id,
+      status: 'published',
+      recruitment_status: 'open',
+      recruitment_last_day: '2027-07-27',
+      description: '市場正在改建，攤商先搬到中繼市場。',
+    };
+    const { client } = fakeClient(() => ok([row]));
+    const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses([id]);
+    const info = {
+      status: 'published',
+      recruitmentStatus: 'open',
+      recruitmentLastDay: '2027-07-27',
+      description: '市場正在改建，攤商先搬到中繼市場。',
+    };
+    expect(lookup.statuses.get(id)).toEqual(info);
+    expect(mapVenueCard(row)).toMatchObject(info);
   });
 
   it('某一批伺服器錯誤：那一批算沒讀到（不放進 checked、算進 failed），其他批照常', async () => {
@@ -860,7 +881,7 @@ describe('SupabaseVenueRepository.venueStatuses（收藏清單批次查狀態）
       ]),
     );
     const lookup = await new SupabaseVenueRepository(client, new RequestQueue(2)).venueStatuses([a, b]);
-    expect(lookup.statuses.get(a)).toBe('temporarily_closed');
+    expect(lookup.statuses.get(a)?.status).toBe('temporarily_closed');
     expect(lookup.checked.has(b)).toBe(false);
     expect(lookup.failed).toBe(1);
   });

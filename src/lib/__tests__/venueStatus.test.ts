@@ -22,7 +22,8 @@ const C = '7b1c4a10-0003-4000-8000-000000000003';
 const D = '7b1c4a10-0004-4000-8000-000000000004';
 
 function lookup(checked: string[], statuses: [string, VenueStatus][], failed = 0): VenueStatusLookup {
-  return { checked: new Set(checked), statuses: new Map(statuses), failed };
+  const now = { recruitmentStatus: null, recruitmentLastDay: null, description: null };
+  return { checked: new Set(checked), statuses: new Map(statuses.map(([id, status]) => [id, { status, ...now }])), failed };
 }
 
 /** n 個不同的 uuid（最後 12 碼是序號） */
@@ -154,7 +155,7 @@ describe('收藏卡片的標示與變灰', () => {
 
   it('部分失敗：說出幾個沒讀到；0 個或不合理的數字不顯示', () => {
     expect(favoriteStatusFailureText(2)).toBe(
-      '有 2 個收藏沒讀到最新狀態（可能是網路不穩），這幾個先不標示暫停營業或歇業。',
+      '有 2 個收藏沒讀到最新狀態（可能是網路不穩），這幾個看不出有沒有停業、有沒有在招商。',
     );
     expect(favoriteStatusFailureText(0)).toBeNull();
     expect(favoriteStatusFailureText(-1)).toBeNull();

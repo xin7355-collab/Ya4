@@ -11,7 +11,7 @@
  *   search_stall_items(p_query, p_county_code[, p_limit])（我要賣什麼；回 jsonb 物件，參數不合格回 PT400）
  * 視圖（security_invoker）：v_venue_cards、v_county_venue_counts、v_district_venue_totals、
  *   v_district_venue_counts、v_stall_fee_plan_summary、v_recruitment_notices
- *   （v_venue_cards 也供收藏清單依 id 批次查狀態：每批 50 個、一批一批送，見 venueStatuses）
+ *   （v_venue_cards 也供收藏清單依 id 批次查營業狀態、招商、說明：每批 50 個、一批一批送，見 venueStatuses）
  *   （計數一律由 DB 彙總：前端不把場地列拉回來自己數，也不受 PostgREST max_rows 截斷）
  * 不直接查資料表：場地頁的時段、攤位費、招商等由 get_venue_detail 一起給（已刪除的由函式濾掉）。
  * 清單與計數只取 status = 'published'（與 RPC 相同）。
@@ -31,7 +31,7 @@ import { roundCoord } from '@/lib/geo';
 import { SEARCH_VENUE_LIMIT, clampSearchQuery } from '@/lib/searchQuery';
 import { compareVenues } from '@/lib/venueOrder';
 import { QueueAbortError, createLatestOnly, requestQueue, type RequestQueue } from '@/lib/requestQueue';
-import { isVenueStatus, venueStatusChunks } from '@/lib/venueStatus';
+import { venueStatusChunks } from '@/lib/venueStatus';
 import type {
   BBox,
   CountyVenueCount,
@@ -49,7 +49,7 @@ import type {
   VenueDetail,
   VenuePin,
   VenueStallList,
-  VenueStatus,
+  VenueStatusInfo,
   VenueStatusLookup,
 } from '@/types/domain';
 
@@ -80,6 +80,7 @@ import {
   mapVenueCard,
   mapVenueDetail,
   mapVenueStallLists,
+  mapVenueStatus,
   toBBoxRpcParams,
   toFindVenuesRpcParams,
   toSearchStallItemsRpcParams,
@@ -305,7 +306,7 @@ export class SupabaseVenueRepository implements VenueRepository {
   async venueStatuses(ids: readonly string[], opts?: RequestOptions): Promise<VenueStatusLookup> {
     const signal = opts?.signal;
     const checked = new Set<string>();
-    const statuses = new Map<string, VenueStatus>();
+    const statuses = new Map<string, VenueStatusInfo>();
     let failed = 0;
     // 一批一批送（不用 Promise.all）：收藏上限 200 → 最多 4 批，不一次丟出全部請求；
     // RLS 讓匿名者只讀得到非草稿、未刪除的場地，v_venue_cards 再排除已刪除（管理員也一樣）
@@ -321,7 +322,8 @@ export class SupabaseVenueRepository implements VenueRepository {
           // 不認得的狀態不猜：那個 id 當成沒查到（從 checked 拿掉），不會被標成已下架
           if (typeof row.id !== 'string') continue;
           const id = row.id.toLowerCase();
-          if (isVenueStatus(row.status)) statuses.set(id, row.status);
+          const info = mapVenueStatus(row);
+          if (info) statuses.set(id, info);
           else if (checked.delete(id)) failed += 1;
         }
       } catch (err) {

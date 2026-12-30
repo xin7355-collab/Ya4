@@ -402,14 +402,17 @@ export interface VenueDetail extends VenueCard {
   needsReview: boolean;
 }
 
+/** 收藏清單用：一個場地現在的情形，和清單卡片同樣的欄位 */
+export type VenueStatusInfo = Pick<VenueCard, 'status' | 'recruitmentStatus' | 'recruitmentLastDay' | 'description'>;
+
 /**
- * 收藏清單用：依 id 批次查到的目前狀態（v_venue_cards 的 id、status）。
+ * 收藏清單用：依 id 批次查到的目前情形（v_venue_cards）。
  * checked＝查詢成功的 id；查詢成功卻不在 statuses 裡＝公開讀不到（刪除、改回草稿）。
  * 查詢失敗的 id 不在 checked 裡（不能把「沒查到」當成「已下架」），failed 是失敗的筆數。
  */
 export interface VenueStatusLookup {
   checked: ReadonlySet<string>;
-  statuses: ReadonlyMap<string, VenueStatus>;
+  statuses: ReadonlyMap<string, VenueStatusInfo>;
   failed: number;
 }
 

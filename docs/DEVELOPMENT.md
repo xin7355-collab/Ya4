@@ -818,7 +818,7 @@ async function ping(env) {
 4. 入口頁第二顆按鈕的 `data-sdk`、`runtime-version` 填新的那一版（runtime 沒用過的號碼，例如 `1.1.0` → `1.2.0`）。
 5. **只有** `package.json`、`package-lock.json`、`app.json`（`version` 換成第二顆的 runtime）做成一個 commit 推上去 → CI 全過 → App Preview 推到新的 runtime → 看紀錄「入口頁的每一顆按鈕都打得開」：第二顆是新的 SDK，第一顆維持舊的。
 6. `git revert` 第 5 步的 commit 再推一次，平常的更新繼續走現在的 SDK。
-7. Expo Go 還沒換版、功能又改了不少時，把第二顆也更新一次：`git revert` 第 6 步的 commit（三個檔就換回新 SDK）→ 先在副本照 CI 跑一遍、加上整套 e2e → 推 → 再 revert 回來推一次。2026-12-27 這樣做過兩次。
+7. Expo Go 還沒換版、功能又改了不少時，把第二顆也更新一次：`git revert` 第 6 步的 commit（三個檔就換回新 SDK）→ 先在副本照 CI 跑一遍、加上整套 e2e → 推 → 再 revert 回來推一次。2026-12-27 做過兩次、12-30 一次（下次要還原的是 `8db5e06`）。
    - `package.json` 只會在後來加的指令衝突，手動留兩邊。
    - `package-lock.json` 衝突（中間換過套件版本就會）：不要手動改，跑 `npm install --package-lock-only --ignore-scripts`，npm 會自己解開；再跑 `npm ci --ignore-scripts` 和 `npm run audit:deps` 確認。2026-12-30 演練過：換了 `node-forge`、`ua-parser-js` 以後還原 `79dbea1` 會撞兩處，解開的結果和原本 SDK 59 的鎖定檔只差修好的 `ua-parser-js`。
 

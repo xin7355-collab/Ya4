@@ -7,17 +7,20 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 
 import { FAVORITES_LIMIT, FAVORITES_MESSAGES } from '@/constants/favorites';
+import { RECRUITMENT_STATUS } from '@/constants/kinds';
 import {
   FAVORITES_FLASH_MS,
   FAVORITE_BOUNCE,
   favoriteButtonView,
   favoritePressFeedback,
+  favoriteRowView,
   favoritesLoadMessage,
   favoritesScreenView,
   flashFor,
 } from '@/features/favorites/presentation';
 import type { FavoriteRecord, FavoritesStorage } from '@/services/storage/favoritesCore';
 import * as storeModule from '@/store/favorites';
+import type { VenueStatusInfo, VenueStatusLookup } from '@/types/domain';
 
 const { createFavoritesStore } = storeModule;
 
@@ -52,6 +55,88 @@ beforeEach(() => {
 });
 afterEach(() => {
   jest.restoreAllMocks();
+});
+
+describe('favoriteRowView：收藏清單的一列寫什麼', () => {
+  const ID = '7b1c4a10-0001-4000-8000-00000000000a';
+  const TODAY = new Date('2026-12-30T10:00:00+08:00');
+  const market = { ...venue(ID), name: '水源市場', countyName: '臺北市', districtName: '中正區' };
+  const found = (info: Partial<VenueStatusInfo>): VenueStatusLookup => ({
+    checked: new Set([ID]),
+    statuses: new Map([[ID, { status: 'published', recruitmentStatus: null, recruitmentLastDay: null, description: null, ...info }]]),
+    failed: 0,
+  });
+  const NOTE = '市場正在改建，攤商先搬到中繼市場。';
+
+  it('招商中：寫哪天截止；明天、今天截止直接說', () => {
+    const until = (day: string | null) =>
+      favoriteRowView(market, found({ recruitmentStatus: 'open', recruitmentLastDay: day }), TODAY).recruitment;
+    expect(until('2027-07-27')).toMatchObject({ status: 'open', deadline: '2027/07/27（二）截止' });
+    expect(until('2026-12-31')).toMatchObject({ status: 'open', deadline: '明天截止' });
+    expect(until('2026-12-30')).toMatchObject({ status: 'open', deadline: '今天截止' });
+    expect(until(null)).toMatchObject({ status: 'open', deadline: null });
+    // 打開收藏頁以後過了最後一天：不能還寫「招商中」
+    expect(until('2026-12-29')).toMatchObject({ status: null, deadline: '12/29（二）已截止' });
+  });
+
+  it('VoiceOver 一次念完：名稱、哪一區、招商、哪天截止、說明；示意資料也說', () => {
+    const open = found({ recruitmentStatus: 'open', recruitmentLastDay: '2026-12-31', description: NOTE });
+    expect(favoriteRowView(market, open, TODAY)).toMatchObject({
+      area: '臺北市中正區',
+      badge: null,
+      dimmed: false,
+      note: '市場正在改建，攤商先搬到中繼市場',
+      accessibilityLabel: '水源市場，臺北市中正區，招商中，明天截止，市場正在改建，攤商先搬到中繼市場',
+    });
+    expect(favoriteRowView({ ...market, isDemo: true }, found({}), TODAY).accessibilityLabel).toBe('水源市場，示意資料，臺北市中正區');
+  });
+
+  it.each(['always_open', 'not_announced', 'full', 'closed'] as const)('%s：和清單卡片掛同一個徽章，沒有截止日', (status) => {
+    const view = favoriteRowView(market, found({ recruitmentStatus: status }), TODAY);
+    expect(view.recruitment).toEqual({ status, deadline: null, spokenDeadline: null });
+    expect(view.accessibilityLabel).toBe(`水源市場，臺北市中正區，${RECRUITMENT_STATUS[status].label}`);
+  });
+
+  it('暫停營業：不寫招商（會讓人以為現在能報名），照樣寫說明', () => {
+    const paused = found({ status: 'temporarily_closed', recruitmentStatus: 'open', recruitmentLastDay: '2026-12-31', description: NOTE });
+    expect(favoriteRowView(market, paused, TODAY)).toMatchObject({
+      badge: 'temporarily_closed',
+      dimmed: false,
+      recruitment: null,
+      note: '市場正在改建，攤商先搬到中繼市場',
+      accessibilityLabel: '水源市場，暫停營業，臺北市中正區，市場正在改建，攤商先搬到中繼市場',
+    });
+  });
+
+  it('已歇業、已下架：只剩徽章並變灰，不寫招商與說明', () => {
+    const info = { recruitmentStatus: 'always_open', description: NOTE } as const;
+    const closed = favoriteRowView(market, found({ status: 'permanently_closed', ...info }), TODAY);
+    expect(closed).toMatchObject({ badge: 'permanently_closed', dimmed: true, recruitment: null, note: null });
+    expect(closed.accessibilityLabel).toBe('水源市場，已歇業，臺北市中正區');
+    // 草稿（管理員登入時讀得到）也是已下架：不能把草稿的說明寫出來
+    const draft = favoriteRowView(market, found({ status: 'draft', ...info }), TODAY);
+    expect(draft).toMatchObject({ badge: 'unlisted', dimmed: true, recruitment: null, note: null });
+    const gone = favoriteRowView(market, { checked: new Set([ID]), statuses: new Map(), failed: 0 }, TODAY);
+    expect(gone).toMatchObject({ badge: 'unlisted', dimmed: true, recruitment: null, note: null });
+  });
+
+  it('還沒查到、沒讀到：只寫收藏時存的名稱與地區', () => {
+    for (const lookup of [undefined, { checked: new Set<string>(), statuses: new Map(), failed: 1 }]) {
+      expect(favoriteRowView(market, lookup, TODAY)).toEqual({
+        area: '臺北市中正區',
+        badge: null,
+        dimmed: false,
+        recruitment: null,
+        note: null,
+        accessibilityLabel: '水源市場，臺北市中正區',
+      });
+    }
+  });
+
+  it('收藏時存的代碼是大寫：一樣對得上', () => {
+    const view = favoriteRowView({ ...market, id: ID.toUpperCase() }, found({ recruitmentStatus: 'always_open' }), TODAY);
+    expect(view.recruitment?.status).toBe('always_open');
+  });
 });
 
 describe('favoriteButtonView：收藏按鈕', () => {

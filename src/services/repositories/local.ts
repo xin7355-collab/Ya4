@@ -49,7 +49,7 @@ import type {
   VenuePin,
   VenueSession,
   VenueStallList,
-  VenueStatus,
+  VenueStatusInfo,
   VenueStatusLookup,
 } from '@/types/domain';
 
@@ -390,13 +390,15 @@ export abstract class LocalVenueRepository implements VenueRepository {
       if (err instanceof RequestAbortedError) throw err;
       return { checked: new Set(), statuses: new Map(), failed: normalizeVenueIds(ids).length };
     }
-    const byId = new Map(this.visible().map((v) => [v.id.toLowerCase(), v.status]));
+    const byId = new Map(this.visible().map((v) => [v.id.toLowerCase(), v]));
     const checked = new Set<string>();
-    const statuses = new Map<string, VenueStatus>();
+    const statuses = new Map<string, VenueStatusInfo>();
     for (const id of normalizeVenueIds(ids)) {
       checked.add(id);
-      const status = byId.get(id);
-      if (status) statuses.set(id, status);
+      const v = byId.get(id);
+      if (!v) continue;
+      const { status, recruitmentStatus, recruitmentLastDay, description } = v;
+      statuses.set(id, { status, recruitmentStatus, recruitmentLastDay: recruitmentLastDay ?? null, description });
     }
     return { checked, statuses, failed: 0 };
   }

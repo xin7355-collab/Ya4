@@ -1,5 +1,5 @@
 /**
- * 收藏清單的最新營業狀態（APP_SPEC §4.7：已歇業、已下架的卡片變灰並標示；暫停營業標示但不變灰）。
+ * 收藏清單的最新狀態（APP_SPEC §4.7）：營業狀態、有沒有在招商、哪天截止、場地說明；一列寫什麼見 presentation.ts favoriteRowView。
  *
  * - 依收藏 id 批次讀 v_venue_cards（repository.venueStatuses：每批 50 個、一批一批送、經請求佇列）。
  *   收藏、取消收藏本身仍然不發任何請求（APP_SPEC §4.7 驗收）；只有收藏分頁在畫面上時才查（useIsFocused）。

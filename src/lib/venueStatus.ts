@@ -85,7 +85,7 @@ export function favoriteAvailability(id: string, lookup: VenueStatusLookup | und
   // 查詢時 id 一律轉小寫（normalizeVenueIds），這裡用同一個寫法比對，大小寫不同也不會誤判成已下架
   const key = id.toLowerCase();
   if (!lookup || !lookup.checked.has(key)) return 'unknown';
-  const status = lookup.statuses.get(key);
+  const status = lookup.statuses.get(key)?.status;
   if (status === undefined) return 'unlisted';
   if (status === 'published') return 'open';
   // 草稿（管理員登入時讀得到）、已合併：都已經不是公開的獨立場地
@@ -117,7 +117,7 @@ export function isFavoriteDimmed(a: FavoriteAvailability): boolean {
 /** 部分查詢失敗時的說明：說出幾個沒讀到、那幾個現在怎麼顯示（不默默失敗）；畫面旁邊附「重新讀取」 */
 export function favoriteStatusFailureText(failed: number): string | null {
   if (!Number.isFinite(failed) || failed <= 0) return null;
-  return `有 ${failed} 個收藏沒讀到最新狀態（可能是網路不穩），這幾個先不標示暫停營業或歇業。`;
+  return `有 ${failed} 個收藏沒讀到最新狀態（可能是網路不穩），這幾個看不出有沒有停業、有沒有在招商。`;
 }
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

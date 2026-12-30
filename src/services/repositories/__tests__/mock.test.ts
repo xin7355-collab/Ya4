@@ -763,11 +763,22 @@ describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () =>
       'tc-e01',
     ]);
     expect([...lookup.checked].sort()).toEqual([east.id, WURI_PAUSED.id, QINGSHUI_CLOSED.id, UNKNOWN_ID].sort());
-    expect(lookup.statuses.get(east.id)).toBe('published');
-    expect(lookup.statuses.get(WURI_PAUSED.id)).toBe('temporarily_closed');
-    expect(lookup.statuses.get(QINGSHUI_CLOSED.id)).toBe('permanently_closed');
+    expect(lookup.statuses.get(east.id)?.status).toBe('published');
+    expect(lookup.statuses.get(WURI_PAUSED.id)?.status).toBe('temporarily_closed');
+    expect(lookup.statuses.get(QINGSHUI_CLOSED.id)?.status).toBe('permanently_closed');
     expect(lookup.statuses.has(UNKNOWN_ID)).toBe(false);
     expect(lookup.failed).toBe(0);
+  });
+
+  it('venueStatuses：招商、截止日、說明和清單卡片一模一樣（收藏頁和找攤位不能寫得不同）', async () => {
+    const { statuses } = await repo.venueStatuses(PUBLISHED.map((v) => v.id));
+    const cards = (await Promise.all([...new Set(PUBLISHED.map((v) => v.districtCode))].map((code) => repo.listByDistrict(code)))).flat();
+    expect(cards).toHaveLength(PUBLISHED.length);
+    for (const { id, status, recruitmentStatus, recruitmentLastDay, description } of cards) {
+      expect([id, statuses.get(id)]).toEqual([id, { status, recruitmentStatus, recruitmentLastDay, description }]);
+    }
+    // 對照：示意資料裡真的有哪天截止的招商，不是全部空的
+    expect([...statuses.values()].some((s) => s.recruitmentStatus === 'open' && s.recruitmentLastDay)).toBe(true);
   });
 
   it('venueStatuses：沒有收藏 → 空的結果；取消時丟出 AbortError', async () => {

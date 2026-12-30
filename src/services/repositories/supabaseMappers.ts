@@ -47,6 +47,7 @@ import type {
   VenueSession,
   VenueStallList,
   VenueStatus,
+  VenueStatusInfo,
   VerificationLevel,
 } from '@/types/domain';
 
@@ -63,8 +64,8 @@ export const VENUE_CARD_COLUMNS =
  */
 export const VENUE_DETAIL_RPC = 'get_venue_detail';
 
-/** v_venue_cards：收藏清單批次查狀態（只要 id 與 status） */
-export const VENUE_STATUS_COLUMNS = 'id, status';
+/** v_venue_cards：收藏清單批次查現在的情形（營業狀態、招商、說明） */
+export const VENUE_STATUS_COLUMNS = 'id, status, recruitment_status, recruitment_last_day, description';
 
 /** v_recruitment_notices：分享招商清單要附的截止時刻與公告網址 */
 export const RECRUITMENT_NOTICE_COLUMNS = 'venue_id, status, apply_window, deadline_at, apply_url, source_url';
@@ -208,19 +209,31 @@ function mapVenueBase(r: Row): VenueCard {
     address: str(r.address),
     lng: num(r.lng) ?? 0,
     lat: num(r.lat) ?? 0,
-    description: str(r.description),
     sessionTypes: arr<SessionType>(r.session_types),
     rentMin: num(r.rent_min),
     rentMax: num(r.rent_max),
     rentUnit: (str(r.rent_unit) as VenueCard['rentUnit']) ?? null,
     hasFeePlan: optBool(r.has_fee_plan),
     feeGoodsLimited: optBool(r.fee_goods_limited),
-    recruitmentStatus: (str(r.recruitment_status) as VenueCard['recruitmentStatus']) ?? null,
-    recruitmentLastDay: str(r.recruitment_last_day),
+    ...mapCardNow(r),
     verificationLevel: (r.verification_level as VenueCard['verificationLevel']) ?? 'unverified',
     verifiedAt,
     freshness,
   };
+}
+
+/** 清單卡片與收藏共用：現在有沒有在招商、哪天截止、場地說明 */
+function mapCardNow(r: Row): Omit<VenueStatusInfo, 'status'> {
+  return {
+    recruitmentStatus: (str(r.recruitment_status) as VenueCard['recruitmentStatus']) ?? null,
+    recruitmentLastDay: str(r.recruitment_last_day),
+    description: str(r.description),
+  };
+}
+
+/** 收藏清單批次查到的一列；營業狀態不認得就回 null（不猜，當成沒查到） */
+export function mapVenueStatus(r: Row): VenueStatusInfo | null {
+  return isVenueStatus(r.status) ? { status: r.status, ...mapCardNow(r) } : null;
 }
 
 /** v_venue_cards 的一列。比場地頁多一欄每週哪幾天營業（場地頁的 get_venue_detail 給的是時段本身） */

@@ -101,7 +101,7 @@ export interface VenueRepository {
   recruitmentNotices(venueIds: readonly string[], opts?: RequestOptions): Promise<RecruitmentNotice[]>;
 
   /**
-   * 收藏清單用：依 id 批次查目前狀態（v_venue_cards 的 id、status；每批 50 個、一批一批送，經請求佇列）。
+   * 收藏清單用：依 id 批次查目前的營業狀態、招商、說明（v_venue_cards；每批 50 個、一批一批送，經請求佇列）。
    * 不是 uuid 的 id 不查、也不放進 checked。某一批失敗不丟錯：那一批的 id 不放進 checked、算進 failed
    * （畫面說出幾個沒讀到，不會說成「已下架」）；斷線或被限流時後面幾批不再送、一起算失敗。
    * 只有呼叫端取消才丟出（AbortError）。

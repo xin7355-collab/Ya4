@@ -6,7 +6,7 @@
  *   （放大上限照 iOS：分頁標籤、清單／地圖切換最多 1.5 倍；頁首標題在 iOS 是系統導覽列，不算）
  * - 找攤位：地圖模式切得回清單；篩選選單選得到、按得到「不限」「完成」；場地頁的說明、地圖資訊卡看得到內容、按得到按鈕
  *   （2026-12-27 以前最大字級時：清單只剩 0～15 點、切到地圖就切不回來、選單的選項區是 0、資訊卡的「查看詳情」被切掉）
- * - 平常看不到的春節提醒（場地頁、找攤位，2027-02-06）、分享招商清單與「已拷貝」的說明也一樣檢查
+ * - 平常看不到的春節提醒（場地頁、找攤位，2027-02-06）、有場地的收藏清單、分享招商清單與「已拷貝」的說明也一樣檢查
  * - 版面照字級算的地方：分頁列加高、窄螢幕的「附近」移到地圖下面（不蓋到屏東縣、臺東縣的標記）；一般字級時分類磚左右等寬
  * - 對照組：檢查器抓得到被截斷的字（單行與多行）、跑出按鈕與區塊的字、斷開的日期與金額、擠成一條的字、被擠掉的內容區
  * 程式裡哪裡可以設上限或限制行數由 jest `fontScaling.test.ts` 擋；iPhone 實機（真的系統字級、分頁列加高）見 ROADMAP「iOS 實機驗收」。
@@ -14,7 +14,7 @@
 import type { Locator, Page } from '@playwright/test';
 
 import { expect, test } from './fixtures';
-import { DAJIA_TEMPLE, DALI_NIGHT, DEMO_COUNTY, EAST_MARKET } from './support/demo';
+import { DAJIA_TEMPLE, DALI_NIGHT, DEMO_COUNTY, EAST_MARKET, WUFENG_MARKET, XITUN_FAIR } from './support/demo';
 import {
   emulateFontScale,
   findBrokenNumbers,
@@ -28,6 +28,7 @@ import {
 } from './support/fontScale';
 import { findHorizontalOverflow, stillBox } from './support/layout';
 import { MAIN_ROUTES } from './support/routes';
+import { writeFavorites } from './support/storage';
 
 const SCALES = [
   { name: '最大的一般字級', scale: LARGEST_STANDARD_SCALE },
@@ -73,6 +74,37 @@ test.describe('大字體不截斷、不左右溢出（DESIGN §3.1）', () => {
       }
     });
   }
+
+  test('收藏清單有場地時：招商、截止日、說明都放得下，「移除」按得到', async ({ page, favorites }) => {
+    await page.clock.install({ time: new Date('2026-12-04T12:00:00+08:00') });
+    for (const { name, scale } of SCALES) {
+      await test.step(name, async () => {
+        await installFontScale(page, scale);
+        await favorites.goto();
+        await writeFavorites(
+          page,
+          [XITUN_FAIR, WUFENG_MARKET].map((v) => ({
+            id: v.id,
+            name: v.name,
+            countyName: DEMO_COUNTY.name,
+            districtName: v.district.name,
+            isDemo: true,
+            addedAt: '2026-12-01T03:00:00.000Z',
+          })),
+        );
+        await page.reload();
+        await expect(favorites.item(XITUN_FAIR.name)).toContainText('12/10（四）截止');
+        await expect(favorites.item(WUFENG_MARKET.name)).toContainText(WUFENG_MARKET.cardNote);
+        await emulateFontScale(page, scale);
+        expect(await findTruncatedText(page), `${name}下被截成「…」的字`).toEqual([]);
+        expect((await findHorizontalOverflow(page)).offenders, `${name}下超出視窗的元素`).toEqual([]);
+        await expectTextInPlace(page, `${name}下`);
+        const remove = await favorites.removeButton(XITUN_FAIR.name).boundingBox();
+        expect(remove!.x + remove!.width, `${name}下「移除」跑出畫面`).toBeLessThanOrEqual(page.viewportSize()!.width);
+        expect(Math.min(remove!.width, remove!.height), `${name}下「移除」被擠小`).toBeGreaterThanOrEqual(44);
+      });
+    }
+  });
 
   test('過年那幾天（最大的輔助字級）：場地頁的「春節請先確認」與提醒、找攤位上方那一句，都放得下', async ({ page, venue, find }) => {
     // 2027 年大年初一：徽章是四種狀態裡最長的，提醒是平常看不到的一塊（上面照現在的日期跑，看不到）
