@@ -1,11 +1,8 @@
 /**
  * 搜尋（modal）：縣市、鄉鎮市區、場地三組；台／臺互通。
- * 結果列的名稱＝標題＋副標題（ListRow 念在一起）：
- * - 縣市「臺中市 29 個鄉鎮市區」
- * - 鄉鎮市區「東區 臺中市」
- * - 場地「【示意】東區公有零售市場 臺中市東區 示意資料，非真實場地」；
- *   用別名找到、名稱看不出來的「【示意】南屯黃昏市場 臺中市南屯區・又稱「示意樹下市場」 示意資料，非真實場地」；
- *   暫停營業、已歇業的念完名稱就念狀態「【示意】清水港區夜市，已歇業，臺中市清水區，示意資料，非真實場地」
+ * 縣市、鄉鎮市區的結果列名稱＝標題＋副標題（ListRow 念在一起）：「臺中市 29 個鄉鎮市區」「東區 臺中市」。
+ * 場地的結果列和收藏同一種（VenueListRow），一段一段用「，」隔開，沒有的那一段不念：
+ *   名稱，（暫停營業／已歇業），（示意資料），地區（用別名找到、名稱看不出來的再加「・又稱「…」」），招商，截止日，說明的開頭
  */
 import { expect, type Locator, type Page } from '@playwright/test';
 
@@ -39,7 +36,7 @@ export class SearchPage {
     this.countyRows = page.getByRole('button', { name: /^(?!顯示全部 )\S+ \d+ 個鄉鎮市區$/ });
     this.districtRows = page.getByRole('button', { name: /^\S+ \S+[縣市]$/ });
     this.venueRows = page.getByRole('button', {
-      name: /^(\S+ |[^，]+，(暫停營業|已歇業)，)\S+?[縣市]\S*?[區鄉鎮市]( |，|・又稱「|$)/,
+      name: /^[^，]+，((暫停營業|已歇業)，)?(示意資料，)?\S+?[縣市]\S*?[區鄉鎮市](，|・又稱「|$)/,
     });
     this.idle = page.getByText('想找哪裡？', { exact: true });
     this.tooLongHint = page.getByText('關鍵字最多 100 字，超過的部分不會搜尋。', { exact: true });
@@ -71,7 +68,7 @@ export class SearchPage {
 
   /** 場地結果列（名稱開頭） */
   venueResult(name: string): Locator {
-    return this.page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)} `) });
+    return this.page.getByRole('button', { name: new RegExp(`^${escapeRegExp(name)}，`) });
   }
 
   /** 暫停營業、已歇業的場地結果列（名稱後面緊接狀態） */

@@ -28,7 +28,7 @@ interface ListRowProps {
   dimmed?: boolean;
   accessibilityLabel?: string;
   accessibilityHint?: string;
-  /** 副標下方（例：收藏清單的「已歇業」徽章）；放在文字欄裡，窄螢幕時不跟標題搶寬度 */
+  /** 副標下方（例：「我要賣什麼」的清單日期）；放在文字欄裡，窄螢幕時不跟標題搶寬度 */
   footer?: ReactNode;
   /** 暫時不能按（例：沒有收藏可以清除）：仍念成按鈕並說「已停用」，標題與圖示變灰、不顯示箭頭 */
   disabled?: boolean;

@@ -402,7 +402,7 @@ export interface VenueDetail extends VenueCard {
   needsReview: boolean;
 }
 
-/** 收藏清單用：一個場地現在的情形，和清單卡片同樣的欄位 */
+/** 收藏清單、搜尋結果用：一個場地現在的情形，和清單卡片同樣的欄位 */
 export type VenueStatusInfo = Pick<VenueCard, 'status' | 'recruitmentStatus' | 'recruitmentLastDay' | 'description'>;
 
 /**
@@ -479,7 +479,8 @@ export interface DistrictVenueCount {
 
 export type SearchResultKind = 'county' | 'district' | 'venue';
 
-export interface SearchResult {
+/** 營業狀態、招商、場地說明（VenueStatusInfo）只有場地才有；App 不認得的營業狀態也沒有（不猜） */
+export interface SearchResult extends Partial<VenueStatusInfo> {
   kind: SearchResultKind;
   /** 縣市/鄉鎮市區代碼或場地 uuid */
   id: string;
@@ -495,8 +496,6 @@ export interface SearchResult {
   isDemo?: boolean;
   /** 場地的全部別名（搜尋結果用來寫「又稱「…」」）；縣市與鄉鎮市區沒有這一欄 */
   aliases?: readonly string[];
-  /** 場地的營業狀態（搜尋結果用來標「暫停營業」「已歇業」）；縣市與鄉鎮市區沒有這一欄 */
-  status?: VenueStatus;
 }
 
 /** 示意資料／正式資料庫／正式資料放成檔案的網頁版（src/services/dataSource.ts） */

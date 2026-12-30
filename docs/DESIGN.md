@@ -417,7 +417,7 @@
 - 底色 `surface`、圓角 `md`、內距 `lg`、卡片間距 `md`、陰影 `card`。
 - 整張卡片可點（進詳情），按壓動畫見 §7。收藏鈕是獨立的無障礙元素。
 - 卡片 `accessibilityLabel` 串成一句：「北區某某市場，夜市，週二、五營業，每營業日約 600 到 800 元（估算），招商中，官方確認」（原始租金唸「月租 6000 到 9000 元」）。
-- 收藏清單的一列（`FavoriteRow`）是精簡版：名稱（`bodyStrong`）、哪一區 → 徽章列（示意、營業狀態、招商與截止日）→ 現況。右上角固定「進場地頁」的箭頭與「移除」（44pt），下面的字用整列的寬度；已歇業、已下架的名稱用 `text.secondary`。
+- 收藏清單、搜尋結果的場地是同一種列（`VenueListRow`），精簡版：名稱（`bodyStrong`）、哪一區 → 徽章列（示意、營業狀態、招商與截止日）→ 現況。右上角固定「進場地頁」的箭頭，收藏多一個「移除」（44pt），下面的字用整列的寬度；已歇業、已下架的名稱用 `text.secondary`。
 - 清單用 FlashList；卡片高度隨字級變化，不寫死。每個清單都要關掉 `maintainVisibleContentPosition`（`src/constants/list.ts` `KEEP_SCROLL_OFFSET`；忘了寫，Jest `list.test.ts` 會擋）：預設值會在換條件、換分類後把畫面捲到清單中段。
 - 首頁清單的分組標題：縣市 `heading`，右邊「118 個場地」（`caption`、`text.secondary`、tabular-nums，基線對齊，放不下時換到下一行）；鄉鎮市區 `captionStrong`、`text.secondary`。「縣市」篩選 chip 放在清單／地圖切換鈕的左邊，說明文字在下面一整行。
 

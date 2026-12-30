@@ -99,7 +99,7 @@ test.describe('暫停營業／已歇業的場地頁', () => {
     await search.searchFor('清水港區夜市');
     const closed = search.closedVenueResult(QINGSHUI_CLOSED.name, '已歇業');
     await expect(closed).toHaveAccessibleName(
-      `${QINGSHUI_CLOSED.name}，已歇業，臺中市${QINGSHUI_CLOSED.district.name}，示意資料，非真實場地`,
+      `${QINGSHUI_CLOSED.name}，已歇業，示意資料，臺中市${QINGSHUI_CLOSED.district.name}`,
     );
     await expect(closed).toContainText('已歇業');
     await expect(search.statusBadge('已歇業')).toBeVisible();

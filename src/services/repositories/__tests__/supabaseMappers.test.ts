@@ -257,12 +257,19 @@ describe('mapVenueSearchRow（search_venues 的列；只回場地）', () => {
     expect(mapVenueSearchRow({ id: 'v', rank: 5 }).rank).toBe(4);
   });
 
-  it('營業狀態照資料庫的；沒有這一欄或認不得的值不猜（不標狀態，也不當成營業中）', () => {
+  it('營業狀態、招商、場地說明照資料庫的；營業狀態沒有或認不得就都不給（不標狀態，也不當成營業中）', () => {
+    const now = { recruitment_status: 'open', recruitment_last_day: '2026-12-31', description: '正在改建。' };
     for (const status of ['published', 'temporarily_closed', 'permanently_closed'] as const) {
       expect(mapVenueSearchRow({ id: 'v', status }).status).toBe(status);
+      expect(mapVenueSearchRow({ id: 'v', status, ...now })).toMatchObject({
+        recruitmentStatus: 'open',
+        recruitmentLastDay: '2026-12-31',
+        description: '正在改建。',
+      });
     }
     for (const bad of [undefined, null, '', 'closed', 1]) {
       expect(mapVenueSearchRow({ id: 'v', status: bad })).not.toHaveProperty('status');
+      expect(mapVenueSearchRow({ id: 'v', status: bad, ...now })).not.toHaveProperty('recruitmentStatus');
     }
   });
 

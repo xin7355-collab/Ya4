@@ -1,14 +1,15 @@
 import { describe, expect, it } from '@jest/globals';
 
 import { SEARCH_VENUE_LIMIT } from '@/lib/searchQuery';
+import type { SearchResult } from '@/types/domain';
 
 import {
   COLLAPSED_GROUPS,
   SEARCH_GROUPS,
   SEARCH_GROUP_PREVIEW,
   VENUE_LIMIT_HINT,
-  closedRowLabel,
   previewGroup,
+  searchRowView,
 } from '../resultGroups';
 
 const rows = (n: number) => Array.from({ length: n }, (_, i) => `r${i + 1}`);
@@ -81,16 +82,51 @@ describe('previewGroup（APP_SPEC §4.6：每組先顯示 5 筆＋「顯示全�
   });
 });
 
-describe('closedRowLabel：暫停營業、已歇業那一列念什麼', () => {
-  it('念完名稱就念狀態，再念在哪裡；示意資料也要說', () => {
-    const row = { title: '中山市場', subtitle: '苗栗縣頭份市', isDemo: false };
-    expect(closedRowLabel(row, 'temporarily_closed')).toBe('中山市場，暫停營業，苗栗縣頭份市');
-    expect(closedRowLabel({ ...row, subtitle: '苗栗縣頭份市・又稱「中山公有市場」' }, 'permanently_closed')).toBe(
+describe('searchRowView：場地那一列寫什麼（和收藏清單同一套）', () => {
+  const TODAY = new Date('2026-12-30T10:00:00+08:00');
+  const market: SearchResult = {
+    kind: 'venue',
+    id: 'v1',
+    title: '中山市場',
+    subtitle: '苗栗縣頭份市',
+    lng: null,
+    lat: null,
+    rank: 0,
+    isDemo: false,
+    status: 'published',
+    recruitmentStatus: 'open',
+    recruitmentLastDay: '2026-12-31',
+    description: '這裡是中繼市場。',
+  };
+
+  it('營業中：招商與截止日、說明都寫；VoiceOver 念「名稱，哪一區，招商，截止日，說明」', () => {
+    expect(searchRowView(market, TODAY)).toMatchObject({
+      name: '中山市場',
+      area: '苗栗縣頭份市',
+      badge: null,
+      dimmed: false,
+      recruitment: { status: 'open', deadline: '明天截止' },
+      note: '這裡是中繼市場',
+      accessibilityLabel: '中山市場，苗栗縣頭份市，招商中，明天截止，這裡是中繼市場',
+    });
+  });
+
+  it('暫停營業、已歇業：念完名稱就念狀態，再念在哪裡；示意資料也要說；都不寫招商', () => {
+    const label = (r: Partial<SearchResult>) => searchRowView({ ...market, ...r }, TODAY).accessibilityLabel;
+    expect(label({ status: 'temporarily_closed' })).toBe('中山市場，暫停營業，苗栗縣頭份市，這裡是中繼市場');
+    expect(label({ status: 'permanently_closed', subtitle: '苗栗縣頭份市・又稱「中山公有市場」' })).toBe(
       '中山市場，已歇業，苗栗縣頭份市・又稱「中山公有市場」',
     );
-    expect(closedRowLabel({ ...row, isDemo: true }, 'permanently_closed')).toBe(
-      '中山市場，已歇業，苗栗縣頭份市，示意資料，非真實場地',
-    );
-    expect(closedRowLabel({ ...row, subtitle: null }, 'temporarily_closed')).toBe('中山市場，暫停營業');
+    expect(label({ status: 'permanently_closed', isDemo: true })).toBe('中山市場，已歇業，示意資料，苗栗縣頭份市');
+    expect(label({ status: 'temporarily_closed', subtitle: null, description: null })).toBe('中山市場，暫停營業');
+    for (const status of ['temporarily_closed', 'permanently_closed'] as const) {
+      const view = searchRowView({ ...market, status }, TODAY);
+      expect([view.badge, view.recruitment, view.dimmed]).toEqual([status, null, status === 'permanently_closed']);
+    }
+  });
+
+  it('App 不認得的營業狀態：不當成營業中，不寫招商', () => {
+    const view = searchRowView({ ...market, status: undefined }, TODAY);
+    expect(view).toMatchObject({ badge: null, recruitment: null, note: null, accessibilityLabel: '中山市場，苗栗縣頭份市' });
   });
 });

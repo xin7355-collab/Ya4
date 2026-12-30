@@ -9,16 +9,9 @@
  * 只 import 型別與常數，不載入 store（store 一載入就會開始讀本機資料庫）。
  */
 import { FAVORITES_MESSAGES, type FavoritesNoticeKind } from '@/constants/favorites';
-import { RECRUITMENT_STATUS } from '@/constants/kinds';
 import { Motion } from '@/constants/theme';
-import { cardNote } from '@/lib/cardNote';
-import { cardRecruitment, type CardRecruitment } from '@/lib/recruitment';
-import {
-  favoriteAvailability,
-  favoriteAvailabilityLabel,
-  favoriteBadgeStatus,
-  isFavoriteDimmed,
-} from '@/lib/venueStatus';
+import { venueRowView, type VenueRowView } from '@/lib/venueRow';
+import { favoriteAvailability } from '@/lib/venueStatus';
 import type { FavoritesNotice, FavoritesStatus, FavoriteVenue } from '@/store/favorites';
 import type { VenueStatusLookup } from '@/types/domain';
 
@@ -85,52 +78,25 @@ export function favoritesScreenView(status: FavoritesStatus, count: number): Fav
   return count > 0 ? 'list' : 'empty';
 }
 
-export interface FavoriteRowView {
-  area: string;
-  /** 暫停營業、已歇業、已下架的徽章；營業中、沒查到是 null */
-  badge: ReturnType<typeof favoriteBadgeStatus>;
-  dimmed: boolean;
-  recruitment: CardRecruitment | null;
-  /** 場地說明的開頭（正在改建、這裡是中繼市場、只有誰能申請） */
-  note: string | null;
-  accessibilityLabel: string;
-}
-
 /**
- * 收藏清單的一列：能不能去擺、有沒有在招商、哪天截止，不用一個一個點進場地頁看。
- * - 招商只寫營業中的：「暫停營業」旁邊又寫「招商中」，會讓人以為現在就能報名（場地頁有招商，上面附提醒）
- * - 已歇業、已下架的不寫說明：已經不能去擺
- * - 沒查到的只有收藏時存的名稱與地區，不寫舊的招商狀態（畫面最上面會說有幾個沒讀到）
+ * 收藏清單的一列：能不能去擺、有沒有在招商、哪天截止，不用一個一個點進場地頁看（寫什麼見 src/lib/venueRow.ts）。
+ * 沒查到的只有收藏時存的名稱與地區，不寫舊的招商狀態（畫面最上面會說有幾個沒讀到）。
  */
 export function favoriteRowView(
   f: Pick<FavoriteVenue, 'id' | 'name' | 'countyName' | 'districtName' | 'isDemo'>,
   lookup: VenueStatusLookup | undefined,
   today: Date,
-): FavoriteRowView {
-  const availability = favoriteAvailability(f.id, lookup);
-  const info = lookup?.statuses.get(f.id.toLowerCase());
-  const recruitment = info && availability === 'open' ? cardRecruitment(info, today) : null;
-  const note = info && (availability === 'open' || availability === 'temporarily_closed') ? cardNote(info.description) : null;
-  const area = `${f.countyName}${f.districtName}`;
-  return {
-    area,
-    badge: favoriteBadgeStatus(availability),
-    dimmed: isFavoriteDimmed(availability),
-    recruitment,
-    note,
-    // 整列是一個按鈕，VoiceOver 只念這一句：狀態念在名稱後面，先知道「已歇業」再決定要不要打開
-    accessibilityLabel: [
-      f.name,
-      favoriteAvailabilityLabel(availability),
-      f.isDemo ? '示意資料' : null,
-      area,
-      recruitment?.status ? RECRUITMENT_STATUS[recruitment.status].label : null,
-      recruitment?.spokenDeadline,
-      note,
-    ]
-      .filter(Boolean)
-      .join('，'),
-  };
+): VenueRowView {
+  return venueRowView(
+    {
+      name: f.name,
+      area: `${f.countyName}${f.districtName}`,
+      isDemo: f.isDemo,
+      availability: favoriteAvailability(f.id, lookup),
+      now: lookup?.statuses.get(f.id.toLowerCase()),
+    },
+    today,
+  );
 }
 
 /** 需要短暫顯示的訊息種類（「這一次操作」的結果） */

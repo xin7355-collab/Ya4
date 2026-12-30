@@ -781,6 +781,16 @@ describe('暫停營業／已歇業（APP_SPEC §4.4「狀態處理」）', () =>
     expect([...statuses.values()].some((s) => s.recruitmentStatus === 'open' && s.recruitmentLastDay)).toBe(true);
   });
 
+  it('搜尋：招商、截止日、說明和收藏清單查到的一模一樣（暫停營業、已歇業的也一樣，要不要寫由畫面決定）', async () => {
+    const rows = await repo.search('示意', { limit: 50 });
+    const { statuses } = await repo.venueStatuses(rows.map((r) => r.id));
+    expect(rows).toHaveLength(DEMO_VENUES.length);
+    for (const { id, status, recruitmentStatus, recruitmentLastDay, description } of rows) {
+      expect([id, { status, recruitmentStatus, recruitmentLastDay, description }]).toEqual([id, statuses.get(id)]);
+    }
+    expect(rows.some((r) => r.recruitmentStatus === 'open' && r.recruitmentLastDay && r.description)).toBe(true);
+  });
+
   it('venueStatuses：沒有收藏 → 空的結果；取消時丟出 AbortError', async () => {
     expect(await repo.venueStatuses([])).toEqual({ checked: new Set(), statuses: new Map(), failed: 0 });
     const slow = new MockVenueRepository({ latencyMs: 50 });

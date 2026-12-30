@@ -37,7 +37,7 @@ import { roadNumberForms } from '@/lib/roadNumberForms';
 import { clampSearchQuery } from '@/lib/searchQuery';
 import { compareCodePoints } from '@/lib/stallSearch';
 import { closedStatusOf } from '@/lib/venueStatus';
-import type { SearchResult, VenueStatus } from '@/types/domain';
+import type { SearchResult, VenueStatus, VenueStatusInfo } from '@/types/domain';
 
 /** 縣市（names：全名、簡稱、全名去掉「市／縣」（countyStem）、舊名；原始字串，這裡才正規化） */
 export interface SearchCounty {
@@ -71,7 +71,8 @@ export interface DecomposeTerm {
   weak: boolean;
 }
 
-export interface SearchableVenue {
+/** 招商、截止日、場地說明只是帶到結果裡給畫面寫，不影響比對與排序 */
+export interface SearchableVenue extends Partial<Omit<VenueStatusInfo, 'status'>> {
   id: string;
   name: string;
   aliases: readonly string[];
@@ -372,6 +373,9 @@ export function searchVenuesLocal(
       isDemo: v.isDemo,
       aliases: v.aliases,
       status: v.status,
+      recruitmentStatus: v.recruitmentStatus,
+      recruitmentLastDay: v.recruitmentLastDay,
+      description: v.description,
     }));
 }
 

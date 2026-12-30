@@ -222,7 +222,7 @@ function mapVenueBase(r: Row): VenueCard {
   };
 }
 
-/** 清單卡片與收藏共用：現在有沒有在招商、哪天截止、場地說明 */
+/** 清單卡片、收藏、搜尋結果共用：現在有沒有在招商、哪天截止、場地說明 */
 function mapCardNow(r: Row): Omit<VenueStatusInfo, 'status'> {
   return {
     recruitmentStatus: (str(r.recruitment_status) as VenueCard['recruitmentStatus']) ?? null,
@@ -231,7 +231,7 @@ function mapCardNow(r: Row): Omit<VenueStatusInfo, 'status'> {
   };
 }
 
-/** 收藏清單批次查到的一列；營業狀態不認得就回 null（不猜，當成沒查到） */
+/** 收藏、搜尋結果的一列現在的情形；營業狀態不認得就回 null（不猜，當成沒查到） */
 export function mapVenueStatus(r: Row): VenueStatusInfo | null {
   return isVenueStatus(r.status) ? { status: r.status, ...mapCardNow(r) } : null;
 }
@@ -433,7 +433,8 @@ export function mapNearby(r: Row): NearbyVenue {
  * （src/lib/venueSearch.ts；共用案例 searchShared.test.ts 檢查兩邊一致）。
  * isDemo 只有 true 才算（沒有這欄＝不是示意，不把讀不到當成示意）。
  * aliases 是 migration 20261226000002 加的：資料庫還沒更新時沒有這欄＝空陣列，只是不寫「又稱…」。
- * status 是 migration 20261226000008 加的：暫停營業、已歇業要在那一列標出來；認不得的值不猜（不標）。
+ * 營業狀態、招商、場地說明和收藏清單同一套（mapVenueStatus，migration 20261226000008、20261230000001）；
+ * 營業狀態認不得時整組不給，不猜。
  */
 export function mapVenueSearchRow(r: Row): SearchResult {
   return {
@@ -446,7 +447,7 @@ export function mapVenueSearchRow(r: Row): SearchResult {
     rank: Math.min(4, Math.max(0, (num(r.rank) ?? 5) - 1)),
     isDemo: r.is_demo === true,
     aliases: arr<string>(r.aliases),
-    ...(isVenueStatus(r.status) ? { status: r.status } : {}),
+    ...mapVenueStatus(r),
   };
 }
 

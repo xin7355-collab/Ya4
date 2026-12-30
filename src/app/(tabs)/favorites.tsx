@@ -5,13 +5,13 @@
  * 移除失敗時短暫顯示「收藏沒有存成功，請再試一次」，清單由 store 還原（APP_SPEC §4.7）。
  *
  * 現在的情形（APP_SPEC §4.7）：依收藏 id 批次查（useFavoriteStatuses）；有沒有在招商、哪天截止、場地說明的開頭，
- * 暫停營業標示、已歇業與已下架標示並變灰，都可以直接移除（每一列寫什麼見 presentation.ts favoriteRowView）。
+ * 暫停營業標示、已歇業與已下架標示並變灰，都可以直接移除（每一列寫什麼見 src/lib/venueRow.ts）。
  * 查不到的不標（不會把「沒查到」說成已下架），有幾個沒讀到就說幾個，附「重新讀取」。
  */
 import { useRouter } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
-import { FavoriteRow } from '@/components/cards/FavoriteRow';
+import { VenueListRow } from '@/components/cards/VenueListRow';
 import { AppText } from '@/components/common/AppText';
 import { Button } from '@/components/common/Button';
 import { Bookmark } from '@/components/common/icons';
@@ -93,9 +93,8 @@ export default function FavoritesScreen() {
             </View>
           ) : null}
           {items.map((f) => (
-            <FavoriteRow
+            <VenueListRow
               key={f.id}
-              favorite={f}
               view={favoriteRowView(f, venueStatuses.lookup, today)}
               onOpen={() => {
                 noteVenueSource(f.id, 'favorites');

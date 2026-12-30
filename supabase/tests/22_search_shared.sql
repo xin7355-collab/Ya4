@@ -5,6 +5,7 @@
 --          ＋ migration 20261225000003_search_venues_number_forms（路名數字的兩種寫法；「…市集」「…花市」結尾；攤集區排 5）
 --          ＋ migration 20261226000002_search_venues_more_endings（「…早市」「…黃昏市場」看營業時段；攤販集中場、直銷中心、商場）
 --          ＋ migration 20261226000008_search_venues_include_closed（暫停營業、已歇業的照名稱也找得到，排在營業中的後面）
+--          ＋ migration 20261230000001_search_venues_now（多回傳招商狀態、截止日、場地說明；比對與排序不變）
 --
 --   案例在 src/lib/__tests__/fixtures/search_cases.json；下方標記之間的區塊由
 --   scripts/db/gen-search-cases.mjs 產生（npm run db:gen-search），jest（src/lib/__tests__/searchShared.test.ts）
@@ -302,7 +303,7 @@ begin
       into v_got
       from public.search_venues(q.doc ->> 'q', q.doc ->> 'county', coalesce((q.doc ->> 'limit')::integer, 20),
                                 coalesce((q.doc ->> 'include_closed')::boolean, false))
-           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)
+           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, recruitment_status, recruitment_last_day, description, ord)
       left join search_case_venues c on c.venue_id = s.id;
     select coalesce(pg_catalog.array_agg((e ->> 0) || ':' || (e ->> 1) order by t.ord), '{}')
       into v_want
@@ -331,12 +332,12 @@ begin
   for q in select * from search_case_queries order by query_no loop
     select coalesce(pg_catalog.array_agg(s.id || ':' || s.rank || ':' || s.status order by s.ord), '{}') into v_open
       from public.search_venues(q.doc ->> 'q', q.doc ->> 'county', 50)
-           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord);
+           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, recruitment_status, recruitment_last_day, description, ord);
     select coalesce(pg_catalog.array_agg(s.id || ':' || s.rank || ':' || s.status order by s.ord), '{}'),
            pg_catalog.string_agg(c.key, '、') filter (where s.status::text is distinct from c.doc ->> 'status')
       into v_all, v_status
       from public.search_venues(q.doc ->> 'q', q.doc ->> 'county', 50, true)
-           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, ord)
+           with ordinality as s(id, title, subtitle, lng, lat, rank, is_demo, aliases, status, recruitment_status, recruitment_last_day, description, ord)
       left join search_case_venues c on c.venue_id = s.id;
     assert not exists (select 1 from pg_catalog.unnest(v_open) as x where x not like '%:published'),
       '「' || (q.doc ->> 'q') || '」：沒帶參數時只能有營業中的：' || v_open::text;

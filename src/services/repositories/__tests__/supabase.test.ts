@@ -702,8 +702,11 @@ describe('SupabaseVenueRepository', () => {
   it('search：呼叫只搜場地的 search_venues；q 去空白並截到 100 字；空字串不送', async () => {
     const f = fakeClient(() =>
       ok([
-        { id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 3, is_demo: false, aliases: ['東市'] },
-        // 資料庫還沒更新（沒有 aliases 欄）時當成沒有別名
+        {
+          id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 3, is_demo: false, aliases: ['東市'],
+          status: 'published', recruitment_status: 'open', recruitment_last_day: '2026-12-31', description: '正在改建。',
+        },
+        // 資料庫還沒更新（沒有 aliases、營業狀態與招商）時當成沒有別名、不知道現在的情形
         { id: 'v2', title: '【示意】東區夜市', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 1, is_demo: true },
         {
           id: 'v3', title: '東區舊市場', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 1, is_demo: false, aliases: [], status: 'permanently_closed',
@@ -718,10 +721,14 @@ describe('SupabaseVenueRepository', () => {
     // 暫停營業、已歇業的也要（不帶的話資料庫只回營業中的，攤販會以為沒收錄）
     expect(f.calls[0].params).toMatchObject({ p_county_code: null, p_limit: 20, p_include_closed: true });
     expect(rows).toEqual([
-      { kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, isDemo: false, aliases: ['東市'] },
+      {
+        kind: 'venue', id: 'v1', title: '東區市場', subtitle: '臺中市東區', lng: 120.69, lat: 24.13, rank: 2, isDemo: false, aliases: ['東市'],
+        status: 'published', recruitmentStatus: 'open', recruitmentLastDay: '2026-12-31', description: '正在改建。',
+      },
       { kind: 'venue', id: 'v2', title: '【示意】東區夜市', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 0, isDemo: true, aliases: [] },
       {
         kind: 'venue', id: 'v3', title: '東區舊市場', subtitle: '臺中市東區', lng: 120.7, lat: 24.14, rank: 0, isDemo: false, aliases: [], status: 'permanently_closed',
+        recruitmentStatus: null, recruitmentLastDay: null, description: null,
       },
     ]);
     expect(await repo.search('    ')).toEqual([]);

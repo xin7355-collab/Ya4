@@ -10,7 +10,8 @@
  * （2026-12-25 用正式資料走查時發現；示意資料只有十幾個場地，碰不到上限）。
  */
 import { SEARCH_VENUE_LIMIT } from '@/lib/searchQuery';
-import { FAVORITE_AVAILABILITY_LABEL, type ClosedVenueStatus } from '@/lib/venueStatus';
+import { venueRowView, type VenueRowView } from '@/lib/venueRow';
+import { closedStatusOf } from '@/lib/venueStatus';
 import type { SearchResult } from '@/types/domain';
 
 /** 每組先顯示幾筆 */
@@ -60,13 +61,20 @@ export function previewGroup<T>(
 }
 
 /**
- * 暫停營業、已歇業那一列念什麼：念完名稱就念狀態，再念在哪裡（和收藏清單同一種順序，APP_SPEC §4.7）——
- * 先知道「已歇業」，再決定要不要打開。有這一句時列裡的徽章不會另外念，「示意」要自己帶上。
+ * 場地那一列寫什麼：和收藏清單同一套（src/lib/venueRow.ts）——有沒有在招商、哪天截止、是不是正在改建，
+ * 不用一個一個點進場地頁看；暫停營業、已歇業的掛徽章，不標的話攤販會照名稱跑去一個已經拆掉的市場。
  */
-export function closedRowLabel(r: Pick<SearchResult, 'title' | 'subtitle' | 'isDemo'>, status: ClosedVenueStatus): string {
-  return [r.title, FAVORITE_AVAILABILITY_LABEL[status], r.subtitle, r.isDemo ? '示意資料，非真實場地' : null]
-    .filter((x): x is string => Boolean(x))
-    .join('，');
+export function searchRowView(r: SearchResult, today: Date): VenueRowView {
+  return venueRowView(
+    {
+      name: r.title,
+      area: r.subtitle ?? '',
+      isDemo: r.isDemo === true,
+      availability: r.status === 'published' ? 'open' : (closedStatusOf(r.status) ?? 'unknown'),
+      now: r,
+    },
+    today,
+  );
 }
 
 /** 三組都收合（換關鍵字時回到這個狀態） */

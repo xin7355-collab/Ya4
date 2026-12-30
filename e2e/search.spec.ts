@@ -5,6 +5,7 @@
  * - 找不到：「找不到「關鍵字」」＋建議＋兩個去處；常找但沒收錄的地方說明為什麼，認得出是哪一區的帶去看那一區
  * - 用平常的叫法（「台中東區市場」「霧峰市場」）也找得到清冊名稱「…公有零售市場」的場地（拆解比對）
  * - 用別名找到、名稱看不出來的場地：結果列寫「又稱「…」」，點進去場地頁也看得到同一個名字
+ * - 場地的結果列寫出招商中、哪天截止、說明的開頭；暫停營業的不寫招商，已歇業的只有徽章
  * - 送出：快速輸入只送最後一次、只有空白不送、超過 100 字只送前 100 字、搜尋字不存進手機
  *   （示意資料模式數「資料層呼叫」＝正式版的 RPC 次數，見 support/requestLog.ts）
  * 飛航模式下可搜縣市與鄉鎮：offline.spec.ts。
@@ -15,7 +16,16 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { expect, test } from './fixtures';
-import { BEITUN_WEEKDAY_NIGHT, EAST_MARKET, DEMO_COUNTY, NANTUN_EVENING, WUFENG_MARKET } from './support/demo';
+import {
+  BEITUN_WEEKDAY_NIGHT,
+  DEMO_COUNTY,
+  EAST_MARKET,
+  NANTUN_EVENING,
+  QINGSHUI_CLOSED,
+  WUFENG_MARKET,
+  WURI_PAUSED,
+  XITUN_FAIR,
+} from './support/demo';
 import { emulateFontScale, findTruncatedText, installFontScale, LARGEST_ACCESSIBILITY_SCALE } from './support/fontScale';
 import { findHorizontalOverflow } from './support/layout';
 import { installRequestLog, searchedQueries } from './support/requestLog';
@@ -85,7 +95,7 @@ test.describe('搜尋結果', () => {
     // 場地列的副標也有縣市
     const venues = await search.venueRows.all();
     expect(venues.length).toBeGreaterThan(0);
-    for (const v of venues) await expect(v).toHaveAccessibleName(new RegExp(` ${DEMO_COUNTY.name}東區( |$)`));
+    for (const v of venues) await expect(v).toHaveAccessibleName(new RegExp(`，${DEMO_COUNTY.name}東區(，|$)`));
   });
 
   test('用平常的叫法也找得到：「台中東區市場」「霧峰市場」找到清冊名稱是「…公有零售市場」「…公有市場」的場地', async ({ search }) => {
@@ -93,11 +103,11 @@ test.describe('搜尋結果', () => {
     // 舊寫法只比「整串字有沒有出現在名稱、別名、地址裡」，這兩個都是「找不到」，看起來像沒有這個市場。
     await search.goto();
     await search.searchFor('台中東區市場');
-    await expect(search.venueRows.first()).toHaveAccessibleName(new RegExp(`^${escapeRegExp(EAST_MARKET.name)} `));
+    await expect(search.venueRows.first()).toHaveAccessibleName(new RegExp(`^${escapeRegExp(EAST_MARKET.name)}，`));
     await expect(search.emptyTitle('台中東區市場')).toHaveCount(0);
 
     await search.searchFor('霧峰市場');
-    await expect(search.venueRows.first()).toHaveAccessibleName(new RegExp(`^${escapeRegExp(WUFENG_MARKET.name)} `));
+    await expect(search.venueRows.first()).toHaveAccessibleName(new RegExp(`^${escapeRegExp(WUFENG_MARKET.name)}，`));
     await expect(search.emptyTitle('霧峰市場')).toHaveCount(0);
   });
 
@@ -108,21 +118,53 @@ test.describe('搜尋結果', () => {
     await search.searchFor('樹下市場');
     const row = search.venueResult(NANTUN_EVENING.name);
     await expect(row).toHaveAccessibleName(
-      `${NANTUN_EVENING.name} ${NANTUN_EVENING.area}・又稱「${NANTUN_EVENING.alias}」 示意資料，非真實場地`,
+      `${NANTUN_EVENING.name}，示意資料，${NANTUN_EVENING.area}・又稱「${NANTUN_EVENING.alias}」，${NANTUN_EVENING.cardNote}`,
     );
     await expect(search.venueRows).toHaveCount(1);
     expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
 
     // 打的字名稱裡就有：不用再寫別名
     await search.searchFor('南屯黃昏市場');
-    await expect(row).toHaveAccessibleName(`${NANTUN_EVENING.name} ${NANTUN_EVENING.area} 示意資料，非真實場地`);
+    await expect(row).toHaveAccessibleName(`${NANTUN_EVENING.name}，示意資料，${NANTUN_EVENING.area}，${NANTUN_EVENING.cardNote}`);
 
     await search.searchFor('台中樹下市場');
-    await expect(row).toHaveAccessibleName(new RegExp(`・又稱「${escapeRegExp(NANTUN_EVENING.alias)}」 `));
+    await expect(row).toHaveAccessibleName(new RegExp(`・又稱「${escapeRegExp(NANTUN_EVENING.alias)}」，`));
     await row.tap();
     await expect(venue.heading(NANTUN_EVENING.name)).toBeVisible();
     await expect(venue.aliasLine).toHaveText(`又稱：${NANTUN_EVENING.alias}`);
     expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+  });
+
+  test('不用點進去就知道：招商中的寫哪天截止、有說明的寫開頭；暫停營業的不寫招商，已歇業的只有徽章', async ({ page, search }) => {
+    // 以前只有名稱和地區：搜到好幾個同名的市場，要一個一個點進去才知道哪一個在招攤位、哪一個正在改建。
+    // 西屯的招商 12/10 截止：日期要固定，不然過了那天這條測試就會紅
+    await page.clock.install({ time: new Date('2026-12-04T12:00:00+08:00') });
+    await search.goto();
+    await search.searchFor('西屯假日');
+    const fair = search.venueResult(XITUN_FAIR.name);
+    await expect(fair.getByText('招商中', { exact: true })).toBeVisible();
+    await expect(fair.getByText('12/10（四）截止', { exact: true })).toBeVisible();
+    await expect(fair).toHaveAccessibleName(new RegExp(`^${XITUN_FAIR.name}，示意資料，臺中市西屯區，招商中，2026 年 12 月 10 日截止，`));
+
+    await search.searchFor('霧峰市場');
+    const market = search.venueResult(WUFENG_MARKET.name);
+    await expect(market.getByText(WUFENG_MARKET.cardNote, { exact: true })).toBeVisible();
+    await expect(market).toHaveAccessibleName(`${WUFENG_MARKET.name}，示意資料，臺中市霧峰區，${WUFENG_MARKET.cardNote}`);
+
+    // 這兩個在示意資料裡都有「常態招商」：寫出來會讓人以為現在能報名
+    await search.searchFor('烏日河濱');
+    const paused = search.closedVenueResult(WURI_PAUSED.name, '暫停營業');
+    await expect(paused).toContainText('週六、日營業的河濱市集');
+    await expect(paused).not.toContainText('招商');
+    await search.searchFor('清水港區夜市');
+    const closed = search.closedVenueResult(QINGSHUI_CLOSED.name, '已歇業');
+    await expect(closed).toHaveAccessibleName(`${QINGSHUI_CLOSED.name}，已歇業，示意資料，臺中市清水區`);
+    expect((await findHorizontalOverflow(page)).offenders).toEqual([]);
+
+    // 點那一列開場地頁
+    await search.searchFor('西屯假日');
+    await fair.tap();
+    await expect(page).toHaveURL(new RegExp(`/venue/${XITUN_FAIR.id}$`));
   });
 
   test('每組先顯示 5 筆＋「顯示全部 N 個…」；換關鍵字又收回 5 筆', async ({ search }) => {
@@ -301,7 +343,7 @@ test.describe('送出的查詢', () => {
     await search.searchFor('北區');
     await expect(search.page.getByRole('button', { name: /^北區 臺中市$/ })).toBeVisible();
     // 等「北區」的場地真的回來（查詢中會先留著上一個關鍵字的結果）
-    await expect(search.venueRows.first()).toHaveAccessibleName(/ 臺中市北區( |$)/);
+    await expect(search.venueRows.first()).toHaveAccessibleName(/，臺中市北區(，|$)/);
 
     await search.page.getByRole('button', { name: '清除搜尋' }).tap();
     await expect(search.idle).toBeVisible();

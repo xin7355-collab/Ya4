@@ -123,7 +123,9 @@ describe('favoriteRowView：收藏清單的一列寫什麼', () => {
   it('還沒查到、沒讀到：只寫收藏時存的名稱與地區', () => {
     for (const lookup of [undefined, { checked: new Set<string>(), statuses: new Map(), failed: 1 }]) {
       expect(favoriteRowView(market, lookup, TODAY)).toEqual({
+        name: '水源市場',
         area: '臺北市中正區',
+        isDemo: false,
         badge: null,
         dimmed: false,
         recruitment: null,
